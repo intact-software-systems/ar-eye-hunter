@@ -1,4 +1,5 @@
-import { AREA, GRID_SIZE } from '../../drawing/extrusion.ts';
+import { adjacentCell, AREA, GRID_SIZE } from '../../drawing/extrusion.ts';
+import { floodPixels } from '../../drawing/outline-regions.ts';
 import { computeMask } from '../../parts/selection-mask.ts';
 import { composeDrawing, type Drawing } from '../drawing-layers.ts';
 
@@ -13,6 +14,7 @@ export interface Selection {
     readonly x: number;
     readonly y: number;
     readonly turns: number;
+    readonly bend: number;
     readonly flip: boolean;
     readonly mode: 'Move' | 'Copy' | 'Erase';
 }
@@ -40,6 +42,7 @@ export function selectArea(a: number, b: number): Selection {
         x: left,
         y: top,
         turns: 0,
+        bend: 0,
         flip: false,
         mode: 'Move'
     };
@@ -47,6 +50,15 @@ export function selectArea(a: number, b: number): Selection {
 
 export function selectLasso(points: readonly number[]): Selection {
     const mask = computeMask({ tool: 'Lasso', points });
+    return { ...inkBounds(mask), mask };
+}
+
+export function selectPart(grid: readonly number[], point: number): Selection | undefined {
+    if (!grid[point]) {
+        return;
+    }
+    const part = floodPixels([point], (pixel) => !!grid[pixel]);
+    const mask = grid.map((_, pixel) => Number(part.has(pixel)));
     return { ...inkBounds(mask), mask };
 }
 
@@ -75,25 +87,29 @@ export function transformSelection(drawing: Drawing, id: string, area: Selection
         return reject('Select a visible, unlocked layer.');
     }
     const original = layer?.grid ?? drawing.grid;
-    if (![...source].some((pixel) => original[pixel])) {
+    const painted = [...source].filter((pixel) => original[pixel]);
+    if (!painted.length) {
         return reject('Select some paint on this layer.');
     }
-    let paint = new Map<number, number>();
-    if (area.mode !== 'Erase') {
-        const error = resolveDestinationError(area);
-        if (error) {
-            return reject(error);
-        }
-        paint = computePaint(original, area, source);
-        if (!paint.size) {
-            return reject('Make it bigger to keep some paint.');
-        }
+    const error = area.mode === 'Erase' ? '' : resolveDestinationError(area);
+    if (error) {
+        return reject(error);
+    }
+    // A bend needs at least one strip between its fixed ends.
+    const horizontal = area.scaledWidth >= 3 &&
+        (area.scaledHeight < 3 || (!!layer && !!area.bend && hasSideRoot(drawing.grid, area, painted)));
+    const paint = computePaint(original, { ...area, horizontal }, source);
+    if (!paint) {
+        return reject('Reduce the bend or move the selection inside the canvas.');
+    }
+    if (area.mode !== 'Erase' && !paint.size) {
+        return reject('Make it bigger to keep some paint.');
     }
     const grid = original.slice();
     if (area.mode !== 'Copy') {
-        for (const pixel of source) {
+        painted.forEach((pixel) => {
             grid[pixel] = 0;
-        }
+        });
     }
     let overwrites = 0;
     for (const [pixel, ink] of paint) {
@@ -110,54 +126,98 @@ export function transformSelection(drawing: Drawing, id: string, area: Selection
 }
 
 function computeSource(area: Selection) {
+    const start = area.top * GRID_SIZE + area.left;
+    const end = start + (area.height - 1) * GRID_SIZE + area.width - 1;
+    const mask = area.mask ?? computeMask({ tool: 'Rectangle', points: [start, end] });
     const source = new Set<number>();
-    for (let row = 0; row < area.height; row++) {
-        for (let column = 0; column < area.width; column++) {
-            const pixel = (area.top + row) * GRID_SIZE + area.left + column;
-            if (!area.mask || area.mask[pixel]) {
-                source.add(pixel);
-            }
+    for (let pixel = start; pixel <= end; pixel++) {
+        if (mask[pixel]) {
+            source.add(pixel);
         }
     }
     return source;
 }
 
 function resolveDestinationError(area: Selection) {
+    if (!Number.isSafeInteger(area.bend)) {
+        return 'Choose a bend in whole pixels.';
+    }
     const { scaledWidth, scaledHeight, x, y, turns } = area;
     if (![scaledWidth, scaledHeight].every((value) => Number.isInteger(value) && value >= 1 && value <= GRID_SIZE)) {
         return 'Choose a size from 1 to 64 pixels.';
     }
-    const right = x + (turns % 2 ? scaledHeight : scaledWidth);
-    const bottom = y + (turns % 2 ? scaledWidth : scaledHeight);
-    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || right > GRID_SIZE || bottom > GRID_SIZE) {
+    const [width, height] = turns % 2 ? [scaledHeight, scaledWidth] : [scaledWidth, scaledHeight];
+    if (
+        !Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x + width > GRID_SIZE ||
+        y + height > GRID_SIZE
+    ) {
         return 'Move the selection inside the canvas.';
     }
     return '';
 }
 
-function computePaint(original: readonly number[], area: Selection, source: ReadonlySet<number>) {
+interface Projection extends Selection {
+    readonly horizontal: boolean;
+}
+
+function hasSideRoot(composite: readonly number[], area: Selection, painted: readonly number[]) {
+    const edges = [area.left, area.left + area.width - 1];
+    return edges.some((column, face) =>
+        painted.some((pixel) => pixel % GRID_SIZE === column && composite[adjacentCell(pixel, face)])
+    );
+}
+
+function computePaint(original: readonly number[], area: Projection, source: ReadonlySet<number>) {
     const paint = new Map<number, number>();
+    if (area.mode === 'Erase') {
+        return paint;
+    }
     const { scaledWidth, scaledHeight, width, height } = area;
-    for (let row = 0; row < scaledHeight; row++) {
+    for (let i = 0; i < scaledWidth * scaledHeight; i++) {
+        const row = Math.floor(i / scaledWidth);
+        const column = i % scaledWidth;
+        // Sample pixel centres so resizing never blends palette entries.
         const sourceRow = area.top + Math.floor((row + .5) * height / scaledHeight);
-        for (let column = 0; column < scaledWidth; column++) {
-            // Sample pixel centres so resizing never blends palette entries.
-            const sourceColumn = area.left + Math.floor((column + .5) * width / scaledWidth);
-            const pixel = sourceRow * GRID_SIZE + sourceColumn;
-            if (original[pixel] && source.has(pixel)) {
-                paint.set(destinationPixel(area, column, row), original[pixel]);
-            }
+        const sourceColumn = area.left + Math.floor((column + .5) * width / scaledWidth);
+        const pixel = sourceRow * GRID_SIZE + sourceColumn;
+        if (!original[pixel] || !source.has(pixel)) {
+            continue;
         }
+        const destination = destinationPixel(area, column, row);
+        if (destination === undefined) {
+            return;
+        }
+        paint.set(destination, original[pixel]);
     }
     return paint;
 }
 
-function destinationPixel(area: Selection, column: number, row: number) {
+function bendOffset(bend: number, span: number, position: number) {
+    const last = span - 1;
+    // Both centre strips get the full bend. One or two strips have only fixed ends.
+    const peak = Math.max(1, Math.floor(last * last / 4));
+    return Math.sign(bend) * Math.round(Math.abs(bend) * position * (last - position) / peak);
+}
+
+function destinationPixel(area: Projection, column: number, row: number) {
     let x = area.flip ? area.scaledWidth - 1 - column : column;
     let y = row;
-    for (let turn = 0; turn < area.turns; turn++) {
-        const height = turn % 2 ? area.scaledWidth : area.scaledHeight;
-        [x, y] = [height - 1 - y, x];
+    if (area.horizontal) {
+        y += bendOffset(area.bend, area.scaledWidth, column);
     }
-    return (area.y + y) * GRID_SIZE + area.x + x;
+    else {
+        x += bendOffset(area.bend, area.scaledHeight, row);
+    }
+    let width = area.scaledWidth;
+    let height = area.scaledHeight;
+    for (let turn = 0; turn < area.turns; turn++) {
+        [x, y] = [height - 1 - y, x];
+        [width, height] = [height, width];
+    }
+    x += area.x;
+    y += area.y;
+    if (x < 0 || x >= GRID_SIZE || y < 0 || y >= GRID_SIZE) {
+        return;
+    }
+    return y * GRID_SIZE + x;
 }

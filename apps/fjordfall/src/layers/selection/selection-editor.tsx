@@ -4,7 +4,7 @@ import { GRID_SIZE } from '../../drawing/extrusion.ts';
 import type { Studio } from '../../world/studio.ts';
 import type { Drawing } from '../drawing-layers.ts';
 import { inkBounds, transformSelection, type Selection } from './drawing-selection.ts';
-import { SelectionPreview } from './selection-preview.tsx';
+import { emptyPart, SelectionPreview, type SelectionMethod } from './selection-preview.tsx';
 import './selection-editor.css';
 
 interface EditorProps {
@@ -28,7 +28,7 @@ export function SelectionEditor({ studio, layer, close }: EditorProps) {
     const current = base.drawing.layers?.find((candidate) => candidate.id === base.layer);
     const [all] = useState(() => inkBounds(current?.grid ?? base.drawing.grid));
     const [area, select] = useState(all);
-    const [lasso, setLasso] = useState(false);
+    const [method, choose] = useState<SelectionMethod>('Box');
     const preview = transformSelection(base.drawing, base.layer, area);
     const stale = () =>
         studio.sketch !== base.drawing || studio.snapshot().world.id !== base.world ||
@@ -45,14 +45,17 @@ export function SelectionEditor({ studio, layer, close }: EditorProps) {
     }
     return (
         <>
-            <div className="selection-controls selection-method">
-                <button aria-pressed={!lasso} onClick={() => setLasso(false)}>Box</button>
-                <button aria-pressed={lasso} onClick={() => setLasso(true)}>Lasso</button>
-                <button onClick={() => select(all)}>Select all ink</button>
-            </div>
-            <SelectionPreview area={area} preview={preview} select={select} lasso={lasso} />
+            <MethodButtons method={method} choose={choose} select={select} all={all} />
+            <SelectionPreview
+                area={area}
+                preview={preview}
+                select={select}
+                method={method}
+                grid={current?.grid ?? base.drawing.grid}
+            />
             <SelectionControls area={area} select={select} />
             <SelectionFooter
+                method={method}
                 layer={current?.name}
                 error={error}
                 changed={!!changed}
@@ -64,7 +67,37 @@ export function SelectionEditor({ studio, layer, close }: EditorProps) {
     );
 }
 
+interface MethodProps {
+    readonly method: SelectionMethod;
+    readonly choose: (method: SelectionMethod) => void;
+    readonly all: Selection;
+    readonly select: (area: Selection) => void;
+}
+
+function MethodButtons({ method, choose, all, select }: MethodProps) {
+    return (
+        <div className="selection-controls selection-method">
+            {(['Box', 'Lasso', 'Part'] as const).map((name) => (
+                <button
+                    key={name}
+                    aria-pressed={method === name}
+                    onClick={() => {
+                        choose(name);
+                        if (name === 'Part') {
+                            select(emptyPart);
+                        }
+                    }}
+                >
+                    {name}
+                </button>
+            ))}
+            <button onClick={() => select(all)}>Select all ink</button>
+        </div>
+    );
+}
+
 interface FooterProps {
+    readonly method: SelectionMethod;
     readonly layer?: string;
     readonly error: string;
     readonly changed: boolean;
@@ -73,13 +106,15 @@ interface FooterProps {
     readonly close: () => void;
 }
 
-function SelectionFooter({ layer, error, changed, overwrites, apply, close }: FooterProps) {
+function SelectionFooter({ method, layer, error, changed, overwrites, apply, close }: FooterProps) {
     return (
         <div className="selection-footer">
             <small role="status">
                 {layer && <strong>{layer} ·</strong>}
                 {error || (overwrites
                     ? 'Paint to replace · ' + overwrites
+                    : method === 'Part'
+                    ? 'Tap connected paint or use arrows and Enter.'
                     : 'Drag or use Shift + arrows.')}
             </small>
             <div className="selection-controls">
@@ -94,7 +129,7 @@ function SelectionFooter({ layer, error, changed, overwrites, apply, close }: Fo
 
 function SelectionControls({ area, select }: SelectionProps) {
     return (
-        <div className="selection-actions">
+        <div className="drawing-selection-actions">
             <div className="selection-controls">
                 {(['Move', 'Copy', 'Erase'] as const).map((mode) => (
                     <button
@@ -109,6 +144,17 @@ function SelectionControls({ area, select }: SelectionProps) {
             {area.mode !== 'Erase' && (
                 <>
                     <Resize area={area} select={select} />
+                    <label className="selection-bend">
+                        Bend
+                        <input
+                            type="range"
+                            min={-8}
+                            max={8}
+                            disabled={area.scaledHeight < 3 && area.scaledWidth < 3}
+                            value={area.bend}
+                            onChange={(event) => select({ ...area, bend: event.currentTarget.valueAsNumber })}
+                        />
+                    </label>
                     <div className="selection-controls">
                         <button onClick={() => select({ ...area, turns: (area.turns + 1) % 4 })}>Rotate 90°</button>
                         <button aria-pressed={area.flip} onClick={() => select({ ...area, flip: !area.flip })}>

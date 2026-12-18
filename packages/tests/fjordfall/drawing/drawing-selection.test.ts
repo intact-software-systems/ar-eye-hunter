@@ -1,9 +1,13 @@
 import { expect, it } from 'vitest';
+
+import { computeDrawingIdeas } from '../../../../apps/fjordfall/src/drawing/compute-drawing-ideas.ts';
 import { createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { floodPixels } from '../../../../apps/fjordfall/src/drawing/outline-regions.ts';
 import { composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
 import {
     selectArea,
     selectLasso,
+    selectPart,
     transformSelection
 } from '../../../../apps/fjordfall/src/layers/selection/drawing-selection.ts';
 
@@ -15,6 +19,88 @@ grid[4] = 4;
 grid[68] = 5;
 const source = { ...createSketch(), grid };
 const area = selectArea(66, 0);
+
+it('bows a single horizontal stroke between its two fixed tips', () => {
+    const line = createSketch().grid.slice().fill(5, 32 * 64 + 16, 32 * 64 + 49);
+    const part = selectPart(line, 32 * 64 + 32)!;
+    const bent = transformSelection({ ...createSketch(), grid: line }, '', { ...part, bend: 3 });
+    expect(bent.error).toBe('');
+    expect(bent.drawing.grid[35 * 64 + 32]).toBe(5);
+    expect(bent.drawing.grid[32 * 64 + 16]).toBe(5);
+    expect(bent.drawing.grid[32 * 64 + 48]).toBe(5);
+});
+
+it('bows a narrow upright part along its height even when attached from the side', () => {
+    const mast = grid.map((_, i) => i % 64 === 32 && i >= 16 * 64 && i < 49 * 64 ? 5 : 0);
+    const drawing = composeDrawing([
+        { ...drawingLayer('hull', 1), grid: createSketch().grid.with(48 * 64 + 31, 2) },
+        { ...drawingLayer('mast', 2), grid: mast }
+    ]);
+    const part = selectPart(mast, 32 * 64 + 32)!;
+    const bent = transformSelection(drawing, 'mast', { ...part, scaledWidth: 2, bend: 3 });
+    expect(bent.error).toBe('');
+    expect(bent.drawing.grid.slice(32 * 64 + 35, 32 * 64 + 37)).toEqual([5, 5]);
+    expect(bent.drawing.grid.slice(48 * 64 + 31, 48 * 64 + 34)).toEqual([2, 5, 5]);
+});
+
+it('bends either dragon wing along its span without pulling the root away from the body', () => {
+    const body = grid.map((_, i) => i % 64 >= 22 && i % 64 < 42 && i >= 22 * 64 && i < 42 * 64 ? 5 : 0);
+    const dragon = computeDrawingIdeas(body).find((idea) => idea.name === 'Dragon')!;
+    const parts = dragon.grid.map((ink, i) => body[i] ? 0 : ink);
+    const drawing = composeDrawing([
+        { ...drawingLayer('body', 1), grid: body },
+        { ...drawingLayer('parts', 2), grid: parts }
+    ]);
+    for (const point of [32 * 64 + 15, 32 * 64 + 48]) {
+        const wing = selectPart(parts, point)!;
+        for (const bend of [-1, -2, -3, 1, 2, 3]) {
+            const result = transformSelection(drawing, 'parts', { ...wing, bend });
+            const bent = result.drawing.grid;
+            expect(result.error).toBe('');
+            expect(floodPixels([32 * 64 + 32], (i) => !!bent[i]).size).toEqual(dragon.grid.filter(Boolean).length);
+            expect(bent).not.toEqual(dragon.grid);
+        }
+    }
+});
+
+it('takes one connected multicolour part and leaves diagonals and the layer underneath alone', () => {
+    const wing = Object.freeze(grid.with(65, 9).with(131, 10).with(63, 7));
+    const part = selectPart(wing, 66)!;
+    expect(part).toMatchObject({ left: 0, top: 0, width: 3, height: 2, bend: 0 });
+    expect(selectPart(wing, 64)).toBeUndefined();
+    const drawing = composeDrawing([
+        { ...drawingLayer('body', 1), grid: grid.map(() => 8) },
+        { ...drawingLayer('wing', 2), grid: wing }
+    ]);
+    const moved = transformSelection(drawing, 'wing', { ...part, x: 8 });
+    expect([...moved.source]).toEqual([0, 1, 65, 66]);
+    expect(moved.drawing.grid[65]).toBe(8);
+    expect(moved.drawing.grid.slice(73, 75)).toEqual([9, 3]);
+    expect(moved.drawing.grid[131]).toBe(10);
+});
+
+it('bends scaled rows around a fixed top and bottom before turning the part', () => {
+    const mark = selectArea(0, 0);
+    const bow = { ...mark, scaledHeight: 5, bend: 4, x: 9, y: 8 };
+    const bent = transformSelection(source, '', bow);
+    expect([...bent.destination]).toEqual([521, 588, 653, 716, 777]);
+    const turned = transformSelection(source, '', { ...bow, bend: -4, turns: 1 });
+    expect([...turned.destination]).toEqual([525, 332, 267, 330, 521]);
+    const short = transformSelection(source, '', { ...bow, scaledHeight: 2 });
+    expect([...short.destination]).toEqual([521, 585]);
+});
+
+it('rejects a bend beyond any canvas edge before erasing or wrapping a painted row', () => {
+    const bow = { ...selectArea(0, 0), scaledHeight: 4, bend: 2 };
+    for (const placement of [{ x: 62 }, { x: 1, bend: -2 }, { y: 62, turns: 1 }, { y: 1, turns: 3 }, { bend: NaN }]) {
+        const rejected = transformSelection(source, '', { ...bow, ...placement });
+        expect(rejected.error).toBeTruthy();
+        expect(rejected.destination.size).toBe(0);
+        expect(rejected.drawing).toBe(source);
+    }
+    const hollow = { ...selectArea(0, 128), x: 63, bend: 2 };
+    expect(transformSelection(source, '', hollow).error).toBe('');
+});
 
 it('keeps the notch of a concave lasso intact when moving and erasing', () => {
     const selection = selectLasso([0, 4, 68, 65, 257, 256]);

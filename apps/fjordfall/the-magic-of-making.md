@@ -50,3 +50,16 @@ arms. Even when no whole idea fits, open **Mix parts** and try just the sides.
 | An antlered box | Arms on a tall line |
 | --- | --- |
 | ![Coral antlers and purple wings](first-play/ideas-mixed.png) | ![Robot arms without a full preset](first-play/ideas-tall.png) |
+
+## Bend one wing
+
+Keep the Dragon idea on a filled square. Close the idea tray, open **Drawing
+options → Select area → Part** and tap one wing. **Part** follows connected
+paint on the current layer across colours. Use **Lasso** when two parts touch.
+Slide **Bend** to arch the wing, then **Apply selection**. The tips stay put.
+Try **Copy**, **Flip** and the arrows to make a twin. **Undo** takes you
+back one edit at a time.
+
+| Selecting the left wing | Keeping the other wing straight |
+| --- | --- |
+| ![One multicolour wing selected](first-play/wing-selection.png) | ![A dragon with different wings](first-play/wing-bent.png) |

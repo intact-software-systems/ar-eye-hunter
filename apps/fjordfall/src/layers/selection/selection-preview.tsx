@@ -7,13 +7,17 @@ import {
 
 import { GRID_SIZE } from '../../drawing/extrusion.ts';
 import { DrawingPixels } from '../drawing-pixels.tsx';
-import { selectArea, selectLasso, type Selection, type SelectionTransform } from './drawing-selection.ts';
+import { selectArea, selectLasso, selectPart, type Selection, type SelectionTransform } from './drawing-selection.ts';
+
+export type SelectionMethod = 'Box' | 'Lasso' | 'Part';
+export const emptyPart: Selection = { ...selectArea(0, 0), mask: [] };
 
 interface PreviewProps {
     readonly area: Selection;
     readonly select: (next: Selection) => void;
     readonly preview: SelectionTransform;
-    readonly lasso: boolean;
+    readonly method: SelectionMethod;
+    readonly grid: readonly number[];
 }
 
 interface Drag {
@@ -22,19 +26,41 @@ interface Drag {
     readonly before: Selection;
 }
 
+function resolveSelection(method: SelectionMethod, grid: readonly number[], points: readonly number[]) {
+    const last = points[points.length - 1];
+    switch (method) {
+        case 'Part':
+            return selectPart(grid, last) ?? emptyPart;
+        case 'Lasso':
+            return selectLasso(points);
+        case 'Box':
+            return selectArea(points[0], last);
+    }
+}
+
 function pixel(event: PointerEvent<SVGSVGElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
     const cell = (n: number) => Math.max(0, Math.min(GRID_SIZE - 1, Math.floor(n * GRID_SIZE / rect.width)));
     return cell(event.clientX - rect.left) + GRID_SIZE * cell(event.clientY - rect.top);
 }
 
-export function SelectionPreview({ preview, area, select, lasso }: PreviewProps) {
+export function SelectionPreview({ preview, area, select, method, grid }: PreviewProps) {
     const drag = useRef<Drag | undefined>(undefined);
     const keys = useRef<number[]>([]);
     const [cursor, setCursor] = useState(32 * GRID_SIZE + 32);
     function trace(points: number[]) {
-        select(lasso ? selectLasso(points) : selectArea(points[0], points[points.length - 1]));
+        select(resolveSelection(method, grid, points));
     }
+    const pointer = createPointerHandlers({
+        drag,
+        area,
+        select,
+        trace,
+        startAt(point) {
+            keys.current = [];
+            setCursor(point);
+        }
+    });
     function moveCursor(event: KeyboardEvent<SVGSVGElement>) {
         const dx = Number(event.key === 'ArrowRight') - Number(event.key === 'ArrowLeft');
         const dy = Number(event.key === 'ArrowDown') - Number(event.key === 'ArrowUp');
@@ -56,6 +82,37 @@ export function SelectionPreview({ preview, area, select, lasso }: PreviewProps)
             trace(keys.current);
         }
     }
+    return (
+        <svg
+            className="selection-preview"
+            viewBox="0 0 64 64"
+            aria-label="Selection preview"
+            tabIndex={0}
+            onKeyDown={moveCursor}
+            onKeyUp={(event) => {
+                if (event.key === 'Shift') {
+                    keys.current = [];
+                }
+            }}
+            onBlur={() => {
+                keys.current = [];
+            }}
+            {...pointer}
+        >
+            <SelectionOverlay area={area} preview={preview} cursor={cursor} />
+        </svg>
+    );
+}
+
+interface SelectionPointerProps {
+    readonly drag: React.RefObject<Drag | undefined>;
+    readonly area: Selection;
+    readonly select: (area: Selection) => void;
+    readonly trace: (points: number[]) => void;
+    readonly startAt: (point: number) => void;
+}
+
+function createPointerHandlers({ drag, area, select, trace, startAt }: SelectionPointerProps) {
     function extend(event: PointerEvent<SVGSVGElement>) {
         if (drag.current?.id !== event.pointerId) {
             return;
@@ -73,8 +130,7 @@ export function SelectionPreview({ preview, area, select, lasso }: PreviewProps)
         }
         event.currentTarget.setPointerCapture(event.pointerId);
         const points = [pixel(event)];
-        keys.current = [];
-        setCursor(points[0]);
+        startAt(points[0]);
         drag.current = { id: event.pointerId, points, before: area };
         trace(points);
     }
@@ -90,27 +146,24 @@ export function SelectionPreview({ preview, area, select, lasso }: PreviewProps)
         }
         drag.current = undefined;
     }
+    return {
+        onPointerDown: start,
+        onPointerMove: extend,
+        onPointerUp: finish,
+        onLostPointerCapture: finish,
+        onPointerCancel: finish
+    };
+}
+
+interface OverlayProps {
+    readonly area: Selection;
+    readonly preview: SelectionTransform;
+    readonly cursor: number;
+}
+
+function SelectionOverlay({ area, preview, cursor }: OverlayProps) {
     return (
-        <svg
-            className="selection-preview"
-            viewBox="0 0 64 64"
-            aria-label="Selection preview"
-            tabIndex={0}
-            onKeyDown={moveCursor}
-            onKeyUp={(event) => {
-                if (event.key === 'Shift') {
-                    keys.current = [];
-                }
-            }}
-            onBlur={() => {
-                keys.current = [];
-            }}
-            onPointerDown={start}
-            onPointerMove={extend}
-            onPointerUp={finish}
-            onLostPointerCapture={finish}
-            onPointerCancel={finish}
-        >
+        <>
             <DrawingPixels drawing={preview.drawing} />
             <path
                 d={selectionOutline(preview.source)}
@@ -124,7 +177,7 @@ export function SelectionPreview({ preview, area, select, lasso }: PreviewProps)
                 width={1}
                 height={1}
             />
-        </svg>
+        </>
     );
 }
 
