@@ -33,3 +33,23 @@ test('pick a cast from the world and cancel without replacing an existing game',
     await button(page, 'Back to games').click();
     await expect(button(page, 'Test game')).toBeVisible();
 });
+
+test('rehearse freely and remix an underwater search offline', async ({ page, context }) => {
+    await page.goto('/#studio');
+    for (const name of ['Build', 'Games', 'My story']) {
+        await button(page, name).click();
+    }
+    await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+    });
+    await context.setOffline(true);
+    await page.getByLabel('Any route').check({ timeout: 3000 });
+    await button(page, 'Play my adventure').click();
+    await expect(page.getByText(/Quest 0 \/ 2/)).toBeVisible();
+    await button(page, 'Edit world').click();
+    await page.getByLabel('Story idea').selectOption('Underwater search');
+    await button(page, 'Keep story').click();
+    const { world } = await worldFile(page);
+    expect(world.game?.diving).toBe(true);
+    expect(world.game?.objectives.map((o) => o.kind)).toEqual(['Collect', 'Collect', 'Collect']);
+});

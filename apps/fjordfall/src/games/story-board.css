@@ -3,12 +3,12 @@
     gap: 8px;
     min-width: 0;
 }
-.build-body .story-board label {
+.story-board.story-board label {
     display: grid;
     min-width: 0;
     gap: 2px;
 }
-.build-body .story-board select {
+.story-board.story-board select {
     min-height: 44px;
     width: 100%;
     min-width: 0;

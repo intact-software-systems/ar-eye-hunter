@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { pictureStory } from '../../../../apps/fjordfall/src/games/picture-story.ts';
+import { festivalTrout, festivalWorld } from '../../../../apps/fjordfall/src/games/festival.ts';
+import { pictureStory, readStory, storyStarter } from '../../../../apps/fjordfall/src/games/picture-story.ts';
 import { instantiate } from '../../../../apps/fjordfall/src/games/templates.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
@@ -36,4 +37,57 @@ it('points to an unavailable key, duplicated role or missing actor before playin
 });
 it('puts the treasure after both guardian and key', () => {
     expect(pictureStory(world, { theme: 'Treasure hunt', ids, order: [1, 2, 0] })).toMatch(/Guardian.*before/);
+});
+
+it('can require only the parcel and destination for either driving or flying', () => {
+    for (const power of ['Drive', 'Fly'] as const) {
+        const course = festivalWorld({ event: 'Delivery Challenge', id: 'river', power, width: 3, art: [festivalTrout] });
+        const [parcel, bridge, bank] = course.objects.slice(1);
+        const story = pictureStory(course, { theme: 'Delivery', ids: [bridge.id, parcel.id, bank.id], order: [0, 1, 2], anyRoute: true });
+        if (typeof story === 'string') {
+            throw Error(story);
+        }
+        expect(story.game?.objectives.map((step) => step.kind)).toEqual(['Collect', 'Deliver']);
+        const play = new SoloPlay(story);
+        play.startAtCreation('ride');
+        let frame = play.advance(0, idleInput);
+        for (let i = 0; i < 360 && !frame.game?.result; i++) {
+            frame = play.advance(1 / 60, { ...idleInput, move: 1 });
+        }
+        expect(frame.game?.result).toContain('won');
+        expect(frame.game?.inventory).toEqual([]);
+    }
+});
+it('keeps each starter editable and playable with the right objectives', () => {
+    for (
+        const theme of [
+            'Castle escape',
+            'Underwater search',
+            'Treasure hunt',
+            'Rescue',
+            'Flying machine',
+            'Cloud race',
+            'Restore the village',
+            'Delivery'
+        ] as const
+    ) {
+        const source = storyStarter(createWorld('new'), theme);
+        const selected = source.objects.filter((item) => item.id !== 'ride').slice(0, 3);
+        const story = pictureStory(source, { theme, ids: selected.map((item) => item.id), order: [0, 1, 2] });
+        if (typeof story === 'string') {
+            throw Error(story);
+        }
+        expect(validateWorld(story), theme).toEqual([]);
+        expect(story.game?.objectives.length).toBe(3);
+        expect(story.game?.objectives[2].kind).toBe(theme === 'Cloud race' ? 'Finish' : theme === 'Underwater search' ? 'Collect' : 'Deliver');
+    }
+});
+it('remembers the chosen cast in a saved race and permits reordering its gates freely', () => {
+    const sample = storyStarter(createWorld('cast'), 'Cloud race');
+    const markers = sample.objects.slice(1).map((item) => item.id);
+    const saved = pictureStory(sample, { theme: 'Cloud race', ids: markers, order: [2, 0, 1] });
+    if (typeof saved === 'string') {
+        throw Error(saved);
+    }
+    expect(readStory(saved)).toMatchObject({ theme: 'Cloud race', ids: [markers[2], markers[0], markers[1]] });
 });

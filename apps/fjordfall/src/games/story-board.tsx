@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Thumbnail } from '../rules/target-picker.tsx';
 import type { Studio } from '../world/studio.ts';
-import { pictureStory, storyIdeas, type StoryCards } from './picture-story.ts';
-import { instantiate } from './templates.ts';
+import { pictureStory, readStory, storyIdeas, storyStarter, type StoryCards } from './picture-story.ts';
+
 import './story-board.css';
 
 interface Props {
@@ -14,16 +14,19 @@ interface Props {
 export function StoryBoard({ studio, close }: Props) {
     const { world, mode, busy, target } = studio.snapshot();
     const blank = !world.objects.length && !world.terrain && !world.game;
-    const source = blank ? instantiate(world, 'Delivery') : world;
+    const [saved] = useState(() => readStory(world));
+    const [theme, choose] = useState<StoryCards['theme']>(saved?.theme ?? 'Delivery');
+    const [anyRoute, allow] = useState(!!saved?.anyRoute);
+    const source = useMemo(() => blank ? storyStarter(world, theme) : world, [blank, world, theme]);
     const { objects } = source;
-    const [theme, choose] = useState<StoryCards['theme']>('Delivery');
-    const [ids, pick] = useState(() => [0, 1, 2].map((i) => objects[i]?.id ?? ''));
-    const [order, arrange] = useState([0, 1, 2]);
+    const [chosen, pick] = useState<readonly string[] | undefined>(saved?.ids);
+    const ids = chosen ?? [0, 1, 2].map((i) => objects.filter((item) => !blank || item.id !== 'ride')[i]?.id ?? '');
+    const [order, arrange] = useState(saved?.order ?? [0, 1, 2]);
     const roles = storyIdeas[theme];
     const selecting = target?.action.kind === 'Story' ? target.action.slot : undefined;
     useEffect(() => {
         if (selecting !== undefined && target?.candidate) {
-            pick((current) => current.map((id, i) => i === selecting ? target.candidate : id));
+            pick(ids.map((id, i) => i === selecting ? target.candidate : id));
             studio.pickTarget();
         }
     }, [studio, target, selecting]);
@@ -32,7 +35,7 @@ export function StoryBoard({ studio, close }: Props) {
             studio.pickTarget();
         }
     }, [studio]);
-    const story = pictureStory(source, { theme, ids, order });
+    const story = pictureStory(source, { theme, ids, order, anyRoute });
     function move(index: number) {
         const next = order.slice();
         [next[index - 1], next[index]] = [next[index], next[index - 1]];
@@ -57,12 +60,35 @@ export function StoryBoard({ studio, close }: Props) {
             </div>
             {blank && <small>Try three sample drawings. Keep story adds them to this empty world.</small>}
             <label>
-                Story idea<select value={theme} onChange={(e) => choose(e.target.value as StoryCards['theme'])}>
+                Story idea<select
+                    value={theme}
+                    onChange={(e) => {
+                        if (blank) {
+                            pick(undefined);
+                        }
+                        arrange([0, 1, 2]);
+                        allow(false);
+                        choose(e.target.value as StoryCards['theme']);
+                    }}
+                >
                     {Object.keys(storyIdeas).map((name) => <option key={name}>{name}</option>)}
                 </select>
             </label>
+            {theme === 'Delivery' && (
+                <label>
+                    <input
+                        type="checkbox"
+                        checked={anyRoute}
+                        aria-label="Any route"
+                        onChange={(e) => {
+                            allow(e.target.checked);
+                            arrange([0, 1, 2]);
+                        }}
+                    />Any route · skip the helper and deliver the parcel
+                </label>
+            )}
             {selecting !== undefined && <button onClick={() => studio.pickTarget()}>Cancel pick</button>}
-            {order.map((slot, index) => {
+            {order.filter((slot) => !(theme === 'Delivery' && anyRoute && slot === 0)).map((slot, index) => {
                 const role = roles[slot];
                 const current = objects.find((item) => item.id === ids[slot]);
                 return (
@@ -91,13 +117,17 @@ export function StoryBoard({ studio, close }: Props) {
                                 ))}
                             </select>
                         </label>
-                        <button aria-label={'Move ' + role + ' earlier'} disabled={!index} onClick={() => move(index)}>
+                        <button
+                            aria-label={'Move ' + role + ' earlier'}
+                            disabled={!index}
+                            onClick={() => move(order.indexOf(slot))}
+                        >
                             ↑
                         </button>
                     </div>
                 );
             })}
-            {objects.length < 3 && <small>Place three drawings in Build to tell your story.</small>}
+            {objects.length < (anyRoute ? 2 : 3) && <small>Place enough drawings in Build to tell your story.</small>}
             {typeof story === 'string' && <small role="alert">{story}</small>}
             <button
                 className="primary"

@@ -9,7 +9,7 @@ can share names. Tap an arrow to change the order. Play privately, return
 with **Edit world** and use **Keep story** to apply one undoable edit.
 Existing courses ask before replacing objectives. Cancel leaves them alone.
 
-![Early phone rehearsal with the expanded tray](cards.png)
+![Phone rehearsal with the expanded tray](cards.png)
 
 The browser first stopped at missing My story and then at missing map
 selection. Review exposed a valid key order that still put the guardian
@@ -22,3 +22,19 @@ Nine focused quest tests passed, including playing a delivery through to
 victory without changing the source. Four WebKit journeys passed across
 picture cards and existing game rehearsals. The second picture-card run
 verified returning from Play with the chosen theme and cancelling the picker.
+
+## 4C–D · Many ways to finish
+
+Choose **Any route** for a delivery without the helper checkpoint. The
+test first found an unwanted checkpoint. Both flight and road now finish
+the same two-objective course, consuming the parcel. A destination alone
+doesn't win. Use active drawings for a custom cast or try the eight ideas
+in an empty world. A race uses gates, the lagoon uses a diving search,
+and the remaining prompts use a character, an item and a destination.
+Village restoration here is a timber delivery. Change the scene in Build.
+
+Review caught a saved race reopening with the ride as its first gate.
+The board now recovers the cast from saved objectives. Reordering gates
+or finds is unrestricted. Twelve focused tests passed including all
+starter validations. Three WebKit journeys passed including a private
+offline rehearsal followed by a saved underwater search.
