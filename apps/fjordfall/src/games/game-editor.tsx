@@ -1,5 +1,6 @@
 import { Play } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
+import { AdventureEditor } from './outcomes/adventure-editor.tsx';
 
 import type { WorldObject } from '../world/fjord-world.ts';
 import type { StudioMode } from '../world/studio-view.ts';
@@ -29,6 +30,7 @@ export function GameEditor(
     const { world } = studio.snapshot();
     const race = makeShellRace(world);
     const [story, showStory] = useState(false);
+    const [adventure, editAdventure] = useState(false);
     const templatesStart = useRef<HTMLButtonElement>(null);
     const raceButton = useRef<HTMLButtonElement>(null);
     const [course, replaceCourse] = useState(0);
@@ -38,6 +40,9 @@ export function GameEditor(
             raceButton.current.focus({ preventScroll: true });
         }
     }, [course]);
+    if (adventure) {
+        return <AdventureEditor key={world.id} studio={studio} close={() => editAdventure(false)} />;
+    }
     if (story) {
         return <StoryBoard key={world.id} studio={studio} close={() => showStory(false)} />;
     }
@@ -70,6 +75,7 @@ export function GameEditor(
             <div className="row">
                 <h2>{world.game ? 'Templates' : 'Games'}</h2>
                 {!studio.room && <button onClick={() => showStory(true)}>My story</button>}
+                {!studio.room && <button onClick={() => editAdventure(true)}>Open adventures</button>}
                 <Adventures studio={studio} />
                 <button onClick={close}>Done</button>
             </div>
@@ -203,10 +209,14 @@ function EditGame({ studio, game, showTemplates, close }: EditGameProps) {
                     <Play />Test game
                 </button>
             )}
-            <CourseObjectives objects={world.objects} game={game} patch={patch} />
-            <GameSettings game={game} patch={patch} />
-            {!game.quest && <p>Zero disables a limit. Checkpoints follow the order you assign them.</p>}
-            <Spawn terrain={!!world.terrain} game={game} patch={patch} />
+            {game.outcome ? <p>{game.outcome} · Choose Open adventures to remix.</p> : (
+                <>
+                    <CourseObjectives objects={world.objects} game={game} patch={patch} />
+                    <GameSettings game={game} patch={patch} />
+                    {!game.quest && <p>Zero disables a limit. Checkpoints follow the order you assign them.</p>}
+                    <Spawn terrain={!!world.terrain} game={game} patch={patch} />
+                </>
+            )}
             <button
                 onClick={() => {
                     const { game: removed, ...free } = world;

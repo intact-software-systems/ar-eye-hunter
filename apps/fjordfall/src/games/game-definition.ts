@@ -22,7 +22,9 @@ export type Objective =
         | { readonly kind: Exclude<typeof objectives[number], 'Craft'>; }
         | { readonly kind: 'Craft'; readonly ingredients: readonly [string, string]; }
     );
+export const outcomes = ['The Floating Village', 'The Great Migration'] as const;
 export interface GameDefinition {
+    readonly outcome?: typeof outcomes[number];
     readonly rounds?: number;
     readonly quest?: boolean;
     readonly diving?: boolean;
@@ -34,6 +36,13 @@ export interface GameDefinition {
     readonly objectives: readonly Objective[];
 }
 export function gameIssues(game: GameDefinition, objects: readonly WorldObject[]) {
+    if (
+        game.outcome &&
+        (game.objectives.length !== 3 || game.objectives.some((g) => g.kind !== 'Checkpoint') || game.rounds ||
+            game.quest)
+    ) {
+        return ['Keep three different drawings in the adventure or choose Free play.'];
+    }
     if (game.quest && game.objectives.some((goal) => goal.kind === 'Build' || goal.kind === 'Switch')) {
         return ['Remove Build and Switch objectives before starting an ordered quest.'];
     }

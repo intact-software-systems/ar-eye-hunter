@@ -1,0 +1,95 @@
+import { expect, it } from 'vitest';
+
+import { GameSession } from '../../../../../apps/fjordfall/src/games/game-session.ts';
+import { openAdventure } from '../../../../../apps/fjordfall/src/games/outcomes/open-adventure.ts';
+import { Participant } from '../../../../../apps/fjordfall/src/play/participant.ts';
+import { walkingFootprint } from '../../../../../apps/fjordfall/src/play/physics/collision.ts';
+import { computePlaySpace } from '../../../../../apps/fjordfall/src/play/physics/play-space.ts';
+import { PlayObject } from '../../../../../apps/fjordfall/src/play/play-object.ts';
+import { idleInput, SoloPlay } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
+import { createWorld } from '../../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { validateWorld } from '../../../../../apps/fjordfall/src/world/world-file.ts';
+
+function start(theme: Parameters<typeof openAdventure>[1]) {
+    const world = openAdventure(createWorld('mine'), theme);
+    expect(validateWorld(world)).toEqual([]);
+    const bodies = world.objects.map((o) => new PlayObject(o));
+    const objects = new Map(bodies.map((o) => [o.item.id, o]));
+    const player = new Participant('solo', { point: walkingFootprint(world.game.spawn), floor: 0 });
+    const game = new GameSession(world.game, world.objects);
+    let tick = 0;
+    function advance(players = [player]) {
+        game.advance({ tick: ++tick, players, objects, space: computePlaySpace(bodies, players) });
+        return game.status(player, tick);
+    }
+    return { player, bodies, advance };
+}
+
+it.each(['stairs', 'dragon', 'lift'])('takes a villager home via %s and ignores an empty vehicle', (method) => {
+    const { bodies, player, advance } = start('The Floating Village');
+    const [villager, lift, home, dragon] = bodies;
+    player.pedestrian = walkingFootprint(home.box);
+    player.floor = home.elevation;
+    expect(advance().result).toBe('');
+    player.floor = 0;
+    if (method === 'dragon') {
+        player.driver = dragon;
+        dragon.box = { ...dragon.box, x: villager.box.x, z: villager.box.z };
+    }
+    player.pedestrian = walkingFootprint(villager.box);
+    expect(advance().result).toBe('');
+    if (method === 'lift') {
+        player.pedestrian = walkingFootprint(lift.box);
+        for (let i = 0; i < 180; i++) {
+            advance();
+        }
+    }
+    else if (method === 'dragon') {
+        dragon.box = { ...dragon.box, x: home.box.x, z: home.box.z };
+        dragon.altitude = home.elevation;
+    }
+    else {
+        player.pedestrian = walkingFootprint(home.box);
+        player.floor = home.elevation;
+    }
+    expect(advance().result).toBe('Together won');
+    expect(villager.lit).toBe(true);
+});
+
+it('counts two distinct animals and lets the walker retry', () => {
+    const { bodies: [first, second, home], player, advance } = start('The Great Migration');
+    for (const target of [first, home, first, home]) {
+        player.pedestrian = walkingFootprint(target.box);
+        expect(advance().result).toBe('');
+    }
+    player.pedestrian = walkingFootprint(second.box);
+    advance();
+    player.pedestrian = walkingFootprint(home.box);
+    expect(advance().result).toBe('Together won');
+});
+
+it('boards the lift on foot and finishes in the real terrain', () => {
+    const world = openAdventure(createWorld('test'), 'The Floating Village');
+    const play = new SoloPlay(world);
+    for (let i = 0; i < 310; i++) {
+        play.advance(1 / 60, { ...idleInput, move: 1 });
+    }
+    expect(play.advance(0, idleInput).game?.result).toBe('Together won');
+});
+
+it('returns a stranded passenger on disconnect and abandons a hijacked lift', () => {
+    const { player, bodies: [actor, lift], advance } = start('The Floating Village');
+    player.pedestrian = walkingFootprint(actor.box);
+    const origin = { ...actor.box };
+    advance();
+    advance([]);
+    expect(actor.box).toEqual(origin);
+    advance();
+    player.pedestrian = walkingFootprint(lift.box);
+    advance();
+    actor.heldBy = 'other';
+    for (let i = 0; i < 150; i++) {
+        advance();
+    }
+    expect(advance().result).toBe('');
+});

@@ -1,0 +1,80 @@
+import { useState } from 'react';
+import { Thumbnail } from '../../rules/target-picker.tsx';
+import type { Studio } from '../../world/studio.ts';
+import { outcomes } from '../game-definition.ts';
+import { openAdventure, roles, type AdventureGoal } from './open-adventure.ts';
+
+interface Props {
+    readonly studio: Studio;
+    readonly close: () => void;
+}
+export function AdventureEditor({ studio, close }: Props) {
+    const { world, busy, mode } = studio.snapshot();
+    const [theme, choose] = useState<AdventureGoal>(world.game?.outcome ?? outcomes[0]);
+    const blank = !world.objects.length && !world.terrain && !world.game;
+    const sample = openAdventure(world, theme);
+    const source = blank ? sample : world;
+    const [cast, assign] = useState(() =>
+        world.game?.outcome ? world.game.objectives.map((g) => g.object) : source.objects.slice(0, 3).map((o) => o.id)
+    );
+    const objectives = sample.game.objectives.map((goal, i) => ({ ...goal, object: cast[i] }));
+    const draft = { ...source, game: { ...sample.game, spawn: source.game?.spawn ?? sample.game.spawn, objectives } };
+    const issue = cast.length !== 3 || cast.some((id) => !source.objects.some((o) => o.id === id))
+        ? 'Place three drawings in Build.'
+        : new Set(cast).size !== 3
+        ? 'Choose three different drawings.'
+        : '';
+    const disabled = !!issue || busy || mode !== 'Build' || !!studio.room;
+    function keep() {
+        if (world.game && !window.confirm('Replace these objectives? Your drawings stay.')) {
+            return;
+        }
+        if (studio.commit(draft)) {
+            close();
+        }
+    }
+    return (
+        <section className="story-board" aria-label="Open adventures">
+            <button onClick={close}>Back to games</button>
+            <label>
+                Adventure idea<select value={theme} onChange={(e) => choose(e.target.value as AdventureGoal)}>
+                    {outcomes.map((name) => <option key={name}>{name}</option>)}
+                </select>
+            </label>
+            <small>
+                {blank
+                    ? 'Try the sample or keep it to edit in Build.'
+                    : 'Choose your own cast. Use still drawings as markers.'}
+            </small>
+            {roles[theme].map((role, i) => {
+                const actor = source.objects.find((item) => item.id === cast[i]);
+                return (
+                    <label key={role}>
+                        {role}
+                        {actor && (
+                            <span style={{ width: 44, height: 44 }}>
+                                <Thumbnail item={actor} fit />
+                            </span>
+                        )}
+                        <select
+                            aria-label={role}
+                            value={actor?.id ?? ''}
+                            onChange={(e) =>
+                                assign(roles[theme].map((_, index) => index === i ? e.target.value : cast[index]))}
+                        >
+                            <option value="">Choose drawing</option>
+                            {source.objects.map((item, index) => (
+                                <option key={item.id} value={item.id}>{index + 1}. {item.name}</option>
+                            ))}
+                        </select>
+                    </label>
+                );
+            })}
+            {issue && <small role="alert">{issue}</small>}
+            <button disabled={disabled} className="primary" onClick={() => studio.testGame(draft)}>
+                Rehearse adventure
+            </button>
+            <button disabled={disabled} onClick={keep}>Keep adventure</button>
+        </section>
+    );
+}

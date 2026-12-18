@@ -11,7 +11,7 @@ import {
     palette,
     surfaceEffects
 } from '../../drawing/palette.ts';
-import { objectives } from '../../games/game-definition.ts';
+import { objectives, outcomes } from '../../games/game-definition.ts';
 import { directions, layerLimit } from '../../layers/drawing-layers.ts';
 import { villageParts } from '../../library/village/village-part.ts';
 import { partIdSchema, partsSchema } from '../../parts/parts-schema.ts';
@@ -330,7 +330,7 @@ export const isWorldShape = new Ajv({ strict: true }).compile<FjordWorld>(record
         goal: integer(0, 99999),
         spawn: point,
         objectives: list(objective, 64)
-    }, { diving: { type: 'boolean' }, quest: { type: 'boolean' }, rounds: integer(1, 9) }),
+    }, { outcome: { enum: outcomes }, diving: { type: 'boolean' }, quest: { type: 'boolean' }, rounds: integer(1, 9) }),
     terrain: landscapeRecord({
         fog: integer(0, 100),
         edits: {

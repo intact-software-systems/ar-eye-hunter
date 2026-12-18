@@ -12,6 +12,7 @@ import { GameSeries } from './game-series.ts';
 import { hasDistinctPlayers } from './has-distinct-players.ts';
 import { objectiveContacts } from './objective-contacts.ts';
 import { ObjectiveProgress, type Run } from './objective-progress.ts';
+import { AdventureRun } from './outcomes/adventure-run.ts';
 
 export namespace GameSession {
     export interface Tick {
@@ -32,6 +33,7 @@ export namespace GameSession {
 
 export class GameSession {
     private readonly definition: GameDefinition;
+    private readonly adventure?: AdventureRun;
     private readonly runs = new Map<string, Run>();
     private winner = '';
     private endTick = 0;
@@ -39,6 +41,9 @@ export class GameSession {
     private readonly series?: GameSeries;
     constructor(definition: GameDefinition, objects: readonly WorldObject[] = []) {
         this.definition = definition;
+        if (definition.outcome) {
+            this.adventure = new AdventureRun(definition);
+        }
         if (definition.rounds && definition.rounds > 1) {
             this.series = new GameSeries(definition.rounds);
         }
@@ -106,6 +111,12 @@ export class GameSession {
     }
     advance(frame: GameSession.Tick) {
         const { tick, players } = frame;
+        if (this.adventure) {
+            if (!this.winner && this.adventure.advance(frame)) {
+                this.winner = 'Together won';
+            }
+            return;
+        }
         if (this.winner) {
             return;
         }
@@ -164,9 +175,9 @@ export class GameSession {
             scores,
             seconds: Math.max(0, this.definition.seconds - Math.floor((this.endTick || tick) / 60)),
             result: this.series?.result(this.winner, tick) ?? this.winner,
-            instruction: next?.instruction ?? this.definition.instructions,
+            instruction: this.adventure?.instruction ?? next?.instruction ?? this.definition.instructions,
             place: scores.findIndex((score) => score.name === run.team) + 1,
-            progress: this.series?.progress(progress) ?? progress,
+            progress: this.adventure?.progress ?? this.series?.progress(progress) ?? progress,
             inventory: [...player.inventory].slice(0, 64)
         };
     }

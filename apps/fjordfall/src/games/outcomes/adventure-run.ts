@@ -1,0 +1,104 @@
+import type { Participant } from '../../play/participant.ts';
+import type { PlayObject } from '../../play/play-object.ts';
+import type { GameDefinition } from '../game-definition.ts';
+import type { GameSession } from '../game-session.ts';
+
+function near(player: Participant, target: PlayObject) {
+    const point = player.driver?.box ?? player.pedestrian;
+    const height = player.driver?.elevation ?? player.floor + player.altitude;
+    return Math.abs(height - target.elevation) < 1.2 &&
+        Math.hypot(point.x - target.box.x, point.z - target.box.z) < 1.25;
+}
+
+function move(actor: PlayObject, point: { x: number; z: number; }, height: number) {
+    actor.box = { ...actor.box, x: point.x, z: point.z };
+    actor.altitude = height - actor.floor - actor.placementHeight;
+}
+
+export class AdventureRun {
+    private readonly arrived = new Set<string>();
+    private escort?: Participant;
+    private passenger?: PlayObject;
+    private liftAt?: number;
+    private readonly game: GameDefinition;
+    instruction = '';
+    progress = '';
+    constructor(game: GameDefinition) {
+        this.game = game;
+    }
+    advance(frame: GameSession.Tick) {
+        const [first, second, home] = this.game.objectives.map((goal) => frame.objects.get(goal.object));
+        if (!first || !second || !home || first.broken || second.broken || home.broken) {
+            this.instruction = 'Return to Build to restore all three drawings.';
+            return false;
+        }
+        const migration = this.game.outcome === 'The Great Migration';
+        const group = migration ? [first, second] : [first];
+        if (!this.passenger) {
+            this.instruction = migration
+                ? 'Find both animals and bring each to the meadow.'
+                : 'Meet the villager ahead. Try the dragon, stairs or lift.';
+            for (const actor of group) {
+                const player = frame.players.find((p) => near(p, actor));
+                if (player && !this.arrived.has(actor.item.id) && !actor.heldBy && !actor.carrier) {
+                    this.escort = player;
+                    this.passenger = actor;
+                    break;
+                }
+            }
+        }
+        if (this.escort && this.passenger) {
+            this.travel(frame, home, migration ? undefined : second);
+        }
+        this.progress = 'Home ' + this.arrived.size + ' / ' + group.length;
+        return this.arrived.size === group.length;
+    }
+    private travel(frame: GameSession.Tick, home: PlayObject, lift: PlayObject | undefined) {
+        const player = this.escort!;
+        const actor = this.passenger!;
+        if (!frame.players.includes(player) || actor.heldBy || actor.carrier) {
+            if (!actor.heldBy && !actor.carrier) {
+                move(actor, actor.item, actor.floor + actor.placementHeight);
+            }
+            if (lift && this.liftAt !== undefined) {
+                move(lift, lift.item, lift.floor + lift.placementHeight);
+            }
+            this.liftAt = undefined;
+            this.passenger = undefined;
+            this.escort = undefined;
+            return;
+        }
+        if (lift && this.liftAt === undefined && near(player, lift) && !player.driver) {
+            this.liftAt = frame.tick;
+        }
+        if (lift && this.liftAt !== undefined) {
+            this.instruction = 'Up to the village!';
+            const remaining = Math.max(1, 120 - (frame.tick - this.liftAt));
+            move(lift, {
+                x: lift.box.x + (home.box.x - lift.box.x) / remaining,
+                z: lift.box.z + (home.box.z - lift.box.z) / remaining
+            }, lift.elevation + (home.elevation - lift.elevation) / remaining);
+            move(actor, lift.box, lift.deck);
+            if (remaining > 1) {
+                return;
+            }
+        }
+        else {
+            this.instruction = actor.item.name + ' is with you. Reach ' + home.item.name + '.';
+            const position = player.driver?.box ?? player.pedestrian;
+            move(
+                actor,
+                { x: position.x + .62, z: position.z },
+                player.driver?.deck ?? player.floor + player.altitude + .25
+            );
+            if (!near(player, home)) {
+                return;
+            }
+        }
+        move(actor, { x: home.box.x + (this.arrived.size ? 1 : -1), z: home.box.z }, home.elevation);
+        actor.lit = true;
+        this.arrived.add(actor.item.id);
+        this.passenger = undefined;
+        this.escort = undefined;
+    }
+}
