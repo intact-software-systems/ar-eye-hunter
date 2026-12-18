@@ -22,7 +22,7 @@ export interface QuickMovesProps {
 }
 
 export interface MoveOffer {
-    readonly move: TravelControl | Gait | 'Swim';
+    readonly move: TravelControl | Gait | 'Swim' | 'Step ashore';
     readonly model: WorldObject;
     readonly destination: Destination;
     readonly world: FjordWorld;
@@ -49,7 +49,27 @@ export function proposeMoves({ studio, source }: QuickMovesProps): MoveChoices {
     const local = offers.filter((offer) => offer.destination === origin);
     const candidates = local.length ? local : offers;
     const suggested = candidates.find((offer) => offer.move === preferred) ?? candidates[0];
+    const shore = proposeShore(studio, source, origin);
+    if (shore) {
+        offers.push(shore);
+    }
     return { origin, source, offers, suggested, swimIssue: typeof swim === 'string' ? swim : undefined };
+}
+
+function proposeShore(studio: Studio, source: WorldObject, origin: FjordWorld): MoveOffer | undefined {
+    const destination = 'Archipelago';
+    const island = createLaunchWorld(studio, destination);
+    const trial = prepareLaunch({
+        // Start on the open bank west of the cabin, clear of its overhanging roof.
+        source: { ...source, x: 0, z: 16 },
+        kind: 'Building',
+        destination: { ...island, sketch: origin.sketch },
+        nextId: studio.nextId
+    });
+    if (typeof trial === 'string' || 'issue' in trial) {
+        return;
+    }
+    return { move: 'Step ashore', destination, model: source, item: trial.item, world: trial.world, reason: '' };
 }
 
 function proposeTravelMoves(studio: Studio, source: WorldObject, origin: FjordWorld) {

@@ -1,7 +1,8 @@
 import {
     Bug,
     Fish,
-    Footprints
+    Footprints,
+    TreePine
 } from 'lucide-react';
 import { useId, useState } from 'react';
 
@@ -48,7 +49,7 @@ export function QuickMoves(props: QuickMovesProps) {
                 )
             )}
             {choices.swimIssue && <small>Swim unavailable. {choices.swimIssue}</small>}
-            {offers.length < 4 && (
+            {offers.filter((offer) => offer.move !== 'Step ashore').length < 4 && (
                 <small>No safe start for some moves. Check abilities or choose a world manually.</small>
             )}
         </div>
@@ -64,14 +65,18 @@ interface DestinationMovesProps {
 
 function DestinationMoves({ moves, suggested, locked, launch }: DestinationMovesProps) {
     const description = useId();
+    const location = useId();
     const [{ world, destination, reason }] = moves;
     const wings = moves.some((offer) => offer.move === 'Fly' && offer.model.travelDesign?.wings);
     const smaller = moves.find((offer) => (offer.item.scale ?? 1) < (offer.model.scale ?? 1));
     return (
         <div className="destination-moves">
             <small id={description}>
-                {reason}Editable copy in {typeof destination === 'string' && 'a new world · '}
-                <strong>{world.name}</strong>
+                {reason}
+                <span id={location}>
+                    Editable copy in {typeof destination === 'string' && 'a new world · '}
+                    <strong>{world.name}</strong>
+                </span>
                 {wings && ' · Fly with removable wings'}
                 {smaller && ' · Swim at ' + (smaller.item.scale ?? 1) * 100 + '%'}
             </small>
@@ -79,12 +84,12 @@ function DestinationMoves({ moves, suggested, locked, launch }: DestinationMoves
                 <button
                     key={offer.move}
                     className={offer === suggested ? 'primary' : undefined}
-                    aria-describedby={description}
+                    aria-describedby={offer.move === 'Step ashore' ? location : description}
                     disabled={locked}
                     onClick={() => launch(offer)}
                 >
                     <MoveIcon move={offer.move} />
-                    {offer.move} now
+                    {offer.move === 'Step ashore' ? offer.move : offer.move + ' now'}
                 </button>
             ))}
         </div>
@@ -93,6 +98,8 @@ function DestinationMoves({ moves, suggested, locked, launch }: DestinationMoves
 
 function MoveIcon({ move }: { readonly move: MoveOffer['move']; }) {
     switch (move) {
+        case 'Step ashore':
+            return <TreePine />;
         case 'Swim':
             return <Fish />;
         case 'Walk':

@@ -57,6 +57,10 @@ test('dry land explains why Swim now needs a new Archipelago', async ({ page }) 
     }
     const swim = button(page, 'Swim now');
     await expect(swim).toHaveAccessibleDescription(/water.*editable copy.*new.*Archipelago/i);
+    await expect(button(page, 'Step ashore')).toHaveAccessibleDescription(
+        /^Editable copy in a new world · Archipelago$/,
+        { timeout: 2500 }
+    );
     await swim.click();
     await expect(button(page, 'Dive')).toBeVisible();
     await button(page, 'Return to shore').click();

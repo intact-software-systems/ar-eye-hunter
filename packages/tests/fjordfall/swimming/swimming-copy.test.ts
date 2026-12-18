@@ -5,8 +5,10 @@ import { roundSketch } from '../../../../apps/fjordfall/src/drawing/round-sketch
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { motionPreview } from '../../../../apps/fjordfall/src/swimming/motion-picker.tsx';
 import { prepareIsland, swimTrial } from '../../../../apps/fjordfall/src/swimming/prepare-island.ts';
+import { proposeMoves } from '../../../../apps/fjordfall/src/swimming/quick-moves/propose-moves.ts';
 import { createTerrain, type TerrainMaterial } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { swimStarter } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
+import { terrainCell } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
 import { WorldLibrary } from '../../../../apps/fjordfall/src/world/world-library.ts';
@@ -38,6 +40,23 @@ const grid = Array.from({ length: AREA }, (_, i) => {
 const painted = { ...drawing, sketch: { ...createSketch(), grid } };
 const boot = { ...painted, parts: [{ ...motionPreview(painted, 'Bob').motion, id: 'bounce' }] };
 const canvas = { ...drawing, sketch: { ...createSketch(), grid: Array<number>(AREA).fill(2) } };
+
+it('keeps the view from the landing spot to a moving boot clear of the lagoon cabin', () => {
+    const { offers } = proposeMoves({ studio: workshop(), source: boot });
+    const { world, item } = offers.find((offer) => offer.move === 'Step ashore')!;
+    for (const aspect of [1366 / 768, 390 / 844]) {
+        const play = new SoloPlay(world);
+        play.startAtCreation(item.id, aspect);
+        const { camera } = play.advance(0, { ...idleInput, aspect });
+        const distance = Math.hypot(camera.x - item.x, camera.z - item.z);
+        for (let d = 0; d < distance; d += .25) {
+            const x = Math.floor(camera.x - d * Math.sin(camera.yaw));
+            const z = Math.floor(camera.z - d * Math.cos(camera.yaw));
+            const y = Math.floor(camera.y + d * Math.tan(camera.pitch));
+            expect(terrainCell(world.terrain!, { x, y, z })).toBe('Air');
+        }
+    }
+});
 
 it('fits the largest viable copy for the actual shore and swims without changing the drawing', () => {
     const studio = workshop();

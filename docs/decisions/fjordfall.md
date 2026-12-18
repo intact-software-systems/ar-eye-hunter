@@ -121,3 +121,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ117](fjordfall/fj117.md#fj117) Give someone one editable drawing offline — In force
 - [FJ118](fjordfall/fj118.md#fj118) Keep the entire paper available for the first mark — In force
 - [FJ119](fjordfall/fj119.md#fj119) Preview a first mark in motion before committing it — In force
+- [FJ120](fjordfall/fj120.md#fj120) Land a copy on the open bank with matching paper — In force

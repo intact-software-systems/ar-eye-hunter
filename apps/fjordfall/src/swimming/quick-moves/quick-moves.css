@@ -24,4 +24,13 @@
     .swim-workshop:has(.quick-moves) .swim-window { max-height: 68dvh; }
     .quick-moves, .destination-moves { gap: 4px; }
     .quick-moves button { min-height: 44px; }
+    .destination-moves:has(button:nth-of-type(4)) {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .destination-moves:has(button:nth-of-type(4)) button {
+        flex-direction: column;
+        gap: 2px;
+        padding: 2px;
+        font-size: 12px;
+    }
 }

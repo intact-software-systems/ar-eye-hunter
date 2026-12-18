@@ -97,7 +97,7 @@ test('keep for later, retry a failed flight and ignore another tap during save',
     expect(world.objects[0].travelDesign?.wings?.tint).toBe(0xff3399);
 });
 
-test('show face and companion alongside the five quick starts in short landscape', async ({ page }) => {
+test('show face and companion alongside the six quick starts in short landscape', async ({ page }) => {
     await page.setViewportSize({ width: 568, height: 320 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/#studio');
@@ -106,7 +106,17 @@ test('show face and companion alongside the five quick starts in short landscape
     await page.screenshot({ path: test.info().outputPath('landscape.png') });
     expect(await dialog.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
     for (
-        const name of ['See preview', 'Fly now', 'Drive now', 'Walk now', 'Crawl now', 'Swim now', 'Face', 'Companion']
+        const name of [
+            'See preview',
+            'Fly now',
+            'Drive now',
+            'Walk now',
+            'Crawl now',
+            'Swim now',
+            'Step ashore',
+            'Face',
+            'Companion'
+        ]
     ) {
         const control = dialog.getByRole('button', { name, exact: true });
         await expect(control).toBeInViewport({ ratio: 1, timeout: 2500 });

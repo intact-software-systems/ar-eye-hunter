@@ -26,3 +26,14 @@ shows a different still pose. **Play preview** starts animation on request.
 opens Create with the movement attached. If a 3D draft already has a
 movement, use **Make 3D → Bring to life** to change it. **Place in world
 → Place** makes one copy in the current world.
+
+### Step ashore
+
+In Create choose **Bring to life → Step ashore**. You arrive facing
+your creation on the bank of a new Archipelago. The original stays
+in its own world. **Edit world → Draw** opens matching paper on the
+island. Changes there belong to the island alone.
+
+For a different destination choose **Bring to life → Launch as…**.
+**Building** lets you visit the copy on foot. Choose a world and
+preview the location before you visit.

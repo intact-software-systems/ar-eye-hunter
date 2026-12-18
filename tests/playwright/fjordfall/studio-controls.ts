@@ -47,9 +47,10 @@ export function loseGraphicsContext(node: HTMLCanvasElement) {
     extension.loseContext();
 }
 
-export async function hasDrawingAndWater({ bytes, drawing }: {
+export async function hasDrawingAndWater({ bytes, drawing, minimumWater = .2 }: {
     readonly bytes: string;
     readonly drawing: 'boot' | 'trout';
+    readonly minimumWater?: number;
 }) {
     const image = new Image();
     image.src = 'data:image/png;base64,' + bytes;
@@ -79,7 +80,7 @@ export async function hasDrawingAndWater({ bytes, drawing }: {
     const visible = drawing === 'trout'
         ? orange > area * .003
         : gold > area * .01 && red > area * .0001;
-    return visible && turquoise > area * .2;
+    return visible && turquoise > area * minimumWater;
 }
 
 export async function holdWorldSave(afterArchive = false) {
