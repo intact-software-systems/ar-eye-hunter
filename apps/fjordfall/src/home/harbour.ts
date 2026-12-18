@@ -1,9 +1,16 @@
+import { setAbility } from '../abilities/ability.ts';
 import { createWorkshop } from '../library/village/create-workshop.ts';
 import { createVillageDrawing, extrude } from '../library/village/village-drawing.ts';
 import { createTerrain, type Terrain, type TerrainMaterial } from '../terrain/landscapes.ts';
 import { protectedCell } from '../terrain/voxel-world.ts';
 import { createObject, createWorld, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
 import { miniatureCopy } from '../world/miniature-copy.ts';
+
+export type DisplayRole = 'Gallery' | 'Boat' | 'Fly';
+export interface IslandLayout {
+    readonly roles: readonly DisplayRole[];
+    readonly square: boolean;
+}
 
 export function exhibitId(index: number) {
     return 'exhibit-' + index;
@@ -31,9 +38,16 @@ function island(): Terrain {
     };
 }
 
-function exhibit(world: FjordWorld, source: WorldObject, index: number) {
+function exhibit(world: FjordWorld, source: WorldObject, { index, role }: { index: number; role: DisplayRole; }) {
     const point = { x: [0, -4, 4][index], z: 7.2 };
     const base = createObject(world, exhibitId(index), point);
+    const copy = { ...miniatureCopy(base, source).item, name: source.name };
+    if (role === 'Boat') {
+        return [setAbility({ ...copy, x: [1, 8, -3][index], z: -8 }, 'Float', true)];
+    }
+    if (role === 'Fly') {
+        return [setAbility(copy, 'Fly', true)];
+    }
     const stand = extrude([
         '22222222222222222222',
         '1BBBBBBBBBBBBBBBBBB1',
@@ -45,14 +59,26 @@ function exhibit(world: FjordWorld, source: WorldObject, index: number) {
     return [
         { ...createObject({ ...world, sketch: stand }, 'stand-' + index, point), name: 'Display stand' },
         {
-            ...miniatureCopy(base, source).item,
-            name: source.name,
+            ...copy,
             height: .6
         }
     ];
 }
 
-export function createHarbour(id: string, exhibits: readonly WorldObject[]): FjordWorld {
+function villageSquare(world: FjordWorld) {
+    const stage = { ...createVillageDrawing(world, 'Path'), name: 'Stage', id: 'stage', scale: 1.5, x: 5, z: 3 };
+    const seat = createVillageDrawing(world, 'Seat');
+    return [
+        stage,
+        ...[4, 6].map((x, index) => ({ ...seat, id: 'audience-' + index, name: 'Audience', turns: 2, x, z: 5 }))
+    ];
+}
+
+export function createHarbour(
+    id: string,
+    exhibits: readonly WorldObject[],
+    layout: IslandLayout = { roles: [], square: false }
+): FjordWorld {
     const world = { ...createWorld(id), name: 'My island', terrain: island() };
     let next = 0;
     const workshop = createWorkshop(
@@ -69,6 +95,8 @@ export function createHarbour(id: string, exhibits: readonly WorldObject[]): Fjo
         x,
         z: -9.5
     }));
-    const gallery = exhibits.slice(0, 3).flatMap((source, index) => exhibit(world, source, index));
-    return { ...world, objects: [...cottage, ...lamps, ...gallery] };
+    const gallery = exhibits.slice(0, 3).flatMap((source, index) =>
+        exhibit(world, source, { index, role: layout.roles[index] ?? 'Gallery' })
+    );
+    return { ...world, objects: [...cottage, ...lamps, ...(layout.square ? villageSquare(world) : []), ...gallery] };
 }

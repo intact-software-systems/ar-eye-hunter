@@ -135,7 +135,11 @@ function Arrival({ studio, island, target, friends, disabled, choose, depart }: 
                                 : item.villagePart === 'Door'
                                 ? 'My house'
                                 : item.id.startsWith('exhibit-')
-                                ? 'Snapshot · ' + item.name
+                                ? (item.abilities?.enabled.includes('Fly')
+                                    ? 'Fly · '
+                                    : item.abilities?.enabled.includes('Float')
+                                    ? 'Sail · '
+                                    : 'Snapshot · ') + item.name
                                 : item.name}
                         </option>
                     ))}

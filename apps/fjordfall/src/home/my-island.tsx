@@ -7,11 +7,12 @@ import { projectName, type FjordWorld, type WorldObject } from '../world/fjord-w
 import { canSwitchWorld } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
 import { validateWorld } from '../world/world-file.ts';
-import { createHarbour, exhibitId } from './harbour.ts';
+import { createHarbour, exhibitId, type DisplayRole } from './harbour.ts';
 import { IslandReturn } from './island-return.tsx';
 import './my-island.css';
 
 interface Exhibit {
+    readonly role: DisplayRole;
     readonly home: string;
     readonly item: WorldObject;
 }
@@ -21,12 +22,15 @@ interface IslandProps {
     readonly enter: () => void;
 }
 
-export async function openIsland(studio: Studio, exhibits: readonly Exhibit[]) {
+export async function openIsland(studio: Studio, exhibits: readonly Exhibit[], square = false) {
     const view = studio.snapshot();
     if (studio.room || !canSwitchWorld(view)) {
         return false;
     }
-    const island = createHarbour(studio.nextId(), exhibits.map((choice) => choice.item));
+    const island = createHarbour(studio.nextId(), exhibits.map((choice) => choice.item), {
+        roles: exhibits.map((choice) => choice.role),
+        square
+    });
     const [issue] = validateWorld(island);
     if (issue) {
         studio.message('Try another display. ' + issue);
@@ -51,12 +55,13 @@ export async function openIsland(studio: Studio, exhibits: readonly Exhibit[]) {
 
 export function MyIsland({ studio, enter }: IslandProps) {
     const [exhibits, arrange] = useState<Exhibit[]>([]);
+    const [square, toggle] = useState(false);
     const [saving, wait] = useState(false);
     const view = studio.snapshot();
     const homes = view.worlds.filter((world) => world.objects.length && !world.game && !challengeName(world));
     async function create() {
         wait(true);
-        if (await openIsland(studio, exhibits)) {
+        if (await openIsland(studio, exhibits, square)) {
             enter();
         }
         wait(false);
@@ -71,6 +76,16 @@ export function MyIsland({ studio, enter }: IslandProps) {
             <IslandReturn studio={studio} enter={enter} />
             <p>Build a new harbour. Pick up to three drawings to visit their worlds in Play.</p>
             <small>Display copies go with the island when shared. Travel links stay on this device.</small>
+            <label className="square">
+                <input
+                    type="checkbox"
+                    checked={square}
+                    disabled={saving}
+                    onChange={(e) => toggle(e.target.checked)}
+                />Village square
+            </label>
+            {square && <small>Invite a travelling friend to the stage. Use Build to arrange homes.</small>}
+            <Selected exhibits={exhibits} arrange={arrange} disabled={saving} />
             {view.notice && <p role="alert">{view.notice}</p>}
             {homes.length > 0 && (
                 <Displays key={homes[0].id} homes={homes} exhibits={exhibits} arrange={arrange} disabled={saving} />
@@ -104,19 +119,6 @@ function Displays({ homes, exhibits, arrange, disabled }: DisplayProps) {
                     {homes.map((slot) => <option key={slot.id} value={slot.id}>{savedWorldName(homes, slot)}</option>)}
                 </select>
             </label>
-            <div className="row" aria-label="Island displays">
-                {exhibits.map(({ item }, index) => (
-                    <button
-                        key={index}
-                        disabled={disabled}
-                        aria-label={'Remove display ' + (index + 1)}
-                        onClick={() => arrange(exhibits.filter((_, at) => at !== index))}
-                    >
-                        <Thumbnail fit item={item} />
-                        {index + 1} ×
-                    </button>
-                ))}
-            </div>
             <section aria-label="Drawings">
                 {home.objects.slice(0, limit).map((item) => {
                     const selected = exhibits.some((choice) => choice.home === home.id && choice.item.id === item.id);
@@ -126,7 +128,7 @@ function Displays({ homes, exhibits, arrange, disabled }: DisplayProps) {
                             aria-pressed={selected}
                             disabled={disabled || selected || exhibits.length === 3}
                             aria-label={'Display ' + item.name}
-                            onClick={() => arrange([...exhibits, { home: home.id, item }])}
+                            onClick={() => arrange([...exhibits, { home: home.id, item, role: 'Gallery' }])}
                         >
                             <Thumbnail fit item={item} />
                             {item.name}
@@ -135,6 +137,40 @@ function Displays({ homes, exhibits, arrange, disabled }: DisplayProps) {
                 })}
             </section>
             {home.objects.length > limit && <button onClick={() => expand(limit + 12)}>More drawings</button>}
+        </>
+    );
+}
+
+function Selected({ exhibits, arrange, disabled }: Omit<DisplayProps, 'homes'>) {
+    return (
+        <>
+            {exhibits.map(({ item, role }, index) => (
+                <div className="row" key={index}>
+                    <button
+                        disabled={disabled}
+                        aria-label={'Remove display ' + (index + 1)}
+                        onClick={() => arrange(exhibits.filter((_, at) => at !== index))}
+                    >
+                        <Thumbnail fit item={item} />
+                        {item.name} ×
+                    </button>
+                    <select
+                        aria-label={'Display ' + (index + 1) + ' role'}
+                        value={role}
+                        disabled={disabled}
+                        onChange={(e) =>
+                            arrange(
+                                exhibits.map((entry, at) =>
+                                    at === index ? { ...entry, role: e.target.value as DisplayRole } : entry
+                                )
+                            )}
+                    >
+                        <option>Gallery</option>
+                        <option>Boat</option>
+                        <option>Fly</option>
+                    </select>
+                </div>
+            ))}
         </>
     );
 }

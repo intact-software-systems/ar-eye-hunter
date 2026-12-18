@@ -81,3 +81,29 @@ test('choose a return landmark and recognise the gallery copy offline', async ({
     await button(page, 'My island').click();
     await expect(landing).toHaveValue('exhibit-0');
 });
+
+test('add a village stage and fly a copy from its berth', async ({ page }) => {
+    await meet(page, 'River');
+    for (const action of ['Send home', 'Close', 'Edit world', 'Worlds']) {
+        await button(page, action).click();
+    }
+    await page.goto('/');
+    await page.reload();
+    for (const action of ['Choose world', 'My island', 'Display River']) {
+        await button(page, action).click();
+    }
+    await page.getByLabel('Display 1 role').selectOption('Fly', { timeout: 2000 });
+    await page.getByLabel('Village square').check();
+    await button(page, 'Create island').click();
+    await expect(button(page, 'Worlds')).toContainText('My island');
+    await page.goto('/');
+    await button(page, 'Choose world').click();
+    await button(page, 'My island').click();
+    await page.getByLabel('Arrive beside').selectOption('exhibit-0');
+    await button(page, 'Visit island').click();
+    await expect(button(page, 'Exit River')).toBeVisible();
+    await button(page, 'Edit world').click();
+    const { world } = await worldFile(page);
+    expect(world.objects.filter((item) => item.name === 'River')).toHaveLength(1);
+    expect(world.objects.some((item) => item.name === 'Stage')).toBe(true);
+});

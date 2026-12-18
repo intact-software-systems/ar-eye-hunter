@@ -89,3 +89,43 @@ it('does not export hidden original art beneath a removable override', () => {
     expect(computeVolume(item.sketch).count).toBe(1);
     expect(validateWorld(world)).toEqual([]);
 });
+
+it('offers an optional square with seating and a clear stage', () => {
+    const island = createHarbour('square', [], { square: true, roles: [] });
+    expect(island.objects.filter((item) => item.name === 'Stage')).toHaveLength(1);
+    expect(island.objects.filter((item) => item.name === 'Audience')).toHaveLength(2);
+    expect(validateWorld(island)).toEqual([]);
+});
+it('launches a miniature straight from a berth and a plane from a hangar', () => {
+    const world = createHarbour('launch', [trout, trout], { square: true, roles: ['Boat', 'Fly'] });
+    expect(validateWorld(world)).toEqual([]);
+    for (const [index, ability] of ['Float', 'Fly'].entries()) {
+        const vehicle = world.objects.find((item) => item.id === exhibitId(index))!;
+        expect(vehicle.abilities?.enabled).toContain(ability);
+        expect(vehicle.sketch).not.toBe(trout.sketch);
+        const play = new SoloPlay(world);
+        play.visitCreation(vehicle.id, .5);
+        if (ability === 'Fly') {
+            for (let i = 0; i < 60; i++) {
+                play.advance(1 / 60, { ...idleInput, lift: 1 });
+            }
+        }
+        const start = play.advance(1 / 60, idleInput).poses.find((p) => p.id === vehicle.id)!;
+        for (let i = 0; i < 30; i++) {
+            play.advance(1 / 60, { ...idleInput, move: 1 });
+        }
+        const end = play.advance(1 / 60, idleInput).poses.find((p) => p.id === vehicle.id)!;
+        expect(Math.hypot(end.x - start.x, end.z - start.z), ability).toBeGreaterThan(.05);
+    }
+    expect(world.objects.filter((item) => item.name === trout.name)).toHaveLength(2);
+    expect(trout.abilities).toBeUndefined();
+});
+
+it('anchors all three boat copies in water clear of the pier', () => {
+    const world = createHarbour('berths', [trout, trout, trout], { square: true, roles: ['Boat', 'Boat', 'Boat'] });
+    expect(validateWorld(world)).toEqual([]);
+    for (const index of [0, 1, 2]) {
+        const berth = world.objects.find((item) => item.id === exhibitId(index))!;
+        expect(terrainCell(world.terrain!, { x: berth.x, y: -1, z: berth.z })).toBe('Water');
+    }
+});
