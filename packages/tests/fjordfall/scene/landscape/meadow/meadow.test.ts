@@ -13,7 +13,7 @@ import { SPAWN } from '../../../../../../apps/fjordfall/src/world/cove.ts';
 import { createObject, createWorld } from '../../../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { parseRigidModel, ThreeRigidModels } from '../../../../../../packages/game-assets/three/three-rigid-models.ts';
 
-function openMeadow() {
+function openMeadow(radius = 1) {
     const scene = new THREE.Scene();
     const daylight = new Daylight(scene);
     const models = new ThreeRigidModels({ files: {}, baseUrl: '', fetch, parse: parseRigidModel });
@@ -21,7 +21,7 @@ function openMeadow() {
     const meadow = new Meadow(daylight, models, () => {});
     scene.add(mesh, meadow.root);
     function plant(world: Terrain, center = { x: 0, z: 10 }, level = 2) {
-        mesh.update(world, center, 1);
+        mesh.update(world, center, radius);
         while (mesh.buildNext()) {
         }
         meadow.open(world, SPAWN);
@@ -102,6 +102,35 @@ it('shares at most five plant batches across visible chunks and keeps them stabl
         expect(low.length).toBeGreaterThan(0);
         expect(low.length).toBeLessThan(dense.length);
         expect(plant(world)).toEqual(dense);
+    }
+    finally {
+        dispose();
+    }
+});
+
+it('extends the grass and pine view on Ultra without moving flowers or keeping distant plants on High', () => {
+    const { plant, meadow, dispose } = openMeadow(3);
+    const world = starterTerrain('Grasslands');
+    try {
+        const high = plant(world, SPAWN, 2);
+        const flowers = meadow.flowers;
+        const grass = meadow.root.getObjectByName('Grass');
+        const pine = meadow.root.getObjectByName('Pine');
+        expect.assert(grass instanceof MeadowBatch && pine instanceof MeadowBatch);
+        const grassFade = compilePlant(grass.material, THREE.ShaderLib.lambert.vertexShader).reach;
+        const pineFade = compilePlant(pine.material, THREE.ShaderLib.lambert.vertexShader).reach;
+        const grassCount = grass.count;
+        const pineCount = pine.count;
+        expect([grassFade.value, pineFade.value]).toEqual([23, 48]);
+
+        plant(world, SPAWN, 3);
+        expect(grassFade.value).toBeGreaterThan(23);
+        expect(pineFade.value).toBeGreaterThan(48);
+        expect(grass.count).toBeGreaterThan(grassCount);
+        expect(pine.count).toBeGreaterThan(pineCount);
+        expect(meadow.flowers).toEqual(flowers);
+        expect(plant(world, SPAWN, 2)).toEqual(high);
+        expect([grassFade.value, pineFade.value]).toEqual([23, 48]);
     }
     finally {
         dispose();

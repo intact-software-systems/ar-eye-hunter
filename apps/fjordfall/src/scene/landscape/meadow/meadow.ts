@@ -20,10 +20,22 @@ import {
 } from './compute-meadow.ts';
 import { computeVisiblePlantings } from './compute-visible-plantings.ts';
 import { createFallbackPlant } from './create-fallback-plant.ts';
-import { createMeadowMaterial, resolveLeafSeason, type MeadowWind } from './meadow-wind.ts';
+import {
+    createMeadowMaterial,
+    resolveLeafSeason,
+    type MeadowWind
+} from './meadow-wind.ts';
 
 const travelMargin = 5;
 const plants: readonly Plant[] = ['Grass', 'Flowers', 'Reeds', 'Pine', 'Leaf'];
+const groundCoverReach = [15, 23, 23, 23];
+const plantReach: Record<Plant, readonly number[]> = {
+    Grass: [15, 23, 23, 26],
+    Flowers: groundCoverReach,
+    Reeds: groundCoverReach,
+    Pine: [32, 48, 48, 54],
+    Leaf: groundCoverReach
+};
 
 export namespace Meadow {
     export interface View {
@@ -153,10 +165,8 @@ export class Meadow {
         this.batchCenter = { x: center.x, z: center.z };
         this.updatePatches(world, chunks);
 
-        const pineReach = level ? 48 : 32;
-        const grassReach = level ? 23 : 15;
         for (const [kind, batch] of this.batches) {
-            const reach = kind === 'Pine' ? pineReach : grassReach;
+            const reach = plantReach[kind][level];
             const roots = computeVisiblePlantings({
                 kind,
                 center,
