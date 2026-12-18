@@ -26,16 +26,16 @@ test('a songbird wakes the sleeping giant and can try again offline', async ({ p
     const asleep = page.getByText('Wake the sleeping giant', { exact: true });
     await expect(asleep).toBeVisible();
     await picture(page, 'asleep');
-    await page.keyboard.press('h');
+    await button(page, 'Sing').click({ timeout: 3000 });
     await expect(asleep).toBeVisible();
     await page.keyboard.down('w');
     try {
-        await expect(page.getByText('Honk to sing!', { exact: true })).toBeVisible({ timeout: 18000 });
+        await expect(page.getByText('Sing now!', { exact: true })).toBeVisible({ timeout: 18000 });
     }
     finally {
         await page.keyboard.up('w');
     }
-    await page.keyboard.press('h');
+    await button(page, 'Sing').click({ timeout: 3000 });
     await expect(page.getByText('The giant wakes!', { exact: true })).toBeVisible();
     await expect(page.getByText('0 km/h', { exact: true })).toBeVisible();
     await picture(page, 'awake');

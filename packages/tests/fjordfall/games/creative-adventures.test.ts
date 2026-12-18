@@ -67,7 +67,7 @@ it('keeps my trout and the tune I wrote for it through a win and replay', () => 
         play.advance(1 / 60, { ...idleInput, move: 1 });
     }
     expect(play.advance(0, idleInput).game?.result).toBe('');
-    expect(play.advance(0, idleInput).game?.progress).toBe('Honk to sing!');
+    expect(play.advance(0, idleInput).game?.progress).toBe('Sing now!');
     const music = play.advance(1 / 60, { ...idleInput, honk: true });
     expect(music.sounds).toContain(sound);
     expect(music.game?.result).toBe('solo won');

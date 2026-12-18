@@ -63,6 +63,7 @@ export interface Score {
     readonly points: number;
 }
 export interface GameStatus {
+    readonly hornLabel?: 'Sing';
     readonly scores: readonly Score[];
     readonly seconds: number;
     readonly result: string;

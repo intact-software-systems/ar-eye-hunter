@@ -110,7 +110,7 @@ const journeys = [
         name: 'The Sleeping Giant',
         powers: ['Drive'],
         instructions:
-            'Drive up to the giant and tap Honk to sing. Or try the bell, build a machine or send a flash of light.',
+            'Drive up to the giant and tap Sing. Or try the bell, build a machine or send a flash of light.',
         pitch: 'Wake a sleeping giant with a song, a nudge or a flash.',
         example: {
             name: 'Songbird',

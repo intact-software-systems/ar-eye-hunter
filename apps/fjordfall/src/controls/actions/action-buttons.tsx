@@ -71,7 +71,7 @@ function AvatarActions({ input, hud, occupied, flight, context }: ActionButtonsP
             <div className="vehicle-tools">
                 {actionButton(input, 'KeyC', 'Camera')}
                 {driving && <strong className="speed">{hud.speed} km/h</strong>}
-                {driving && horn && actionButton(input, 'KeyH', 'Honk')}
+                {driving && horn && actionButton(input, 'KeyH', hud.game?.hornLabel ?? 'Honk')}
                 {driving && lights && actionButton(input, 'KeyF', 'Lights')}
             </div>
             {flight && <button onClick={flight}>Free flight</button>}

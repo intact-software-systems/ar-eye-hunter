@@ -165,13 +165,14 @@ export class GiantAwakening {
 
     status(): GameStatus {
         return {
+            hornLabel: 'Sing',
             result: this.wokeAt ? 'solo won' : '',
             progress: this.wokeAt
                 ? 'The giant is awake!'
                 : this.inRange(this.ride)
-                ? 'Honk to sing!'
+                ? 'Sing now!'
                 : 'Wake the sleeping giant',
-            instruction: 'Drive close and Honk, ring the gold bell, wire Flash lights to the giant or give it a nudge.',
+            instruction: 'Drive close and tap Sing, ring the gold bell, wire Flash lights to the giant or give it a nudge.',
             seconds: 0,
             place: 0,
             inventory: [],

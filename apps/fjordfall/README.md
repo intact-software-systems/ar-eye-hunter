@@ -1422,8 +1422,8 @@ instead, select it and use **Animate → Draw path**.
 
 ### The Sleeping Giant
 
-Take your drawing or the songbird. Drive close until you see **Honk to sing!**
-and press **Honk**. Watch the giant [open its eyes](first-play/giant-awake.png).
+Take your drawing or the songbird. Drive close until you see **Sing now!**
+and press **Sing** (H). Watch the giant [open its eyes](first-play/giant-awake.png).
 If you gave your drawing a tune in **Play sound**, it sings that tune.
 Try the gold bell or nudge the giant with another creation. Can you wake
 it from far away with a light signal? **Replay** puts it back to sleep.
