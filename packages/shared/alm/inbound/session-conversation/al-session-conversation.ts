@@ -1,4 +1,5 @@
 import type { ALDeliveryCarrier } from '../../../al-contracts/al-control-value-codec.ts';
+import type { PersistedALRecord } from '../../../al-contracts/al-message-persistence/persisted-al-value-validation.ts';
 import {
     AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER,
     AL_MESSAGE_RESOURCE_LIMITS
@@ -14,6 +15,7 @@ import {
 } from '../../al-admission-value-validation.ts';
 import type { ALInboundDeliveryPosition } from '../admission/al-inbound-delivery-progress.ts';
 import type { ALOrderingObserver } from '../admission/resolve-al-ordering-observer-role.ts';
+import type { ALInboundAdmissionObservations } from '../al-inbound-admission-store.ts';
 import type { ALInboundMessageReference } from '../al-inbound-canonical-message.ts';
 import { computeALGapRenewalDelayMs } from '../gap-renewal/compute-al-inbound-gap-renewal.ts';
 import type { ALInboundOrderingSkipReason } from './al-inbound-ordering-skip.ts';
@@ -177,9 +179,27 @@ export function isALSessionUntoldBelow(
             snapshot.arrived.some((each) => each.seq > position.completedThrough && each.seq < position.seq);
 }
 
+/**
+ * A session look's progress move: forward, to no further than the position, never past a released copy whose delivery is still
+ * owed, which completes the progress itself, and never past a notice the record keeps: what it passes was told.
+ */
+export function isALSessionPassedProgressStep(
+    completedThrough: number,
+    observed: ALInboundAdmissionObservations,
+    written: ALOrderingTrackSnapshot
+): boolean {
+    const observedCompletedThrough = observed.deliveryProgress?.value?.completedThrough ?? 0;
+    const owedSeqs = (observed.ordering?.buffered ?? []).flatMap((slot) =>
+        slot.delivery !== undefined && slot.seq > observedCompletedThrough ? [slot.seq] : []
+    );
+    const keptNotice = toALSessionNotices(written).find((notice) => notice.fromSeq <= completedThrough);
+    return observedCompletedThrough < completedThrough && completedThrough <= written.lastContiguousSeq &&
+        completedThrough < Math.min(Number.POSITIVE_INFINITY, ...owedSeqs) && keptNotice === undefined;
+}
+
 /** The session fields of a stored record: its name, its gaps, its arrived copies and its notices. */
 export function decodeALSessionConversationFields(
-    value: Readonly<Record<string, unknown>>,
+    value: PersistedALRecord,
     snapshot: ALOrderingTrackSnapshot
 ): Omit<ALSessionConversation, keyof ALOrderingTrackSnapshot> {
     return {
@@ -220,7 +240,7 @@ export const AL_SESSION_CONVERSATION_FIELDS = [
 ] as const;
 const GAP_FIELDS = ['from', 'to', 'message', 'carrier', 'dueAtMs', 'ask'] as const;
 const NOTICE_FIELDS = ['fromSeq', 'throughSeq', 'reason', 'carrier', 'message', 'telling'] as const;
-const NOTICE_REASONS: ReadonlySet<unknown> = new Set<ALInboundOrderingSkipReason>([
+const NOTICE_REASONS: ReadonlySet<string> = new Set<ALInboundOrderingSkipReason>([
     'gave-up',
     'held-message-expired',
     'held-message-replaced',
@@ -273,17 +293,22 @@ function decodeArrived(value: unknown): ALSessionArrived {
     };
 }
 
+function isNoticeReason(value: unknown): value is ALInboundOrderingSkipReason {
+    return typeof value === 'string' && NOTICE_REASONS.has(value);
+}
+
 /** Stored notices are ordered, apart and each a range with a known reason. */
 function decodeNotices(value: unknown): readonly ALSessionNotice[] {
     const notices = decodeALAdmissionArray(value, (entry): ALSessionNotice => {
         const notice = decodeALAdmissionRecord(entry, NOTICE_FIELDS);
-        if (!NOTICE_REASONS.has(notice.reason)) {
+        const reason = notice.reason;
+        if (!isNoticeReason(reason)) {
             throw new TypeError('Persisted conversation notice must name a known reason');
         }
         return {
             fromSeq: decodeALAdmissionNumber(notice.fromSeq),
             throughSeq: decodeALAdmissionNumber(notice.throughSeq),
-            reason: notice.reason as ALInboundOrderingSkipReason,
+            reason,
             carrier: decodeALAdmissionCarrier(notice.carrier),
             message: decodeMessageReference(notice.message),
             telling: notice.telling === null ? null : decodeTelling(notice.telling)

@@ -12,6 +12,7 @@ import {
     computeALSessionArrival,
     computeALSessionDue,
     type ALSessionArrival,
+    type ALSessionArrivalStep,
     type ALSessionDueStep
 } from '@shared/alm/inbound/session-conversation/compute-al-session-conversation.ts';
 
@@ -84,7 +85,7 @@ function toArrival(copy: Pick<ALSessionArrival, 'seq' | 'priorSeq'>): ALSessionA
 }
 
 /** The record as a case states it: its stored copies are stated by the cases that are about them. */
-function withoutStored(step: ReturnType<typeof computeALSessionArrival>): unknown {
+function withoutStored(step: ALSessionArrivalStep): ALSessionArrivalStep {
     return step.status === 'resync-required' ? step : { ...step, next: { ...step.next, arrived: [] } };
 }
 
