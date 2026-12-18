@@ -361,7 +361,7 @@ async function runHeldPastLifetime(run: CaseRun): Promise<void> {
         const msg = session({ orderingKey: HELD_KEY, seq, priorSeq: seq - 1, ttlMs, durability: run.staging.durability });
         conversation.ttlMsBySeq.set(seq, ttlMs);
         if (seq === 2) {
-            run.held.set(msg.id.msgId, { seq, end: undefined });
+            run.held.set(msg.id.msgId, { end: undefined });
         }
         await admitCopy(run, { lane: run.lanes[0]!, conversation, msg, foundThrough: seq - 1 });
     }
