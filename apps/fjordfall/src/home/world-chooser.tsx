@@ -13,7 +13,7 @@ import type { Studio } from '../world/studio.ts';
 import { FestivalHall } from './festival.tsx';
 import { MyIsland } from './my-island.tsx';
 import { nordicWalk } from './nordic-walk.ts';
-
+import { RouteBuilder } from './route-builder.tsx';
 import { secretIslands } from './secret-islands.ts';
 interface WorldChooserProps {
     readonly studio: Studio;
@@ -24,7 +24,7 @@ interface WorldChooserProps {
     readonly locked: boolean;
 }
 
-type WorldDetail = 'Design' | 'Island' | 'Festival';
+type WorldDetail = 'Route' | 'Design' | 'Island' | 'Festival';
 
 function useWorldDetail(dialog: React.RefObject<HTMLDialogElement | null>) {
     const [detail, setDetail] = useState<WorldDetail>();
@@ -106,6 +106,14 @@ export function WorldChooser({ studio, enter, close, open, create, locked }: Wor
                         <X />
                     </button>
                 </div>
+                {detail === 'Route' && !studio.room && (
+                    <RouteBuilder
+                        worlds={studio.snapshot().worlds}
+                        createId={() => studio.nextId()}
+                        open={(world) => open(world, false)}
+                        locked={locked}
+                    />
+                )}
                 {detail === 'Island' && <MyIsland studio={studio} enter={enter} />}
                 {detail === 'Festival' && <FestivalHall {...{ studio, enter, pending, setPending }} />}
                 <PlayChoices
@@ -205,6 +213,14 @@ function PlayChoices(
                                 Secret islands
                             </button>
                         </>
+                    )}
+                    {featured && !studio.room && view.worlds.some((world) => world.objects.length > 0) && (
+                        <button
+                            className="island-start"
+                            onClick={(e) => visit('Route', e.currentTarget)}
+                        >
+                            My secret route
+                        </button>
                     )}
                     {featured && <FeaturedAdventures {...{ studio, enter, pending, setPending }} />}
                     {featured && !studio.room && (

@@ -62,3 +62,55 @@ it('keeps third person upright on the lit path', () => {
     }
     expect(play.walkingView()?.z).toBeLessThan(0);
 });
+
+it.each(['Spring', 'Winter'] as const)('walks the garden bridges to a workshop and back in %s', (season) => {
+    const islands = secretIslands('islands');
+    const world = { ...islands, terrain: { ...islands.terrain, season } };
+    expect(validateWorld(world)).toEqual([]);
+    const play = new SoloPlay(world);
+    play.restoreWalk({ x: 6.5, z: 6, yaw: 0, pitch: 0, thirdPerson: false });
+    let frame = play.advance(0, idleInput);
+    for (let i = 0; i < 720 && frame.camera.z > -36; i++) {
+        frame = play.advance(1 / 60, { ...idleInput, move: 1 });
+    }
+    expect(frame.camera.z).toBeLessThan(-35);
+    expect(world.terrain.edits['6,4,-36']).toBe('Rock');
+    for (let i = 0; i < 720 && frame.camera.z < 6; i++) {
+        frame = play.advance(1 / 60, { ...idleInput, move: -1 });
+    }
+    expect(frame.camera.z).toBeGreaterThan(5);
+});
+
+it('sends only the chosen sign around three stops and comes home', () => {
+    const original = secretIslands('private');
+    const sign = { ...original.objects[0], name: 'private-name' };
+    const world = secretIslands('guest', undefined, { sketch: sign.sketch, via: 'Garden' });
+    expect(validateWorld(world)).toEqual([]);
+    expect(JSON.stringify(world)).not.toContain('private');
+    const play = new SoloPlay(world);
+    play.restoreWalk({ x: 3, z: 13, yaw: 0, pitch: 0, thirdPerson: false });
+    for (const goal of [-6.5, -35.5, 9.5]) {
+        let frame = play.advance(0, idleInput);
+        for (let i = 0; i < 185 && Math.abs(frame.camera.z - goal) > 1; i++) {
+            frame = play.advance(1 / 60, { ...idleInput, move: 1 });
+        }
+        expect(Math.abs(frame.camera.z - goal)).toBeLessThan(1);
+    }
+});
+it.each([1, 64])('returns from the pines with a %i cell sign', (size) => {
+    const grid = new Array<number>(4096).fill(0);
+    grid[0] = 1;
+    grid[size * size - 1] = 2;
+    const sketch = { ...secretIslands('default').objects[0].sketch, grid, depth: Math.min(10, size) };
+    const world = secretIslands('guest', undefined, { sketch, via: 'Pines' });
+    expect(validateWorld(world)).toEqual([]);
+    const play = new SoloPlay(world);
+    play.restoreWalk({ x: 3, z: 14, yaw: 0, pitch: 0, thirdPerson: false });
+    for (const goal of [-15.5, -35.5, 9.5]) {
+        let frame = play.advance(0, idleInput);
+        for (let i = 0; i < 180 && Math.abs(frame.camera.z - goal) > 1; i++) {
+            frame = play.advance(1 / 60, { ...idleInput, move: 1 });
+        }
+        expect(Math.abs(frame.camera.z - goal)).toBeLessThan(1);
+    }
+});

@@ -37,3 +37,19 @@ for (const quality of ['Low', 'High']) {
         expect(world.objects.find((o) => o.id === 'helm')?.abilities?.destination).toBe('whale');
     });
 }
+
+test('copy a sign for a trusted visitor without its source links', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Choose world').click();
+    await button(page, 'Secret islands').click();
+    await button(page, 'Edit world').click();
+    await button(page, 'Worlds').click();
+    await button(page, 'Home').click();
+    await button(page, 'Choose world').click();
+    await button(page, 'My secret route').click();
+    await page.getByLabel('Sign drawing').selectOption({ index: 1 });
+    await button(page, 'Make route').click();
+    await button(page, 'Edit world').click();
+    const { world } = await worldFile(page);
+    expect(world.objects.filter((item) => item.id.startsWith('sign-'))).toHaveLength(3);
+});

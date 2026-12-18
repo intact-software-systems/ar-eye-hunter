@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
+import { secretIslands } from '../../../../../../apps/fjordfall/src/home/secret-islands.ts';
 
 import { createTrout } from '../../../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { createLandmark, fjordLandmarks } from '../../../../../../apps/fjordfall/src/scene/landscape/landmarks/fjord-landmarks.ts';
@@ -202,5 +203,15 @@ it('fades windmill and sail shadow coverage with their paint on approach and dep
     }
     await skyline.open(starterTerrain('Blank world'));
     expect(pending.size).toBe(0);
+    skyline.dispose();
+});
+
+it.each([0, 2])('keeps the island lighthouse and boathouse visible on level %i', async (level) => {
+    const skyline = new LandmarkSkyline(models, () => {});
+    const world = secretIslands('visit');
+    await skyline.open(world.terrain);
+    skyline.reserve(world.objects);
+    skyline.draw({ ...start, level });
+    expect(visibleMeshes(skyline).map((mesh) => mesh.name)).toEqual(expect.arrayContaining(['Lighthouse', 'Boathouse']));
     skyline.dispose();
 });
