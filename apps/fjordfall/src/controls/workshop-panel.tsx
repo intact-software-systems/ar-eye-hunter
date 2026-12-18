@@ -41,6 +41,7 @@ import { OutlineTools } from './outline-tools.tsx';
 import { DrawInSpace } from './profiles/draw-in-space.tsx';
 import { FamilyPicker } from './profiles/family-picker.tsx';
 import { ProfileEditor } from './profiles/profile-editor.tsx';
+import { ShapeHandle } from './profiles/shape-handle.tsx';
 import { Reshape } from './reshape.tsx';
 import { PinnedTools } from './settings/pinned-tools.tsx';
 import type { WorkspacePins } from './settings/workspace-layout.ts';
@@ -212,6 +213,7 @@ function WorkshopTools({ studio, item, audio, active, children, choose }: ToolsP
             return (
                 <>
                     <div className="row shape-actions">
+                        {!studio.room && <ShapeHandle {...focus} />}
                         {!studio.room && <Reshape {...focus} />}
                         <button onClick={() => choose('Sculpt')}>
                             <Hammer />Sculpt

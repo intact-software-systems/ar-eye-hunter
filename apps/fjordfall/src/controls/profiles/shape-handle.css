@@ -1,0 +1,21 @@
+dialog.shape-handle[open] {
+    display: grid;
+    grid-template-rows: auto minmax(0,1fr) auto;
+    width: min(620px, 98vw);
+    height: min(740px, 96dvh);
+    padding: 6px;
+    background: #18344b;
+    color: white;
+    gap: 4px;
+    border: 1px solid #578188;
+    border-radius: 16px;
+}
+.shape-handle .row { display:flex; gap:4px; }
+.shape-handle .row button { padding: 4px; min-height:44px; flex:1; }
+.touch-view { position:relative; background:radial-gradient(#a9c8d2,#46708b); overflow:hidden; border-radius:12px; }
+.shape-handle .touch-view canvas { position:absolute; inset:0; width:100%; height:100%; touch-action:none; }
+.touch-view i { position:absolute; border:3px solid #fff; box-shadow:0 0 0 2px #142336; width:32px; height:32px; border-radius:50%; pointer-events:none; }
+.shape-handle footer { display:flex; align-items:center; gap:10px; font-size:14px; }
+.shape-handle footer canvas { position:static; width:124px; height:64px; }
+.shape-handle .touch-view canvas + canvas { pointer-events:none; background:radial-gradient(#a9c8d2,#46708b); }
+.touch-view:focus-within { outline:2px solid white; }

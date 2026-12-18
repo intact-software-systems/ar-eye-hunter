@@ -1,0 +1,218 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { Raycaster, Vector2 } from 'three';
+
+import { computeVolume, type SceneHit } from '../../drawing/extrusion.ts';
+import { remapPull, sculptStroke, type BlockStroke } from '../../drawing/sculpt/block-stroke.ts';
+import { lockedDrawingBlocks } from '../../layers/locked-drawing-blocks.ts';
+import type { RuleFocus } from '../../rules/rule-editor.tsx';
+import { pickSurface } from '../../scene/editing/scene-picking.ts';
+import type { WorldObject } from '../../world/fjord-world.ts';
+import { ProfileThumbnail } from '../profile-thumbnail.tsx';
+import { ModelPreview, useStage } from '../trick-stage.tsx';
+import { useShapePreview, type ShapeDialogProps } from './use-shape-preview.ts';
+import './shape-handle.css';
+
+interface Patch {
+    readonly hit: SceneHit;
+    readonly x: number;
+    readonly y: number;
+    readonly amount: number;
+}
+interface Drag {
+    readonly pointer: number;
+    readonly x: number;
+    readonly y: number;
+    readonly angle: number;
+    readonly patch: Patch | undefined;
+    readonly previous: Patch | undefined;
+}
+export function ShapeHandle({ studio, item }: RuleFocus) {
+    const [base, show] = useState<WorldObject>();
+    return (
+        <>
+            <button onClick={() => show(item)}>Shape by touch</button>
+            {base && <ShapeDialog item={base} studio={studio} close={() => show(undefined)} />}
+        </>
+    );
+}
+function usePatch({ studio, item }: ShapeDialogProps) {
+    const { canvas, stage, failed } = useStage(item, studio.graphics.level);
+    const [patch, select] = useState<Patch>();
+    const drag = useRef<Drag | undefined>(undefined);
+    const angle = useRef(0);
+    function rotate(yaw: number) {
+        angle.current = yaw;
+        stage.current?.draw({ lift: .32, yaw, roll: 0 }, 'Day');
+    }
+    useEffect(() => rotate(0), []);
+    function interrupt() {
+        if (drag.current) {
+            select(drag.current.previous);
+            drag.current = undefined;
+        }
+    }
+    function keyboard(e: React.KeyboardEvent<HTMLCanvasElement>) {
+        if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key) || drag.current) {
+            return;
+        }
+        e.preventDefault();
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+            rotate(angle.current + (e.key === 'ArrowLeft' ? -.25 : .25));
+            select(undefined);
+            return;
+        }
+        const rect = e.currentTarget.getBoundingClientRect();
+        const target = patch ?? pick(rect.width / 2, rect.height / 2, rect);
+        if (target) {
+            select({ ...target, amount: Math.max(-4, Math.min(4, target.amount + (e.key === 'ArrowUp' ? 1 : -1))) });
+        }
+    }
+    function pick(x: number, y: number, rect: DOMRect) {
+        const life = stage.current?.life;
+        if (!life) {
+            return;
+        }
+        const ray = new Raycaster();
+        ray.setFromCamera(new Vector2(2 * x / rect.width - 1, 1 - 2 * y / rect.height), life.camera);
+        const hit = pickSurface(ray, [[item.id, life.model]]);
+        return hit ? { hit, x, y, amount: 0 } : undefined;
+    }
+    function down(e: PointerEvent<HTMLCanvasElement>) {
+        const life = stage.current?.life;
+        if (!life || drag.current || !e.isPrimary) {
+            interrupt();
+            return;
+        }
+        e.currentTarget.setPointerCapture(e.pointerId);
+        const rect = e.currentTarget.getBoundingClientRect();
+        const x = e.clientX - rect.left, y = e.clientY - rect.top;
+        const next = pick(x, y, rect);
+        drag.current = {
+            pointer: e.pointerId,
+            x: e.clientX,
+            y: e.clientY,
+            angle: angle.current,
+            patch: next,
+            previous: patch
+        };
+        select(next);
+    }
+    function move(e: PointerEvent<HTMLCanvasElement>) {
+        const start = drag.current;
+        if (!start || start.pointer !== e.pointerId) {
+            return;
+        }
+        if (!start.patch) {
+            rotate(start.angle + (e.clientX - start.x) / 90);
+            return;
+        }
+        select({ ...start.patch, amount: Math.max(-4, Math.min(4, Math.round((start.y - e.clientY) / 16))) });
+    }
+    function release(e: PointerEvent<HTMLCanvasElement>) {
+        if (drag.current?.pointer === e.pointerId) {
+            move(e);
+            drag.current = undefined;
+        }
+    }
+    return { canvas, failed, patch, select, down, move, release, interrupt, keyboard, angle };
+}
+
+function useResult(props: ShapeDialogProps, patch: Patch | undefined) {
+    const { item } = props;
+    const source = props.studio.snapshot().draftSource;
+    const amount = patch?.amount ?? 0;
+    return useMemo(() => {
+        if (!patch || !amount) {
+            return item;
+        }
+        const stroke: BlockStroke = {
+            shape: amount > 0 ? 'Raise' : 'Lower',
+            tool: amount > 0 ? 'Add' : 'Remove',
+            hits: [patch.hit],
+            strength: Math.abs(amount),
+            size: 5,
+            mirror: 'Off',
+            ink: 1,
+            lockedLayer: lockedDrawingBlocks(source, item)
+        };
+        const sketch = sculptStroke(item.sketch, stroke, item.parts);
+        if (typeof sketch === 'string' || sketch === item.sketch) {
+            return typeof sketch === 'string' ? sketch : item;
+        }
+        return remapPull(item, sketch, stroke);
+    }, [item, patch, source, amount]);
+}
+function ShapeDialog(props: ShapeDialogProps) {
+    const ref = useRef<HTMLDialogElement>(null);
+    useLayoutEffect(() => ref.current?.showModal(), []);
+    const { item, close } = props;
+    const { apply, notice } = useShapePreview(props, 'Shape by touch');
+    const { canvas, failed, patch, select, down, move, release, interrupt, keyboard, angle } = usePatch(props);
+    const amount = patch?.amount ?? 0;
+    const result = useResult(props, patch);
+    const next = typeof result === 'string' ? item : result;
+    const base = next.sketch;
+    const label = amount > 0 ? 'Pull ' + amount : amount < 0 ? 'Push ' + Math.abs(amount) : 'Drag up or down';
+    return (
+        <dialog className="shape-handle" ref={ref} aria-label="Shape by touch" onCancel={close}>
+            <div className="row">
+                <button onClick={close}>Cancel</button>
+                <button
+                    disabled={!patch || amount <= -4}
+                    onClick={() => patch && select({ ...patch, amount: amount - 1 })}
+                >
+                    Push
+                </button>
+                <button
+                    disabled={!patch || amount >= 4}
+                    onClick={() => patch && select({ ...patch, amount: amount + 1 })}
+                >
+                    Pull
+                </button>
+                <button className="primary" disabled={next === item} onClick={() => apply(next)}>Keep edit</button>
+            </div>
+            <div className="touch-view">
+                <canvas
+                    aria-label="Touch model"
+                    tabIndex={0}
+                    onKeyDown={keyboard}
+                    ref={canvas}
+                    onPointerDown={down}
+                    onPointerMove={move}
+                    onPointerUp={release}
+                    onPointerCancel={interrupt}
+                    onLostPointerCapture={interrupt}
+                />
+                {next !== item && (
+                    <ModelPreview
+                        drawing={next}
+                        level={props.studio.graphics.level}
+                        paused
+                        label="Edited model"
+                        yaw={angle.current}
+                        light="Day"
+                    />
+                )}
+                {patch && (
+                    <i
+                        style={{
+                            left: patch.x,
+                            top: patch.y,
+                            transform: 'translate(-50%,-50%) translateY(' + (-amount * 3) + 'px)'
+                        }}
+                    />
+                )}
+            </div>
+            <footer>
+                <ProfileThumbnail
+                    option={{ base, volume: computeVolume(base), profile: 'Soft', cutawayRow: undefined }}
+                />
+                <span role="status">
+                    {failed
+                        ? 'Preview unavailable'
+                        : notice || (typeof result === 'string' ? result : label + ' · Turn from empty space')}
+                </span>
+            </footer>
+        </dialog>
+    );
+}

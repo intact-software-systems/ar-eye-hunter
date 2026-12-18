@@ -44,3 +44,22 @@ then compared the same trout offline and undid the edit. Review led to
 checking the entire restored drawing and omitting duplicate profiles
 before selection. The volume uses local cross sections, so a side view
 can still hide one leg behind another. No anatomy is inferred.
+
+## Beautiful shapes by touch · 1B
+
+In **Shape → Shape by touch**, drag a cheek up to pull it out, down
+to press it in. Adjust with Pull and Push, then Keep edit. Drag empty
+space sideways to turn. With keyboard focus on the model, left and
+right turn, up and down edit the centre or a tapped spot. The square
+exercise previously needed Shape, Edit six views, Expand Right, Pull,
+a tap and Done. A front patch now needs Shape, Shape by touch, a drag
+and Keep edit. A side patch still needs a turn.
+
+The first browser run lacked the button. The next exported the changed
+volume but compared the paper after placement had cleared it. Check the
+paper before placement and the block count afterwards. Keyboard input
+initially did nothing. Both paths passed on WebKit and touch Chromium
+using mouse and keyboard. Review led to a full-size live preview as well
+as the small profile. Pull inherits the surface colour. Preview uses the
+workshop's layer locks and mount checks. Each new patch starts from the
+original model until the player keeps the edit.

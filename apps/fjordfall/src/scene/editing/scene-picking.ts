@@ -74,10 +74,15 @@ export function groundPoint(stage: SceneStage, point: GroundPoint): GroundPoint 
     }
 }
 export function pick(stage: SceneStage, point: GroundPoint): SceneHit | undefined {
-    const ray = castRay(stage, point);
+    return pickSurface(castRay(stage, point), stage.objects);
+}
+export function pickSurface(
+    ray: THREE.Raycaster,
+    objects: Iterable<readonly [string, CreationMesh]>
+): SceneHit | undefined {
     let distance = Infinity;
     let result: SceneHit | undefined;
-    for (const [id, entry] of stage.objects) {
+    for (const [id, entry] of objects) {
         for (const { surface } of entry.pieces) {
             const hit = ray.intersectObject(surface.mesh, false)[0];
             if (!hit || hit.faceIndex == null || hit.distance >= distance) {
