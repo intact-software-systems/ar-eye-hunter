@@ -5,6 +5,7 @@ import { AL_INBOUND_WORK_LEASE_MS } from '@shared/alm/inbound/al-inbound-work-en
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 
 import '../../../../setup-browser-indexeddb.ts';
+import { readInboundTestDueLooks } from '../../../wait-for-al-inbound-work.ts';
 import {
     readInboundTestWorkRows,
     runInboundWorkDueNow,
@@ -114,6 +115,8 @@ describe('a session whose app holds a copy past the copy\'s lifetime', () => {
         await runUntil(notices.page, 7_750);
         expect(hold.claimedAtMs()).toBe(3_750);
         expect(notices.heard).toEqual([1, 2]);
+        // The record states the copy deliverable until the lease ends, so no look comes due while the claim lasts.
+        expect(await readInboundTestDueLooks(notices.page.stores.admissionStore, ['ws'])).toBeUndefined();
         hold.end();
         await runUntil(notices.page, 8_250);
         expect(notices.heard).toEqual([1, 2, 'handled 2', 3]);
@@ -122,8 +125,8 @@ describe('a session whose app holds a copy past the copy\'s lifetime', () => {
         expect(notices.heard).toEqual([1, 2, 'handled 2', 3]);
     });
 
-    // The page keeps an owner row 1 s past its admission and a track's progress 1 s past its last write: the claim keeps
-    // both as long as the copy's slot.
+    // The page keeps an owner row 1 s past its admission and a track's progress 1 s past its last write, and nothing
+    // after 2 keeps either: the claim keeps both as long as the copy's slot, so the late return commits.
     it.each(STORAGES)('on %s, keeps rows the page keeps for less than the lease as long as the claim', async (storage) => {
         const hold = createHold(2);
         const notices = createHoldingPage(`held-short-rows-${storage}`, storage, hold, {
@@ -134,10 +137,12 @@ describe('a session whose app holds a copy past the copy\'s lifetime', () => {
         await runUntil(notices.page, 0);
         setPageTime(notices.page, 3_750);
         await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: 1_250 });
-        await admit(notices.page, { seq: 3, priorSeq: 2 });
         await runUntil(notices.page, 7_750);
         hold.end();
         await runUntil(notices.page, 8_250);
+        expect(notices.heard).toEqual([1, 2, 'handled 2']);
+        await admit(notices.page, { seq: 3, priorSeq: 2 });
+        await runUntil(notices.page, 8_750);
 
         expect(notices.heard).toEqual([1, 2, 'handled 2', 3]);
     });
