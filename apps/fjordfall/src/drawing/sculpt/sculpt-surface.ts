@@ -30,6 +30,17 @@ export function* columnEdits({ stroke, volume, visible, columns }: SurfaceColumn
             return;
         }
         let cell = start;
+        if (stroke.shape === 'Smooth' && delta < 0) {
+            // Leave support even when mirrored strokes approach from both sides.
+            const sides = mirrorAxis === Math.floor(face / 2) ? 2 : 1;
+            let thickness = 0;
+            while (visible.cells[cell] && thickness <= -delta * sides) {
+                thickness++;
+                cell = adjacentCell(cell, outward ^ 1);
+            }
+            delta = Math.max(delta, -Math.floor((thickness - 1) / sides));
+            cell = start;
+        }
         for (let depth = 1; depth < -delta; depth++) {
             cell = adjacentCell(cell, outward ^ 1);
             if (!visible.cells[cell] || stroke.lockedLayer?.(cell)) {

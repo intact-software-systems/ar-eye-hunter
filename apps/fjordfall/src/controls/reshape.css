@@ -49,3 +49,4 @@ dialog.reshape[open] {
     .reshape-title label span { display:none; }
     .reshape-views:not([data-view=Both]) > div { width: min(100%, 85dvh); }
 }
+.workshop-panel .sculpt-tools:has(> button:nth-child(7)) { grid-template-columns: repeat(3,minmax(0,1fr)); }

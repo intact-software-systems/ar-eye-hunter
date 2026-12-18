@@ -44,11 +44,11 @@ export function computeBrushAmounts(
                     continue;
                 }
                 const distance = Math.hypot(x, y);
-                if ((shape === 'Carve' || shape === 'Puff') && distance > radius) {
+                if ((shape === 'Pinch' || shape === 'Carve' || shape === 'Puff') && distance > radius) {
                     continue;
                 }
                 let amount = strength;
-                if (shape === 'Carve') {
+                if (shape === 'Carve' || shape === 'Pinch') {
                     amount = Math.ceil(strength * (1 - distance / (radius + 1)));
                 }
                 if (shape === 'Puff') {

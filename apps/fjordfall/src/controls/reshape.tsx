@@ -29,20 +29,23 @@ const hints = {
     Join: 'Draw from one block to another. Curve out and back for a handle.'
 };
 
-export function Reshape({ studio, item }: RuleFocus) {
+interface ReshapeStart {
+    readonly start?: 'Stretch' | 'Bend';
+}
+export function Reshape({ studio, item, start }: RuleFocus & ReshapeStart) {
     const [base, open] = useState<WorldObject>();
     return (
         <>
-            <button onClick={() => open(item)}>Reshape</button>
-            {base && <ReshapeDialog studio={studio} item={base} close={() => open(undefined)} />}
+            <button onClick={() => open(item)}>{start ?? 'Reshape'}</button>
+            {base && <ReshapeDialog start={start} studio={studio} item={base} close={() => open(undefined)} />}
         </>
     );
 }
 
-function useReshape(props: ShapeDialogProps) {
+function useReshape(props: ShapeDialogProps & ReshapeStart) {
     const { item } = props;
     const { source, notice: error, report, apply, keepBoth, saving } = useShapePreview(props, 'Reshape');
-    const [edit, change] = useState<SilhouetteEdit>({ tool: 'Raise patch', size: 5, points: [] });
+    const [edit, change] = useState<SilhouetteEdit>({ tool: props.start ?? 'Raise patch', size: 5, points: [] });
     const result = useMemo(() => computeSilhouette(item, edit, source), [item, edit, source]);
     const drawing = typeof result === 'string' ? item : result;
     const issue = error ||
@@ -73,7 +76,7 @@ function useReshape(props: ShapeDialogProps) {
     };
 }
 
-function ReshapeDialog(props: ShapeDialogProps) {
+function ReshapeDialog(props: ShapeDialogProps & ReshapeStart) {
     const { item, studio, close } = props;
     const ref = useRef<HTMLDialogElement>(null);
     useLayoutEffect(() => ref.current?.showModal(), []);

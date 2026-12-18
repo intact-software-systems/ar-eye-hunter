@@ -56,7 +56,7 @@ function brushColumns(stroke: BlockStroke, volume: Volume) {
     }
     const changes = new Map<number, number>();
     for (const [block, amount] of columns) {
-        let delta = shape === 'Raise' || shape === 'Puff' ? amount : -amount;
+        let delta = shape === 'Raise' || shape === 'Puff' || shape === 'Pinch' ? amount : -amount;
         if (shape === 'Flatten') {
             delta = height(hits[0].block) - height(block);
         }

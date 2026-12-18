@@ -13,6 +13,7 @@ import {
     tapSelection,
     type GestureOptions
 } from './build-selection.ts';
+import { SculptCursor } from './sculpt-cursor.ts';
 import { extendStroke, finishStroke, type FaceStroke } from './surface-stroke.ts';
 
 export function bindBuildGestures(gestures: GestureOptions, cameraOnly: boolean) {
@@ -21,6 +22,8 @@ export function bindBuildGestures(gestures: GestureOptions, cameraOnly: boolean)
     const controller = new AbortController();
     const options = { signal: controller.signal };
     canvas.addEventListener('keydown', (event) => pointer.keyDown(event), options);
+    canvas.addEventListener('blur', () => pointer.stopAiming(), options);
+    document.defaultView?.addEventListener('resize', () => pointer.cancelGesture(), options);
     canvas.addEventListener('contextmenu', (event) => event.preventDefault(), options);
     document.addEventListener('pointerdown', (event) => {
         if (event.pointerType === 'touch' && event.target !== canvas) {
@@ -45,6 +48,8 @@ export function bindBuildGestures(gestures: GestureOptions, cameraOnly: boolean)
 }
 
 class BuildGestures {
+    private readonly cursor = new SculptCursor();
+    private aiming = false;
     private hover: SceneHit | undefined;
     private readonly cameraOnly: boolean;
     private readonly gestures: GestureOptions;
@@ -76,7 +81,13 @@ class BuildGestures {
         }
     }
 
+    stopAiming() {
+        if (this.aiming) {
+            this.resetStroke();
+        }
+    }
     private previewHover(event: PointerEvent) {
+        this.stopAiming();
         const { scene, studio } = this.gestures;
         const hit = this.contacts.size || this.cameraOnly ? undefined : pickSculptHover(event, this.gestures);
         if (!hit) {
@@ -90,6 +101,8 @@ class BuildGestures {
     }
 
     private resetStroke() {
+        this.aiming = false;
+        this.cursor.clear();
         this.hover = undefined;
         this.gestures.scene.showSculptFootprint(undefined);
         this.clearHold();
@@ -104,6 +117,10 @@ class BuildGestures {
         this.lastTap = undefined;
     }
     keyDown(event: KeyboardEvent) {
+        if (!this.cameraOnly && !this.contacts.size && this.cursor.key(event, this.gestures)) {
+            this.aiming = true;
+            return;
+        }
         const shortcut = event.key === 'ContextMenu' || event.key === 'F10' && event.shiftKey;
         if (this.cameraOnly || !shortcut) {
             return;
@@ -159,6 +176,7 @@ class BuildGestures {
         this.stroke = startSculpting(studio, hit);
         if (this.stroke && localSculpt(this.stroke.base)) {
             scene.showSculptFootprint(this.stroke);
+            this.cursor.show(this.stroke, event);
             return;
         }
         this.hold = setTimeout(() => this.showActions(hit.id), 550);
@@ -183,7 +201,11 @@ class BuildGestures {
         }
         const stroke = this.stroke;
         if (stroke) {
+            const count = stroke.hits.length;
             extendStroke(stroke, { previous, event }, this.gestures);
+            if (count !== stroke.hits.length && 'item' in stroke && localSculpt(stroke.base)) {
+                this.cursor.show(stroke, event);
+            }
             return;
         }
         if (other) {
@@ -237,6 +259,7 @@ class BuildGestures {
         }
         const stroke = this.stroke;
         if (stroke) {
+            this.cursor.clear();
             finishStroke(stroke, { previous, event }, this.gestures);
         }
         else if (this.distance <= 4) {

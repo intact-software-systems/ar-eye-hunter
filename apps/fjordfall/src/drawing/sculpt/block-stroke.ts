@@ -25,6 +25,7 @@ export const shapes = [
     'Pull',
     'Raise',
     'Puff',
+    'Pinch',
     'Lower',
     'Carve',
     'Flatten',
@@ -50,6 +51,7 @@ export function allowsShape(tool: string, shape: Brush['shape']) {
             return tool === 'Paint';
         case 'Raise':
         case 'Puff':
+        case 'Pinch':
         case 'Pull':
             return tool === 'Add';
         case 'Lower':

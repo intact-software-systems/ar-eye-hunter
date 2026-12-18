@@ -150,3 +150,51 @@ test('show the mirror plane over the model and clear it when switching off', asy
     await mirror.selectOption('Off');
     expect(await read()).toEqual(off);
 });
+
+test('read a brush away from the finger and cancel a held stroke on rotation', async ({ page }) => {
+    const stage = await front(page);
+    await button(page, 'Hide tools').click();
+    const rect = (await stage.boundingBox())!;
+    const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    const patch = page.getByRole('img', { name: 'Pull footprint' });
+    await expect(patch).toBeInViewport({ ratio: 1, timeout: 1500 });
+    const box = (await patch.boundingBox())!;
+    expect(Math.abs(box.y + box.height / 2 - y)).toBeGreaterThan(50);
+    await picture(page, 'offset');
+    await page.setViewportSize({ width: 568, height: 320 });
+    await expect(patch).toHaveCount(0);
+    await page.mouse.up();
+    await expect(button(page, 'Undo')).toBeDisabled();
+});
+
+test('aim a puff with keys and apply it as one reversible stroke', async ({ page }) => {
+    const stage = await front(page);
+    await button(page, 'Puff').click();
+    await button(page, 'Hide tools').click();
+    await stage.press('ArrowRight');
+    await expect(page.getByRole('img', { name: 'Puff footprint' })).toBeVisible({ timeout: 1500 });
+    await stage.press('Enter');
+    await button(page, 'Undo').click();
+    await expect(button(page, 'Undo')).toBeDisabled();
+});
+
+test('pinch a tip directly and open Stretch or Bend with a safe preview', async ({ page }) => {
+    const stage = await front(page);
+    await expect(button(page, 'Pinch')).toBeVisible({ timeout: 1500 });
+    await button(page, 'Pinch').click();
+    await expect(page.getByLabel('Brush size')).toHaveValue('5');
+    await button(page, 'Hide tools').click();
+    await stage.click();
+    await button(page, 'Undo').click();
+    await button(page, 'Show tools').click();
+    for (const name of ['Stretch', 'Bend']) {
+        await button(page, name).click();
+        const preview = page.getByRole('dialog', { name: 'Reshape' });
+        await expect(preview.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
+        await expect(button(page, 'Apply')).toBeDisabled();
+        await button(page, 'Cancel').click();
+        await expect(button(page, 'Undo')).toBeDisabled();
+    }
+});

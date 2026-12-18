@@ -50,3 +50,33 @@ it('mirrors a side puff through its occupied width and clips to the visible top 
     expect(faces).toContainEqual({ block: corner + 14 + AREA, face: 1 });
     expect(faces).toContainEqual({ block: corner + 64, face: 0 });
 });
+
+it('pinches a pointed tip with one highest block, without bridging a nearby opening', () => {
+    const hole = middle + 2;
+    const source = { ...sketch, grid: grid.map((ink, i) => i === hole ? 0 : ink) };
+    const edited = sculptStroke(source, { ...puff, shape: 'Pinch', strength: 3 });
+    if (typeof edited === 'string') {
+        throw Error(edited);
+    }
+    const { cells } = computeVolume(edited);
+    expect(Array.from(cells.slice(block + 3 * AREA - 2, block + 3 * AREA + 3))).toEqual([0, 0, 3, 0, 0]);
+    expect(Array.from(cells.slice(block + AREA - 2, block + AREA + 3))).toEqual([3, 3, 3, 3, 0]);
+});
+
+it.each(['Off', 'Depth'] as const)('leaves a thin raised patch intact when smoothing with mirror %s', (mirror) => {
+    const source = {
+        ...sketch,
+        overrides: {
+            [middle + AREA]: 0,
+            [middle + 2 * AREA]: 0,
+            [middle + 3 * AREA]: 0,
+            [middle + 4 * AREA]: 0,
+            [block + 1]: 0,
+            [block - 1]: 0,
+            [block - 64]: 0,
+            [block + 64]: 0
+        }
+    };
+    const edited = sculptStroke(source, { ...puff, shape: 'Smooth', size: 1, mirror });
+    expect(edited).toEqual(source);
+});

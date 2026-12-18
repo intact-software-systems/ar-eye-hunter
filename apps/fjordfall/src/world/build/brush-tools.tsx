@@ -1,3 +1,4 @@
+import { Reshape } from '../../controls/reshape.tsx';
 import {
     allowsShape,
     mirrorAxes,
@@ -11,8 +12,9 @@ const sculptHints: Partial<Record<Brush['shape'], string>> = {
     Raise: 'Drag to pull out a nose or a ridge.',
     Lower: 'Drag to push a dent into the surface.',
     Puff: 'Try size 5 and strength 3 for a rounded bump.',
+    Pinch: 'Tap a tip to pull a point. Drag to make a sharp ridge.',
     Carve: 'Drag to cut a groove. Use a bigger brush for rounded sides.',
-    Smooth: 'Drag over bumps and dips to soften them.',
+    Smooth: 'Smooth keeps a layer on thin parts.',
     Flatten: 'Start at the level you want, then drag across uneven blocks.',
     Pull: 'Tap a flat face to bring the whole connected area out.',
     Push: 'Tap a flat face to press the whole connected area in.'
@@ -22,21 +24,24 @@ const localTools = [
     { shape: 'Raise', name: 'Pull' },
     { shape: 'Lower', name: 'Push' },
     { shape: 'Puff', name: 'Puff' },
-    { shape: 'Smooth', name: 'Smooth' }
+    { shape: 'Smooth', name: 'Smooth' },
+    { shape: 'Pinch', name: 'Pinch' }
 ] as const;
 
 export function localSculptName(shape: Brush['shape']) {
     return localTools.find((option) => option.shape === shape)?.name;
 }
 
-function offerPuffPreset(brush: Brush) {
-    return brush.shape !== 'Puff' && brush.size === 1 && brush.strength === 1;
+function offerTipPreset(brush: Brush) {
+    return brush.size === 1 && brush.strength === 1;
 }
 
 export function chooseSculpt(studio: Studio, shape: Brush['shape']) {
     const { brush } = studio.snapshot();
     studio.tool(allowsShape('Add', shape) ? 'Add' : 'Remove');
-    const preset = shape === 'Puff' && offerPuffPreset(brush) ? { size: 5, strength: 3 } : undefined;
+    const preset = (shape === 'Puff' || shape === 'Pinch') && offerTipPreset(brush)
+        ? { size: 5, strength: 3 }
+        : undefined;
     studio.brush({ ...brush, shape, ...preset });
 }
 
@@ -78,10 +83,14 @@ export function BrushTools({ studio }: { readonly studio: Studio; }) {
                     )}
                 </div>
             )}
-            {!local && !wrap && (
-                <StrokeShape brush={brush} choose={choose} studio={studio} />
-            )}
+            {!local && !wrap && <StrokeShape brush={brush} choose={choose} studio={studio} />}
             {!wrap && <BrushSettingsFields showSize={!paint && showSize} brush={brush} choose={choose} />}
+            {local && (
+                <small>
+                    {brush.shape === 'Smooth' && 'Smooth keeps a layer on thin parts. '}Drag the background to turn. On
+                    the model, arrows aim and Enter applies.
+                </small>
+            )}
             {!dragBrush && (
                 <small>{sculptHints[brush.shape] ?? 'Drag on a face to edit. Drag the background to orbit.'}</small>
             )}
@@ -115,9 +124,10 @@ function StrokeShape({ studio, brush, choose }: StrokeShapeProps) {
 }
 
 function SculptTools({ studio }: { readonly studio: Studio; }) {
-    const { brush, tool } = studio.snapshot();
+    const { brush, tool, mode } = studio.snapshot();
+    const item = studio.selection;
     const local = localSculptName(brush.shape);
-    const offerPuff = offerPuffPreset(brush);
+    const offerPreset = offerTipPreset(brush);
     function precise(operation: 'Add' | 'Remove') {
         studio.tool(operation);
         if (local) {
@@ -131,13 +141,13 @@ function SculptTools({ studio }: { readonly studio: Studio; }) {
                     key={shape}
                     aria-label={name}
                     aria-pressed={brush.shape === shape}
-                    aria-description={shape === 'Puff' && offerPuff
+                    aria-description={(shape === 'Puff' || shape === 'Pinch') && offerPreset
                         ? 'Sets brush size to 5 and strength to 3.'
                         : undefined}
                     onClick={() => chooseSculpt(studio, shape)}
                 >
                     {name}
-                    {shape === 'Puff' && offerPuff && <small>5×5 · 3</small>}
+                    {(shape === 'Puff' || shape === 'Pinch') && offerPreset && <small>5×5 · 3</small>}
                 </button>
             ))}
             {(['Add', 'Remove'] as const).map((name) => (
@@ -149,6 +159,12 @@ function SculptTools({ studio }: { readonly studio: Studio; }) {
                     {name}
                 </button>
             ))}
+            {!studio.room && mode === 'Create' && item && (
+                <>
+                    <Reshape studio={studio} item={item} start="Stretch" />
+                    <Reshape studio={studio} item={item} start="Bend" />
+                </>
+            )}
         </div>
     );
 }
@@ -199,9 +215,7 @@ function BrushSettingsFields({ brush, choose, showSize }: BrushFields) {
                     value={brush.mirror}
                     onChange={(event) => choose({ ...brush, mirror: mirrorAxes[event.target.selectedIndex] })}
                 >
-                    {mirrorAxes.map((axis) => (
-                        <option key={axis} value={axis}>{axis}</option>
-                    ))}
+                    {mirrorAxes.map((axis) => <option key={axis} value={axis}>{axis}</option>)}
                 </select>
             </label>
             {!local && !['Line', 'Brush', 'Rectangle', 'Fill'].includes(brush.shape) && strength}
