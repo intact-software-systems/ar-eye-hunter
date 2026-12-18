@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { ThreeRigidModels } from '../../../../../packages/game-assets/three/three-rigid-models.ts';
 
 import { partColours } from '../../abilities/part-colours.tsx';
+import { faceStepLimit, type FeaturePosition } from '../../drawing/face-details.ts';
 import { BLOCK_SIZE } from '../../drawing/extrusion.ts';
 import type { Point } from '../../play/visibility.ts';
 import type { FaceDesign } from '../../world/fjord-world.ts';
@@ -25,10 +26,7 @@ interface EyePose {
     readonly shy: boolean;
 }
 export namespace FaceExpression {
-    export type Design = Pick<
-        FaceDesign,
-        'style' | 'personality' | 'tint' | 'flip' | 'brows' | 'nose' | 'mouth' | 'positions'
-    >;
+    export type Design = Omit<FaceDesign, 'face' | 'version'>;
 }
 export class FaceExpression {
     readonly root = new THREE.Group();
@@ -55,18 +53,29 @@ export class FaceExpression {
             this.root.add(this.lid);
         }
         else {
-            const pair = design.style === 'Pair';
-            const scale = span * (pair ? .44 : 1) / .93;
-            for (const shift of pair ? [-.28, .28] : [0]) {
-                const socket = new THREE.Group();
-                socket.position.set(shift * span, 0, scale * .11);
-                socket.scale.set(design.flip ? -scale : scale, scale, scale);
-                const eye = new PebbleEye(design.tint);
-                socket.add(eye.root);
-                this.root.add(socket);
-                this.eyes.push(eye);
+            if (design.style === 'Pair') {
+                this.addEye(span, -.28, design.positions?.leftEye);
+                this.addEye(span, .28, design.positions?.rightEye);
+            }
+            else {
+                this.addEye(span, 0);
             }
         }
+    }
+
+    private addEye(span: number, shift: number, position?: FeaturePosition) {
+        const { design } = this;
+        const width = span * (design.style === 'Pair' ? .44 : 1) / .93;
+        const depth = width * (design.eyeDepth === 'Flat' ? .22 : design.eyeDepth === 'Raised' ? 2 : 1);
+        const x = shift + (position?.x ?? 0) / faceStepLimit;
+        const y = (position?.y ?? 0) / faceStepLimit;
+        const socket = new THREE.Group();
+        socket.position.set(x * span, y * span, depth * .11);
+        socket.scale.set(design.flip ? -width : width, width, depth);
+        const eye = new PebbleEye(design);
+        socket.add(eye.root);
+        this.root.add(socket);
+        this.eyes.push(eye);
     }
 
     async load(models: ThreeRigidModels, redraw: () => void) {
@@ -92,8 +101,12 @@ export class FaceExpression {
     }
     private poseEyes({ attention, tick, reduced, shy }: EyePose) {
         const { direction, design } = this;
-        const x = THREE.MathUtils.clamp(direction.x * 1.8, -1, 1) * attention * (shy ? -1 : 1);
-        const y = THREE.MathUtils.clamp(shy ? -.72 - direction.y : direction.y * 1.5 + .14, -1, 1) * attention;
+        let x = THREE.MathUtils.clamp(direction.x * 1.8, -1, 1) * attention * (shy ? -1 : 1);
+        let y = THREE.MathUtils.clamp(shy ? -.72 - direction.y : direction.y * 1.5 + .14, -1, 1) * attention;
+        if (design.gaze && design.gaze !== 'Follow') {
+            x = Number(design.gaze === 'Right') - Number(design.gaze === 'Left');
+            y = Number(design.gaze === 'Up') - Number(design.gaze === 'Down');
+        }
         const blink = reduced ? 1 : Math.min(1, .065 + Math.abs(tick % 209 - 152) / 6);
         const open = blink * (.88 + attention * (shy ? -.27 : .12));
         if (this.lid) {

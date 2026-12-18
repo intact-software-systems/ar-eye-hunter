@@ -2,30 +2,54 @@ import * as THREE from 'three';
 
 import type { ThreeRigidModels } from '../../../../../packages/game-assets/three/three-rigid-models.ts';
 
+import type { FaceDesign } from '../../world/fjord-world.ts';
+import { disposeTree } from '../dispose-tree.ts';
+
+function disc(radius: number, color: number, z: number) {
+    const mesh = new THREE.Mesh(new THREE.CircleGeometry(radius, 20), new THREE.MeshBasicMaterial({ color }));
+    mesh.position.z = z;
+    return mesh;
+}
+
 export class PebbleEye {
     readonly root = new THREE.Group();
-    private readonly white = new THREE.Mesh(
-        new THREE.CircleGeometry(.46, 20),
-        new THREE.MeshBasicMaterial({ color: 0xfffced })
-    );
-    private readonly dot = new THREE.Mesh(
-        new THREE.CircleGeometry(.22, 16),
-        new THREE.MeshBasicMaterial({ color: 0x162644 })
-    );
-    private readonly fallbackIris: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>;
+    private readonly white = disc(.46, 0xfffced, .045);
+    private readonly dot = disc(.15, 0x162644, .095);
+    private readonly fallbackIris: ReturnType<typeof disc>;
+    private readonly glints = new THREE.Group();
     private irisMaterial?: THREE.MeshStandardMaterial;
     private iris?: THREE.Mesh;
     private pupil?: THREE.Mesh;
     private readonly lifetime = new AbortController();
 
-    constructor(tint: number) {
-        this.fallbackIris = new THREE.Mesh(
-            new THREE.CircleGeometry(.29, 20),
-            new THREE.MeshBasicMaterial({ color: tint })
+    constructor({ tint, style, highlight }: Pick<FaceDesign, 'tint' | 'style' | 'highlight'>) {
+        // An opaque, dark bezel outlines pale bodies even without a light probe.
+        const rim = new THREE.Mesh(
+            new THREE.CylinderGeometry(style === 'Lens' ? .59 : .51, .48, .14, 24),
+            new THREE.MeshBasicMaterial({ color: 0x192b42 })
         );
-        this.fallbackIris.position.z = .018;
-        this.dot.position.z = .035;
-        this.root.add(this.white, this.fallbackIris, this.dot);
+        rim.rotation.x = Math.PI / 2;
+        rim.position.z = -.04;
+        if (style === 'Lens') {
+            this.root.add(disc(.54, tint, .036));
+        }
+        this.fallbackIris = disc(.265, tint, .075);
+        this.dot.name = 'Pupil';
+        if (highlight !== 'None') {
+            this.addGlint(-.045, .054, .058);
+            if (highlight === 'Twin') {
+                this.addGlint(.057, -.04, .038);
+            }
+        }
+        this.root.add(rim, this.white, this.fallbackIris, this.dot, this.glints);
+    }
+
+    private addGlint(x: number, y: number, radius: number) {
+        const gleam = disc(radius, 0xffffff, .112);
+        gleam.name = 'Gleam';
+        gleam.position.x = x;
+        gleam.position.y = y;
+        this.glints.add(gleam);
     }
 
     async load(models: ThreeRigidModels, redraw: () => void) {
@@ -43,10 +67,11 @@ export class PebbleEye {
             model.dispose();
             return;
         }
-        // All enamel shares one material in the GLB. Keep porcelain and highlights untinted.
+        // The GLB shares its enamel and bakes highlights into the pupil's vertex colours.
         this.irisMaterial = iris.material.clone();
         this.irisMaterial.color.copy(this.fallbackIris.material.color);
         iris.material = this.irisMaterial;
+        pupil.material = this.dot.material;
         this.iris = iris;
         this.pupil = pupil;
         model.root.position.y = -.5;
@@ -58,23 +83,22 @@ export class PebbleEye {
 
     pose(x: number, y: number, open: number) {
         this.root.scale.y = open;
-        this.dot.position.set(x, y, .035);
-        this.fallbackIris.position.set(x, y, .018);
+        this.glints.position.set(x, y, 0);
         if (this.iris && this.pupil) {
             this.iris.position.set(x, y, 0);
             this.pupil.position.set(x, y, 0);
+        }
+        else {
+            this.dot.position.set(x, y, .095);
+            this.fallbackIris.position.set(x, y, .075);
         }
     }
 
     dispose() {
         this.lifetime.abort();
         this.irisMaterial?.dispose();
-        this.white.geometry.dispose();
-        this.white.material.dispose();
-        this.fallbackIris.geometry.dispose();
-        this.fallbackIris.material.dispose();
-        this.dot.geometry.dispose();
-        this.dot.material.dispose();
+        this.root.add(this.white, this.fallbackIris, this.dot);
+        disposeTree(this.root);
         this.root.removeFromParent();
     }
 }

@@ -2,7 +2,13 @@ import { Move } from 'lucide-react';
 import { useState } from 'react';
 
 import type { FaceDesign } from '../world/fjord-world.ts';
-import { faceDetails, faceStepLimit, positionFeature } from './face-details.ts';
+import {
+    eyeSettings,
+    faceDetails,
+    faceStepLimit,
+    positionFeature,
+    type FacialFeature
+} from './face-details.ts';
 
 interface EditorProps {
     readonly design: FaceDesign;
@@ -12,39 +18,59 @@ interface DetailsProps extends EditorProps {
     readonly back: () => void;
 }
 interface MoveProps extends DetailsProps {
-    readonly name: keyof typeof faceDetails;
+    readonly name: FacialFeature;
 }
 
 export function ExpressionDetails({ design, change, back }: DetailsProps) {
-    const [moving, move] = useState<keyof typeof faceDetails>();
+    const [moving, move] = useState<FacialFeature>();
+    const [eyes, showEyes] = useState(false);
     if (moving) {
         return <MoveFeature name={moving} design={design} change={change} back={() => move(undefined)} />;
     }
-    function choice(name: keyof typeof faceDetails, label: string) {
-        const choices = faceDetails[name];
+    function eyeChoice(name: keyof typeof eyeSettings, label: string) {
         function choose(value: string) {
+            change({ ...design, [name]: value });
+        }
+        return <FeatureChoice name={name} label={label} value={design[name]} choose={choose} />;
+    }
+    function choice(name: keyof typeof faceDetails, label: string) {
+        function choose(selected: string) {
             const { [name]: previous, ...rest } = design;
-            const selected = choices.find((option) => option === value);
             change(selected ? { ...rest, [name]: selected } : positionFeature(rest, name, { x: 0, y: 0 }));
         }
         return (
             <div className="row">
-                <label>
-                    {label}
-                    <select value={design[name] ?? ''} onChange={(event) => choose(event.target.value)}>
-                        <option value="">None</option>
-                        {choices.map((option) => <option key={option}>{option}</option>)}
-                    </select>
-                </label>
+                <FeatureChoice name={name} label={label} value={design[name]} choose={choose} />
                 <button aria-label={'Move ' + name} disabled={!design[name]} onClick={() => move(name)}>
                     <Move aria-hidden="true" />
                 </button>
             </div>
         );
     }
+    if (eyes) {
+        return (
+            <>
+                <button onClick={() => showEyes(false)}>Back to details</button>
+                <div className="face-details">
+                    {eyeChoice('gaze', 'Gaze')}
+                    {eyeChoice('eyeDepth', 'Eye depth')}
+                    {eyeChoice('highlight', 'Highlight')}
+                </div>
+                {design.style === 'Pair' && (
+                    <div className="row">
+                        <button onClick={() => move('leftEye')}>Move left eye</button>
+                        <button onClick={() => move('rightEye')}>Move right eye</button>
+                    </div>
+                )}
+            </>
+        );
+    }
     return (
         <>
-            <button onClick={back}>Back to eyes</button>
+            <div className="row">
+                <button onClick={back}>Back to eyes</button>
+                {design.style !== 'Lid' && <button onClick={() => showEyes(true)}>Eye settings</button>}
+            </div>
             <div className="face-details">
                 {choice('brows', 'Brows')}
                 {choice('nose', 'Nose')}
@@ -55,6 +81,7 @@ export function ExpressionDetails({ design, change, back }: DetailsProps) {
 }
 
 function MoveFeature({ design, change, name, back }: MoveProps) {
+    const feature = name === 'leftEye' ? 'left eye' : name === 'rightEye' ? 'right eye' : name;
     const { x, y } = design.positions?.[name] ?? { x: 0, y: 0 };
     function direction(label: string, arrow: string, [dx, dy]: [number, number]) {
         const point = { x: x + dx, y: y + dy };
@@ -71,7 +98,7 @@ function MoveFeature({ design, change, name, back }: MoveProps) {
     }
     return (
         <>
-            <small role="status">Move {name} · {x} across · {y} up</small>
+            <small role="status">Move {feature} · {x} across · {y} up</small>
             <div className="row">
                 {direction('left', '←', [-1, 0])}
                 {direction('up', '↑', [0, 1])}
@@ -85,5 +112,28 @@ function MoveFeature({ design, change, name, back }: MoveProps) {
                 <button onClick={back}>Done moving</button>
             </div>
         </>
+    );
+}
+
+interface ChoiceProps {
+    readonly name: keyof typeof eyeSettings | keyof typeof faceDetails;
+    readonly label: string;
+    readonly value?: string;
+    readonly choose: (value: string) => void;
+}
+
+const options = { ...eyeSettings, ...faceDetails };
+
+function FeatureChoice({ name, label, value, choose }: ChoiceProps) {
+    const choices = options[name];
+    const optional = name in faceDetails;
+    return (
+        <label>
+            {label}
+            <select value={value ?? (optional ? '' : choices[0])} onChange={(event) => choose(event.target.value)}>
+                {optional && <option value="">None</option>}
+                {choices.map((option) => <option key={option}>{option}</option>)}
+            </select>
+        </label>
     );
 }

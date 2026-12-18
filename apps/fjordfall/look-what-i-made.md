@@ -101,3 +101,15 @@ arrow keys and Enter. Compare **Metal** with **Polished**.
 Tiny marks show the pattern and direction in the grid. Choose **Done**
 to see it in 3D. **Undo edit** reverses one stroke. To remove a custom
 finish, choose **Finish**, pick a face and use **Use paint finish**.
+
+### Give it a look
+
+Choose **Bring to life → Face**. Try **Pair** for two eyes or **Lens** for
+a single pupil with a coloured rim. In **Details → Eye settings**, choose
+a gaze, depth and highlight. **Follow** lets personality guide the eyes.
+Try **Move left eye → Move up → Done moving** to give a pair a quizzical
+look. A single eye or lens drops the separate offsets.
+
+Check the face against your own colours before you choose **Keep face**.
+For a tiny dot the preview shows more detail than you can see from the
+shore.

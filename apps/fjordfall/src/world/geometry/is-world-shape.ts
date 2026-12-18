@@ -4,7 +4,7 @@ import { abilities } from '../../abilities/ability.ts';
 import { gaits } from '../../abilities/travel-design.ts';
 import { worldEffects } from '../../abilities/world-effect.ts';
 import { AREA, MAX_DEPTH } from '../../drawing/extrusion.ts';
-import { faceDetails, faceStepLimit } from '../../drawing/face-details.ts';
+import { eyeSettings, eyeStyles, faceDetails, faceStepLimit } from '../../drawing/face-details.ts';
 import {
     drawingStyles,
     grainDirections,
@@ -145,15 +145,27 @@ const position = { ...record({ x: step, y: step }), not: { const: { x: 0, y: 0 }
 const faceDesign = {
     ...record({
         version: { const: 1 },
-        style: { enum: ['Eye', 'Pair', 'Lid'] },
+        style: { enum: eyeStyles },
         personality: { enum: ['Curious', 'Shy'] },
         ...mount
     }, {
         brows: { enum: faceDetails.brows },
         nose: { enum: faceDetails.nose },
         mouth: { enum: faceDetails.mouth },
-        positions: { ...record({}, { brows: position, nose: position, mouth: position }), minProperties: 1 }
+        gaze: { enum: eyeSettings.gaze },
+        eyeDepth: { enum: eyeSettings.eyeDepth },
+        highlight: { enum: eyeSettings.highlight },
+        positions: {
+            ...record({}, { brows: position, nose: position, mouth: position, leftEye: position, rightEye: position }),
+            minProperties: 1
+        }
     }),
+    if: { properties: { style: { const: 'Pair' } } },
+    else: {
+        properties: { positions: { type: 'object', properties: { leftEye: false, rightEye: false } } },
+        if: { properties: { style: { const: 'Lid' } } },
+        then: { properties: { gaze: false, eyeDepth: false, highlight: false } }
+    },
     // Removing a feature also removes its offset, so adding it again starts centred.
     allOf: Object.keys(faceDetails).map((feature) => ({
         anyOf: [

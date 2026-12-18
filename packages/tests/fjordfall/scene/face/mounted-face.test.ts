@@ -200,3 +200,33 @@ it('keeps each Shy eye readable on the winged boot across Bob in the 328 by 320 
     entry.dispose();
     material.dispose();
 });
+
+it('keeps the authored gaze, pupil contrast and twin glints when the Blender lens loads', async () => {
+    const material = new THREE.MeshLambertMaterial();
+    const face = { ...faceDesign, style: 'Lens', gaze: 'Up', highlight: 'Twin', eyeDepth: 'Raised' } as const;
+    const entry = new CreationMesh({ ...drawing, faceDesign: face }, material);
+    try {
+        entry.build();
+        entry.face!.look(undefined, 0, true);
+        await entry.face!.load(models, () => {});
+        const iris = entry.root.getObjectByName('Iris')!;
+        expect(iris.position.y).toBeCloseTo(.12);
+        const pupil = entry.root.getObjectByName('Pupil');
+        if (!(pupil instanceof THREE.Mesh)) {
+            throw new Error('Missing pupil');
+        }
+        expect(pupil.position.y).toBeCloseTo(.12);
+        expect(pupil.material).toBeInstanceOf(THREE.MeshBasicMaterial);
+        entry.root.updateMatrixWorld(true);
+        const front = new THREE.Box3().setFromObject(pupil, true).max.z;
+        const glints = entry.root.getObjectsByProperty('name', 'Gleam');
+        expect(glints).toHaveLength(2);
+        for (const glint of glints) {
+            expect(new THREE.Box3().setFromObject(glint, true).min.z).toBeGreaterThan(front);
+        }
+    }
+    finally {
+        entry.dispose();
+        material.dispose();
+    }
+});

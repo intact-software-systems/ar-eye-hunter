@@ -5,7 +5,7 @@ import { projectBlocks, resolveDrawingSide } from '../layers/block-projections.t
 import { paintFaces } from '../materials/face-paint.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 
-const eyes = { Pair: '#...#', Eye: '..#..', Lid: '.###.' };
+const eyes = { Pair: '#...#', Eye: '..#..', Lens: '..#..', Lid: '.###.' };
 const mouths = {
     Smile: ['.#.#.', '..#..'],
     Fangs: ['.###.', '.#.#.'],

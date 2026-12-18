@@ -41,3 +41,49 @@ it('raises brows and opens a smile to greet a visitor, holding still without a b
     expect(bounds()).toEqual(waiting);
     face.dispose();
 });
+
+it('raises only the left eye by one step while fixed gaze keeps both pupils facing left', () => {
+    const positions = { leftEye: { x: 0, y: 1 } };
+    const face = new FaceExpression({ ...pipEyes, positions, gaze: 'Left', highlight: 'Twin' }, 2);
+    try {
+        for (const visitor of [undefined, { x: -1, y: 0, z: 1 }]) {
+            face.look(visitor, 152, true);
+            const [left, right] = face.root.children;
+            expect(left.position.y).toBeCloseTo(.2);
+            expect(right.position.y).toBe(0);
+            for (const eye of [left, right]) {
+                const pupil = eye.getObjectByName('Pupil')!;
+                expect(pupil.position.x).toBeLessThan(-.1);
+                expect(eye.getObjectsByProperty('name', 'Gleam')).toHaveLength(2);
+            }
+        }
+    }
+    finally {
+        face.dispose();
+    }
+});
+
+it('keeps the lens looking left in world space after a flip', () => {
+    for (const flip of [false, true]) {
+        const face = new FaceExpression({ ...pipEyes, style: 'Lens', gaze: 'Left', flip }, 1);
+        face.look({ x: 1, y: 0, z: 1 }, 0, true);
+        const pupil = face.root.getObjectByName('Pupil')!;
+        expect(pupil.getWorldPosition(new THREE.Vector3()).x).toBeLessThan(-.1);
+        face.dispose();
+    }
+});
+
+it('sets relief on a single rimmed lens even without downloaded models or reflections', () => {
+    const lens = { ...pipEyes, style: 'Lens', highlight: 'None' } as const;
+    const flat = visibleBounds({ ...lens, eyeDepth: 'Flat' });
+    const round = visibleBounds(lens);
+    const raised = visibleBounds({ ...lens, eyeDepth: 'Raised' });
+    expect(flat.max.z).toBeLessThan(round.max.z);
+    expect(raised.max.z).toBeGreaterThan(round.max.z);
+    expect(raised.min.z).toBeCloseTo(0, 6);
+    expect(round.max.x).toBeGreaterThan(visibleBounds({ ...pipEyes, style: 'Eye' }).max.x);
+    const face = new FaceExpression(lens, 1);
+    expect(face.root.getObjectsByProperty('name', 'Gleam')).toHaveLength(0);
+    expect(face.root.getObjectsByProperty('name', 'Pupil')).toHaveLength(1);
+    face.dispose();
+});

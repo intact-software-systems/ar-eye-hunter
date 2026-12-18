@@ -131,6 +131,10 @@ export async function drawSquare(page: Page) {
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
     await button(page, 'Colour #ab74ce').click();
+    await fillSquare(page);
+}
+
+export async function fillSquare(page: Page) {
     await button(page, 'Rectangle').click();
     const canvas = page.getByLabel('Drawing canvas');
     const box = (await canvas.boundingBox())!;

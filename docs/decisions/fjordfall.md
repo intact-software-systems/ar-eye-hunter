@@ -128,3 +128,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ124](fjordfall/fj124.md#fj124) Compare depth while waking and preserve selected sharp corners — In force
 - [FJ125](fjordfall/fj125.md#fj125) Show the depth of a local pull or taper in the working view — In force
 - [FJ126](fjordfall/fj126.md#fj126) Brush a directional finish across existing colours — In force
+- [FJ127](fjordfall/fj127.md#fj127) Give a face its own gaze, depth, highlights and individual eye positions — In force

@@ -14,6 +14,7 @@ import { PreviewCanvas } from '../scene/preview-canvas.tsx';
 import type { FaceDesign, WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { ExpressionDetails } from './expression-details.tsx';
+import { changeEyeStyle, eyeStyles } from './face-details.ts';
 import { MountPicker } from './mount-picker.tsx';
 import { newFace, suggestFace } from './suggest-face.ts';
 import './face-workshop.css';
@@ -200,6 +201,16 @@ interface FaceAppearanceProps {
     readonly change: (design: FaceDesign) => void;
 }
 
+function gazeCaption({ style, gaze, personality }: FaceDesign) {
+    if (style === 'Lid') {
+        return 'Blinks over your own paint.';
+    }
+    if (!gaze || gaze === 'Follow') {
+        return personality === 'Curious' ? 'Looks towards visitors.' : 'Looks away when you come close.';
+    }
+    return 'Looks ' + gaze.toLowerCase() + '.';
+}
+
 function FaceAppearance({ design, change }: FaceAppearanceProps) {
     const [details, show] = useState(false);
     if (details) {
@@ -208,11 +219,11 @@ function FaceAppearance({ design, change }: FaceAppearanceProps) {
     return (
         <>
             <div className="row">
-                {(['Eye', 'Pair', 'Lid'] as const).map((style) => (
+                {eyeStyles.map((style) => (
                     <button
                         key={style}
                         aria-pressed={style === design.style}
-                        onClick={() => change({ ...design, style })}
+                        onClick={() => change(changeEyeStyle(design, style))}
                     >
                         {style}
                     </button>
@@ -230,13 +241,7 @@ function FaceAppearance({ design, change }: FaceAppearanceProps) {
                 ))}
                 <button onClick={() => show(true)}>Details</button>
             </div>
-            <small>
-                {design.style === 'Lid'
-                    ? 'Blinks over your own paint.'
-                    : design.personality === 'Curious'
-                    ? 'Looks towards visitors.'
-                    : 'Looks away when you come close.'}
-            </small>
+            <small>{gazeCaption(design)}</small>
             <PartColours
                 label="Face colour"
                 current={design.tint}

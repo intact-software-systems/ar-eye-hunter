@@ -28,3 +28,14 @@ it('accepts a reset feature only when its position is cleared', () => {
     expect(importIssues(face)).toEqual([]);
     expect(importIssues({ ...face, positions: { brows: { x: 0, y: 0 } } })).not.toEqual([]);
 });
+
+it('allows one offset eye on a pair, a single lens and only supported eye settings', () => {
+    const settings = { gaze: 'Up', eyeDepth: 'Flat', highlight: 'Twin' } as const;
+    const positions = { leftEye: { x: -1, y: 2 } };
+    expect(importIssues({ ...pair, ...settings, positions })).toEqual([]);
+    expect(importIssues({ ...pair, ...settings, style: 'Lens' })).toEqual([]);
+    expect(importIssues({ ...pair, ...settings, style: 'Lid' })).not.toEqual([]);
+    expect(importIssues({ ...pair, positions, style: 'Eye' })).not.toEqual([]);
+    expect(importIssues({ ...pair, positions: { rightEye: { x: 11, y: 0 } } })).not.toEqual([]);
+    expect(importIssues({ ...pair, gaze: 'Wild' as FaceDesign['gaze'] })).not.toEqual([]);
+});
