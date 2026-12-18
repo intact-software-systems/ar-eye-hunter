@@ -28,6 +28,7 @@ export interface Piece {
 }
 
 interface PieceAssembly {
+    readonly fineCurves: boolean;
     readonly item: WorldObject;
     readonly tool: PartTool | undefined;
     readonly model: THREE.Group;
@@ -36,13 +37,13 @@ interface PieceAssembly {
     readonly wave: SwimWave | undefined;
 }
 
-export function createPieces({ item, tool, model, volume, material, wave }: PieceAssembly) {
+export function createPieces({ item, tool, model, volume, material, wave, fineCurves }: PieceAssembly) {
     const pieces: Piece[] = [];
     const remaining = volume.cells.slice();
     // Derive the contour before separating moving pieces so their joints stay unlit.
     const visible = tool?.isolate ? undefined : visibleSurface(volume, item.parts ?? []);
     const footprint = visible && computePaintFootprint(visible.cells);
-    const corners = item.surface === 'Smooth' && visible ? new SurfaceNets(visible) : undefined;
+    const corners = item.surface === 'Smooth' && visible ? new SurfaceNets(visible, fineCurves) : undefined;
     const add = (cells: Uint8Array, part?: ObjectPart, selected = false) => {
         if (!cells.some(Boolean)) {
             return;

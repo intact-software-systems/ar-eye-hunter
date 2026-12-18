@@ -3,6 +3,7 @@ export type Quality = typeof qualities[number];
 
 export class GraphicsQuality {
     choice: Quality = 'Automatic';
+    fineCurves = false;
     limited = false;
     private automatic: 0 | 1 | 2 | 3 = 1;
     private slow = 0;
@@ -19,6 +20,7 @@ export class GraphicsQuality {
         this.fast = this.slow = this.cooldown = 0;
     }
     recover() {
+        this.fineCurves = false;
         this.choose('Automatic');
         this.automatic = 0;
         this.cooldown = 5;

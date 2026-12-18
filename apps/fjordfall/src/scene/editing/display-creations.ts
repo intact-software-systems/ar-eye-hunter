@@ -63,6 +63,7 @@ function removeOutdated(stage: SceneStage, objects: readonly WorldObject[]) {
     for (const [id, entry] of stage.objects) {
         const tool = stage.partTool?.object === id ? stage.partTool : undefined;
         if (
+            (entry.item.surface === 'Smooth' && entry.fineCurves !== stage.graphics.fineCurves) ||
             entry.item !== current.get(id) || entry.tool?.blocks !== tool?.blocks ||
             entry.tool?.isolate !== tool?.isolate || entry.tool?.part !== tool?.part ||
             entry.tool?.turnPreview?.pivot !== tool?.turnPreview?.pivot
@@ -119,7 +120,7 @@ function projectShadow(stage: SceneStage, index: number, entry: CreationMesh) {
 function add(stage: SceneStage, item: WorldObject) {
     const entry = new CreationMesh(
         item,
-        stage.atlas.material,
+        { material: stage.atlas.material, fineCurves: stage.graphics.fineCurves },
         stage.partTool?.object === item.id ? stage.partTool : undefined
     );
     stage.scene.add(entry.root);

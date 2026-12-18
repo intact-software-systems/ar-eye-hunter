@@ -155,7 +155,8 @@ function useSceneContents(scene: FjordScene | undefined, studio: Studio, view: S
         view.companions,
         view.testing,
         view.partTool,
-        view.terrainTool
+        view.terrainTool,
+        studio.graphics.fineCurves
     ]);
 
     return { from, to, draft, world };

@@ -23,6 +23,10 @@ import { createPostParcel } from './post-parcel.ts';
 import { SwimWave } from './swim-wave.ts';
 
 export namespace CreationMesh {
+    export interface Appearance {
+        readonly material: THREE.MeshLambertMaterial;
+        readonly fineCurves: boolean;
+    }
     export interface PlayInput {
         readonly pose: SoloFrame['poses'][number];
         readonly tick: number;
@@ -53,9 +57,10 @@ export class CreationMesh {
     readonly pieces: Piece[];
     readonly item: WorldObject;
     readonly tool?: PartTool;
+    readonly fineCurves: boolean;
     constructor(
         item: WorldObject & { readonly growth?: GrowthStage; },
-        material: THREE.MeshLambertMaterial,
+        appearance: THREE.MeshLambertMaterial | CreationMesh.Appearance,
         tool?: PartTool
     ) {
         this.item = item;
@@ -79,7 +84,17 @@ export class CreationMesh {
         }
         (this.orientation ?? this.root).add(this.motion);
         this.motion.add(model);
-        this.pieces = createPieces({ item, tool, model, volume, material, wave: this.wave });
+        this.fineCurves = 'fineCurves' in appearance && appearance.fineCurves;
+        const material = 'material' in appearance ? appearance.material : appearance;
+        this.pieces = createPieces({
+            item,
+            tool,
+            model,
+            volume,
+            material,
+            fineCurves: this.fineCurves,
+            wave: this.wave
+        });
         const mounts = mountSurfaceArt(item, volume, this.pieces);
         this.fin = mounts.fin;
         if (item.growth) {
@@ -159,29 +174,7 @@ export class CreationMesh {
     play({ pose, tick, reduced, terrain }: CreationMesh.PlayInput) {
         this.showRange(!!this.item.abilities?.moveNearby);
         this.crane.update(this.root, pose.hoist);
-        if (pose.beltDirection) {
-            this.belt ??= beltArrow(this.item);
-            const arrow = this.belt;
-            if (!arrow.parent) {
-                this.root.add(arrow);
-            }
-            const displacement = reduced ? 0 : (tick % 90) / 90 - .5;
-            arrow.position.x = pose.beltDirection * displacement;
-            arrow.rotation.set(-Math.PI / 2, 0, pose.beltDirection > 0 ? 0 : Math.PI);
-        }
-        else {
-            this.belt?.removeFromParent();
-        }
-        if (pose.pulley) {
-            this.pulley ??= new MountedPulley(this.root.scale.x);
-            if (!this.pulley.root.parent) {
-                this.root.add(this.pulley.root);
-            }
-            this.pulley.update(pose.pulley, reduced, tick);
-        }
-        else {
-            this.pulley?.detach();
-        }
+        this.driveMechanisms(pose, tick, reduced);
         if (this.orientation) {
             this.orientation.rotation.y = Math.PI;
         }
@@ -224,6 +217,31 @@ export class CreationMesh {
         }
         else {
             this.parcel?.removeFromParent();
+        }
+    }
+    private driveMechanisms(pose: SoloFrame['poses'][number], tick: number, reduced: boolean) {
+        if (pose.beltDirection) {
+            this.belt ??= beltArrow(this.item);
+            const arrow = this.belt;
+            if (!arrow.parent) {
+                this.root.add(arrow);
+            }
+            const displacement = reduced ? 0 : (tick % 90) / 90 - .5;
+            arrow.position.x = pose.beltDirection * displacement;
+            arrow.rotation.set(-Math.PI / 2, 0, pose.beltDirection > 0 ? 0 : Math.PI);
+        }
+        else {
+            this.belt?.removeFromParent();
+        }
+        if (pose.pulley) {
+            this.pulley ??= new MountedPulley(this.root.scale.x);
+            if (!this.pulley.root.parent) {
+                this.root.add(this.pulley.root);
+            }
+            this.pulley.update(pose.pulley, reduced, tick);
+        }
+        else {
+            this.pulley?.detach();
         }
     }
     computeContactPoint(target: THREE.Vector3) {

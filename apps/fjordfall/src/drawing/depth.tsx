@@ -139,6 +139,17 @@ function SurfaceChoice({ studio, item }: DepthProps) {
             Surface
             <button aria-pressed={!item.surface} onClick={() => choose(false)}>Blocky</button>
             <button aria-pressed={item.surface === 'Smooth'} onClick={() => choose(true)}>Smooth</button>
+            {item.surface && !studio.room && (
+                <button
+                    aria-pressed={studio.graphics.fineCurves}
+                    onClick={() => {
+                        studio.graphics.fineCurves = !studio.graphics.fineCurves;
+                        studio.quality(studio.graphics.choice);
+                    }}
+                >
+                    Fine curves
+                </button>
+            )}
             {round && !studio.room && <button onClick={() => studio.outline('try-round')}>Try round body</button>}
         </div>
     );

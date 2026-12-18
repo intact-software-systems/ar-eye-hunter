@@ -45,7 +45,7 @@ function sample(mask: number) {
         shift[axis] = Math.max(-limit, Math.min(limit, shift[axis] / crossings)) * BLOCK_SIZE;
         normal[axis] /= length;
     }
-    return { shift, normal };
+    return { shift, normal, limit };
 }
 
 const corners = Array.from({ length: 256 }, (_, i) => sample(i));
@@ -58,7 +58,8 @@ export class SurfaceNets {
     private readonly left: number;
     private readonly bottom: number;
     private readonly back: number;
-    constructor(volume: Volume) {
+    private readonly field?: Float32Array;
+    constructor(volume: Volume, fine = false) {
         this.left = (volume.minX + volume.maxX + 1) / 2;
         this.bottom = volume.maxRow + 1;
         this.back = (volume.minZ + volume.maxZ + 1) / 2;
@@ -73,6 +74,9 @@ export class SurfaceNets {
                 this.masks[base + offsets[corner]] |= 1 << (7 - corner);
             }
         }
+        if (fine) {
+            this.field = computeCurves(this.masks);
+        }
     }
     round(positions: number[], normals: number[]) {
         for (let i = 0; i < positions.length; i += 3) {
@@ -85,11 +89,19 @@ export class SurfaceNets {
                 continue;
             }
             const { shift, normal } = corner;
+            const field = this.field;
+            const base = index * 6;
+
             const dot = normal[0] * normals[i] + normal[1] * normals[i + 1] + normal[2] * normals[i + 2];
             for (let axis = 0; axis < 3; axis++) {
-                positions[i + axis] += shift[axis];
+                positions[i + axis] += field ? field[base + axis] * BLOCK_SIZE : shift[axis];
             }
-            if (dot > 0) {
+            if (field && dot > 0) {
+                for (let axis = 0; axis < 3; axis++) {
+                    normals[i + axis] = field[base + 3 + axis];
+                }
+            }
+            else if (dot > 0) {
                 this.blend(normals, i, index, normal);
             }
         }
@@ -110,5 +122,65 @@ export class SurfaceNets {
         normals[i] = nx / length;
         normals[i + 1] = ny / length;
         normals[i + 2] = nz / length;
+    }
+}
+
+// Diffuse vertex displacement and normal along the shared surface. Retaining
+// one corner per lattice site keeps the face IDs used by picks and mounts.
+function computeCurves(masks: Uint8Array) {
+    const active = new Uint32Array(masks.length);
+    let count = 0;
+    let field = new Float32Array(masks.length * 6);
+    let next = new Float32Array(field.length);
+    for (let i = 0; i < masks.length; i++) {
+        const corner = corners[masks[i]];
+        if (!corner) {
+            continue;
+        }
+        active[count++] = i;
+        field.set(corner.normal, 6 * i + 3);
+    }
+    for (let pass = 0; pass < 7; pass++) {
+        const buffers = { masks, field, next };
+        for (let j = 0; j < count; j++) {
+            relaxCorner(active[j], buffers);
+        }
+        [field, next] = [next, field];
+    }
+    return field;
+}
+
+interface CornerPass {
+    readonly masks: Uint8Array;
+    readonly field: Float32Array;
+    readonly next: Float32Array;
+}
+
+// The four cells touching each edge must include both air and solid. This keeps
+// disconnected islands apart and excludes edges passing through the interior.
+const sides = [85, 170, 51, 204, 15, 240];
+function relaxCorner(i: number, { masks, field, next }: CornerPass) {
+    const base = i * 6;
+    for (let n = 0; n < 6; n++) {
+        next[base + n] = 2 * field[base + n];
+    }
+    let weight = 2;
+    for (let d = 0; d < 6; d++) {
+        const side = masks[i] & sides[d];
+        const j = i + adjacent[d];
+        if (!side || side === sides[d] || !corners[masks[j]]) {
+            continue;
+        }
+        weight++;
+        for (let n = 0; n < 6; n++) {
+            next[base + n] += field[6 * j + n];
+        }
+        next[base + (d >> 1)] += d === 1 || d === 2 || d === 5 ? 1 : -1;
+    }
+    const limit = corners[masks[i]]!.limit;
+    const length = Math.hypot(next[base + 3], next[base + 4], next[base + 5]);
+    for (let n = 0; n < 3; n++) {
+        next[base + n] = Math.max(-limit, Math.min(limit, next[base + n] / weight));
+        next[base + 3 + n] /= length || 1;
     }
 }
