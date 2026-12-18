@@ -914,11 +914,10 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         transaction: ALAdmissionWorkWriteContext,
         completion: ALInboundDeliveryCompletion
     ): Promise<readonly ALInboundAdmissionMutation[]> {
-        const { trackKey, seq, refused } = completion;
         const mutations = computeALInboundDeliveryCompletionMutations(completion, {
-            slot: await this.readBufferedMessage(transaction, trackKey, seq),
-            progress: (await this.readDeliveryProgress(transaction, trackKey))?.value,
-            record: await readALSessionNoticedRecord(transaction, this.toOrderingKey(trackKey), refused !== null)
+            slot: await this.readBufferedMessage(transaction, completion.trackKey, completion.seq),
+            progress: (await this.readDeliveryProgress(transaction, completion.trackKey))?.value,
+            record: await readALSessionNoticedRecord(transaction, this.toOrderingKey(completion.trackKey), completion)
         }).fold(rejectALInboundDeliveryCompletion, (computed) => computed);
         for (const mutation of mutations) {
             await this.applyMutation(transaction, mutation);

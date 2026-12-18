@@ -147,11 +147,11 @@ export async function readALSessionUntoldBelow<Wait>(
     return untold ? position.wait : undefined;
 }
 
-/** The track's record, read in the transaction of a completion that stores a notice in it; none to read otherwise. */
+/** The track's record, read in the transaction of a completion that stores a notice of its refused copy in it. */
 export async function readALSessionNoticedRecord(
     database: Pick<ALAdmissionBackend, 'read'>,
     recordKey: string,
-    noticed: boolean
+    completion: Readonly<{ refused: object | null; }>
 ): Promise<ALOrderingTrackSnapshot | undefined> {
-    return noticed ? await database.read(recordKey, decodeALInboundOrderingSnapshot) : undefined;
+    return completion.refused === null ? undefined : await database.read(recordKey, decodeALInboundOrderingSnapshot);
 }
