@@ -56,3 +56,15 @@ fields. A saved pose is unnecessary.
 
 The captures use simulated phone dimensions. Physical-device and
 unaided player trials remain open.
+
+## Return visits
+
+The companion, trick and invention journeys exposed a clipped invitation
+when a second learned trick became the favourite after offline recall.
+Only 77% of Play Twist again was visible on the 390 × 844 viewport. Allowing
+the book to use more vertical space fixed that size. The same test at
+320 × 568 still showed only 81%. The book now scrolls just enough to
+reveal a changed favourite, with priority for a failed-save retry. Both
+sizes passed the same full visibility check. The focused companion and
+trick suites passed 127 unit tests. The existing home, personality and
+invention browser journeys passed separately from the teapot journey.

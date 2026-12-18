@@ -253,16 +253,27 @@ interface TrickBookProps extends Playback {
     readonly setRemoval: (removal: TrickRemoval | undefined) => void;
 }
 
+function useTrickVisibility(favourite: string | undefined, temporary: boolean, busy: boolean) {
+    const invite = useRef<HTMLButtonElement>(null);
+    const retry = useRef<HTMLButtonElement>(null);
+    useLayoutEffect(() => {
+        if (!temporary) {
+            invite.current?.scrollIntoView({ block: 'nearest' });
+        }
+    }, [favourite, temporary]);
+    useLayoutEffect(() => {
+        retry.current?.focus();
+    }, [temporary, busy]);
+    return { invite, retry };
+}
+
 function TrickBook({ choice, bond, replaying, busy, cue, playMoves, show, copy, removal, setRemoval }: TrickBookProps) {
     const tricks = bond.tricks ?? [];
     const favourite = tricks.find((trick) => trick.name === bond.trickPreference?.favourite);
     const summary = tricks.length ? 'Learned tricks · ' + tricks.length + '/3' : 'Teach me a trick!';
     const locked = busy || replaying;
-    const retry = useRef<HTMLButtonElement>(null);
     const temporary = choice.snapshot().temporary;
-    useLayoutEffect(() => {
-        retry.current?.focus();
-    }, [temporary, busy]);
+    const { invite, retry } = useTrickVisibility(favourite?.name, temporary, busy);
 
     function remember(next: CompanionBond) {
         setRemoval(undefined);
@@ -270,9 +281,7 @@ function TrickBook({ choice, bond, replaying, busy, cue, playMoves, show, copy, 
     }
     return (
         <>
-            <p role="status">
-                {cue ?? summary}
-            </p>
+            <p role="status">{cue ?? summary}</p>
             <TeachTrick
                 tricks={tricks}
                 locked={locked}
@@ -289,7 +298,11 @@ function TrickBook({ choice, bond, replaying, busy, cue, playMoves, show, copy, 
                 )}
                 {favourite && (
                     <div className="trick-row">
-                        <button disabled={locked} onClick={(event) => copy(favourite, event.currentTarget)}>
+                        <button
+                            ref={invite}
+                            disabled={locked}
+                            onClick={(event) => copy(favourite, event.currentTarget)}
+                        >
                             Play {favourite.name} again?
                         </button>
                         <button disabled={locked} onClick={() => remember(clearTrickPreference(bond))}>
