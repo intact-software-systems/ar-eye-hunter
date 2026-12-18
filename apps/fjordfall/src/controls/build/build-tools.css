@@ -25,3 +25,11 @@
 .build-body .selection-title { justify-content: space-between; }
 .build-body .selection-title strong { min-width: 0; }
 .build-body .selection-title button { flex: none; }
+.build-body:has(.build-intents) .build-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-height: none;
+    overflow: visible;
+}
+.build-cards button { min-height: 48px; text-align: left; padding: 4px; }
+.build-cards svg { flex: none; }
+.build-cards small { display: block; color: var(--mint); }

@@ -29,3 +29,10 @@
     .stick-directions { display: block; }
     .keyboard-directions { display: none; }
 }
+
+@media (orientation: portrait) and (min-height: 660px) {
+    .play:has(.quick-build) .key-hint {
+        top: auto;
+        bottom: calc(var(--stick-size) + 48px);
+    }
+}

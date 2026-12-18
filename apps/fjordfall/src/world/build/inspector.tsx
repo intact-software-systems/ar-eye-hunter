@@ -19,7 +19,7 @@ import { AnimateEditor } from '../../parts/animate-editor.tsx';
 import { PartEditor } from '../../parts/part-editor.tsx';
 import { BehaviorEditor } from '../../play/behavior-editor.tsx';
 import { Reconnect } from '../../rules/reconnect.tsx';
-import { type RuleFocus } from '../../rules/rule-editor.tsx';
+import { RuleEditor, type RuleFocus } from '../../rules/rule-editor.tsx';
 import { Thumbnail } from '../../rules/target-picker.tsx';
 import type { GroundPoint, WorldObject } from '../fjord-world.ts';
 import { Placement } from '../placement/placement.tsx';
@@ -75,7 +75,9 @@ function ObjectPanel(focus: RuleFocus & { readonly audio: SoundBank; readonly in
     const { studio, item, audio } = focus;
     const { target, partTool, world, editing, mode } = studio.snapshot();
     const locked = !!target || !!partTool?.gesture;
-    const [tabName, openTab] = useState(focus.intent === 'Machines' ? 'Animate' : 'Abilities');
+    const [tabName, openTab] = useState(
+        focus.intent === 'Machines' ? 'Animate' : focus.intent === 'Rules' ? 'Rules' : 'Abilities'
+    );
     function tab(name: string) {
         studio.tool('Orbit');
         openTab(name);
@@ -89,7 +91,7 @@ function ObjectPanel(focus: RuleFocus & { readonly audio: SoundBank; readonly in
             <div className="row selection-title">
                 <strong>{item.name}</strong>
                 <button onClick={() => studio.select('')} disabled={locked}>
-                    Deselect
+                    {tabName === 'Rules' ? 'Back to Rules' : 'Deselect'}
                 </button>
                 {!studio.room && !world.game && !editing && mode === 'Build' && (
                     <button aria-label="Visit creation" disabled={locked} onClick={visit}>Visit</button>
@@ -111,7 +113,9 @@ function ObjectPanel(focus: RuleFocus & { readonly audio: SoundBank; readonly in
                 ? <PartEditor {...focus} />
                 : tabName === 'Shape'
                 ? <Shape {...focus} />
-                : <AbilityEditor {...focus} startInRules={focus.intent === 'Rules'} />}
+                : tabName === 'Rules'
+                ? <RuleEditor {...focus} />
+                : <AbilityEditor {...focus} />}
         </>
     );
 }
@@ -202,6 +206,8 @@ function WorkspaceTools({ studio, audio, list, chooseList }: WorkspaceToolsProps
     const [games, showGames] = useState(false);
     const intent = terrainTool ? 'Landscape' : games ? 'Games' : list;
     const showObjects = !!multi || intent === list;
+    const choosingTool = !item && !multi && list !== 'Objects';
+    const choices = showObjects && <ObjectList key={list} studio={studio} list={multi ? 'Objects' : list} />;
 
     function chooseIntent(intent: BuildIntent) {
         showGames(intent === 'Games');
@@ -238,10 +244,11 @@ function WorkspaceTools({ studio, audio, list, chooseList }: WorkspaceToolsProps
         <div className="build-body" ref={body}>
             <MachineConnections studio={studio} />
             <BuildTools studio={studio} intent={intent} chooseIntent={chooseIntent} />
+            {choosingTool && choices}
             {(showObjects || item) && <GroupTools studio={studio} />}
             {!multi && item && <ObjectPanel audio={audio} key={item.id} item={item} studio={studio} intent={intent} />}
             {!terrainTool && <ObjectActions studio={studio} showObjects={showObjects} />}
-            {showObjects && <ObjectList studio={studio} />}
+            {!choosingTool && choices}
         </div>
     );
 }
@@ -264,7 +271,25 @@ function ObjectActions({ studio, showObjects }: { readonly studio: Studio; reado
     );
 }
 
-function ObjectList({ studio }: { readonly studio: Studio; }) {
+function buildCards(objects: readonly WorldObject[], list: ObjectIntent) {
+    const cards = objects.map((object) => {
+        if (list === 'Objects') {
+            return { object, label: undefined, working: false };
+        }
+        const clip = object.parts?.find((part) => part.clip)?.clip;
+        const count = object.rules.length;
+        const rules = count ? count + (count === 1 ? ' rule' : ' rules') : undefined;
+        const label = list === 'Machines' ? clip?.name ?? object.cargo ?? rules : rules ?? object.cargo;
+        const working = list === 'Machines' ? !!clip : count > 0;
+        return { object, label, working };
+    });
+    if (list !== 'Objects') {
+        cards.sort((a, b) => Number(b.working) - Number(a.working) || Number(!!b.label) - Number(!!a.label));
+    }
+    return cards;
+}
+
+function ObjectList({ studio, list }: { readonly studio: Studio; readonly list: ObjectIntent; }) {
     const { selected, world, multi } = studio.snapshot();
     const trace = useContext(MachineTrace);
     function select(object: WorldObject) {
@@ -280,16 +305,21 @@ function ObjectList({ studio }: { readonly studio: Studio; }) {
     }
     return (
         <>
-            <div className="objects">
-                {world.objects.map((object) => (
+            <div className={list === 'Objects' ? 'objects' : 'objects build-cards'}>
+                {buildCards(world.objects, list).map(({ object, label }) => (
                     <button
                         key={object.id}
                         value={object.id}
+                        aria-label={object.name}
+                        aria-description={label}
                         aria-pressed={multi ? multi.includes(object.id) : selected === object.id}
                         onClick={() => select(object)}
                     >
                         <Thumbnail item={object} />
-                        {object.name}
+                        <span>
+                            {object.name}
+                            {label && <small>{label}</small>}
+                        </span>
                     </button>
                 ))}
             </div>

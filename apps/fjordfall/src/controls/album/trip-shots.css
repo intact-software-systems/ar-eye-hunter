@@ -26,6 +26,8 @@
 }
 
 .shot-options button:disabled {
-    opacity: .7;
+    order: 1;
+    opacity: 1;
     color: var(--soft);
+    border-style: dashed;
 }

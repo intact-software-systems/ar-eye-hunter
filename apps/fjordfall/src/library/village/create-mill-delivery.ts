@@ -42,6 +42,10 @@ const trestle = [
     ' CDD            CDDCDD            CD'
 ];
 
+export function parcelSketch() {
+    return extrude(gift, 8);
+}
+
 export function createMillDelivery(world: FjordWorld, nextId: () => string): FjordWorld | string {
     // Leave the workshop entrance and the resident's approach clear.
     const besideWorkshop = world.objects.some((item) => item.villagePart === 'Waterwheel');
@@ -59,7 +63,7 @@ export function createMillDelivery(world: FjordWorld, nextId: () => string): Fjo
     const { x, z } = site;
     const counter = createObject({ ...world, sketch: extrude(trestle, 8) }, nextId(), { x, z });
     const parcel: WorldObject = {
-        ...createObject({ ...world, sketch: extrude(gift, 8) }, nextId(), { x: x - 1.4, z }),
+        ...createObject({ ...world, sketch: parcelSketch() }, nextId(), { x: x - 1.4, z }),
         name: 'Parcel',
         height: .8,
         cargo: 'Lift'
@@ -93,12 +97,12 @@ function createTradingHouses(world: FjordWorld, { x, z }: GroundPoint, nextId: (
     };
     const roof: WorldObject = {
         ...createObject({ ...world, sketch: extrude(gable, 16) }, nextId(), { x: mill.x, z }),
-        name: 'Roof',
+        name: 'Mill roof',
         villagePart: 'Roof',
         height: 2.6
     };
     const shopRoof = extrude(gable.map((row) => row.replaceAll('9', '6')), 16);
-    return [mill, roof, shop, { ...roof, id: nextId(), x: shop.x, sketch: shopRoof }];
+    return [mill, roof, shop, { ...roof, id: nextId(), name: 'Shop roof', x: shop.x, sketch: shopRoof }];
 }
 
 function createConveyor(world: FjordWorld, site: GroundPoint, nextId: () => string): WorldObject {

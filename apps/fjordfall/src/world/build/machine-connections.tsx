@@ -96,8 +96,7 @@ export function MachineConnections({ studio }: { readonly studio: Studio; }) {
                     onClick={() => choose(link.id)}
                 >
                     <span>
-                        {link.start}
-                        <b>→</b>
+                        {link.start && <>{link.start}<b>→</b></>}
                         {link.end}
                         <small>{link.response}</small>
                     </span>
@@ -142,9 +141,13 @@ function computeConnections(view: StudioView): Connection[] {
                 if (!receiver || (!flash && !part?.clip)) {
                     continue;
                 }
-                const start = 'Switch ' + targetLabel(SELF, source, world.objects);
+                const automaticBelt = source === receiver && rule.trigger === 'Cargo arrives' &&
+                    action.kind === 'Switch on' && part?.whole && part.clip?.transport?.kind === 'Conveyor';
+                const start = automaticBelt ? '' : 'Switch ' + targetLabel(SELF, source, world.objects);
                 const effect = part?.clip ? part.name + ' · ' + part.clip.name : 'Flash lights';
-                const end = targetLabel(action.target, source, world.objects) + ' · ' + effect;
+                const end = automaticBelt
+                    ? 'When cargo arrives, start the belt.'
+                    : targetLabel(action.target, source, world.objects) + ' · ' + effect;
                 links.push({
                     id: JSON.stringify([world.id, source.id, rule.id, index]),
                     source,
@@ -153,9 +156,9 @@ function computeConnections(view: StudioView): Connection[] {
                     clip: part?.clip?.name ?? 'Flash',
                     start,
                     end,
-                    description: start + ' to ' + end,
+                    description: start ? start + ' to ' + end : end,
                     cargoArrival: rule.trigger === 'Cargo arrives',
-                    response: rule.trigger + ' · ' + action.kind
+                    response: automaticBelt ? receiver.name : rule.trigger + ' · ' + action.kind
                 });
             }
         }
