@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { computeSize, computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { createHarbour, exhibitId } from '../../../../apps/fjordfall/src/home/harbour.ts';
+import { createHarbour, exhibitId, islandAdditions } from '../../../../apps/fjordfall/src/home/harbour.ts';
 import { extrude } from '../../../../apps/fjordfall/src/library/village/village-drawing.ts';
 import { createPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
@@ -128,4 +128,20 @@ it('anchors all three boat copies in water clear of the pier', () => {
         const berth = world.objects.find((item) => item.id === exhibitId(index))!;
         expect(terrainCell(world.terrain!, { x: berth.x, y: -1, z: berth.z })).toBe('Water');
     }
+});
+
+it.each(['Tree', 'Rescue marker', 'Postcard'] as const)('can add or remove a %s independently of the adventure', (keepsake) => {
+    const island = createHarbour('souvenir', [trout, trout, trout], { square: true, roles: [] });
+    const withGift = createHarbour('souvenir', [trout, trout, trout], { square: true, roles: [], keepsake });
+    expect(validateWorld(withGift)).toEqual([]);
+    expect(withGift.objects.find((item) => item.id === 'keepsake')?.name).toBe(keepsake);
+    expect(withGift.objects.filter((item) => item.id !== 'keepsake')).toEqual(island.objects);
+    expect(withGift.game).toBeUndefined();
+});
+
+it('uses only vacant plinths when extending an existing harbour', () => {
+    const world = createHarbour('ongoing', [trout]);
+    const additions = islandAdditions(world, [trout, trout, trout], { roles: ['Fly'], square: false });
+    expect(additions.map((item) => item.id)).toEqual(['exhibit-1', 'stand-2', 'exhibit-2']);
+    expect(validateWorld({ ...world, objects: [...world.objects, ...additions] })).toEqual([]);
 });

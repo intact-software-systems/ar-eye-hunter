@@ -40,3 +40,32 @@ eight harbour unit tests passed, including actual movement under controls.
 Three phone WebKit journeys passed, including launching River and checking
 that a single copy and the stage remained in the exported world.
 Review added a ninth passing check for water under all three berths.
+
+## The exhibition and keepsakes
+
+The first keepsake checks found no objects and the library journey could
+not reach saved versions. **Saved creations** now opens only deliberately
+saved creations, including earlier versions in order. Select up to three,
+review the thumbnails and names, remove or rearrange choices, then create
+the island. The library itself stays private, including draft drawings.
+Copies on the island are editable. Their names and visible artwork go with
+a shared world.
+
+**Add to current island** expands the active harbour with one Build edit.
+A review check exposed the first implementation trying the occupied first
+spot. It now places copies in available spots and refuses a batch that
+would overwrite work. Remove a display and its stand in Build to free a
+spot. The existing portal still belongs to its world, while library copies
+leave the library untouched.
+
+A tree, rescue marker or postcard can stand for a remembered event. Each
+is an editable drawing with no private history attached. Use Build to
+remove it. For the bridge, [keep a crossing and give a courier a post
+route](../../README.md#keep-crossing) using the existing controls. These
+actions leave the original adventure available to replay.
+
+All 13 harbour unit checks passed, including removal of each keepsake from
+a full gallery with a stage. On phone WebKit we saved two versions, swapped
+the order, then added a tree after returning to that island. Its export
+kept both copies without library references. No physical phone or unaided
+child trial has been run.

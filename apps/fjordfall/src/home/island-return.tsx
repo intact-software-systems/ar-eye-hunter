@@ -32,12 +32,13 @@ async function readLanding(world: string) {
     }
 }
 
+export function isIsland(slot: FjordWorld) {
+    return !slot.game && slot.terrain?.landscape === 'Archipelago' &&
+        slot.objects.some((item) => item.id === 'pier-0' || item.id.startsWith('cottage-'));
+}
 export function IslandReturn(props: IslandProps) {
     const { worlds } = props.studio.snapshot();
-    const islands = worlds.filter((slot) =>
-        !slot.game && slot.terrain?.landscape === 'Archipelago' &&
-        slot.objects.some((item) => item.id === 'pier-0' || item.id.startsWith('cottage-'))
-    );
+    const islands = worlds.filter(isIsland);
     const [id, choose] = useState('');
     const island = islands.find((slot) => slot.id === id) ?? islands[0];
     if (!island) {

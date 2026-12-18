@@ -7,9 +7,36 @@ import { createObject, createWorld, type FjordWorld, type WorldObject } from '..
 import { miniatureCopy } from '../world/miniature-copy.ts';
 
 export type DisplayRole = 'Gallery' | 'Boat' | 'Fly';
+export const keepsakes = {
+    Tree: ['   66   ', '  6666  ', ' 666766 ', ' 666666 ', '66766666', '66666676', '   BB   ', '   BB   ', '   BB   '],
+    'Rescue marker': [
+        '1111111',
+        '1112111',
+        '1112111',
+        '1222221',
+        '1112111',
+        '1112111',
+        '1111111',
+        '   B   ',
+        '   B   '
+    ],
+    Postcard: [
+        '11111111111',
+        '14444447741',
+        '14444447741',
+        '14466644441',
+        '14666666441',
+        '13333333331',
+        '14444444441',
+        '11111111111',
+        '     B     ',
+        '     B     '
+    ]
+} as const;
 export interface IslandLayout {
     readonly roles: readonly DisplayRole[];
     readonly square: boolean;
+    readonly keepsake?: keyof typeof keepsakes;
 }
 
 export function exhibitId(index: number) {
@@ -65,7 +92,7 @@ function exhibit(world: FjordWorld, source: WorldObject, { index, role }: { inde
     ];
 }
 
-function villageSquare(world: FjordWorld) {
+function villageSquare(world: FjordWorld): WorldObject[] {
     const stage = { ...createVillageDrawing(world, 'Path'), name: 'Stage', id: 'stage', scale: 1.5, x: 5, z: 3 };
     const seat = createVillageDrawing(world, 'Seat');
     return [
@@ -95,8 +122,24 @@ export function createHarbour(
         x,
         z: -9.5
     }));
-    const gallery = exhibits.slice(0, 3).flatMap((source, index) =>
-        exhibit(world, source, { index, role: layout.roles[index] ?? 'Gallery' })
+    return { ...world, objects: [...cottage, ...lamps, ...islandAdditions(world, exhibits, layout)] };
+}
+
+export function islandAdditions(world: FjordWorld, exhibits: readonly WorldObject[], layout: IslandLayout) {
+    const items = layout.square ? villageSquare(world) : [];
+    if (layout.keepsake) {
+        const sketch = extrude(keepsakes[layout.keepsake], layout.keepsake === 'Tree' ? 6 : 2);
+        items.push({
+            ...createObject({ ...world, sketch }, 'keepsake', { x: -7, z: 6 }),
+            name: layout.keepsake,
+            scale: 1.5
+        });
+    }
+    const spaces = [0, 1, 2].filter((index) =>
+        !world.objects.some((item) => item.id === exhibitId(index) || item.id === 'stand-' + index)
     );
-    return { ...world, objects: [...cottage, ...lamps, ...(layout.square ? villageSquare(world) : []), ...gallery] };
+    const gallery = exhibits.slice(0, spaces.length).flatMap((source, index) =>
+        exhibit(world, source, { index: spaces[index], role: layout.roles[index] ?? 'Gallery' })
+    );
+    return [...items, ...gallery];
 }

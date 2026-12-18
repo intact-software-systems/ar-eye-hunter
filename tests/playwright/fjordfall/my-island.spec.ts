@@ -107,3 +107,45 @@ test('add a village stage and fly a copy from its berth', async ({ page }) => {
     expect(world.objects.filter((item) => item.name === 'River')).toHaveLength(1);
     expect(world.objects.some((item) => item.name === 'Stage')).toBe(true);
 });
+
+test('exhibit two library saves together and add a keepsake later', async ({ page }) => {
+    await page.goto('/#studio');
+    for (const action of ['Try the trout', 'Make 3D', 'Place in world', 'Place']) {
+        await button(page, action).click();
+    }
+    await expect(button(page, 'Saved')).toBeVisible();
+    await button(page, 'Worlds').click();
+    if (!await page.getByLabel('Import library file').isVisible()) {
+        await page.getByText('My library', { exact: true }).click();
+    }
+    await page.getByLabel('Library name', { exact: true }).fill('Silver trout');
+    await button(page, 'Save creation').click();
+    await page.getByRole('article').filter({ hasText: 'Silver trout' }).getByRole('button', {
+        name: 'Save next version'
+    }).click();
+    await expect(
+        page.getByLabel('Past version').locator('option')
+            .last()
+    ).toContainText('First save');
+    await page.goto('/');
+    await page.reload();
+    await button(page, 'Choose world').click();
+    await button(page, 'My island').click();
+    await button(page, 'Saved creations').click({ timeout: 2000 });
+    await button(page, 'Silver trout · 1').click();
+    await button(page, 'Creation 1 · 2').click();
+    await button(page, 'Remove display 1').click();
+    await button(page, 'Silver trout · 1').click();
+    await button(page, 'Create island').click();
+    await expect(button(page, 'Worlds')).toContainText('My island');
+    await page.goto('/');
+    await button(page, 'Choose world').click();
+    await button(page, 'My island').click();
+    await page.getByLabel('Keepsake').selectOption('Tree');
+    await button(page, 'Add to current island').click();
+    await expect(button(page, 'Worlds')).toContainText('My island');
+    const { world } = await worldFile(page);
+    expect(world.objects.filter((item) => item.id.startsWith('exhibit-'))).toHaveLength(2);
+    expect(world.objects.some((item) => item.name === 'Tree')).toBe(true);
+    expect(JSON.stringify(world)).not.toContain('libraryVersion');
+});
