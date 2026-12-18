@@ -161,3 +161,22 @@ it('lights a punched opening exactly like an opening drawn on paper', () => {
         expect(Array.from(mesh.geometry.getAttribute('paintEdge').array.slice(4 * wall, 4 * wall + 4))).toEqual([1, 1, 1, 1]);
     }
 });
+
+it('blends light across the flat terrace beside a step without moving its painted faces', () => {
+    const grid = blank.grid.map((_, pixel) => Number(Math.abs(pixel % 64 - 32) < 6 && Math.abs(Math.floor(pixel / 64) - 32) < 6));
+    const overrides: Record<number, number> = {};
+    for (let row = 27; row <= 37; row++) {
+        for (let x = 33; x <= 37; x++) {
+            overrides[4096 * 5 + row * 64 + x] = 0;
+        }
+    }
+    const sketch = { ...blank, grid, overrides };
+    const { mesh, faces } = createVoxelMesh(computeVolume(sketch), material, { ...item, sketch });
+    const start = faces.indexOf((5 * 4096 + centre - 1) * 6 + 5) * 4;
+    expect(start).toBeGreaterThanOrEqual(0);
+    const normals = mesh.geometry.attributes.normal;
+    const slope = Array.from({ length: 4 }, (_, index) => normals.getX(start + index));
+    expect(Math.max(...slope)).toBeGreaterThan(.05);
+    expect(Math.min(...slope)).toBeCloseTo(0);
+    mesh.geometry.dispose();
+});

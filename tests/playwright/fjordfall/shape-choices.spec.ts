@@ -110,6 +110,20 @@ test('compare two angles, try one opening and return to the unmodified drawing',
     const angles = comparison.getByRole('img');
     await expect(angles).toBeInViewport({ ratio: .99, timeout: 2000 });
     const original = await angles.screenshot();
+    const cancel = button(page, 'Cancel preview');
+    const row = (await cancel.boundingBox())!;
+    for (const action of [cancel, button(page, 'Polish 3D'), button(page, 'Use shape')]) {
+        await expect(action).toBeInViewport({ ratio: 1 });
+        const box = (await action.boundingBox())!;
+        expect(box.y).toBeCloseTo(row.y, 0);
+        expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    }
+    await button(page, 'Polish 3D').click();
+    await button(page, 'Show original').click();
+    await expect(button(page, 'Use shape')).toBeDisabled();
+    await cancel.click();
+    await expect(button(page, 'Soft')).toHaveAttribute('aria-pressed', 'true');
+    expect(original.equals(await angles.screenshot())).toBe(true);
     await button(page, 'Blocky').click();
     await button(page, 'Round depth').click();
     await expect(button(page, 'Soft')).toHaveAttribute('aria-pressed', 'true');

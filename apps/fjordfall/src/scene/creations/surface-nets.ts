@@ -1,6 +1,7 @@
 import { AREA, BLOCK_SIZE, GRID_SIZE, type Volume } from '../../drawing/extrusion.ts';
 
-const row = GRID_SIZE + 1;
+// One empty corner after each row and plane prevents adjacent samples wrapping at the boundary.
+const row = GRID_SIZE + 2;
 const layer = row * row;
 
 // A corner sees eight cells. A crossing between occupied and empty centres
@@ -48,6 +49,7 @@ function sample(mask: number) {
 }
 
 const corners = Array.from({ length: 256 }, (_, i) => sample(i));
+const adjacent = [-1, 1, -row, row, -layer, layer];
 
 // All rigid pieces use one visible lattice, even where a seam adds interior faces.
 // Only the finished positions and normals survive mesh construction.
@@ -77,7 +79,8 @@ export class SurfaceNets {
             const x = Math.round(this.left + positions[i] / BLOCK_SIZE);
             const y = Math.round(this.bottom - positions[i + 1] / BLOCK_SIZE);
             const z = Math.round(this.back + positions[i + 2] / BLOCK_SIZE);
-            const corner = corners[this.masks[x + y * row + z * layer]];
+            const index = x + y * row + z * layer;
+            const corner = corners[this.masks[index]];
             if (!corner) {
                 continue;
             }
@@ -85,10 +88,27 @@ export class SurfaceNets {
             const dot = normal[0] * normals[i] + normal[1] * normals[i + 1] + normal[2] * normals[i + 2];
             for (let axis = 0; axis < 3; axis++) {
                 positions[i + axis] += shift[axis];
-                if (dot > 0) {
-                    normals[i + axis] = normal[axis];
-                }
+            }
+            if (dot > 0) {
+                this.blend(normals, i, index, normal);
             }
         }
+    }
+
+    // Blend light across steps, keeping opposing sides of thin strokes independent.
+    private blend(normals: number[], i: number, index: number, normal: number[]) {
+        let nx = normal[0], ny = normal[1], nz = normal[2];
+        for (const offset of adjacent) {
+            const neighbour = corners[this.masks[index + offset]]?.normal;
+            if (neighbour && normal[0] * neighbour[0] + normal[1] * neighbour[1] + normal[2] * neighbour[2] > 0) {
+                nx += neighbour[0];
+                ny += neighbour[1];
+                nz += neighbour[2];
+            }
+        }
+        const length = Math.hypot(nx, ny, nz);
+        normals[i] = nx / length;
+        normals[i + 1] = ny / length;
+        normals[i + 2] = nz / length;
     }
 }

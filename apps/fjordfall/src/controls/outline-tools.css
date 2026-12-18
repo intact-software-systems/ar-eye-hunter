@@ -6,6 +6,7 @@
     gap: 4px;
     padding-block: 4px;
 }
+.outline-tools > .row { align-items: stretch; }
 .outline-tools .row > button {
     flex: 1;
     padding-inline: 4px;

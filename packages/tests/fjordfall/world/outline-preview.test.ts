@@ -501,3 +501,57 @@ it('keeps a lone dot one block deep in Create, just like Wake up', async () => {
     expect(studio.snapshot().world.sketch.depth).toBe(6);
     await studio.dispose();
 });
+
+it('polishes a painted badge in relief while keeping the cutout, undo and original drawing', async () => {
+    const studio = await openStudio();
+    const pixels = drawing.grid.map((_, i) => {
+        const x = i % 64;
+        const y = Math.floor(i / 64);
+        if (x >= 32 || y >= 32 || (x === 3 && y === 6)) {
+            return 0;
+        }
+        return x === 16 && y === 16 ? 8 : 3;
+    });
+    studio.paint({ ...drawing, grid: pixels });
+    studio.create();
+    const original = studio.selection;
+    studio.outline('polish');
+    const model = studio.snapshot().outline!.model;
+    expect(model.surface).toBe('Smooth');
+    expect(model.sketch.depth).toBe(16);
+    const { cells } = computeVolume(model.sketch);
+    function column(x: number, y: number) {
+        return Array.from({ length: 16 }, (_, z) => cells[z * AREA + y * 64 + x]).filter(Boolean);
+    }
+    expect(column(16, 16).length).toBeGreaterThan(column(15, 16).length);
+    expect(column(16, 16).every((ink) => ink === 8)).toBe(true);
+    expect(column(3, 6)).toEqual([]);
+    expect(column(0, 0).length).toBeLessThan(column(15, 16).length);
+    expect(studio.selection).toEqual(original);
+    studio.outline('cancel');
+    expect(studio.selection).toEqual(original);
+    studio.outline('polish');
+    studio.outline('accept');
+    expect(studio.selection).toEqual(model);
+    expect(studio.snapshot().world.sketch.grid).toEqual(pixels);
+    studio.history(false);
+    expect(studio.selection).toEqual(original);
+    studio.history(true);
+    expect(studio.selection).toEqual(model);
+    await studio.dispose();
+});
+
+it('polishes the chosen fill and returns to its editable preview on cancel', async () => {
+    const studio = await openStudio();
+    studio.paint({ ...drawing, grid });
+    studio.create();
+    studio.outline('open');
+    const preview = studio.snapshot().outline!;
+    studio.outline('polish');
+    const polished = studio.snapshot().outline!.model;
+    expect(polished.surface).toBe('Smooth');
+    expect(polished.sketch.grid).toEqual(preview.model.sketch.grid);
+    studio.outline('cancel');
+    expect(studio.snapshot().outline).toEqual(preview);
+    await studio.dispose();
+});

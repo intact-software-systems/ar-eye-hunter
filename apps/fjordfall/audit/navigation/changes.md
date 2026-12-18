@@ -40,3 +40,11 @@ Home → My library → Postcards opens the local album, including its story and
 ## Review and retests
 
 Independent review led to explicit gallery focus restoration, a successful Play transition check before leaving the library, search results without unrelated challenge prompts, and coverage of Change world. A repeated Escape check was racing the album read and sometimes closed the library itself. Waiting for the gallery to open before pressing Escape passed twice in each of WebKit and Chromium. The editor position test also caught Draft saved inheriting extra space for a failure label. That space is now reserved only when the label is present.
+
+## A shorter route to a finished model
+
+[Polish 3D and four comparisons](sculpt.md) follow the fox, whale, mug and robot from flat paint to a rounded body. Review added coverage for the second way in from Shape preview at 320 pixels and a check that Use shape cannot commit while looking at the original. The comparison screenshots predate the final Create 3D tab label.
+
+## Combined verification
+
+The production build and app type checks passed. Four tests timed out during concurrent browser work. All 2,295 unit tests passed with four workers and a 30 second ceiling. The three affected files then passed all 21 tests with the usual timeout and one worker. Chromium verified a first visit below 2,000,000 gzip response bytes through offline installation, startup with a stalled worker and offline play after closing the installer. The comparison images live only in the audit. Style review reported warnings across the scanned directories, including file complexity and existing test helper exports. No physical phone, live room or unaided player result is claimed here.

@@ -6,7 +6,7 @@ import { canAdjustOutlineDepth } from '../drawing/outline-volume.ts';
 import { colourNames } from '../drawing/palette.ts';
 import { DrawingPixels } from '../layers/drawing-pixels.tsx';
 import type { Studio } from '../world/studio.ts';
-import type { OutlinePreview } from '../world/studio/outline-preview.ts';
+import { canPolishPreview, type OutlinePreview } from '../world/studio/outline-preview.ts';
 import { ProfileThumbnail } from './profile-thumbnail.tsx';
 import { RegionThickness } from './region-thickness.tsx';
 import './outline-tools.css';
@@ -22,6 +22,21 @@ export function OutlineTools({ studio, preview }: OutlineProps) {
     const openings = useRef<HTMLDivElement>(null);
     const adjustable = !!draftSource && canAdjustOutlineDepth(draftSource);
     const [panel, show] = useState<'preview' | 'region' | 'back'>('preview');
+    if (preview.polish) {
+        const before = preview.polish.after !== preview.model.sketch;
+        return (
+            <aside className="inspector workshop-panel outline-tools" aria-label="Polish preview">
+                <strong role="status">{before ? 'Original' : 'Polished'} · Drag to turn</strong>
+                <button onClick={() => studio.outline('compare')}>{before ? 'Show polished' : 'Show original'}</button>
+                <div className="row">
+                    <button onClick={() => studio.outline('cancel')}>Cancel preview</button>
+                    <button className="primary" disabled={before} onClick={() => studio.outline('accept')}>
+                        Use shape
+                    </button>
+                </div>
+            </aside>
+        );
+    }
     if (panel === 'region' && choice.profile === 'Soft') {
         return (
             <RegionThickness
@@ -36,6 +51,9 @@ export function OutlineTools({ studio, preview }: OutlineProps) {
         <aside className="inspector workshop-panel outline-tools" aria-label="Shape preview">
             <div className="row">
                 <button onClick={() => studio.outline('cancel')}>Cancel preview</button>
+                {adjustable && canPolishPreview(preview) && (
+                    <button onClick={() => studio.outline('polish')}>Polish 3D</button>
+                )}
                 <button className="primary" disabled={!!blocked} onClick={() => studio.outline('accept')}>
                     {joined ? 'Use joined shape' : 'Use shape'}
                 </button>

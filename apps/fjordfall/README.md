@@ -1,5 +1,10 @@
 # Fjordfall
 
+**Try [Polish 3D](audit/navigation/sculpt.md)**. Draw a creature with a bright eye,
+choose **Make 3D → Polish 3D**, then turn it sideways. Compare with **Show original**.
+Choose **Show polished → Use shape** to keep the rounded body and raised paint.
+Undo returns to the previous shape. The paper drawing stays editable.
+
 [Worth Showing](audit/worth-showing/README.md) follows twelve drawings
 from paper to play. Try **Wake up**, tap either side or use the arrow
 keys, then choose **Play now** or save a picture. In the starter

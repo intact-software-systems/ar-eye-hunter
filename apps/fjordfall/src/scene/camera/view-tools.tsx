@@ -1,5 +1,6 @@
 import {
     useEffect,
+    useMemo,
     useRef,
     useState,
     type ReactNode,
@@ -10,6 +11,7 @@ import { selectInRectangle } from '../../controls/build/build-selection.ts';
 import { horizontalSides, resolveDrawingSide } from '../../layers/block-projections.ts';
 import { ViewOptions } from '../../layers/view-options.tsx';
 import type { Studio } from '../../world/studio.ts';
+import { canTryRoundBody } from '../../world/studio/outline-preview.ts';
 import type { FjordScene } from '../fjord-scene.ts';
 import { cameraViews, type CameraView } from './camera-framing.ts';
 import './view-tools.css';
@@ -216,6 +218,12 @@ interface WorkshopCameraProps extends Props, CameraMenu {
 }
 
 function WorkshopCamera({ scene, studio, open, show, item }: WorkshopCameraProps) {
+    const { draftSource, outline, tool } = studio.snapshot();
+    const polish = useMemo(() => item && draftSource && !outline && canTryRoundBody(item, draftSource), [
+        item,
+        draftSource,
+        outline
+    ]);
     const [hint, setHint] = useState<'new' | 'showing' | 'seen'>('new');
     useEffect(() => {
         if (hint === 'showing') {
@@ -249,6 +257,15 @@ function WorkshopCamera({ scene, studio, open, show, item }: WorkshopCameraProps
                 }
             }}
         >
+            {polish && !open && !studio.room && tool === 'Orbit' && hint !== 'showing' && (
+                <button
+                    aria-label="Polish 3D"
+                    className="polish-shape"
+                    onClick={() => studio.outline('polish')}
+                >
+                    ✦ Polish 3D
+                </button>
+            )}
             {angle.view && !open && (
                 <button
                     className="painted-side"

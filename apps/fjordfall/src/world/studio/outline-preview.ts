@@ -1,6 +1,7 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
-import { firstShape } from '../../drawing/first-shape.ts';
 
+import type { Sketch } from '../../drawing/extrusion.ts';
+import { firstShape } from '../../drawing/first-shape.ts';
 import {
     computeOutlineOptions,
     toOutlineSketch,
@@ -12,6 +13,7 @@ import {
     resolveFillInk,
     type OutlineChoice
 } from '../../drawing/outline-volume.ts';
+import { polishSketch } from '../../drawing/polish-sketch.ts';
 import { bakedSketch, type Drawing } from '../../layers/drawing-layers.ts';
 import { repairOutline } from '../../layers/repair-outline.ts';
 import { type WorldObject } from '../fjord-world.ts';
@@ -21,6 +23,10 @@ import type { StudioSession } from './studio-session.ts';
 
 export interface OutlinePreview {
     readonly model: WorldObject;
+    readonly polish?: {
+        readonly after: Sketch;
+        readonly previous: OutlinePreview | undefined;
+    };
     readonly options: readonly OutlineOption[];
     readonly choice: OutlineChoice;
     readonly regions: readonly OutlineRegion[];
@@ -51,13 +57,53 @@ export function previewRoundBody(item: WorldObject, drawing: Drawing) {
     }
 }
 
-export function outline(session: StudioSession, action: OutlineEdit | 'open' | 'try-round' | 'cancel' | 'accept') {
+type PreviewAction = OutlineEdit | 'open' | 'try-round' | 'cancel' | 'accept' | 'polish' | 'compare';
+
+export function canPolishPreview(preview: OutlinePreview) {
+    return !preview.polish && !preview.blocked && !preview.choice.thickness && preview.choice.profile === 'Soft';
+}
+
+function polishPreview(draft: WorldObject, source: Drawing, previous: OutlinePreview | undefined): OutlinePreview {
+    const after = polishSketch(previous?.model.sketch ?? bakedSketch(source));
+    return {
+        model: { ...draft, sketch: after, surface: 'Smooth' },
+        polish: { after, previous },
+        choice: previous?.choice ?? { profile: 'Soft', open: [], ink: 1 },
+        options: [],
+        regions: [],
+        previous: [],
+        repair: undefined,
+        joined: false,
+        blocked: ''
+    };
+}
+
+function originalPreview(preview: OutlinePreview | undefined) {
+    const original = preview?.polish?.previous;
+    if (original && preview) {
+        const { name, forward } = preview.model;
+        return { ...original, model: { ...original.model, name, forward } };
+    }
+}
+
+export function outline(session: StudioSession, action: PreviewAction) {
     const { outline: preview, draft, draftSource, mode, busy, revision } = session.view;
     if (action === 'cancel') {
-        session.publish({ outline: undefined, notice: '' });
+        session.publish({ outline: originalPreview(preview), notice: '' });
         return;
     }
     if (session.room || !draft || !draftSource || mode !== 'Create' || busy || revision || session.archiving) {
+        return;
+    }
+    if (action === 'polish') {
+        if ((!preview || canPolishPreview(preview)) && canTryRoundBody(draft, draftSource)) {
+            session.publish({
+                outline: polishPreview(draft, draftSource, preview),
+                notice: '',
+                tool: 'Orbit',
+                partTool: undefined
+            });
+        }
         return;
     }
     if (action === 'open' || action === 'try-round') {
@@ -72,6 +118,18 @@ export function outline(session: StudioSession, action: OutlineEdit | 'open' | '
     if (!preview) {
         return;
     }
+    if (action === 'compare') {
+        if (preview.polish) {
+            const model: WorldObject = preview.model.sketch === preview.polish.after
+                ? originalPreview(preview)?.model ?? draft
+                : { ...draft, sketch: preview.polish.after, surface: 'Smooth' };
+            session.publish({ outline: { ...preview, model } });
+        }
+        return;
+    }
+    if (preview.polish && (action !== 'accept' || preview.model.sketch !== preview.polish.after)) {
+        return;
+    }
     if (action !== 'accept') {
         const next = changeOutlineChoice(preview, draftSource, action);
         session.publish({ outline: next, notice: '' });
@@ -81,7 +139,7 @@ export function outline(session: StudioSession, action: OutlineEdit | 'open' | '
         session.message(preview.blocked);
         return;
     }
-    if (jsonEquals(preview.model.sketch, draft.sketch)) {
+    if (jsonEquals(preview.model, draft)) {
         session.publish({ outline: undefined, notice: '' });
         return;
     }
