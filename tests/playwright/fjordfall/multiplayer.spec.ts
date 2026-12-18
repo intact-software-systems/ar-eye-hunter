@@ -1331,3 +1331,54 @@ test('preview a picture story and let a guest play the copy without taking home 
     expect(await exported(guest.page)).toEqual(local);
     expect(await exported(page)).toEqual(authored);
 });
+
+test('a returning guest sees the railway delivery and can remix a private copy', async ({ page, peer, baseURL }) => {
+    const host = await startPlayer(page);
+    const visitor = await peer.newPage({ baseURL });
+    const guest = await startPlayer(visitor);
+    const local = await exported(visitor);
+    for (const name of ['Build', 'Games', 'Open adventures']) {
+        await button(page, name).click();
+    }
+    await page.getByLabel('Adventure idea').selectOption('The Impossible Railway', { timeout: 3000 });
+    await button(page, 'Keep adventure').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const authored = await exported(page);
+    const code = await share(host, 'Play together', 'Track → Crane → Freight');
+    await together(guest, code);
+    await expect(button(visitor, 'Guest · 1')).toBeVisible();
+    await leave(visitor);
+    expect(await exported(visitor)).toEqual(local);
+    await together(guest, code, { register: false });
+    await expect(button(visitor, 'Guest · 1')).toBeVisible();
+    await button(page, 'Enter world').click();
+    await expect(visitor.getByText(/Lay the track/)).toBeVisible();
+    await page.keyboard.down('w');
+    await expect(visitor.getByText(/Step up to the crane/)).toBeVisible();
+    await page.keyboard.up('w');
+    await visitor.keyboard.down('w');
+    await expect(visitor.getByText('Together won')).toBeVisible();
+    await visitor.keyboard.up('w');
+    await expect(page.getByText('Together won')).toBeVisible();
+    await button(page, 'Edit world').click();
+    await expect(button(visitor, 'Guest · 1')).toBeVisible();
+    await button(visitor, 'Worlds').click();
+    await button(visitor, 'Save local copy').click();
+    await expect(button(visitor, 'Saved locally')).toBeDisabled();
+    await button(visitor, 'Leave room').click();
+    await expect(button(visitor, 'Saved')).toBeVisible();
+    expect(await exported(visitor)).toEqual(local);
+    await visitor.reload();
+    await expect(button(visitor, 'Saved')).toBeVisible();
+    expect((await exported(visitor)).name).toMatch(/^Room copy/);
+    for (const name of ['Build', 'Games', 'Open adventures']) {
+        await button(visitor, name).click();
+    }
+    await visitor.getByLabel('Adventure idea').selectOption('The Festival of Dragons');
+    await visitor.getByLabel('Song ending').fill('The dragon dances');
+    visitor.once('dialog', (dialog) => dialog.accept());
+    await button(visitor, 'Keep adventure').click();
+    expect((await exported(visitor)).game?.objectives[0].dialogue).toBe('The dragon dances');
+    await leave(page);
+    expect(await exported(page)).toEqual(authored);
+});

@@ -22,7 +22,7 @@ function illuminate(item: WorldObject): WorldObject {
 
 export function KeepEnding({ studio, game, theme }: Props) {
     const view = studio.snapshot();
-    const mountain = theme === 'The Sleeping Mountain';
+    const mountain = theme === 'The Sleeping Mountain' || theme === 'The Festival of Dragons';
     if (!mountain && theme !== 'The Last Firefly') {
         return null;
     }
@@ -45,7 +45,12 @@ export function KeepEnding({ studio, game, theme }: Props) {
             return role === (game.progress === 'Song' ? 0 : 1) ? illuminate(item) : item;
         });
         const id = studio.nextId();
-        const name = projectName(mountain ? game.progress + ' Mountain' : 'Firefly trail', view.worlds);
+        const name = projectName(
+            mountain
+                ? game.progress + (theme === 'The Festival of Dragons' ? ' Festival' : ' Mountain')
+                : 'Firefly trail',
+            view.worlds
+        );
         await studio.files.switchWorld({ ...world, id, name, objects });
         if (studio.snapshot().world.id === id) {
             studio.mode('Build');

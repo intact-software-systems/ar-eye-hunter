@@ -42,3 +42,22 @@ test('a song wakes the giant, and only a real visit can keep a new ending world'
     expect(world.game).toBeUndefined();
     expect(world.objects[2].name).toContain('The giant sang back');
 });
+
+test('offline firefly trail lights the kept world in daylight', async ({ page, context }) => {
+    await adventure(page, 'The Last Firefly');
+    await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+    });
+    await context.setOffline(true);
+    await button(page, 'Keep adventure').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await button(page, 'Enter world').click();
+    await page.keyboard.down('w');
+    await expect(button(page, 'Keep ending')).toBeVisible({ timeout: 15000 });
+    await page.keyboard.up('w');
+    await button(page, 'Keep ending').click();
+    await expect(button(page, 'Enter world')).toBeVisible();
+    const { world } = await worldFile(page);
+    expect(world.terrain?.night).toBe(false);
+    expect(world.objects.filter((o) => Object.values(o.surfaceEffects ?? {}).includes('Lights'))).toHaveLength(3);
+});

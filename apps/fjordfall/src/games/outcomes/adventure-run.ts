@@ -32,7 +32,10 @@ export class AdventureRun {
             this.instruction = 'Return to Build to restore all three drawings.';
             return false;
         }
-        if (this.game.outcome === 'The Sleeping Mountain') {
+        if (this.game.outcome === 'The Impossible Railway') {
+            return this.railway(frame, [first, second, home]);
+        }
+        if (this.game.outcome === 'The Sleeping Mountain' || this.game.outcome === 'The Festival of Dragons') {
             return this.wake(frame.players, [first, second, home]);
         }
         if (this.game.outcome === 'The Last Firefly') {
@@ -59,9 +62,51 @@ export class AdventureRun {
         this.progress = 'Home ' + this.arrived.size + ' / ' + group.length;
         return this.arrived.size === group.length;
     }
+    private railway(frame: GameSession.Tick, [track, crane, freight]: PlayObject[]) {
+        if (!this.arrived.size) {
+            track.altitude = -Math.min(.5, track.bounds.height / 2);
+            this.instruction = 'Lay the track · reach ' + track.item.name + '.';
+            this.progress = 'Track 0 / 1';
+            if (frame.players.some((player) => near(player, track))) {
+                this.arrived.add(track.item.id);
+                track.lit = true;
+            }
+            return false;
+        }
+        track.altitude = Math.min(0, track.altitude + .01);
+        if (this.liftAt === undefined) {
+            this.instruction = 'Step up to the crane · ' + crane.item.name;
+            this.progress = 'Track 1 / 1';
+            if (frame.players.some((player) => near(player, crane)) && !freight.carrier && !freight.heldBy) {
+                this.liftAt = frame.tick;
+                crane.lit = true;
+            }
+            return false;
+        }
+        if (freight.carrier || freight.heldBy) {
+            this.liftAt = undefined;
+            return false;
+        }
+        const age = frame.tick - this.liftAt;
+        const target = age <= 70 ? crane : track;
+        const height = age <= 70 ? crane.deck : track.deck;
+        const remaining = Math.max(1, (age <= 70 ? 71 : 141) - age);
+        move(freight, {
+            x: freight.box.x + (target.box.x - freight.box.x) / remaining,
+            z: freight.box.z + (target.box.z - freight.box.z) / remaining
+        }, freight.elevation + (height - freight.elevation) / remaining);
+        this.instruction = 'Watch the freight!';
+        this.progress = 'Delivered 0 / 1';
+        if (age < 140) {
+            return false;
+        }
+        this.progress = 'Delivered 1 / 1';
+        freight.lit = true;
+        return true;
+    }
     private wake(players: readonly Participant[], [song, sun, giant]: PlayObject[]) {
         if (!this.progress) {
-            this.instruction = 'Choose music ahead or sunshine on the right.';
+            this.instruction = 'Choose ' + song.item.name + ' or ' + sun.item.name + '.';
             if (players.some((p) => near(p, song))) {
                 this.progress = 'Song';
                 song.lit = true;
@@ -78,7 +123,7 @@ export class AdventureRun {
         }
         giant.lit = true;
         giant.altitude += .4;
-        this.instruction = this.game.objectives[this.progress === 'Song' ? 0 : 1].dialogue || 'The giant wakes!';
+        this.instruction = this.game.objectives[this.progress === 'Song' ? 0 : 1].dialogue || 'The mountain wakes!';
         return true;
     }
     private guide(players: readonly Participant[], markers: PlayObject[]) {

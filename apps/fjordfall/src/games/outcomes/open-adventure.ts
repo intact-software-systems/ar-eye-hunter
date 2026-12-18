@@ -11,7 +11,9 @@ export const roles = {
     'The Floating Village': ['Villager', 'Lift', 'Village'],
     'The Great Migration': ['Hare', 'Fawn', 'Meadow'],
     'The Sleeping Mountain': ['Song', 'Sunrise', 'Giant'],
-    'The Last Firefly': ['Firefly', 'Lantern', 'Hollow']
+    'The Last Firefly': ['Firefly', 'Lantern', 'Hollow'],
+    'The Impossible Railway': ['Track', 'Crane', 'Freight'],
+    'The Festival of Dragons': ['Song', 'Sunrise', 'Dragon']
 } as const;
 const hare = [' G  G ', ' G  G ', 'GGGGGG', 'G1GG1G', ' G77G ', 'GGGGGG', ' G  G '];
 const dragon = ['   GG      G', ' GGGG     GG', 'G1GGG  GGGGG', 'GGGGGGGGGGG ', '  GGGGGGGGGGGG', '  GG   GG'];
@@ -40,6 +42,29 @@ function forest(objects: WorldObject[]) {
     objects[1] = { ...objects[1], sketch: extrude(['  7  ', '77777', '75557', '75557', '77777'], 5) };
     objects[2] = { ...objects[2], sketch: starter(starterPatterns.House) };
 }
+function railway(objects: WorldObject[]) {
+    objects[0] = { ...objects[0], sketch: extrude(['7     7', '5555555'], 14) };
+    objects[1] = {
+        ...objects[1],
+        sketch: extrude([
+            '77777777777777',
+            ' 7  7       7 ',
+            ' 7 7        7 ',
+            ' 77        77 ',
+            ' 7            ',
+            ' 7            ',
+            ' 7            ',
+            ' 7            ',
+            ' 7            ',
+            ' 7            ',
+            ' 7            ',
+            ' 7            ',
+            '77777         '
+        ], 4),
+        scale: 1.5
+    };
+    objects[2] = { ...objects[2], sketch: extrude(['7575757', '7757577', '7775777', '7757577', '7575757'], 5) };
+}
 export function openAdventure(source: FjordWorld, outcome: AdventureGoal) {
     const world = createWorld(source.id);
     const objects: WorldObject[] = roles[outcome].map((name, i) => ({
@@ -51,27 +76,17 @@ export function openAdventure(source: FjordWorld, outcome: AdventureGoal) {
     const village = outcome === 'The Floating Village';
     const edits: Record<string, TerrainMaterial> = {};
     if (village) {
-        objects[1] = { ...objects[1], sketch: extrude(['757575757575757'], 10) };
-        objects[2] = { ...objects[2], sketch: starter(starterPatterns.House) };
-        objects.push(
-            setAbility(
-                { ...createObject(world, 'wyvern', { x: -2, z: 6 }), name: 'Sky dragon', sketch: extrude(dragon, 5) },
-                'Fly',
-                true
-            )
-        );
-        for (let x = -2; x <= 4; x++) {
-            for (let z = -6; z <= -2; z++) {
-                edits[[x, 2, z].join(',')] = 'Wood';
-            }
-        }
-        for (let x = 2; x <= 4; x++) {
-            edits[[x, 0, 0].join(',')] = 'Wood';
-            edits[[x, 1, -1].join(',')] = 'Wood';
-        }
+        villageScene(world, objects, edits);
     }
     else if (outcome === 'The Sleeping Mountain') {
         mountain(objects);
+    }
+    else if (outcome === 'The Impossible Railway') {
+        railway(objects);
+    }
+    else if (outcome === 'The Festival of Dragons') {
+        mountain(objects);
+        objects[2] = { ...objects[2], sketch: extrude(dragon, 6) };
     }
     else if (outcome === 'The Last Firefly') {
         forest(objects);
@@ -108,4 +123,51 @@ export function openAdventure(source: FjordWorld, outcome: AdventureGoal) {
             }))
         }
     };
+}
+
+function villageScene(world: FjordWorld, objects: WorldObject[], edits: Record<string, TerrainMaterial>) {
+    objects[1] = { ...objects[1], sketch: extrude(['757575757575757'], 10) };
+    objects[2] = { ...objects[2], sketch: starter(starterPatterns.House) };
+    objects.push(
+        setAbility(
+            { ...createObject(world, 'wyvern', { x: -2, z: 6 }), name: 'Sky dragon', sketch: extrude(dragon, 5) },
+            'Fly',
+            true
+        )
+    );
+    for (let x = -2; x <= 4; x++) {
+        for (let z = -6; z <= -2; z++) {
+            edits[[x, 2, z].join(',')] = 'Wood';
+        }
+    }
+    for (let x = 2; x <= 4; x++) {
+        edits[[x, 0, 0].join(',')] = 'Wood';
+        edits[[x, 1, -1].join(',')] = 'Wood';
+    }
+}
+
+export function adventureIssue(world: FjordWorld) {
+    const { game, objects } = world;
+    if (!game) {
+        return 'Select a challenge.';
+    }
+    const cast = game.objectives.map((goal) => objects.find((item) => item.id === goal.object));
+    if (cast.some((item) => !item)) {
+        return 'Place three drawings in Build.';
+    }
+    if (new Set(cast).size !== 3) {
+        return 'Choose three different drawings.';
+    }
+    if (game.outcome === 'The Sleeping Mountain' || game.outcome === 'The Festival of Dragons') {
+        const [song, sun] = cast;
+        if (
+            song && sun && [song, sun].some((item) => Math.hypot(item.x - game.spawn.x, item.z - game.spawn.z) < 1.25)
+        ) {
+            return 'Move the choices away from spawn so both endings are possible.';
+        }
+        if (song && sun && Math.hypot(song.x - sun.x, song.z - sun.z) < 2.5) {
+            return 'Move the two choices farther apart so the player can choose one.';
+        }
+    }
+    return '';
 }

@@ -26,7 +26,9 @@ export const outcomes = [
     'The Floating Village',
     'The Great Migration',
     'The Sleeping Mountain',
-    'The Last Firefly'
+    'The Last Firefly',
+    'The Impossible Railway',
+    'The Festival of Dragons'
 ] as const;
 export interface GameDefinition {
     readonly outcome?: typeof outcomes[number];

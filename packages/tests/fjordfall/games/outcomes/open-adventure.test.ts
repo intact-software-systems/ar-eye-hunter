@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { GameSession } from '../../../../../apps/fjordfall/src/games/game-session.ts';
-import { openAdventure } from '../../../../../apps/fjordfall/src/games/outcomes/open-adventure.ts';
+import { adventureIssue, openAdventure } from '../../../../../apps/fjordfall/src/games/outcomes/open-adventure.ts';
 import { Participant } from '../../../../../apps/fjordfall/src/play/participant.ts';
 import { walkingFootprint } from '../../../../../apps/fjordfall/src/play/physics/collision.ts';
 import { computePlaySpace } from '../../../../../apps/fjordfall/src/play/physics/play-space.ts';
@@ -113,4 +113,64 @@ it('a firefly waits for a lit path even in daylight', () => {
     player.pedestrian = walkingFootprint(home.box);
     expect(advance().result).toBe('Together won');
     expect(fly.lit && lamp.lit && home.lit).toBe(true);
+});
+it('builds track and runs a crane offline exactly once', () => {
+    const world = openAdventure(createWorld('mine'), 'The Impossible Railway');
+    expect(validateWorld(world)).toEqual([]);
+    const play = new SoloPlay(world);
+    for (let i = 0; i < 420; i++) {
+        play.advance(1 / 60, { ...idleInput, move: 1 });
+    }
+    const finish = play.advance(0, idleInput);
+    expect(finish.game).toMatchObject({ result: 'Together won', progress: 'Delivered 1 / 1' });
+    const later = play.advance(.1, idleInput);
+    expect(later.game?.progress).toBe(finish.game?.progress);
+});
+it('the second job can be handed to another player after a disconnect', () => {
+    const { player, bodies: [track, crane, parcel], advance } = start('The Impossible Railway');
+    const receiver = new Participant('receiver', { point: walkingFootprint(crane.box), floor: 0 });
+    expect(advance([receiver]).result).toBe('');
+    expect(track.altitude).toBeLessThan(0);
+    player.pedestrian = walkingFootprint(track.box);
+    advance([player]);
+    advance([]);
+    for (let i = 0; i < 240; i++) {
+        advance([receiver]);
+    }
+    expect(advance([player, receiver]).result).toBe('Together won');
+    expect(parcel.box.z).toBeCloseTo(track.box.z);
+    expect(track.lit && parcel.lit && crane.lit).toBe(true);
+});
+it('can wake a dancing dragon by an alternate ending', () => {
+    const { player, bodies: [, sun, dragon], advance } = start('The Festival of Dragons');
+    player.pedestrian = walkingFootprint(sun.box);
+    advance();
+    player.pedestrian = walkingFootprint(dragon.box);
+    expect(advance()).toMatchObject({ result: 'Together won', progress: 'Sunrise' });
+});
+
+it('warns when touching the song at spawn would prevent the sunrise branch', () => {
+    const world = openAdventure(createWorld('test'), 'The Sleeping Mountain');
+    expect(adventureIssue(world)).toBe('');
+    const blocked = { ...world, game: { ...world.game, spawn: { x: 0, z: 7 } } };
+    expect(adventureIssue(blocked)).toMatch(/spawn/i);
+});
+
+it('walks upstairs alongside the passenger without triggering the lift', () => {
+    const play = new SoloPlay(openAdventure(createWorld('mine'), 'The Floating Village'));
+    let frame = play.advance(0, idleInput);
+    for (let i = 0; i < 80 && frame.camera.z > 7; i++) {
+        frame = play.advance(1 / 60, { ...idleInput, move: 1 });
+    }
+    for (let i = 0; i < 80 && frame.camera.x < 3; i++) {
+        frame = play.advance(1 / 60, { ...idleInput, strafe: 1 });
+    }
+    for (let i = 0; i < 180 && frame.camera.z > -3; i++) {
+        frame = play.advance(1 / 60, { ...idleInput, move: 1 });
+    }
+    expect(frame.camera.y).toBeGreaterThan(4);
+    for (let i = 0; i < 80 && frame.camera.x > .5; i++) {
+        frame = play.advance(1 / 60, { ...idleInput, strafe: -1 });
+    }
+    expect(frame.game?.result).toBe('Together won');
 });

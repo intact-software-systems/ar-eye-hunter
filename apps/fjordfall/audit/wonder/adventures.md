@@ -44,3 +44,31 @@ Three new tests failed before adding the two choices and daylight path.
 All nine focused tests passed. Review checked that the path stays visible
 on the new copy. Both phone WebKit journeys passed. The second verified
 a song ending through rehearsal, real play and export.
+
+## 4E–F · Play together and make another ending
+
+In **The Impossible Railway**, step onto the striped rail to raise it,
+then approach the crane. Watch the freight rise to the boom and descend
+to the new track. One player can do both jobs, or let a second player
+take over. As with the lift this is a scripted transport within the
+adventure. Keep a clear route for the cargo. The host advances these
+steps once, with spectator input excluded by the existing roster.
+
+After **Keep adventure**, use **Worlds → Together → Host**. Check the
+adventure title and cast. Share only with trusted guests. **Play together**
+allows a guest to join the game. They can leave the original here or choose
+**Save local copy** and edit that world separately. For a different ending,
+choose **The Festival of Dragons**, cast a dragon and write its responses to
+song and sunrise. Keep the game and play it again.
+
+Three new outcome tests first failed, and the two-client test stopped
+at the missing railway. Review caught a stationary piece of track.
+A failing altitude check now protects the construction step. A second
+review prompted a warning when the first choice at spawn could lock
+out the other branch. All 209 game tests passed, including walking the
+stairs on the actual terrain and handing over the railway after departure.
+All three WebKit journeys passed including the offline daylight trail.
+Two Chromium clients on local services left, rejoined, completed the
+delivery and changed a local ending. Both original exports stayed intact.
+The reconnect happened before the browser run's delivery. The mid-job
+handover was tested separately in simulation.

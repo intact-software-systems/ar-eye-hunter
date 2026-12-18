@@ -254,8 +254,9 @@ function HostSettings({ stage, world, invitation, setInvitation, capacity, setCa
                                     : world.objects.length + ' placed creations'}
                             </small>
                         </div>
-                        {world.game?.quest && (
+                        {(world.game?.quest || world.game?.outcome) && (
                             <small role="group" aria-label="Adventure preview" style={{ overflowWrap: 'anywhere' }}>
+                                {world.game.outcome && <strong>{world.game.outcome} ·</strong>}
                                 {world.game.objectives.filter((step) =>
                                     step.kind !== 'Hazard' && step.kind !== 'Spawn'
                                 ).map((step) =>

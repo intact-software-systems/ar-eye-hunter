@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+
 import { Thumbnail } from '../../rules/target-picker.tsx';
+import type { FjordWorld } from '../../world/fjord-world.ts';
 import type { Studio } from '../../world/studio.ts';
 import { outcomes } from '../game-definition.ts';
-import { openAdventure, roles, type AdventureGoal } from './open-adventure.ts';
+import { adventureIssue, openAdventure, roles, type AdventureGoal } from './open-adventure.ts';
 
 interface Props {
     readonly studio: Studio;
@@ -12,14 +14,18 @@ export function AdventureEditor({ studio, close }: Props) {
     const { world, busy, mode } = studio.snapshot();
     const [theme, choose] = useState<AdventureGoal>(world.game?.outcome ?? outcomes[0]);
     const blank = !world.objects.length && !world.terrain && !world.game;
-    const sample = openAdventure(world, theme);
+    const sample = useMemo(() => openAdventure(world, theme), [world, theme]);
     const source = blank ? sample : world;
     const [cast, assign] = useState(() =>
         world.game?.outcome ? world.game.objectives.map((g) => g.object) : source.objects.slice(0, 3).map((o) => o.id)
     );
-    const [song, writeSong] = useState(world.game?.objectives[0]?.dialogue ?? 'The giant sings back');
-    const [sun, writeSun] = useState(world.game?.objectives[1]?.dialogue ?? 'The giant finds spring');
-    const mountain = theme === 'The Sleeping Mountain';
+    const [song, writeSong] = useState(
+        (world.game?.outcome ? world.game.objectives[0]?.dialogue : undefined) ?? 'A song fills the valley'
+    );
+    const [sun, writeSun] = useState(
+        (world.game?.outcome ? world.game.objectives[1]?.dialogue : undefined) ?? 'Spring returns'
+    );
+    const mountain = theme === 'The Sleeping Mountain' || theme === 'The Festival of Dragons';
     const objectives = sample.game.objectives.map((goal, i) => ({
         ...goal,
         object: cast[i],
@@ -27,11 +33,7 @@ export function AdventureEditor({ studio, close }: Props) {
     }));
 
     const draft = { ...source, game: { ...sample.game, spawn: source.game?.spawn ?? sample.game.spawn, objectives } };
-    const issue = cast.length !== 3 || cast.some((id) => !source.objects.some((o) => o.id === id))
-        ? 'Place three drawings in Build.'
-        : new Set(cast).size !== 3
-        ? 'Choose three different drawings.'
-        : '';
+    const issue = adventureIssue(draft);
     const disabled = !!issue || busy || mode !== 'Build' || !!studio.room;
     function keep() {
         if (world.game && !window.confirm('Replace these objectives? Your drawings stay.')) {
@@ -54,30 +56,7 @@ export function AdventureEditor({ studio, close }: Props) {
                     ? 'Try the sample or keep it to edit in Build.'
                     : 'Choose your own cast. Use still drawings as markers.'}
             </small>
-            {roles[theme].map((role, i) => {
-                const actor = source.objects.find((item) => item.id === cast[i]);
-                return (
-                    <label key={role}>
-                        {role}
-                        {actor && (
-                            <span style={{ width: 44, height: 44 }}>
-                                <Thumbnail item={actor} fit />
-                            </span>
-                        )}
-                        <select
-                            aria-label={role}
-                            value={actor?.id ?? ''}
-                            onChange={(e) =>
-                                assign(roles[theme].map((_, index) => index === i ? e.target.value : cast[index]))}
-                        >
-                            <option value="">Choose drawing</option>
-                            {source.objects.map((item, index) => (
-                                <option key={item.id} value={item.id}>{index + 1}. {item.name}</option>
-                            ))}
-                        </select>
-                    </label>
-                );
-            })}
+            <Cast themes={roles[theme]} cast={cast} source={source} assign={assign} />
             {mountain && (
                 <>
                     <label>
@@ -94,5 +73,42 @@ export function AdventureEditor({ studio, close }: Props) {
             </button>
             <button disabled={disabled} onClick={keep}>Keep adventure</button>
         </section>
+    );
+}
+
+interface CastProps {
+    readonly themes: readonly string[];
+    readonly cast: readonly string[];
+    readonly source: FjordWorld;
+    readonly assign: (ids: string[]) => void;
+}
+function Cast({ themes, cast, source, assign }: CastProps) {
+    return (
+        <>
+            {themes.map((role, i) => {
+                const actor = source.objects.find((item) => item.id === cast[i]);
+                return (
+                    <label key={role}>
+                        {role}
+                        {actor && (
+                            <span style={{ width: 44, height: 44 }}>
+                                <Thumbnail item={actor} fit />
+                            </span>
+                        )}
+                        <select
+                            aria-label={role}
+                            value={actor?.id ?? ''}
+                            onChange={(e) =>
+                                assign(themes.map((_, index) => index === i ? e.target.value : cast[index]))}
+                        >
+                            <option value="">Choose drawing</option>
+                            {source.objects.map((item, index) => (
+                                <option key={item.id} value={item.id}>{index + 1}. {item.name}</option>
+                            ))}
+                        </select>
+                    </label>
+                );
+            })}
+        </>
     );
 }
