@@ -38,6 +38,7 @@ import { ALWAYS_OWNED_AL_DURABLE_WORK } from '@shared/alm/work/al-durable-work-o
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
+import { createManualTimers } from '../resilience/manual-timers.ts';
 import { restoreInboundWritesOnRetention, toInboundTestCompetingCommit } from './inbound-runtime-test-fixture.ts';
 
 describe('inbound admission preparation boundary', () => {
@@ -698,6 +699,7 @@ function createRuntimeDependencies(stores: ALInboundRuntimeStores): ALInboundMes
         effectPreparation: createPreparationDependencies(),
         effectWorkerId: 'test-worker',
         clock: { nowMs: () => Date.now() },
+        timers: createManualTimers(Date.now()),
         workClock: { nowMs: () => Date.now() },
         random: () => 0.5,
         queueEngine: new InboxOutboxEngine(),

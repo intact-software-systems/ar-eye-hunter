@@ -9,6 +9,7 @@ import type { StateScope } from '../../api/state-types.ts';
 import type { QueueBoxResourceEntryRepository } from '../../queuebox/queue-box-types.ts';
 import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
 import { Either } from '../../resilience/Either.ts';
+import type { Timers } from '../../resilience/timers.ts';
 import type { InboxOutboxEngine } from '../../services/inbox-outbox-engine.ts';
 import {
     isALControlIdentityConflict,
@@ -149,6 +150,8 @@ export namespace ALInboundMessageRuntime {
         readonly effectPreparation: ALInboundEffectPreparationDependencies;
         readonly effectWorkerId: string;
         readonly clock: Clock;
+        /** A one-shot timer on `clock`: a session's claim writes its lease by it while the app holds the copy. */
+        readonly timers: Timers;
         /** Queue scheduling, measurements and mandatory releases remain available during retirement. */
         readonly workClock: Clock;
         readonly random: () => number;

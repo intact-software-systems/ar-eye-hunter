@@ -739,6 +739,9 @@ describe('a copy whose lifetime ends while it is next in order', () => {
         await a.runtime.admitIncomingMessage(toCopy(2, 1, 2_000), INBOUND_TEST_SOURCE);
         const handingTwo = runInboundWorkDueNow(a);
         await vi.waitFor(() => expect(log).toContain('A hands 2'));
+        // A's page runs its timers while its application holds 2, as a live page does.
+        vi.setSystemTime(1_800_000_001_000);
+        await a.timers.advanceTo(Date.now());
         vi.setSystemTime(1_800_000_002_001);
         const b = worker('B');
         await admitAndRun(b, toCopy(3, 2));

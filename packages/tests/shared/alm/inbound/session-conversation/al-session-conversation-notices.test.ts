@@ -340,10 +340,11 @@ describe('a session whose page cannot finish delivering a copy', () => {
 });
 
 describe('a session past its store\'s cap on ordering tracks', () => {
-    // The page keeps two tracks. chat's record, written at 0, still owes 2, which lives two minutes; other-a and other-b
-    // open at 1 s and 2 s and end a minute after. The cap evicts the record that ends first, not chat's, so the app's
-    // refusal of 2 is told in chat's record.
-    it.each(STORAGES)('on %s, keeps the record that still owes a copy, and tells that copy\'s refusal', async (storage) => {
+    // A browser's stores are built with `maxOrderingTracks` 256; this page's with 2, which runs the same eviction at the
+    // third track. chat's record, written at 0, still owes 2, which lives two minutes; other-a and other-b open at 1 s
+    // and 2 s and end a minute after. The cap evicts the record that ends first, not chat's, so the app's refusal of 2 is
+    // told in chat's record.
+    it.each(STORAGES)('on %s, with a cap of 2 in place of 256, keeps the record that still owes a copy, and tells that copy\'s refusal', async (storage) => {
         const notices = createNoticePage(`notices-track-cap-${storage}`, storage, {
             maxOrderingTracks: 2,
             // The case follows what the app hears of chat alone.
@@ -374,8 +375,8 @@ describe('a session past its store\'s cap on ordering tracks', () => {
 
 describe('a session whose page cannot finish delivering a copy that nothing follows yet', () => {
     // A stated limit: only the delivery after a copy reads that its row ended for good. With none, the copy is
-    // told as its slot's end decides: expired at its lifetime, lost once the page no longer keeps it, or unfinished where
-    // the claim that handed it to the app kept the slot past its lifetime. A claim made at 0 keeps it until 10 s.
+    // told as its slot's end decides: expired at its lifetime, or lost once the page no longer keeps it. The app returns
+    // the copy at once, so its claim, made at 0, writes no lease and keeps the slot no longer.
     function createRefusingPage(name: string, storage: InboundTestStorage, retention?: ALRuntimeStoreRetentionConfig): NoticePage {
         return createNoticePage(name, storage, {
             ...(retention === undefined ? {} : { retention }),
@@ -399,16 +400,16 @@ describe('a session whose page cannot finish delivering a copy that nothing foll
         expect(notices.heard).toEqual([1, 2, 'held-message-expired 2-2']);
     });
 
-    it.each(STORAGES)('on %s, tells a copy whose lifetime ends inside the claim unfinished at the claim\'s end', async (storage) => {
+    it.each(STORAGES)('on %s, tells a copy whose lifetime ends inside the claim expired at its lifetime\'s end', async (storage) => {
         const notices = createRefusingPage(`notices-unfinished-alone-claimed-${storage}`, storage);
         await admit(notices.page, { seq: 1, priorSeq: 0 });
         await runUntil(notices.page, 0);
         await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: 5_000 });
-        await runUntil(notices.page, AL_INBOUND_WORK_LEASE_MS - 250);
+        await runUntil(notices.page, 4_750);
         expect(notices.heard).toEqual([1, 2]);
-        await runUntil(notices.page, AL_INBOUND_WORK_LEASE_MS + 250);
+        await runUntil(notices.page, 5_250);
 
-        expect(notices.heard).toEqual([1, 2, 'delivery-unfinished 2-2']);
+        expect(notices.heard).toEqual([1, 2, 'held-message-expired 2-2']);
     });
 
     it.each(STORAGES)('on %s, tells a copy with no lifetime unfinished when the copy after it arrives', async (storage) => {
@@ -425,7 +426,7 @@ describe('a session whose page cannot finish delivering a copy that nothing foll
     });
 
     it.each(STORAGES)('on %s, tells a copy with no lifetime lost at its slot\'s end when nothing follows', async (storage) => {
-        // The page keeps a delivery 5 s, its slot as long, and the claim on 2 keeps the slot until the claim ends.
+        // The page keeps a delivery 5 s, its slot as long.
         const notices = createRefusingPage(`notices-unfinished-alone-lost-${storage}`, storage, {
             durableEffectTtlMs: 5_000,
             bufferedMessageTtlMs: 20_000
@@ -433,9 +434,9 @@ describe('a session whose page cannot finish delivering a copy that nothing foll
         await admit(notices.page, { seq: 1, priorSeq: 0 });
         await runUntil(notices.page, 0);
         await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: null });
-        await runUntil(notices.page, AL_INBOUND_WORK_LEASE_MS - 250);
+        await runUntil(notices.page, 4_750);
         expect(notices.heard).toEqual([1, 2]);
-        await runUntil(notices.page, AL_INBOUND_WORK_LEASE_MS + 250);
+        await runUntil(notices.page, 5_250);
 
         expect(notices.heard).toEqual([1, 2, 'held-message-lost 2-2']);
     });

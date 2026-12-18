@@ -7,6 +7,7 @@ import { ALInboundAdmittedDelivery } from '@shared/alm/inbound/al-inbound-admitt
 import type { ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { decodeALInboundWorkEntry, type ALPersistedInboundEffect } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 
+import { createManualTimers } from '../resilience/manual-timers.ts';
 import {
     INBOUND_TEST_EFFECT_PREPARATION,
     planInboundTestMessage,
@@ -42,6 +43,7 @@ export function createInboundTestDispatch(
             dispatched.push(decodePersistedALMessage(entry.resource).id.msgId);
         },
         clock: { nowMs },
+        timers: createManualTimers(nowMs()),
         workClock: { nowMs },
         effectPreparation: INBOUND_TEST_EFFECT_PREPARATION,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,

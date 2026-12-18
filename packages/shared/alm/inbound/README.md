@@ -331,17 +331,24 @@ delivery row ended `FAILED` or `NON_RETRYABLE`, told by the delivery after it. W
 told when its slot ends, as any copy whose slot ended (limits page). In the example, a session delivers 1, tells 2
 `held-message-expired`, and delivers 3 and 4.
 
-A session's copy that is handed to the app under a claim whose 10 s lease ends after the copy's slot is kept until that
-lease ends, and no later (`computeALSessionDeliveryLeaseMutations`; ruled 2026-12-18: "Wait up to the claim
+A session's copy that the app still holds a second before its slot ends (`AL_SESSION_DELIVERY_LEASE_MARGIN_MS`), under
+a claim whose 10 s lease ends after that slot, is kept until the lease ends, and no later
+(`startALSessionDeliveryLease`, `computeALSessionDeliveryLeaseMutations`; ruled 2026-12-18: "Wait up to the claim
 (Recommended)"). The slot ends with the claimed row: at the copy's lifetime, or for a copy with no lifetime at the end
-of the page's retention of it. The claim keeps the copy's slot, message row, owner row, delivery progress and record; it
-does not renew the claim or keep the copy's work row. While the claim lasts, nothing is told of the copy, the copy after
-it waits, and the handler's completion commits as usual, late or not. When the lease ends without a completion, because
-the tab holding it died or its handler is slower than the lease, the copy is told `delivery-unfinished`, since the app
-may have it, and the copy after it is delivered; the copy is not handed to anyone again and no row ends `FAILED`. A copy
-with no lifetime is told `held-message-lost` instead: its record states no lifetime the kept slot passed. A retry is a
-new claim: one made before the slot ended keeps the copy until its own lease ends. A claim whose write finds the slot
-already ended, or owned by another row, hands the copy to no one. A copy whose slot ends after the lease costs no write:
+of the page's retention of it. The page writes the lease by a timer it arms as it hands the copy on and cancels when the
+handler returns, so a handler that returns sooner costs no write; a claim made with no more than that second left writes
+the lease before it hands the copy on, and one whose write finds the slot already ended, or owned by another row, hands
+the copy to no one. A completion that comes while the timer's write is under way commits after it. The lease keeps the
+copy's slot, message row, owner row, delivery progress and record; it does not renew the claim or keep the copy's work
+row. While it lasts, nothing is told of the copy, the copy after it waits, and the handler's completion commits as
+usual, late or not. When it ends without a completion, because the tab holding it died or its handler is slower than
+the lease, the copy is told `delivery-unfinished`, since the app may have it, and the copy after it is delivered; the
+copy is not handed to anyone again and no row ends `FAILED`. A copy with no lifetime is told `held-message-lost`
+instead: its record states no lifetime the kept slot passed. A tab that dies before its lease is written leaves none:
+the copy is told when its slot ends, `held-message-expired` or `held-message-lost`, and the copy after it is delivered
+then, sooner than a lease would have ended. A page that runs nothing from the claim until past the slot's end, as one
+whose handler blocks the thread, writes no lease either ([limits page](../../../../docs/rallar-alm-limits.md#delivery-and-repeats)).
+A retry is a new claim, with a lease of its own on the same terms. A copy whose slot ends after the lease costs no write:
 one whose lifetime ends after it, or with no lifetime, one the page keeps longer (30 minutes by default). The WS server
 hands a claimed copy on as before, with no turn added.
 

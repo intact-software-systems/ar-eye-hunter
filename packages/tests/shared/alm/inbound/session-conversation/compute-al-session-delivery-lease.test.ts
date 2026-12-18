@@ -15,7 +15,7 @@ import {
     computeALOrderingRecordEndMs,
     isALOrderingRecordLive
 } from '@shared/alm/inbound/session-conversation/is-al-ordering-record-live.ts';
-import { resolveALSessionClaimLease } from '@shared/alm/inbound/session-conversation/write-al-session-delivery-lease.ts';
+import { resolveALSessionClaimLease } from '@shared/alm/inbound/session-conversation/start-al-session-delivery-lease.ts';
 
 import { INBOUND_TEST_SOURCE } from '../../inbound-runtime-test-fixture.ts';
 import { session } from '../session-copies.ts';

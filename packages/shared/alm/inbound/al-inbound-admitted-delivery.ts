@@ -31,10 +31,11 @@ import {
 } from './al-inbound-runtime-diagnostics.ts';
 import { isAuthorizedStoredWsClientDelivery, toALDeliveryCarrier } from './al-inbound-source-validation.ts';
 import type { ALPersistedInboundEffect } from './al-inbound-work-entry.ts';
+import type { ALSessionDeliveryLease } from './session-conversation/compute-al-session-delivery-lease.ts';
 import {
     resolveALSessionClaimLease,
-    writeALSessionDeliveryLease
-} from './session-conversation/write-al-session-delivery-lease.ts';
+    startALSessionDeliveryLease
+} from './session-conversation/start-al-session-delivery-lease.ts';
 
 /** The stored surface one eligibility read decided on, so the delivery that follows reads none of it again. */
 export interface ALInboundDeliveryObservation {
@@ -93,6 +94,7 @@ export namespace ALInboundAdmittedDelivery {
             | 'forwardMessage'
             | 'forwardRetriedCopy'
             | 'clock'
+            | 'timers'
             | 'workClock'
             | 'effectPreparation'
             | 'readGapNackRelayHops'
@@ -379,16 +381,15 @@ export class ALInboundAdmittedDelivery {
             return 'retry';
         }
         this.requireDispatchTime(entry.audit.expiryTs.epochMilliseconds, effect, observed);
-        const lease = resolveALSessionClaimLease({
-            orderingObserver: this.dependencies.orderingObserver,
-            msg,
-            claim: {
-                effectId: effect.effectId,
-                leaseUntilMs: effect.leaseUntilMs,
-                rowExpiresAtMs: effect.expireAtTimestamp
-            }
+        const lease = this.resolveClaimLease(effect, msg);
+        const leaseRun = lease === undefined ? undefined : await startALSessionDeliveryLease({
+            admissionStore: this.admissionStore,
+            timers: this.dependencies.timers,
+            lease,
+            slotEndsAtMs: effect.expireAtTimestamp,
+            nowMs: this.dependencies.clock.nowMs()
         });
-        if (lease !== undefined && await writeALSessionDeliveryLease(this.admissionStore, lease) === 'retry') {
+        if (leaseRun === 'retry') {
             this.recordDispatchDecision(effect, msg, 'ordering-retry');
             return 'retry';
         }
@@ -400,12 +401,30 @@ export class ALInboundAdmittedDelivery {
             this.recordDispatchDecision(effect, observed.msg, 'port-threw');
             throw error;
         }
+        finally {
+            // The WS server's every-track lane holds no lease, and so awaits no further turn.
+            if (leaseRun !== undefined) {
+                await leaseRun.stop();
+            }
+        }
         if (dispatched === 'retry') {
             this.recordDispatchDecision(effect, observed.msg, 'port-retry');
             return 'retry';
         }
         this.recordDispatchDecision(effect, observed.msg, 'port-returned');
         return await this.completeDispatch(msg, 'delivered', ordered.readyThrough);
+    }
+
+    private resolveClaimLease(effect: ALPersistedInboundEffect, msg: ALMessage): ALSessionDeliveryLease | undefined {
+        return resolveALSessionClaimLease({
+            orderingObserver: this.dependencies.orderingObserver,
+            msg,
+            claim: {
+                effectId: effect.effectId,
+                leaseUntilMs: effect.leaseUntilMs,
+                rowExpiresAtMs: effect.expireAtTimestamp
+            }
+        });
     }
 
     /** A message on no ordering track completes with no position; one on a track at the progress it was ready at. */

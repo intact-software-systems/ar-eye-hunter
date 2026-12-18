@@ -354,8 +354,8 @@ export async function admitCopy(run: CaseRun, copy: HandedCopy): Promise<void> {
 }
 
 /**
- * Runs every lane until, twice in a row, no row is claimed or due now and no conversation is due a look but as the round
- * before left it, then reads the open gaps. A batch a commit woke is not awaited by the run that woke it, so each round
+ * Runs every lane, its due timers first, until, twice in a row, no row is claimed or due now and no conversation is due a
+ * look but as the round before left it, then reads the open gaps. A batch a commit woke is not awaited by the run that woke it, so each round
  * gives the stores their turns before it reads; a look is no row, and one that left its record as it was is blocked.
  * While the app does not listen, every delivery is refused and comes due again at once, so two rounds show as much as
  * eighty. A page that closed while telling its app of a skip opens again first.
@@ -365,7 +365,10 @@ export async function settleAndLook(run: CaseRun): Promise<void> {
     let quietRounds = 0;
     let dueLooks: string | undefined;
     for (let round = 0; round < rounds && quietRounds < 2; round += 1) {
-        await Promise.all(run.lanes.map(async (lane) => await lane.fixture!.queueEngine.runOnce()));
+        await Promise.all(run.lanes.map(async (lane) => {
+            await lane.fixture!.timers.advanceTo(Date.now());
+            await lane.fixture!.queueEngine.runOnce();
+        }));
         await yieldToStorage();
         const looks = await readDueLooks(run);
         quietRounds = !await isWorkDue(run.stores) && (looks === undefined || looks === dueLooks) ? quietRounds + 1 : 0;
