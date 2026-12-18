@@ -48,7 +48,7 @@ function conversation(
         bufferedSeqs,
         updatedAtMs: NOW_MS - 1_000,
         gaps: gaps.map(([from, to]) => ({ from, to, ...TERMS })),
-        arrived: bufferedSeqs.map((seq) => ({ seq, expiresAtMs: NOW_MS + 60_000, message: STORED_MESSAGE })),
+        arrived: bufferedSeqs.map((seq) => ({ seq, expiresAtMs: NOW_MS + 60_000, deliverableUntilMs: NOW_MS + 60_000, message: STORED_MESSAGE })),
         notices: notices.map(toNoticeEntry)
     };
 }
@@ -339,7 +339,7 @@ describe('a stored copy the position passes whose slot is gone is told why the p
     )('$name', ({ lifetimeEndsAtMs, reason }) => {
         const held = conversation(2, [4], [[3, 3]]);
         const step = computeALSessionArrival({
-            conversation: { ...held, arrived: [{ seq: 4, expiresAtMs: lifetimeEndsAtMs, message: STORED_MESSAGE }] },
+            conversation: { ...held, arrived: [{ seq: 4, expiresAtMs: lifetimeEndsAtMs, deliverableUntilMs: lifetimeEndsAtMs, message: STORED_MESSAGE }] },
             name: NAME,
             copy: toArrival({ seq: 3, priorSeq: 2 }),
             completedThrough: 0,

@@ -52,6 +52,11 @@ export interface ALSessionConversationName {
 export interface ALSessionArrived {
     readonly seq: number;
     readonly expiresAtMs: number;
+    /**
+     * Until when the page can still deliver it: the end of its slot, which every write of the slot restates
+     * (`toALSessionDeliverableRestated`); its message's end until the admission that stores it writes one.
+     */
+    readonly deliverableUntilMs: number;
     readonly message: ALInboundMessageReference;
 }
 
@@ -288,10 +293,11 @@ function decodeMessageReference(value: unknown): ALInboundMessageReference {
 }
 
 function decodeArrived(value: unknown): ALSessionArrived {
-    const arrived = decodeALAdmissionRecord(value, ['seq', 'expiresAtMs', 'message']);
+    const arrived = decodeALAdmissionRecord(value, ['seq', 'expiresAtMs', 'deliverableUntilMs', 'message']);
     return {
         seq: decodeALAdmissionNumber(arrived.seq),
         expiresAtMs: decodeALAdmissionNumber(arrived.expiresAtMs),
+        deliverableUntilMs: decodeALAdmissionNumber(arrived.deliverableUntilMs),
         message: decodeMessageReference(arrived.message)
     };
 }

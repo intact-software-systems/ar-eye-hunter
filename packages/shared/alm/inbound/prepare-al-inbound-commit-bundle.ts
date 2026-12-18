@@ -28,6 +28,7 @@ import {
     isALInboundRecipientReceiptIntent,
     resolveALInboundReceiptStanding
 } from './receipt-proof/is-al-inbound-recipient-receipt.ts';
+import { toALSessionDeliverableRestated } from './session-conversation/to-al-session-deliverable-restated.ts';
 
 export interface ALInboundEffectPreparationDependencies {
     readonly newControlId: () => string;
@@ -93,7 +94,10 @@ export function prepareALInboundCommitBundle(
     const msg = toPreparedALInboundMessage(read);
     const durableEffects = computeDurableEffects(input);
     const deliveryMutations = computeDeliveryOwnerMutations(input, durableEffects);
-    const mutations = [...deliveryMutations, ...computeDeliveryProgressRetention(input, deliveryMutations)];
+    const mutations = toALSessionDeliverableRestated([
+        ...deliveryMutations,
+        ...computeDeliveryProgressRetention(input, deliveryMutations)
+    ]);
     const ownedWorkExpiries = [
         ...durableEffects.flatMap((effect) =>
             isALInboundMessageRetainingWork(effect.payload) ? [effect.expireAtTimestamp] : []

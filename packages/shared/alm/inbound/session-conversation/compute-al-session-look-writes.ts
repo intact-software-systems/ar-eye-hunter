@@ -11,6 +11,7 @@ import {
 } from '../prepare-al-inbound-commit-bundle.ts';
 import type { ALSessionConversationRead, ALSessionConversationStep } from './al-session-conversation-read.ts';
 import type { ALSessionDueAsk, ALSessionDueStep } from './compute-al-session-conversation.ts';
+import { toALSessionDeliverableRestated } from './to-al-session-deliverable-restated.ts';
 
 /** One due ask, to the peer the look resolved for it, with the facts its NACK is stamped with. */
 export interface ALSessionLookAsk {
@@ -32,7 +33,8 @@ export interface ComputeALSessionLookWritesInput {
 
 /**
  * What a look's step writes, unsigned: the record; a release row and its slot for each held copy the position passed,
- * as an arrival's release is; the progress, kept as long as those slots; and each due ask's NACK and repair request.
+ * as an arrival's release is, the record restating until when each can be delivered; the progress, kept as long as
+ * those slots; and each due ask's NACK and repair request.
  * The progress does not move: what the position passed beyond the deliveries is told first (`ALSessionNotice`).
  */
 export function computeALSessionLookWrites(input: ComputeALSessionLookWritesInput): ALSessionConversationStep {
@@ -41,11 +43,11 @@ export function computeALSessionLookWrites(input: ComputeALSessionLookWritesInpu
     const releases = released.map((copy) => computeReleaseWrite(input, copy));
     const slots = releases.map((release) => release.slot);
     return {
-        mutations: [
+        mutations: toALSessionDeliverableRestated([
             { kind: 'set-ordering', trackKey: read.trackKey, snapshot: step.next },
             ...slots,
             ...computeProgressRetention(input, slots)
-        ],
+        ]),
         durableEffects: [
             ...releases.map((release) => release.row),
             ...input.asks.flatMap((ask) => computeAskWrites(input, ask))

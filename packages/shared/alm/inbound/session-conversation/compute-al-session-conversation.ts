@@ -85,7 +85,12 @@ const RESYNC_REQUIRED: ALSessionArrivalStep = { status: 'resync-required' };
 export function computeALSessionArrival(input: ComputeALSessionArrivalInput): ALSessionArrivalStep {
     const { conversation, copy, nowMs } = input;
     const arrived: readonly ALSessionArrived[] = copy.stored
-        ? [{ seq: copy.seq, expiresAtMs: copy.expiresAtMs, message: copy.message }]
+        ? [{
+            seq: copy.seq,
+            expiresAtMs: copy.expiresAtMs,
+            deliverableUntilMs: copy.expiresAtMs,
+            message: copy.message
+        }]
         : [];
     if (conversation === undefined && copy.priorSeq !== undefined && !input.startOwed) {
         return {
@@ -290,8 +295,9 @@ function computePassedPosition(
 /**
  * When a lane of `carrier` must next look at a conversation: the lowest gap at its next ask, of this carrier, or else
  * at its give-up, since only the lowest gap may be skipped; every other gap only at its next ask of this carrier while
- * its give-up has not passed; and a stored copy the position passed when its message expires, which may leave it
- * neither delivered nor told. `undefined` for none.
+ * its give-up has not passed; and a stored copy the position passed when its message expires or the page can no
+ * longer deliver it, whichever comes first, either of which may leave it neither delivered nor told. `undefined` for
+ * none.
  */
 export function computeALSessionLookAtMs(
     conversation: ALSessionConversation,
@@ -300,7 +306,9 @@ export function computeALSessionLookAtMs(
 ): number | undefined {
     const [lowest, ...higher] = conversation.gaps;
     const expiresAtMs = conversation.arrived.flatMap((each) =>
-        each.seq <= conversation.lastContiguousSeq ? [Math.max(each.expiresAtMs, nowMs + 1)] : []
+        each.seq <= conversation.lastContiguousSeq
+            ? [Math.max(Math.min(each.expiresAtMs, each.deliverableUntilMs), nowMs + 1)]
+            : []
     );
     if (lowest === undefined) {
         return expiresAtMs.length === 0 ? undefined : Math.min(...expiresAtMs);
