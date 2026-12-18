@@ -95,6 +95,7 @@ export class CompanionRoutine {
 
     private crossing?: GroundPoint[] | null;
     private retry = 0;
+    private waitUntil = 0;
     private goal?: GroundPoint;
     nextStep(body: PlayObject, space: PlaySpace, tick: number) {
         const goal = this.destination(body.box, space.terrain, tick);
@@ -107,8 +108,14 @@ export class CompanionRoutine {
             this.crossing = goal === this.place || goal === this.stops[this.stops.length - 1]
                 ? crossingRoute(body, goal, space)
                 : undefined;
+            if (
+                goal === this.place && this.crossing !== null && !this.place.post &&
+                space.objects.some((other) => waitForSibling(body, other, goal))
+            ) {
+                this.waitUntil = tick + 75;
+            }
         }
-        if (this.crossing === null) {
+        if (this.crossing === null || tick < this.waitUntil) {
             return;
         }
         while (this.crossing?.length) {
@@ -185,4 +192,11 @@ export class CompanionRoutine {
         this.index = this.stops.length - 1;
         this.rest = Math.round(.5 / step);
     }
+}
+
+function waitForSibling(body: PlayObject, other: PlayObject, goal: GroundPoint) {
+    const walk = other.routine;
+    return !!walk && !walk.paused && !walk.place.post && other.box.width < body.box.width &&
+        Math.hypot(walk.place.x - goal.x, walk.place.z - goal.z) < 2 &&
+        Math.hypot(other.box.x - body.box.x, other.box.z - body.box.z) < 5;
 }

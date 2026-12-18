@@ -38,7 +38,7 @@ export namespace CreationMesh {
 export class CreationMesh {
     readonly face?: MountedFace;
     readonly fin?: MountedFin;
-    private readonly swimmerHeight: number;
+    readonly bodyHeight: number;
     readonly travel?: MountedTravelParts;
     readonly deckHeight?: number;
     readonly root = new THREE.Group();
@@ -98,7 +98,7 @@ export class CreationMesh {
         });
         const mounts = mountSurfaceArt(item, volume, this.pieces);
         this.fin = mounts.fin;
-        this.swimmerHeight = this.fin ? computeSize(volume).height * this.root.scale.y : 0;
+        this.bodyHeight = computeSize(volume).height * this.root.scale.y;
         if (item.growth) {
             this.growth = CompanionGrowth.attach(item.growth, volume, this.pieces);
         }
@@ -190,7 +190,7 @@ export class CreationMesh {
         this.face?.pose();
         this.growth?.pose();
         const turn = reduced ? 0 : pose.turnDegrees ?? 0;
-        const depth = reduced || pose.swimTicks === undefined ? 0 : Math.max(0, -pose.y - this.swimmerHeight);
+        const depth = reduced || pose.swimTicks === undefined ? 0 : Math.max(0, -pose.y - this.bodyHeight);
         this.fin?.pose(reduced ? 0 : pose.swimTicks ?? 0, turn, depth);
         this.travel?.pose({ travel: pose.travel, tick, reduced, turn, terrain });
         if (pose.travel?.cart) {

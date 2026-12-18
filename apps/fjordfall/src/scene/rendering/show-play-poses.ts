@@ -57,6 +57,22 @@ export function showPlayPoses(stage: SceneStage, frame: PlayFrame, focus: string
 function showGreetings(stage: SceneStage, tick: number) {
     const { meeting, greeting } = stage;
     const still = stage.reducedMotion.matches;
+    if (meeting?.ride && meeting.answer) {
+        const flyer = stage.objects.get(meeting.id);
+        const walker = stage.objects.get(meeting.answer.id);
+        if (flyer?.root.visible && walker?.root.visible) {
+            const t = still ? .5 : Math.min(1, Math.max(0, (tick - meeting.start) / meetingTicks));
+            const rise = Math.sin(Math.PI * t);
+            const mount = Math.min(1, 4 * t, 4 * (1 - t));
+            const seat = walker.root.position;
+            const bird = flyer.root.position;
+            bird.y += rise * .65;
+            seat.x += (bird.x - seat.x) * mount;
+            seat.z += (bird.z - seat.z) * mount;
+            seat.y += (bird.y + flyer.bodyHeight - seat.y) * mount + .36 * Math.sin(Math.PI * mount);
+        }
+        return;
+    }
     if ((still && !meeting?.exchange) || (!meeting && !greeting)) {
         return;
     }
@@ -97,7 +113,7 @@ function showCabins(stage: SceneStage, tick: number) {
             continue;
         }
         const guest = meeting?.answer?.id === id ? stage.objects.get(meeting.id) : undefined;
-        const visiting = guest?.root.visible && meeting;
+        const visiting = guest?.root.visible && !meeting?.ride && meeting;
         const elapsed = visiting ? tick - visiting.start : 0;
         const weight = visiting && stage.reducedMotion.matches
             ? 1

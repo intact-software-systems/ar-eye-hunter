@@ -18,6 +18,7 @@ export function companionReaction(personality: CompanionPersonality, occasion: E
 }
 
 export interface CompanionGesture {
+    readonly ride?: boolean;
     readonly focus?: string;
     readonly id: string;
     readonly start: number;

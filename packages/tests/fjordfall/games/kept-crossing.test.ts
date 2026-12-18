@@ -113,3 +113,21 @@ it('does not balance a wide courier on the lip of a narrow plank', () => {
     }
     expect(delivers({ ...village, objects: [{ ...courier, sketch: extrude(['55555555555555555555555555555555'], 2) }, neighbour] })).toBe(false);
 });
+
+it('a larger walker waits briefly for the smaller one before starting across', () => {
+    const little = { ...neighbour, x: 1, z: 8, scale: .4 };
+    const village = { ...repairedVillage('saved'), objects: [courier, little] };
+    const play = new SoloPlay(village);
+    play.setCompanion({ home: courier, travelling: false, here: true, resting: [restingCompanion(little)] });
+    play.setRoutines(new Map([[courier.id, { x: 0, z: -4 }], [little.id, { x: .8, z: -4 }]]));
+    for (let i = 0; i < 30; i++) {
+        play.advance(1 / 60, idleInput);
+    }
+    const poses = play.advance(0, idleInput).poses;
+    expect(poses.find((p) => p.id === courier.id)?.z).toBe(courier.z);
+    expect(poses.find((p) => p.id === little.id)!.z).toBeLessThan(little.z);
+    for (let i = 0; i < 100; i++) {
+        play.advance(1 / 60, idleInput);
+    }
+    expect(play.advance(0, idleInput).poses.find((p) => p.id === courier.id)!.z).toBeLessThan(courier.z);
+});

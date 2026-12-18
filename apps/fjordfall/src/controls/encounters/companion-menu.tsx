@@ -29,7 +29,7 @@ import { MyFriends } from './my-friends.tsx';
 import { NeighbourGame } from './neighbour-game.tsx';
 import { registerActorTap } from './register-actor-tap.ts';
 
-import { sharedGreeting, useIntroductions } from './use-introductions.ts';
+import { sharedGreeting, useIntroductions, type Visit } from './use-introductions.ts';
 import './companion-menu.css';
 
 type CareTool = 'friends' | 'play' | 'friend' | 'tricks' | 'home' | 'welcome' | 'forget';
@@ -97,7 +97,7 @@ const conflictMessage = 'Friends changed in another tab. This change was not sav
 export function CompanionMenu(props: CompanionMenuProps) {
     const { state } = props;
     const { paw, showCare, dialog, panel, choose, back } = useCareNavigation(props);
-    const { meeting, introduce, game, stop, stopDance } = useIntroductions(props.scene, state, props.idea);
+    const { meeting, introduce, game, stop, stopVisit } = useIntroductions(props.scene, state, props.idea);
     const decorating = panel === 'home' && !state.forgetFailed && state.here ? state.drawing : undefined;
     const solo = state.forgetFailed ? undefined : state.solo;
     useLayoutEffect(() => {
@@ -133,11 +133,23 @@ export function CompanionMenu(props: CompanionMenuProps) {
                 <PawPrint />
                 {state.waiting && 'Waiting for water'}
             </button>
-            {meeting?.dance
+            {meeting?.activity
                 ? (
                     <div className="shared-greeting" role="status">
-                        <span>Our dance · {meeting.exchange?.trick.moves.join(' + ')}</span>
-                        <button style={{ pointerEvents: 'auto' }} onClick={stopDance}>Stop dance</button>
+                        <span>
+                            {meeting.activity === 'Ride'
+                                ? 'A little lift'
+                                : meeting.activity === 'Party'
+                                ? 'Welcome · ' + meeting.resident.house?.roof
+                                : 'Our dance · ' + meeting.exchange?.trick.moves.join(' + ')}
+                        </span>
+                        <button style={{ pointerEvents: 'auto' }} onClick={stopVisit}>
+                            {meeting.activity === 'Ride'
+                                ? 'Land now'
+                                : meeting.activity === 'Party'
+                                ? 'End party'
+                                : 'Stop dance'}
+                        </button>
                     </div>
                 )
                 : meeting && <Greeting state={state} meeting={meeting} />}
@@ -204,7 +216,7 @@ function Greeting({ state, meeting }: GreetingProps) {
 }
 
 interface CarePanelProps extends ProfileProps {
-    readonly introduce: (friend: CompanionBond, dance?: boolean) => boolean;
+    readonly introduce: (friend: CompanionBond, activity?: Visit) => boolean;
     readonly panel: CareTool | undefined;
     readonly back: () => void;
 }

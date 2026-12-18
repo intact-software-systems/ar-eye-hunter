@@ -37,3 +37,24 @@ First the flyer chose the nearest toy despite a shiny alternative
 and the WebKit phone lacked a dance button. Five reaction and toy
 checks then passed. A reduced-motion browser visit danced, stopped
 and learned a step. TypeScript passed.
+
+## 2E–F · A helping wing and a welcome
+
+Set two nearby residents walking to the same crossing. The larger
+walker waits 75 ticks as the smaller sets out. The initial simulation
+showed both setting off together. The new check verifies the shorter
+friend has a head start and that waiting always ends.
+
+Visit a walking friend and open My friends after meeting. **Offer a ride**
+with a flyer or **Borrow wings for a ride** with a walker. **Land now**
+ends this short airborne greeting. The ride is a visual lift between
+visible friends at their meeting place. It does not move either saved
+position, cargo or passenger to another destination. Review prompted
+measuring the body height for the seat. Wide wings and tall headgear
+can still overlap the seated friend. If the host has a house, select
+**Porch party**. A decorated house also offers a welcome once on a lively
+visit. Quiet keeps the manual invitation. No visits build up while away.
+
+WebKit first missed the ride action. Two phone journeys then passed
+including manual landing, dance interruption and ending a porch party.
+The focused group of 122 tests and app type check passed.

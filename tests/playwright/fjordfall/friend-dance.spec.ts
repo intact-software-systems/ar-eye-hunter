@@ -29,3 +29,32 @@ test('two friends dance, then the visitor chooses to learn one step', async ({ p
     await button(page, 'Learn a step').click();
     await expect(page.getByText('Learned a step')).toBeVisible();
 });
+
+test('a visitor borrows wings for a short ride at the decorated house', async ({ page }) => {
+    await meet(page, 'Swift');
+    await prepareSecondFriend(page);
+    for (
+        const label of [
+            'Meet companion',
+            'My companion',
+            'Decorate house',
+            'Round',
+            'Save home',
+            'My friends',
+            'Come along',
+            'My friends',
+            'Introduce',
+            'My companion',
+            'My friends'
+        ]
+    ) {
+        await button(page, label).click({ timeout: 5500 });
+    }
+    await button(page, 'Borrow wings for a ride').click({ timeout: 2000 });
+    await button(page, 'Land now').click();
+    await button(page, 'My companion').click();
+    await button(page, 'My friends').click();
+    await button(page, 'Porch party').click();
+    await expect(page.getByText('Welcome · Round')).toBeVisible();
+    await button(page, 'End party').click();
+});

@@ -1,3 +1,4 @@
+import { materialFor } from '../play/physics/material-physics.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { pin, visible } from './companion-interest.ts';
 import type { SceneStage } from './rendering/scene-stage.ts';
@@ -37,7 +38,7 @@ export function neighbourToy(view: Pick<SceneStage, 'scene' | 'camera' | 'object
             root.position.distanceTo(guest.root.position),
             root.position.distanceTo(host.root.position)
         );
-        const score = pair.flyer && item.material === 'Metal' ? distance * .5 : distance;
+        const score = pair.flyer && materialFor(item) === 'Metal' ? distance * .5 : distance;
         if (
             distance < 5 && score < best && pin(entry, view.camera) &&
             visible(entry, view)

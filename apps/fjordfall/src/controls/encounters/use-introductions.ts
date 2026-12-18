@@ -26,8 +26,9 @@ export function sharedGreeting(a: CompanionBond, b: CompanionBond) {
     return greetings[(seed >>> 8) % greetings.length];
 }
 
+export type Visit = 'Dance' | 'Ride' | 'Party';
 interface Meeting {
-    readonly dance?: boolean;
+    readonly activity?: Visit;
     readonly guest: CompanionBond;
     readonly resident: CompanionBond;
     readonly visitor: string;
@@ -53,6 +54,7 @@ function useGreeting({ scene, meeting, idea }: GreetingScene, finish: (met: Meet
             id: visitor,
             focus: idea,
             exchange: meeting.exchange,
+            ride: meeting.activity === 'Ride',
             reaction: companionReaction(guest.personality ?? 'Curious', 'Visit'),
             answer: {
                 id: resident.object,
@@ -84,7 +86,8 @@ export function useIntroductions(scene: FjordScene, state: ReturnType<typeof use
     }, [identity, visitor, world, stop]);
     useEffect(() => {
         if (
-            meeting && !meeting.exchange && meeting.resident.movement !== 'Fly' && meeting.resident.movement !== 'Swim'
+            meeting && !meeting.activity && !meeting.exchange && meeting.resident.movement !== 'Fly' &&
+            meeting.resident.movement !== 'Swim'
         ) {
             play?.solo.current?.greetNeighbour(
                 meeting.resident.object,
@@ -95,7 +98,7 @@ export function useIntroductions(scene: FjordScene, state: ReturnType<typeof use
     }, [meeting, play?.solo]);
     useGreeting({ scene, meeting, idea }, (met) => {
         show(undefined);
-        if (met.dance || !lively || !play || (met.automatic && guest !== met.guest) || !canPlay(met.resident)) {
+        if (met.activity || !lively || !play || (met.automatic && guest !== met.guest) || !canPlay(met.resident)) {
             return;
         }
         const exchange = met.automatic && !met.exchange && favouriteExchange(met.guest, met.resident);
@@ -130,6 +133,9 @@ export function useIntroductions(scene: FjordScene, state: ReturnType<typeof use
             !document.querySelector('dialog[open]');
     }
     const check = useEffectEvent(() => {
+        if (meeting?.activity && !canPlay(meeting.resident)) {
+            show(undefined);
+        }
         if (meeting?.automatic && (guest !== meeting.guest || !lively || !canPlay(meeting.resident))) {
             show(undefined);
         }
@@ -145,7 +151,7 @@ export function useIntroductions(scene: FjordScene, state: ReturnType<typeof use
         }
     });
     useEffect(() => {
-        if (game || meeting?.automatic) {
+        if (game || meeting?.automatic || meeting?.activity) {
             check();
             const timer = window.setInterval(check, 200);
             return () => window.clearInterval(timer);
@@ -172,12 +178,20 @@ export function useIntroductions(scene: FjordScene, state: ReturnType<typeof use
             });
             if (resident) {
                 met.current.add(resident.object);
-                show({ guest, resident, visitor, first: false, automatic: true });
+                const party = resident.house && (resident.house.left !== 'Empty' || resident.house.right !== 'Empty');
+                show({
+                    guest,
+                    resident,
+                    visitor,
+                    first: false,
+                    automatic: true,
+                    activity: party ? 'Party' : undefined
+                });
             }
         }, 750);
         return () => window.clearInterval(timer);
     }, [lively, guest, visitor, world, meeting, game, play?.friends, play?.solo]);
-    function introduce(resident: CompanionBond, dance = false) {
+    function introduce(resident: CompanionBond, activity?: Visit) {
         if (
             !play || !guest || !visitor || resident.world !== world?.id ||
             !play.solo.current?.canIntroduce(resident.object)
@@ -192,15 +206,17 @@ export function useIntroductions(scene: FjordScene, state: ReturnType<typeof use
             resident,
             visitor,
             first,
-            dance,
-            exchange: dance ? { resident: true, trick: pairDance(guest, resident), duet: true } : undefined
+            activity,
+            exchange: activity === 'Dance' || activity === 'Party'
+                ? { resident: true, trick: pairDance(guest, resident), duet: true }
+                : undefined
         });
         if (first) {
             void play.studio.companion.introduce(resident);
         }
         return true;
     }
-    return { meeting, introduce, game, stop, stopDance: () => show(undefined) };
+    return { meeting, introduce, game, stop, stopVisit: () => show(undefined) };
 }
 
 export function pairDance(
