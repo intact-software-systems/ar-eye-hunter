@@ -14,7 +14,10 @@ import {
     type ALOutboundPendingControl
 } from '../control/al-outbound-control-admission.ts';
 import type { ALOutboundControlAdmissionResult } from '../control/read-al-outbound-recipient-proof.ts';
-import { writeALOutboundControlAdmissionDiagnostic } from '../control/write-al-outbound-control-admission-diagnostic.ts';
+import {
+    writeALOutboundControlAdmissionDiagnostic,
+    type ALOutboundControlAdmissionPass
+} from '../control/write-al-outbound-control-admission-diagnostic.ts';
 import {
     toALOutboundOrderingReportCommit,
     validateALOutboundOrderingReportAdmission,
@@ -45,8 +48,9 @@ export class ALOutboundOrderingReportAdmission<TPrepared> {
         this.dependencies = dependencies;
     }
 
-    async admit(control: ALMessage): Promise<ALOutboundControlAdmissionResult> {
-        return await this.admitStated(control, undefined);
+    /** A report, and when it reached its lane, so the wait for its turn is stated with its verdict. */
+    async admit(control: ALMessage, arrivedAtMs: number): Promise<ALOutboundControlAdmissionResult> {
+        return await this.admitStated(control, { kind: 'arrival', arrivedAtMs });
     }
 
     /** A retained report is replayed, in the run of the claim of its row, until it commits or its deadline passes. */
@@ -54,24 +58,27 @@ export class ALOutboundOrderingReportAdmission<TPrepared> {
         if (payload.expiresAtMs <= this.dependencies.clock.nowMs()) {
             return { status: 'completed' };
         }
-        const admitted = await this.admitStated(payload.msg, claimRun);
+        const admitted = await this.admitStated(payload.msg, { kind: 'replay', claimRun });
         return { status: admitted.kind === 'pending-control' ? 'retry' : 'completed' };
     }
 
     private async admitStated(
         control: ALMessage,
-        claimRun: ALWorkClaimRun | undefined
+        pass: ALOutboundControlAdmissionPass
     ): Promise<ALOutboundControlAdmissionResult> {
         const decoded = decodeALControlMessage(control).right;
         if (decoded?.type !== 'ordering-report') {
             return { kind: 'not-handled' };
         }
+        const startedAtMs = this.dependencies.clock.nowMs();
         const admitted = await this.admitReport(control, decoded.payload);
         writeALOutboundControlAdmissionDiagnostic(this.dependencies.diagnostics, {
             control,
             parsed: decoded,
             admitted,
-            claimRun
+            pass,
+            startedAtMs,
+            settledAtMs: this.dependencies.clock.nowMs()
         });
         return admitted;
     }

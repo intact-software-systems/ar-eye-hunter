@@ -745,6 +745,9 @@ describe('WS client receipt admission edges', () => {
     });
 
     it('states one control-admission diagnostic per receipt control, admitted or refused, keyed by the control', async () => {
+        // A still clock makes what each admission cost exact: neither waited for a turn nor ran on a moving clock.
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(1_000_000);
         const fixture = await createReceiptTrackingFixture();
         await fixture.service.enqueueOutboxIfAbsent(roomMessage());
 
@@ -762,7 +765,9 @@ describe('WS client receipt admission edges', () => {
                 phase: 'admitted',
                 admission: 'direct',
                 traceId: 'trace-receipt-tracking-test-fixture',
-                corrId: 'receipt-admitted'
+                corrId: 'receipt-admitted',
+                durationMs: 0,
+                turnWaitMs: 0
             },
             {
                 kind: 'control-admission',
@@ -774,15 +779,19 @@ describe('WS client receipt admission edges', () => {
                 phase: 'complete',
                 admission: 'direct',
                 traceId: 'trace-receipt-tracking-test-fixture',
-                corrId: 'receipt-complete'
+                corrId: 'receipt-complete',
+                durationMs: 0,
+                turnWaitMs: 0
             }
         ]);
     });
 
     // R-S3a-9: a recipe waits for the `complete` receipt by matching the serialized event in its key order, the
     // phase straight after the reason, so a wait that names no phase still matches the same event. How the admission
-    // ran and the control's trace append after the phase, so neither match moves.
+    // ran, the control's trace and what the admission cost append after the phase, so neither match moves.
     it('states the receipt phase after the outcome and reason of the serialized diagnostic, then its trace', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(1_000_000);
         const fixture = await createReceiptTrackingFixture();
         await fixture.service.enqueueOutboxIfAbsent(roomMessage());
 
@@ -790,9 +799,9 @@ describe('WS client receipt admission edges', () => {
 
         const [admission] = fixture.diagnostics.filter((event) => event.kind === 'control-admission');
         expect(JSON.stringify(admission)).toBe(
-            '{"kind":"control-admission","msgId":"receipt-admitted","typeId":"al.control.receipt.v1","targetMsgId":"room-message-1","outcome":"committed","reason":"none","phase":"admitted","admission":"direct","traceId":"trace-receipt-tracking-test-fixture","corrId":"receipt-admitted"}'
+            '{"kind":"control-admission","msgId":"receipt-admitted","typeId":"al.control.receipt.v1","targetMsgId":"room-message-1","outcome":"committed","reason":"none","phase":"admitted","admission":"direct","traceId":"trace-receipt-tracking-test-fixture","corrId":"receipt-admitted","durationMs":0,"turnWaitMs":0}'
         );
-        expect(Object.keys(admission!).slice(-4)).toEqual(['phase', 'admission', 'traceId', 'corrId']);
+        expect(Object.keys(admission!).slice(-6)).toEqual(['phase', 'admission', 'traceId', 'corrId', 'durationMs', 'turnWaitMs']);
     });
 });
 
