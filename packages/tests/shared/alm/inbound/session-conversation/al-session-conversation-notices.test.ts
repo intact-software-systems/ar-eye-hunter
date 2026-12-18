@@ -43,6 +43,8 @@ interface NoticePageInput {
     readonly plan?: CreateInboundTestRuntimeInput['plan'];
     /** Absent keeps the default retention. */
     readonly retention?: ALRuntimeStoreRetentionConfig;
+    /** Absent keeps the fixture's. */
+    readonly orderingTrackTtlMs?: number;
 }
 
 function createNoticePage(name: string, storage: InboundTestStorage, input: NoticePageInput = {}): NoticePage {
@@ -55,7 +57,8 @@ function createNoticePage(name: string, storage: InboundTestStorage, input: Noti
                 storage,
                 observer: createPassThroughIndexedDbOperationObserver(),
                 dbName: `${name}-${crypto.randomUUID()}`,
-                ...(input.retention === undefined ? {} : { retention: input.retention })
+                ...(input.retention === undefined ? {} : { retention: input.retention }),
+                ...(input.orderingTrackTtlMs === undefined ? {} : { orderingTrackTtlMs: input.orderingTrackTtlMs })
             }),
             input.overrides ?? {}
         ),
@@ -243,6 +246,33 @@ describe('a session whose page refuses a copy at its delivery and loses that com
         await admit(notices.page, { seq: 2, priorSeq: 1 });
         refusing.seq = 2;
         losing.completions = 5;
+        await runUntil(notices.page, 20_000);
+
+        expect(notices.heard).toEqual([1, 'held-message-refused 2-2', 3]);
+    });
+});
+
+describe('a session whose refused copy completes after the page would have let its record go', () => {
+    // The record's last write is at 0 and the page keeps a record 1 s; 2's delivery row lives on, and its refused
+    // completion loses every attempt before 5 s.
+    it.each(STORAGES)('on %s, tells the refused copy once, then delivers the copy after it', async (storage) => {
+        const refusing = { seq: 0 };
+        const notices = createNoticePage(`notices-refused-record-kept-${storage}`, storage, {
+            orderingTrackTtlMs: 1_000,
+            overrides: {
+                commitDeliveryCompletion: async (commit, completion) =>
+                    completion.seq === refusing.seq && Date.now() - T0 < 5_000 ? 'conflict' : await commit(completion)
+            },
+            plan: (plan, msg) =>
+                msg.ordering?.seq === refusing.seq
+                    ? { ...plan, dropReason: 'membership-fenced: left the room', dropReasonCode: 'membership-fenced' }
+                    : plan
+        });
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await runUntil(notices.page, 0);
+        await admit(notices.page, { seq: 3, priorSeq: 2 });
+        await admit(notices.page, { seq: 2, priorSeq: 1 });
+        refusing.seq = 2;
         await runUntil(notices.page, 20_000);
 
         expect(notices.heard).toEqual([1, 'held-message-refused 2-2', 3]);
