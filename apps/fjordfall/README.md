@@ -2,6 +2,9 @@
 
 [Look What I Made](look-what-i-made.md) starts with your very first mark.
 
+[Can I still see what I made?](audit/README.md) follows twelve original
+drawings through the workshop and into play, with a visual tour of Fjordfall.
+
 [The Magic of Making](the-magic-of-making.md) starts with one oval. Turn it
 into a dragon, design [your explorer](the-magic-of-making.md#my-explorer)
 and [put on a show](#come-and-visit) with a friend.
