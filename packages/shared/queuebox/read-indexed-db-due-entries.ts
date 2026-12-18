@@ -21,7 +21,10 @@ import { EntityStatus } from './ResourceEntry.ts';
 const INDEXED_DB_COUNTED_READ_MAX_PAGE_SIZE = 256;
 
 interface ReadNextIndexedDbDueEntriesInput {
-    /** `by-type-status-next-key`: a row with a next time, keyed by type, status, next time and key. */
+    /**
+     * `by-type-status-next-key`, a pending row keyed by type, status, due time and key; or, for RESERVED,
+     * `by-type-status-start-key`, a reserved row keyed by type, status, reservation start and key.
+     */
     readonly index: IDBIndex;
     readonly typeId: string;
     readonly status: EntityStatus;
@@ -82,13 +85,13 @@ export interface CountedIndexedDbEntries {
     readonly boundEntry: StoredResourceEntry | null;
 }
 
-/** The rows of one type and status in due order, from the start or after a row already read. */
+/** The rows of one type and status in due order (`resource-inbox-claim-order.ts`), from the start or after a row already read. */
 export async function readNextIndexedDbDueEntries(
     input: ReadNextIndexedDbDueEntriesInput
 ): Promise<StoredResourceEntry[]> {
     const lower = input.after === undefined
         ? [input.typeId, input.status, -Infinity]
-        : [input.typeId, input.status, input.after.fairnessDueEpochMs!, input.after.keyString];
+        : [input.typeId, input.status, toStoredQueueEntryDueIndexEpochMs(input.after), input.after.keyString];
     const values = await readIndexedDbRequest(input.index.getAll(
         IDBKeyRange.bound(
             lower,
@@ -98,6 +101,11 @@ export async function readNextIndexedDbDueEntries(
         input.maxToRead
     ));
     return values.map(decodeStoredResourceEntryValue);
+}
+
+/** The row's time in its status's due index: a reserved row's reservation start, any other's due time. */
+function toStoredQueueEntryDueIndexEpochMs(stored: StoredResourceEntry): number {
+    return (stored.status === EntityStatus.RESERVED ? stored.reservationStartEpochMs : stored.fairnessDueEpochMs)!;
 }
 
 /**

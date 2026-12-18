@@ -50,7 +50,7 @@ describe('browser ALM observed storage lifecycle', () => {
         expect(recreated.opening).toEqual({ kind: 'reset', reason: 'other-context' });
         expect(events).toEqual([{ dbName: input.dbName, schemaId: AL_ADMISSION_SCHEMA_ID, reason: 'other-context' }]);
         expect(await readIndexedDbRequest(recreated.db.transaction(STORE_NAME).objectStore(STORE_NAME).get(AL_ADMISSION_SCHEMA_KEY)))
-            .toMatchObject({ value: 'rallar-alm-2026-10-roster-fence' });
+            .toMatchObject({ value: 'rallar-alm-2026-12-lease-order' });
         recreated.db.close();
     });
 

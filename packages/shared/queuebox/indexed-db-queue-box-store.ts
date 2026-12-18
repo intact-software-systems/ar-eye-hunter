@@ -102,6 +102,8 @@ interface DeletableCompletedStoredQueueEntryScan {
 
 export const INDEXED_DB_QUEUE_FAIRNESS_INDEX_NAME = 'by-type-status-next-key';
 const INDEXED_DB_QUEUE_WORK_INDEX_NAME = 'by-type-status-key';
+/** Reserved rows only: no other row carries `reservationStartEpochMs`. */
+const INDEXED_DB_QUEUE_RESERVATION_START_INDEX_NAME = 'by-type-status-start-key';
 const INDEXED_DB_QUEUE_EXPIRY_INDEX_NAME = 'by-expiry';
 const INDEXED_DB_QUEUE_STATUS_END_INDEX_NAME = 'by-status-end';
 /** Rows read per terminal-sweep page; the caller budgets how many pages and deletions one run gets. */
@@ -120,6 +122,11 @@ export function toIndexedDbQueueStoreDefinition(name: string): IndexedDbStoreDef
             {
                 name: INDEXED_DB_QUEUE_WORK_INDEX_NAME,
                 keyPath: ['typeId', 'status', 'keyString'],
+                unique: false
+            },
+            {
+                name: INDEXED_DB_QUEUE_RESERVATION_START_INDEX_NAME,
+                keyPath: ['typeId', 'status', 'reservationStartEpochMs', 'keyString'],
                 unique: false
             },
             {
@@ -152,7 +159,8 @@ export async function readStoredQueueWorkPages(
         const store = transaction.objectStore(storeName);
         const indexes = {
             key: store.index(INDEXED_DB_QUEUE_WORK_INDEX_NAME),
-            due: store.index(INDEXED_DB_QUEUE_FAIRNESS_INDEX_NAME)
+            due: store.index(INDEXED_DB_QUEUE_FAIRNESS_INDEX_NAME),
+            reservationStart: store.index(INDEXED_DB_QUEUE_RESERVATION_START_INDEX_NAME)
         };
         return await Promise.all(requests.map(async (request) =>
             request.order === 'key'
@@ -165,12 +173,13 @@ export async function readStoredQueueWorkPages(
 interface StoredQueueWorkIndexes {
     readonly key: IDBIndex;
     readonly due: IDBIndex;
+    readonly reservationStart: IDBIndex;
 }
 
 /**
- * A `due` page's live rows: every pending row is in the due index; a row of any other status has no next time, so it
- * ties and keeps key order. Only a page of pending rows keeps the bound of expired rows: no claim removes the expired
- * rows of another status.
+ * A `due` page's live rows: every pending row is in the due index and every reserved row in the reservation-start
+ * index; a row of any other status has no next time, so it ties and keeps key order. Only a page of pending rows keeps
+ * the bound of expired rows: no claim removes the expired rows of another status.
  */
 async function readStoredQueueDuePage(
     indexes: StoredQueueWorkIndexes,
@@ -180,11 +189,12 @@ async function readStoredQueueDuePage(
     const isExpired = (stored: StoredResourceEntry) => isStoredQueueEntryExpired(stored, now);
     const isLive = (stored: StoredResourceEntry) => !isExpired(stored);
     const isPending = NEW_AND_RETRY_STATUSES.has(request.status);
+    const dueIndex = resolveStoredQueueDueIndex(indexes, request.status);
     const read = await readCountedIndexedDbEntries({
         readNext: (after, maxToRead) =>
-            isPending
+            dueIndex !== undefined
                 ? readNextIndexedDbDueEntries({
-                    index: indexes.due,
+                    index: dueIndex,
                     typeId: request.typeId,
                     status: request.status,
                     dueAtOrBeforeEpochMs: Infinity,
@@ -208,6 +218,14 @@ async function readStoredQueueDuePage(
             ? null
             : toResourceEntryDueInstant(decodeStoredResourceEntry(read.boundEntry))
     };
+}
+
+/** The index that keeps a status in due order; undefined for a status no index orders, which keeps key order. */
+function resolveStoredQueueDueIndex(indexes: StoredQueueWorkIndexes, status: EntityStatus): IDBIndex | undefined {
+    if (NEW_AND_RETRY_STATUSES.has(status)) {
+        return indexes.due;
+    }
+    return status === EntityStatus.RESERVED ? indexes.reservationStart : undefined;
 }
 
 async function readStoredQueueKeyPage(
@@ -317,8 +335,8 @@ export async function readStoredQueueEntriesByTypesAndStatuses(
 
 /**
  * A lease sweep's candidates: each type's reserved rows in key order, from one readonly transaction, read on in pages
- * until `maxToCountPerType` rows the sweep can take are read or the type's rows end. No index orders a reservation by
- * its lease end, so the row a sweep can take may sort behind any number it cannot.
+ * until `maxToCountPerType` rows the sweep can take are read or the type's rows end, so the row a sweep can take is
+ * found however many it cannot take sort before it.
  */
 export async function readStoredQueueLeaseSweepEntries(
     input: ReadStoredQueueLeaseSweepEntriesInput

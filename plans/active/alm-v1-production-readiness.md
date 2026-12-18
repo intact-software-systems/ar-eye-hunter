@@ -2715,9 +2715,9 @@ Product and receipt behaviour:
 | One timer commit per timeout; the WS server's `not-ready` charged (`backlog`)                 | read; the WS server part not traced       | Limit: Receipts                                                     |
 | No `expired` for a lapsed held row (`backlog`, C4)                                            | traced on 2026-12-04                      | Built in #1057 (browser lanes)                                      |
 | The sent row's `sentPositions` justified as an older build's shape (`backlog`)                | read                                      | Built in #1042                                                      |
-| RESERVED rows are not ordered by lease end (`backlog`, product description)                   | read                                      | Sweeps built in #1046; the lease-end index queued: item 8           |
+| RESERVED rows are not ordered by lease end (`backlog`, product description)                   | read                                      | Sweeps built in #1046; the lease-end order built: item 23           |
 | A claim reads past expired and spent rows with no bound (`backlog`)                           | read                                      | Built in #1046 for expired rows; spent rows: `backlog`              |
-| Three IndexedDB due-order differences (`backlog`)                                             | read                                      | Queued: item 8, into the claim-order document                       |
+| Three IndexedDB due-order differences (`backlog`)                                             | read                                      | Moved into the claim-order document: item 23                        |
 | The dequeue circuit still claims gated rows (`backlog`)                                       | read                                      | Built in #1046                                                      |
 | The timeout sweep is starved under a backlog (`backlog`)                                      | read                                      | Built in #1046                                                      |
 | Commits fence the sender whatever their message (`backlog`)                                   | read for two commits; three not read      | Queued: item 24                                                     |
@@ -2838,7 +2838,7 @@ triage, with its class now and where it ends:
 | P5  | Decide | Ruled deferral to the first rung (decision 11), printed: Outside 1.0                                                           |
 | P6  | Decide | Limit: Capacity (the budget's figures)                                                                                         |
 | P7  | Should | Queued: items 5 and 7                                                                                                          |
-| P8  | Should | Built in #1046; the lease-end index queued: item 8                                                                             |
+| P8  | Should | Built in #1046; the lease-end order built: item 23                                                                             |
 | P9  | Closed | Closed by the ruling "Accept 340 KiB (Recommended)"                                                                            |
 | P10 | Should | Limit: Outside 1.0 (decision 12); read in item 7                                                                               |
 | P11 | Should | Limit: Outside 1.0 (decision 14)                                                                                               |
@@ -3391,7 +3391,7 @@ and added one row to the matrix.
    reading.
    C2: slice C2-a builds the reclaim in the ALM opener and the generic IndexedDB opener (ruled
    2026-12-09, C2-Q1 and C2-Q2); C2-b, the real-browser two-tab check, is next. The lease-end
-   index that waits for the reclaim can follow C2-a.
+   order that waited for the reclaim is built (item 23).
 9. **A consumer per 1.0 mode (A4)** and the developer guide, limits page and runbook (A5, C3). The
    three documents are written (#1001): `docs/rallar-alm-guide.md`, `docs/rallar-alm-limits.md`
    and `docs/rallar-alm-operations-runbook.md`; the consumers are left.
@@ -3685,12 +3685,19 @@ and added one row to the matrix.
       rows 0.5 ms and a claim that takes nothing 0.003 ms (P8 has the figures before). IndexedDB,
       not measured: a claim reads the rows it counts and at most 256 expired rows of each type and
       status. PostgreSQL, not measured: the first rung (item 7, P7).
-    - **Waits for C2's reclaim (item 8), built by C2-a.** The lease-end index, a schema change on IndexedDB. Until
-      it lands, a lapsed lease past a page of reserved rows is advertised up to 10 s late on every
-      store, and the backlog's three IndexedDB due-order differences stay there; when it lands
-      they move into the queue's claim-order document.
+    - **The lease-end order, after C2's reclaim (item 8, built by C2-a).** A `due` page of RESERVED
+      rows reads them by reservation start on every store, and the readiness scan reads its reserved
+      page so, not by key: an owner's leases are one length, so the page holds the leases that end
+      first, and a lapsed lease past a page of reserved rows is advertised at once, not up to 10 s
+      late. Memory: the work index places a reserved row at its start in the ordered tree. IndexedDB:
+      a new index, `by-type-status-start-key`, over a field only a reserved row carries; the ALM
+      schema id is bumped to `rallar-alm-2026-12-lease-order`, so the reclaim empties a database of
+      the old schema at its first open. PostgreSQL: the page orders by `start_ts` in the order of the
+      existing `resource_inbox_reserved_timeout_ix`, so no migration. The timeout sweeps are
+      unchanged: each already reaches a lapsed lease behind live ones (#1046). The backlog's three
+      IndexedDB due-order differences moved into `resource-inbox-claim-order.ts`.
 
-    Unblocked by: nothing; item 8 for the lease-end index. Meets: `packages/shared/alm/work/`
+    Unblocked by: nothing. Meets: `packages/shared/alm/work/`
     (`al-work-queue-port.ts`, `read-al-work-ready-at.ts`), the three queue stores under
     `packages/shared/queuebox/` and `packages/shared-server/queuebox/postgres/`,
     `packages/shared/ordered-tree/`, and the bundle budgets. No database write on an incoming path

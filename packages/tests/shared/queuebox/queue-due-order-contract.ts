@@ -75,6 +75,23 @@ async function writeRows(scope: DueOrderScope, rows: readonly DueOrderRow[]): Pr
     }
 }
 
+/** A row reserved `startedSecondsAgo` before now; the rows are written in the order given. */
+async function writeReservedRows(
+    scope: DueOrderScope,
+    rows: readonly (readonly [resourceId: string, startedSecondsAgo: number])[]
+): Promise<void> {
+    const now = Temporal.Now.instant();
+    for (const [resourceId, startedSecondsAgo] of rows) {
+        const row = { resourceId, typeId: scope.typeA, status: EntityStatus.RESERVED, dueInSeconds: null, expired: false };
+        const entry: ResourceEntry = {
+            ...toRowEntry(row, now),
+            dequeueAudit: { startTs: now.subtract({ seconds: startedSecondsAgo }), attempts: 1 }
+        };
+        await scope.queue.enqueue(entry);
+        scope.written.push(entry);
+    }
+}
+
 function newRow(scope: DueOrderScope, resourceId: string, dueInSeconds: number | null): DueOrderRow {
     return { resourceId, typeId: scope.typeA, status: EntityStatus.NEW, dueInSeconds, expired: false };
 }
@@ -203,6 +220,23 @@ export function describeQueueDueOrderContract(
             });
 
             expect(toResourceIds(page.entries)).toEqual(toResourceIds(toRuleDueOrder(scope.written, Temporal.Now.instant())));
+        });
+
+        it('a due page of reserved rows holds the earliest reservations', async () => {
+            // A reserved row's lease ends a lease after its start, so the earliest reservations end their leases
+            // first. Neither the keys nor the order the rows were written in follow their starts.
+            const scope = await createScope(createQueue);
+            await writeReservedRows(scope, [['a', 10], ['b', 30], ['c', 20], ['d', 40], ['e', 5]]);
+
+            const page = await scope.queue.readWorkPage({
+                typeId: scope.typeA,
+                status: EntityStatus.RESERVED,
+                maxToRead: 3,
+                order: 'due',
+                cursor: null
+            });
+
+            expect(toResourceIds(page.entries)).toEqual(['d', 'b', 'c']);
         });
 
         it('a key page pages with its cursor as before', async () => {

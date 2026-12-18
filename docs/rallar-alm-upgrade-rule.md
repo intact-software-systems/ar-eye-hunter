@@ -121,7 +121,7 @@ Today the browser keeps one ALM IndexedDB database per scope, named
 ([`toBrowserALRuntimeDbName`](../packages/shared-web/browser/al-runtime/browser-al-runtime-identity.ts)).
 The database records its schema identity as the row `AL_ADMISSION_SCHEMA_KEY`
 (`__rallar_al_schema__`) holding `AL_ADMISSION_SCHEMA_ID`, today
-`rallar-alm-2026-10-roster-fence`. From 2026-12-03 the id is bumped only for an index or store
+`rallar-alm-2026-12-lease-order`. From 2026-12-03 the id is bumped only for an index or store
 change
 ([`open-indexed-db-admission-database.ts`](../packages/shared/alm/open-indexed-db-admission-database.ts));
 until then this rule named any change of a stored row's shape. A field-level change of a row is

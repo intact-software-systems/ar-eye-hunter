@@ -153,14 +153,26 @@ export class PSqlResourceInboxReservationRepository {
         };
     }
 
+    /**
+     * A reserved page reads by reservation start, in the order of `resource_inbox_reserved_timeout_ix`; any other
+     * status by next time.
+     */
     private async readDueWorkPage(request: ResourceInboxWorkPage.Request): Promise<ResourceInboxWorkPage> {
-        const rows = await this.sql<ResourceInboxRow[]>`
-            select * from resource_inbox
-            where ri_type_id = ${request.typeId} and ri_status = ${request.status}
-              and expire_ts > (now() at time zone 'UTC')
-            order by next_ts asc nulls first, ri_row_id asc
-            limit ${request.maxToRead}
-        `;
+        const rows = request.status === EntityStatus.RESERVED
+            ? await this.sql<ResourceInboxRow[]>`
+                select * from resource_inbox
+                where ri_type_id = ${request.typeId} and ri_status = ${request.status}
+                  and expire_ts > (now() at time zone 'UTC')
+                order by start_ts asc, expire_ts asc, ri_row_id asc
+                limit ${request.maxToRead}
+            `
+            : await this.sql<ResourceInboxRow[]>`
+                select * from resource_inbox
+                where ri_type_id = ${request.typeId} and ri_status = ${request.status}
+                  and expire_ts > (now() at time zone 'UTC')
+                order by next_ts asc nulls first, ri_row_id asc
+                limit ${request.maxToRead}
+            `;
         return { entries: rows.map(toDomain), nextCursor: null, expiredBoundDueTs: null };
     }
 
