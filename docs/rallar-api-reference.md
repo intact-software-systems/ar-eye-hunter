@@ -2456,7 +2456,7 @@ to no stream and is dropped as `unwrapped`.
 | `held-message-cap`      | The stream held more than 256 messages waiting                                                                                                                         |
 | `held-byte-cap`         | The stream held more than 1 MiB of messages waiting                                                                                                                    |
 | `stream-cap`            | The page followed 256 streams and a new one pushed this one out while it held messages                                                                                 |
-| `held-message-expired`  | The message arrived past its own deadline, or its deadline passed while it waited behind its stream's listeners                                                        |
+| `held-message-expired`  | The message arrived past its own deadline, or its deadline passed while it waited behind its stream's listeners and gap handlers                                       |
 
 After any reason but `held-message-expired`, a skipped message that still
 arrives is dropped as late.
@@ -2464,11 +2464,19 @@ arrives is dropped as late.
 **A release timer that runs late.** The page decides each release for the
 instant it planned it, not for when its timer ran. A timer that runs late, as
 in a hidden or throttled tab, or that has not run when the stream's next
-message arrives, gives the application what an on-time one would have, only
-later: a message that could still be handed over at the planned instant is
-handed over, and no message is `held-message-expired` for the timer's lateness
-alone. The application can so be handed a message past its deadline, by at
-most the time the timer ran late.
+message arrives or the connect ends, gives the application what an on-time
+one would have, only later. Each turn of a stream's listeners and gap handler
+is placed on that planned timeline: it starts at the instant it was decided
+for, or where the stream's turn before it ended, and lasts as long as the
+listener or handler ran. No message is `held-message-expired` for a timer's
+lateness alone, and one whose deadline passes behind a slow listener still is.
+The application can so be handed a message past its deadline, by at most the
+time the timer ran late. What remains: once the connect's clock is gone, a
+due timer that has not run gives up what the page holds
+(`edge-order-held-dropped`), as the connect's end does; a stream the page no
+longer remembers, past the 256 it follows and the 256 it keeps a record of,
+starts a new timeline; and how late a real browser runs these timers is not
+measured.
 
 **The gap wait.** `orderGapWaitMs` is the longest the page holds a message for
 an earlier one that is missing, counted from when the message was first held.
