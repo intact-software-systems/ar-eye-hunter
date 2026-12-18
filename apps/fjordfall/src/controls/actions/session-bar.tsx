@@ -10,7 +10,9 @@ import {
     controlsMotion,
     type Ability
 } from '../../abilities/ability.ts';
+import { GuestDeparture } from '../../multiplayer/room-copy-actions.tsx';
 import type { Studio } from '../../world/studio.ts';
+import type { PlayerInput } from '../input/player-input.ts';
 import { type Display } from '../use-play-session.ts';
 import { resolveVehicleControls } from './action-buttons.tsx';
 
@@ -102,7 +104,13 @@ export function TrialInstructions({ studio, hud, muted }: { studio: Studio; hud:
     );
 }
 
-export function PlayControls({ studio, reset }: { studio: Studio; reset?: () => void; }) {
+interface PlayControlsProps {
+    readonly studio: Studio;
+    readonly reset?: () => void;
+    readonly input?: PlayerInput;
+}
+
+export function PlayControls({ studio, reset, input }: PlayControlsProps) {
     const trial = studio.snapshot().testing;
     if (trial?.label === 'machine') {
         return (
@@ -133,7 +141,7 @@ export function PlayControls({ studio, reset }: { studio: Studio; reset?: () => 
         return (
             <>
                 {studio.room.access.paused && <strong role="status">Paused by host</strong>}
-                <button onClick={() => void studio.leave()}>Leave room</button>
+                <GuestDeparture studio={studio} room={studio.room} input={input} />
             </>
         );
     }

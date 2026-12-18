@@ -53,7 +53,7 @@ export function startRendering(playback: Playback, launch: string | undefined) {
             return;
         }
 
-        pollController(input, seconds, !play && !!studio.room?.access.paused);
+        pollPlayerInput(input, seconds, !play && !!studio.room?.access.paused);
         const { frame, presented, travel } = advanceFrame(playback, elapsed, driving);
         handle = requestAnimationFrame(render);
         if (!frame || !presented) {
@@ -102,11 +102,12 @@ function createPublisher(publish: Playback['session']['publish']) {
     };
 }
 
-function pollController(input: PlayerInput, seconds: number, paused: boolean) {
-    if (paused) {
+function pollPlayerInput(input: PlayerInput, seconds: number, paused: boolean) {
+    const dialog = document.querySelector('dialog[open]');
+    if (paused || dialog?.hasAttribute('data-block-gameplay')) {
         input.clear();
     }
-    else if (document.hidden || !document.hasFocus() || document.querySelector('dialog[open]')) {
+    else if (document.hidden || !document.hasFocus() || dialog) {
         input.controller.clear();
     }
     else {

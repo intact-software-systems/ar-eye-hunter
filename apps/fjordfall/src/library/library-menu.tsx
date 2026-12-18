@@ -13,6 +13,7 @@ import { usePanelStep } from '../controls/actions/panel-step.tsx';
 import { DeviceSettings } from '../controls/settings/device-settings.tsx';
 import { HostControls, ReviewDrafts } from '../multiplayer/host-controls.tsx';
 import { RoomVersions } from '../multiplayer/publication/room-versions.tsx';
+import { RoomCopyActions } from '../multiplayer/room-copy-actions.tsx';
 import { Together } from '../multiplayer/together.tsx';
 import { savedWorldLabel, savedWorldName } from '../terrain/favourites/world-favourites.ts';
 import {
@@ -24,7 +25,7 @@ import type { FjordWorld } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { downloadJson } from './download-json.ts';
 import { LibraryPanel } from './library-panel.tsx';
-import { downloadWorld, WorldFiles } from './world-files.tsx';
+import { WorldFiles } from './world-files.tsx';
 
 interface LibraryMenuProps {
     readonly home: () => void;
@@ -136,43 +137,15 @@ interface SharedWorldProps extends WorldMenuProps {
     readonly room: NonNullable<Studio['room']>;
 }
 function SharedWorld({ studio, room, close }: SharedWorldProps) {
-    const copy = studio.roomCopyStatus;
     return (
         <>
-            <p>
-                {room.offline ? 'Connection lost. ' : ''}Keep version {room.head.revision}{' '}
-                in Worlds on this device. Anyone using this browser profile can open it. Leaving restores your solo
-                world.
-            </p>
             <label>
                 Room code<input readOnly value={room.code} onFocus={(e) => e.target.select()} />
             </label>
             {room.host && <ReviewDrafts room={room} />}
             {room.host && <HostControls room={room} />}
             {room.host && !room.play && <RoomVersions room={room} />}
-            <button
-                disabled={room.edits.saving || copy === 'Saving' || copy === 'Saved'}
-                onClick={() => void studio.saveRoomCopy()}
-            >
-                {copy === 'Saved'
-                    ? 'Saved locally'
-                    : copy === 'Saving'
-                    ? 'Saving copy…'
-                    : 'Save local copy'}
-            </button>
-            {studio.roomCopyNotice && <p role={copy === 'Retry' ? 'alert' : 'status'}>{studio.roomCopyNotice}</p>}
-            <button disabled={room.edits.saving} onClick={() => downloadWorld(room.head.world)}>
-                <Download />Export
-            </button>
-            <button
-                disabled={copy === 'Saving'}
-                onClick={() => {
-                    close();
-                    void studio.leave();
-                }}
-            >
-                Leave room
-            </button>
+            <RoomCopyActions studio={studio} room={room} close={close} />
         </>
     );
 }

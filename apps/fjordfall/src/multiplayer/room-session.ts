@@ -7,7 +7,11 @@ import { EditCommands } from './channels/edit-commands.ts';
 import { receiveSignal } from './channels/receive-signal.ts';
 import { RoomLink } from './channels/room-link.ts';
 import { RoomPresence } from './channels/room-presence.ts';
-import type { Command, Signal, Verdict } from './channels/room-protocol.ts';
+import type {
+    Command,
+    Signal,
+    Verdict
+} from './channels/room-protocol.ts';
 import { RoomSignals } from './channels/room-signals.ts';
 import {
     connectRoom,
@@ -282,7 +286,9 @@ export class RoomSession {
             playing: false,
             world: this.head.world,
             resetHistory: true,
-            notice: 'Connection lost. Export a copy or leave and rejoin through Worlds.'
+            notice: this.host
+                ? 'Connection lost. Open Worlds to Save local copy or Export before leaving.'
+                : 'Connection lost. Open Worlds to Save local copy or Export. Leave and rejoin with the same account and code.'
         });
     }
     async close() {

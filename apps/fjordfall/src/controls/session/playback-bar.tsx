@@ -38,7 +38,7 @@ export function PlaybackBar(controls: PlaybackControls) {
                 {canAdjust && <PlayMenu {...controls} />}
                 {props.backHome
                     ? <button onClick={props.backHome}>Back home</button>
-                    : <PlayControls studio={studio} reset={canAdjust ? undefined : reset} />}
+                    : <PlayControls studio={studio} input={input} reset={canAdjust ? undefined : reset} />}
                 {!canAdjust && <Mute />}
                 {rate !== 0 && <EffectButton session={session} />}
                 {rate !== 0 && hud.trip && hud.trip.shot !== 'Steady' && (

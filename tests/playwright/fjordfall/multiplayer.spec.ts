@@ -5,6 +5,7 @@ import {
     type Page
 } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 
 import {
     button,
@@ -140,8 +141,13 @@ test('independent edits converge, stay in one room and survive rejoining without
     await leave(other.page);
     dropMessages(true);
     await expect(guest.page.getByRole('alert')).toContainText('Connection lost');
+    await expect(visitor.getByRole('alert')).toContainText(/Worlds.*Save local copy.*Export.*rejoin/i);
     await drawDot(page, 150);
     await expect(button(page, 'Host · 4')).toBeVisible();
+    await button(visitor, 'Worlds').press('Enter');
+    await expect(visitor.getByRole('dialog')).toContainText(/accepted version 3/i);
+    await expect(button(visitor, 'Save local copy')).toBeEnabled();
+    await visitor.keyboard.press('Escape');
     dropMessages(false);
     await leave(guest.page);
     expect(await exported(guest.page)).toEqual(privateWorld);
@@ -238,13 +244,40 @@ test('a guest can leave during graphics loss without ending play for the host', 
     await button(guest.page, 'Try the trout').click();
     await expect(button(guest.page, 'Saved')).toBeVisible();
     const original = await exported(guest.page);
+    const shared = await exported(page);
     await together(guest, await share(host));
     await expect(button(guest.page, 'Guest · 1')).toBeVisible();
     await button(page, 'Enter world').click();
     await expect(button(guest.page, 'Leave room')).toBeVisible();
-    await guest.page.getByLabel('Fjordfall landscape').evaluate(loseGraphicsContext);
+    const visitor = guest.page;
+    await visitor.setViewportSize({ width: 390, height: 844 });
+    const leavePlay = button(visitor, 'Leave room');
+    const dialog = visitor.getByRole('dialog', { name: /leave room/i });
+    await leavePlay.press('Enter');
+    await expect(dialog).toBeVisible({ timeout: 2500 });
+    await expect(dialog).toContainText(/solo world/i);
+    await expect(dialog).toContainText(/accepted version 1/i);
+    await expect(button(visitor, 'Cancel')).toBeFocused();
+    await visitor.keyboard.press('Tab');
+    await expect(button(visitor, 'Save local copy')).toBeFocused();
+    await visitor.keyboard.press('Escape');
+    await expect(leavePlay).toBeFocused();
+    await visitor.keyboard.press('Enter');
+    await button(visitor, 'Cancel').click();
+    await expect(leavePlay).toBeFocused();
+    await visitor.setViewportSize({ width: 568, height: 320 });
+    await visitor.getByLabel('Fjordfall landscape').evaluate(loseGraphicsContext);
     await expect(button(guest.page, 'Retry graphics')).toBeVisible();
-    await button(guest.page, 'Leave room').click();
+    await leavePlay.click();
+    await expect(dialog).toBeVisible();
+    const download = visitor.waitForEvent('download');
+    await button(visitor, 'Export').click();
+    const file = await (await download).path();
+    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual(shared);
+    await button(visitor, 'Save local copy').click();
+    await expect(dialog).toContainText('Version 1 saved locally.');
+    await dialog.getByRole('button', { name: 'Leave room' }).click();
+    await expect(button(visitor, 'Saved')).toBeVisible();
     expect(await exported(guest.page)).toEqual(original);
     await button(page, 'Edit world').click();
     await leave(page);
@@ -657,6 +690,13 @@ test('keep a shared project locally and reopen it after leaving and reloading', 
     await together(guest, await share(host));
     await button(visitor, 'Worlds').tap();
     await expect(button(visitor, 'Save local copy')).toBeVisible({ timeout: 2500 });
+    const menu = visitor.getByRole('dialog', { name: 'Shared world' });
+    await expect(menu).toContainText(/accepted version 1/i);
+    await expect(menu).toContainText(/pending drafts/i);
+    await expect(menu).toContainText(/anyone.*browser profile/i);
+    await expect(menu).toContainText(/Export.*backup/i);
+    await visitor.keyboard.press('Tab');
+    await expect(button(visitor, 'Settings')).toBeFocused();
     await button(visitor, 'Save local copy').tap();
     await expect(button(visitor, 'Saved locally')).toBeDisabled();
     await drawDot(page, -80);
@@ -667,8 +707,9 @@ test('keep a shared project locally and reopen it after leaving and reloading', 
     await expect(button(visitor, 'Saved')).toBeVisible();
     expect(await exported(visitor)).toEqual(original);
     await visitor.reload();
+    await expect(button(visitor, 'Saved')).toBeVisible();
     await button(visitor, 'Worlds').tap();
-    await expect(visitor.getByRole('button', { name: /^Room copy 1 · / })).toBeVisible();
+    await expect(visitor.getByRole('button', { name: /^Current world · Room copy 1 · / })).toBeDisabled();
     const copyName = 'Room copy 1 · ' + source.name;
     await expect(visitor.getByLabel('Name', { exact: true })).toHaveValue(copyName);
     await visitor.keyboard.press('Escape');
@@ -733,30 +774,50 @@ test('builders see one gate as a guest builds first and the host finishes', asyn
     await leave(page);
 });
 
-test('a room shares the crafting result while each player keeps a separate inventory', async ({ page, peer, baseURL }) => {
-    const host = await startPlayer(page);
-    const visitor = await peer.newPage({ baseURL });
-    const guest = await startPlayer(visitor);
-    await button(page, 'Build').click();
-    await button(page, 'Games').click();
-    await button(page, 'Treasure').click();
-    await page.getByLabel('Sunstone objective').selectOption('Craft');
-    await page.getByLabel('Crafted item').fill('Sun charm');
-    await expect(button(page, 'Saved')).toBeVisible();
-    await together(guest, await share(host, 'Play together'));
-    await button(page, 'Enter world').click();
-    await expect(visitor.getByText(/Collect the three/)).toBeVisible();
-    await page.keyboard.down('w');
-    await expect(visitor.getByText(/won$/)).toBeVisible({ timeout: 20000 });
-    await page.keyboard.up('w');
-    await expect(page.getByText(/Sun charm/).first()).toBeVisible();
-    await expect(visitor.getByText(/Sun charm/)).toHaveCount(0);
-    await expect(visitor.getByText(/0 \/ 3/)).toBeVisible();
-    await button(page, 'Edit world').click();
-    await expect(button(visitor, 'Guest · 1')).toBeVisible();
-    await leave(visitor);
-    await leave(page);
-});
+for (const timing of ['holding W before opening', 'holding W after saving a copy']) {
+    test(
+        'a guest can leave the dialog open and stay still while the host crafts with a separate inventory, ' + timing,
+        async ({ page, peer, baseURL }) => {
+            const host = await startPlayer(page);
+            const visitor = await peer.newPage({ baseURL });
+            const guest = await startPlayer(visitor);
+            await button(page, 'Build').click();
+            await button(page, 'Games').click();
+            await button(page, 'Treasure').click();
+            await page.getByLabel('Sunstone objective').selectOption('Craft');
+            await page.getByLabel('Crafted item').fill('Sun charm');
+            await expect(button(page, 'Saved')).toBeVisible();
+            await together(guest, await share(host, 'Play together'));
+            await button(page, 'Enter world').click();
+            await expect(visitor.getByText(/Collect the three/)).toBeVisible();
+            const departure = button(visitor, 'Leave room');
+            await departure.focus();
+            if (timing === 'holding W before opening') {
+                await visitor.keyboard.down('w');
+            }
+            await visitor.keyboard.press('Enter');
+            await expect(button(visitor, 'Cancel')).toBeFocused();
+            if (timing === 'holding W after saving a copy') {
+                await button(visitor, 'Save local copy').click();
+                await expect(button(visitor, 'Saved locally')).toBeDisabled();
+                await visitor.keyboard.down('w');
+            }
+            await page.keyboard.down('w');
+            await expect(visitor.getByText(/won$/)).toBeVisible({ timeout: 20000 });
+            await page.keyboard.up('w');
+            await visitor.keyboard.up('w');
+            await visitor.keyboard.press('Escape');
+            await expect(departure).toBeFocused();
+            await expect(page.getByText(/Sun charm/).first()).toBeVisible();
+            await expect(visitor.getByText(/Sun charm/)).toHaveCount(0);
+            await expect(visitor.getByText(/0 \/ 3/)).toBeVisible();
+            await button(page, 'Edit world').click();
+            await expect(button(visitor, 'Guest · 1')).toBeVisible();
+            await leave(visitor);
+            await leave(page);
+        }
+    );
+}
 
 test('quest dialogue stays personal as a host moves ahead of a phone guest', async ({ page, peer, baseURL }) => {
     const host = await startPlayer(page);
