@@ -12,11 +12,13 @@ import {
     radius
 } from './collision.ts';
 import type { MachineTrial } from './machine-trial.ts';
+import type { ShellFactory } from './shell-factory.ts';
 
 export const gateLift = GRID_SIZE * BLOCK_SIZE + 1;
 
 export interface PlaySpace {
     readonly machineTrial?: MachineTrial;
+    readonly factory?: ShellFactory;
     readonly rainbowBridge?: RainbowBridge;
     readonly walkingFrom?: Footprint;
     readonly inventions?: boolean;

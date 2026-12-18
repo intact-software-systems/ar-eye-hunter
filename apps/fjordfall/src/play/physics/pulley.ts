@@ -1,6 +1,5 @@
 import type { PlayObject } from '../play-object.ts';
 import type { SimulationState } from '../session/simulation-state.ts';
-import type { PlayInput } from '../solo-play.ts';
 import { verticalFovDegrees } from '../visibility.ts';
 import { gateLift } from './play-space.ts';
 import { availableCargo } from './sweep.ts';
@@ -128,14 +127,11 @@ export class Pulley {
         }
     }
 
-    camera(input: PlayInput, freeView: boolean) {
+    camera(aspect: number, freeView: boolean) {
         if (!this.rig?.watching) {
             return;
         }
-        if (
-            freeView || input.move || input.strafe || input.turn || input.lookX || input.lookY || input.camera ||
-            input.lift
-        ) {
+        if (freeView) {
             this.rig.watching = false;
             return;
         }
@@ -147,7 +143,7 @@ export class Pulley {
         const span = Math.hypot(dx, dz) + Math.max(gate.box.width, gate.box.depth, source.box.width, source.box.depth);
         const pitch = -.29;
         const tangent = Math.tan(verticalFovDegrees * Math.PI / 360);
-        const distance = Math.max(height / .62, span / Math.max(.2, input.aspect) / .8) / (2 * tangent) + span / 2;
+        const distance = Math.max(height / .62, span / Math.max(.2, aspect) / .8) / (2 * tangent) + span / 2;
         const reach = distance * Math.cos(pitch);
         return {
             x: gate.box.x + dx / 2 + Math.sin(yaw) * reach,

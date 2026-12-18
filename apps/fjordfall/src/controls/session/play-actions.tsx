@@ -77,6 +77,7 @@ export function PlayActions(controls: PlayControls & { readonly occupied: WorldO
             )}
             <ResidentAction {...controls} />
             {(hud.tide || hud.pulley) && <TideControl controls={controls} />}
+            {hud.factory && <FactoryControls {...controls} />}
             {occupied && <TransformAction session={session} occupied={occupied} />}
             <ActionButtons
                 input={input}
@@ -88,6 +89,16 @@ export function PlayActions(controls: PlayControls & { readonly occupied: WorldO
                 context={focus ? { item: focus, worldId: world.id, edit: () => edit(focus.id) } : undefined}
             />
         </>
+    );
+}
+
+function FactoryControls({ session }: PlayControls) {
+    const { status, action } = session.hud.factory!;
+    return (
+        <div className="hud tide-control">
+            <span role="status">{status}</span>
+            {action && <button onClick={() => session.factory(action)}>{action}</button>}
+        </div>
     );
 }
 

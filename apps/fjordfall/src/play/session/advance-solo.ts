@@ -35,12 +35,9 @@ export function advanceSolo(
             camera: session.machineTrial.computeCamera(input.aspect)
         };
     }
-    if (
-        session.releasedSwimmer && (
-            view || input.move || input.strafe || input.turn || input.lift || input.lookX || input.lookY ||
-            input.camera || input.interact || input.honk || input.lights
-        )
-    ) {
+    const freeView = !!(view || input.move || input.strafe || input.turn || input.lift || input.lookX ||
+        input.lookY || input.camera);
+    if (session.releasedSwimmer && (freeView || input.interact || input.honk || input.lights)) {
         session.releasedSwimmer = undefined;
     }
     const flying = view === 'Fly' && !session.game && !session.previewId && !session.players.get('solo')?.driver;
@@ -70,9 +67,11 @@ export function advanceSolo(
         display = { ...frame, ...next, prompt: '' };
     }
 
-    const camera = session.pulley.camera(input, !!view);
+    const pulley = session.pulley.camera(input.aspect, freeView);
+    const factory = session.factory?.camera(input.aspect, freeView || !!pulley || input.interact);
+    const camera = pulley ?? factory;
     if (camera) {
-        display = { ...display, camera, prompt: '' };
+        display = { ...display, camera, prompt: '', message: factory ? '' : display.message };
     }
     return presentSolo(session, display, { input, view });
 }

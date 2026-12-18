@@ -138,6 +138,8 @@ Drive or fly a bend. The part trails the turn by up to 30 degrees and
 eases back as you go straight. For a neck bend or a wing fold you want
 to perform yourself, try [Teach a joint](the-magic-of-making.md#teach-a-joint).
 
+## Truly living companions
+
 ### Follow a glance
 
 In solo play, pause on foot with a travelling Curious friend and a nearby invention in view. Watch for a trail of arrows from your friend to the invention. Walk away to interrupt it. Reduced motion keeps the arrows still. Quiet hides the invitation. Nothing starts the machine.
@@ -161,6 +163,8 @@ Visit a friend at home with another beside you. Choose **My companion → My fri
 ### Your turn
 
 When the friends suggest a game, choose **Join in**. Tap either portrait to send the toy, then wait for your friend to pass it back. Take as long as you like. **Stop** ends the round, **Call home** sends your travelling friend home, and **Stop and build** opens the builder. Greet the friends again for another round.
+
+## A world worth exploring
 
 ### Find Singing Cove
 
@@ -186,6 +190,8 @@ In Sandbox walk diagonally right from Shell Harbour to the gate. Choose **Make a
 
 Look right from Shell Harbour. Line up the two striped arches and follow the flashing Harbour light across the water. Look for the puffin on the snow. Try the Cliff glider from the wooden shelf or build there. Signal from Puffin Spires to light the way home.
 
+## The ultimate building toy
+
 ### Fit two drawings
 
 Place your first drawing, draw another and open **Parts → Combine**. Choose the saved piece, bring its edge against the drawing and try **Fixed** or **Hinge**. Drag the joint to move it. Preview the swing, attach and use Undo to try again. In play interact with the joined creation. Free placement still works in Build.
@@ -197,3 +203,7 @@ Open **Parts → Wheels → Attach trailer**. In **Test cart**, hold Gas or W ov
 ### Thread a rope
 
 Stand near your tide switch and choose **Thread rope**. Watch the loose line as you **Pull rope**, then **Raise gate**. The counter shows the lift and its limits. **Lower gate** sends it back. **Detach** releases the load. Move out of the way if it is blocked. Walking returns the camera to you. You can also use a stationary switch with an Interact rule that opens a separate stationary gate in solo free play.
+
+### Run a shell factory
+
+In a free world choose **Build → Landmarks → Village → Add shell factory**. Enter the world and walk near the feeder. **Link factory** connects the sorting and return loop. The sensor checks the width of the arriving shell. Watch which lane the cart takes. When the cart is full, **Send cart** to return the shell for another turn. If it jams, clear the track. Walk or look around to leave the overhead view.

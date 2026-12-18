@@ -17,6 +17,7 @@ import { Participant, step } from '../participant.ts';
 import { MachineTrial } from '../physics/machine-trial.ts';
 import { computePlaySpace } from '../physics/play-space.ts';
 import { Pulley } from '../physics/pulley.ts';
+import { shellFactory, type ShellFactory } from '../physics/shell-factory.ts';
 import { resolveSpawn, type WalkingPosition } from '../physics/walking-position.ts';
 import type { PlayObject } from '../play-object.ts';
 import { RainbowCrossing } from '../rainbow-crossing.ts';
@@ -30,6 +31,7 @@ import { createPlayObjects } from './create-play-objects.ts';
 
 export class SimulationState {
     readonly pulley = new Pulley(this);
+    readonly factory?: ShellFactory;
     readonly invitation: ResidentInvitation;
     access?: HostPermissions;
     // One nanosecond of tolerance keeps exact frame splits from losing a step to rounding.
@@ -64,6 +66,7 @@ export class SimulationState {
                 exclude
             ),
             machineTrial: this.access ? undefined : this.machineTrial,
+            factory: this.access ? undefined : this.factory,
             diving: this.game?.diving,
             terrain: this.terrain,
             floor: exclude?.driver?.floor ?? exclude?.floor
@@ -107,6 +110,9 @@ export class SimulationState {
         this.byId = new Map(this.objects.map((object) => [object.item.id, object]));
         if (!previewId && !preview) {
             this.challenge = startChallenge(world, this.byId);
+            if (!world.game) {
+                this.factory = shellFactory(this.byId);
+            }
         }
         const target = previewId ? this.byId.get(previewId) : undefined;
         if (target && !world.game && preview?.test === 'machine') {

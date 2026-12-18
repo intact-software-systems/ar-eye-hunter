@@ -99,6 +99,7 @@ function advanceObjectsAndRules(
     }
     if (inventions) {
         session.pulley.advance();
+        session.factory?.advance(session.space());
         const message = moveTransports(session.space(), session.tick);
         session.challenge?.advance(session.tick);
         if (message) {

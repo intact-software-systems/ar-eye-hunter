@@ -104,15 +104,23 @@ function createTradingHouses(world: FjordWorld, { x, z }: GroundPoint, nextId: (
 function createConveyor(world: FjordWorld, site: GroundPoint, nextId: () => string): WorldObject {
     const sketch = extrude(['DC'.repeat(18), 'ED'.repeat(18)], 10);
     const deck = createObject({ ...world, sketch }, nextId(), { x: site.x, z: site.z });
-    const clip = transportClip({ kind: 'Conveyor', axis: 'x', distance: 5 });
-    const part = { ...wholeCreation(deck), id: nextId(), clip };
+    return withFeeder({ ...deck, name: 'Delivery line', height: .6 }, { id: nextId(), rule: nextId(), distance: 5 });
+}
+
+interface Feeder {
+    readonly id: string;
+    readonly rule: string;
+    readonly distance: number;
+}
+
+export function withFeeder(deck: WorldObject, { id, rule, distance }: Feeder): WorldObject {
+    const clip = transportClip({ kind: 'Conveyor', axis: 'x', distance });
+    const part = { ...wholeCreation(deck), id, clip };
     return {
         ...deck,
-        name: 'Delivery line',
-        height: .6,
         parts: [part],
         rules: [{
-            id: nextId(),
+            id: rule,
             trigger: 'Cargo arrives',
             actions: [{ kind: 'Switch on', target: SELF, name: part.id }]
         }]

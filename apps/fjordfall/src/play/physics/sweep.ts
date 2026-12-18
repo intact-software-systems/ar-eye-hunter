@@ -19,7 +19,8 @@ export interface TravelResult {
 
 export function availableCargo(body: PlayObject, space: PlaySpace) {
     return body.item.solid && !body.broken && !body.open && !body.heldBy && !body.carrier &&
-        !space.occupied.has(body) && !body.item.swim && !space.objects.some((other) => other.carrier === body);
+        !space.occupied.has(body) && !body.item.swim && !space.factory?.holds(body) &&
+        !space.objects.some((other) => other.carrier === body);
 }
 
 // Every member moves by the same small translation. Commit only if the entire chain clears.

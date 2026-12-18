@@ -79,8 +79,12 @@ export function findSpot(
 }
 
 // A building needs one level foundation, even where individual pieces would fit on different terraces.
-export function findBuildingSite(world: FjordWorld, foundation: Footprint): GroundPoint | undefined {
-    const clear = createSiteCheck(world, 'Land', []);
+export function findBuildingSite(
+    world: FjordWorld,
+    foundation: Footprint,
+    surface: 'Land' | 'Road' = 'Land'
+): GroundPoint | undefined {
+    const clear = createSiteCheck(world, surface, []);
     for (const delta of nearby) {
         const box = { ...foundation, x: foundation.x + delta.x, z: foundation.z + delta.z };
         if (clear(box)) {

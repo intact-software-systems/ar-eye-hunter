@@ -144,6 +144,9 @@ export class SoloPlay {
     constructor(world: FjordWorld, previewId?: string, preview?: SoloPlay.Preview) {
         this.session = new SimulationState(world, previewId, preview);
     }
+    get factory() {
+        return this.session.factory;
+    }
     get pulley() {
         return this.session.pulley;
     }

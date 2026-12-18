@@ -121,6 +121,9 @@ export function createDisplayReader(playback: Playback) {
             display.pulley = sandbox.pulley.control;
             const action = tide?.action(sandbox, frame);
             display.tide = display.pulley?.status && action !== 'Keep open' ? undefined : action;
+            if (!display.pulley && !display.tide) {
+                display.factory = sandbox.factory?.nearby(sandbox.walkingView());
+            }
         }
         if (display.lit) {
             lightUntil = now + 550;

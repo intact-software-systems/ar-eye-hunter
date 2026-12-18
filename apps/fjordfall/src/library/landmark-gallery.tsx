@@ -12,12 +12,18 @@ import { findSpot } from '../world/release/find-spot.ts';
 import type { Studio } from '../world/studio.ts';
 import { createLandmarkDrawing } from './create-landmark-drawing.ts';
 import { createMillDelivery } from './village/create-mill-delivery.ts';
+import { createShellFactory } from './village/create-shell-factory.ts';
 import { createWorkshop } from './village/create-workshop.ts';
 import { createVillageDrawing } from './village/village-drawing.ts';
 import { villageParts } from './village/village-part.ts';
 import './landmark-gallery.css';
 
-type VillageExample = 'Workshop' | 'Delivery line';
+const examples = {
+    Workshop: { build: createWorkshop, hint: 'Select a drawing to paint or move it.' },
+    'Delivery line': { build: createMillDelivery, hint: 'Enter the world to send the parcel.' },
+    'Shell factory': { build: createShellFactory, hint: 'Enter the world and choose Link factory.' }
+};
+type VillageExample = keyof typeof examples;
 
 interface VillageShelfProps {
     readonly world: FjordWorld;
@@ -87,19 +93,14 @@ function Gallery({ studio, close }: { studio: Studio; close: () => void; }) {
 
 function addExample(studio: Studio, example: VillageExample) {
     const { world } = studio.snapshot();
-    const built = example === 'Workshop'
-        ? createWorkshop(world, studio.nextId)
-        : createMillDelivery(world, studio.nextId);
+    const { build, hint } = examples[example];
+    const built = build(world, studio.nextId);
     if (typeof built === 'string') {
         studio.message(built);
     }
     else if (studio.commit(built)) {
         studio.select('');
-        studio.message(
-            example === 'Workshop'
-                ? 'Workshop added. Select a drawing to paint or move it.'
-                : 'Delivery line added. Enter the world to send the parcel.'
-        );
+        studio.message(example + ' added. ' + hint);
     }
 }
 
@@ -115,6 +116,7 @@ function VillageShelf({ world, choose, addExample }: VillageShelfProps) {
                     <p>Add an example on clear land or borrow one drawing below.</p>
                     <button className="primary" onClick={() => addExample('Workshop')}>Add workshop</button>
                     {!world.game && <button onClick={() => addExample('Delivery line')}>Add delivery line</button>}
+                    {!world.game && <button onClick={() => addExample('Shell factory')}>Add shell factory</button>}
                     <Drawings items={villageParts.map((part) => createVillageDrawing(world, part))} choose={choose} />
                 </>
             )}
