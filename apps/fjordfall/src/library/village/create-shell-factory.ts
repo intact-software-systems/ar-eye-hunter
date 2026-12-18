@@ -7,6 +7,10 @@ import { extrude } from './village-drawing.ts';
 const small = ['  1  ', ' 171 ', '17771', '17771', ' 111 '];
 const large = ['  1111  ', ' 122221 ', '12211221', '12122121', '12222221', '  1111  '];
 
+export function shellSketch() {
+    return extrude(large, 6);
+}
+
 export function createShellFactory(world: FjordWorld): FjordWorld | string {
     const site = findBuildingSite(world, { x: 0, z: 5, width: 6, depth: 4, yaw: 0 }, world.terrain ? 'Land' : 'Road');
     if (!site) {
@@ -66,7 +70,7 @@ export function createShellFactory(world: FjordWorld): FjordWorld | string {
     });
     const bend = stamp({ id: 'shell-bend', name: 'Return bend', x: -2.3, z: .75, sketch: extrude(['DCDCDCDCDC'], 5) });
     const blue = stamp({ id: 'shell-load-Small', name: 'Small shell', x: -1.65, z: 0, sketch: extrude(small, 4) });
-    const gold = stamp({ id: 'shell-load-Large', name: 'Large shell', x: -2.45, z: 0, sketch: extrude(large, 6) });
+    const gold = stamp({ id: 'shell-load-Large', name: 'Large shell', x: -2.45, z: 0, sketch: shellSketch() });
     const objects: WorldObject[] = [
         feeder,
         sorter,

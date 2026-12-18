@@ -90,6 +90,7 @@ export interface PlayFrame {
 export interface SoloFrame extends PlayFrame {
     readonly poses: readonly (Pose & {
         readonly pulley?: Pulley['pose'];
+        readonly beltDirection?: number;
         readonly turnDegrees?: number;
         readonly parcel?: CompanionRoutine['parcel'];
         readonly swimTicks?: number;
@@ -101,7 +102,12 @@ export interface SoloFrame extends PlayFrame {
     readonly food?: GroundPoint & { readonly y: number; };
     readonly depth?: number;
 }
+export function travelHeading(camera: Camera) {
+    return camera.heading ?? camera.yaw;
+}
+
 export interface Camera extends GroundPoint {
+    readonly heading?: number;
     readonly roll?: number;
     readonly y: number;
     readonly yaw: number;

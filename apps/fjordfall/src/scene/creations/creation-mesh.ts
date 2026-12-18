@@ -44,6 +44,7 @@ export class CreationMesh {
     private readonly whole?: ObjectPart;
     private readonly crane = new CraneMount();
     private pulley?: MountedPulley;
+    private belt?: THREE.Mesh<THREE.ShapeGeometry, THREE.MeshBasicMaterial>;
     private range?: THREE.Mesh;
     private parcel?: THREE.InstancedMesh;
     private trailer?: CartTrailer;
@@ -120,7 +121,8 @@ export class CreationMesh {
     }
     build(tool?: PartTool) {
         this.showRange(tool?.gesture?.kind === 'Path' && tool.gesture.nearby);
-        this.pulley?.root.removeFromParent();
+        this.pulley?.detach();
+        this.belt?.removeFromParent();
         this.trailer?.root.removeFromParent();
         this.crane.update(this.root);
         this.parcel?.removeFromParent();
@@ -150,15 +152,28 @@ export class CreationMesh {
     play({ pose, tick, reduced, terrain }: CreationMesh.PlayInput) {
         this.showRange(!!this.item.abilities?.moveNearby);
         this.crane.update(this.root, pose.hoist);
+        if (pose.beltDirection) {
+            this.belt ??= beltArrow(this.item);
+            const arrow = this.belt;
+            if (!arrow.parent) {
+                this.root.add(arrow);
+            }
+            const displacement = reduced ? 0 : (tick % 90) / 90 - .5;
+            arrow.position.x = pose.beltDirection * displacement;
+            arrow.rotation.set(-Math.PI / 2, 0, pose.beltDirection > 0 ? 0 : Math.PI);
+        }
+        else {
+            this.belt?.removeFromParent();
+        }
         if (pose.pulley) {
             this.pulley ??= new MountedPulley(this.root.scale.x);
             if (!this.pulley.root.parent) {
                 this.root.add(this.pulley.root);
             }
-            this.pulley.update(pose.pulley, reduced);
+            this.pulley.update(pose.pulley, reduced, tick);
         }
         else {
-            this.pulley?.root.removeFromParent();
+            this.pulley?.detach();
         }
         if (this.orientation) {
             this.orientation.rotation.y = Math.PI;
@@ -227,6 +242,9 @@ export class CreationMesh {
         if (this.range) {
             disposeTree(this.range);
         }
+        if (this.belt) {
+            disposeTree(this.belt);
+        }
         if (this.pulley) {
             disposeTree(this.pulley.root);
         }
@@ -247,4 +265,19 @@ export class CreationMesh {
         }
         this.root.removeFromParent();
     }
+}
+
+function beltArrow(item: WorldObject) {
+    const shape = new THREE.Shape();
+    shape.moveTo(-.23, -.23);
+    shape.lineTo(.04, -.23);
+    shape.lineTo(.27, 0);
+    shape.lineTo(.04, .23);
+    shape.lineTo(-.23, .23);
+    shape.lineTo(0, 0);
+    shape.closePath();
+    const arrow = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ color: 0xffdc53 }));
+    arrow.name = 'Belt direction';
+    arrow.position.y = computeSize(computeVolume(item.sketch)).height + .012;
+    return arrow;
 }

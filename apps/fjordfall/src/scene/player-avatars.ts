@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { defaultExplorer, type Explorer } from '../controls/explorer/explorer.ts';
 import type { ExplorerActivity } from '../play/explorer-activity.ts';
 import type { GesturePose } from '../play/explorer-gesture.ts';
-import type { PlayFrame } from '../play/solo-play.ts';
+import { travelHeading, type PlayFrame } from '../play/solo-play.ts';
 import { eyeHeight } from '../play/visibility.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import type { CreationMesh } from './creations/creation-mesh.ts';
@@ -35,7 +35,7 @@ export function visiblePlayers(frame: PlayFrame, deckHeight: number | undefined)
         x: platform.x,
         y: platform.y + deckHeight,
         z: platform.z,
-        yaw: frame.camera.yaw
+        yaw: travelHeading(frame.camera)
     }];
 }
 interface Presentation {

@@ -23,6 +23,7 @@ export interface PlaySpace {
     readonly walkingFrom?: Footprint;
     readonly inventions?: boolean;
     readonly diving?: boolean;
+    readonly adventure?: boolean;
     readonly terrain?: Terrain;
     readonly floor?: number;
     readonly objects: readonly PlayObject[];

@@ -7,12 +7,12 @@ import {
 
 import { Thumbnail } from '../rules/target-picker.tsx';
 import { fjordLandmarks } from '../scene/landscape/landmarks/fjord-landmarks.ts';
-import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
+import { createObject, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
 import { findSpot } from '../world/release/find-spot.ts';
 import type { Studio } from '../world/studio.ts';
 import { createLandmarkDrawing } from './create-landmark-drawing.ts';
-import { createMillDelivery } from './village/create-mill-delivery.ts';
-import { createShellFactory } from './village/create-shell-factory.ts';
+import { createMillDelivery, parcelSketch } from './village/create-mill-delivery.ts';
+import { createShellFactory, shellSketch } from './village/create-shell-factory.ts';
 import { createWorkshop } from './village/create-workshop.ts';
 import { createVillageDrawing } from './village/village-drawing.ts';
 import { villageParts } from './village/village-part.ts';
@@ -106,17 +106,32 @@ function addExample(studio: Studio, example: VillageExample) {
 
 function VillageShelf({ world, choose, addExample }: VillageShelfProps) {
     const [open, setOpen] = useState(false);
+    function illustration(sketch: typeof world.sketch) {
+        return <Thumbnail item={createObject({ ...world, sketch }, 'sample', { x: 0, z: 0 })} fit />;
+    }
     return (
         <section className="village-shelf">
+            <div className="working-builds">
+                <button onClick={() => addExample('Workshop')}>
+                    <Thumbnail item={createVillageDrawing(world, 'Waterwheel')} fit />Add workshop
+                </button>
+                {!world.game && (
+                    <>
+                        <button onClick={() => addExample('Delivery line')}>
+                            {illustration(parcelSketch())}Add delivery line
+                        </button>
+                        <button onClick={() => addExample('Shell factory')}>
+                            {illustration(shellSketch())}Add shell factory
+                        </button>
+                    </>
+                )}
+            </div>
             <button aria-expanded={open} onClick={() => setOpen(!open)}>
                 Village{open ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
             </button>
             {open && (
                 <>
-                    <p>Add an example on clear land or borrow one drawing below.</p>
-                    <button className="primary" onClick={() => addExample('Workshop')}>Add workshop</button>
-                    {!world.game && <button onClick={() => addExample('Delivery line')}>Add delivery line</button>}
-                    {!world.game && <button onClick={() => addExample('Shell factory')}>Add shell factory</button>}
+                    <p>Borrow a village drawing.</p>
                     <Drawings items={villageParts.map((part) => createVillageDrawing(world, part))} choose={choose} />
                 </>
             )}

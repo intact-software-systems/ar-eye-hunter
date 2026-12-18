@@ -68,6 +68,7 @@ export class SimulationState {
             machineTrial: this.access ? undefined : this.machineTrial,
             factory: this.access ? undefined : this.factory,
             diving: this.game?.diving,
+            adventure: !!this.adventure,
             terrain: this.terrain,
             floor: exclude?.driver?.floor ?? exclude?.floor
         };

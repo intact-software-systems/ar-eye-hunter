@@ -101,3 +101,27 @@ dialog.landmark-gallery {
 .village-shelf > div {
     margin-top: 8px;
 }
+
+.landmark-shelves .village-shelf > .working-builds {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin: 0 0 8px;
+}
+
+.inspector .working-builds button {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    justify-content: flex-start;
+}
+
+.working-builds button svg {
+    max-width: 90%;
+}
+
+@media (max-height: 450px) {
+    .landmark-gallery > p {
+        display: none;
+    }
+    .landmark-shelves .working-builds button svg {
+        height: 36px;
+    }
+}

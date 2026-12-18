@@ -13,6 +13,8 @@ it.each(['Walk', 'Crawl', 'Drive'] as const)('keeps the %s ride in chase view fr
     const play = new SoloPlay(adventure.right!);
     play.startAtCreation('ride');
     let frame = play.advance(0, idleInput);
+    const start = frame.poses.find((pose) => pose.id === 'ride')!;
+    expect(Math.abs(frame.camera.x - start.x)).toBeGreaterThan(.4);
     let closest = Infinity;
     for (let i = 0; i < 720; i++) {
         const ride = frame.poses.find((p) => p.id === 'ride')!;

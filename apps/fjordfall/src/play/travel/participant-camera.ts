@@ -48,9 +48,16 @@ export function participantCamera(player: Participant, space: PlaySpace, tick: n
         ? player.driver.elevation + (player.driver.travelSize?.clearance ?? 0) + player.driver.bounds.height +
             (player.driver.load?.bounds.height ?? 0) + 0.35
         : player.eyes.y;
+    // A sideways nose points along the painted plane. Swing toward its face only in chase view.
+    const nose = player.driver?.item.forward;
+    const profile = nose === 1 ? -1 : nose === 3 ? 1 : 0;
+    const shoulder = !player.driver || space.adventure ? Math.min(.16, player.aspect * .35) : 0;
+    const yaw = player.yaw + (profile ? profile * Math.PI / 5 : shoulder);
+    // Leave room on the leading side of a moving profile for the next stretch of road.
+    const aim = profile ? yaw - profile * .08 : player.yaw + shoulder / 2;
     const offset = computeChaseOffset({
         origin: { x, y, z },
-        yaw: player.yaw,
+        yaw,
         distance: chaseDistance(player),
         slope: .35,
         continuous: false,
@@ -68,10 +75,11 @@ export function participantCamera(player: Participant, space: PlaySpace, tick: n
         : 0;
     return camera ??
         {
-            x: x + Math.sin(player.yaw) * offset,
-            z: z + Math.cos(player.yaw) * offset,
+            x: x + Math.sin(yaw) * offset,
+            z: z + Math.cos(yaw) * offset,
             y: y + offset * 0.35,
-            yaw: player.yaw,
+            heading: player.yaw,
+            yaw: offset ? aim : player.yaw,
             pitch: player.pitch - tilt
         };
 }

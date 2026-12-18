@@ -1,13 +1,23 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { expect, it } from 'vitest';
+import { observer } from '../../../../apps/fjordfall/src/play/exploration-map.ts';
+import { visiblePlayers } from '../../../../apps/fjordfall/src/scene/player-avatars.ts';
 
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
-import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { idleInput, SoloPlay, type Camera } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { nearClip, verticalFovDegrees } from '../../../../apps/fjordfall/src/play/visibility.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { cameraDepth, lagoonSites } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
 import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+
+function phoneLens(camera: Camera) {
+    const lens = new PerspectiveCamera(verticalFovDegrees, 390 / 844, nearClip, 300);
+    lens.position.set(camera.x, camera.y, camera.z);
+    lens.rotation.set(camera.pitch, camera.yaw, 0, 'YXZ');
+    lens.updateMatrixWorld();
+    return lens;
+}
 
 const world = createWorld('cove');
 const creation = { ...createObject(world, 'friend', { x: 0, z: 3 }), sketch: createTrout() };
@@ -178,4 +188,34 @@ it('frames both ends of a nearby trout through the middle of a phone arrival', (
             expect(Math.abs(tip.y)).toBeLessThan(.5);
         }
     }
+});
+
+it.each([1, 3])('shows the painted side on a sideways drive with nose %i without turning the driver', (forward) => {
+    const car = setAbility({ ...creation, forward }, 'Drive', true);
+    const play = new SoloPlay({ ...world, objects: [car] });
+    play.startAtCreation(car.id);
+    const frame = play.advance(1 / 60, { ...idleInput, aspect: 390 / 844, move: 1 });
+    const { camera, poses } = frame;
+    const heading = poses[0].yaw + forward * Math.PI / 2;
+    expect(Math.cos(observer(frame, undefined, undefined).yaw - heading)).toBeCloseTo(1);
+    expect(Math.cos(visiblePlayers(frame, 1)[0].yaw - heading)).toBeCloseTo(1);
+    expect(Math.cos(camera.yaw - poses[0].yaw)).toBeGreaterThan(.5);
+    expect(Math.cos(camera.yaw - heading)).toBeGreaterThan(.75);
+    const lens = phoneLens(camera);
+    const path = new Vector3(poses[0].x - 8 * Math.sin(heading), 1, poses[0].z - 8 * Math.cos(heading));
+    expect(Math.abs(path.project(lens).x)).toBeLessThan(.94);
+    const seat = play.advance(1 / 60, { ...idleInput, camera: true });
+    expect(Math.cos(seat.camera.yaw - heading)).toBeCloseTo(1);
+});
+
+it('separates the walking explorer from a resident straight down the path in portrait', () => {
+    const play = new SoloPlay(world);
+    play.restoreWalk({ x: 0, z: 0, yaw: 0, pitch: 0, thirdPerson: true });
+    const { camera } = play.advance(1 / 60, { ...idleInput, aspect: 390 / 844 });
+    const lens = phoneLens(camera);
+    const explorer = new Vector3(0, 1.6, 0).project(lens);
+    const resident = new Vector3(0, 1.6, -8).project(lens);
+    expect(Math.abs(explorer.x - resident.x)).toBeGreaterThan(.32);
+    expect(Math.abs(explorer.x)).toBeLessThan(.5);
+    expect(Math.abs(resident.x)).toBeLessThan(.5);
 });

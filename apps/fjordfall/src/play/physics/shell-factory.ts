@@ -69,6 +69,17 @@ export class ShellFactory {
         return player && Math.hypot(player.x - box.x, player.z - box.z) < 8 ? this.control : undefined;
     }
 
+    get directions() {
+        if (!this.linked || this.jammed) {
+            return;
+        }
+        const { feeder, sorter, track, bend } = this.stations;
+        return new Map([
+            [feeder.item.id, Math.sign(sorter.box.x - feeder.box.x)],
+            [track.item.id, Math.sign(bend.box.x - track.box.x)]
+        ]);
+    }
+
     get control(): FactoryControl {
         if (!this.linked) {
             return { status: 'Feeder → Size sensor → Cart', action: 'Link factory' };

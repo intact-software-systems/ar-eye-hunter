@@ -18,7 +18,15 @@ function wheel(radius: number) {
 }
 
 function cord() {
-    return new THREE.Mesh(new THREE.BoxGeometry(.075, 1, .075), new THREE.MeshLambertMaterial());
+    const line = new THREE.Mesh(new THREE.BoxGeometry(.09, 1, .09), new THREE.MeshLambertMaterial());
+    line.name = 'Rope';
+    line.add(
+        new THREE.Mesh(
+            new THREE.BoxGeometry(.15, 1, .15),
+            new THREE.MeshBasicMaterial({ color: 0x102138, side: THREE.BackSide })
+        )
+    );
+    return line;
 }
 
 function stretch(line: ReturnType<typeof cord>, from: number[], to: number[]) {
@@ -32,6 +40,7 @@ export class MountedPulley {
     readonly root = new THREE.Group();
     private readonly spool = wheel(.105);
     private readonly sheave = wheel(.18);
+    private threaded?: number;
     private readonly rope = [cord(), cord(), cord()];
 
     constructor(scale: number) {
@@ -40,7 +49,12 @@ export class MountedPulley {
         this.root.add(this.spool, this.sheave, ...this.rope);
     }
 
-    update({ x, z, mount, top, raised, slack }: NonNullable<Pulley['pose']>, reduced: boolean) {
+    detach() {
+        this.root.removeFromParent();
+        this.threaded = undefined;
+    }
+
+    update({ x, z, mount, top, raised, slack }: NonNullable<Pulley['pose']>, reduced: boolean, tick: number) {
         const span = Math.hypot(x, z);
         const high = top + gateLift - raised + .4;
         this.root.rotation.y = -Math.atan2(z, x);
@@ -48,7 +62,11 @@ export class MountedPulley {
         this.sheave.position.set(span - .18, high, 0);
         this.sheave.rotation.z = reduced ? 0 : raised / .18;
         this.spool.rotation.z = reduced ? 0 : raised / .105;
-        for (const line of this.rope) {
+        this.threaded ??= tick;
+        for (const [index, line] of this.rope.entries()) {
+            const age = tick - this.threaded - index * 14;
+            const highlight = reduced || age < 0 ? 0 : Math.max(0, 1 - age / 30);
+            line.material.emissive.setRGB(highlight, .8 * highlight, .25 * highlight);
             line.material.color.setHex(slack ? 0xd9a255 : 0x58ffbd);
         }
         const bend = [slack ? -.42 : (span - .36) / 2, (mount + .1 + high) / 2];

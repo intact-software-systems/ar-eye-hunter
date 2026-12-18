@@ -5,6 +5,7 @@ import type { SoloFrame } from '../solo-play.ts';
 import type { CompanionMovement } from '../travelling-companion.ts';
 
 interface PlayPoseInput {
+    readonly directions?: ReadonlyMap<string, number>;
     readonly pulley?: SoloFrame['poses'][number]['pulley'];
     readonly objects: readonly PlayObject[];
     readonly solo: boolean;
@@ -20,7 +21,7 @@ interface PlayPoseInput {
 }
 
 export function computePlayPoses(
-    { objects, solo, adventure, companion, tick, completedTicks, pulley }: PlayPoseInput
+    { objects, solo, adventure, companion, tick, completedTicks, pulley, directions }: PlayPoseInput
 ): SoloFrame['poses'] {
     const visible = solo && adventure && companion
         ? [...objects, companion.body]
@@ -47,6 +48,7 @@ export function computePlayPoses(
         x: box.x,
         z: box.z,
         yaw: box.yaw,
+        ...(directions?.has(item.id) ? { beltDirection: directions.get(item.id) } : {}),
         ...(pulley?.id === item.id ? { pulley } : {}),
         ...(solo && turn ? { turnDegrees: turn.degrees } : {}),
         ...(solo && routine?.parcel ? { parcel: routine.parcel } : {}),

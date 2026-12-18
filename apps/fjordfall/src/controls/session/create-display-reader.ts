@@ -1,7 +1,7 @@
 import { companionGuide, computeRockClearance } from '../../games/companion-guide.ts';
 import { adventureFor } from '../../games/create-adventure.ts';
 import { tideGate } from '../../games/tide-gate.ts';
-import type { PlayFrame, SoloFrame } from '../../play/solo-play.ts';
+import { travelHeading, type PlayFrame, type SoloFrame } from '../../play/solo-play.ts';
 import { cameraDepth } from '../../terrain/swimming-water.ts';
 import { groundLevel } from '../../terrain/voxel-world.ts';
 import type { Display, Playback } from '../use-play-session.ts';
@@ -65,7 +65,14 @@ export function createGuideReader({ world, play }: Pick<Playback, 'world' | 'pla
         if (!origin) {
             return;
         }
-        return companionGuide({ origin, yaw: frame.camera.yaw, poses: frame.poses, target, clearance, hazard });
+        return companionGuide({
+            origin,
+            yaw: travelHeading(frame.camera),
+            poses: frame.poses,
+            target,
+            clearance,
+            hazard
+        });
     };
 }
 

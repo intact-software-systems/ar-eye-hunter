@@ -18,6 +18,7 @@ export function frames(session: SimulationState, players: readonly Participant[]
     const space = session.space(undefined, objects);
     const poses = computePlayPoses({
         pulley: session.pulley.pose,
+        directions: solo ? session.factory?.directions : undefined,
         objects,
         solo,
         adventure: session.access ? undefined : session.adventure,

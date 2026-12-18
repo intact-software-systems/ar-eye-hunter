@@ -2,7 +2,7 @@ import type { TerrainMaterial } from '../terrain/landscapes.ts';
 import { groundLevel, terrainCell } from '../terrain/voxel-world.ts';
 import { COVE_GROUND, SPAWN } from '../world/cove.ts';
 import type { FjordWorld, GroundPoint } from '../world/fjord-world.ts';
-import type { PlayFrame, WalkingView } from './solo-play.ts';
+import { travelHeading, type PlayFrame, type WalkingView } from './solo-play.ts';
 import type { SwimmerView } from './swimming/swimmer-view.ts';
 
 export interface Waypoint extends GroundPoint {
@@ -29,7 +29,7 @@ export function observer(
     const id = view && view !== 'Fly' ? view.id : frame.occupied;
     const tracked = id ? frame.poses.find((p) => p.id === id) : undefined;
     const { x, z } = tracked ?? (view ? camera : walk ?? camera);
-    return { x, z, yaw: camera.yaw };
+    return { x, z, yaw: travelHeading(camera) };
 }
 
 export function mapArea(world: FjordWorld, center: GroundPoint, near: boolean): MapArea {
