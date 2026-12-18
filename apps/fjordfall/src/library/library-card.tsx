@@ -9,6 +9,8 @@ import type { LibraryActions } from './library-panel.tsx';
 import { type LibraryVersion } from './library-version.ts';
 import { PlacementReview } from './placement/placement-review.tsx';
 import { UseCopy } from './placement/use-copy.tsx';
+import { usePortrait } from './portrait-choice.ts';
+import { Turntable } from './turntable.tsx';
 import { versionHistory } from './version-history.ts';
 import type { WorkingDraft } from './working-drafts.ts';
 
@@ -29,6 +31,11 @@ function PortraitCard(
     }
 ) {
     const [open, setOpen] = useState(false);
+    const id = (entry.kind === 'Creation' || entry.kind === 'Draft') && entry.world.objects.length === 1
+        ? entry.id
+        : undefined;
+    const library = usePortrait(id);
+    const preview = <Preview entry={entry} image={library.portrait?.image} />;
     return (
         <article className={compact && !open ? 'folded' : ''}>
             {compact
@@ -42,17 +49,18 @@ function PortraitCard(
                             requestAnimationFrame(() => button.scrollIntoView({ block: open ? 'nearest' : 'start' }));
                         }}
                     >
-                        <Preview entry={entry} />
+                        {preview}
                         <small>{open ? 'Hide actions' : 'Show actions'}</small>
                     </button>
                 )
-                : <Preview entry={entry} />}
+                : preview}
+            {(!compact || open) && id && <Turntable key={id} item={entry.world.objects[0]} library={library} />}
             {(!compact || open) && children}
         </article>
     );
 }
 
-export function Preview({ entry }: { readonly entry: LibraryVersion | WorkingDraft; }) {
+export function Preview({ entry, image }: { readonly image?: string; readonly entry: LibraryVersion | WorkingDraft; }) {
     const { world, kind } = entry;
     const item = world.objects[0] ?? createObject(world, 'preview', { x: 0, z: 0 });
     return (
@@ -60,6 +68,8 @@ export function Preview({ entry }: { readonly entry: LibraryVersion | WorkingDra
             <span className="library-portrait" role="img" aria-label={world.name}>
                 {world.terrain && (kind === 'World' || kind === 'Game')
                     ? <LandscapePreview terrain={world.terrain} />
+                    : image
+                    ? <img src={image} alt="Saved portrait" />
                     : <Thumbnail item={item} fit />}
                 {kind === 'Collection' &&
                     world.objects.slice(1, 5).map((member) => <Thumbnail key={member.id} item={member} fit />)}
