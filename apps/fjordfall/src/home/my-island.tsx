@@ -8,6 +8,7 @@ import { canSwitchWorld } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
 import { validateWorld } from '../world/world-file.ts';
 import { createHarbour, exhibitId } from './harbour.ts';
+import { IslandReturn } from './island-return.tsx';
 import './my-island.css';
 
 interface Exhibit {
@@ -67,6 +68,7 @@ export function MyIsland({ studio, enter }: IslandProps) {
                 <strong>My island</strong>
                 <button disabled={saving || !canSwitchWorld(view)} onClick={() => void create()}>Create island</button>
             </div>
+            <IslandReturn studio={studio} enter={enter} />
             <p>Build a new harbour. Pick up to three drawings to visit their worlds in Play.</p>
             <small>Display copies go with the island when shared. Travel links stay on this device.</small>
             {view.notice && <p role="alert">{view.notice}</p>}

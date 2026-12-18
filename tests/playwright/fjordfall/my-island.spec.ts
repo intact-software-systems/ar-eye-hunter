@@ -49,3 +49,35 @@ test('display a drawing on my island and visit its home offline without exportin
     expect(world).not.toHaveProperty('portals');
     expect(JSON.stringify(world)).not.toContain(home.world.id);
 });
+
+test('choose a return landmark and recognise the gallery copy offline', async ({ page }) => {
+    await meet(page, 'River');
+    for (const action of ['Send home', 'Close', 'Edit world', 'Worlds']) {
+        await button(page, action).click();
+    }
+    await page.goto('/');
+    await page.reload();
+    for (const action of ['Choose world', 'My island', 'Display River', 'Create island']) {
+        await button(page, action).click();
+    }
+    await expect(button(page, 'Worlds')).toContainText('My island');
+    await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+    });
+    await page.context().setOffline(true);
+    await page.goto('/');
+    await button(page, 'Choose world').click();
+    await button(page, 'My island').click();
+    const landing = page.getByLabel('Arrive beside');
+    await expect(landing).toBeVisible({ timeout: 2000 });
+    await landing.selectOption('exhibit-0');
+    await expect(page.getByText('Snapshot · Travel to Fjordfall for the original.')).toBeVisible();
+    await button(page, 'Visit island').click();
+    await page.keyboard.down('w');
+    await expect(button(page, 'Travel to Fjordfall')).toBeVisible();
+    await page.keyboard.up('w');
+    await page.goto('/');
+    await button(page, 'Choose world').click();
+    await button(page, 'My island').click();
+    await expect(landing).toHaveValue('exhibit-0');
+});
