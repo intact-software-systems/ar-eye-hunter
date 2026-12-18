@@ -323,10 +323,10 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
 /**
  * Runs the runtime's engine rounds until, two rounds in a row, the engine claimed nothing or its work queue held no row
  * due now, and its store no session record due a look but as the round before left it: what the engine's own wakes
- * would leave once the lane advertises nothing it can claim. A row due now that the engine does not claim, as one another
- * lane leases, does not keep the run going. A batch a commit woke, such as the one a look's release rows wake, is not
- * awaited by the run that woke it, so each round gives the store its turns before it reads. A session's look is no row:
- * a record due a look that a round left as it was is blocked, and waits for its own next time.
+ * would leave once the lane advertises nothing it can claim. A row due now that the engine does not claim does not keep
+ * the run going. A batch a commit woke, such as the one a look's release rows wake, is not awaited by the run that woke
+ * it, so each round gives the store its turns before it reads. A session's look is no row: a record due a look that a
+ * round left as it was is blocked, and waits for its own next time.
  */
 export async function runInboundWorkDueNow(
     fixture: Pick<InboundTestRuntime, 'queueEngine' | 'stores' | 'carrier' | 'orderingObserver'>
