@@ -64,7 +64,7 @@ remove it. For the bridge, [keep a crossing and give a courier a post
 route](../../README.md#keep-crossing) using the existing controls. These
 actions leave the original adventure available to replay.
 
-All 13 harbour unit checks passed, including removal of each keepsake from
+All 14 harbour unit checks passed, including removal of each keepsake from
 a full gallery with a stage. On phone WebKit we saved two versions, swapped
 the order, then added a tree after returning to that island. Its export
 kept both copies without library references. No physical phone or unaided

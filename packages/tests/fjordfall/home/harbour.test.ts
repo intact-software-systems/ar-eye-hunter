@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { computeSize, computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { createHarbour, exhibitId, islandAdditions } from '../../../../apps/fjordfall/src/home/harbour.ts';
+import { createHarbour, exhibitId, expandHarbour } from '../../../../apps/fjordfall/src/home/harbour.ts';
 import { extrude } from '../../../../apps/fjordfall/src/library/village/village-drawing.ts';
 import { createPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
@@ -141,7 +141,20 @@ it.each(['Tree', 'Rescue marker', 'Postcard'] as const)('can add or remove a %s 
 
 it('uses only vacant plinths when extending an existing harbour', () => {
     const world = createHarbour('ongoing', [trout]);
-    const additions = islandAdditions(world, [trout, trout, trout], { roles: ['Fly'], square: false });
-    expect(additions.map((item) => item.id)).toEqual(['exhibit-1', 'stand-2', 'exhibit-2']);
-    expect(validateWorld({ ...world, objects: [...world.objects, ...additions] })).toEqual([]);
+    const layout = { roles: ['Fly'], square: false } as const;
+    expect(expandHarbour(world, [trout, trout, trout], layout)).toContain('Not enough room');
+    const expanded = expandHarbour(world, [trout, trout], layout);
+    if (typeof expanded === 'string') {
+        throw new Error(expanded);
+    }
+    expect(expanded.copies).toEqual(['exhibit-1', 'exhibit-2']);
+    expect(validateWorld(expanded.island)).toEqual([]);
+    expect(expanded.island.objects.slice(0, world.objects.length)).toEqual(world.objects);
+});
+
+it('refuses to overwrite keepsakes or stage furniture', () => {
+    const layout = { roles: [], square: true, keepsake: 'Tree' } as const;
+    const world = createHarbour('home', [], layout);
+    expect(expandHarbour(world, [], { ...layout, square: false })).toContain('spot is taken');
+    expect(expandHarbour(world, [], { roles: [], square: true })).toContain('spot is taken');
 });

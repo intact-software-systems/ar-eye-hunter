@@ -11,7 +11,8 @@ import type { Studio } from '../world/studio.ts';
 import { validateWorld } from '../world/world-file.ts';
 import {
     createHarbour,
-    islandAdditions,
+    exhibitId,
+    expandHarbour,
     keepsakes,
     type DisplayRole,
     type IslandLayout
@@ -41,26 +42,24 @@ async function openIsland(studio: Studio, { exhibits, layout, expand }: BuildIsl
         return false;
     }
     const drawings = exhibits.map((choice) => choice.item);
-    const additions = expand ? islandAdditions(view.world, drawings, layout) : [];
-    const copies = additions.filter((item) => item.id.startsWith('exhibit-'));
-    if (expand && copies.length !== drawings.length) {
-        studio.message('Not enough room. Remove a display and stand in Build first.');
+    const proposal = expand
+        ? expandHarbour(view.world, drawings, layout)
+        : {
+            island: createHarbour(studio.nextId(), drawings, layout),
+            copies: exhibits.map((_, index) => exhibitId(index))
+        };
+    if (typeof proposal === 'string') {
+        studio.message(proposal);
         return false;
     }
-    if (additions.some((item) => view.world.objects.some((old) => old.id === item.id))) {
-        studio.message('That spot is taken. Remove the existing stage, seats or keepsake in Build first.');
-        return false;
-    }
-    const island = expand
-        ? { ...view.world, objects: [...view.world.objects, ...additions] }
-        : createHarbour(studio.nextId(), drawings, layout);
+    const { island, copies } = proposal;
     const [issue] = validateWorld(island);
     if (issue) {
         studio.message('Try another display. ' + issue);
         return false;
     }
     if (expand) {
-        if (!isIsland(view.world) || !additions.length || view.pending || view.editing) {
+        if (!isIsland(view.world) || view.pending || view.editing) {
             return false;
         }
         studio.mode('Build');
@@ -75,8 +74,7 @@ async function openIsland(studio: Studio, { exhibits, layout, expand }: BuildIsl
         return false;
     }
     for (const [index, choice] of exhibits.entries()) {
-        const object = expand ? copies[index].id : 'exhibit-' + index;
-        studio.linkPortal(object, choice.home === island.id ? '' : choice.home);
+        studio.linkPortal(copies[index], choice.home === island.id ? '' : choice.home);
     }
     await studio.files.draftSave;
     if (studio.snapshot().world.id !== island.id) {

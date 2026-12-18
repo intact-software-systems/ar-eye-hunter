@@ -125,7 +125,7 @@ export function createHarbour(
     return { ...world, objects: [...cottage, ...lamps, ...islandAdditions(world, exhibits, layout)] };
 }
 
-export function islandAdditions(world: FjordWorld, exhibits: readonly WorldObject[], layout: IslandLayout) {
+function islandAdditions(world: FjordWorld, exhibits: readonly WorldObject[], layout: IslandLayout) {
     const items = layout.square ? villageSquare(world) : [];
     if (layout.keepsake) {
         const sketch = extrude(keepsakes[layout.keepsake], layout.keepsake === 'Tree' ? 6 : 2);
@@ -142,4 +142,16 @@ export function islandAdditions(world: FjordWorld, exhibits: readonly WorldObjec
         exhibit(world, source, { index: spaces[index], role: layout.roles[index] ?? 'Gallery' })
     );
     return [...items, ...gallery];
+}
+
+export function expandHarbour(world: FjordWorld, drawings: readonly WorldObject[], layout: IslandLayout) {
+    const additions = islandAdditions(world, drawings, layout);
+    const copies = additions.map((item) => item.id).filter((id) => id.startsWith('exhibit-'));
+    if (copies.length !== drawings.length) {
+        return 'Not enough room. Remove a display and stand in Build first.';
+    }
+    if (additions.some((item) => world.objects.some((old) => old.id === item.id))) {
+        return 'That spot is taken. Remove the existing stage, seats or keepsake in Build first.';
+    }
+    return { island: { ...world, objects: [...world.objects, ...additions] }, copies };
 }

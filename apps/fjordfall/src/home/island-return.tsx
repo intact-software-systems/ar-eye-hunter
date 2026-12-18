@@ -131,17 +131,7 @@ function Arrival({ studio, island, target, friends, disabled, choose, depart }: 
                     {island.objects.map((item) => (
                         <option key={item.id} value={item.id}>
                             {friends.some((friend) => friend?.object === item.id) ? '♥ ' : ''}
-                            {item.id === 'pier-0'
-                                ? 'Pier'
-                                : item.villagePart === 'Door'
-                                ? 'My house'
-                                : item.id.startsWith('exhibit-')
-                                ? (item.abilities?.enabled.includes('Fly')
-                                    ? 'Fly · '
-                                    : item.abilities?.enabled.includes('Float')
-                                    ? 'Sail · '
-                                    : 'Snapshot · ') + item.name
-                                : item.name}
+                            {landmarkName(item)}
                         </option>
                     ))}
                 </select>
@@ -198,4 +188,23 @@ async function visit({ studio, island, enter }: LandingProps, target: WorldObjec
             studio.message('Could not remember this arrival.');
         }
     }
+}
+
+function landmarkName(item: WorldObject) {
+    if (item.id === 'pier-0') {
+        return 'Pier';
+    }
+    if (item.villagePart === 'Door') {
+        return 'My house';
+    }
+    if (!item.id.startsWith('exhibit-')) {
+        return item.name;
+    }
+    if (item.abilities?.enabled.includes('Fly')) {
+        return 'Fly · ' + item.name;
+    }
+    if (item.abilities?.enabled.includes('Float')) {
+        return 'Sail · ' + item.name;
+    }
+    return 'Snapshot · ' + item.name;
 }
