@@ -40,6 +40,12 @@ import {
 } from './al-inbound-work-entry.ts';
 import { readALSessionUntoldWait } from './session-conversation/al-session-conversation-read.ts';
 
+/** The ends of a delivery row no attempt follows: the attempts ran out, or one ended unretryable. */
+const AL_INBOUND_UNFINISHED_STATUSES: ReadonlySet<EntityStatus> = new Set([
+    EntityStatus.FAILED,
+    EntityStatus.NON_RETRYABLE
+]);
+
 /** A delivery on its track, and which tracks the runtime reading it observes. */
 interface ALInboundOrderedDeliveryInput {
     readonly trackKey: string;
@@ -52,9 +58,22 @@ export interface ALInboundOrderedDeliveryRead {
     readonly predecessor: ALInboundDeliveryPredecessor | undefined;
 }
 
+/**
+ * What a delivery waits on: a delivery row still to run (`effect`), a session's predecessor whose delivery ended for good
+ * (`unfinished`), told in its place before the delivery goes on, or nothing this track can order (`resync-required`).
+ */
 export type ALInboundDeliveryPredecessor =
     | { readonly kind: 'effect'; }
+    | ALInboundUnfinishedPredecessor
     | { readonly kind: 'resync-required'; };
+
+/** A session's predecessor whose delivery row ended for good: its slot's track and sequence, and the row it names. */
+export interface ALInboundUnfinishedPredecessor {
+    readonly kind: 'unfinished';
+    readonly trackKey: string;
+    readonly seq: number;
+    readonly effectId: string;
+}
 
 /** The delivery row a track's slot names, and the carrier whose lane claims it. */
 export interface ALInboundOrderedSuccessor {
@@ -111,7 +130,7 @@ export class ALInboundDurableEffectStore {
                 completedThrough,
                 predecessor: next === undefined
                     ? await this.readOwnPredecessor(session, { trackKey, seq: beforeSeq, observer, completedThrough })
-                    : await this.readDeliveryPredecessor(session, next)
+                    : await this.readDeliveryPredecessor(session, next, observer)
             };
         });
     }
@@ -139,7 +158,7 @@ export class ALInboundDurableEffectStore {
             const predecessor = await this.readReachingSlotMessage(session, waitedSlot);
             const waited = predecessor === undefined
                 ? await this.readOrderingPredecessor(session, waitedSlot)
-                : await this.readDeliveryPredecessor(session, predecessor);
+                : await this.readDeliveryPredecessor(session, predecessor, delivery.observer);
             if (waited !== undefined) {
                 return waited;
             }
@@ -157,7 +176,7 @@ export class ALInboundDurableEffectStore {
         delivery: ALInboundOrderedDeliveryInput & ALInboundDeliveryPosition
     ): Promise<ALInboundDeliveryPredecessor | undefined> {
         const owed = await this.readOwedSlotMessageBelow(session, delivery);
-        return owed === undefined ? undefined : await this.readDeliveryPredecessor(session, owed);
+        return owed === undefined ? undefined : await this.readDeliveryPredecessor(session, owed, delivery.observer);
     }
 
     /**
@@ -314,16 +333,28 @@ export class ALInboundDurableEffectStore {
         return ordering.lastContiguousSeq < waited.seq ? { kind: 'effect' } : undefined;
     }
 
+    /**
+     * What the delivery after a slot waits on, by the row the slot names: that row while it may still run. A session
+     * cannot tell why a delivery ended for good, nor whether its app received the copy, so a row `FAILED` or
+     * `NON_RETRYABLE` is `unfinished`, its copy told in its place by its status alone, as when the tab that held its last
+     * attempt died; and a row gone while its slot lives is waited on, as the look tells the copy once its slot ends.
+     */
     private async readDeliveryPredecessor(
         session: ALAdmissionReadSession,
-        snapshot: ALInboundOrderedDeliverySnapshot
+        snapshot: ALInboundOrderedDeliverySnapshot,
+        observer: ALOrderingObserver
     ): Promise<ALInboundDeliveryPredecessor> {
         if (snapshot.delivery === undefined) {
             return { kind: 'effect' };
         }
-        const entry = await session.readWork(toALInboundWorkKey(this.namespace, snapshot.delivery.effectId));
+        const { effectId } = snapshot.delivery;
+        const entry = await session.readWork(toALInboundWorkKey(this.namespace, effectId));
+        const addressed = observer === 'addressed';
         if (entry === undefined) {
-            return { kind: 'resync-required' };
+            return { kind: addressed ? 'effect' : 'resync-required' };
+        }
+        if (addressed && AL_INBOUND_UNFINISHED_STATUSES.has(entry.status)) {
+            return { kind: 'unfinished', trackKey: snapshot.trackKey, seq: snapshot.seq, effectId };
         }
         if (!NOT_COMPLETED_RETRYABLE_STATUSES.has(entry.status) && entry.status !== EntityStatus.COMPLETED) {
             return { kind: 'resync-required' };

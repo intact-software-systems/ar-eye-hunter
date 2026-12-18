@@ -338,7 +338,7 @@ describe('a session whose page cannot finish delivering a copy', () => {
         const notices = createNoticePage(`notices-unfinished-unstored-${storage}`, storage, {
             overrides: {
                 commitDeliveryCompletion: async (commit, completion) =>
-                    completion.seq === 2 && completion.refused === null ? 'conflict' : await commit(completion)
+                    completion.seq === 2 && completion.dropped === null ? 'conflict' : await commit(completion)
             }
         });
         await admit(notices.page, { seq: 1, priorSeq: 0 });

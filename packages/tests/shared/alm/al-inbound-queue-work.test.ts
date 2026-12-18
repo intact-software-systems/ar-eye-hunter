@@ -13,6 +13,7 @@ import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
+import type { ALOrderingObserver } from '@shared/alm/inbound/admission/resolve-al-ordering-observer-role.ts';
 import { createALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { decodeALInboundWorkEntry, type ALPersistedInboundEffect } from '@shared/alm/inbound/al-inbound-work-entry.ts';
@@ -537,104 +538,160 @@ it.each(['volatile', 'local-inbox'] as const)('keeps one buffered work owner acr
     expect((await store.readOrderedDelivery(trackKey, 3, 'addressed')).completedThrough).toBe(2);
 });
 
-it.each(['FAILED', 'NON_RETRYABLE', 'expired', 'missing', 'malformed'] as const)(
-    'requests resynchronization after a %s predecessor and still delivers independent work',
-    async (failure) => {
-        vi.useFakeTimers({ toFake: ['Date'] });
-        onTestFinished(() => {
-            vi.useRealTimers();
-        });
-        const backend = new InMemoryAdmissionBackend(createInMemoryALAdmissionState(), Date.now);
-        const store = createALInboundAdmissionStore({
-            nowMs: Date.now,
-            namespace: `predecessor-${failure}`,
-            backend,
-            orderingTrackTtlMs: 60_000,
-            supersedenceTrackTtlMs: 60_000,
-            retention: normalizeALRuntimeStoreRetention(),
-            maxOrderingTracks: undefined,
-            maxDeliveredMarkers: undefined
-        });
-        const engine = new InboxOutboxEngine();
-        onTestFinished(() => engine.stop());
-        const controls: ALMessage[] = [];
-        const delivered: string[] = [];
-        let available = false;
-        const runtime = new ALInboundMessageRuntime({
-            readUpstreamPeerId: () => undefined,
-            readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
-            isRoutedPeerReady: () => false,
-            isLayoutChildPeer: () => false,
-            receiptProofs: { kind: 'carrier-authenticated' },
-            orderingObserver: 'addressed',
-            carrier: 'rtc',
-            ...createDefaultALInboundRuntimeResources({
-                selfPeerId: 'receiver',
-                stores: { admissionStore: store, workQueue: backend.workQueue },
-                queueEngine: engine,
-                toInboxEntry: (message) => QueueBoxUtilities.toResourceEntryFromMsg(message, 'inbox', Temporal.Now.instant())
-            }),
+type PredecessorFailure = 'FAILED' | 'NON_RETRYABLE' | 'expired' | 'missing' | 'malformed';
 
-            planIncomingMessage: (message, source, observations) =>
-                planALMessageHandling(message, {
-                    ...observations,
-                    selfPeerId: 'receiver',
-                    fromPeerId: source.kind === 'trusted-server' ? message.id.senderId : source.peerId
-                }),
-            dispatchInboxEntry: async (entry) => {
-                if (!available) {
-                    return 'retry';
-                }
-                delivered.push(decodePersistedALMessage(entry.resource).id.msgId);
-            },
-            sendControlMessages: async (messages) => {
-                controls.push(...messages);
-            },
-            diagnostics: undefined
-        });
-        onTestFinished(() => runtime.dispose());
-        await runtime.admitIncomingMessage(createOrderedMessage(1), { kind: 'rtc-peer', peerId: 'sender' });
-        const keys = await backend.workQueue.getAllKeys();
-        expect(keys).toHaveLength(1);
-        const predecessor = (await backend.workQueue.getItem(keys[0]))!;
-        if (failure === 'missing') {
-            await backend.workQueue.removeItem(predecessor.key);
-        }
-        else {
-            expect(
-                await backend.workQueue.replaceIfObserved(predecessor, {
-                    ...predecessor,
-                    status: failure === 'FAILED' || failure === 'NON_RETRYABLE' ? failure : predecessor.status,
-                    resource: failure === 'malformed' ? '{invalid-json' : predecessor.resource,
-                    audit: failure === 'expired'
-                        ? { ...predecessor.audit, expiryTs: Temporal.Instant.fromEpochMilliseconds(Date.now() - 1) }
-                        : predecessor.audit,
-                    dequeueAudit: { ...predecessor.dequeueAudit, nextTs: undefined }
-                })
-            ).not.toBeNull();
-        }
-        vi.setSystemTime(Date.now() + 10_001);
-        if (failure === 'malformed') {
-            await expect.poll(async () => {
-                await engine.runOnce();
-                return (await backend.workQueue.getItem(predecessor.key))?.status;
-            }).toBe(EntityStatus.NON_RETRYABLE);
-        }
-        available = true;
-        await runtime.admitIncomingMessage(createOrderedMessage(2), { kind: 'rtc-peer', peerId: 'sender' });
-        const independent = { ...createOrderedMessage(3), ordering: undefined };
-        await runtime.admitIncomingMessage(independent, { kind: 'rtc-peer', peerId: 'sender' });
+interface PredecessorFailureFixture {
+    readonly runtime: ALInboundMessageRuntime;
+    readonly engine: InboxOutboxEngine;
+    readonly delivered: readonly string[];
+    readonly skips: readonly string[];
+    /** Every NACK the receiver sent, as `msgId reason`. */
+    readonly nacks: () => readonly string[];
+}
+
+/** A receiver whose message 1's delivery row ended as `failure` names, after which messages 2 and 3 arrive. */
+async function createPredecessorFailure(
+    failure: PredecessorFailure,
+    orderingObserver: ALOrderingObserver
+): Promise<PredecessorFailureFixture> {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    onTestFinished(() => {
+        vi.useRealTimers();
+    });
+    const backend = new InMemoryAdmissionBackend(createInMemoryALAdmissionState(), Date.now);
+    const store = createALInboundAdmissionStore({
+        nowMs: Date.now,
+        namespace: `predecessor-${failure}-${orderingObserver}`,
+        backend,
+        orderingTrackTtlMs: 60_000,
+        supersedenceTrackTtlMs: 60_000,
+        retention: normalizeALRuntimeStoreRetention(),
+        maxOrderingTracks: undefined,
+        maxDeliveredMarkers: undefined
+    });
+    const engine = new InboxOutboxEngine();
+    onTestFinished(() => engine.stop());
+    const controls: ALMessage[] = [];
+    const delivered: string[] = [];
+    const skips: string[] = [];
+    let available = false;
+    const runtime = new ALInboundMessageRuntime({
+        readUpstreamPeerId: () => undefined,
+        readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
+        isRoutedPeerReady: () => false,
+        isLayoutChildPeer: () => false,
+        receiptProofs: { kind: 'carrier-authenticated' },
+        orderingObserver,
+        carrier: 'rtc',
+        ...createDefaultALInboundRuntimeResources({
+            selfPeerId: 'receiver',
+            stores: { admissionStore: store, workQueue: backend.workQueue },
+            queueEngine: engine,
+            toInboxEntry: (message) => QueueBoxUtilities.toResourceEntryFromMsg(message, 'inbox', Temporal.Now.instant())
+        }),
+
+        planIncomingMessage: (message, source, observations) =>
+            planALMessageHandling(message, {
+                ...observations,
+                selfPeerId: 'receiver',
+                fromPeerId: source.kind === 'trusted-server' ? message.id.senderId : source.peerId
+            }),
+        dispatchInboxEntry: async (entry) => {
+            if (!available) {
+                return 'retry';
+            }
+            delivered.push(decodePersistedALMessage(entry.resource).id.msgId);
+        },
+        sendControlMessages: async (messages) => {
+            controls.push(...messages);
+        },
+        onOrderingSkip: (skip) => {
+            skips.push(`${skip.reason} ${skip.fromSeq}-${skip.throughSeq}`);
+        },
+        diagnostics: undefined
+    });
+    onTestFinished(() => runtime.dispose());
+    await runtime.admitIncomingMessage(createOrderedMessage(1), { kind: 'rtc-peer', peerId: 'sender' });
+    const keys = await backend.workQueue.getAllKeys();
+    expect(keys).toHaveLength(1);
+    const predecessor = (await backend.workQueue.getItem(keys[0]))!;
+    if (failure === 'missing') {
+        await backend.workQueue.removeItem(predecessor.key);
+    }
+    else {
+        expect(
+            await backend.workQueue.replaceIfObserved(predecessor, {
+                ...predecessor,
+                status: failure === 'FAILED' || failure === 'NON_RETRYABLE' ? failure : predecessor.status,
+                resource: failure === 'malformed' ? '{invalid-json' : predecessor.resource,
+                audit: failure === 'expired'
+                    ? { ...predecessor.audit, expiryTs: Temporal.Instant.fromEpochMilliseconds(Date.now() - 1) }
+                    : predecessor.audit,
+                dequeueAudit: { ...predecessor.dequeueAudit, nextTs: undefined }
+            })
+        ).not.toBeNull();
+    }
+    vi.setSystemTime(Date.now() + 10_001);
+    if (failure === 'malformed') {
         await expect.poll(async () => {
             await engine.runOnce();
-            return controls.map((control) => decodeALControlMessage(control).right);
-        }).toContainEqual(expect.objectContaining({
-            type: 'nack',
-            payload: expect.objectContaining({ msgId: 'message-2', reason: 'resync-required', missingRanges: [] })
-        }));
+            return (await backend.workQueue.getItem(predecessor.key))?.status;
+        }).toBe(EntityStatus.NON_RETRYABLE);
+    }
+    available = true;
+    await runtime.admitIncomingMessage(createOrderedMessage(2), { kind: 'rtc-peer', peerId: 'sender' });
+    const independent = { ...createOrderedMessage(3), ordering: undefined };
+    await runtime.admitIncomingMessage(independent, { kind: 'rtc-peer', peerId: 'sender' });
+    const nacks = () =>
+        controls.flatMap((control) => {
+            const decoded = decodeALControlMessage(control).right;
+            return decoded?.type === 'nack' ? [`${decoded.payload.msgId} ${decoded.payload.reason}`] : [];
+        });
+    return { runtime, engine, delivered, skips, nacks };
+}
+
+it.each(['FAILED', 'NON_RETRYABLE', 'expired', 'missing', 'malformed'] as const)(
+    'at the WS server, requests resynchronization after a %s predecessor and still delivers independent work',
+    async (failure) => {
+        const { engine, delivered, nacks } = await createPredecessorFailure(failure, 'every-track');
+        await expect.poll(async () => {
+            await engine.runOnce();
+            return nacks();
+        }).toContain('message-2 resync-required');
         await expect.poll(async () => {
             await engine.runOnce();
             return [...delivered];
         }).toEqual(['message-3']);
+    }
+);
+
+// D1: a session cannot tell why a delivery ended for good, so it tells the copy in its place and goes on.
+it.each(['FAILED', 'NON_RETRYABLE', 'malformed'] as const)(
+    'at a session, tells a %s predecessor unfinished, then delivers the message after it and independent work',
+    async (failure) => {
+        const { engine, delivered, skips, nacks } = await createPredecessorFailure(failure, 'addressed');
+        await expect.poll(async () => {
+            await engine.runOnce();
+            return [...delivered].toSorted();
+        }).toEqual(['message-2', 'message-3']);
+        expect(skips).toEqual(['delivery-unfinished 1-1']);
+        expect(nacks()).toEqual([]);
+    }
+);
+
+// A row gone while its slot lives is waited on: the session tells the copy once its slot ends.
+it.each(['expired', 'missing'] as const)(
+    'at a session, waits on a predecessor whose row is %s while its slot lives, and still delivers independent work',
+    async (failure) => {
+        const { engine, delivered, skips, nacks } = await createPredecessorFailure(failure, 'addressed');
+        await expect.poll(async () => {
+            await engine.runOnce();
+            return [...delivered];
+        }).toEqual(['message-3']);
+        await engine.runOnce();
+        expect(delivered).toEqual(['message-3']);
+        expect(skips).toEqual([]);
+        expect(nacks()).toEqual([]);
     }
 );
 

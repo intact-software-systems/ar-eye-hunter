@@ -49,6 +49,7 @@ import type { ALDurableWorkOwnership } from '@shared/alm/work/al-durable-work-ow
 import type { IndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { IndexedDbStringPersistenceProvider } from '@shared/persistence/indexed-db-string-persistence-provider.ts';
 import { NonRetryableException } from '@shared/queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
+import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
@@ -362,6 +363,19 @@ export async function readInboundTestWorkRows(stores: ALInboundRuntimeStores): P
     const { workQueue, admissionStore } = stores;
     const rows = await Promise.all((await workQueue.getAllKeys()).map(async (key) => await workQueue.getItem(key)));
     return rows.flatMap((row) => row === undefined || row === null ? [] : [decodeALInboundWorkEntry(row, admissionStore.namespace)]);
+}
+
+/**
+ * Marks every work row completed in place, so a slot that names one stands with no delivery left to complete it: a
+ * session can no longer order the track past it, and answers the delivery after it `resync-required`.
+ */
+export async function completeEveryWorkRow(workQueue: ALInboundRuntimeStores['workQueue']): Promise<void> {
+    for (const key of await workQueue.getAllKeys()) {
+        const row = await workQueue.getItem(key);
+        if (row !== undefined && row !== null) {
+            await workQueue.replaceIfObserved(row, { ...row, status: EntityStatus.COMPLETED });
+        }
+    }
 }
 
 export interface InboundTestMessageInput {

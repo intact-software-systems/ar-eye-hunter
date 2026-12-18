@@ -249,6 +249,7 @@ export const AL_SESSION_CONVERSATION_FIELDS = [
 const GAP_FIELDS = ['from', 'to', 'message', 'carrier', 'dueAtMs', 'ask'] as const;
 const NOTICE_FIELDS = ['fromSeq', 'throughSeq', 'reason', 'carrier', 'message', 'telling'] as const;
 const NOTICE_REASONS: ReadonlySet<string> = new Set<ALInboundOrderingSkipReason>([
+    'delivery-unfinished',
     'gave-up',
     'held-message-expired',
     'held-message-lost',

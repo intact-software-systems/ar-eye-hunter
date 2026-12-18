@@ -98,16 +98,20 @@ export function resolveALSessionGoneReason(
     return stored.deliverableUntilMs < stored.expiresAtMs ? 'held-message-lost' : 'held-message-expired';
 }
 
-/** Stored copies the page will not deliver, and why: a newer copy of their key replaced them, or it refused them. */
+/**
+ * Stored copies the page will not deliver, and why: a newer copy of their key replaced them, it refused them, or it
+ * could not finish their delivery.
+ */
 export interface ALSessionDropped {
     readonly dropped: readonly Readonly<{ seq: number; message: ALInboundMessageReference; }>[];
-    readonly reason: Extract<ALInboundOrderingSkipReason, `held-message-${string}`>;
+    readonly reason: Extract<ALInboundOrderingSkipReason, `held-message-${string}` | 'delivery-unfinished'>;
     readonly carrier: ALDeliveryCarrier;
 }
 
 /**
  * The record after the page dropped stored copies: an arriving copy replaced held ones, whose slots it deletes, or the
- * page refused one at its delivery, whose completion deletes its slot. Each is no longer owed, and is told in its place.
+ * page refused one at its delivery or could not finish it, and the completion that says so deletes its slot. Each is
+ * no longer owed, and is told in its place.
  */
 export function toALSessionDropped(
     conversation: ALSessionConversation,

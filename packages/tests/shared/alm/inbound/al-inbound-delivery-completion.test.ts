@@ -56,7 +56,7 @@ async function commitCompletion(
         observedSlot: read.snapshot,
         observedProgress: read.observations.deliveryProgress!.value!,
         undeliveredOwner: null,
-        refused: null
+        dropped: null
     });
 }
 

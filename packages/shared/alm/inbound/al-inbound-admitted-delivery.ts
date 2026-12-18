@@ -449,6 +449,11 @@ export class ALInboundAdmittedDelivery {
                     kind: 'settled',
                     completion: await this.orderedDelivery.reject(msg, readiness.completedThrough)
                 };
+            case 'unfinished':
+                return {
+                    kind: 'settled',
+                    completion: await this.orderedDelivery.tellUnfinished(readiness)
+                };
             case 'ready':
                 return { kind: 'dispatch', readyThrough: readiness.readyThrough };
         }

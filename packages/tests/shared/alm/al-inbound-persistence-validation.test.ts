@@ -815,7 +815,9 @@ describe('inbound admission persisted values', () => {
         const [reservation] = await claimWork(port, store.namespace);
         await workQueue.releaseEntries([{ entry: reservation!.entry, disposition: { status: EntityStatus.COMPLETED, delayMs: null } }]);
         await workQueue.removeItem(work.entry.key);
-        expect(await store.readOrderedDelivery(snapshot.trackKey, 3, 'addressed')).toEqual({ completedThrough: 1, predecessor: { kind: 'resync-required' } });
+        // A session waits while the slot lives, and tells its copy once the slot ends; the WS server resynchronizes.
+        expect(await store.readOrderedDelivery(snapshot.trackKey, 3, 'addressed')).toEqual({ completedThrough: 1, predecessor: { kind: 'effect' } });
+        expect(await store.readOrderedDelivery(snapshot.trackKey, 3, 'every-track')).toEqual({ completedThrough: 1, predecessor: { kind: 'resync-required' } });
         await backend.write((transaction) =>
             transaction.set(`inbound:delivered:${snapshot.trackKey}`, { completedThrough: 2, expireAtTimestamp: Date.now() + 60_000 })
         );

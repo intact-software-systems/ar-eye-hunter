@@ -320,6 +320,9 @@ export function computeALInboundPredecessorReadiness(
     if (predecessor.kind === 'effect') {
         return { kind: 'waiting' };
     }
+    if (predecessor.kind === 'unfinished') {
+        return predecessor;
+    }
     return { kind: 'resync-required', completedThrough: orderedDelivery.completedThrough };
 }
 

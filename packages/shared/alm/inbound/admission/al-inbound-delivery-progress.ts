@@ -30,10 +30,11 @@ export interface ALInboundDeliveryCompletion {
     /** The `completedThrough` the delivery's readiness found it ready at (`computeALInboundDeliveryCompletion`). */
     readonly readyThrough: number;
     /**
-     * A session's copy its plan refused at delivery, stored as a notice in its conversation's record by the same write,
-     * so the app is told of it once, in its place, by the lane that tells notices; `null` for any other completion.
+     * A session's copy the page will not deliver, stored as a notice in its conversation's record by the same write, so
+     * the app is told of it once, in its place, by the lane that tells notices: its plan refused it at its delivery, or
+     * its delivery ended for good (`ALInboundOrderedDelivery.tellUnfinished`). `null` for any other completion.
      */
-    readonly refused: ALSessionDropped | null;
+    readonly dropped: ALSessionDropped | null;
 }
 
 /**
@@ -43,7 +44,7 @@ export interface ALInboundDeliveryCompletion {
  * when the stored `completedThrough` or the stored slot is not the one the completion read, or when those facts place no
  * completion; nothing is written then. The slot's recorded copies are not compared: a held copy that arrives after the
  * release records its pair there, and that copy is answered at its next retry, so it must not undo a completion whose
- * message the application already holds. A session's refused copy stores its notice in its conversation's record and
+ * message the application already holds. A session's dropped copy stores its notice in its conversation's record and
  * leaves the progress where it stands: the lane that tells the notice moves it past, so no delivery after it goes first.
  */
 export function computeALInboundDeliveryCompletionMutations(
@@ -69,8 +70,8 @@ export function computeALInboundDeliveryCompletionMutations(
     if (completes === undefined) {
         return Either.ofLeft('conflict');
     }
-    const noticed = completion.refused !== null && isALSessionConversation(record)
-        ? toALSessionDropped(record, completion.refused)
+    const noticed = completion.dropped !== null && isALSessionConversation(record)
+        ? toALSessionDropped(record, completion.dropped)
         : undefined;
     return Either.ofRight([
         noticed === undefined
@@ -92,7 +93,7 @@ export function computeALInboundDeliveryCompletionMutations(
 export interface ALInboundDeliveryCompletionStored {
     readonly slot: ALInboundResolvedDeliverySnapshot | undefined;
     readonly progress: ALInboundDeliveryProgress | undefined;
-    /** The track's ordering record; read only for a refused copy, whose notice a session's record stores. */
+    /** The track's ordering record; read only for a dropped copy, whose notice a session's record stores. */
     readonly record: ALOrderingTrackSnapshot | undefined;
 }
 

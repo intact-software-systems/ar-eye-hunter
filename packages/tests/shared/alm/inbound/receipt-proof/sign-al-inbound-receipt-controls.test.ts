@@ -32,6 +32,7 @@ import { Either } from '@shared/resilience/Either.ts';
 import { toTestALAckPayload, verifyTestALReceiptControl } from '../../../../al-control-test-payloads.ts';
 import { createAvailablePublicationCryptoFixture } from '../../../signature/publication-crypto-fixtures.ts';
 import {
+    completeEveryWorkRow,
     createInboundTestMessage,
     createInboundTestRuntime,
     createInboundTestStores,
@@ -433,9 +434,7 @@ describe('the receipt controls an RTC counted recipient sends', () => {
         let dispatchable = false;
         const fixture = createSigningRuntime({ name: 'ordered-reject', canDispatchMessage: () => dispatchable });
         await admitAsRecipient(fixture, createOrderedReceiverUnicast('reject-1', 1), false);
-        for (const key of await fixture.stores.workQueue.getAllKeys()) {
-            await fixture.stores.workQueue.removeItem(key);
-        }
+        await completeEveryWorkRow(fixture.stores.workQueue);
         dispatchable = true;
 
         await fixture.runtime.admitIncomingMessage(createOrderedReceiverUnicast('reject-2', 2), RTC_SOURCE);
