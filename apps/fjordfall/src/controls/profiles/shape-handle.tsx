@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { Raycaster, Vector2 } from 'three';
-import { colourNames } from '../../drawing/palette.ts';
 
 import { computeVolume, type SceneHit } from '../../drawing/extrusion.ts';
+import { colourNames } from '../../drawing/palette.ts';
 import { computeShapePatch, gestures, type ShapeSettings } from '../../drawing/sculpt/shape-patch.ts';
 import type { RuleFocus } from '../../rules/rule-editor.tsx';
 import { pickSurface } from '../../scene/editing/scene-picking.ts';
@@ -35,7 +35,7 @@ export function ShapeHandle({ studio, item }: RuleFocus) {
         </>
     );
 }
-function usePatch({ studio, item }: ShapeDialogProps) {
+function usePatch({ studio, item }: ShapeDialogProps, minimum: number) {
     const { canvas, stage, failed } = useStage(item, studio.graphics.level);
     const [patch, select] = useState<Patch>();
     const drag = useRef<Drag | undefined>(undefined);
@@ -58,7 +58,10 @@ function usePatch({ studio, item }: ShapeDialogProps) {
         const rect = e.currentTarget.getBoundingClientRect();
         const target = patch ?? pick(rect.width / 2, rect.height / 2, rect);
         if (target) {
-            select({ ...target, amount: Math.max(-4, Math.min(4, target.amount + (e.key === 'ArrowUp' ? 1 : -1))) });
+            select({
+                ...target,
+                amount: Math.max(minimum, Math.min(4, target.amount + (e.key === 'ArrowUp' ? 1 : -1)))
+            });
         }
     }
     function pick(x: number, y: number, rect: DOMRect) {
@@ -74,8 +77,8 @@ function usePatch({ studio, item }: ShapeDialogProps) {
 
     return { canvas, failed, patch, select, drag, keyboard, angle, rotate, pick };
 }
-function useDrag(props: ShapeDialogProps) {
-    const editor = usePatch(props);
+function useDrag(props: ShapeDialogProps, minimum: number) {
+    const editor = usePatch(props, minimum);
     const { patch, select, drag, angle, rotate, pick } = editor;
     function interrupt() {
         if (drag.current) {
@@ -112,7 +115,7 @@ function useDrag(props: ShapeDialogProps) {
             rotate(start.angle + (e.clientX - start.x) / 90);
             return;
         }
-        select({ ...start.patch, amount: Math.max(-4, Math.min(4, Math.round((start.y - e.clientY) / 16))) });
+        select({ ...start.patch, amount: Math.max(minimum, Math.min(4, Math.round((start.y - e.clientY) / 16))) });
     }
     function release(e: PointerEvent<HTMLCanvasElement>) {
         if (drag.current?.pointer === e.pointerId) {
@@ -171,11 +174,12 @@ function PatchOptions(
     );
 }
 interface ViewProps {
+    readonly scarf: boolean;
     readonly editor: ReturnType<typeof useDrag>;
     readonly preview: WorldObject | undefined;
     readonly level: number;
 }
-function TouchView({ editor, preview, level }: ViewProps) {
+function TouchView({ editor, preview, level, scarf }: ViewProps) {
     const { canvas, patch, down, move, release, interrupt, keyboard, angle } = editor;
     const amount = patch?.amount ?? 0;
     return (
@@ -202,6 +206,17 @@ function TouchView({ editor, preview, level }: ViewProps) {
                 />
             )}
             {patch && (
+                <output
+                    aria-hidden="true"
+                    style={{
+                        left: patch.x + (patch.x < 80 ? 54 : -54),
+                        top: 'clamp(18px,' + patch.y + 'px,100% - 18px)'
+                    }}
+                >
+                    {scarf ? 1 + Math.max(0, amount) : amount > 0 ? '+' + amount : amount}
+                </output>
+            )}
+            {patch && (
                 <i
                     style={{
                         left: patch.x,
@@ -218,15 +233,15 @@ function ShapeDialog(props: ShapeDialogProps) {
     useLayoutEffect(() => ref.current?.showModal(), []);
     const { item, close } = props;
     const { source, apply, notice } = useShapePreview(props, 'Shape by touch');
-    const editor = useDrag(props);
-    const { failed, patch, select } = editor;
-    const amount = patch?.amount ?? 0;
     const [settings, change] = useState<ShapeSettings>({
         gesture: 'Pull / push',
         scarfInk: 4,
         mirror: false,
         protect: false
     });
+    const editor = useDrag(props, settings.gesture === 'Scarf' ? 0 : -4);
+    const { failed, patch, select } = editor;
+    const amount = patch?.amount ?? 0;
     const result = useMemo(() => patch ? computeShapePatch(item, source, { ...settings, ...patch }) : item, [
         patch,
         source,
@@ -254,13 +269,23 @@ function ShapeDialog(props: ShapeDialogProps) {
                 </button>
                 <button
                     disabled={!patch || amount >= 4}
-                    onClick={() => patch && select({ ...patch, amount: amount + 1 })}
+                    onClick={() =>
+                        patch &&
+                        select({
+                            ...patch,
+                            amount: settings.gesture === 'Scarf' ? Math.max(0, amount) + 1 : amount + 1
+                        })}
                 >
                     {settings.gesture === 'Scarf' ? 'Widen' : 'Pull'}
                 </button>
                 <button className="primary" disabled={next === item} onClick={() => apply(next)}>Keep edit</button>
             </div>
-            <TouchView editor={editor} preview={next === item ? undefined : next} level={props.studio.graphics.level} />
+            <TouchView
+                scarf={settings.gesture === 'Scarf'}
+                editor={editor}
+                preview={next === item ? undefined : next}
+                level={props.studio.graphics.level}
+            />
             <PatchOptions settings={settings} change={change} />
             <footer>
                 <ProfileThumbnail

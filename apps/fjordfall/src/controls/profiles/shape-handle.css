@@ -42,3 +42,13 @@ dialog.shape-handle[open] {
     .patch-options label { flex-direction:column; text-align:center; flex:1; font-size:12px; }
     .shape-handle footer canvas { width:90px; height:48px; }
 }
+.touch-view output {
+    position:absolute;
+    transform:translate(-50%, -50%);
+    pointer-events:none;
+    color:#123449;
+    background:var(--mint);
+    border-radius:16px;
+    font-weight:bold;
+    padding:5px 9px;
+}

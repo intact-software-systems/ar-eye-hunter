@@ -109,3 +109,10 @@ inherited the minimum width of its controls. A flexible column and
 stacked checkbox labels now keep the button visible. Both browsers
 passed a cancelled drag before and after rotating the viewport.
 [Portrait](320.png) · [Landscape](568.png)
+
+On review the ring could hide beneath the finger. A second indicator
+now sits 54 px to one side. Tests check its position and cancel via
+a second pointer as well as a system interruption. A failing keyboard
+check showed −1 on a scarf that was still one row wide. The indicator
+now gives its actual requested width, with a minimum of one. Both phone
+engines passed the interrupted gesture, minimum scarf and finish checks.

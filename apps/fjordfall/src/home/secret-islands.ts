@@ -3,7 +3,13 @@ import { computeSize, computeVolume, type Sketch } from '../drawing/extrusion.ts
 import { extrude } from '../library/village/village-drawing.ts';
 import { pine } from '../terrain/archipelago-shore.ts';
 import { baseLevel, createTerrain, type TerrainMaterial } from '../terrain/landscapes.ts';
-import { createObject, createWorld, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    type FjordWorld,
+    type GroundPoint,
+    type WorldObject
+} from '../world/fjord-world.ts';
 
 const hull = extrude([
     '     33           44',
@@ -191,7 +197,7 @@ function workshopTrail(world: FjordWorld, edits: Record<string, TerrainMaterial>
     delete edits['5,4,-36'];
     delete edits['6,4,-36'];
     delete edits['6,4,-42'];
-    function clue(x: number, z: number, destination: string, name: string) {
+    function clue({ x, z }: GroundPoint, destination: string, name: string) {
         signs.push({
             ...createObject(world, 'sign-' + destination, { x, z }),
             name,
@@ -201,8 +207,8 @@ function workshopTrail(world: FjordWorld, edits: Record<string, TerrainMaterial>
             abilities: { ...defaults, enabled: ['Teleport'], destination }
         });
     }
-    clue(3, 11, 'trail', 'Walk through · ' + route.via);
-    clue(6.5, arrival - 8, 'entry', 'Secret workshop');
-    clue(6.5, -42, 'dock', 'Home');
+    clue({ x: 3, z: 11 }, 'trail', 'Walk through · ' + route.via);
+    clue({ x: 6.5, z: arrival - 8 }, 'entry', 'Secret workshop');
+    clue({ x: 6.5, z: -42 }, 'dock', 'Home');
     return signs;
 }

@@ -101,7 +101,12 @@ test('a cancelled drag leaves the original intact on a small phone in both orien
         await page.mouse.down();
         await page.mouse.move(x, y - 20);
         await expect(keep).toBeEnabled();
-        await model.dispatchEvent('pointercancel', { pointerId: 1 });
+        const handle = (await page.locator('.touch-view output').boundingBox())!;
+        expect(Math.abs(handle.x + handle.width / 2 - x)).toBeGreaterThan(36);
+        await model.dispatchEvent(viewport.width === 320 ? 'pointercancel' : 'pointerdown', {
+            pointerId: 2,
+            isPrimary: false
+        });
         await page.mouse.up();
         await expect(keep).toBeDisabled();
     }
