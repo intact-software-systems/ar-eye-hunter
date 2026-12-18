@@ -25,6 +25,7 @@ import { readALOutboundSendAttemptHeld } from './attempt-deadline/read-al-outbou
 import type { ALOutboundControlSource } from './compute-al-outbound-control-admission.ts';
 import { toALOutboundAdmissionVerdict } from './compute-al-outbound-dispatch.ts';
 import type { ALOutboundControlAdmission, ALOutboundPendingControl } from './control/al-outbound-control-admission.ts';
+import type { ALOutboundNotYetInSyncRetryPolicy } from './control/compute-al-outbound-not-yet-in-sync-retry.ts';
 import { isALOutboundRepairAuthorityControl } from './control/is-al-outbound-expected-repair-peer.ts';
 import type { ALOutboundControlAdmissionResult } from './control/read-al-outbound-recipient-proof.ts';
 import { resolveALOutboundReplanRefusalSettlement } from './control/resolve-al-outbound-replan-refusal-settlement.ts';
@@ -115,8 +116,8 @@ export class ALOutboundRepairAdmission<TPrepared> {
     }
 
     /**
-     * A retained control admission owes the same authority check, post-commit retry schedule and stated verdict the
-     * direct path makes, with the run of the claim that replays it: the authority may have ended since it parked.
+     * A retained control admission owes the same authority check, retry policy read and stated verdict the direct path
+     * makes, with the run of the claim that replays it: the authority may have ended since it parked.
      */
     async replayControlAdmission(payload: ALOutboundPendingControl, claimRun: ALWorkClaimRun): Promise<ALWorkOutcome> {
         if (payload.expiresAtMs <= this.dependencies.clock.nowMs()) {
@@ -126,7 +127,10 @@ export class ALOutboundRepairAdmission<TPrepared> {
         return { status: admitted.kind === 'pending-control' ? 'retry' : 'completed' };
     }
 
-    /** A repair authority control is admitted only while its sender holds that authority, on arrival and on each replay. */
+    /**
+     * A repair authority control is admitted only while its sender holds that authority, on arrival and on each replay;
+     * the message's plan that authority reads also names the not-yet-in-sync retry the control's commit writes.
+     */
     private async admitControl(
         arrival: Pick<ALOutboundPendingControl, 'msg' | 'source'>,
         claimRun: ALWorkClaimRun | undefined
@@ -136,8 +140,13 @@ export class ALOutboundRepairAdmission<TPrepared> {
             return { kind: 'not-handled' };
         }
         const control = decoded.right!;
-        const admitted: ALOutboundControlAdmissionResult = await this.readRepairAuthority(control)
-            ? await this.dependencies.controlAdmission.admit(arrival.msg, arrival.source)
+        const read = await this.readAuthorityMessage(control);
+        const admitted: ALOutboundControlAdmissionResult = await this.readRepairAuthority(control, read)
+            ? await this.dependencies.controlAdmission.admit(
+                arrival.msg,
+                arrival.source,
+                this.toNotYetInSyncRetryPolicy(control, read)
+            )
             : { kind: 'not-handled' };
         writeALOutboundControlAdmissionDiagnostic(this.dependencies.diagnostics, {
             control: arrival.msg,
@@ -145,20 +154,29 @@ export class ALOutboundRepairAdmission<TPrepared> {
             admitted,
             claimRun
         });
-        if (admitted.kind === 'committed') {
-            await this.scheduleNotYetInSyncRetryIfRequired(control);
-        }
         return admitted;
     }
 
-    private async readRepairAuthority(control: ALPeerControlMessage): Promise<boolean> {
+    /** The message a repair authority control names, read outside its admission; undefined for any other control. */
+    private async readAuthorityMessage(
+        control: ALPeerControlMessage
+    ): Promise<ALOutboundRepairReadDto<TPrepared> | undefined> {
         if (control.type === 'ack' || !isALOutboundRepairAuthorityControl(control) || this.isRelayChildNack(control)) {
-            return true;
+            return undefined;
         }
-        const read = await this.admissionStore.readRepairMessage(
+        return await this.admissionStore.readRepairMessage(
             control.payload.msgId,
             this.dependencies.planOutgoingMessage
         );
+    }
+
+    private async readRepairAuthority(
+        control: ALPeerControlMessage,
+        read: ALOutboundRepairReadDto<TPrepared> | undefined
+    ): Promise<boolean> {
+        if (read === undefined || control.type === 'ack') {
+            return true;
+        }
         const msg = read.sentSnapshot?.msg;
         if (!msg) {
             return false;
@@ -183,16 +201,6 @@ export class ALOutboundRepairAdmission<TPrepared> {
             repair: read.plan?.repairTracking ?? { enabled: false, algo: 'none', maxAttempts: 0 }
         });
         return planned !== undefined && !planned.dropReason && planned.preparedMessages.length > 0;
-    }
-
-    private async scheduleNotYetInSyncRetryIfRequired(control: ALPeerControlMessage): Promise<void> {
-        // A relay's forward row, which this retry would re-plan as the relay's own send, re-sends on its receipt
-        // schedule instead.
-        if (
-            control.type === 'nack' && control.payload.reason === 'not-yet-in-sync' && !this.isRelayChildNack(control)
-        ) {
-            await this.scheduleNotYetInSyncRetry(control.payload.msgId);
-        }
     }
 
     /** The peers a charged window retries: a relay's forward row its late children, any other row the peers it owes. */
@@ -226,42 +234,27 @@ export class ALOutboundRepairAdmission<TPrepared> {
         return isRoomScopedALMessage(msg) && this.dependencies.planRepairMessage === undefined;
     }
 
-    /** Re-read after the NACK's commit: a message ended since is retried and stated no more. */
-    private async scheduleNotYetInSyncRetry(msgId: string): Promise<void> {
-        const read = await this.admissionStore.readRepairMessage(msgId, this.dependencies.planOutgoingMessage);
-        const msg = read.sentSnapshot?.msg;
-        const retry = read.plan?.retryTracking;
+    /**
+     * The retry a not-yet-in-sync NACK owes, from the plan its authority read. A relay's forward row, which this retry
+     * would re-plan as the relay's own send, re-sends on its receipt schedule instead, so its child's NACK owes none.
+     */
+    private toNotYetInSyncRetryPolicy(
+        control: ALPeerControlMessage,
+        read: ALOutboundRepairReadDto<TPrepared> | undefined
+    ): ALOutboundNotYetInSyncRetryPolicy | undefined {
+        const msg = read?.sentSnapshot?.msg;
+        const retry = read?.plan?.retryTracking;
         if (
-            !msg || read.storedMessage?.ended || !retry?.enabled || retry.maxAttempts <= 0 ||
-            this.isOwnHopRoomSend(msg)
+            control.type !== 'nack' || control.payload.reason !== 'not-yet-in-sync' || !msg || !retry?.enabled ||
+            retry.maxAttempts <= 0 || this.isOwnHopRoomSend(msg)
         ) {
-            return;
+            return undefined;
         }
-
-        const retryDelayMs = Math.max(
-            0,
-            retry.retryDelayMs ?? ALOutboundRepairAdmission.NOT_YET_IN_SYNC_RETRY_DELAY_MS
-        );
-        const retryAtMs = read.nowMs + retryDelayMs;
-        const result = await this.dependencies.controlAdmission.scheduleNotYetInSyncRetry({
-            senderId: msg.id.senderId,
-            expectedVersion: read.clientRecord?.version,
-            msgId,
+        return {
             maxAttempts: retry.maxAttempts,
-            expireAtTimestamp: resolveALMessageExpireAtMs(msg),
-            retryAtMs
-        });
-        if (result.status === 'conflict') {
-            throw new RetryableConflictError('Outbound not-yet-in-sync retry commit conflict');
-        }
-        if (result.status === 'exhausted') {
-            this.dependencies.settlements({
-                kind: 'not-yet-in-sync-exhausted',
-                msgId,
-                traceId: msg.id.traceId,
-                detail: `The not-yet-in-sync retry budget of ${retry.maxAttempts} ran out.`
-            });
-        }
+            retryDelayMs: Math.max(0, retry.retryDelayMs ?? ALOutboundRepairAdmission.NOT_YET_IN_SYNC_RETRY_DELAY_MS),
+            expireAtTimestamp: resolveALMessageExpireAtMs(msg)
+        };
     }
 
     async retryPendingAck(msgId: string): Promise<void> {

@@ -135,7 +135,7 @@ it.each(
                 carrier: 'rtc'
             })
         );
-        expect(await control.admit(ack, 'peer')).toEqual({ kind: 'pending-control' });
+        expect(await control.admit(ack, 'peer', undefined)).toEqual({ kind: 'pending-control' });
         const page = await workQueue.readWorkPage({
             typeId: toALOutboundWorkType(admissionStore.namespace),
             status: EntityStatus.NEW,

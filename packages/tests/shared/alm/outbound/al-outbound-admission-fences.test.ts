@@ -10,7 +10,7 @@ import {
 import { PSqlAdmissionWorkBackend } from '@shared-server/al-runtime/postgres/p-sql-admission-work-backend.ts';
 import { createTestALOutboundControlAdmission } from '@shared-test/shared/create-test-al-outbound-work-port.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { newALAckControlMessage, newALRepairControlMessage } from '@shared/al-contracts/al-control.ts';
+import { newALAckControlMessage, newALNackControlMessage, newALRepairControlMessage } from '@shared/al-contracts/al-control.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import {
     createInMemoryALAdmissionState,
@@ -36,7 +36,6 @@ import {
     toALOutboundMessageFence,
     type ALOutboundAdmissionStore,
     type ALOutboundCommitBundle,
-    type ALOutboundNotYetInSyncRetrySchedule,
     type ALOutboundPlanner
 } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
 import { captureALOutboundPolicy } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
@@ -71,7 +70,7 @@ import {
 } from '../outbound-runtime-test-fixture.ts';
 import { decodeOutboundTestPayload, type OutboundTestPayload } from '../outbound-test-payload.ts';
 
-import { toTestALAckPayload } from '../../../al-control-test-payloads.ts';
+import { toTestALAckPayload, toTestALNackPayload } from '../../../al-control-test-payloads.ts';
 
 const ADMISSION_STORE_NAME = 'entries';
 const FENCE_NAMESPACE = 'fence';
@@ -225,7 +224,7 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
             return await write(operation);
         });
 
-        expect(await control.admit(toDeliveredAck(message, Date.now()), 'peer')).toEqual({
+        expect(await control.admit(toDeliveredAck(message, Date.now()), 'peer', undefined)).toEqual({
             kind: 'rejected',
             reason: 'AL control has no retained outbound message obligation'
         });
@@ -246,7 +245,7 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
                 return await write(operation);
             });
 
-            expect(await control.admit(toDeliveredAck(message, Date.now()), 'peer')).toEqual({ kind: 'committed' });
+            expect(await control.admit(toDeliveredAck(message, Date.now()), 'peer', undefined)).toEqual({ kind: 'committed' });
 
             expect((await fixture.store.readReceiptState(toFenceReceipt(message)))?.ackedPeerIds).toEqual(['peer-1']);
         }
@@ -302,7 +301,7 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
             clock: { nowMs: () => Date.now() }
         });
 
-        expect(await control.admit(toDeliveredAck(message, Date.now()), 'peer')).toEqual({ kind: 'committed' });
+        expect(await control.admit(toDeliveredAck(message, Date.now()), 'peer', undefined)).toEqual({ kind: 'committed' });
 
         expect(await fixture.store.commitBundle(send)).toBe('committed');
     });
@@ -320,7 +319,7 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
         });
 
         // The next in-call attempt reads the moved message afresh: the ACK now confirms no peer the receipt waits on.
-        expect(await control.admit(toDeliveredAck(message, Date.now()), 'peer')).toEqual({
+        expect(await control.admit(toDeliveredAck(message, Date.now()), 'peer', undefined)).toEqual({
             kind: 'rejected',
             reason: 'AL acknowledgement confirms no peer of the pending outbound receipt'
         });
@@ -341,7 +340,7 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
                 preparedMessages: []
             }))
         );
-        expect(await control.admit(toDeliveredAck(message, Date.now()), 'peer')).toEqual({ kind: 'committed' });
+        expect(await control.admit(toDeliveredAck(message, Date.now()), 'peer', undefined)).toEqual({ kind: 'committed' });
         const before = await fixture.readAdmissionState();
 
         expect(await fixture.store.commitBundle(decided)).toBe('conflict');
@@ -446,7 +445,7 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
         const message = await seedControlObligation(fixture.store, { orderingKey: 'stream', epoch: 1, seq: 3 });
         // A relay's retransmit requests from two positions of the track name the same repair-hint effect, so the
         // second observes what the first wrote.
-        expect(await control.admit(toRepairControl(message, 2, Date.now()), 'peer')).toEqual({ kind: 'committed' });
+        expect(await control.admit(toRepairControl(message, 2, Date.now()), 'peer', undefined)).toEqual({ kind: 'committed' });
         const repairWork = await readOutboundWorkRow(fixture.backend, 'repair-hint');
         const write = fixture.backend.write.bind(fixture.backend);
         let before = '';
@@ -459,43 +458,35 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
         const afterLostAttempt = readStateBeforeNextWrite(fixture, write);
 
         // The next in-call attempt reads the settled repair afresh and commits.
-        expect(await control.admit(toRepairControl(message, 3, Date.now()), 'peer')).toEqual({ kind: 'committed' });
+        expect(await control.admit(toRepairControl(message, 3, Date.now()), 'peer', undefined)).toEqual({ kind: 'committed' });
 
         expect(afterLostAttempt()).toBe(before);
     });
 
-    it('aborts a retry schedule whose sender version moved without a write or a revision bump', async () => {
+    it('aborts a not-yet-in-sync NACK whose retry effect moved, writing neither the NACK nor its retry', async () => {
         const fixture = await createFenceFixture(storage);
         const control = createFenceControlAdmission(fixture);
-        // The obligation's commit, of a message on a track, gives the sender its first version, so the schedule
-        // below carries the expectation a repair admission computed before that commit landed.
-        const message = await seedControlObligation(fixture.store, { orderingKey: 'stream', epoch: 1, seq: 1 });
-
-        const before = await fixture.readAdmissionState();
-        expect(await control.scheduleNotYetInSyncRetry(toRetrySchedule(message.id.senderId, message.id.msgId, Date.now())))
-            .toEqual({ status: 'conflict' });
-
-        expect(await fixture.readAdmissionState()).toBe(before);
-    });
-
-    it('aborts a retry schedule whose effect moved without a write or a revision bump', async () => {
-        const fixture = await createFenceFixture(storage);
-        const control = createFenceControlAdmission(fixture);
-        // A sender the store never committed for: its absent version is the one the schedule
-        // expects, so the fence under test is the effect row, not the version.
-        const schedule = toRetrySchedule('never-committed', 'retry-effect-fence', Date.now());
+        const message = await seedControlObligation(fixture.store);
         const write = fixture.backend.write.bind(fixture.backend);
         let before = '';
         vi.spyOn(fixture.backend, 'write').mockImplementationOnce(async (operation) => {
-            // Another owner writes the retry's own effect row between the schedule's read and its write.
-            await fixture.backend.workQueue.enqueue(toRetryEffectEntry(schedule.msgId, Date.now()));
+            // Another owner writes the retry's own effect row between the NACK's read and its write.
+            await fixture.backend.workQueue.enqueue(toRetryEffectEntry(message.id.msgId, Date.now()));
             before = await fixture.readAdmissionState();
             return await write(operation);
         });
+        const afterLostAttempt = readStateBeforeNextWrite(fixture, write);
 
-        expect(await control.scheduleNotYetInSyncRetry(schedule)).toEqual({ status: 'conflict' });
+        // The next in-call attempt observes the row the other owner wrote and commits the NACK with its retry.
+        expect(
+            await control.admit(toNotYetInSyncNack(message, Date.now()), 'peer', {
+                maxAttempts: 3,
+                retryDelayMs: 0,
+                expireAtTimestamp: Date.now() + 60_000
+            })
+        ).toEqual({ kind: 'committed' });
 
-        expect(await fixture.readAdmissionState()).toBe(before);
+        expect(afterLostAttempt()).toBe(before);
     });
 
     it('a repair dispatch decided before the message ended conflicts, and decided again it is refused', async () => {
@@ -881,7 +872,7 @@ async function commitSiblingOf(
     commit: FenceSiblingCommit
 ): Promise<'committed' | 'conflict' | 'expired'> {
     if (commit.sibling === 'control') {
-        const admitted = await control.admit(toDeliveredAck(commit.other, Date.now()), 'peer');
+        const admitted = await control.admit(toDeliveredAck(commit.other, Date.now()), 'peer', undefined);
         return admitted.kind === 'committed' ? 'committed' : 'conflict';
     }
     return await fixture.store.commitBundle(
@@ -976,19 +967,28 @@ function toRepairControl(message: ALMessage, expectedSeq: number, observedAtEpoc
     );
 }
 
-/** The schedule a repair admission computes for a sender it observed without a version. */
-function toRetrySchedule(senderId: string, msgId: string, nowMs: number): ALOutboundNotYetInSyncRetrySchedule {
-    return {
-        senderId,
-        expectedVersion: undefined,
-        msgId,
-        maxAttempts: 3,
-        expireAtTimestamp: nowMs + 60_000,
-        retryAtMs: nowMs
-    };
+/** A recipient's answer that it is not yet in sync with `message`. */
+function toNotYetInSyncNack(message: ALMessage, observedAtEpochMs: number): ALMessage {
+    return newALNackControlMessage(
+        {
+            v: 4,
+            msgId: `${message.id.msgId}-not-yet-in-sync`,
+            senderId: 'peer-1',
+            ts: observedAtEpochMs,
+            traceId: 'trace-al-outbound-admission-fences'
+        },
+        toTestALNackPayload({
+            fromPeerId: 'peer-1',
+            logicalRecipientPeerId: 'peer-1',
+            toPeerId: message.id.senderId,
+            msgId: message.id.msgId,
+            reason: 'not-yet-in-sync',
+            observedAtEpochMs
+        })
+    );
 }
 
-/** The queue row the first attempt of that schedule would write, as a foreign owner already wrote it. */
+/** The queue row the first not-yet-in-sync retry of `msgId` writes, as a foreign owner already wrote it. */
 function toRetryEffectEntry(msgId: string, nowMs: number): ResourceEntry {
     return computeALOutboundWorkEntry({
         namespace: FENCE_NAMESPACE,

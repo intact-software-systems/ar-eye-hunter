@@ -337,7 +337,7 @@ async function refuseForGoodFromAnotherRuntime(fixture: HeldSendFixture): Promis
         recipientAuthentication: { kind: 'carrier' },
         settlements: (fact) => fixture.settlements.push({ ...fact, carrier: 'rtc', atMs: Date.now() })
     });
-    return await otherRuntime.admit(toRefusalForGood(fixture), 'peer');
+    return await otherRuntime.admit(toRefusalForGood(fixture), 'peer', undefined);
 }
 
 /** An `expired` NACK from the one expected receiver: a refusal for good, which ends the message. */

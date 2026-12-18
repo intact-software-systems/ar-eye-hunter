@@ -271,7 +271,7 @@ async function acknowledgeFromAnotherRuntime(
         carrier: 'ws',
         recipientAuthentication: { kind: 'carrier' }
     });
-    expect(await otherRuntime.admit(toAck(msg, recipientPeerId), 'trusted-server')).toEqual({ kind: 'committed' });
+    expect(await otherRuntime.admit(toAck(msg, recipientPeerId), 'trusted-server', undefined)).toEqual({ kind: 'committed' });
 }
 
 function toAck(msg: ALMessage, recipientPeerId: string): ALMessage {

@@ -26,6 +26,12 @@ import {
 } from './admission/al-outbound-admission-store.ts';
 import type { ALStoredOutboundMessage } from './admission/al-outbound-admission-validation.ts';
 import type { ALOutboundSettlementFact } from './al-outbound-message-runtime.ts';
+import {
+    computeALOutboundNotYetInSyncRetry,
+    toALOutboundNotYetInSyncExhaustedFact,
+    type ALOutboundNotYetInSyncRetryDecision,
+    type ALOutboundNotYetInSyncRetryRead
+} from './control/compute-al-outbound-not-yet-in-sync-retry.ts';
 import { isALOutboundImpliedNotSubscribedAck } from './control/is-al-outbound-implied-not-subscribed-ack.ts';
 import {
     isALOutboundRelayRejectionReason,
@@ -113,6 +119,8 @@ export interface ALControlAdmissionRead {
     readonly acknowledgements: readonly ALAckPayload[];
     /** Who spoke the control: its carrier authenticated its peer, its recipient's frozen key verified it, or why not. */
     readonly recipientProof: 'carrier-authenticated' | 'verified' | ALReceiptProofRefusal;
+    /** The not-yet-in-sync retry a NACK owes, read with the rows its commit is fenced on; undefined when it owes none. */
+    readonly notYetInSyncRetry: ALOutboundNotYetInSyncRetryRead | undefined;
 }
 
 export interface ALRepairHintEffectWrite {
@@ -145,6 +153,8 @@ export interface ALControlAdmissionCandidate {
      * Undefined without an owner, whose control validation refuses.
      */
     readonly messageFence: ALOutboundMessageFence | undefined;
+    /** The not-yet-in-sync retry the control's own commit writes, so the NACK and its retry land or fail as one. */
+    readonly notYetInSyncRetry: ALOutboundNotYetInSyncRetryDecision;
 }
 
 export function computeALOutboundControlAdmission(
@@ -181,7 +191,14 @@ export function computeALOutboundControlAdmission(
             { originPeerId: read.owner, msgId: read.targetMsgId },
             read.messageVersion,
             read.sent?.reference.expiresAtMs
-        )
+        ),
+        notYetInSyncRetry: computeALOutboundNotYetInSyncRetry({
+            retry: read.notYetInSyncRetry,
+            msgId: read.targetMsgId,
+            ended: read.sent?.ended ?? false,
+            nowMs: read.nowMs,
+            repairAttemptTtlMs: retention.repairAttemptTtlMs
+        })
     };
 }
 
@@ -213,9 +230,23 @@ function toEndedTimers(
  * The delivery facts a committed control states: a relay's refusal of the whole send, or the receipt the control
  * moved -- followed by `receipt-exhausted` when the control ended the receipt unconfirmed: it left the receipt owing
  * nobody but peers that refused it, or a terminal NACK removed it. A control that changed no receipt states nothing.
- * Each fact carries the control's trace, the subject's in production because a control is built with it.
+ * A not-yet-in-sync NACK whose retry budget ran out states that last. Each fact carries the control's trace, the
+ * subject's in production because a control is built with it.
  */
 export function toALOutboundControlSettlements(
+    candidate: ALControlAdmissionCandidate,
+    traceId: string
+): readonly ALOutboundSettlementFact[] {
+    const exhausted = toALOutboundNotYetInSyncExhaustedFact(
+        candidate.notYetInSyncRetry,
+        candidate.read.targetMsgId,
+        traceId
+    );
+    const receipt = toReceiptSettlements(candidate, traceId);
+    return exhausted === undefined ? receipt : [...receipt, exhausted];
+}
+
+function toReceiptSettlements(
     candidate: ALControlAdmissionCandidate,
     traceId: string
 ): readonly ALOutboundSettlementFact[] {
