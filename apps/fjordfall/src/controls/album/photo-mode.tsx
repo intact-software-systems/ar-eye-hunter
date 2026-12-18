@@ -128,12 +128,11 @@ function PhotoEditor(props: PhotoEditorProps) {
     const [focus, setFocus] = useState<PhotoFocus>();
     const [frame, adjust] = useState(centered);
     const warning = usePhotoPreview({ ...props, preview, frame, focus, offset });
-    const album = <PhotoAlbum preview={preview} disabled={props.disabled} />;
 
     return (
         <>
             <canvas aria-label="Photo preview" ref={preview} />
-            {props.from && album}
+            <PhotoAlbum preview={preview} disabled={props.disabled} />
             <PhotoWeather
                 terrain={props.scene.photoWeather}
                 seconds={offset}
@@ -165,7 +164,6 @@ function PhotoEditor(props: PhotoEditorProps) {
                     <option value="Far">Far · 60 m</option>
                 </select>
             </label>
-            {!props.from && album}
         </>
     );
 }

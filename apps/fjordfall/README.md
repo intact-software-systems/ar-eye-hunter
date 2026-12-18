@@ -4,7 +4,7 @@
 from paper to play. Try **Wake up**, tap either side or use the arrow
 keys, then choose **Play now** or save a picture. In the starter
 Archipelago, bring a companion to Shell Cove and look in **My companion
-→ Home**. Add the shell to the porch to unlock **Welcome home**.
+→ Decorate house**. Add the shell to the porch to unlock **Welcome home**.
 
 Use the picture button beside **Continue** to choose a landmark and a
 portrait for this device. For a guest, open **My Fjordfall Album → Read
@@ -72,6 +72,16 @@ offline. Its **Cold visit** attachment lists each transfer.
 
 ## From Home
 
+[Finding your way](audit/navigation/changes.md) covers the phone controls and their checks.
+Choose **My library → Postcards** for photos on this device. To make one,
+open the Play menu, choose **Photo mode** and **Save to album**.
+To share an editable drawing file, open the draft in My library and choose **Make a gift**.
+
+In a solo adventure, **Home → Continue** keeps your progress in the same tab.
+Switching projects or reloading ends that run. In **Play → Design**,
+**Back to worlds** keeps your design until you close the chooser.
+
+
 Choose **Create** (Start drawing on your first visit, Draw new when returning)
 to open a canvas. Tap a recent project or **Continue** to resume.
 Tap **Home** in the upper left of Draw, Create, Build or Play to return to the opening screen.
@@ -79,7 +89,7 @@ In a shared room, you can save a copy or cancel before leaving. **Worlds → Hom
 You can open [the editor directly](http://localhost:5181/#studio).
 
 Choose **Play** (Choose world) for adventures, saved worlds and new landscapes.
-**My worlds** filters the list to your saves. **Quick world** brings landscapes
+**My worlds** filters the list to your saves. **Worlds** brings landscapes
 forward. Each new landscape has its own save. The small illustrations sample
 terrain heights and surface colours. Trees and sky are decorative.
 [Compare the seven landscapes](first-play/desktop-landscapes.png)
@@ -90,7 +100,7 @@ Tap the trout or choose **Explore lagoon** to try swimming. **Back home** exits 
 
 ### Borrow a trick
 
-Open **Choose world → Quick world**. Each portrait shows who lives there. Leave **Meet residents** on or switch it off for a quiet start. Use **Edit world** to start building. **Blank world** always stays empty.
+Open **Play → Worlds**. Each portrait shows who lives there. Leave **Meet residents** on or switch it off for a quiet start. Use **Edit world** to start building. **Blank world** always stays empty.
 
 | Skim | Tumble | Glim | Bramble | Kite |
 | --- | --- | --- | --- | --- |
@@ -113,7 +123,7 @@ Walk up and tap the character or choose **How did you do that?** Try a drawing y
 
 ### Meet Pip
 
-Choose **Choose world → Quick world → Fjordfall** to enter Play. Leave **Meet residents** checked to meet Pip, a kettle watching a butterfly. Uncheck it for a quiet start. Fjordfall remembers that choice for new quick worlds on this device. During play, open **Play menu** at the upper left. **Hide residents** and **Show residents** affect just that world. A blocked local store limits these choices to the session.
+Choose **Play → Worlds → Fjordfall** to enter Play. Leave **Meet residents** checked to meet Pip, a kettle watching a butterfly. Uncheck it for a quiet start. Fjordfall remembers that choice for new quick worlds on this device. During play, open **Play menu** at the upper left. **Hide residents** and **Show residents** affect just that world. A blocked local store limits these choices to the session.
 
 Walk towards Pip. Tap the kettle or choose **How did you do that?** Draw something new, try your current drawing or pick a creation already in the world. If you changed your drawing after **Make 3D**, choose **Try on my drawing** for the latest pixels or **Try on my 3D draft** for the earlier model.
 
@@ -135,7 +145,7 @@ In solo play, open **Play menu** and tap the speaker to mute or restore your las
 
 ## Design a world
 
-From **Home → Choose world**, pick a **Quick world** to start immediately or open **Design your world** to experiment. You can compare the two tabs without losing your settings. Closing the picker discards the preview. **Create world** starts a separate save and leaves your other projects alone.
+From **Home → Choose world**, pick a landscape in **Worlds** to start immediately or open **Design your world** to experiment. You can compare the two tabs without losing your settings. Closing the picker discards the preview. **Create world** starts a separate save and leaves your other projects alone.
 
 Choose one of seven landscapes and a size from 256 to 2,000 metres. Open **Details** to enter a world seed or shuffle it. Drag the preview to orbit or use the rotation and zoom buttons. An illustration covers the view while the 3D terrain around the start loads. Pick a climate, day or night, and clear skies, rain or snow.
 
@@ -215,7 +225,7 @@ and take a photo, then resume and let the boat coast to a stop.
 | --- | --- | --- | --- |
 | Looking towards the island | [Clear channel](first-play/phone-wake-before.png) | [Curving wake](first-play/phone-wake-turn.png) | [Still water](first-play/phone-wake-stop.png) |
 
-Try **Companion → Swim → Archipelago → Meet companion** with a drawing.
+Try **Make a friend → Swim → Archipelago → Meet companion** with a drawing.
 Watch for the [expanding ring](first-play/phone-wake-ring.png), a smaller
 wake near the surface and bubbles as it dives. Low graphics and reduced
 motion leave these effects off.
@@ -523,7 +533,7 @@ Use **More recipes → Walk** for an automatic back-and-forth path. The two new 
 
 ### Take a companion between worlds
 
-1. Draw anything and choose **Make 3D → Bring to life → Companion**. Keep the name or give your companion a new one.
+1. Draw anything and choose **Make 3D → Bring to life → Make a friend**. Keep the name or give your companion a new one.
 2. Choose **Ground**, **Fly** or **Swim**. Any shape works. Pick a clear home spot in a new landscape or saved solo world, then select **Meet companion**. The original keeps its movement and rules.
 3. Enter another solo world. Tap your companion or open the paw button **My companion** to see where your drawing lives and where it’s visiting. **Send home** lets it rest there until you choose **Come along**, even across reloads. **Go home** takes you back to its spot.
 
@@ -742,7 +752,7 @@ The other drawing stays independent. Its rules, motion, accessories and abilitie
 
 Draw a boot, choose **Make 3D** and open **Bring to life**. Try either path in solo play.
 
-- **Grow a flower together.** Choose **Companion**, pick a world and **Meet companion**. Open **My companion → Personality → Grow together**. A new friend starts with a sprout. Try **Pet** for a bud, then **Greet** and **Play → High five** for a bloom. Any order works. Past interactions count on this device. **Show original** hides the plant and keeps your progress.
+- **Grow a flower together.** Choose **Make a friend**, pick a world and **Meet companion**. Open **My companion → Personality → Grow together**. A new friend starts with a sprout. Try **Pet** for a bud, then **Greet** and **Play → High five** for a bloom. Any order works. Past interactions count on this device. **Show original** hides the plant and keeps your progress.
 - **Drive into the sky.** Choose **Drive** or **Fly**, pick a colour and tap **Wings and wheels**. Wheels replace walking or crawling legs. Use **Keep for later** to save both parts in one undoable edit, or **Choose world** to play with a copy. In the driving seat, **Take flight** spreads the wings and raises the drawing to four metres. Steer while climbing, or use **Ascend** and **Descend** to take over. **Land** brings the wheels back. If the path is blocked, move to a clear spot and try again.
 
 | Bloom after reopening | Wheels on the road | Wings at four metres |
@@ -801,7 +811,7 @@ Draw something, tap **Make 3D** and choose **Bring to life**. Watch your drawing
 
 ### Get to know a companion
 
-Choose **Companion**, name your drawing, pick a home spot and tap **Meet companion**. Open the paw and choose **Play** for a high five, or **Personality** to get to know your friend. Try **Greet** with Curious, Playful, Brave and Shy. Try **Pet**, then **Play** and return the **High five**. Only a completed game counts.
+Choose **Make a friend**, name your drawing, pick a home spot and tap **Meet companion**. Open the paw and choose **Play** for a high five, or **Personality** to get to know your friend. Try **Greet** with Curious, Playful, Brave and Shy. Try **Pet**, then **Play** and return the **High five**. Only a completed game counts.
 
 The favourite is the action you use most. Ties favour Greet, then Pet, then Play. Your choice and counts stay with this companion in this browser across solo visits and adventures. You can change personality without losing a trick or changing how your friend travels. Forgetting a companion clears its preferences.
 
@@ -811,11 +821,11 @@ The favourite is the action you use most. Ties favour Greet, then Pet, then Play
 
 ### Build a companion home
 
-Draw anything, then choose **Bring to life → Companion**. Pick a flat, open spot for its home. In solo play, open the paw and choose **Home**.
+Draw anything, then choose **Bring to life → Make a friend**. Pick a flat, open spot for its home. In solo play, open the paw and choose **Decorate house**.
 
 1. Pick a gable, round or flat roof. Try Berry, Lagoon or Honey paint. The preview shows your own drawing inside.
 2. Choose flowers, a lantern, a tree, a cushion, a bed or a chair for each side of the porch. **Empty** clears one side. **Save home** puts the cabin at the saved spot. **Back** discards your changes.
-3. Choose **Send home** to see your companion rest inside. **Come along** leaves the cabin in place. Visit another solo world and try **Home** from there. **Go home** takes you back to the cabin’s world.
+3. Choose **Send home** to see your companion rest inside. **Come along** leaves the cabin in place. Visit another solo world and try **Decorate house** from there. **Visit their world** takes you back to the cabin’s world.
 
 | Paint the roof | Decorate the porch | Rest at home | Return after a visit |
 | --- | --- | --- | --- |
@@ -831,7 +841,7 @@ Cabins are scenery in solo play. They take up no object slots, have no collision
 
 ### Teach a companion tricks
 
-Give any drawing a home with **Bring to life → Companion**. In a solo world, open the paw and choose **Tricks**. Even a companion resting at home can practise on the little stage.
+Give any drawing a home with **Bring to life → Make a friend**. In a solo world, open the paw and choose **Tricks**. Even a companion resting at home can practise on the little stage.
 
 1. Name a trick **Ripple**. Tap **Hop**, **Wiggle**, **Hop**. Use **Undo** to take back a move or **Preview** to watch the sequence. **Teach trick** saves it and your companion performs it.
 2. Choose **Show Ripple** to see it again. Choose **Copy** to swap roles. Watch the drawing or read the numbered moves. Once you see **Your turn**, tap the same moves. Miss one? Try that move again or choose **Watch again**. Take as long as you like.
@@ -1273,7 +1283,7 @@ slice. **Across** lets you bend sideways. The mint preview shows additions.
 **Apply** keeps them in the anchor colour. A new stroke replaces the
 proposal. **Clear** lets you try again. **Undo** removes an applied stroke.
 
-Choose **Place in world**, then drag or tap to position. Try **Grid snap**, **Height**, rotation or **Map**. Red marks a placement conflict. **Place** commits once. **Edit creation** revises a placed object in isolation. **Apply changes** preserves its identity. **Save as new** keeps the original. For a collection choose **Select multiple**, tap members or drag a rectangle and pick an anchor. **Group** lets you move, rotate or duplicate them together. Save the group through **Worlds → My library**. Reconnect disabled rules with **Choose object** after placement. Behavior and ability destinations must be chosen before placing a copy.
+Choose **Place in world**, then drag or tap to position. Try **Grid snap**, **Height**, rotation or **View**. Red marks a placement conflict. **Place** commits once. **Edit creation** revises a placed object in isolation. **Apply changes** preserves its identity. **Save as new** keeps the original. For a collection choose **Select multiple**, tap members or drag a rectangle and pick an anchor. **Group** lets you move, rotate or duplicate them together. Save the group through **Worlds → My library**. Reconnect disabled rules with **Choose object** after placement. Behavior and ability destinations must be chosen before placing a copy.
 
 **Find a spot** scans up to 24 metres around the preview for space for the whole creation or group. **Land** looks for flat ground, **Road** uses painted road blocks or the cove crossing, and **Water** finds a level water surface in generated landscapes such as Archipelago. Choose **Air** to lift the lowest member four metres and see a shadow underneath. These choices position your drawing. Choose movement abilities separately.
 
@@ -1869,7 +1879,7 @@ Select **Shape** for physical material, physics, camera placement and autonomous
 **Parts** selects painted columns or individual faces, records clips and sets their pivots.
 Use **C** to switch camera, **R** to rise and **Q** to descend in flight.
 Deselect the creation and choose **Landscape**. If the world has no ground, choose **Create terrain**.
-Use **Map** to see the whole area. Tap a spot, choose a brush, surface and radius, then **Apply brush**.
+Use **View** to see the whole area. Tap a spot, choose a brush, surface and radius, then **Apply brush**.
 Each stroke has one undo step. Choose **Landmarks** to place a drawing.
 
 To change the ground, pick a landscape type and size. **Details** lets you change the seed for the

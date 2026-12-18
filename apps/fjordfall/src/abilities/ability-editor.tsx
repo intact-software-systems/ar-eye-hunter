@@ -92,14 +92,17 @@ export function AbilityEditor(focus: AbilityFocus) {
     }
     return (
         <>
-            <h2>What can {item.name} do?</h2>
-            <WorldEffectChoice {...focus} open={() => select({ name: 'World effect', item, world })} />
+            {studio.snapshot().mode === 'Build' && <h2>What can {item.name} do?</h2>}
+            <div className="ability-shortcuts">
+                <WorldEffectChoice {...focus} open={() => select({ name: 'World effect', item, world })} />
+                <button onClick={() => open(true)}>
+                    Advanced rules · {item.rules.length}
+                    <ChevronRight />
+                </button>
+            </div>
+            <small>Scroll for more abilities ↓</small>
             <AbilityGrid item={item} choose={select} />
             <PortalPicker {...focus} />
-            <button onClick={() => open(true)}>
-                Advanced rules · {item.rules.length}
-                <ChevronRight />
-            </button>
         </>
     );
 }

@@ -35,7 +35,7 @@ export function useMovementHints(
         >
             {visible && toMovementDirections(view, display, item)}
             <button aria-label={visible ? 'Hide controls' : 'Show controls'} onClick={() => setChoice(!visible)}>
-                {visible ? '×' : '?'}
+                {visible ? '×' : 'Tips'}
             </button>
         </div>
     );

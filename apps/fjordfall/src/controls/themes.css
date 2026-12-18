@@ -165,10 +165,11 @@ button[aria-busy=true]::before {
     pointer-events: none;
 }
 .save[role] button:enabled {
-    padding-top: 16px;
+    padding-top: 0;
     border: 1px solid currentColor;
 }
 .save[role] button:enabled::before { display: none; }
+.save[role] > span + button:enabled { padding-top: 16px; }
 .save[role] > span::before, .save[role=alert] button::before { content: "! " / ""; }
 .file-save { color: var(--mint); font-weight: bold; }
 .save[role=status][data-saving=true] button::before, .file-save[data-saving=true]::before {

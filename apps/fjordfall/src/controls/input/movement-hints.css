@@ -12,6 +12,9 @@
     bottom: 16px;
 }
 .show-controls > button {
+    padding: 0;
+    width: 44px;
+    font-size: 13px;
     border-radius: 50%;
     background: var(--ui-panel, #101821de);
 }

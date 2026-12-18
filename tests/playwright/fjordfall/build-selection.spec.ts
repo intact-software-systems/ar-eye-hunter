@@ -43,7 +43,7 @@ for (const [width, height] of sizes) {
                             expect.soft(rect.height, action).toBe(hide.height);
                         }
                     }
-                    const controls = ['Map', 'Focus', 'Zoom in', 'Zoom out', 'Enter world'];
+                    const controls = ['View', 'Focus', 'Zoom in', 'Zoom out', 'Enter world'];
                     if (step === 'Hide tools') {
                         controls.push('Show tools');
                     }

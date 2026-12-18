@@ -31,16 +31,10 @@ interface GalleryProps {
 }
 
 export function PhotoAlbum(props: PhotoAlbumProps) {
-    const { cards, busy, message, close, update, dismiss } = useDeviceAlbum();
+    const album = useDeviceAlbum();
+    const { busy, update } = album;
     const compact = 'postcard' in props;
     const preview = () => compact ? props.postcard.current?.() ?? null : props.preview.current;
-    const privacy = 'Only in this browser. Anyone using this profile can see the album. No uploads.';
-    const gallery = useRef<HTMLDialogElement>(null);
-    useLayoutEffect(() => {
-        if ((cards || message) && !gallery.current?.open) {
-            gallery.current?.showModal();
-        }
-    }, [cards, message]);
     return (
         <section className="photo-album" aria-label="My Fjordfall Album">
             <div className="row">
@@ -73,27 +67,80 @@ export function PhotoAlbum(props: PhotoAlbumProps) {
                 </button>
             </div>
             {!compact && <small>{privacy}</small>}
-            <dialog
-                ref={gallery}
-                className="postcard-gallery"
-                aria-label="My Fjordfall Album"
-                onCancel={(event) => busy && event.preventDefault()}
-                onClose={(event) => {
-                    event.stopPropagation();
-                    close();
-                }}
-            >
-                <div className="row">
-                    <button disabled={busy} onClick={() => gallery.current?.close()}>Back to editing</button>
-                    <strong>My Fjordfall Album</strong>
-                </div>
-                {message && <p role="status">{message}</p>}
-                {compact && <small>{privacy}</small>}
-                {cards && (cards.length
-                    ? <Gallery key={cards[0].id} cards={cards} busy={busy} dismiss={dismiss} update={update} />
-                    : <p>No postcards yet.</p>)}
-            </dialog>
+            <AlbumDialog album={album} showPrivacy={compact} />
         </section>
+    );
+}
+
+const privacy = 'Only in this browser. Anyone using this profile can see the album. No uploads.';
+
+export function LibraryPostcards({ play }: { readonly play?: () => void; }) {
+    const album = useDeviceAlbum();
+    const opener = useRef<HTMLButtonElement>(null);
+    return (
+        <section className="photo-album">
+            <button ref={opener} disabled={album.busy} aria-haspopup="dialog" onClick={() => album.update('open')}>
+                <Images /> Postcards
+            </button>
+            <AlbumDialog album={album} showPrivacy library={opener} play={play} />
+        </section>
+    );
+}
+
+interface AlbumDialogProps {
+    readonly album: ReturnType<typeof useDeviceAlbum>;
+    readonly showPrivacy: boolean;
+    readonly library?: RefObject<HTMLButtonElement | null>;
+    readonly play?: () => void;
+}
+
+function AlbumDialog({ album, showPrivacy, library, play }: AlbumDialogProps) {
+    const { cards, busy, message, close, update, dismiss } = album;
+    const gallery = useRef<HTMLDialogElement>(null);
+    useLayoutEffect(() => {
+        if ((cards || message) && !gallery.current?.open) {
+            gallery.current?.showModal();
+        }
+    }, [cards, message]);
+    return (
+        <dialog
+            ref={gallery}
+            className="postcard-gallery"
+            aria-label="My Fjordfall Album"
+            onCancel={(event) => busy && event.preventDefault()}
+            onClose={(event) => {
+                event.stopPropagation();
+                library?.current?.focus();
+                close();
+            }}
+        >
+            <div className="row">
+                <button disabled={busy} onClick={() => gallery.current?.close()}>
+                    {library ? 'Back to library' : 'Back to editing'}
+                </button>
+                <strong>My Fjordfall Album</strong>
+            </div>
+            {message && <p role="status">{message}</p>}
+            {showPrivacy && <small>{privacy}</small>}
+            {cards && (cards.length
+                ? <Gallery key={cards[0].id} cards={cards} busy={busy} dismiss={dismiss} update={update} />
+                : (
+                    <>
+                        <p>No postcards yet.</p>
+                        {library && <p>In Play, open the menu → Photo mode → Save to album.</p>}
+                        {play && (
+                            <button
+                                onClick={() => {
+                                    gallery.current?.close();
+                                    play();
+                                }}
+                            >
+                                Open Play
+                            </button>
+                        )}
+                    </>
+                ))}
+        </dialog>
     );
 }
 

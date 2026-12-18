@@ -7,7 +7,8 @@
 .photo-mode[open] {
     width: min(92vw, 720px);
     max-height: 94dvh;
-    gap: 4px;
+    gap: 2px;
+    padding-block: 8px;
     color: inherit;
 }
 .photo-mode canvas {

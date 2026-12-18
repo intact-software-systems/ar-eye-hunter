@@ -1099,3 +1099,6 @@ dialog input {
     .studio.build:has(.inspector.collapsed .selection-actions) > header > nav { grid-column: 1; }
     .studio.build:has(.selection-actions) > header > nav > button[aria-pressed] { min-width: 60px; }
 }
+
+.ability-shortcuts { display: grid; gap: 4px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ability-shortcuts button { padding: 2px; font-size: var(--editor-detail); line-height: 1.15; }

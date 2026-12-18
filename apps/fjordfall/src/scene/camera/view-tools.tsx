@@ -176,7 +176,7 @@ export function ViewTools({ scene, studio, open, show }: Props & CameraMenu) {
     return (
         <>
             <div className="view-tools">
-                {(mode === 'Build' || target) && <button onClick={() => scene.focus(undefined)}>Map</button>}
+                {(mode === 'Build' || target) && <button onClick={() => scene.focus(undefined)}>View</button>}
                 {multi && (
                     <button onClick={() => selectInRectangle({ studio, scene })}>
                         Select visible

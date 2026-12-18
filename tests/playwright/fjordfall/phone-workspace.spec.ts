@@ -13,8 +13,8 @@ import {
 async function checkModes(page: Page, active: string) {
     const navigation = page.getByRole('navigation');
     const { width, height } = page.viewportSize()!;
-    for (const name of ['Draw', 'Create', 'Build', 'Help']) {
-        const tab = navigation.getByRole('button', { name, exact: true });
+    for (const name of ['Draw', 'Create', 'Build', 'Guide']) {
+        const tab = navigation.getByRole('button', { name: name === 'Create' ? 'Create 3D' : name, exact: true });
         await expect(tab).toBeInViewport({ ratio: 1 });
         const bounds = (await tab.boundingBox())!;
         expect(bounds.y + bounds.height).toBeGreaterThan(height - 16);
@@ -267,7 +267,7 @@ async function readFrame(page: Page, active: string) {
     const positions = [];
     await expect(button(page, 'Saved')).toBeVisible();
     for (const name of ['Worlds', 'Undo', 'Redo', 'Saved', 'Draw', 'Create', 'Build']) {
-        const control = banner.getByRole('button', { name, exact: true });
+        const control = banner.getByRole('button', { name: name === 'Create' ? 'Create 3D' : name, exact: true });
         await expect(control).toBeInViewport({ ratio: 1, timeout: 2000 });
         if (name === active) {
             await expect(control).toHaveAttribute('aria-pressed', 'true');

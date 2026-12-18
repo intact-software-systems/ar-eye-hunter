@@ -138,7 +138,15 @@ function PlayOptions(controls: PlayOptionsProps) {
                 <button onClick={close}>Close</button>
             </div>
             {rate !== 0 && (
-                <div className="play-tools" role="group" aria-label="Camera tools">
+                <div className="play-tools" role="group" aria-label="Playback and camera">
+                    <button
+                        onClick={() => {
+                            controls.speed(0);
+                            close();
+                        }}
+                    >
+                        Pause
+                    </button>
                     <PhotoMode canvas={props.canvas} scene={props.scene} from="menu" />
                     {session.hud.trip?.shot === 'Steady' && (
                         <button

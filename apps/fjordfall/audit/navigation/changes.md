@@ -23,3 +23,20 @@ The first short-screen checks failed to find Make a friend. It now sits above th
 The paw opens care. **Decorate house** builds the cabin, **Send home** lets the friend rest, and **Visit their world** takes the player there. The [discovery checks](../../../../tests/playwright/fjordfall/discovery.spec.ts) reached Meet companion, the house and Tricks on both phone sizes. WebKit also checked returning to the friend choice, naming a friend, changing how it moves, saving a house and visiting another world.
 
 [Make a gift](gift.md) now starts on the chosen drawing in My library. Sharing a file doesn't require starting a live room.
+
+## Postcards in two taps
+
+Home → My library → Postcards opens the local album, including its story and download controls. It has the same browser-profile visibility and no-upload notice as the camera. An empty album explains how to take a picture and links to Play when available. Open Play leaves a live adventure in Play. It checks the destination before closing the library and offers no shortcut during pending placement. The picker beside Continue still sets the cover.
+
+[Phone checks](../../../../tests/playwright/fjordfall/library-postcards.spec.ts) initially found no library button and Save to album offscreen after Freeze. Both cameras now put the album immediately after the preview. Reducing space around the camera controls also brought Focus distance fully into view for a wide square portrait. The first return lost focus on WebKit. The gallery now explicitly focuses Postcards on close. Checks covered Escape, offline retrieval, keeping a gripped parcel and reopening an editor draft.
+
+## Fewer guesses
+
+- The editor says **Create 3D**. Home still offers Create with Start drawing or Draw new. **Guide** filters hints as well as adventures and challenges. Search Worlds for the mountain or try an unknown word for a visible empty result. The quick tour and tool hint yield to search results.
+- **Actions → Abilities** puts Advanced rules beside the world effect with a cue to scroll. Build's **View** frames the world. Play's **Map** navigates it.
+- In Play, **Build** opens the nearby quick tools, **Edit** returns to the editor and **Tips** shows movement help. **Pause** is beside Photo mode in the menu. The speed selector still supports slow motion.
+- The first five discovery checks failed before implementation. A further phone check exposed the ambiguous Create tab. All six passed in touch WebKit, including Change world focus. Browser checks establish visibility and behaviour. Try the [unaided tasks](routes.md) on physical phones to evaluate comprehension.
+
+## Review and retests
+
+Independent review led to explicit gallery focus restoration, a successful Play transition check before leaving the library, search results without unrelated challenge prompts, and coverage of Change world. A repeated Escape check was racing the album read and sometimes closed the library itself. Waiting for the gallery to open before pressing Escape passed twice in each of WebKit and Chromium. The editor position test also caught Draft saved inheriting extra space for a failure label. That space is now reserved only when the label is present.

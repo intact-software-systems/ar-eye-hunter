@@ -407,7 +407,7 @@ test('switch graphics quality without moving the workshop camera', async ({ page
     await quality.selectOption('Ultra');
     await expect.poll(scale).toBeGreaterThan(.9);
     await button(page, 'Close').click();
-    await button(page, 'Map').click();
+    await button(page, 'View').click();
     await canvas.screenshot({ path: test.info().outputPath('ultra-cove.png') });
     expect(errors).toEqual([]);
 });

@@ -21,3 +21,14 @@
     .quick-build:has(~ .key-hint) { top: 48%; }
 }
 .quick-tools .library { display: grid; gap: 10px; }
+
+.play .quick-build, .play .hud.top > .edit-world {
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    flex-direction: column;
+    gap: 1px;
+    font-size: 12px;
+    line-height: 1;
+}
+.quick-build span { font-size: 21px; }

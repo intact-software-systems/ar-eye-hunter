@@ -9,6 +9,7 @@ import {
 import type { Either } from '@shared/resilience/Either.ts';
 
 import { RecipeLibrary } from '../abilities/recipes/recipe-library.tsx';
+import { LibraryPostcards } from '../controls/album/photo-album.tsx';
 import { FinishLibrary, PatternLibrary } from '../materials/pattern-library.tsx';
 import type { Studio } from '../world/studio.ts';
 import { LibraryBackupPanel } from './backup/library-backup-panel.tsx';
@@ -68,6 +69,15 @@ export function LibraryPanel({ studio, close, children, expanded, visible }: Lib
     const [open, setOpen] = useState(expanded ?? false);
     const active = open && (visible ?? true);
     const { versions, notice, message, busy, change, fileSession } = useVersions(studio, active);
+    const view = studio.snapshot();
+    function play() {
+        if (studio.snapshot().mode !== 'Play') {
+            studio.mode('Play');
+        }
+        if (studio.snapshot().mode === 'Play') {
+            close();
+        }
+    }
     const [account, setAccount] = useState(false);
     const actions: LibraryActions = {
         studio,
@@ -99,6 +109,7 @@ export function LibraryPanel({ studio, close, children, expanded, visible }: Lib
                     <BookOpen />My library
                 </summary>
                 <fieldset disabled={busy}>
+                    {active && <LibraryPostcards play={view.pending || view.busy || studio.room ? undefined : play} />}
                     {typeof notice === 'string' && notice && <p role="alert">{notice}</p>}
                     <Collection versions={versions} actions={actions} ready={active && !busy} />
                     <LibraryBackupPanel
@@ -201,6 +212,7 @@ function Collection({ versions, actions, ready }: CollectionProps) {
                         Draw
                     </button>
                     <p>Make a drawing, tap Make 3D, then open Worlds → My library → Save draft.</p>
+                    <small>For saved places, open Play → My worlds from Home.</small>
                 </>
             )}
             <Folders heads={heads} versions={versions} actions={actions} />
@@ -209,6 +221,7 @@ function Collection({ versions, actions, ready }: CollectionProps) {
             )}
             <h3 ref={saveHeading} tabIndex={-1}>Save a version</h3>
             <small>Versions stay in this browser. Open a copy to try changes.</small>
+            <small>Draft keeps the drawing. Creation saves the selected object. World saves the whole scene.</small>
             <SaveVersionControls actions={actions} versions={versions} />
         </>
     );

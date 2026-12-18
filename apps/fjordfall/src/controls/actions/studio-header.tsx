@@ -68,7 +68,8 @@ export function StudioHeader({ studio, audio, challengeState, home, resume }: St
                     <Pencil />Draw
                 </button>
                 <button aria-pressed={mode === 'Create'} onClick={() => studio.mode('Create')}>
-                    <Boxes />Create
+                    <Boxes />
+                    <span>Create 3D</span>
                 </button>
                 <button aria-pressed={mode === 'Build'} onClick={() => studio.mode('Build')}>
                     <Box />Build

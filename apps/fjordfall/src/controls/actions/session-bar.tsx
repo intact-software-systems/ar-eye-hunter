@@ -187,10 +187,11 @@ export function PlayControls({ studio, reset, input }: PlayControlsProps) {
             )}
             <button
                 aria-label="Edit world"
+                className="edit-world"
                 title="Edit world"
                 onClick={() => trial ? studio.finishTest(false) : studio.mode('Build')}
             >
-                <Pencil />
+                <Pencil />Edit
             </button>
             {reset && (
                 <button aria-label="Reset" onClick={reset}>

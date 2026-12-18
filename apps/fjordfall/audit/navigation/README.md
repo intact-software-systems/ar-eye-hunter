@@ -1,5 +1,7 @@
 # Can I find my way back?
 
+[Implemented changes and verification](changes.md) · The screenshots below record the original problems.
+
 Fjordfall navigation and discoverability audit · [PR 1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181) · tested at `94c246799a` with the dedicated Home button
 
 **Start with what Continue promises.** The new Home button is easy to locate on the tested screens. In all three starter adventures, Home → Continue reopened the right world but restarted the activity. A child who goes looking for settings or another creation risks losing their turn.
@@ -84,4 +86,4 @@ Add **My library → Postcards**, including an empty-state link to take a photo.
 3. Expose Make a friend, separate house wording, and connect saved versions and postcards to the library.
 4. Test the [remaining phone cues](routes.md) with players before adding more permanent controls.
 
-These are proposals. This audit changes documentation only.
+This page preserves the original recommendations. See the linked implementation notes for current behaviour.

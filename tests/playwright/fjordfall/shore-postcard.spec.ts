@@ -9,7 +9,7 @@ test('take a private postcard from play and find the same picture offline', asyn
         await button(page, name).click();
     }
     const postcard = button(page, 'Photo mode');
-    await expect(page.getByRole('group', { name: 'Camera tools' }).getByRole('button', { name: 'Photo mode' }))
+    await expect(page.getByRole('group', { name: 'Playback and camera' }).getByRole('button', { name: 'Photo mode' }))
         .toBeVisible({ timeout: 2000 });
     await expect(postcard).toBeInViewport({ ratio: 1, timeout: 3000 });
     await picture(page, 'postcard-menu');

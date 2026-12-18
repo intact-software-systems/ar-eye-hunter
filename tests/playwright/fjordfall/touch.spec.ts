@@ -51,7 +51,7 @@ test('map covers the near corners even with a tall portrait canvas', async ({ pa
     await button(page, 'Make 3D').tap();
     await button(page, 'Place in world').tap();
     await button(page, 'Hide tools').tap();
-    await button(page, 'Map').tap();
+    await button(page, 'View').tap();
     const canvas = page.getByLabel('Fjordfall landscape');
     const bounds = (await canvas.boundingBox())!;
     await canvas.tap({ position: { x: bounds.width - 4, y: bounds.height - 4 } });

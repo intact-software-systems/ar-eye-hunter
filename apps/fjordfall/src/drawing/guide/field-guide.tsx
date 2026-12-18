@@ -27,7 +27,10 @@ import './field-guide.css';
 
 const tips = [
     ['Draw', 'Paint the grid or start a challenge. Make 3D opens a private workshop.'],
-    ['Create', 'Drag empty space to orbit. Pinch to zoom. Slide two fingers to pan. Press F or double-tap to focus.'],
+    [
+        'Create 3D',
+        'Try Polish 3D to round a drawing. Drag empty space to orbit. Pinch to zoom. Slide two fingers to pan. Press F or double-tap to focus.'
+    ],
     ['Build', 'Choose Place in world, then drag to position. Green means it fits. Place adds it to the world.'],
     [
         'Context menu',
@@ -37,7 +40,10 @@ const tips = [
         'Abilities',
         'In Create, open Actions → Abilities. Try one, then choose Keep ability. Advanced rules can link objects.'
     ],
-    ['Play', 'Enter world to explore. Use WASD to walk or drag the stick. Drag to look around.']
+    ['Play', 'Tap Play to explore. Use WASD to walk or drag the stick. Drag to look around.'],
+    ['Worlds', 'Tap the mountain beside Home for saved worlds, My library and Settings.'],
+    ['Friends', 'Choose Bring to life → Make a friend. Use the paw in Play for tricks and Decorate house.'],
+    ['Postcards', 'In Play, open the menu → Photo mode → Save to album. Find Postcards in My library.']
 ];
 const toolTips = {
     Pencil: 'Tap a square on the grid or drag to draw a line.',
@@ -130,7 +136,8 @@ export function FieldGuide({ studio, challengeState }: GuideProps) {
     return (
         <>
             <button className="help-button" aria-label="Guide" title="Guide (?)" onClick={open}>
-                <CircleHelp /><span>Guide</span>
+                <CircleHelp />
+                <span>Guide</span>
             </button>
             <ChallengeHints studio={studio} challengeState={challengeState} />
             <dialog className="field-guide" aria-label="Field guide" ref={guide} onClose={() => setVisible(false)}>
@@ -169,9 +176,25 @@ function GuideContents({ studio, challengeState, close }: ContentsProps) {
             </section>
         );
     }
+    const searching = !!search.trim();
+    const matchingTips = tips.filter((tip) => matches(tip.join(' ')));
+    const instructions = matchingTips.map(([name, body]) => (
+        <section key={name}>
+            <strong>{name}</strong>
+            <p>{body}</p>
+            {name === 'Create 3D' && (
+                <div aria-label="Two fingers moving apart" className="pinch-demo">
+                    <i />
+                    <i />
+                </div>
+            )}
+        </section>
+    ));
+    const hasActivities = challenges.some((c) => matches([c.name, c.ability, c.objective].join(' '))) ||
+        adventures.some((a) => matches([a.name, a.goal, a.steps].join(' ')));
     return (
         <>
-            <ToolHint view={studio.snapshot()} />
+            {!searching && <ToolHint view={studio.snapshot()} />}
             <input
                 aria-label="Search help"
                 type="search"
@@ -179,20 +202,13 @@ function GuideContents({ studio, challengeState, close }: ContentsProps) {
                 value={search}
                 onChange={(event) => find(event.target.value)}
             />
-            <button onClick={() => tour(0)}>Play quick tour</button>
-            <GuideChallenges studio={studio} challengeState={challengeState} close={close} matches={matches} />
-            {tips.filter((tip) => matches(tip.join(' '))).map(([name, body]) => (
-                <section key={name}>
-                    <strong>{name}</strong>
-                    <p>{body}</p>
-                    {name === 'Create' && (
-                        <div aria-label="Two fingers moving apart" className="pinch-demo">
-                            <i />
-                            <i />
-                        </div>
-                    )}
-                </section>
-            ))}
+            {!searching && <button onClick={() => tour(0)}>Play quick tour</button>}
+            {!matchingTips.length && !hasActivities && <p role="status">No matches. Try Worlds, Draw or Friends.</p>}
+            {searching && instructions}
+            {hasActivities && (
+                <GuideChallenges studio={studio} challengeState={challengeState} close={close} matches={matches} />
+            )}
+            {!searching && instructions}
             <small>Press ? to reopen this guide.</small>
         </>
     );

@@ -103,7 +103,9 @@ export function QuickBuild({ studio, input, remember }: Props) {
     }
     return (
         <>
-            <button className="quick-build" aria-label="Quick build" ref={trigger} onClick={open}>＋</button>
+            <button className="quick-build" aria-label="Quick build" ref={trigger} onClick={open}>
+                <span>＋</span>Build
+            </button>
             <dialog
                 className="quick-tools"
                 ref={dialog}
