@@ -9,6 +9,7 @@ import {
     admitCopy,
     closePages,
     createCaseRun,
+    HELD_KEY,
     look,
     openPages,
     readFinalPositions,
@@ -55,6 +56,10 @@ export async function runSessionGapRuleCase(input: SessionGapRuleCase): Promise<
     if (staging.stages.has('delivery-ends')) {
         await runDeliveryEnds(run);
         await readFinalPositions(run, 'case', run.state.conversations.filter((each) => each.orderingKey === UNFINISHED_KEY));
+    }
+    if (staging.stages.has('held-past-lifetime')) {
+        await runHeldPastLifetime(run);
+        await readFinalPositions(run, 'case', run.state.conversations.filter((each) => each.orderingKey === HELD_KEY));
     }
     return { faults: toOutcomeFaults(run.state, staging.stages) };
 }
@@ -338,6 +343,36 @@ async function runDeliveryEnds(run: CaseRun): Promise<void> {
     conversation.ownLastSeq = 3;
     for (let second = 0; second * 1_000 <= GAP_END_LIMIT_MS; second += 1) {
         vi.setSystemTime(Date.now() + 1_000);
+        await settleAndLook(run);
+    }
+}
+
+const HELD_LIFETIME_MS = 2_000;
+const HELD_MS = 5_000;
+
+/**
+ * A conversation of three copies in order, the app's handler holding the second, which lives 2 s, for 5 s once handed
+ * it; then lane runs for as long as a gap may wait, the handler returning the copy on the first of them 5 s on.
+ */
+async function runHeldPastLifetime(run: CaseRun): Promise<void> {
+    const conversation = run.state.conversations.find((each) => each.orderingKey === HELD_KEY)!;
+    for (const seq of [1, 2, 3]) {
+        const ttlMs = seq === 2 ? HELD_LIFETIME_MS : 60_000;
+        const msg = session({ orderingKey: HELD_KEY, seq, priorSeq: seq - 1, ttlMs, durability: run.staging.durability });
+        conversation.ttlMsBySeq.set(seq, ttlMs);
+        if (seq === 2) {
+            run.held.set(msg.id.msgId, { seq, end: undefined });
+        }
+        await admitCopy(run, { lane: run.lanes[0]!, conversation, msg, foundThrough: seq - 1 });
+    }
+    conversation.lastSeq = 3;
+    conversation.ownLastSeq = 3;
+    const heldUntilMs = Date.now() + HELD_MS;
+    for (let second = 0; second * 1_000 <= GAP_END_LIMIT_MS; second += 1) {
+        vi.setSystemTime(Date.now() + 1_000);
+        if (Date.now() >= heldUntilMs) {
+            run.held.forEach((held) => held.end?.());
+        }
         await settleAndLook(run);
     }
 }

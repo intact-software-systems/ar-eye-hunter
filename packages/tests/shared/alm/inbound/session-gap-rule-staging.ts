@@ -27,6 +27,8 @@ import { session, withoutRepair, type SessionCopy } from './session-copies.ts';
  *   plan fences a sender's membership (`membership-fenced`).
  * - `delivery-ends`: a conversation of its own, three copies in order, whose second the app's handler takes and then
  *   refuses for good: the page cannot finish its delivery.
+ * - `held-past-lifetime`: a conversation of its own, three copies in order, whose second, with a lifetime of 2 s, the
+ *   app's handler holds for 5 s, past that lifetime and inside the claim's lease, before it returns.
  * - `two-conversations`: a second key, its copies lost, late and repeated by draws of their own.
  * - `late-join`: the page joins at 5; the sender sent 1 to 4 before it, so the record of 5 names 0 as its prior.
  * - `closed-while-telling`: every copy is `local-inbox`, and the page closes while it tells its app of its first skip,
@@ -51,6 +53,7 @@ export type Stage =
     | 'reload-during-away'
     | 'refused-at-delivery'
     | 'delivery-ends'
+    | 'held-past-lifetime'
     | 'two-conversations'
     | 'late-join'
     | 'closed-while-telling';
@@ -337,6 +340,7 @@ export function drawStages(seed: number, storage: InboundTestStorage): readonly 
         ...draw(0.15, 'two-conversations'),
         ...draw(0.15, 'late-join'),
         ...(storage === 'indexeddb' ? draw(0.3, 'closed-while-telling') : []),
-        ...draw(0.2, 'delivery-ends')
+        ...draw(0.2, 'delivery-ends'),
+        ...draw(0.2, 'held-past-lifetime')
     ];
 }

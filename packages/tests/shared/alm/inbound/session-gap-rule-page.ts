@@ -37,6 +37,7 @@ import { toToldSkipListener } from './told-skip-port.ts';
 export const START_MS = Date.UTC(2026, 11, 16, 12);
 export const REFUSED_KEY = 'chat-refused';
 export const UNFINISHED_KEY = 'chat-unfinished';
+export const HELD_KEY = 'chat-held';
 const RTC_SOURCE: ALInboundMessageRuntime.Source = { kind: 'rtc-peer', peerId: 'sender' };
 
 /** One lane of a page: its carrier, which page and store it belongs to, and the draw that sets its stretch. */
@@ -47,6 +48,12 @@ export interface Lane {
     /** Which page life it delivers for; a reload starts a new one. */
     pageLife: number;
     fixture: InboundTestRuntime | undefined;
+}
+
+/** A copy the app's handler holds: its sequence, and how to return it while the handler holds it. */
+export interface HeldCopy {
+    readonly seq: number;
+    end: (() => void) | undefined;
 }
 
 export interface CaseRun {
@@ -62,6 +69,8 @@ export interface CaseRun {
     readonly fenced: Set<string>;
     /** The messages the app's handler takes and then refuses for good, under `delivery-ends`. */
     readonly unfinished: Set<string>;
+    /** The messages the app's handler holds until the stage returns them, under `held-past-lifetime`. */
+    readonly held: Map<string, HeldCopy>;
     /** The copies handed to the page that no commit has stored yet, by message: each arrives when one does. */
     readonly handed: Map<string, HandedCopy>;
     readonly laneDraw: () => number;
@@ -81,6 +90,9 @@ export function createCaseRun(input: SessionGapRuleCase, staging: Staging): Case
     if (staging.stages.has('delivery-ends')) {
         state.conversations.push(createConversation(UNFINISHED_KEY, toTrackKey(UNFINISHED_KEY)));
     }
+    if (staging.stages.has('held-past-lifetime')) {
+        state.conversations.push(createConversation(HELD_KEY, toTrackKey(HELD_KEY)));
+    }
     const stores = toStores(input, staging, 0);
     const lanes: Lane[] = [{ carrier: 'ws', page: 0, stretchDraw: 0, pageLife: 0, fixture: undefined }];
     if (input.receivers !== 'one') {
@@ -95,6 +107,7 @@ export function createCaseRun(input: SessionGapRuleCase, staging: Staging): Case
         sent,
         fenced: new Set(),
         unfinished: new Set(),
+        held: new Map(),
         handed: new Map(),
         laneDraw: createRandom(input.seed + 31),
         commitDraw: createRandom(input.seed + 61),
@@ -179,6 +192,9 @@ function createLane(run: CaseRun, lane: Lane): InboundTestRuntime {
             if (orderingKey === 'chat-2') {
                 state.fired.add('two-conversations');
             }
+            if (orderingKey === HELD_KEY) {
+                await holdCopy(run, msg);
+            }
             if (run.unfinished.has(msg.id.msgId)) {
                 state.conversations.find((each) => each.orderingKey === UNFINISHED_KEY)!.unfinishedAtDelivery.add(msg.ordering!.seq!);
                 state.fired.add('delivery-ends');
@@ -198,6 +214,25 @@ function createLane(run: CaseRun, lane: Lane): InboundTestRuntime {
                 recordToldSkip(skip, state);
             }
         })
+    });
+}
+
+/** A copy handed while one below it is with the handler is a fault; a held copy stays with the handler until returned. */
+async function holdCopy(run: CaseRun, msg: ALMessage): Promise<void> {
+    const seq = msg.ordering!.seq!;
+    if ([...run.held.values()].some((held) => held.end !== undefined && held.seq < seq)) {
+        run.state.faults.add('handed-past-held');
+    }
+    const held = run.held.get(msg.id.msgId);
+    if (held === undefined) {
+        return;
+    }
+    run.state.fired.add('held-past-lifetime');
+    await new Promise<void>((resolve) => {
+        held.end = () => {
+            held.end = undefined;
+            resolve();
+        };
     });
 }
 
