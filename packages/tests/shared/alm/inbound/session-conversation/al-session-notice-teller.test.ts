@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
+import { AL_SESSION_TELLING_LEASE_MS } from '@shared/alm/inbound/session-conversation/compute-al-session-telling.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 
 import '../../../../setup-browser-indexeddb.ts';
@@ -209,6 +210,44 @@ describe('a tab that closes after it told a skip, before it stored that it did',
 
         await runUntil([second], 7_000);
         expect(heard).toEqual(['first-tab held-message-expired 3', 'second-tab held-message-expired 3']);
+        expect(delivered).toEqual([1, 4]);
+    });
+});
+
+describe('a lane held past its claim between claiming a notice and telling it', () => {
+    // A tab frozen after its claim committed: the claim ends, the other lane claims and tells the notice; the frozen lane
+    // must not tell it again when it wakes, its claim no longer its own.
+    it.each(STORAGES)('on %s, leaves the notice to the lane that claimed it after', async (storage) => {
+        const stores = createStores(`teller-held-past-claim-${storage}`, storage);
+        const heard: string[] = [];
+        const delivered: number[] = [];
+        const holding: { second: InboundTestRuntime | undefined; held: boolean; } = { second: undefined, held: false };
+        const first = createLane({
+            stores: overrideAdmissionStore(stores, {
+                commitConversationStep: async (commit, step) => {
+                    const status = await commit(step);
+                    if (!holding.held && status === 'committed' && JSON.stringify(step).includes('"workerId":"first-tab"')) {
+                        holding.held = true;
+                        vi.setSystemTime(Date.now() + AL_SESSION_TELLING_LEASE_MS + 1_000);
+                        await runInboundWorkDueNow(holding.second!);
+                    }
+                    return status;
+                }
+            }),
+            effectWorkerId: 'first-tab',
+            onOrderingSkip: (skip) => heard.push(`first-tab ${skip.reason} ${skip.fromSeq}`)
+        }, delivered);
+        holding.second = createLane({
+            stores,
+            effectWorkerId: 'second-tab',
+            onOrderingSkip: (skip) => heard.push(`second-tab ${skip.reason} ${skip.fromSeq}`)
+        }, delivered);
+
+        await sendExpiringBehindLateCopy([first]);
+        await runUntil([first, holding.second], 12_000);
+
+        expect(holding.held).toBe(true);
+        expect(heard).toEqual(['second-tab held-message-expired 3']);
         expect(delivered).toEqual([1, 4]);
     });
 });
