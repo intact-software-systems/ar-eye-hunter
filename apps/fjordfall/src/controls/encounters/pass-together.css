@@ -1,0 +1,60 @@
+.play-navigation .shared-greeting.pass-together {
+    pointer-events: auto;
+    display: grid;
+    gap: 4px;
+    width: min(340px, 94vw);
+    max-width: 94vw;
+    padding: 6px;
+    font-size: 13px;
+}
+
+.pass-players, .pass-actions { display: flex; gap: 4px; align-items: center; }
+.play-navigation .pass-together button { min-height: 44px; font-size: 13px; }
+.play-navigation .pass-together svg { width: 30px; height: 30px; }
+.pass-actions button { flex: 1 0 auto; }
+.pass-players [role=status] {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.pass-players [role=status] span {
+    display: block;
+    width: 32px;
+    margin: auto;
+    color: #ffcd65;
+    font-size: 22px;
+    line-height: 30px;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .pass-players [data-holder] { animation: return-pass 1.2s ease-in-out; }
+    .pass-players [data-holder=visitor] { --pass-direction: -1; }
+    .pass-players [data-holder=resident] { --pass-direction: 1; }
+}
+@keyframes return-pass {
+    42%, 58% { transform: translateX(calc(var(--pass-direction) * 32px)) rotate(180deg); }
+}
+@media (orientation: landscape) and (max-height: 440px) {
+    .play-navigation .shared-greeting.pass-together {
+        /* Leave room on either side for left- or right-handed Quick build and Help. */
+        width: min(570px, calc(100vw - 120px));
+    }
+}
+@media (orientation: landscape) and (max-height: 440px) and (min-width: 540px) {
+    .play-navigation .shared-greeting.pass-together {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .pass-players button { flex-direction: column; gap: 0; }
+    .pass-players [role=status] { white-space: normal; overflow-wrap: anywhere; }
+}
+
+.play-navigation .neighbour-game button {
+    pointer-events: auto;
+    min-height: 44px;
+    white-space: nowrap;
+}
+@media (max-width: 370px) {
+    .play-navigation .neighbour-game { gap: 4px; }
+    .neighbour-game > span { max-width: 32vw; }
+}

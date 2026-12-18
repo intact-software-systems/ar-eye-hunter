@@ -157,3 +157,7 @@ Bring a companion to **Rescue** or **The Lost Lighthouse**. Find the trout or Su
 ### Pass the star
 
 Visit a friend at home with another beside you. Choose **My companion → My friends → Introduce**. After saying hello they can offer to pass a tiny picture of a nearby toy, or a gold star if there is no suitable drawing. A Shy friend can watch. Quiet visits stay quiet.
+
+### Your turn
+
+When the friends suggest a game, choose **Join in**. Tap either portrait to send the toy, then wait for your friend to pass it back. Take as long as you like. **Stop** ends the round, **Call home** sends your travelling friend home, and **Stop and build** opens the builder. Greet the friends again for another round.
