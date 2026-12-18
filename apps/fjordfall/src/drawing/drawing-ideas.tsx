@@ -16,6 +16,7 @@ import {
     type DrawingMix
 } from './compute-drawing-ideas.ts';
 import { createSketch, type Sketch } from './extrusion.ts';
+import { surpriseMix } from './surprise-mix.ts';
 import './drawing-ideas.css';
 
 interface DrawingIdeasProps {
@@ -28,10 +29,20 @@ function useIdeas(studio: Studio, finish: DrawingIdeasProps['finish']) {
     const [base] = useState(studio.snapshot().world);
     const drawing = base.sketch;
     const [ideas] = useState(() => computeDrawingIdeas(drawing.grid));
-    const [selected, choose] = useState<DrawingIdea | undefined>(ideas[0]);
-    const [mix, change] = useState<DrawingMix>();
+    const [selected, select] = useState<DrawingIdea | undefined>(ideas[0]);
+    const [mix, setMix] = useState<DrawingMix>();
     const choice = mix ? computeDrawingMix(drawing.grid, mix) : selected;
     const [error, warn] = useState('');
+
+    function choose(next: DrawingIdea) {
+        warn('');
+        select(next);
+    }
+
+    function change(next?: DrawingMix) {
+        warn('');
+        setMix(next);
+    }
 
     function stale() {
         const world = studio.snapshot().world;
@@ -57,17 +68,25 @@ function useIdeas(studio: Studio, finish: DrawingIdeasProps['finish']) {
         }
     }
 
-    const reason = stale() || resolveIdeaObstacle(base) || (!choice && (mix
-        ? 'Pick a part that fits, or try a different combination.'
-        : 'No whole idea fits. Mix parts or draw a smaller shape near the middle.'));
-    return { drawing, mix, change, choice, ideas, selected, choose, stale, reason, keep, error };
+    function surprise() {
+        const next = surpriseMix(drawing.grid, choice?.mix);
+        if (next) {
+            change(next);
+        }
+        else {
+            warn('No other mix fits. Try a smaller shape.');
+        }
+    }
+
+    const reason = stale() || resolveIdeaObstacle(base);
+    return { drawing, mix, change, choice, ideas, selected, choose, stale, reason, keep, error, surprise };
 }
 
 export function DrawingIdeas({ studio, finish, layer }: DrawingIdeasProps) {
     const panel = useRef<HTMLDialogElement>(null);
     const [palettes, show] = useState(false);
     useLayoutEffect(() => panel.current?.showModal(), []);
-    const { drawing, mix, change, choice, ideas, selected, choose, stale, reason, keep, error } = useIdeas(
+    const { drawing, mix, change, choice, ideas, selected, choose, stale, reason, keep, error, surprise } = useIdeas(
         studio,
         finish
     );
@@ -87,7 +106,8 @@ export function DrawingIdeas({ studio, finish, layer }: DrawingIdeasProps) {
                 : (
                     <>
                         <div className="row">
-                            <strong>{mix ? 'Mix parts' : 'Make it magical'}</strong>
+                            <strong>{mix ? 'Mix parts' : 'Ideas'}</strong>
+                            <button onClick={surprise}>Surprise me</button>
                             <button onClick={() => show(true)}>Palettes</button>
                         </div>
                         <IdeaPicture drawing={choice ? { ...drawing, grid: choice.grid } : drawing} />
@@ -95,7 +115,11 @@ export function DrawingIdeas({ studio, finish, layer }: DrawingIdeasProps) {
                             ? <PartChoices mix={mix} change={change} />
                             : <Gallery drawing={drawing} ideas={ideas} selected={selected} choose={choose} />}
                         <small role="status">
-                            {reason || error || 'Your drawing stays underneath on its own layer.'}
+                            {reason || error || (choice
+                                ? 'Your drawing stays underneath on its own layer.'
+                                : mix
+                                ? 'Pick a part that fits, or try a different combination.'
+                                : 'No whole idea fits. Mix parts or draw a smaller shape near the middle.')}
                         </small>
                         <div className="selection-controls">
                             <button onClick={() => finish()}>Cancel</button>
@@ -107,7 +131,7 @@ export function DrawingIdeas({ studio, finish, layer }: DrawingIdeasProps) {
                             >
                                 {mix ? 'Ideas' : 'Mix parts'}
                             </button>
-                            <button className="primary" disabled={!!reason} onClick={keep}>Keep idea</button>
+                            <button className="primary" disabled={!!reason || !choice} onClick={keep}>Keep idea</button>
                         </div>
                     </>
                 )}

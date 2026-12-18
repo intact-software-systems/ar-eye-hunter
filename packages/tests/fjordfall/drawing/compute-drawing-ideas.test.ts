@@ -65,8 +65,20 @@ it('can take apart a gallery idea and rebuild a different one with every mark in
     expect(computeDrawingMix(oval, none)).toBeUndefined();
 });
 
-for (const mix of [tidal, { top: 'Moon crown', sides: 'Star sails', feet: 'Rollers' }, { top: 'Sprout', sides: 'Petal fins', feet: 'Curled roots' }]) {
-    it('keeps each part attached without covering the others, even on a dot with ' + mix.top, () => {
+const fox = { top: 'Moon crown', sides: 'Fox tail', feet: 'Rain boots' };
+
+it('puts the dark nose on the left and a larger white-tipped orange tail on the right', () => {
+    const idea = computeDrawingMix(oval, { ...none, sides: fox.sides })!;
+    const { palette } = createSketch();
+    const snout = idea.grid.filter((ink, index) => ink && index % 64 < 21);
+    const tail = idea.grid.filter((ink, index) => ink && index % 64 > 42);
+    expect(snout.map((ink) => palette[ink - 1].colour)).toContain('#202737');
+    expect(tail.length).toBeGreaterThan(snout.length);
+    expect(tail.map((ink) => palette[ink - 1].colour)).toEqual(expect.arrayContaining(['#ffffff', '#f56726']));
+});
+
+for (const mix of [tidal, { top: 'Moon crown', sides: 'Star sails', feet: 'Rollers' }, { top: 'Sprout', sides: 'Petal fins', feet: 'Curled roots' }, fox]) {
+    it('keeps each part attached without covering the others, even on a dot with ' + mix.sides, () => {
         for (const source of [oval, dot]) {
             const parts = [
                 computeDrawingMix(source, { ...none, top: mix.top })!,

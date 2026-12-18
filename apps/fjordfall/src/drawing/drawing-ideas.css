@@ -84,3 +84,6 @@ dialog.drawing-ideas[open] {
     .drawing-ideas .palette-preview { grid-column: 1; grid-row: 1 / 5; height: 100%; }
     dialog.drawing-ideas[open]:has(.palette-preview) { grid-template-columns: 38% 1fr; }
 }
+
+.drawing-ideas > .row button { padding-inline: 8px; font-size: 14px; }
+.drawing-ideas > .row strong { font-size: 16px; }

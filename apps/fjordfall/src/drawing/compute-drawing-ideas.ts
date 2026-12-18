@@ -36,7 +36,8 @@ const inks: Readonly<Record<string, number>> = {
     L: 10,
     T: 11,
     A: 12,
-    N: 14
+    N: 14,
+    H: 16
 };
 
 interface GalleryIdea extends Decoration {
@@ -351,6 +352,25 @@ const decorations: readonly Decoration[] = [
             ' TT W   W TT',
             'TT TT   TT TT',
             ' TTT     TTT'
+        ]
+    },
+    {
+        mix: { top: 'None', sides: 'Fox tail', feet: 'None' },
+        left: [
+            '    OO',
+            '  OOYO',
+            'NNOOOO',
+            ' NHHHH',
+            '   HHH'
+        ],
+        right: [
+            '    HHHOO',
+            '     HHHOO',
+            '      HOYO',
+            'OO   OOYYO',
+            ' OOOOOOYOR',
+            '  ROOOOOR',
+            '   RRRR'
         ]
     }
 ];

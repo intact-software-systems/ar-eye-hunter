@@ -171,3 +171,13 @@ switches it on and off. The **Seat** and **Sail** are decorative.
 Like the roof, you can give each its own animation in Parts.
 Leave room in front for a door. If the drawing fills all 16 depth
 layers, try less depth or attach something on top.
+
+## Surprise me
+
+Choose the wand, then **Surprise me**. Each tap tries another combination
+of parts that fit the space around your own marks. Swap just the sides
+for **Fox tail**. Look for a pointed nose on the left and a white-tipped
+tail on the right. Keep the mix as a layer or cancel to leave your drawing
+alone. A very crowded page may only have space for one part.
+
+![My purple square with bunny ears, a fox tail and rollers](first-play/fox-tail.png)
