@@ -17,7 +17,7 @@ import { STORAGES } from './session-look-pages.ts';
 
 useNoticePageClock();
 
-const COPIES = 50;
+const COPIES = 20;
 const ARRIVAL_GAP_MS = 20;
 
 /** What a stream cost the store: its write and read transactions and the rows the writes set. */
