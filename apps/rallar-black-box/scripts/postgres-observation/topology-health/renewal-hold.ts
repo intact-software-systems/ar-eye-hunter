@@ -1,6 +1,6 @@
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readLivenessCapture } from './read-liveness-capture.ts';
+import { readLivenessCapture } from '../read-liveness-capture.ts';
 
 export function readRestartC(env: NodeJS.ProcessEnv): boolean {
     const mode = env.RALLAR_BLACK_BOX_RESTART_C;

@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
-import { observeTopologyHealth } from '../../../apps/rallar-black-box/scripts/postgres-observation/observe-topology-health.ts';
+import { observeTopologyHealth } from '../../../apps/rallar-black-box/scripts/postgres-observation/topology-health/observe-topology-health.ts';
 import {
     RtcTopologyDeliveryLeaseLostError,
     RtcTopologyDeliveryStreamService,

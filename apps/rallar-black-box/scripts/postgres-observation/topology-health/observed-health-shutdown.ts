@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { isApiJsonObject, type ApiJsonValue } from '../../../../packages/shared/api/api-json-value.ts';
+import { isApiJsonObject, type ApiJsonValue } from '../../../../../packages/shared/api/api-json-value.ts';
 
 // The disposable PostgreSQL preload writes these observations only after
 // identity verification. A regular process exit or teardown is not a fault.

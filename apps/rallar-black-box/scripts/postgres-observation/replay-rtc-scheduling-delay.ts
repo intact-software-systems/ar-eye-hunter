@@ -4,11 +4,11 @@ import { join } from 'node:path';
 import { installFormationPressure, readFormationPressure } from './formation-pressure.ts';
 import { installHeartbeatObservation } from './heartbeat/observe-heartbeats.ts';
 import { observeApiSockets } from './observe-api-sockets.ts';
-import { observeTopologyHealth } from './observe-topology-health.ts';
 import { enableQueueObservation, installQueueObservation } from './postgres-wait-queue.ts';
 import { readLivenessCapture } from './read-liveness-capture.ts';
-import { createRenewalHold } from './renewal-hold.ts';
 import { successfulEnqueueTime } from './successful-enqueue-time.ts';
+import { observeTopologyHealth } from './topology-health/observe-topology-health.ts';
+import { createRenewalHold } from './topology-health/renewal-hold.ts';
 
 export async function replayRtcSchedulingDelay(
     directory: string,

@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createRenewalHold, readRestartC } from '../../../apps/rallar-black-box/scripts/postgres-observation/renewal-hold.ts';
+import { createRenewalHold, readRestartC } from '../../../apps/rallar-black-box/scripts/postgres-observation/topology-health/renewal-hold.ts';
 
 const c = 'http://127.0.0.1:18162';
 const settings = {

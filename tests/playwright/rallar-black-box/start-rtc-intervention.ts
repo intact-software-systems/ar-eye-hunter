@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import postgres, { type Sql } from 'postgres';
-import { readRestartC } from '../../../apps/rallar-black-box/scripts/postgres-observation/renewal-hold.ts';
+import { readRestartC } from '../../../apps/rallar-black-box/scripts/postgres-observation/topology-health/renewal-hold.ts';
 
 import {
     connectDisposablePostgres,

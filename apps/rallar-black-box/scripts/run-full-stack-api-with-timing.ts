@@ -12,8 +12,8 @@ import { constants } from 'node:os';
 import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 
-import { observedHealthShutdown } from './postgres-observation/observed-health-shutdown.ts';
-import { readRestartC } from './postgres-observation/renewal-hold.ts';
+import { observedHealthShutdown } from './postgres-observation/topology-health/observed-health-shutdown.ts';
+import { readRestartC } from './postgres-observation/topology-health/renewal-hold.ts';
 import { toSafeApiTimingRecord } from './to-safe-api-timing-record.ts';
 
 const MAX_LINE_BYTES = 65_536;

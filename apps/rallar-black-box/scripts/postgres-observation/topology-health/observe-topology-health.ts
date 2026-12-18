@@ -3,8 +3,8 @@ import { join } from 'node:path';
 import type {
     RtcTopologyDeliveryStreamLeaseRenewalResult,
     RtcTopologyDeliveryStreamRegistrationResult
-} from '../../../../packages/shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-contracts.ts';
-import type { RtcTopologyDeliveryStreamMaintenancePort } from '../../../../packages/shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.ts';
+} from '../../../../../packages/shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-contracts.ts';
+import type { RtcTopologyDeliveryStreamMaintenancePort } from '../../../../../packages/shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.ts';
 
 interface Shutdown {
     readonly source: 'delivery' | 'replay' | 'unknown';
@@ -13,11 +13,11 @@ interface Shutdown {
 
 // Both health promises reach the same reporter. Never persist exception text,
 // stack frames or stream identities, even when classification fails.
-function classifyShutdown(error: unknown, renewalErrors: WeakSet<Error>): Shutdown {
-    if (error instanceof Error && renewalErrors.has(error)) {
+function classifyShutdown(error: Error | undefined, renewalErrors: WeakSet<Error>): Shutdown {
+    if (error && renewalErrors.has(error)) {
         return { source: 'delivery', reason: 'renewal-error' };
     }
-    if (error instanceof Error && 'code' in error && error.code === 'rtc-topology-delivery-lease-lost') {
+    if (error && 'code' in error && error.code === 'rtc-topology-delivery-lease-lost') {
         if (error.message.startsWith('RTC topology replay consumer ')) {
             return { source: 'replay', reason: 'consumer-lease-lost' };
         }
@@ -44,7 +44,7 @@ export function observeTopologyHealth(
     const log = console.error;
     console.error = (...messages) => {
         if (messages[0] === 'RTC topology delivery health failed; stopping API process:') {
-            const failure = classifyShutdown(messages[1], renewalErrors);
+            const failure = classifyShutdown(messages[1] instanceof Error ? messages[1] : undefined, renewalErrors);
             appendFileSync(path, JSON.stringify({ kind: 'shutdown', atEpochMs: Date.now(), ...failure }) + '\n');
         }
         log(...messages);
