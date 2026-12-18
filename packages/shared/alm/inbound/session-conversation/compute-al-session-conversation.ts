@@ -395,7 +395,7 @@ export function toALSessionSettled(
         notices: [
             ...input.notices,
             ...expired.map((each) =>
-                toALSessionNotice({ from: each.seq, to: each.seq }, resolveALSessionGoneReason(each, input.nowMs), {
+                toALSessionNotice({ from: each.seq, to: each.seq }, resolveALSessionGoneReason(each), {
                     carrier: input.carrier,
                     message: each.message
                 })

@@ -48,7 +48,8 @@ function conversation(
         bufferedSeqs,
         updatedAtMs: NOW_MS - 1_000,
         gaps: gaps.map(([from, to]) => ({ from, to, ...TERMS })),
-        arrived: bufferedSeqs.map((seq) => ({ seq, expiresAtMs: NOW_MS + 60_000, deliverableUntilMs: NOW_MS + 60_000, message: STORED_MESSAGE })),
+        // The page keeps each held copy 30 s, less than its 60 s lifetime: one whose slot is gone was lost.
+        arrived: bufferedSeqs.map((seq) => ({ seq, expiresAtMs: NOW_MS + 60_000, deliverableUntilMs: NOW_MS + 30_000, message: STORED_MESSAGE })),
         notices: notices.map(toNoticeEntry)
     };
 }
@@ -330,16 +331,28 @@ describe('the position: the highest known sequence below the lowest open gap', (
 });
 
 describe('a stored copy the position passes whose slot is gone is told why the page did not deliver it', () => {
-    // The slot goes when the message's lifetime ends, or earlier when the page's own retention of the copy ends.
+    // The slot goes when the message's lifetime ends, or earlier when the page's own retention of the copy ends. The
+    // reason is what ended the slot, whatever the look's clock: a look may read after its own instant.
     it.each(
         [
-            { name: 'its lifetime ended: expired', lifetimeEndsAtMs: NOW_MS, reason: 'held-message-expired' },
-            { name: 'its lifetime goes on: the page held it and lost it', lifetimeEndsAtMs: NOW_MS + 1, reason: 'held-message-lost' }
+            { name: 'its slot ended at its lifetime: expired', lifetimeEndsAtMs: NOW_MS, slotEndsAtMs: NOW_MS, reason: 'held-message-expired' },
+            {
+                name: 'its slot ended at its lifetime, after the look\'s instant: expired',
+                lifetimeEndsAtMs: NOW_MS + 1,
+                slotEndsAtMs: NOW_MS + 1,
+                reason: 'held-message-expired'
+            },
+            {
+                name: 'its slot ended before its lifetime: the page held it and lost it',
+                lifetimeEndsAtMs: NOW_MS + 1,
+                slotEndsAtMs: NOW_MS,
+                reason: 'held-message-lost'
+            }
         ] as const
-    )('$name', ({ lifetimeEndsAtMs, reason }) => {
+    )('$name', ({ lifetimeEndsAtMs, slotEndsAtMs, reason }) => {
         const held = conversation(2, [4], [[3, 3]]);
         const step = computeALSessionArrival({
-            conversation: { ...held, arrived: [{ seq: 4, expiresAtMs: lifetimeEndsAtMs, deliverableUntilMs: lifetimeEndsAtMs, message: STORED_MESSAGE }] },
+            conversation: { ...held, arrived: [{ seq: 4, expiresAtMs: lifetimeEndsAtMs, deliverableUntilMs: slotEndsAtMs, message: STORED_MESSAGE }] },
             name: NAME,
             copy: toArrival({ seq: 3, priorSeq: 2 }),
             completedThrough: 0,
@@ -536,7 +549,7 @@ describe('a look at a conversation: each gap asks at its times and the lowest is
                 releasableSeqs: [4, 6],
                 notices: [[3, 3, 'gave-up'], [5, 5, 'gave-up']],
                 skippedRanges: [{ from: 3, to: 3 }, { from: 5, to: 5 }],
-                nextLookAtMs: NOW_MS + 60_000,
+                nextLookAtMs: NOW_MS + 30_000,
                 position: 6,
                 gaps: [],
                 asks: []
@@ -552,7 +565,7 @@ describe('a look at a conversation: each gap asks at its times and the lowest is
                 releasableSeqs: [4, 6],
                 notices: [[3, 3, 'gave-up'], [5, 5, 'held-message-lost']],
                 skippedRanges: [{ from: 3, to: 3 }],
-                nextLookAtMs: NOW_MS + 60_000,
+                nextLookAtMs: NOW_MS + 30_000,
                 position: 6,
                 gaps: [],
                 asks: []
@@ -568,7 +581,7 @@ describe('a look at a conversation: each gap asks at its times and the lowest is
                 releasableSeqs: [4],
                 notices: [[3, 3, 'gave-up'], [5, 5, 'held-message-lost'], [6, 6, 'held-message-lost']],
                 skippedRanges: [{ from: 3, to: 3 }],
-                nextLookAtMs: NOW_MS + 60_000,
+                nextLookAtMs: NOW_MS + 30_000,
                 position: 6,
                 gaps: [],
                 asks: []
@@ -632,7 +645,7 @@ describe('a look at a conversation: each gap asks at its times and the lowest is
                 releasableSeqs: [4, 6],
                 notices: [[3, 3, 'gave-up']],
                 skippedRanges: [{ from: 3, to: 3 }],
-                nextLookAtMs: NOW_MS + 60_000,
+                nextLookAtMs: NOW_MS + 30_000,
                 position: 6,
                 gaps: [],
                 asks: []
