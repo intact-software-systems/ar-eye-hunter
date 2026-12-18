@@ -9,7 +9,6 @@ test('a walk with my drawing earns one shell for its home and keeps its tricks o
     const start = new Date('2026-01-01T12:00:00Z');
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.clock.install({ time: start });
     await page.goto('/');
     await button(page, 'Start drawing').click();
     await button(page, 'Draw mine').click();
@@ -50,6 +49,8 @@ test('a walk with my drawing earns one shell for its home and keeps its tricks o
         buffer: Buffer.from(JSON.stringify(cove))
     });
     await expect(button(page, 'Worlds')).toHaveText('Cove');
+    await page.clock.install({ time: start });
+    await page.reload();
     await button(page, 'Enter world').click();
     await expect(button(page, 'My companion')).toBeVisible();
     await page.clock.pauseAt(new Date(start.getTime() + 120000));

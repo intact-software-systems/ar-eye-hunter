@@ -211,3 +211,29 @@ the original jam. The WebKit browser walk used a flying boot and verified
 placement, offline welcome, replay, removal and the retained Skip trick.
 This proves persistence within a browser profile. Recognition after a
 break is an open player question.
+
+## 4B · Choose a view and a guest copy
+
+[Two worlds with one name](namesakes.png) · [Missing picture](home-fallback.png) · [Choosing pages](guest-selection.png)
+
+Continue used the latest creation. Now the picture button beside it can
+remember a landmark and an optional album portrait for each world.
+Deleting a picture reveals the chosen drawing. Deleting the drawing
+allows the ordinary project preview. A storage failure while choosing
+a portrait blocks saving a blank replacement. The references stay on
+the device. Check the world export before and after choosing a view.
+
+Read story already supported captions and ordering, but going back
+from the reader exposed the entire device album. Guest copy starts
+with nothing selected. A player can download the chosen pages as a
+standalone offline HTML file. It has no executable scripts, album
+links, identifiers or editing controls. Captions display as plain text.
+The copy is independent. Removing a page later cannot revoke an
+earlier download. Anyone using the same browser profile can still
+open the local album.
+
+The browser test selects two of three pages offline, checks decoded
+images, literal markup and the omitted private caption, then returns
+to the original story. A separate two-tab check refuses a removed
+page from a stale selection. On a short landscape screen the chooser
+scrolls vertically.

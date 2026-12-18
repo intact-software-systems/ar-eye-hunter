@@ -196,4 +196,52 @@ test('editing a story disarms deletion and protects new pages from another tab',
     await button(page, 'My Fjordfall Album').click();
     await button(page, 'Read story').click();
     await expect(page.getByText('A surprise visit')).toBeVisible();
+    await button(page, 'Guest copy').click();
+    await page.getByLabel('Include page 1').check();
+    await button(other, 'Edit page').click();
+    await button(other, 'Remove page').click();
+    await expect(button(other, 'Add to story')).toBeVisible();
+    await button(page, 'Download 1 page').click();
+    await expect(page.getByText(/Story changed/)).toBeVisible();
+});
+
+test('offline guest copy contains only the selected pages in order, as inert captions', async ({ page }) => {
+    await openCamera(page);
+    for (const caption of ['Private', '<img src=x> & sea', 'Last']) {
+        await button(page, 'Save to album').click();
+        await button(page, 'Add to story').click();
+        await page.getByLabel('Page caption').fill(caption);
+        await button(page, 'Save page').click();
+        await expect(button(page, 'Edit page')).toBeVisible();
+        if (caption !== 'Last') {
+            await button(page, 'Back to editing').click();
+        }
+    }
+    await page.context().setOffline(true);
+    await button(page, 'Read story').click();
+    await button(page, 'Guest copy').click({ timeout: 2500 });
+    await page.getByLabel('Include page 2').check();
+    await page.getByLabel('Include page 3').check();
+    await picture(page, 'guest-selection');
+    const pending = page.waitForEvent('download');
+    await button(page, 'Download 2 pages').click();
+    const download = await pending;
+    const html = await readFile(await download.path(), 'utf8');
+    expect(html).not.toContain('Private');
+    expect(html).not.toContain('<script');
+    const guest = await page.context().newPage();
+    await guest.setContent(html);
+    await expect(guest.locator('figcaption')).toHaveText(['<img src=x> & sea', 'Last']);
+    await expect(guest.locator('img')).toHaveCount(2);
+    expect(
+        await guest.locator('img').evaluateAll((images) =>
+            images.every((image) => image instanceof HTMLImageElement && image.naturalWidth > 0)
+        )
+    ).toBe(
+        true
+    );
+    await expect(guest.locator('a, button, form')).toHaveCount(0);
+    await guest.close();
+    await button(page, 'Back to story').click();
+    await expect(page.getByText('Private', { exact: true })).toBeVisible();
 });

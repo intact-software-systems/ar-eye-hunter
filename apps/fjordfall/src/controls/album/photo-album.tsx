@@ -9,6 +9,8 @@ import {
 import { Either } from '@shared/resilience/Either.ts';
 
 import { deviceAlbum, storyPages, type AlbumEdit, type Postcard, type StoryChange } from './device-album.ts';
+import { GuestCopy } from './guest-copy.tsx';
+import { usePostcardUrl } from './use-postcard-url.ts';
 import './photo-album.css';
 
 type AlbumAction =
@@ -151,25 +153,19 @@ async function openOrEditAlbum(action: AlbumAction) {
     return png ? deviceAlbum({ save: png }) : Either.ofLeft<string, readonly Postcard[]>('Cannot save this frame.');
 }
 
-function usePostcardUrl(card: Postcard) {
-    const [url, setUrl] = useState<string>();
-    useLayoutEffect(() => {
-        const source = URL.createObjectURL(new Blob([card.png], { type: 'image/png' }));
-        setUrl(source);
-        return () => URL.revokeObjectURL(source);
-    }, [card]);
-    return url;
-}
-
 function Gallery({ cards, busy, dismiss, update }: GalleryProps) {
     const [position, select] = useState(0);
     const [reading, read] = useState(false);
+    const [guest, showGuest] = useState(false);
     const pages = storyPages(cards);
     const list = reading ? pages : cards;
     const index = Math.min(position, list.length - 1);
     const card = list[index];
     const url = usePostcardUrl(card);
     const unit = reading ? 'page' : 'postcard';
+    if (guest) {
+        return <GuestCopy pages={pages} back={() => showGuest(false)} />;
+    }
     function toggle() {
         select(reading ? cards.indexOf(card) : 0);
         read(!reading);
@@ -203,6 +199,16 @@ function Gallery({ cards, busy, dismiss, update }: GalleryProps) {
                         update={update}
                     />
                 )}
+            {reading && (
+                <button
+                    onClick={() => {
+                        dismiss();
+                        showGuest(true);
+                    }}
+                >
+                    Guest copy
+                </button>
+            )}
             {!!pages.length && (
                 <button disabled={busy} onClick={toggle}>{reading ? 'Back to postcards' : 'Read story'}</button>
             )}

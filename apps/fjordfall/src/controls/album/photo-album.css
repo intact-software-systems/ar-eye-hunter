@@ -101,3 +101,17 @@
         top: 0;
     }
 }
+
+.guest-copy { display: grid; gap: 12px; min-width: 0; }
+.guest-copy label {
+    display: grid;
+    grid-template-columns: auto 72px minmax(0, 1fr);
+    gap: 12px;
+    align-items: center;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+.guest-copy label img { grid-area: auto; max-height: 72px; }
+.guest-copy input { width: 24px; height: 24px; }
+.postcard-gallery[open]:has(.guest-copy) { display: grid; grid-template-columns: minmax(0, 1fr); }
+.postcard-gallery[open]:has(.guest-copy) > * { grid-column: 1; }
