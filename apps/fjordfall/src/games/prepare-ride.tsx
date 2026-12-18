@@ -109,15 +109,17 @@ export function PrepareRide(props: PrepareProps) {
         <>
             <div className="mission-ride">
                 <Thumbnail item={source} />
-                <strong>{source.name}</strong>
+                <div>
+                    <strong>{source.name}</strong>
+                    {bridge && <p>Grip → Fly → Deliver</p>}
+                </div>
             </div>
             {journey
                 ? <JourneyPowers {...{ journey, power, equip, pending }} />
                 : bridge
                 ? (
                     <p>
-                        Grip the parcel, fly straight to the gold arch and deliver on the sand. Or edit the world to
-                        build a crossing.
+                        Carry the parcel to the sand by the gold arch.
                     </p>
                 )
                 : (
@@ -126,11 +128,12 @@ export function PrepareRide(props: PrepareProps) {
                         <GuidePreview studio={studio} />
                     </>
                 )}
-            {bridge && <small>A flying gripper replaces the copy’s whole animation and transport tools.</small>}
-            <small>
-                Only the copy changes. We fit it to the course and give it new controls, default physics and no rules of
-                its own.
-            </small>
+            <small>Only the copy changes. Your original stays safe.</small>
+            <details>
+                <summary>What changes on my copy?</summary>
+                {bridge && <p>A flying gripper replaces the copy’s whole animation and transport tools.</p>}
+                <p>We fit it to the course and give it new controls, default physics and no rules of its own.</p>
+            </details>
             {issue && <p role="alert">{issue}</p>}
             <button
                 className="primary"

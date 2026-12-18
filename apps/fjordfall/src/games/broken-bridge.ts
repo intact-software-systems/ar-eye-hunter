@@ -35,6 +35,28 @@ export function bridgeTerrain() {
     return { ...createTerrain('Fjordfall', 256, 174), dayCycleMinutes: 2 as const, edits };
 }
 
+export function goldArch(world: FjordWorld): WorldObject {
+    return {
+        ...createObject(world, beaconId, { x: 0, z: -7 }),
+        name: 'Gold arch',
+        sketch: starter([
+            '       YY',
+            '      YYYY',
+            '     YYYYYY',
+            'YYYYYYYYYYYYYYYY',
+            'YW            WY',
+            'YW            WY',
+            'YW            WY',
+            'YW            WY',
+            'YW            WY',
+            'YW            WY',
+            'YY            YY'
+        ]),
+        scale: 1,
+        solid: false
+    };
+}
+
 export function brokenBridge(world: FjordWorld, ride: WorldObject): FjordWorld {
     const clip = transportClip({ kind: 'Gripper', axis: 'z', distance: -60, rise: 40 });
     const { cargo, ...flyer } = ride;
@@ -49,7 +71,7 @@ export function brokenBridge(world: FjordWorld, ride: WorldObject): FjordWorld {
     while (parts.some((part) => part.id === id)) {
         id += '-';
     }
-    const arch = createObject(world, beaconId, { x: 0, z: -7 });
+    const arch = goldArch(world);
     const hook = { ...wholeCreation(ride), id, clip };
     return {
         ...world,
@@ -65,23 +87,7 @@ export function brokenBridge(world: FjordWorld, ride: WorldObject): FjordWorld {
             },
             {
                 ...arch,
-                behavior: { ...defaultBehavior(arch), kind: 'React' },
-                name: 'Gold arch',
-                sketch: starter([
-                    '       YY',
-                    '      YYYY',
-                    '     YYYYYY',
-                    'YYYYYYYYYYYYYYYY',
-                    'YW            WY',
-                    'YW            WY',
-                    'YW            WY',
-                    'YW            WY',
-                    'YW            WY',
-                    'YW            WY',
-                    'YY            YY'
-                ]),
-                scale: 1,
-                solid: false
+                behavior: { ...defaultBehavior(arch), kind: 'React' }
             }
         ]
     };

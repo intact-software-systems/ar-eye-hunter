@@ -59,7 +59,9 @@ export function KeepCrossing({ studio }: { studio: Studio; }) {
                     <strong>Keep crossing</strong>
                     <button onClick={() => dialog.current?.close()}>Close</button>
                 </div>
-                <p>Take the repaired bridge to a new village. Your adventure stays ready to replay.</p>
+                <p>
+                    Build your first house beside the gold arch in a new village. Your adventure stays ready to replay.
+                </p>
                 <button disabled={!canSwitchWorld(view)} onClick={() => void keepCrossing(studio)}>
                     Create Bridge Village
                 </button>

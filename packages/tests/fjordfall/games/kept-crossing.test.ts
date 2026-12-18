@@ -34,7 +34,8 @@ function delivers(local: FjordWorld) {
 it('opens the broken span to a real post route in a fresh editable village', () => {
     expect(delivers(route)).toBe(false);
     const village = repairedVillage('saved');
-    expect(village).toMatchObject({ id: 'saved', name: 'Bridge Village', objects: [] });
+    expect(village).toMatchObject({ id: 'saved', name: 'Bridge Village', objects: [{ name: 'Gold arch', solid: false }] });
+    expect(village.objects[0]).not.toHaveProperty('behavior');
     expect(validateWorld(village)).toEqual([]);
     for (let x = -2; x < 2; x++) {
         for (let z = -2; z < 4; z++) {
@@ -42,7 +43,7 @@ it('opens the broken span to a real post route in a fresh editable village', () 
             expect(terrainCell(village.terrain, { x, y: -2, z })).toBe('Water');
         }
     }
-    expect(delivers({ ...village, objects: route.objects })).toBe(true);
+    expect(delivers({ ...village, objects: [...route.objects, ...village.objects] })).toBe(true);
 });
 
 it('proposes a nearby gap and keeps a timber deck without changing other edits or objects', () => {

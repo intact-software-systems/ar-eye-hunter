@@ -9,7 +9,7 @@ import { groundLevel, protectedCell, terrainCell } from '../terrain/voxel-world.
 import { createWorld, type FjordWorld, type GroundPoint } from '../world/fjord-world.ts';
 import { computeFootprint, overlaps, type Footprint } from '../world/geometry/footprint.ts';
 import { validateWorld } from '../world/world-file.ts';
-import { bridgeTerrain } from './broken-bridge.ts';
+import { bridgeTerrain, goldArch } from './broken-bridge.ts';
 
 export function repairedVillage(id: string) {
     const terrain = bridgeTerrain();
@@ -18,7 +18,9 @@ export function repairedVillage(id: string) {
             terrain.edits[[x, -1, z].join(',')] = 'Wood';
         }
     }
-    return { ...createWorld(id), name: 'Bridge Village', terrain };
+    const village = { ...createWorld(id), name: 'Bridge Village', terrain };
+    const arch = { ...goldArch(village), z: -4, scale: 1.5 };
+    return { ...village, objects: [arch] };
 }
 
 function deckEdits(terrain: Terrain, bridge: RainbowBridge, objects: readonly Footprint[]) {

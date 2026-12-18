@@ -9,7 +9,7 @@ dialog.adventure-chooser { width: min(94vw, 440px); max-height: 94dvh; color: in
 .mission-card strong { display: block; font-size: 1.16em; margin-bottom: 6px; }
 .mission-card svg { width: 38%; height: auto; flex: none; border-radius: 9px; }
 .mission-ride { display: flex; gap: 14px; align-items: center; overflow-wrap: anywhere; }
-.mission-ride svg { width: 90px; height: 90px; flex: none; border-radius: 12px; background: #284a63; }
+.mission-ride svg { width: clamp(90px, 17dvh, 144px); height: clamp(90px, 17dvh, 144px); flex: none; border-radius: 12px; background: #284a63; }
 .home-screen .world-modes { flex-wrap: wrap; }
 @media (max-width: 520px) {
     .home-screen .world-modes { display:grid; grid-template-columns: 1fr 1fr; flex:1; }
