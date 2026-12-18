@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
+import { NonRetryableException } from '@shared/queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
+import { DEFAULT_RESOURCE_INBOX_RETRY_POLICY } from '@shared/queuebox/ResourceInboxRetryPolicy.ts';
 
 import '../../../../setup-browser-indexeddb.ts';
 import type { ALRuntimeStoreRetentionConfig } from '@shared/alm/ALStoreRetention.ts';
@@ -19,8 +21,11 @@ import { session, type SessionCopy } from '../session-copies.ts';
 import { toToldSkipListener, type ToldSkip } from '../told-skip-port.ts';
 import { overrideAdmissionStore, STORAGES, T0, type AdmissionStoreOverrides } from './session-look-pages.ts';
 
-/** What the app heard, in order: a delivery by its sequence, or a notice by its reason and range. */
-type Heard = number | `${ToldSkip['reason']} ${number}-${number}`;
+/**
+ * What the app heard, in order: a delivery by its sequence, a notice by its reason and range, or a resynchronization the
+ * page asked of its sender.
+ */
+type Heard = number | `${ToldSkip['reason']} ${number}-${number}` | 'resync';
 
 interface NoticePage {
     readonly page: InboundTestRuntime;
@@ -45,13 +50,18 @@ interface NoticePageInput {
     readonly retention?: ALRuntimeStoreRetentionConfig;
     /** Absent keeps the fixture's. */
     readonly orderingTrackTtlMs?: number;
+    /** Absent, the app takes every copy it is handed; called once the copy is heard, so a throw fails the delivery. */
+    readonly receive?: (msg: ALMessage) => Promise<void>;
+    readonly verifyPublicationProof?: CreateInboundTestRuntimeInput['verifyPublicationProof'];
+    /** Absent opens a page on its own stores; else a second tab of this page, on its stores, its app hearing as it does. */
+    readonly tabOf?: NoticePage;
 }
 
 function createNoticePage(name: string, storage: InboundTestStorage, input: NoticePageInput = {}): NoticePage {
-    const heard: Heard[] = [];
+    const heard: Heard[] = input.tabOf?.heard ?? [];
     const state: { listening: boolean; } = { listening: true };
     const page = createInboundTestRuntime({
-        stores: overrideAdmissionStore(
+        stores: input.tabOf?.page.stores ?? overrideAdmissionStore(
             createInboundTestStores({
                 namespace: name,
                 storage,
@@ -63,12 +73,17 @@ function createNoticePage(name: string, storage: InboundTestStorage, input: Noti
             input.overrides ?? {}
         ),
         ...(input.plan === undefined ? {} : { plan: input.plan }),
+        ...(input.verifyPublicationProof === undefined ? {} : { verifyPublicationProof: input.verifyPublicationProof }),
         carrier: 'ws',
         effectWorkerId: name,
         random: () => 0,
         canDispatchMessage: () => state.listening,
         gateDispatch: async (msg: ALMessage) => {
             heard.push(msg.ordering!.seq!);
+            await input.receive?.(msg);
+        },
+        onResyncRequired: () => {
+            heard.push('resync');
         },
         ...toToldSkipListener((skip) => {
             heard.push(`${skip.reason} ${skip.fromSeq}-${skip.throughSeq}`);
@@ -96,9 +111,9 @@ async function admitInOrder(page: InboundTestRuntime, fromSeq: number, throughSe
     }
 }
 
-/** Moves the clock to `atMs` after `T0` in quarter seconds, running the page's due work at each. */
-async function runUntil(page: InboundTestRuntime, atMs: number): Promise<void> {
-    for (let nowMs = Date.now() - T0; nowMs <= atMs; nowMs += 250) {
+/** Moves the clock to `atMs` after `T0` in steps of `stepMs`, a quarter second unless named, running the due work at each. */
+async function runUntil(page: InboundTestRuntime, atMs: number, stepMs = 250): Promise<void> {
+    for (let nowMs = Date.now() - T0; nowMs <= atMs; nowMs += stepMs) {
         vi.setSystemTime(T0 + nowMs);
         await runInboundWorkDueNow(page);
     }
@@ -277,6 +292,121 @@ describe('a session whose page refuses a copy at its delivery and loses that com
         await runUntil(notices.page, 20_000);
 
         expect(notices.heard).toEqual([1, 'held-message-refused 2-2', 3]);
+    });
+});
+
+describe('a session whose page cannot finish delivering a copy', () => {
+    // D1's ruling: the page cannot tell why a delivery ended for good, so each such end is told with one reason, true of
+    // all: the delivery could not be finished, and the app may have received the copy. The conversation goes on.
+    const attempts = DEFAULT_RESOURCE_INBOX_RETRY_POLICY.maxAttempts;
+
+    it.each(STORAGES)('on %s, tells a copy whose handler refuses it for good unfinished, then delivers 3', async (storage) => {
+        const notices = createNoticePage(`notices-unfinished-refused-${storage}`, storage, {
+            receive: async (msg) => {
+                if (msg.ordering?.seq === 2) {
+                    throw new NonRetryableException('The app cannot take this message');
+                }
+            }
+        });
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await runUntil(notices.page, 0);
+        await admit(notices.page, { seq: 2, priorSeq: 1 });
+        await admit(notices.page, { seq: 3, priorSeq: 2 });
+        await runUntil(notices.page, 5_000);
+
+        expect(notices.heard).toEqual([1, 2, 'delivery-unfinished 2-2', 3]);
+    });
+
+    it.each(STORAGES)('on %s, tells a copy whose handler throws on every attempt unfinished, then delivers 3', async (storage) => {
+        const notices = createNoticePage(`notices-unfinished-throws-${storage}`, storage, {
+            receive: async (msg) => {
+                if (msg.ordering?.seq === 2) {
+                    throw new Error('The app failed on this message');
+                }
+            }
+        });
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await runUntil(notices.page, 0);
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: null });
+        await admit(notices.page, { seq: 3, priorSeq: 2, ttlMs: null });
+        await runUntil(notices.page, 300_000, 1_000);
+
+        expect(notices.heard).toEqual([1, ...Array.from({ length: attempts }, () => 2), 'delivery-unfinished 2-2', 3]);
+    });
+
+    it.each(STORAGES)('on %s, tells a copy whose completion is never stored unfinished, then delivers 3', async (storage) => {
+        const notices = createNoticePage(`notices-unfinished-unstored-${storage}`, storage, {
+            overrides: {
+                commitDeliveryCompletion: async (commit, completion) =>
+                    completion.seq === 2 && completion.refused === null ? 'conflict' : await commit(completion)
+            }
+        });
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await runUntil(notices.page, 0);
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: null });
+        await admit(notices.page, { seq: 3, priorSeq: 2, ttlMs: null });
+        await runUntil(notices.page, 300_000, 1_000);
+
+        expect(notices.heard).toEqual([1, ...Array.from({ length: attempts }, () => 2), 'delivery-unfinished 2-2', 3]);
+    });
+
+    // The tab that holds 2's last attempt dies in its handler: no code of its runs again, and its lease runs out. A
+    // second tab of the page finds the row ended for good by that lease alone.
+    it.each(STORAGES)('on %s, tells a copy whose last holder died unfinished, then delivers 3', async (storage) => {
+        const handed: { attempts: number; tabClosed: (error: Error) => void; } = { attempts: 0, tabClosed: () => undefined };
+        const dying = createNoticePage(`notices-unfinished-died-${storage}`, storage, {
+            receive: async (msg) => {
+                if (msg.ordering?.seq !== 2) {
+                    return;
+                }
+                handed.attempts += 1;
+                if (handed.attempts < attempts) {
+                    throw new Error('The app failed on this message');
+                }
+                await new Promise<never>((_, reject) => {
+                    handed.tabClosed = reject;
+                });
+            }
+        });
+        await admit(dying.page, { seq: 1, priorSeq: 0 });
+        await runUntil(dying.page, 0);
+        await admit(dying.page, { seq: 2, priorSeq: 1, ttlMs: null });
+        await admit(dying.page, { seq: 3, priorSeq: 2, ttlMs: null });
+        await runUntil(dying.page, 300_000, 1_000);
+        expect(handed.attempts).toBe(attempts);
+        const living = createNoticePage(`notices-unfinished-living-${storage}`, storage, { tabOf: dying });
+        try {
+            await runUntil(living.page, 330_000, 1_000);
+
+            expect(dying.heard).toEqual([1, ...Array.from({ length: attempts }, () => 2), 'delivery-unfinished 2-2', 3]);
+        }
+        finally {
+            // Only so the test's teardown can dispose the dead tab's runtime.
+            handed.tabClosed(new Error('The tab is gone'));
+        }
+    });
+
+    // The page's own check refuses 2 at its delivery, after its admission: its row ends unretryable, unheard by the app.
+    it.each(STORAGES)('on %s, tells a copy the page refuses for good at its delivery unfinished, then 3', async (storage) => {
+        const refusing = { seq: 0 };
+        const notices = createNoticePage(`notices-unfinished-page-refused-${storage}`, storage, {
+            verifyPublicationProof: async (msg) => {
+                if (msg.ordering?.seq === refusing.seq) {
+                    throw new NonRetryableException('The publication proof no longer verifies');
+                }
+                return true;
+            }
+        });
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await runUntil(notices.page, 0);
+        notices.listening = false;
+        await admit(notices.page, { seq: 2, priorSeq: 1 });
+        await admit(notices.page, { seq: 3, priorSeq: 2 });
+        refusing.seq = 2;
+        notices.listening = true;
+        await runUntil(notices.page, 5_000);
+
+        expect(notices.heard).toEqual([1, 'delivery-unfinished 2-2', 3]);
     });
 });
 
