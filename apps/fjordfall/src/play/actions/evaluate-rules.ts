@@ -23,6 +23,12 @@ export function evaluateRules(session: SimulationState, source: PlayObject, play
                 session.machineTrial?.switchPart(source, change.name, change.running);
             }
 
+            if (trigger === 'Interact' && action.kind === 'Flash lights') {
+                const recipient = session.byId.get(action.target);
+                if (recipient && recipient !== source && recipient.flashTick === session.tick) {
+                    player.hint('Signal sent to ' + recipient.item.name, session.tick);
+                }
+            }
             const showSwitch = events.Interact || trigger === 'Cargo arrives' || trigger === 'Creation arrives';
             if (change && showSwitch && action.kind !== 'Start animation') {
                 switched = change.name;

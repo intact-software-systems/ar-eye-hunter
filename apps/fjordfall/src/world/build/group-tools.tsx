@@ -1,12 +1,13 @@
 import { externalReferences } from '../../library/placement/external-references.ts';
 import type { Studio } from '../studio.ts';
+import { signalPick } from './trace-signal.tsx';
 
 export function toggleMember(ids: readonly string[], id: string) {
     return ids.includes(id) ? ids.filter((key) => key !== id) : [...ids, id];
 }
 
 export function GroupTools({ studio }: { studio: Studio; }) {
-    const { multi, world, selected } = studio.snapshot();
+    const { multi, world, selected, target, partTool } = studio.snapshot();
     const item = studio.selection;
     if (!multi && !item?.group && world.objects.length <= 1) {
         return null;
@@ -18,6 +19,9 @@ export function GroupTools({ studio }: { studio: Studio; }) {
         <div className="row">
             {world.objects.length > 1 && (
                 <button onClick={() => studio.multi(selected ? [selected] : [])}>Select multiple</button>
+            )}
+            {item && world.objects.length > 1 && !target && !partTool?.gesture && (
+                <button className="trace-signal" onClick={() => studio.pickTarget(signalPick)}>Trace signal</button>
             )}
             {item?.group && (
                 <>

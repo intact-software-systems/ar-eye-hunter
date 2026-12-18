@@ -29,6 +29,7 @@ import { BuildTray } from './build-tray.tsx';
 import { GroupTools, toggleMember } from './group-tools.tsx';
 import { MachineConnections, MachineTrace } from './machine-connections.tsx';
 import { PhysicalProperties } from './physical-properties.tsx';
+import { signalPick, TraceSignal } from './trace-signal.tsx';
 
 function Properties({ studio, item }: RuleFocus) {
     return (
@@ -188,7 +189,7 @@ export function Inspector(props: InspectorProps) {
 }
 
 function WorkspaceTools({ studio, audio, list, chooseList }: WorkspaceToolsProps) {
-    const { multi, terrainTool } = studio.snapshot();
+    const { multi, terrainTool, target, world } = studio.snapshot();
     const item = studio.selection;
     const [games, showGames] = useState(false);
     const intent = terrainTool ? 'Landscape' : games ? 'Games' : list;
@@ -222,6 +223,9 @@ function WorkspaceTools({ studio, audio, list, chooseList }: WorkspaceToolsProps
         previous.current = item?.id;
     }, [item?.id, !!multi, intent]);
 
+    if (item && target?.action === signalPick) {
+        return <TraceSignal studio={studio} item={item} objects={world.objects} candidate={target.candidate} />;
+    }
     return (
         <div className="build-body" ref={body}>
             <MachineConnections studio={studio} />

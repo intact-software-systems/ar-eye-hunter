@@ -15,19 +15,24 @@ interface SwitchSettings {
     readonly response: typeof responses[number];
 }
 
+export function manualClips(item: WorldObject) {
+    return (item.parts ?? []).flatMap((part) =>
+        part.clip && !part.hidden && part.ability === 'Manual'
+            ? [{ id: part.id, label: part.name + ' · ' + part.clip.name }]
+            : []
+    );
+}
+
 function connections(source: WorldObject, objects: readonly WorldObject[], kind: SwitchSettings['response']) {
     const options = [];
     for (const item of [source, ...objects.filter((item) => item.id !== source.id)]) {
         const target = item === source ? SELF : item.id;
         const label = targetLabel(target, source, objects);
-        for (const part of item.parts ?? []) {
-            if (!part.clip || part.hidden || part.ability !== 'Manual') {
-                continue;
-            }
+        for (const part of manualClips(item)) {
             const action: RuleAction = { kind, target, name: part.id };
             options.push({
                 key: target + '/' + part.id,
-                label: label + ' · ' + part.name + ' · ' + part.clip.name,
+                label: label + ' · ' + part.label,
                 action
             });
         }

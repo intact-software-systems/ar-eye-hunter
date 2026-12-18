@@ -1398,6 +1398,19 @@ and coil. At the cairn take the pines left or the mill wheels right. Pass
 between the furnaces to make a motor. Take it to the workshop doors to
 start the chimneys. **Replay** lets you try the other road.
 
+### Trace a signal
+
+In **Build**, choose one of your drawings, then **Trace signal**. Tap
+a second drawing on the map or choose its picture. Read the [preview](first-play/signal-preview.png)
+and choose **Connect signal**. In Play, interact with the first drawing.
+Look for the [recipient’s name](first-play/signal-received.png). Try sending
+a flash to a giant.
+
+For movement, use **Animate → Record movement** on the receiver and set
+its clip to **From a rule**. Choose that clip in **Signal response**.
+Interact twice to start and stop it. To send a creation on a journey
+instead, select it and use **Animate → Draw path**.
+
 ### The Broken Bridge
 
 1. Choose a drawing or **Use starter**. The course fits a flying gripper to a copy, replacing its whole animation and transport controls. A drawing with 32 individual parts needs one slot freed first.

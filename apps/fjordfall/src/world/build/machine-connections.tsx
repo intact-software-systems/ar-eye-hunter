@@ -131,25 +131,26 @@ function computeConnections(view: StudioView): Connection[] {
     for (const source of world.objects) {
         for (const rule of source.rules) {
             for (const [index, action] of rule.actions.entries()) {
-                if (!isAnimationAction(action) || (source.id !== selected && action.target !== selected)) {
+                if (source.id !== selected && action.target !== selected) {
                     continue;
                 }
                 const receiver = action.target === SELF
                     ? source
                     : world.objects.find((item) => item.id === action.target);
-                const part = receiver?.parts?.find((part) => part.id === action.name);
-                if (!receiver || !part?.clip) {
+                const part = isAnimationAction(action) ? receiver?.parts?.find((part) => part.id === action.name) : undefined;
+                const flash = action.kind === 'Flash lights' && receiver !== source;
+                if (!receiver || (!flash && !part?.clip)) {
                     continue;
                 }
                 const start = 'Switch ' + targetLabel(SELF, source, world.objects);
-                const end = targetLabel(action.target, source, world.objects) + ' · ' + part.name + ' · ' +
-                    part.clip.name;
+                const effect = part?.clip ? part.name + ' · ' + part.clip.name : 'Flash lights';
+                const end = targetLabel(action.target, source, world.objects) + ' · ' + effect;
                 links.push({
                     id: JSON.stringify([world.id, source.id, rule.id, index]),
                     source,
                     target: receiver,
-                    part: part.id,
-                    clip: part.clip.name,
+                    part: part?.id ?? '',
+                    clip: part?.clip?.name ?? 'Flash',
                     start,
                     end,
                     description: start + ' to ' + end,

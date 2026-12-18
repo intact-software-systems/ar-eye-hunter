@@ -159,6 +159,11 @@
 }
 
 @media (orientation: landscape) {
+    .play:has(.hud.bottom:not(.driving)) .play-status {
+        /* Leave room for two 44px action rows and their gaps. */
+        bottom: max(24%, 112px, calc(env(safe-area-inset-bottom) + 100px));
+    }
+
     .play .hud.swim-actions {
         right: 50%;
         transform: translateX(50%);

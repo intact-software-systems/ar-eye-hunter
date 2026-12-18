@@ -1,3 +1,7 @@
+.build-body:has(.rule-controls, .switch-editor) .trace-signal {
+    display: none;
+}
+
 .machine-connections {
     display: grid;
     gap: 8px;
