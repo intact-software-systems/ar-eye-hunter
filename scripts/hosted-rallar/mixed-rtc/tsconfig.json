@@ -1,0 +1,9 @@
+{
+  "extends": "../../../packages/tests/tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM"],
+    "types": ["node", "vitest/globals"],
+    "resolveJsonModule": true
+  },
+  "include": ["*.ts", "endurance/*.ts", "github-shards/*.ts", "../../../packages/tests/rallar-black-box/mixed-rtc-*.test.ts"]
+}

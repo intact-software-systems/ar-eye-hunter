@@ -6,17 +6,36 @@ import {
     RALLAR_BLACK_BOX_RTC_ROOM_CONNECT_TIMEOUT_MS
 } from '@shared-test/rallar-bb-test/fixtures/live-rtc-setup.ts';
 import type { RallarBlackBoxTestCommand } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
-export interface HetznerRoomProofInput {
+
+interface RoomConnection {
     readonly group: RallarBlackBoxDistributedGroupRef;
     readonly prefix: string;
     readonly connection: string;
+}
+
+interface RoomControl extends RoomConnection {
     readonly controlTopic: string;
-    readonly leakProbeTopic: string;
+}
+
+interface RoomSetup extends RoomConnection {
     readonly groupRequestId: string;
     readonly memberRequestId: string;
+}
+
+export interface HetznerRoomProofInput extends RoomSetup, RoomControl {
+    readonly leakProbeTopic: string;
     readonly absencePurpose: string;
 }
+
 export function toHetznerRoomProofCommands(input: HetznerRoomProofInput): readonly RallarBlackBoxTestCommand[] {
+    return [
+        ...toRoomSetup(input, 10_000),
+        ...toRoomControl(input),
+        toRoomProofAbsenceWait(input)
+    ];
+}
+
+export function toRoomSetup(input: RoomSetup, readyTimeoutMs: number): readonly RallarBlackBoxTestCommand[] {
     return [
         ...createRallarBlackBoxEnsureGroupCommands({
             commandPrefix: input.prefix,
@@ -26,14 +45,11 @@ export function toHetznerRoomProofCommands(input: HetznerRoomProofInput): readon
             memberRequestId: input.memberRequestId,
             timeoutMs: RALLAR_BLACK_BOX_ENSURE_GROUP_TIMEOUT_MS
         }),
-        toRoomProofConnect(input),
-        toRoomProofSend(input),
-        toRoomProofPositiveWait(input),
-        toRoomProofAbsenceWait(input)
+        toRoomProofConnect(input, readyTimeoutMs)
     ];
 }
 
-function toRoomProofConnect(input: HetznerRoomProofInput): RallarBlackBoxTestCommand {
+function toRoomProofConnect(input: RoomConnection, readyTimeoutMs: number): RallarBlackBoxTestCommand {
     const group = input.group;
     const roomRef = group;
     return {
@@ -50,16 +66,17 @@ function toRoomProofConnect(input: HetznerRoomProofInput): RallarBlackBoxTestCom
         rallar: { timeoutMs: RALLAR_BLACK_BOX_RTC_CONNECT_ESTABLISHMENT_TIMEOUT_MS },
         readiness: {
             minReadyPeers: 1,
-            timeoutMs: 10_000,
+            timeoutMs: readyTimeoutMs,
             intervalMs: 100
         }
     };
 }
 
-function toRoomProofSend(input: HetznerRoomProofInput): RallarBlackBoxTestCommand {
+export function toRoomControl(input: RoomControl, layoutBarrierId?: string): readonly RallarBlackBoxTestCommand[] {
+    const waitForReadyPeersMs = layoutBarrierId ? 15_000 : 0;
     const group = input.group;
     const roomRef = group;
-    return {
+    return [{
         kind: 'rtc.send',
         commandId: `${input.prefix}-send-control`,
         connection: input.connection,
@@ -70,27 +87,26 @@ function toRoomProofSend(input: HetznerRoomProofInput): RallarBlackBoxTestComman
         send: {
             roomId: group.groupId,
             roomRef,
+            ...(layoutBarrierId ? { waitForReadyPeersMs, layoutBarrierId } : {}),
             data: {
                 topic: input.controlTopic,
                 marker: 'same-room-positive-control',
                 actor: '{auth.clientId}'
             }
         },
-        timeoutMs: 3_000
-    };
-}
-
-function toRoomProofPositiveWait(input: HetznerRoomProofInput): RallarBlackBoxTestCommand {
-    const group = input.group;
-    const roomRef = group;
-    return {
+        timeoutMs: 3_000 + waitForReadyPeersMs
+    }, {
         kind: 'wait',
         commandId: `${input.prefix}-positive-control`,
         timeoutMs: 10_000,
-        metadata: {
-            purpose: 'Same-room positive control: the control frame must arrive ' +
-                'before any absence claim.'
-        },
+        ...(!layoutBarrierId
+            ? {
+                metadata: {
+                    purpose: 'Same-room positive control: the control frame must arrive ' +
+                        'before any absence claim.'
+                }
+            }
+            : {}),
         match: {
             kind: 'message',
             connection: input.connection,
@@ -98,12 +114,10 @@ function toRoomProofPositiveWait(input: HetznerRoomProofInput): RallarBlackBoxTe
             payloadPath: 'data.topic',
             equals: input.controlTopic
         }
-    };
+    }];
 }
 
 function toRoomProofAbsenceWait(input: HetznerRoomProofInput): RallarBlackBoxTestCommand {
-    const group = input.group;
-    const roomRef = group;
     return {
         kind: 'wait',
         commandId: `${input.prefix}-no-leak-probe`,

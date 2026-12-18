@@ -5,6 +5,7 @@ import { onTestFinished } from 'vitest';
 import {
     createNativeRtcConnectionFixture,
     installNativeRtcRuntime,
+    type NativeRtcConnectionFixture,
     type SimulatedNativeRtcDataChannel
 } from '../../shared/native-rtc-connection-fixture.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from '../../shared/ungated-test-peer-admission.ts';
@@ -15,17 +16,20 @@ export interface NativeRealtimeLaneFixture {
     readonly native: SimulatedNativeRtcDataChannel;
 }
 
-export interface NativeRealtimeLaneOptions {
+interface NativeRealtimeLaneOptions {
     readonly open?: boolean;
     readonly flowControl?: RtcDataChannelFlowControlPolicy;
 }
 
-/** Builds actual peer/channel owners and drives their native lane state. */
-export async function createNativeRealtimeLaneFixture(
-    peerId: string,
+interface ExistingRealtimeConnectionOptions {
+    readonly open?: boolean;
+    readonly connection: NativeRtcConnectionFixture;
+}
+
+export function createNativeRealtimeConnection(
     laneId: string,
-    options: NativeRealtimeLaneOptions = {}
-): Promise<NativeRealtimeLaneFixture> {
+    flowControl?: RtcDataChannelFlowControlPolicy
+): NativeRtcConnectionFixture {
     const runtime = installNativeRtcRuntime();
     const fixture = createNativeRtcConnectionFixture(
         {
@@ -34,7 +38,7 @@ export async function createNativeRealtimeLaneFixture(
 
             iceCandidates: { iceServers: [], expiresAtEpochMs: Date.now() + 60_000 },
             dataChannelName: 'reliable',
-            dataChannelLanes: [{ id: laneId, label: laneId, flowControl: options.flowControl }],
+            dataChannelLanes: [{ id: laneId, label: laneId, flowControl }],
             rtcSignalingTopicId: 'rtc'
         },
         runtime,
@@ -44,6 +48,16 @@ export async function createNativeRealtimeLaneFixture(
         fixture.dispose();
         runtime.dispose();
     });
+    return fixture;
+}
+
+/** Builds actual peer/channel owners and drives their native lane state. */
+export async function createNativeRealtimeLaneFixture(
+    peerId: string,
+    laneId: string,
+    options: NativeRealtimeLaneOptions | ExistingRealtimeConnectionOptions = {}
+): Promise<NativeRealtimeLaneFixture> {
+    const fixture = 'connection' in options ? options.connection : createNativeRealtimeConnection(laneId, options.flowControl);
     fixture.service.ensurePeerConnectionStarted(peerId, true);
     const peer = fixture.service.readPeer(peerId);
     const channel = peer?.channels.get(laneId);

@@ -1,3 +1,4 @@
+import { API_TIMING_IDENTITY } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/decode-rtc-timing.ts';
 import { AL_ACK_STATUSES } from '../../../packages/shared/al-contracts/al-control-value-codec.ts';
 import {
     AL_DELIVERY_REFUSAL_REASONS,
@@ -590,7 +591,7 @@ export function isApiTimingRecord(value: unknown): value is Readonly<Record<stri
 }
 
 export function isSafeApiTimingIdentity(value: unknown): value is string {
-    return typeof value === 'string' && /^[A-Za-z0-9_.:%|/@-]{1,512}$/.test(value);
+    return typeof value === 'string' && API_TIMING_IDENTITY.test(value);
 }
 
 export function isAllowedApiTimingString(value: unknown, allowed: readonly string[]): value is string {

@@ -2,8 +2,11 @@ import { expect, test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import {
+    decodeBarrierArrival,
+    decodeBarrierResolution,
     decodeControlBarrierEnvelope,
     RALLAR_BLACK_BOX_BARRIER_ARRIVED_TOPIC,
+    toBarrierArrivedEvent,
     toBarrierResolvedEvent,
     type ControlBarrierResolution
 } from '@shared-test/rallar-bb-test/barrier/control-barrier-protocol.ts';
@@ -12,6 +15,8 @@ import {
     toControlEventEnvelope,
     type ControlEventEnvelope
 } from '@shared-test/rallar-bb-test/control-protocol.ts';
+import { computeMixedFleet } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
+import type { LayoutObservation } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/qualification/compute-layout-agreement.ts';
 import type { RallarBlackBoxDistributedRunManifest } from '@shared-test/rallar-bb-test/distributed-run.ts';
 import type { RallarBlackBoxTestRuntime } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 import { createDefaultRallarBlackBoxTestRuntime } from '@shared-test/rallar-bb-test/runtime/create-rallar-black-box-test-runtime.ts';
@@ -35,6 +40,7 @@ interface BarrierClock {
 
 interface ArrivalInput {
     readonly agentId: string;
+    readonly terminal?: true;
     readonly runId?: string;
     readonly barrierId?: string;
     readonly timeoutMs?: number;
@@ -42,6 +48,24 @@ interface ArrivalInput {
 }
 
 const BARRIER_ID = 'alm-ws-delivery-baseline-armed';
+
+function toOpenLayout(agentId: string, peer: string, version: number): LayoutObservation {
+    return {
+        agentId,
+        state: 'open',
+        desiredPeerIds: [peer],
+        readyPeerIds: [peer],
+        acceptedLayoutIdentity: { groupRevision: 4, presenceRevision: 1, version, state: 'active' }
+    };
+}
+
+function toLayoutArrival(agentId: string, barrierId: string, layout: LayoutObservation): ControlEventEnvelope {
+    const runtime = createDefaultRallarBlackBoxTestRuntime();
+    runtime.recordEvent(toBarrierArrivedEvent({ kind: 'barrier', commandId: 'send', barrierId, timeoutMs: 5000 }, layout));
+    const event = runtime.state().events.at(-1);
+    assert(event);
+    return toControlEventEnvelope(event, 'run-1', agentId);
+}
 
 /** The event an agent control client forwards when its runtime reaches a barrier. */
 function toArrival(input: ArrivalInput): ControlEventEnvelope {
@@ -65,6 +89,7 @@ function toArrival(input: ArrivalInput): ControlEventEnvelope {
             payload: {
                 barrierId,
                 timeoutMs: input.timeoutMs ?? 5_000,
+                ...(input.terminal ? { terminal: true } : {}),
                 ...(input.participants === undefined ? {} : { participants: input.participants })
             }
         }
@@ -137,6 +162,128 @@ test('a recipe barrier releases every started agent once each arrived, once per 
 
     service.receiveClientEnvelope(toRegisterEnvelope({ runId: 'run-1', agentId: 'agent-1' }));
     expect(toResolutions(service, 'run-1', 'agent-1')).toEqual([released]);
+});
+
+test('both mixed RTC barriers wait for the hundredth browser and release one common roster', () => {
+    const fleet = computeMixedFleet('50', '50');
+    assert(fleet);
+    const agents = [...fleet.roster.github, ...fleet.roster.cloudflare];
+    const runId = 'run-1';
+    const service = createRallarBlackBoxControlService(toControlServiceInput({ now: () => 10_000 }));
+    for (const agentId of agents) {
+        service.receiveClientEnvelope(toRegisterEnvelope({ runId, agentId, identity: toFleetIdentity(agentId) }));
+    }
+    const manifest = toDistributedManifest({
+        targetPolicy: { mode: 'all-online-group-members', expectedParticipantCount: 100 },
+        barrier: { enabled: true, timeoutMs: 60_000 }
+    });
+    assertRight(service.createDistributedRun(manifest));
+    assertRight(service.stageDistributedRun('dist-1'));
+    acknowledgeDispatched(service, runId, agents);
+    acknowledgeDispatched(service, runId, agents);
+    assertRight(service.startDistributedRun('dist-1'));
+
+    const connected = agents.map((agentId) => toArrival({ agentId, barrierId: 'mixed-connected' }));
+    const layouts = agents.map((agentId, index) => {
+        const peers = [agents[(index + 99) % 100], agents[(index + 1) % 100]];
+        const layout = { ...toOpenLayout(agentId, peers[0], 8), desiredPeerIds: peers, readyPeerIds: peers };
+        return toLayoutArrival(agentId, 'mixed-layout-1', layout);
+    });
+    const released: ControlBarrierResolution = { outcome: 'released', arrivedAgentIds: agents };
+    for (const [arrivals, resolution] of [[connected, released], [layouts, { ...released, layoutStatus: 'ready' }]] as const) {
+        for (const arrival of arrivals.slice(0, -1)) {
+            service.receiveClientEnvelope(arrival);
+        }
+        expect(toResolutions(service, runId, 'github-01')).toEqual([]);
+        const last = arrivals.at(-1);
+        assert(last?.agentId === 'cloudflare-100');
+        service.receiveClientEnvelope(last);
+        for (const agentId of agents) {
+            const [frame] = service.takeBarrierResolutions(runId, agentId);
+            const received = decodeControlBarrierEnvelope(JSON.stringify(frame), { runId, agentId });
+            expect(received.right?.resolution).toEqual(resolution);
+        }
+    }
+});
+
+test('layout rounds collect distinct session observations from every started agent and return one verdict over the wire', () => {
+    const service = toRunningTwoAgentRun({ now: 10_000 });
+    const first = toOpenLayout('session-a', 'session-b', 8);
+    const second = toOpenLayout('session-b', 'session-a', 8);
+    const rounds = [
+        ['skew', toOpenLayout('session-b', 'session-a', 7), 'diverged'],
+        ['waiting', { ...second, readyPeerIds: [] }, 'incomplete'],
+        ['duplicate', first, 'incomplete'],
+        ['converged', second, 'ready']
+    ] as const;
+    for (const [barrierId, layout, layoutStatus] of rounds) {
+        service.receiveClientEnvelope(toLayoutArrival('agent-1', barrierId, first));
+        service.receiveClientEnvelope(toLayoutArrival('agent-1', barrierId, second));
+        expect(toResolutions(service, 'run-1', 'agent-1')).toEqual([]);
+        service.receiveClientEnvelope(toLayoutArrival('agent-2', barrierId, layout));
+        for (const agentId of ['agent-1', 'agent-2']) {
+            const [frame] = service.takeBarrierResolutions('run-1', agentId);
+            const received = decodeControlBarrierEnvelope(JSON.stringify(frame), { runId: 'run-1', agentId });
+            expect(received.right?.resolution).toEqual({
+                outcome: 'released',
+                arrivedAgentIds: ['agent-1', 'agent-2'],
+                layoutStatus
+            });
+        }
+    }
+});
+
+test.each(['failed', 'disconnected'])('an arrived session cannot authorize sends after its agent %s', (loss) => {
+    const service = toRunningTwoAgentRun({ now: 10_000 });
+    const [start] = takeAgentDispatchableCommands(service, 'run-1', 'agent-1');
+    assert(start?.command.kind === 'recipe.run');
+    service.receiveClientEnvelope(toLayoutArrival('agent-1', BARRIER_ID, toOpenLayout('session-a', 'session-b', 8)));
+    if (loss === 'failed') {
+        service.receiveClientEnvelope(toCommandResultEnvelope({ runId: 'run-1', agentId: 'agent-1', command: start, ok: false }));
+    }
+    else {
+        service.markAgentDisconnected('run-1', 'agent-1');
+    }
+    service.receiveClientEnvelope(toLayoutArrival('agent-2', BARRIER_ID, toOpenLayout('session-b', 'session-a', 8)));
+    expect(toResolutions(service, 'run-1', 'agent-2')).toMatchObject([{ outcome: 'failed', reason: 'participant-failed' }]);
+});
+
+test('a late final observation before the next sweep cannot make an expired round ready', () => {
+    const clock = { now: 10_000 };
+    const service = toRunningTwoAgentRun(clock);
+    service.receiveClientEnvelope(toLayoutArrival('agent-1', BARRIER_ID, toOpenLayout('session-a', 'session-b', 8)));
+    clock.now += 5_000;
+    service.receiveClientEnvelope(toLayoutArrival('agent-2', BARRIER_ID, toOpenLayout('session-b', 'session-a', 8)));
+    expect(toResolutions(service, 'run-1', 'agent-2')).toMatchObject([{ outcome: 'failed', reason: 'timed-out' }]);
+});
+
+test('an ordinary arrival cannot complete a layout round in either arrival order', () => {
+    for (const first of [true, false]) {
+        const service = toRunningTwoAgentRun({ now: 10_000 });
+        const layout = toLayoutArrival('agent-1', BARRIER_ID, toOpenLayout('session-a', 'session-b', 8));
+        const plain = toArrival({ agentId: 'agent-2' });
+        service.receiveClientEnvelope(first ? layout : plain);
+        service.receiveClientEnvelope(first ? plain : layout);
+        expect(toResolutions(service, 'run-1', 'agent-1')).toMatchObject([
+            { outcome: 'failed', reason: 'conflicting-arrival' }
+        ]);
+    }
+});
+
+test('layout evidence cannot be downgraded to an ordinary or role-scoped barrier', () => {
+    const layout = toOpenLayout('a', 'b', 8);
+    const arrival = { barrierId: BARRIER_ID, timeoutMs: 1000, layout };
+    for (
+        const payload of [
+            { ...arrival, participants: ['sender'] },
+            { ...arrival, layout: null },
+            { ...arrival, layout: { ...layout, acceptedLayoutIdentity: { version: 8 } } },
+            { ...arrival, layout: { ...layout, readyPeerIds: [2] } }
+        ]
+    ) {
+        expect(decodeBarrierArrival({ topic: RALLAR_BLACK_BOX_BARRIER_ARRIVED_TOPIC, payload }).left).toBeDefined();
+    }
+    expect(decodeBarrierResolution({ outcome: 'released', arrivedAgentIds: ['agent-1'], layoutStatus: 'ok' }).left).toBeDefined();
 });
 
 test('a recipe barrier fails timed-out for the arrived agents, and a late participant hears the same verdict', () => {
@@ -325,6 +472,72 @@ test('the agent socket carries a due barrier resolution beside its commands', ()
 
     const frames = sent.map((text) => decodeControlBarrierEnvelope(text, { runId: 'run-1', agentId: 'agent-1' }));
     expect(frames.flatMap((frame) => frame.right === undefined ? [] : [frame.right.barrierId])).toEqual([BARRIER_ID]);
+});
+
+test('a terminal barrier must agree on its purpose and cannot end a later run on the same agents', () => {
+    const clock = { now: 10000 };
+    const service = toRunningTwoAgentRun(clock);
+    const agents = ['agent-1', 'agent-2'];
+    service.receiveClientEnvelope(toArrival({ agentId: 'agent-1', barrierId: 'conflict', terminal: true }));
+    service.receiveClientEnvelope(toArrival({ agentId: 'agent-2', barrierId: 'conflict' }));
+    expect(toResolutions(service, 'run-1', 'agent-1')).toMatchObject([{ reason: 'conflicting-arrival' }]);
+    expect(toResolutions(service, 'run-1', 'agent-2')).toMatchObject([{ reason: 'conflicting-arrival' }]);
+    for (const agentId of agents) {
+        service.receiveClientEnvelope(toArrival({ agentId, barrierId: 'outcomes', terminal: true }));
+    }
+    for (const agentId of agents) {
+        expect(toResolutions(service, 'run-1', agentId)).toMatchObject([{ outcome: 'released' }]);
+    }
+    acknowledgeDispatched(service, 'run-1', agents);
+    clock.now++;
+    assertRight(service.createDistributedRun(toDistributedManifest({ distributedRunId: 'dist-2' })));
+    assertRight(service.stageDistributedRun('dist-2'));
+    acknowledgeDispatched(service, 'run-1', agents);
+    assertRight(service.startDistributedRun('dist-2'));
+    service.receiveClientEnvelope(toArrival({ agentId: 'agent-1', barrierId: 'second' }));
+    expect(toResolutions(service, 'run-1', 'agent-1')).toEqual([]);
+    service.receiveClientEnvelope(toArrival({ agentId: 'agent-2', barrierId: 'second' }));
+    expect(toResolutions(service, 'run-1', 'agent-1')).toMatchObject([{ outcome: 'released' }]);
+});
+
+test.each([true, false])('a failed participant unblocks a prerequisite and collects both outcomes, failed first %p', async (failedFirst) => {
+    const service = toRunningTwoAgentRun({ now: 10_000 });
+    const failed = createDefaultRallarBlackBoxTestRuntime();
+    const waiting = createDefaultRallarBlackBoxTestRuntime();
+    const stop = bridgeBarrierEvents(service, [{ agentId: 'agent-1', runtime: failed }, { agentId: 'agent-2', runtime: waiting }]);
+    const run = (runtime: RallarBlackBoxTestRuntime, expected: number) =>
+        runtime.run({
+            kind: 'recipe.run',
+            recipe: {
+                schemaVersion: 1,
+                recipeId: 'race',
+                commands: [
+                    { kind: 'assert', commandId: 'connect', source: 'state.commandHistory.length', operator: 'gte', expected },
+                    { kind: 'barrier', commandId: 'connected', barrierId: 'connected', timeoutMs: 600 },
+                    { kind: 'barrier', commandId: 'outcomes', barrierId: 'outcomes', timeoutMs: 200, runOnFailure: true }
+                ]
+            }
+        });
+    try {
+        const arrived = Promise.withResolvers<void>();
+        const unsubscribe = (failedFirst ? failed : waiting).subscribe((state) => {
+            if (state.events.some((event) => event.topic === RALLAR_BLACK_BOX_BARRIER_ARRIVED_TOPIC)) {
+                arrived.resolve();
+            }
+        });
+        const first = failedFirst ? run(failed, 100) : run(waiting, 0);
+        await arrived.promise;
+        unsubscribe();
+        const second = failedFirst ? run(waiting, 0) : run(failed, 100);
+        await Promise.all([first, second]);
+        expect(waiting.state().resultCache.connected?.error?.details).toMatchObject({ reason: 'participant-failed' });
+        for (const runtime of [failed, waiting]) {
+            expect(runtime.state().resultCache.outcomes).toMatchObject({ ok: true });
+        }
+    }
+    finally {
+        stop();
+    }
 });
 
 test('two real runtimes pass one recipe barrier through the control service', async () => {

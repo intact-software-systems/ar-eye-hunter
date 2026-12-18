@@ -721,3 +721,31 @@ const promotionLine = {
         outcome: 'promoted-newer'
     }
 };
+
+it('retains only the event-loop sampling window and rejects invalid lag metrics', () => {
+    const details = { sampleCount: 16, maxLagMs: 201, p50LagMs: 2 };
+    const window = {
+        type: event.type,
+        component: 'runtime',
+        operation: 'event-loop-lag',
+        status: 'ok',
+        durationMs: 1003,
+        atEpochMs: 2000,
+        details
+    };
+    const captured = { ...event, ...window, details: { ...event.details, ...details } };
+    expect(toSafeApiTimingRecord(JSON.stringify(captured))).toEqual(window);
+    for (
+        const invalid of [
+            { operation: 'heap' },
+            { status: 'error' },
+            { details: { ...details, sampleCount: 0 } },
+            { details: { ...details, sampleCount: 1.5 } },
+            { details: { ...details, maxLagMs: 'private' } },
+            { details: { ...details, p50LagMs: -1 } },
+            { details: { ...details, p50LagMs: 300 } }
+        ]
+    ) {
+        expect(toSafeApiTimingRecord(JSON.stringify({ ...window, ...invalid }))).toBeUndefined();
+    }
+});

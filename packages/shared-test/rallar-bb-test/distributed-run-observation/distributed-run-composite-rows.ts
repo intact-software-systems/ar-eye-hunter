@@ -55,7 +55,8 @@ export function toDistributedRunCompositeRows(
 
     return entries.map((entry) => {
         const display = displayByPath.get(entry.path);
-        const errorSummary = toCompositeErrorSummary(display?.error ?? entry.result.error);
+        const error = display?.error ?? entry.result.error;
+        const errorSummary = toCompositeErrorSummary(error);
         const position = toCompositeRowPosition(entry.position);
         return {
             path: entry.path,
@@ -78,6 +79,7 @@ export function toDistributedRunCompositeRows(
             durationMs: entry.durationMs,
             summary: toCompositeResultSummary(entry.result, display?.value, authoredByPath.get(entry.path)),
             detail: toCompositeResultDetail(entry.result, display?.value, errorSummary),
+            ...(error ? { errorCode: error.code } : {}),
             errorSummary,
             valueSummary: toCompositeValueSummary(display?.value)
         };

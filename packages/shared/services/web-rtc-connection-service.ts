@@ -20,25 +20,16 @@ import { QRtcPeerConnection } from '../webrtc/qrtc-peer-connection.ts';
 import {
     QRtcSignalingMessage,
     QRtcSignalingTransport,
-    QRtcSignalingTransportCallbacks,
-    QRtcSignalingType
+    QRtcSignalingTransportCallbacks
 } from '../webrtc/qrtc-signaling-contracts.ts';
-import type { RtcNativeObservationScope } from '../webrtc/rtc-native-observation-scope.ts';
-import { toRtcObserved } from '../webrtc/rtc-native-observation-values.ts';
 import {
-    disposeRtcNativeObservationScope,
-    recordRtcNativeObservation,
-    recordRtcSignalingObservation,
+    recordRtcSignalTransport,
     type RtcSignalingDiagnostics
 } from '../webrtc/rtc-signaling-diagnostics.ts';
 import { toPeerLaneOpenResultFromError, waitForRtcPeerLane } from '../webrtc/wait-for-rtc-peer-lane.ts';
+import { RtcPeerAdmission } from './rtc-connection/rtc-peer-admission.ts';
+import { RtcServiceObservations, type PeerEntry } from './rtc-connection/rtc-service-observations.ts';
 import { RtcPeerConnectionAttemptBudget } from './rtc-peer-connection-attempt-budget.ts';
-import {
-    toRtcServiceSetupObservation,
-    toRtcServiceTerminationObservation,
-    toRtcServiceTimeoutObservation,
-    type RtcServiceTimeoutRow
-} from './rtc-service-observation-values.ts';
 
 export const DEFAULT_WEB_RTC_PEER_ESTABLISHMENT_TIMEOUT_POLICY: WebRtcConnectionService.PeerEstablishmentTimeoutPolicy =
     {
@@ -96,25 +87,6 @@ type ComputedPeerConnection = Readonly<
 >;
 
 type UsablePeerConnection = Extract<ComputedPeerConnection, { decision: 'use-peer'; }>;
-
-interface PeerEntry {
-    readonly nativeAdmission: RtcNativeObservationScope.Admission | undefined;
-    timeoutObserved: boolean;
-    terminationObserved: boolean;
-    readonly peer: WebRtcConnectionService.Peer;
-    /** Replaced exactly once, when the setup first reports established. */
-    setup: WebRtcConnectionService.PeerSetup;
-}
-
-interface PeerCreationAdmission {
-    readonly allowed: boolean;
-    readonly reason?: string;
-    readonly retryInboundSignal?: true;
-}
-
-type InboundAdmissionAnswer =
-    | Readonly<{ kind: 'answered'; admission: PeerCreationAdmission; }>
-    | Readonly<{ kind: 'threw'; error: Error; }>;
 
 export namespace WebRtcConnectionService {
     export interface NativeChannelHandle {
@@ -371,9 +343,8 @@ export namespace WebRtcConnectionService {
 }
 
 export class WebRtcConnectionService {
-    private nativeObservationDepth = 0;
-    private pendingNativeObservations: RtcSignalingDiagnostics.NativeObservation[] = [];
-    private pendingNativePeers = new Map<QRtcPeerConnection, QRtcPeerConnection.NativeObservationBatch>();
+    private readonly admission: RtcPeerAdmission;
+    private readonly observations: RtcServiceObservations;
     private static readonly PEER_ESTABLISHMENT_CALLBACK_ID = 'web-rtc-connection-service:peer-establishment';
 
     private readonly onRtcPeerLifecycleCallbacks: Map<string, WebRtcConnectionService.PeerLifecycleCallback> =
@@ -408,6 +379,15 @@ export class WebRtcConnectionService {
             onExhausted: (event) =>
                 this.notifyPeerLifecycle('onConnectExhausted', (callback) => callback.onConnectExhausted?.(event))
         });
+        this.observations = new RtcServiceObservations(input.sessionId, dependencies);
+        this.admission = new RtcPeerAdmission({
+            peers: this,
+            entries: this.peerEntryByPeerId,
+            maxPeerConnections: () => this.maxPeerConnections(),
+            attemptBudget: this.attemptBudget,
+            sessionId: input.sessionId,
+            dependencies
+        });
     }
 
     peerConnectionAttemptDiagnostics(
@@ -441,7 +421,7 @@ export class WebRtcConnectionService {
         options: WebRtcConnectionService.RemovePeerOptions,
         issuer: RtcSignalingDiagnostics.TerminationIssuer
     ): boolean {
-        this.nativeObservationDepth++;
+        this.observations.beginBatch();
         try {
             const entry = this.peerEntryByPeerId.get(peerId);
             if (entry === undefined) {
@@ -462,14 +442,14 @@ export class WebRtcConnectionService {
             return true;
         }
         finally {
-            this.endNativeObservationBatch();
+            this.observations.endNativeObservationBatch();
         }
     }
 
     private releasePeer(entry: PeerEntry, issuer: RtcSignalingDiagnostics.TerminationIssuer): boolean {
         const peer = entry.peer;
-        const capture = this.captureServiceTermination(entry, issuer);
-        this.deferPeerObservations(peer.connection);
+        const capture = this.observations.captureServiceTermination(entry, issuer);
+        this.observations.deferPeerObservations(peer.connection);
         if (this.peerEntryByPeerId.get(peer.peerId) !== entry) {
             return false;
         }
@@ -485,7 +465,7 @@ export class WebRtcConnectionService {
         }
         peer.connection.reset();
         if (capture) {
-            this.pendingNativeObservations.push(capture);
+            this.observations.enqueue(capture);
         }
         return true;
     }
@@ -495,20 +475,12 @@ export class WebRtcConnectionService {
             {
                 sessionId: this.input.sessionId,
                 token: this.input.token,
-                callbacks: this.toSignalingProtocol()
+                callbacks: this.toSignalingProtocol(),
+                signalingDiagnostics: this.dependencies.signalingDiagnostics
             }
         );
 
-        const scope = this.getNativeScope();
-        if (scope?.consumeStatus('initialized')) {
-            recordRtcNativeObservation(this.dependencies.signalingDiagnostics, {
-                ...this.nativeSignalIdentity(undefined),
-                kind: 'native-observation-status',
-                stage: 'initialized',
-                availability: toRtcObserved('enabled'),
-                capture: scope.getCaptureStatus()
-            });
-        }
+        this.observations.initialized();
         return this;
     }
 
@@ -591,15 +563,22 @@ export class WebRtcConnectionService {
             },
             onMessage: async (sessionId, _token, message) => {
                 if (this.input.sessionId !== sessionId) {
-                    this.observeSignalRoute('wrong-session', undefined, undefined);
+                    this.admission.observeSignalRoute('wrong-session', undefined, undefined);
                     throw new Error('Message received for wrong session id');
                 }
                 const signal = decodeRtcSignalingEnvelope(message);
                 if (signal.left) {
-                    this.observeSignalRoute('decode-rejected', undefined, undefined);
+                    this.admission.observeSignalRoute('decode-rejected', undefined, undefined);
                     throw new TypeError(signal.left.message);
                 }
                 if (signal.right) {
+                    if (this.dependencies.signalingDiagnostics) {
+                        recordRtcSignalTransport(this.dependencies.signalingDiagnostics, signal.right, {
+                            disposition: 'receipt',
+                            localSessionId: sessionId,
+                            id: message.id
+                        });
+                    }
                     this.heldInboundSignals.forget(message);
                     return await this.receiveSignal(signal.right, message);
                 }
@@ -610,27 +589,27 @@ export class WebRtcConnectionService {
     private async receiveSignal(message: QRtcSignalingMessage, envelope: ALMessage): Promise<void | 'retry'> {
         const peerId = message.fromId;
         if (message.toId !== this.input.sessionId) {
-            this.observeSignalRoute('wrong-target', message, undefined);
+            this.admission.observeSignalRoute('wrong-target', message, undefined);
             return;
         }
         if (peerId === this.input.sessionId) {
-            this.observeSignalRoute('self', message, undefined);
+            this.admission.observeSignalRoute('self', message, undefined);
             return;
         }
         const entry = this.reuseOrRemovePeer(peerId);
         if (entry) {
-            this.observeSignalRoute('reuse-selected', message, undefined);
+            this.admission.observeSignalRoute('reuse-selected', message, undefined);
             try {
                 await entry.peer.connection.receiveSignal(message);
-                this.observeSignalRoute('reuse-returned', message, undefined);
+                this.admission.observeSignalRoute('reuse-returned', message, undefined);
             }
             catch (caught) {
-                this.observeSignalRoute('reuse-threw', message, undefined);
+                this.admission.observeSignalRoute('reuse-threw', message, undefined);
                 throw caught;
             }
             return;
         }
-        const admission = this.shouldCreatePeerFromInboundSignal(peerId, message);
+        const admission = this.admission.shouldCreatePeerFromInboundSignal(peerId, message);
         if (!admission.allowed) {
             if (admission.retryInboundSignal && admission.reason !== undefined) {
                 this.heldInboundSignals.hold({ envelope, signal: message, reason: admission.reason });
@@ -638,7 +617,11 @@ export class WebRtcConnectionService {
             return admission.retryInboundSignal ? 'retry' : undefined;
         }
         const accepted = await this.acceptPeerIfAbsent(peerId, message);
-        this.observeSignalRoute('accepted-peer-result', message, accepted.left?.kind ?? accepted.right?.outcome);
+        this.admission.observeSignalRoute(
+            'accepted-peer-result',
+            message,
+            accepted.left?.kind ?? accepted.right?.outcome
+        );
         if (accepted.left) {
             this.logPeerConnectionLeft(peerId, accepted.left);
         }
@@ -646,158 +629,7 @@ export class WebRtcConnectionService {
 
     /** Brings the signals held for `reason` that a delivery would now admit due at once. */
     async writeHeldInboundSignalsDueNow(reason: string): Promise<void> {
-        await this.heldInboundSignals.writeDueNow(reason, (signal) => this.isHeldSignalAdmittedNow(signal));
-    }
-
-    // Decides as a delivery would, reuse first, then the peer cap, then the admission, but records no route.
-    private isHeldSignalAdmittedNow(signal: QRtcSignalingMessage): boolean {
-        if (this.peerEntryByPeerId.has(signal.fromId)) {
-            return true;
-        }
-        if (this.peerEntryByPeerId.size >= this.maxPeerConnections()) {
-            return !this.attemptBudget.wouldRefuse(signal.fromId) && this.wouldAdmitAtCap(signal);
-        }
-        const answer = this.readInboundPeerCreationAdmission(signal, 'below-cap');
-        return answer.kind === 'answered' && answer.admission.allowed;
-    }
-
-    private observeSignalRoute(
-        disposition: RtcSignalingDiagnostics.ServiceDisposition,
-        message: QRtcSignalingMessage | undefined,
-        result:
-            | WebRtcConnectionService.PeerConnectionLeft['kind']
-            | WebRtcConnectionService.PeerConnectionEnsureOutcome
-            | undefined
-    ): void {
-        recordRtcSignalingObservation(this.dependencies.signalingDiagnostics, {
-            kind: 'service-signal-route',
-            disposition,
-            localSessionId: this.input.sessionId,
-            peerSessionId: message?.fromId,
-            signalType: message?.signalType,
-            offerId: message?.signalType === 'IceCandidate' ? undefined : message?.offerId,
-            result
-        });
-    }
-
-    private shouldCreatePeerFromInboundSignal(
-        peerId: PeerId,
-        message: QRtcSignalingMessage
-    ): PeerCreationAdmission {
-        if (message.signalType === QRtcSignalingType.Answer) {
-            this.observeSignalRoute('missing-peer-answer', message, undefined);
-            return { allowed: false, reason: 'missing-peer-answer' };
-        }
-        if (this.peerEntryByPeerId.size >= this.maxPeerConnections()) {
-            return this.shouldCreatePeerAtPeerCap(message);
-        }
-        const answer = this.readInboundPeerCreationAdmission(message, 'below-cap');
-        switch (answer.kind) {
-            case 'threw':
-                this.observeSignalRoute('policy-threw', message, undefined);
-                console.error(`Inbound RTC peer admission failed for ${peerId}`, answer.error);
-                return { allowed: false, reason: 'policy-error' };
-            case 'answered': {
-                const { admission } = answer;
-                this.observeSignalRoute(
-                    admission.retryInboundSignal ? 'policy-retry' : admission.allowed ? 'policy-allow' : 'policy-deny',
-                    message,
-                    undefined
-                );
-                return admission;
-            }
-        }
-    }
-
-    private wouldAdmitAtCap(signal: QRtcSignalingMessage): boolean {
-        try {
-            return this.dependencies.peerAdmission.wouldAdmitInboundAtCap(
-                toInboundAdmissionInput(signal),
-                this
-            );
-        }
-        catch (caught) {
-            console.error(`Inbound RTC peer admission at the cap failed for ${signal.fromId}`, toError(caught));
-            return false;
-        }
-    }
-
-    // A refusal the attempt budget will give is decided before the admission may close a peer to make room.
-    private shouldCreatePeerAtPeerCap(message: QRtcSignalingMessage): PeerCreationAdmission {
-        const answer = this.attemptBudget.wouldRefuse(message.fromId)
-            ? undefined
-            : this.readInboundPeerCreationAdmission(message, 'at-cap');
-        if (answer?.kind === 'threw') {
-            console.error(`Inbound RTC peer admission at the cap failed for ${message.fromId}`, answer.error);
-        }
-        const admission = answer?.kind === 'answered' ? answer.admission : undefined;
-        if (admission?.retryInboundSignal) {
-            this.observeSignalRoute('policy-retry', message, undefined);
-            return admission;
-        }
-        if (admission?.allowed && this.peerEntryByPeerId.size < this.maxPeerConnections()) {
-            this.observeSignalRoute('policy-allow', message, undefined);
-            return admission;
-        }
-        this.observeSignalRoute('peer-cap', message, undefined);
-        return { allowed: false, reason: 'max-peer-connections' };
-    }
-
-    /** The admission's own answer for `signal` below or at the cap; each caller records its own route. */
-    private readInboundPeerCreationAdmission(
-        signal: QRtcSignalingMessage,
-        cap: 'below-cap' | 'at-cap'
-    ): InboundAdmissionAnswer {
-        const { peerAdmission } = this.dependencies;
-        try {
-            const input = toInboundAdmissionInput(signal);
-            const decision = cap === 'at-cap'
-                ? peerAdmission.decideInboundAtCap(input, this)
-                : peerAdmission.decideInbound(input, this);
-            return { kind: 'answered', admission: this.toPeerCreationAdmission(decision) };
-        }
-        catch (caught) {
-            return { kind: 'threw', error: toError(caught) };
-        }
-    }
-
-    private shouldCreatePeerFromOutboundDial(
-        peerId: PeerId
-    ): PeerCreationAdmission {
-        try {
-            return this.toPeerCreationAdmission(
-                this.dependencies.peerAdmission.decideOutbound({ peerId })
-            );
-        }
-        catch (caught) {
-            const error = toError(caught);
-            console.error(
-                `Outbound RTC dial admission failed for ${peerId}`,
-                error
-            );
-            return {
-                allowed: false,
-                reason: 'policy-error'
-            };
-        }
-    }
-
-    private toPeerCreationAdmission(
-        decision: WebRtcConnectionService.InboundPeerCreationDecision
-    ): PeerCreationAdmission {
-        if (decision === true || decision === 'allow') {
-            return { allowed: true };
-        }
-
-        if (decision === false || decision === 'deny') {
-            return { allowed: false };
-        }
-
-        if (decision.decision === 'retry') {
-            return { allowed: false, reason: decision.reason, retryInboundSignal: true };
-        }
-
-        return { allowed: decision.decision === 'allow', reason: decision.reason };
+        await this.heldInboundSignals.writeDueNow(reason, (signal) => this.admission.isHeldSignalAdmittedNow(signal));
     }
 
     async acceptPeerIfAbsent(
@@ -836,7 +668,7 @@ export class WebRtcConnectionService {
         peerId: string,
         isInitiator: boolean = !this.isPolite(peerId)
     ): WebRtcConnectionService.PeerConnectionResult {
-        this.nativeObservationDepth++;
+        this.observations.beginBatch();
         try {
             if (peerId === this.input.sessionId) {
                 return Either.ofLeft({
@@ -870,11 +702,11 @@ export class WebRtcConnectionService {
             if (!computed.shouldConnect) {
                 return Either.ofRight({ peer: computed.peer, outcome: computed.outcome });
             }
-            this.deferPeerObservations(computed.peer.connection);
+            this.observations.deferPeerObservations(computed.peer.connection);
             return this.startEnsuredPeerChannels(computed, isInitiator);
         }
         finally {
-            this.endNativeObservationBatch();
+            this.observations.endNativeObservationBatch();
         }
     }
 
@@ -910,7 +742,19 @@ export class WebRtcConnectionService {
 
     private startPeerConnection(peer: WebRtcConnectionService.Peer): void {
         this.watchPeerEstablishmentIfEnabled(peer);
+        // An accepted replacement offer can arrive just before the original timeout.
+        // Give its answer one full window without opening an unbounded renewal path.
+        let renewed = false;
         peer.connection.connect({
+            onReplacementOfferAnswered: () => {
+                if (
+                    renewed || this.readPeer(peer.peerId) !== peer || !this.peerEstablishmentWatchdog.has(peer.peerId)
+                ) {
+                    return;
+                }
+                renewed = true;
+                this.watchPeerEstablishmentIfEnabled(peer);
+            },
             onConnected: async () => {
                 this.markPeerEstablished(peer);
             },
@@ -1002,7 +846,7 @@ export class WebRtcConnectionService {
                 outcome: resolveSetupOutcome(existing.setup)
             };
         }
-        const admission = this.shouldCreatePeerFromOutboundDial(peerId);
+        const admission = this.admission.shouldCreatePeerFromOutboundDial(peerId);
         if (!admission.allowed) {
             return {
                 decision: 'deny',
@@ -1046,13 +890,13 @@ export class WebRtcConnectionService {
         const entry: PeerEntry = {
             peer,
             setup: Object.freeze({ phase: 'in-flight', peerId, startedAtEpochMs: this.dependencies.nowEpochMs() }),
-            nativeAdmission: this.getNativeScope()?.allocate('setup'),
+            nativeAdmission: this.observations.getNativeScope()?.allocate('setup'),
             timeoutObserved: false,
             terminationObserved: false
         };
         this.peerEntryByPeerId.set(peerId, entry);
-        this.deferPeerObservations(peer.connection);
-        const started = this.captureServiceSetup(entry, 'setup-started');
+        this.observations.deferPeerObservations(peer.connection);
+        const started = this.observations.captureServiceSetup(entry, 'setup-started');
         this.registerPeerEstablishmentCallbacks(peer);
         try {
             this.startPeerConnection(peer);
@@ -1066,7 +910,7 @@ export class WebRtcConnectionService {
 
         this.notifyPeerLifecycle('onCreated', (callback) => callback.onCreated(peer));
         if (started) {
-            this.pendingNativeObservations.push(started);
+            this.observations.enqueue(started);
         }
 
         return peer;
@@ -1176,13 +1020,13 @@ export class WebRtcConnectionService {
             establishedAtEpochMs: this.dependencies.nowEpochMs()
         };
         entry.setup = established;
-        const capture = this.captureServiceSetup(entry, 'setup-established');
+        const capture = this.observations.captureServiceSetup(entry, 'setup-established');
         if (this.peerEntryByPeerId.get(peer.peerId) !== entry) {
             return;
         }
         this.notifyPeerLifecycle('onEstablished', (callback) => callback.onEstablished?.(peer, established));
         if (capture) {
-            this.publishServiceObservation(capture);
+            this.observations.publishServiceObservation(capture);
         }
     }
 
@@ -1207,10 +1051,10 @@ export class WebRtcConnectionService {
             reason: 'peer-establishment-timeout'
         };
 
-        const capture = this.captureServiceTimeout(entry, event, timeoutEvent);
+        const capture = this.observations.captureServiceTimeout(entry, event, timeoutEvent);
         if (this.peerEntryByPeerId.get(peer.peerId) !== entry) {
             if (capture) {
-                this.publishServiceObservation({
+                this.observations.publishServiceObservation({
                     ...capture,
                     service: { ...capture.service, removalDisposition: 'original-no-longer-current' }
                 });
@@ -1228,7 +1072,7 @@ export class WebRtcConnectionService {
             this.removePeer(peer.peerId, { resetAttemptBudget: false }, 'establishment-timeout');
         }
         if (capture) {
-            this.publishServiceObservation({
+            this.observations.publishServiceObservation({
                 ...capture,
                 service: {
                     ...capture.service,
@@ -1238,156 +1082,8 @@ export class WebRtcConnectionService {
         }
     }
 
-    private getNativeScope(): RtcNativeObservationScope | undefined {
-        const capability = this.dependencies.signalingDiagnostics?.nativeObservation;
-        return capability?.status === 'available' ? capability.scope : undefined;
-    }
-
-    private deferPeerObservations(peer: QRtcPeerConnection): void {
-        if (!this.getNativeScope() || this.pendingNativePeers.has(peer)) {
-            return;
-        }
-        this.pendingNativePeers.set(peer, peer.beginNativeObservationBatch());
-    }
-
-    private endNativeObservationBatch(): void {
-        this.nativeObservationDepth = Math.max(0, this.nativeObservationDepth - 1);
-        if (this.nativeObservationDepth !== 0) {
-            return;
-        }
-        const pending = this.pendingNativeObservations;
-        const peers = this.pendingNativePeers;
-        this.pendingNativeObservations = [];
-        this.pendingNativePeers = new Map();
-        for (const [peer, batch] of peers) {
-            peer.endNativeObservationBatch(batch);
-        }
-        for (const observation of pending) {
-            recordRtcNativeObservation(this.dependencies.signalingDiagnostics, observation);
-        }
-    }
-
-    private publishServiceObservation(observation: RtcSignalingDiagnostics.NativeObservation): void {
-        if (this.nativeObservationDepth > 0) {
-            this.pendingNativeObservations.push(Object.freeze(observation));
-        }
-        else {
-            recordRtcNativeObservation(this.dependencies.signalingDiagnostics, Object.freeze(observation));
-        }
-    }
-
-    private captureServiceSnapshot(entry: PeerEntry): RtcSignalingDiagnostics.ServicePeerSnapshot | undefined {
-        const scope = this.getNativeScope();
-        if (!scope || !entry.nativeAdmission?.admitted) {
-            return undefined;
-        }
-        const setup = Object.freeze({ ...entry.setup });
-        const pc = entry.peer.connection.status.pc;
-        const handles: WebRtcConnectionService.NativeChannelHandle[] = [];
-        let channelCount = 0;
-        for (const channel of entry.peer.channels.values()) {
-            const dc = channel.status.dc;
-            if (dc) {
-                channelCount++;
-                if (handles.length < 4) {
-                    handles.push({ channel, dc });
-                }
-            }
-        }
-        const native = entry.peer.connection.readNativeSnapshot();
-        const channels: RtcSignalingDiagnostics.CompactChannel[] = [];
-        for (const handle of handles) {
-            const captured = handle.channel.readNativeChannel(pc, handle.dc);
-            if (captured) {
-                channels.push(captured);
-            }
-        }
-        return Object.freeze({
-            peerId: entry.peer.peerId,
-            setupId: entry.nativeAdmission.id,
-            setup,
-            native,
-            channels: Object.freeze(channels),
-            channelCount,
-            channelsTruncated: channelCount > channels.length,
-            capture: scope.getCaptureStatus()
-        });
-    }
-
-    private captureServiceSetup(
-        entry: PeerEntry,
-        stage: 'setup-started' | 'setup-established'
-    ): RtcSignalingDiagnostics.NativeObservation | undefined {
-        if (!entry.nativeAdmission?.admitted || !this.getNativeScope()?.consumeOrdinary()) {
-            return undefined;
-        }
-        const snapshot = this.captureServiceSnapshot(entry);
-        return snapshot
-            ? toRtcServiceSetupObservation(this.nativeSignalIdentity(entry.peer.peerId), snapshot, stage)
-            : undefined;
-    }
-
-    private captureServiceTermination(
-        entry: PeerEntry,
-        issuer: RtcSignalingDiagnostics.TerminationIssuer
-    ): RtcSignalingDiagnostics.NativeObservation | undefined {
-        if (entry.terminationObserved || !entry.nativeAdmission?.admitted) {
-            return undefined;
-        }
-        const snapshot = this.captureServiceSnapshot(entry);
-        if (entry.terminationObserved || !this.getNativeScope()?.consumeTerminal(entry.nativeAdmission, 'final')) {
-            return undefined;
-        }
-        entry.terminationObserved = true;
-        return snapshot
-            ? toRtcServiceTerminationObservation(this.nativeSignalIdentity(entry.peer.peerId), snapshot, issuer)
-            : undefined;
-    }
-
-    private captureServiceTimeout(
-        entry: PeerEntry,
-        event: WebRtcConnectionService.PeerEstablishmentTimeoutEvent,
-        watch: AsyncCommandTimeoutEvent<PeerId>
-    ): RtcServiceTimeoutRow | undefined {
-        if (
-            entry.timeoutObserved || !entry.nativeAdmission?.admitted ||
-            !this.getNativeScope()?.consumeTerminal(entry.nativeAdmission, 'timeout')
-        ) {
-            return undefined;
-        }
-        entry.timeoutObserved = true;
-        const snapshot = this.captureServiceSnapshot(entry);
-        return snapshot
-            ? toRtcServiceTimeoutObservation({
-                identity: this.nativeSignalIdentity(entry.peer.peerId),
-                snapshot,
-                event,
-                watch
-            })
-            : undefined;
-    }
-
-    private nativeSignalIdentity(peerId: string | undefined): RtcSignalingDiagnostics.SignalIdentity {
-        return {
-            localSessionId: this.input.sessionId,
-            peerSessionId: peerId,
-            signalType: undefined,
-            offerId: undefined
-        };
-    }
-
     disposeNativeObservations(): void {
-        const scope = this.getNativeScope();
-        if (!scope?.getActive()) {
-            return;
-        }
-        for (const entry of this.peerEntryByPeerId.values()) {
-            for (const channel of entry.peer.channels.values()) {
-                channel.disposeNativeObservations();
-            }
-            entry.peer.connection.disposeNativeObservations();
-        }
-        disposeRtcNativeObservationScope(this.dependencies.signalingDiagnostics, this.input.sessionId);
+        this.observations.disposeNativeObservations(this.peerEntryByPeerId.values());
     }
 
     private peerEstablishmentTimeoutPolicy(): WebRtcConnectionService.PeerEstablishmentTimeoutPolicy {
@@ -1516,12 +1212,6 @@ function resolveSetupOutcome(
     setup: WebRtcConnectionService.PeerSetup
 ): WebRtcConnectionService.PeerConnectionEnsureOutcome {
     return setup.phase === 'in-flight' ? 'setup-in-flight' : 'setup-established';
-}
-
-function toInboundAdmissionInput(
-    signal: QRtcSignalingMessage
-): WebRtcConnectionService.InboundAdmissionInput {
-    return { peerId: signal.fromId, signalType: signal.signalType, message: signal };
 }
 
 /**

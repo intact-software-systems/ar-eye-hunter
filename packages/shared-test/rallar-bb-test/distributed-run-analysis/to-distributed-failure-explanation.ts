@@ -5,6 +5,8 @@ import type {
 } from './distributed-failure-explanation-contracts.ts';
 import { toCompactStrings } from './to-compact-strings.ts';
 
+export const RTC_NO_PEERS_CODE = 'RALLAR_BB_RTC_NO_PEERS';
+
 export function toDistributedFailureExplanation(
     failure: DistributedRunFailureRow,
     firstPhaseForCommand: FirstDistributedRunPhaseForCommand = () => undefined
@@ -18,6 +20,16 @@ export function toDistributedFailureExplanation(
         failure.recipeId,
         failure.commandId
     ]);
+    if (code === RTC_NO_PEERS_CODE) {
+        return {
+            category: 'command',
+            title: 'RTC send resolved no peers',
+            likelyCause: 'The sender found no eligible RTC peers at send time. The reason is unknown.',
+            nextAction:
+                'Check the sender’s application, workspace, room and lane. Compare ready peers with the requested recipients and inspect data-channel events near the send.',
+            evidence
+        };
+    }
     return toStagingFailureExplanation({ code, text, evidence }) ??
         toEvidenceFailureExplanation({ failure, code, text, evidence, firstPhaseForCommand }) ?? {
         category: toDistributedFailureCategory(failure),
@@ -181,6 +193,9 @@ export function toDistributedFailureCategory(
 ): DistributedFailureExplanation['category'] {
     const code = failure.code ?? '';
     const text = `${code} ${failure.message}`.toLowerCase();
+    if (code === RTC_NO_PEERS_CODE) {
+        return 'command';
+    }
     if (isRtcStreamPerformanceFailureText(text)) {
         return 'rtc-stream-performance';
     }

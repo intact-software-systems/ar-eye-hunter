@@ -51,6 +51,11 @@ export function decodeBlackBoxRallarSendCommand(
         : Either.ofLeft({ message: 'Rallar send requires a message payload.' });
 }
 
+/** The wait option alone never turns an application's bare payload into an envelope. */
+export function isRealtimeSendEnvelope(envelope: BlackBoxRallarCommandRecord): boolean {
+    return REALTIME_ENVELOPE_FIELDS.some((field) => field in envelope);
+}
+
 /** A realtime record naming no envelope field is itself the data; a messages.rtc record is always an envelope. */
 export function decodeBlackBoxRallarSendInput(
     command: BlackBoxRallarSendCommand,
@@ -60,11 +65,30 @@ export function decodeBlackBoxRallarSendInput(
         return Either.ofRight(transport === 'realtime' ? { data: command.payload } : { payload: command.payload });
     }
     const envelope = command.envelope;
-    if (transport === 'realtime' && !REALTIME_ENVELOPE_FIELDS.some((field) => field in envelope)) {
+    if (transport === 'realtime' && !isRealtimeSendEnvelope(envelope)) {
         return Either.ofRight({ data: envelope });
+    }
+    const { waitForReadyPeersMs, layoutBarrierId } = envelope;
+    if (
+        layoutBarrierId !== undefined &&
+        (typeof layoutBarrierId !== 'string' || !layoutBarrierId.trim() || waitForReadyPeersMs === undefined)
+    ) {
+        return Either.ofLeft({ message: 'layoutBarrierId requires a nonempty string and waitForReadyPeersMs.' });
+    }
+    if (
+        waitForReadyPeersMs !== undefined && (
+            transport !== 'realtime' || typeof waitForReadyPeersMs !== 'number' ||
+            !Number.isInteger(waitForReadyPeersMs) || waitForReadyPeersMs < 1 || waitForReadyPeersMs > 15000 ||
+            envelope.peerIds !== undefined || envelope.remotePeerId !== undefined ||
+            envelope.nextHopPeerIds !== undefined
+        )
+    ) {
+        return Either.ofLeft({ message: 'waitForReadyPeersMs requires 1–15000 ms and implicit realtime peers.' });
     }
     return decodeMessageFields(envelope).mapRight((fields) => ({
         ...fields,
+        waitForReadyPeersMs,
+        layoutBarrierId,
         laneId: decodeBlackBoxCommandString(envelope.laneId),
         peerIds: decodePeerIds(envelope.peerIds),
         nextHopPeerIds: decodePeerIds(envelope.nextHopPeerIds),

@@ -1,3 +1,4 @@
+import { toStateScope } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 
 import type {
@@ -207,8 +208,15 @@ export function blackBoxRallarScopeOf(
     config: BlackBoxRallarConnectionPolicyInput,
     input?: BlackBoxRallarSendInput
 ): ResolvedBlackBoxRallarScope | undefined {
+    return resolveOperationScope(config, input, blackBoxRallarRoomRefOf(config, input));
+}
+
+function resolveOperationScope(
+    config: BlackBoxRallarConnectionPolicyInput,
+    input: BlackBoxRallarSendInput | undefined,
+    roomRef: GroupRef | undefined
+): ResolvedBlackBoxRallarScope | undefined {
     const scope = input?.scope ?? config.rallar.scope;
-    const roomRef = blackBoxRallarRoomRefOf(config, input);
     const applicationId = String(
         input?.applicationId ??
             scope?.applicationId ??
@@ -234,14 +242,16 @@ export function blackBoxRallarScopeOf(
 
 export function blackBoxRallarScopeDiagnosticsOf(
     config: BlackBoxRallarConnectionPolicyInput,
-    input?: BlackBoxRallarSendInput
+    input?: BlackBoxRallarSendInput,
+    scopeSource: 'operation' | 'realtime-room' = 'operation'
 ): BlackBoxRallarScopeDiagnostics {
-    const scope = blackBoxRallarScopeOf(config, input);
     const roomRef = blackBoxRallarRoomRefOf(config, input);
+    const scope = scopeSource === 'realtime-room' && roomRef
+        ? toStateScope(roomRef)
+        : resolveOperationScope(config, input, roomRef);
 
     return {
-        ...(scope?.applicationId ? { applicationId: scope.applicationId } : {}),
-        ...(scope?.workspaceId !== undefined ? { workspaceId: scope.workspaceId } : {}),
+        ...scope,
         ...(scope ? { scope } : {}),
         ...(roomRef ? { roomRef } : {})
     };

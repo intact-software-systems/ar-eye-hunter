@@ -1,9 +1,16 @@
-import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
+import { decodeGroupLayoutLabel } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/decode-group-layout-label.ts';
 import {
-    GROUP_LAYOUT_IDENTITY_STATES,
-    isGroupLayoutIdentity,
-    type GroupLayoutIdentity
-} from '../../../packages/shared/api/group-lifecycle/group-layout-identity.ts';
+    decodeEventLoopLagSample,
+    decodeRtcTiming,
+    decodeVolatileDrain
+} from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/decode-rtc-timing.ts';
+import { decodeRtcTopologyWork } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/decode-rtc-topology-work.ts';
+import {
+    isApiJsonObject,
+    type ApiJsonObject,
+    type ApiJsonValue
+} from '../../../packages/shared/api/api-json-value.ts';
+
 import {
     API_TIMING_DEQUEUE_LANES,
     decodeSafeApiDequeuePassDetails
@@ -11,20 +18,18 @@ import {
 import { decodeSafeApiTransactionDetails } from './decode-safe-api-transaction-details.ts';
 import {
     isAllowedApiTimingString,
-    isApiTimingRecord,
     isNonNegativeApiTimingNumber,
     isSafeApiTimingIdentity,
     toSafeApiWsReceiptObservation
 } from './to-safe-api-ws-receipt-observation.ts';
 
-interface SafeApiTimingRecordDto {
+interface ApiTimingEnvelope extends ApiJsonObject {
     readonly type: 'rallar.timing';
     readonly component: string;
     readonly operation: string;
     readonly status: 'ok' | 'error';
     readonly durationMs: number;
     readonly atEpochMs: number;
-    [field: string]: ApiJsonValue;
 }
 
 const IDENTITY_FIELDS = [
@@ -89,7 +94,7 @@ const PROMOTION_OUTCOMES = [
 
 export function toSafeApiTimingRecord(
     line: string
-): SafeApiTimingRecordDto | undefined {
+): ApiTimingEnvelope | undefined {
     let record: unknown;
     try {
         record = JSON.parse(line);
@@ -97,12 +102,22 @@ export function toSafeApiTimingRecord(
     catch {
         return undefined;
     }
-    if (
-        !isApiTimingRecord(record) || record.type !== 'rallar.timing' ||
-        !isAllowedApiTimingString(record.component, COMPONENTS) ||
-        !isSafeApiTimingIdentity(record.operation) || (record.status !== 'ok' && record.status !== 'error') ||
-        !isNonNegativeApiTimingNumber(record.durationMs) || !isNonNegativeApiTimingNumber(record.atEpochMs)
-    ) {
+    if (!isApiJsonObject(record)) {
+        return undefined;
+    }
+    if (record.component === 'ws-volatile-worker') {
+        return decodeVolatileDrain(record);
+    }
+    if (typeof record.component === 'string' && record.component.startsWith('rtc-signaling-')) {
+        return decodeRtcTiming(record);
+    }
+    if (record.component === 'rtc-topology-work') {
+        return decodeRtcTopologyWork(record);
+    }
+    if (record.component === 'runtime') {
+        return decodeEventLoopLagSample(record);
+    }
+    if (!isApiTimingEnvelope(record)) {
         return undefined;
     }
     if (record.component === 'group-topology-publication') {
@@ -112,34 +127,34 @@ export function toSafeApiTimingRecord(
     if (record.component === 'ws-receipt' && (wsReceipt === undefined || record.operation !== wsReceipt.kind)) {
         return undefined;
     }
-    const safe: SafeApiTimingRecordDto = {
+    return {
         type: 'rallar.timing',
         component: record.component,
         operation: record.operation,
         status: record.status,
         durationMs: record.durationMs,
         atEpochMs: record.atEpochMs,
-        ...toSafeTimingContext(record)
+        ...toSafeTimingContext(record),
+        ...(wsReceipt === undefined ? {} : { wsReceipt })
     };
-    if (wsReceipt !== undefined) {
-        safe.wsReceipt = wsReceipt;
-        if (isApiTimingRecord(record.details) && isSafeApiTimingIdentity(record.details.publisherId)) {
-            safe.details = { ...toSafeTimingDetails(record.details), publisherId: record.details.publisherId };
-        }
-    }
-    return safe;
 }
 
-function toSafeTopologyPromotionRecord(record: Readonly<Record<string, unknown>>): SafeApiTimingRecordDto | undefined {
+function isApiTimingEnvelope(record: ApiJsonObject): record is ApiTimingEnvelope {
+    return record.type === 'rallar.timing' && isAllowedApiTimingString(record.component, COMPONENTS) &&
+        isSafeApiTimingIdentity(record.operation) && isAllowedApiTimingString(record.status, ['ok', 'error']) &&
+        isNonNegativeApiTimingNumber(record.durationMs) && isNonNegativeApiTimingNumber(record.atEpochMs);
+}
+
+function toSafeTopologyPromotionRecord(record: ApiTimingEnvelope): ApiTimingEnvelope | undefined {
     if (
         record.operation !== 'promote' || record.status !== 'ok' ||
         !isSafeApiTimingIdentity(record.applicationId) ||
         !isSafeApiTimingIdentity(record.workspaceId) ||
         !isSafeApiTimingIdentity(record.groupId) ||
-        !isApiTimingRecord(record.details) ||
+        !isApiJsonObject(record.details) ||
         !isAllowedApiTimingString(record.details.outcome, PROMOTION_OUTCOMES) ||
-        !isValidLayoutIdentityLabel(record.details.expected) ||
-        !isValidLayoutIdentityLabel(record.details.planned) ||
+        decodeGroupLayoutLabel(record.details.expected) === undefined ||
+        decodeGroupLayoutLabel(record.details.planned) === undefined ||
         ((record.details.outcome === 'promoted' || record.details.outcome === 'promoted-newer') &&
             record.details.planned === 'none')
     ) {
@@ -151,8 +166,8 @@ function toSafeTopologyPromotionRecord(record: Readonly<Record<string, unknown>>
         component: 'group-topology-publication',
         operation: 'promote',
         status: 'ok',
-        durationMs: record.durationMs as number,
-        atEpochMs: record.atEpochMs as number,
+        durationMs: record.durationMs,
+        atEpochMs: record.atEpochMs,
         ...(isSafeApiTimingIdentity(record.serviceId) ? { serviceId: record.serviceId } : {}),
         ...(isSafeApiTimingIdentity(record.traceId) ? { traceId: record.traceId } : {}),
         applicationId: record.applicationId,
@@ -166,28 +181,7 @@ function toSafeTopologyPromotionRecord(record: Readonly<Record<string, unknown>>
     };
 }
 
-function isValidLayoutIdentityLabel(value: unknown): value is string {
-    if (value === 'none') {
-        return true;
-    }
-    if (typeof value !== 'string') {
-        return false;
-    }
-    const match = /^group=(0|[1-9]\d*);presence=(0|[1-9]\d*);version=(0|[1-9]\d*);state=([a-z]+)$/.exec(value);
-    const state = GROUP_LAYOUT_IDENTITY_STATES.find((candidate) => candidate === match?.[4]);
-    if (match === null || state === undefined) {
-        return false;
-    }
-    const identity: GroupLayoutIdentity = {
-        groupRevision: Number(match[1]),
-        presenceRevision: Number(match[2]),
-        version: Number(match[3]),
-        state
-    };
-    return isGroupLayoutIdentity(identity);
-}
-
-function toSafeTimingContext(record: Readonly<Record<string, unknown>>): Readonly<Record<string, ApiJsonValue>> {
+function toSafeTimingContext(record: ApiTimingEnvelope): ApiJsonObject {
     const safe: Record<string, ApiJsonValue> = {};
     for (const field of IDENTITY_FIELDS) {
         if (isSafeApiTimingIdentity(record[field])) {
@@ -206,20 +200,22 @@ function toSafeTimingContext(record: Readonly<Record<string, unknown>>): Readonl
     ) {
         safe.httpStatus = record.httpStatus;
     }
-    if (isApiTimingRecord(record.details)) {
-        safe.details = record.component === 'app-inbox-phase' && typeof record.operation === 'string'
+    if (isApiJsonObject(record.details)) {
+        const details = toSafeTimingDetails(record.component, record.details);
+        safe.details = record.component === 'app-inbox-phase'
             ? {
-                ...toSafeTimingDetails(record.details),
+                ...details,
                 ...decodeSafeApiDequeuePassDetails(record.operation, record.details),
                 ...decodeSafeApiTransactionDetails(record.operation, record.details)
             }
-            : toSafeTimingDetails(record.details);
+            : details;
     }
     return safe;
 }
 
 function toSafeTimingDetails(
-    details: Readonly<Record<string, unknown>>
+    component: string,
+    details: ApiJsonObject
 ): Readonly<Record<string, string | number | boolean>> {
     const safe: Record<string, string | number | boolean> = {};
     for (const field of DETAIL_IDENTITIES) {
@@ -239,6 +235,9 @@ function toSafeTimingDetails(
     }
     if (typeof details.exhaustion === 'boolean') {
         safe.exhaustion = details.exhaustion;
+    }
+    if (component === 'ws-receipt' && isSafeApiTimingIdentity(details.publisherId)) {
+        safe.publisherId = details.publisherId;
     }
     return safe;
 }

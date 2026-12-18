@@ -193,6 +193,7 @@ export type DistributedRunCompositeRow = Readonly<{
     durationMs: number;
     summary: string;
     detail?: string;
+    errorCode?: string;
     errorSummary?: string;
     valueSummary?: string;
 }>;

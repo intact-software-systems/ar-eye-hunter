@@ -1,6 +1,9 @@
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import type { RallarServerApplicationSystemInstallers } from '@shared-server/rallar-server/rallar-server-application.ts';
-import { installRtcSignalingWsTopic } from '@shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts';
+import {
+    installRtcSignalingWsTopic,
+    type RtcSignalingQueryTiming
+} from '@shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts';
 import { createCrdtWsMutationIngress } from '@shared-server/rallar-system/crdt/inbox/create-crdt-ws-mutation-ingress.ts';
 import { installRallarCrdtWsTopics } from '@shared-server/rallar-system/crdt/realtime/install-rallar-crdt-ws-topics.ts';
 import {
@@ -50,9 +53,9 @@ export interface CreateApiV1SystemInstallersInput {
     readonly grantedWsTopics: readonly ApiV1GrantedWsTopicConfiguration[];
     readonly roomScopedWsTopics: readonly ApiV1RoomScopedWsTopicConfiguration[];
     readonly livePublication: RallarServerWsRouterOptions['livePublication'];
-    readonly timing: RallarTimingSink;
-    /** The topology recompute decision line's sink, present only while timing is on. */
-    readonly recomputeTiming: RallarTimingSink | undefined;
+    /** Relay and topology measurements are built only while timing is on. */
+    readonly timing: RallarTimingSink | undefined;
+    readonly rtcQueryTiming: RtcSignalingQueryTiming | undefined;
 }
 
 export interface ActivationStatusClockArmInput {
@@ -88,6 +91,7 @@ function installApiV1SystemTopics(
         service: runtime.wsQBoxServerService,
         publication: input.livePublication,
         readConnectionCurrentness: createCurrentAuthorisedWsConnectionReader(runtime.clientStateService),
+        queryTiming: input.rtcQueryTiming,
         nowEpochMs: input.nowEpochMs,
         timing: input.timing
     });
@@ -130,7 +134,7 @@ function createTopologyAppOutboxOptions(
         topologyDelivery: runtime.rtcTopologyDelivery,
         nowEpochMs: topology.rtcTopologyOptions.now ?? Date.now,
         finishedRetentionMs: input.finishedRetentionMs,
-        timing: input.recomputeTiming,
+        timing: input.timing,
         formationAutomation: {
             latches: new GroupConnectTriggerLatchRepository(new PSqlRuntimeStateRepository(input.database)),
             readGroup: async (ref) => await topology.groupStateRepository.findGroup(ref) ?? null,
@@ -152,9 +156,7 @@ function createTopologyAppOutboxOptions(
             submitCommand: (submission) => runtime.groupStateInboxService.enqueueFormationCriterionCommand(submission)
         },
         activationStatus: {
-            // Route-less and internal: the topology work cycle is the only
-            // producer, and the write is derived, non-authoritative state no
-            // policy or gate reads (product decision 3).
+            // Only topology work writes this derived status. No policy reads it (product decision 3).
             submitCommand: (submission) => runtime.groupStateInboxService.enqueueActivationStatusCommand(submission),
             readLifecyclePolicy: (ref) => topology.groupStateRepository.readLifecyclePolicy(ref),
             armStatusClock: createActivationStatusClockArm({
@@ -165,9 +167,7 @@ function createTopologyAppOutboxOptions(
         },
         topologyPublication: {
             readLifecyclePolicy: (ref) => topology.groupStateRepository.readLifecyclePolicy(ref),
-            // Durable, never the snapshot cache: the mint gate's stage and
-            // accepted-identity facts must not lag a cross-server write. They
-            // live on the group row, so only that row is read (D289).
+            // Read the durable group row so the mint gate sees cross-server stage and identity writes (D289).
             findCurrentGroup: async (ref) => await topology.groupStateRepository.findGroup(ref) ?? null,
             submitCommand: (submission) => runtime.groupStateInboxService.enqueueTopologyPublicationCommand(submission)
         }

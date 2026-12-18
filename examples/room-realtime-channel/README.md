@@ -1,8 +1,9 @@
 # Room Realtime Channel
 
 Use `room.realtime<T>(...)` for room-scoped, low-latency RTC data after
-entering a room. The helper checks room transport status, waits for readiness by
-default, sends only to ready room peers, and returns diagnostics. Its receive
+entering a room. The default send waits when no lane is ready and transport is
+running. If one of two desired peers is ready, it sends immediately to that
+peer and reports `partial`. Its receive
 callback remains a lane listener, so a shared lane payload must carry and
 validate the full room identity.
 
@@ -50,6 +51,21 @@ if (sendResult.status !== 'sent') {
     );
 }
 ```
+
+For an initial send that needs every current neighbor, observe readiness
+before sending. On a connected client, `await inputLane.wait({ connect: false,
+timeoutMs: 5_000 })` can resolve on timeout. Inspect the returned `rtc.state`,
+require `open` and compare the ready set with the intended peers. Still check
+the send result. A lane can close between the two calls. Retrying the same
+payload to everyone can duplicate it for peers that already received it.
+
+For a synchronized match, wait for the formation's `active` stage before
+starting gameplay. During initial connection the planned layout can already
+be dialing while the room channel still has no accepted targets. A successful
+local write alone tells you nothing about the receiver's application state.
+For short-lived data with known recipients, `sendRoomRealtimeWithWsTopUp`
+from `@shared-web/browser/rallar-realtime.ts` can send a best-effort WS
+copy to recipients whose RTC lane did not accept the payload.
 
 Use lower-level `rtc.waitForRoomLane(..., { expect })`, `readyPeerIds(...)`,
 and `realtime.sendJson(...)` only when the caller intentionally owns peer

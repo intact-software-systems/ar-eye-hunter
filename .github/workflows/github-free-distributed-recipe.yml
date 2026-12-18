@@ -4,13 +4,19 @@ on:
   workflow_dispatch:
     inputs:
       execution_mode:
-        description: Run GitHub browsers against Hetzner control or the frozen all-local ALM observation
+        description: github-provision rehearses the Chromium worker matrix without contacting Hetzner. Mixed fleet uses total agents and agents per job.
         type: choice
         default: hetzner-control
         options:
           - hetzner-control
           - all-local
           - all-local-postgres
+          - mixed-rtc
+          - mixed-rtc-cli
+          - mixed-fleet
+          - mixed-fleet-cli
+          - mixed-provision
+          - github-provision
       capture_setup_timing:
         description: Retain safe existing API setup timing for the all-local diagnostic only
         type: boolean
@@ -37,11 +43,11 @@ on:
         required: true
         default: apps/rallar-black-box/manifests/hetzner/07-rtc-messages-principal-50-agent-30s-20hz-tree.json
       target_agent_count:
-        description: Total GitHub-hosted headless agents to start
+        description: Total agents (mixed fleet includes both providers, 2 to 10 or 30/50/100 for pinned CLI qualification)
         type: number
         default: 50
       agents_per_job:
-        description: Headless agents to run in each GitHub-hosted job
+        description: Agents per GitHub job (mixed fleet uses the total GitHub count, partitioned automatically above 15)
         type: number
         default: 3
       max_parallel_jobs:
@@ -49,7 +55,7 @@ on:
         type: number
         default: 39
       run_id:
-        description: Control run id; leave blank to derive one from this workflow run
+        description: Mixed CLI uses the expected commit SHA (required above 10 agents). Other modes use the control run id or leave blank.
         required: false
         default: ''
       room_id:
@@ -101,7 +107,7 @@ on:
           - firefox
           - webkit
       install_playwright:
-        description: Install the selected Playwright browser and Linux dependencies in agent jobs
+        description: Also install Linux dependencies for GitHub agents and provisioning rehearsals. The browser is always installed
         type: boolean
         default: true
       spa_url:
@@ -130,8 +136,193 @@ concurrency:
   queue: max
 
 jobs:
+  mixed-plan:
+    if: >-
+      ${{ inputs.execution_mode == 'mixed-provision' || inputs.execution_mode == 'mixed-rtc' || inputs.execution_mode == 'mixed-fleet' ||
+          ((inputs.execution_mode == 'mixed-rtc-cli' || inputs.execution_mode == 'mixed-fleet-cli') &&
+           ((!inputs.run_id && (inputs.execution_mode != 'mixed-fleet-cli' || inputs.target_agent_count <= 10)) ||
+            inputs.run_id == github.sha)) }}
+    name: Plan mixed RTC participants
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      matrix: ${{ steps.allocation.outputs.matrix }}
+    steps:
+      - name: Checkout mixed RTC source
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Setup mixed RTC runtime
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Validate fleet allocation
+        id: allocation
+        env:
+          MODE: ${{ inputs.execution_mode }}
+          TOTAL: ${{ inputs.target_agent_count }}
+          LOCAL_COUNT: ${{ inputs.agents_per_job }}
+          MAX_PARALLEL_JOBS: ${{ inputs.max_parallel_jobs }}
+          PILOT_ID: mixed-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          matrix="$(node scripts/hosted-rallar/mixed-rtc/github-shards/plan-mixed-jobs.ts "$MODE" "$TOTAL" "$LOCAL_COUNT" "$PILOT_ID" "$MAX_PARALLEL_JOBS")" || exit 2
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  mixed-provision:
+    needs: mixed-plan
+    if: ${{ inputs.execution_mode == 'mixed-provision' }}
+    strategy: &mixed-strategy
+      fail-fast: false
+      max-parallel: ${{ fromJSON(inputs.max_parallel_jobs) }}
+      matrix:
+        shard: ${{ fromJSON(needs.mixed-plan.outputs.matrix) }}
+    name: Rehearse Chromium (${{ matrix.shard.shard_index }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - &mixed-checkout
+        name: Checkout mixed RTC source
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - &mixed-node
+        name: Set up Node for browser workers
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - &mixed-install
+        name: Install locked dependencies
+        run: npm ci
+      - name: Install system dependencies
+        if: inputs.install_playwright
+        run: npx playwright install-deps chromium
+      - &mixed-browser
+        name: Install Chromium
+        run: npx playwright install chromium
+      - &mixed-probe
+        name: Probe Chromium readiness
+        run: &probe-command node scripts/hosted-rallar/mixed-rtc/github-shards/probe-browser.ts
+
+  mixed-rtc:
+    needs: mixed-plan
+    # A failed-job rerun can reuse the successful plan without evaluating that job again.
+    if: >-
+      ${{ needs['mixed-plan'].result == 'success' && inputs.execution_mode != 'mixed-provision' &&
+          (github.run_attempt == '1' || inputs.execution_mode == 'mixed-rtc' || inputs.execution_mode == 'mixed-fleet') }}
+    strategy: *mixed-strategy
+    name: Verify GitHub and Cloudflare RTC delivery (${{ matrix.shard.shard_index }})
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    env:
+      PILOT_ID: mixed-${{ github.run_id }}-${{ github.run_attempt }}
+      LOCAL_AGENT_COUNT: ${{ matrix.shard.github }}
+      CLOUDFLARE_COUNT: ${{ matrix.shard.cloudflare }}
+      SHARD: ${{ matrix.shard.shard_index }}
+    steps:
+      - *mixed-checkout
+      - *mixed-node
+      - *mixed-install
+      - *mixed-browser
+      - *mixed-probe
+      - name: Prepare isolated mixed room
+        run: |
+          node scripts/hosted-rallar/mixed-rtc/prepare.ts "$PILOT_ID" "$RUNNER_TEMP" "$LOCAL_AGENT_COUNT" "$CLOUDFLARE_COUNT"
+      - name: Pin controller SSH identity
+        if: matrix.shard.shard_index == 1
+        env:
+          HETZNER_SSH_PRIVATE_KEY: ${{ secrets.HETZNER_SSH_PRIVATE_KEY }}
+          HETZNER_KNOWN_HOSTS: ${{ secrets.HETZNER_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$HETZNER_SSH_PRIVATE_KEY" > ~/.ssh/hetzner
+          printf '%s\n' "$HETZNER_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          test -n "$HETZNER_KNOWN_HOSTS"
+          test -n "$HETZNER_SSH_PRIVATE_KEY"
+      - name: Run the hosted RTC pair
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ matrix.shard.shard_index == 1 && secrets.CLOUDFLARE_ACCOUNT_ID || '' }}
+          CLOUDFLARE_API_TOKEN: ${{ (inputs.execution_mode == 'mixed-rtc' || inputs.execution_mode == 'mixed-fleet') && secrets.RALLAR_BROWSER_RUN_TOKEN || '' }}
+          PILOT_MODE: ${{ (inputs.execution_mode == 'mixed-rtc-cli' || inputs.execution_mode == 'mixed-fleet-cli') && 'mixed-rtc-cli' || 'mixed-rtc' }}
+          RALLAR_CONTROL_READ_TOKEN: ${{ secrets.RALLAR_BLACK_BOX_CONTROL_READ_TOKEN }}
+          HETZNER_HOST: ${{ matrix.shard.shard_index == 1 && secrets.HETZNER_HOST || '' }}
+          HETZNER_USER: ${{ matrix.shard.shard_index == 1 && secrets.HETZNER_USER || '' }}
+        run: exec node scripts/hosted-rallar/mixed-rtc/run.ts "$PILOT_ID" "$RUNNER_TEMP/$PILOT_ID" "$LOCAL_AGENT_COUNT" "$CLOUDFLARE_COUNT" "$SHARD"
+      - name: Summarize mixed RTC evidence
+        if: always()
+        run: |
+          test -d "$RUNNER_TEMP/$PILOT_ID" || exit 0
+          cd "$RUNNER_TEMP/$PILOT_ID"
+          {
+            echo "## Mixed RTC $PILOT_ID"
+            if test -f outcome.json; then
+              jq -r '"Stage \(.stage), cleanup \(.cleanup), throttled \(.throttled)"' outcome.json
+            fi
+            if test -f receipts.json; then
+              jq -r '(if .delivery then
+                  "Participant results \(.ready)/\(.planned), invalid \(.invalidParticipants), unresolved targets \(.unresolvedTargets)",
+                  (.routes[] | "\(.route) ICE RTT measured \(.measured)/\(.samples), median \(.medianMs // "unknown") ms, p95 \(.p95Ms // "unknown") ms"),
+                  (.delivery | to_entries[] | "\(.key) planned \(.value.planned), sent \(.value.sent), received \(.value.received), missing \(.value.missing), duplicates \(.value.duplicates)")
+                else "GitHub → Cloudflare \(.githubToCloudflare), Cloudflare → GitHub \(.cloudflareToGithub)" end),
+                (.observations | group_by(.agentId, .route)[] |
+                "\(.[0].agentId) \(.[0].route), \(length) samples, last ICE RTT in ms \(map(.iceRttMs // empty) | last // "unknown")")' receipts.json
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain sanitized RTC evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.shard.github > 15 && format('{0}-shard-{1}', env.PILOT_ID, matrix.shard.shard_index) || env.PILOT_ID }}
+          path: |
+            ${{ runner.temp }}/${{ env.PILOT_ID }}/outcome.json
+            ${{ runner.temp }}/${{ env.PILOT_ID }}/receipts.json
+            ${{ runner.temp }}/${{ env.PILOT_ID }}/ice.json
+          retention-days: 7
+          if-no-files-found: warn
+
+  mixed-merge:
+    needs: [mixed-plan, mixed-rtc]
+    if: >-
+      ${{ !cancelled() && needs['mixed-plan'].result == 'success' && github.run_attempt == '1' &&
+          inputs.execution_mode == 'mixed-fleet-cli' && inputs.target_agent_count > 30 }}
+    name: Combine mixed RTC evidence
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      PILOT_ID: mixed-${{ github.run_id }}-${{ github.run_attempt }}
+      LOCAL_AGENT_COUNT: ${{ inputs.agents_per_job }}
+    steps:
+      - name: Checkout mixed RTC source
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Setup mixed RTC runtime
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Read per-runner evidence
+        uses: actions/download-artifact@v7
+        with:
+          pattern: ${{ env.PILOT_ID }}-shard-*
+          path: ${{ runner.temp }}/mixed-evidence
+      - name: Combine ICE observations and verify runner cleanup
+        run: node scripts/hosted-rallar/mixed-rtc/github-shards/merge-github-shards.ts "$PILOT_ID" "$RUNNER_TEMP/mixed-evidence" "$LOCAL_AGENT_COUNT"
+      - name: Retain combined RTC evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.PILOT_ID }}
+          path: ${{ runner.temp }}/mixed-evidence/${{ env.PILOT_ID }}
+          retention-days: 7
+          if-no-files-found: error
+
   plan:
-    if: ${{ inputs.execution_mode == 'hetzner-control' }}
+    if: ${{ inputs.execution_mode == 'hetzner-control' || inputs.execution_mode == 'github-provision' }}
     name: Plan GitHub Free headless matrix
     runs-on: ubuntu-latest
     outputs:
@@ -152,6 +343,12 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 26
+
+      - name: Require Chromium for the WebRTC rehearsal
+        if: inputs.execution_mode == 'github-provision' && inputs.browser_engine != 'chromium'
+        run: |
+          echo "::error::The GitHub WebRTC rehearsal requires Chromium."
+          exit 1
 
       - name: Build matrix
         id: plan
@@ -330,29 +527,37 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 75
-    strategy:
+    strategy: &github-strategy
       fail-fast: false
       max-parallel: ${{ fromJSON(needs.plan.outputs.max_parallel_jobs) }}
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
-      - name: Checkout repo
+      - &github-checkout
+        name: Checkout repo
         uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
+          persist-credentials: false
+      - *mixed-node
+      - *mixed-install
 
-      - name: Setup Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Install Playwright browser
+      - &github-system
+        name: Install system dependencies
         if: inputs.install_playwright
-        run: npx playwright install --with-deps ${{ inputs.browser_engine }}
+        env: &github-browser-env
+          BROWSER_ENGINE: ${{ inputs.browser_engine }}
+        run: npx playwright install-deps "$BROWSER_ENGINE"
+
+      - &github-browser
+        name: Install Playwright browser
+        env: *github-browser-env
+        run: npx playwright install "$BROWSER_ENGINE"
+
+      - &github-probe
+        name: Probe Chromium readiness
+        if: inputs.browser_engine == 'chromium'
+        run: *probe-command
 
       - name: Mint per-agent control run tokens
         shell: bash
@@ -494,6 +699,21 @@ jobs:
           RALLAR_AGENT_POOL_ID: github-free
           RALLAR_AGENT_DEPLOYMENT_ID: ${{ github.run_id }}-${{ github.run_attempt }}
           RALLAR_AGENT_TAGS: github-actions,free-tier,external-agent
+
+  github-provision:
+    if: ${{ inputs.execution_mode == 'github-provision' }}
+    needs: plan
+    name: Rehearse GitHub Chromium (${{ matrix.shard.shard_index }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    strategy: *github-strategy
+    steps:
+      - *github-checkout
+      - *mixed-node
+      - *mixed-install
+      - *github-system
+      - *github-browser
+      - *github-probe
 
   operator:
     if: ${{ inputs.execution_mode == 'hetzner-control' }}
