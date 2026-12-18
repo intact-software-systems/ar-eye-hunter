@@ -40,7 +40,11 @@ export function startSession(session: SessionDependencies) {
     }
     const motion = sandbox ? window.matchMedia('(prefers-reduced-motion: reduce)') : undefined;
     const stopWatching = () => sandbox?.stopWatchingRelease();
-    const shore = sandbox && typeof entry === 'object' && entry.action === 'Ashore' ? entry.visit : undefined;
+    const shore = sandbox && !entry
+        ? session.returnToPlay?.placedIdea(world)
+        : sandbox && typeof entry === 'object' && entry.action === 'Ashore'
+        ? entry.visit
+        : undefined;
     const playback = { shore, session, view, world, play, sandbox, motion, filming };
     if (!resumed) {
         startAtEntry(playback, entry, stopWatching);

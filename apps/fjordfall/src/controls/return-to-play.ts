@@ -26,6 +26,7 @@ export class ReturnToPlay {
     private saved?: {
         world: string;
         creation: string | undefined;
+        idea?: string;
         view: WalkingView;
         bank: GroundPoint | undefined;
     };
@@ -48,9 +49,9 @@ export class ReturnToPlay {
         this.adventure = undefined;
         return run?.world === world ? run.play : undefined;
     }
-    remember(world: FjordWorld, creation: string | undefined, play: SoloPlay) {
+    remember(world: FjordWorld, creation: string | undefined, play: SoloPlay, idea?: string) {
         const view = play.walkingView();
-        this.saved = view ? { world: world.id, creation, view, bank: play.bridgeReturnBank() } : undefined;
+        this.saved = view ? { world: world.id, creation, idea, view, bank: play.bridgeReturnBank() } : undefined;
         return this.buildSpot(world);
     }
     buildSpot(world: FjordWorld, borrowed?: ResidentPlacement) {
@@ -101,6 +102,12 @@ export class ReturnToPlay {
         this.adventure = undefined;
         this.saved = undefined;
         this.borrowedVersion = undefined;
+    }
+    placedIdea(world: FjordWorld) {
+        const idea = this.saved?.idea;
+        if (idea && this.available(world) && world.objects.some((item) => item.id === idea)) {
+            return idea;
+        }
     }
     resume(world: FjordWorld, play: SoloPlay) {
         if (this.saved && this.available(world)) {

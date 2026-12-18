@@ -46,3 +46,23 @@ test('a maker can keep an idea on the map and return to it without hints', async
     await button(page, '★ My pier').click();
     await expect(page.getByText(/My pier ·/)).toBeVisible();
 });
+
+test('only a confirmed drawing gets a first hop on return', async ({ page }) => {
+    await meet(page);
+    await button(page, 'Close').click();
+    for (const action of ['Cancel', 'Place']) {
+        for (const label of ['My companion', 'Draw here']) {
+            await button(page, label).click();
+        }
+        await page.getByLabel('New drawing blocks').click();
+        for (const label of ['Preview here', action, 'Resume play']) {
+            await button(page, label).click({ timeout: 5000 });
+        }
+        if (action === 'Cancel') {
+            await expect(button(page, 'Make it hop')).toHaveCount(0);
+        }
+    }
+    await button(page, 'Make it hop').click({ timeout: 4500 });
+    await expect(page.getByText('Hop! 1')).toBeVisible();
+    await button(page, 'Dismiss hop').click();
+});

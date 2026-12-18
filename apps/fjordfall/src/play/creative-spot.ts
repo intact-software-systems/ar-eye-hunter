@@ -1,9 +1,13 @@
+import { inside } from '../terrain/voxel-world.ts';
 import type { FjordWorld, GroundPoint } from '../world/fjord-world.ts';
 import { computeFootprint, overlaps, spawnPad } from '../world/geometry/footprint.ts';
 import { mapSurface } from './exploration-map.ts';
 
 export function creativeSpot(world: FjordWorld, point: GroundPoint) {
     const { x, z } = point;
+    if (world.terrain && !inside(world.terrain, x, z)) {
+        return;
+    }
     const surface = mapSurface(world, point);
     const patch = { x, z, width: .8, depth: .8, yaw: 0 };
     if (

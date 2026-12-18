@@ -24,3 +24,15 @@ finished drawing. A crossing uses the map's actual arrival distance and
 a delivery links to the existing Trace signal preview. The invitation
 never switches anything on. Review prompted a visible message when no
 walking position is available.
+
+## Returning with an idea
+
+With a cancelled placement followed by a successful one, the first test
+timed out looking for **Make it hop**. We now carry just the proposed
+object ID in the walking return. The first hop and **Make friends** appear
+only if that ID is in the same world on return. This works for an
+abstract dot and requires no species guess. Cancel, Undo before return
+and a different world cannot summon a missing actor. A blocked patch
+also drops the stage guide. Review checked the world and ID guards.
+All eight exchange and drawing cases passed across touch Chromium and
+phone WebKit, including cancelling the placement and hopping the next one.

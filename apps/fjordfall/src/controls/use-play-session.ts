@@ -108,7 +108,7 @@ interface PlaySessionState {
     readonly transform: (id: string, form: TravelForm) => void;
     readonly companion: ReturnType<typeof usePlayCompanion>;
     readonly feed: (id: string) => void;
-    readonly remember: (creation?: string) => GroundPoint | undefined;
+    readonly remember: (creation?: string, idea?: string) => GroundPoint | undefined;
     readonly input: PlayerInput;
     readonly hud: Display;
     readonly resident: ResidentName | undefined;
@@ -199,9 +199,9 @@ function createPlayActions(
             solo.current?.changeEffect(control.source, !control.active, input.view);
         }
     }
-    function remember(creation?: string) {
+    function remember(creation?: string, idea?: string) {
         if (solo.current) {
-            return returnToPlay?.remember(studio.snapshot().world, creation, solo.current);
+            return returnToPlay?.remember(studio.snapshot().world, creation, solo.current, idea);
         }
     }
     function feed(id: string) {

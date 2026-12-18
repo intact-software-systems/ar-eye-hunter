@@ -30,7 +30,7 @@ export function DrawTogether({ close }: { readonly close: () => void; }) {
 interface DrawingHost {
     readonly input: PlayerInput;
     readonly studio: Studio;
-    readonly remember: () => GroundPoint | undefined;
+    readonly remember: (creation?: string, idea?: string) => GroundPoint | undefined;
     readonly children: ReactNode;
 }
 
@@ -47,25 +47,33 @@ export function DrawingInvitation({ input, studio, remember, children }: Drawing
     return (
         <StartDrawing value={begin}>
             {children}
-            {spot && <NewIdea studio={studio} input={input} spot={spot} close={() => show(undefined)} />}
+            {spot && (
+                <NewIdea
+                    remember={remember}
+                    studio={studio}
+                    input={input}
+                    spot={spot}
+                    close={() => show(undefined)}
+                />
+            )}
         </StartDrawing>
     );
 }
 
-interface IdeaProps {
+interface IdeaProps extends Pick<DrawingHost, 'remember'> {
     readonly input: PlayerInput;
     readonly studio: Studio;
     readonly spot: GroundPoint;
     readonly close: () => void;
 }
-export function NewIdea({ studio, input, spot, close }: IdeaProps) {
+export function NewIdea({ remember, studio, input, spot, close }: IdeaProps) {
     const ref = usePlayDialog(input);
     const [world] = useState(studio.snapshot().world);
     const [paper, draw] = useState(createSketch);
     const [busy, save] = useState(false);
     const [issue, report] = useState('');
     const [guide, toggle] = useState(true);
-    const idea = creativeSpot(world, spot)?.idea ?? 'Stage';
+    const idea = creativeSpot(world, spot)?.idea ?? 'Free drawing';
     async function preview() {
         const view = studio.snapshot();
         if (busy || view.world !== world || view.busy || view.editing || view.pending || view.status !== 'Saved') {
@@ -84,6 +92,7 @@ export function NewIdea({ studio, input, spot, close }: IdeaProps) {
         if (!ref.current?.open || studio.snapshot().world !== world || studio.snapshot().mode !== 'Play') {
             return;
         }
+        remember(undefined, item.id);
         studio.beginCopy({ ...model, libraryVersion: saved.right.id });
         if (studio.snapshot().pending?.id === item.id) {
             studio.placeAt(spot);
@@ -112,7 +121,7 @@ export function NewIdea({ studio, input, spot, close }: IdeaProps) {
                 <button disabled={busy} onClick={close}>Cancel</button>
             </div>
             <small>Draw anything. Preview saves a copy in My library.</small>
-            <div inert={busy} data-idea={idea} className={guide ? 'stage-guide' : ''}>
+            <div inert={busy} data-idea={idea} className={guide && idea !== 'Free drawing' ? 'stage-guide' : ''}>
                 <QuickSketch sketch={paper} change={draw} next={preview} label="Preview here" />
             </div>
             {issue && <small role="alert">{issue}</small>}
