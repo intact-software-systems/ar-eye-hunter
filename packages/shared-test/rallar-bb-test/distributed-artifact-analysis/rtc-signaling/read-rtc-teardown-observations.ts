@@ -67,7 +67,7 @@ export class RtcTeardownJournal {
             this.malformedRows++;
             return;
         }
-        if (!event || !isApiJsonObject(event.payload)) {
+        if (!isApiJsonObject(event?.payload)) {
             return;
         }
         const agent = this.agents.get(event.agentId) ?? createAgentObservations();
@@ -168,8 +168,9 @@ function recordConvergenceObservation(
         const times = agent.closes.get(data.peerId) ?? new Set<number>();
         agent.closes.set(data.peerId, times.add(at));
     }
-    if (topic === 'rallar.browser.realtime.send_completed' && data.status === 'sent') {
+    if (topic === 'rallar.browser.realtime.send_completed' && isSendOutcome(data)) {
         agent.sends.push({ at, data });
+        return;
     }
     if (topic !== 'rallar.browser.realtime.message' || data.marker !== 'same-room-positive-control') {
         return;
@@ -180,15 +181,20 @@ function recordConvergenceObservation(
     agent.openingReceipt ||= data.topic === 'black-box.convergence.opening';
 }
 
+function isSendOutcome({ status, peerIds, results }: ApiJsonObject): boolean {
+    return status === 'sent' || (status === 'no-peers' && Array.isArray(peerIds) && peerIds.length === 0 &&
+        Array.isArray(results) && results.length === 0);
+}
+
 function recordRelease(agent: AgentObservations, at: number, payload: ApiJsonObject) {
     const { barrierId, resolution } = payload;
-    if (!isApiJsonObject(resolution) || resolution.outcome !== 'released') {
+    if (!isNonEmptyText(barrierId) || !isApiJsonObject(resolution) || resolution.outcome !== 'released') {
         return;
     }
     if (barrierId === 'outcomes-collected') {
         agent.outcome = Math.min(agent.outcome ?? at, at);
     }
-    if (!isNonEmptyText(barrierId) || resolution.layoutStatus !== 'ready') {
+    if (resolution.layoutStatus !== 'ready') {
         return;
     }
     if (/^opening-layout-\d+$/.test(barrierId)) {

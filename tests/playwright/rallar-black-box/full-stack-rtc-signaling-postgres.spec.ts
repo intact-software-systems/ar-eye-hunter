@@ -380,6 +380,14 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
                 }
                 const { expected, evidence, heartbeats, health, replacement } = replica;
                 expect.soft(health?.registered, 'Missing original stream registration').toBe(true);
+                const renewals = health?.renewals.filter((row) => row.outcome === 'renewed') ?? [];
+                expect.soft(renewals.length, 'No completed natural renewal').toBeGreaterThan(0);
+                expect.soft(
+                    renewals.filter((row) =>
+                        row.driver === null || row.intervalDeltaMs === null || row.deadlineMarginMs === null
+                    ),
+                    'Incomplete renewal attribution'
+                ).toEqual([]);
                 if (restart && index === 2) {
                     expect.soft(health?.shutdown?.reason).toBe('lease-deadline');
                     expect.soft(health?.shutdown?.heldMs).toBeGreaterThan(0);
@@ -593,6 +601,8 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
             }
         }
         expect(result.right, 'See the distributed run and trace for the recipe outcome').toBe(true);
+        expect(teardown.layout.closingControl?.unknownReadinessAgents).toBe(0);
+        expect(teardown.layout.closingControl?.allReceivedAfterFirstReleaseMs).not.toBeNull();
         expect(teardown.layout.pairedSendAgents).toBe(credentials.length);
         expect(teardown.layout.changedLayoutAgents).toBe(0);
         expect(teardown.layout.openingReceiptAgents).toBe(credentials.length);

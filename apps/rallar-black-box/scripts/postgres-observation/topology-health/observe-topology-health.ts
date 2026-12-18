@@ -1,5 +1,8 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+
+import type { DriverTiming } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/lease/compute-renewal-attempt.ts';
 import type {
     RtcTopologyDeliveryStreamLeaseRenewalResult,
     RtcTopologyDeliveryStreamRegistrationResult
@@ -9,6 +12,13 @@ import type { RtcTopologyDeliveryStreamMaintenancePort } from '../../../../../pa
 interface Shutdown {
     readonly source: 'delivery' | 'replay' | 'unknown';
     readonly reason: 'lease-deadline' | 'renewal-rejected' | 'consumer-lease-lost' | 'renewal-error' | 'unknown';
+}
+
+interface HealthProbe {
+    readonly directory: string;
+    readonly repository: Pick<RtcTopologyDeliveryStreamMaintenancePort, 'registerStream' | 'renewStreamLease'>;
+    readonly heartbeatIntervalMs: number;
+    readonly hold?: (leaseDurationMs: number) => Promise<void> | undefined;
 }
 
 // Both health promises reach the same reporter. Never persist exception text,
@@ -33,14 +43,30 @@ function classifyShutdown(error: Error | undefined, renewalErrors: WeakSet<Error
     return { source: 'unknown', reason: 'unknown' };
 }
 
-export function observeTopologyHealth(
-    directory: string,
-    repository: Pick<RtcTopologyDeliveryStreamMaintenancePort, 'registerStream' | 'renewStreamLease'>,
-    hold?: (leaseDurationMs: number) => Promise<void> | undefined
-): void {
-    const path = join(directory, 'topology-health.jsonl');
-    writeFileSync(path, '', { flag: 'wx', mode: 0o600 });
-    const renewalErrors = new WeakSet<Error>();
+// renewStreamLease executes one UPDATE. If that changes, never attribute
+// a single query's duration to an ambiguous renewal.
+class Renewal {
+    private starts = 0;
+    timing: DriverTiming | undefined;
+
+    bind(): (timing: DriverTiming) => void {
+        this.starts++;
+        this.timing = undefined;
+        return (timing: DriverTiming) => {
+            if (this.starts === 1) {
+                this.timing = timing;
+            }
+        };
+    }
+}
+
+const currentRenewal = new AsyncLocalStorage<Renewal>();
+
+export function bindRenewalQuery(): ((timing: DriverTiming) => void) | undefined {
+    return currentRenewal.getStore()?.bind();
+}
+
+function observeShutdown(path: string, renewalErrors: WeakSet<Error>): void {
     const log = console.error;
     console.error = (...messages) => {
         if (messages[0] === 'RTC topology delivery health failed; stopping API process:') {
@@ -49,6 +75,13 @@ export function observeTopologyHealth(
         }
         log(...messages);
     };
+}
+
+export function observeTopologyHealth({ directory, repository, heartbeatIntervalMs, hold }: HealthProbe): void {
+    const path = join(directory, 'topology-health.jsonl');
+    writeFileSync(path, '', { flag: 'wx', mode: 0o600 });
+    const renewalErrors = new WeakSet<Error>();
+    observeShutdown(path, renewalErrors);
     const { registerStream, renewStreamLease } = repository;
     repository.registerStream = function (input) {
         return measure('register', input.leaseDurationMs, () => registerStream.call(this, input));
@@ -71,15 +104,25 @@ export function observeTopologyHealth(
         leaseDurationMs: number,
         execute: () => Promise<T>
     ): Promise<T> {
-        function record(status: string, leaseExpiresAtEpochMs?: number) {
+        const renewal = kind === 'renew' ? new Renewal() : undefined;
+
+        function record(status: string, leaseExpiresAtEpochMs?: number): void {
             appendFileSync(
                 path,
-                JSON.stringify({ kind, atEpochMs: Date.now(), leaseDurationMs, status, leaseExpiresAtEpochMs }) + '\n'
+                JSON.stringify({
+                    kind,
+                    atEpochMs: Date.now(),
+                    leaseDurationMs,
+                    heartbeatIntervalMs,
+                    status,
+                    leaseExpiresAtEpochMs,
+                    ...renewal?.timing
+                }) + '\n'
             );
         }
         record('started');
         try {
-            const reply = await execute();
+            const reply = await (renewal ? currentRenewal.run(renewal, execute) : execute());
             const expiry = 'stream' in reply ? reply.stream.leaseExpiresAtEpochMs : undefined;
             record(reply.status, Number.isFinite(expiry) ? expiry : undefined);
             return reply;

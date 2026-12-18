@@ -2,7 +2,10 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
-import { observeTopologyHealth } from '../../../apps/rallar-black-box/scripts/postgres-observation/topology-health/observe-topology-health.ts';
+import {
+    bindRenewalQuery,
+    observeTopologyHealth
+} from '../../../apps/rallar-black-box/scripts/postgres-observation/topology-health/observe-topology-health.ts';
 import {
     RtcTopologyDeliveryLeaseLostError,
     RtcTopologyDeliveryStreamService,
@@ -22,7 +25,7 @@ it('distinguishes returned database renewal from delayed acknowledgment and reta
         console.error = original;
         rmSync(directory, { recursive: true, force: true });
     });
-    const repo: Parameters<typeof observeTopologyHealth>[1] = {
+    const repo: Parameters<typeof observeTopologyHealth>[0]['repository'] = {
         async registerStream() {
             return { status: 'registered', stream };
         },
@@ -32,7 +35,7 @@ it('distinguishes returned database renewal from delayed acknowledgment and reta
     };
     const pause = Promise.withResolvers<void>();
     const text = () => readFileSync(join(directory, 'topology-health.jsonl'), 'utf8');
-    observeTopologyHealth(directory, repo, () => pause.promise);
+    observeTopologyHealth({ directory, repository: repo, heartbeatIntervalMs: 9876, hold: () => pause.promise });
     await repo.registerStream(input);
     let returned = false;
     const renewal = repo.renewStreamLease(input).then((value) => {
@@ -53,7 +56,7 @@ it('distinguishes returned database renewal from delayed acknowledgment and reta
     expect(text().trim().split('\n').map((line) => JSON.parse(line))).toMatchObject([
         { kind: 'register', status: 'started', leaseDurationMs: 30000 },
         { kind: 'register', status: 'registered', leaseExpiresAtEpochMs: 35555 },
-        { kind: 'renew', status: 'started' },
+        { kind: 'renew', status: 'started', heartbeatIntervalMs: 9876 },
         { kind: 'renew', status: 'renewed', leaseExpiresAtEpochMs: 35555 },
         { kind: 'shutdown', source: 'delivery', reason: 'lease-deadline' },
         { kind: 'shutdown', source: 'replay', reason: 'consumer-lease-lost' },
@@ -98,7 +101,12 @@ it.for(['lease-deadline', 'renewal-rejected', 'renewal-error'])(
                 throw new Error('unexpected retirement');
             }
         };
-        observeTopologyHealth(directory, repo, () => new Promise<void>((resolve) => setTimeout(resolve, 31000)));
+        observeTopologyHealth({
+            directory,
+            repository: repo,
+            heartbeatIntervalMs: 10000,
+            hold: () => new Promise<void>((resolve) => setTimeout(resolve, 31000))
+        });
         const service = new RtcTopologyDeliveryStreamService({
             streamId: '00000000-0000-4000-8000-000000000001',
             repository: repo,
@@ -124,3 +132,40 @@ it.for(['lease-deadline', 'renewal-rejected', 'renewal-error'])(
         expect(shutdowns).toEqual([{ kind: 'shutdown', source: 'delivery', reason, atEpochMs: reason === 'lease-deadline' ? 30000 : 10000 }]);
     }
 );
+
+it('attributes only the single renewal query across concurrent completion contexts', async ({ onTestFinished }) => {
+    const directory = mkdtempSync(join(tmpdir(), 'lease-query-'));
+    const original = console.error;
+    onTestFinished(() => {
+        console.error = original;
+        rmSync(directory, { recursive: true, force: true });
+    });
+    const complete = Promise.withResolvers<void>();
+    const captures: ReturnType<typeof bindRenewalQuery>[] = [];
+    const repository: Parameters<typeof observeTopologyHealth>[0]['repository'] = {
+        async registerStream() {
+            return { status: 'registered', stream };
+        },
+        async renewStreamLease() {
+            captures.push(bindRenewalQuery());
+            if (captures.length === 2) {
+                captures.push(bindRenewalQuery());
+            }
+            await complete.promise;
+            return { status: 'renewed', stream };
+        }
+    };
+    observeTopologyHealth({ directory, repository, heartbeatIntervalMs: 10000 });
+    const first = repository.renewStreamLease(input);
+    const second = repository.renewStreamLease(input);
+    expect(bindRenewalQuery()).toBeUndefined();
+    for (const [index, finish] of captures.entries()) {
+        finish?.({ assignmentMs: null, waiting: null, queryPreSendMs: index + 2, queryResponseMs: 6, queryCompletionMs: 4 });
+    }
+    complete.resolve();
+    await Promise.all([first, second]);
+    const lines = readFileSync(join(directory, 'topology-health.jsonl'), 'utf8').trim().split('\n');
+    const rows = lines.map((line) => JSON.parse(line)).filter((row) => row.status === 'renewed');
+    expect(rows[0]).toMatchObject({ queryPreSendMs: 2, queryResponseMs: 6, queryCompletionMs: 4 });
+    expect(rows[1]).not.toHaveProperty('queryPreSendMs');
+});

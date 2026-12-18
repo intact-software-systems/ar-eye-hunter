@@ -1,4 +1,5 @@
 import { writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { installFormationPressure, readFormationPressure } from './formation-pressure.ts';
@@ -71,11 +72,26 @@ async function installLivenessObservation(directory: string, storage: string): P
     const { PSqlRtcTopologyDeliveryRepository } = await import(
         '../../../../packages/shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-delivery-repository.ts'
     );
-    observeTopologyHealth(
+    const { readApiV1Configuration } = await import('../../../api-v1/src/configuration/read-api-v1-configuration.ts');
+    const configuration = await readApiV1Configuration({
+        environment: process.env,
+        hardwareConcurrency: navigator.hardwareConcurrency,
+        readTextFile: (url) => readFile(url, 'utf8'),
+        defaultsUrl: new URL('./resources/configuration/defaults-config.json', api),
+        profileUrls: {
+            dev: new URL('./resources/configuration/dev-config.json', api),
+            prod: new URL('./resources/configuration/prod-config.json', api),
+            'prod-hardened': new URL('./resources/configuration/prod-hardened-config.json', api),
+            'prod-in-memory': new URL('./resources/configuration/prod-in-memory-config.json', api)
+        },
+        staticClientsUrl: new URL('./resources/authorised-clients.json', api)
+    });
+    observeTopologyHealth({
         directory,
-        PSqlRtcTopologyDeliveryRepository.prototype,
-        createRenewalHold(directory, storage)
-    );
+        repository: PSqlRtcTopologyDeliveryRepository.prototype,
+        heartbeatIntervalMs: configuration.topology.delivery.heartbeatIntervalMs,
+        hold: createRenewalHold(directory, storage)
+    });
 }
 
 function replayFirstEnqueue(directory: string, mode: 'control' | 'stall'): void {
