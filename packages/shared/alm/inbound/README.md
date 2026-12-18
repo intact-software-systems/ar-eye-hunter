@@ -350,7 +350,7 @@ delivery progress and record follow the row's longer end. A copy held in a gap i
 admission writes the held slot, and so its owner row, message row and record, one claim past its lifetime
 (`computeALInboundSlotExpiryMs`), since the release that later hands it on writes its slot and progress but not its
 owner row, which only the copy's own admission writes. Past its lifetime such a copy is only waiting to be told: no
-newer copy of its key replaces it (`isALBufferedCopyPastLifetime`), so it is told `held-message-expired` as when its
+newer copy of its key replaces it (`toALInboundReplacedHeldSlots`), so it is told `held-message-expired` as when its
 slot ended at the lifetime. It still counts against the buffer's 256 copies and its bytes for those 10 s, unlike then:
 the copy that closes its gap releases every live slot in one commit, which holds at most 256 effects, so the cap guards
 that commit. A full buffer of such copies refuses that copy `resync-required` up to 10 s longer than before
