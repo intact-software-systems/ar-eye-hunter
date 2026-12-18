@@ -171,7 +171,9 @@ Where the build differs from the design above, or says more:
   `packages/shared/alm/inbound/lane/al-inbound-store-lane.ts`, which this pull request does not
   touch. Nor is it visible on the receipt record, whose loop states no diagnostics
   (`al-receipt-record-worker.ts`, `diagnostics: undefined`). A lost claim's outcome is in none of
-  the batch's outcome counts, nor in the completed keys the readiness memory reads.
+  the batch's outcome counts, so its batch completed fewer claims than it claimed and restores no
+  readiness answer (`al-work-loop-readiness-restore.test.ts`). The completed keys no longer leave it
+  out as well: review round 2 found that second check could not change any restore.
 - **A lost claim's attempt says this owner does not retry it.** Its signal aborts with its own
   reason (`isALWorkClaimLost`). A prepared send it cancels states `attempt-settled` `cancelled`
   with `willRetry: false` and a detail naming the lost claim, not the disposal's or the sender's

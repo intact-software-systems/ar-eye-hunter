@@ -678,7 +678,6 @@ export class ALWorkLoop<TSuccession = never> {
         }
         const releases: ALWorkRelease[] = [...await this.finalizeExhaustedWork(progress)];
         let run: ALWorkClaimedRun | undefined;
-        let owed: readonly ALWorkRelease[];
         try {
             if (!this.shutdown.signal.aborted) {
                 run = await this.runClaimedWork({
@@ -694,10 +693,10 @@ export class ALWorkLoop<TSuccession = never> {
             // The sweep's finalizations are reserved rows already: a selection or a claim that
             // throws must not leave them waiting for their leases to expire.
             this.turns.startStep();
-            owed = await this.flushReleases(releases, progress);
+            await this.flushReleases(releases, progress);
         }
         report.end(run === undefined ? 'aborted' : 'drained');
-        return { progress, run, startedAtMs, completedKeys: toALWorkCompletedKeys(owed) };
+        return { progress, run, startedAtMs, completedKeys: toALWorkCompletedKeys(releases) };
     }
 
     /**
@@ -936,11 +935,14 @@ export class ALWorkLoop<TSuccession = never> {
         }
     }
 
-    /** Releases what the batch owes and answers it: a claim found lost released nothing, and leaves the counts. */
+    /**
+     * Releases what the batch owes: a claim found lost releases nothing, and leaves the counts, so its batch completed
+     * fewer claims than it claimed and restores no readiness answer.
+     */
     private async flushReleases(
         releases: readonly ALWorkRelease[],
         progress: ALWorkBatchReport.Progress
-    ): Promise<readonly ALWorkRelease[]> {
+    ): Promise<void> {
         const { clock, port, storageHealth } = this.dependencies;
         const startedAtMs = clock.nowMs();
         const { owed, lost } = await this.leases.takeReleases(releases);
@@ -954,7 +956,6 @@ export class ALWorkLoop<TSuccession = never> {
         if (releases.length > 0) {
             storageHealth?.recordRecoveryPoint(endedAtMs);
         }
-        return owed;
     }
 
     /**

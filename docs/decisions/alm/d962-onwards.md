@@ -4843,7 +4843,7 @@ The third question and its options, word for word as put to the maintainer on 20
     `packages/shared/alm/inbound/lane/al-inbound-store-lane.ts`, which this pull request does not
     touch, nor on the receipt record, whose loop states no diagnostics
     (`packages/shared/alm/receipt-record/al-receipt-record-worker.ts`, `diagnostics: undefined`). A
-    lost claim's outcome leaves the batch's counts and the completed keys the readiness memory reads.
+    lost claim's outcome leaves the batch's counts, so its batch restores no readiness answer.
     A claim found lost before its turn in a batch is not run. A prepared send its loss cancels states
     `attempt-settled` `cancelled` with `willRetry: false` and a detail naming the lost claim
     (`packages/shared/alm/outbound/al-outbound-message-effects.ts`), not the disposal's or the
