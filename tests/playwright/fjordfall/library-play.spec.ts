@@ -151,7 +151,8 @@ test('a saved swimmer starts in water with steering and can restart without chan
     expect((await worldFile(page)).world).toEqual(world);
 });
 
-test('library Play preserves an unfinished rule and its target picker', async ({ page }) => {
+test('library Play preserves an unfinished rule and its target picker', async ({ page, hasTouch }) => {
+    await page.setViewportSize({ width: 480, height: 320 });
     await page.goto('/#studio');
     for (const action of ['Build', 'Games', 'Treasure', 'Done', 'Amber']) {
         await button(page, action).click();
@@ -174,8 +175,36 @@ test('library Play preserves an unfinished rule and its target picker', async ({
     await gem.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(button(page, 'Save rule')).toBeHidden();
     await button(page, 'Back').click();
-    await expect(page.getByLabel('Find target')).toHaveValue('Top');
-    await button(page, 'Confirm · Topaz').click();
+
+    const search = page.getByLabel('Find target');
+    await expect(search).toHaveValue('Top');
+    await expect(search).toBeFocused();
+    const confirm = button(page, 'Confirm · Topaz');
+    for (const control of [search, confirm]) {
+        await expect(control).toBeInViewport({ ratio: .999, timeout: 3000 });
+        expect(
+            await control.evaluate((element) => {
+                const { left, width, top, height, bottom } = element.getBoundingClientRect();
+                return width >= 44 && height >= 44 &&
+                    [top + 1, top + height / 2, bottom - 1].every((y) =>
+                        element.contains(document.elementFromPoint(left + width / 2, y))
+                    );
+            })
+        ).toBe(true);
+    }
+
+    const box = await confirm.boundingBox();
+    if (!box) {
+        throw new Error('The target confirmation is hidden');
+    }
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    if (hasTouch) {
+        await page.touchscreen.tap(x, y);
+    }
+    else {
+        await page.mouse.click(x, y);
+    }
     await button(page, 'Save rule').click();
     await expect(page.getByText('When I touch this creation, open Topaz.')).toBeVisible();
 });

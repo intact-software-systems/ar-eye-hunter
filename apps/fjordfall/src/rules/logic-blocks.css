@@ -41,6 +41,9 @@
 .logic-fields :is(input, select) { min-width: 0; max-width: 65%; }
 .logic-fields .targets input { max-width: 100%; }
 
+/* Keep the 44px confirmation and 8px gap above the focused search field. */
+.rules .targets input { scroll-margin-top: 52px; }
+
 .switch-editor label { justify-content:flex-start; min-height:44px; padding:6px 8px; gap:10px; border:1px solid var(--line); border-radius:12px; overflow-wrap:anywhere; }
 .switch-editor label:has(input:checked) { border-color:var(--mint); background:#24564f; }
 .switch-editor input[type=checkbox] { flex:none; width:20px; height:20px; accent-color:var(--mint); }
