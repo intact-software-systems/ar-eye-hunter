@@ -19,11 +19,18 @@ test('place a giant treehouse with a staircase then reopen it', async ({ page })
     }
     await page.getByLabel('Room style').selectOption('Treehouse', { timeout: 3500 });
     await page.getByLabel('Room width').selectOption('12');
+    await page.getByLabel('Approach').selectOption('Ramp', { timeout: 2500 });
+    await page.getByLabel('Approach').selectOption('Stairs');
+    await button(page, 'Paint windows').click();
+    await page.getByLabel('Window brush').selectOption('Leaves');
+    await button(page, 'Pane 2 · Air').click();
     await button(page, 'Build room').click();
     await button(page, 'Done').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await page.reload();
-    expect((await worldFile(page)).world.terrain?.edits['3,2,4']).toBe('Wood');
+    const { world } = await worldFile(page);
+    expect(world.terrain?.edits['3,2,5']).toBe('Wood');
+    expect(world.terrain?.edits['8,5,1']).toBe('Leaves');
 });
 test('send a trout on a cable car with a post parcel', async ({ page }) => {
     await page.goto('/');

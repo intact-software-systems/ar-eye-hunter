@@ -13,6 +13,8 @@ export interface Room {
     readonly door: number;
     readonly offset: number;
     readonly windows: boolean;
+    readonly panes: readonly TerrainMaterial[];
+    readonly approach: 'Ramp' | 'Stairs';
     readonly bed: boolean;
     readonly furniture: string;
     readonly drawing: string;
@@ -24,6 +26,8 @@ export const defaultRoom: Room = {
     door: 2,
     offset: 0,
     windows: true,
+    panes: ['Wood', 'Air', 'Wood', 'Wood', 'Air', 'Wood'],
+    approach: 'Stairs',
     bed: false,
     furniture: '',
     drawing: ''
@@ -79,10 +83,10 @@ function walls(room: Room, front: TerrainMaterial[][], site: Cell) {
             edits[[x, site.y - 1, z].join(',')] = 'Wood';
             for (let y = 0; y < height; y++) {
                 const side = i === 0 || i === room.width - 1;
-                const window = room.windows && depth === 3 && (y === 1 || y === 2);
-                const wall = side && !window;
+                const window = room.windows && depth >= 2 && depth <= 4 && (y === 1 || y === 2);
+                const panel = window ? room.panes[(2 - y) * 3 + depth - 2] : 'Wood';
                 const eaves = y === height - 1 && (depth === 1 || depth === 5);
-                const material = depth === 0 ? front[y][i] : depth === 6 || wall || eaves ? 'Wood' : 'Air';
+                const material = depth === 0 ? front[y][i] : side ? panel : depth === 6 || eaves ? 'Wood' : 'Air';
                 if (material !== 'Air' || room.style === 'Cellar') {
                     edits[[x, site.y + y, z].join(',')] = material;
                 }
@@ -108,8 +112,12 @@ interface Stair {
     readonly site: Cell;
     readonly edits: Record<string, TerrainMaterial>;
 }
+function approachLength(room: Room) {
+    return room.approach === 'Ramp' ? 6 : 3;
+}
 function stairs({ room, site, edits }: Stair) {
     const raised = room.style === 'Treehouse';
+    const length = approachLength(room);
     for (let i = -room.width / 2; i < room.width / 2; i++) {
         const x = site.x + i;
         if (raised && (i === -room.width / 2 || i === room.width / 2 - 1)) {
@@ -118,8 +126,9 @@ function stairs({ room, site, edits }: Stair) {
             }
             edits[[x, site.y + 3, site.z - 3].join(',')] = 'Leaves';
         }
-        for (let step = 0; step < 3; step++) {
-            const z = site.z + 1 + step;
+        for (let run = 0; run < length; run++) {
+            const step = Math.floor(run * 3 / length);
+            const z = site.z + 1 + run;
             const level = site.y + (raised ? -step : step);
             for (let y = level; y < site.y + 3 && !raised; y++) {
                 edits[[x, y, z].join(',')] = 'Air';
@@ -155,7 +164,7 @@ export function roomPlan(world: FjordWorld, center: Cell, room: Room): RoomPlan 
         }
     }
     const rise = room.style === 'Treehouse' ? 3 : room.style === 'Cellar' ? -3 : 0;
-    const approach = rise ? 4 : 1;
+    const approach = rise ? approachLength(room) + 1 : 1;
     const plot = { x: site.x, z: site.z + (approach - 5) / 2, width: room.width, depth: 7 + approach, yaw: 0 };
     if (
         world.objects.some((item) => overlaps(computeFootprint(item), plot)) ||

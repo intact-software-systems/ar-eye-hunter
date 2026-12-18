@@ -79,3 +79,32 @@ it('shows how to widen the front door for a giant', () => {
     expect(roomPlan(plot, center, room).issue).toMatch(/wider/);
     expect(roomPlan(plot, center, { ...room, door: 4 }).issue).toBe('');
 });
+it('paints a two-sided open window and its frame on both walls', () => {
+    const plan = roomPlan(world, center, { ...defaultRoom, panes: ['Snow', 'Leaves', 'Snow', 'Air', 'Air', 'Air'] });
+    expect(plan.issue).toBe('');
+    const edits = plan.world.terrain!.edits;
+    for (const x of [-4, 3]) {
+        expect(edits[x + ',2,1']).toBe('Leaves');
+        expect(edits[x + ',2,2']).toBe('Snow');
+        expect(edits[x + ',1,2']).toBeUndefined();
+    }
+});
+it.each(['Treehouse', 'Cellar'] as const)('walks both ways on a long %s ramp', (style) => {
+    const ramp = { ...defaultRoom, style, approach: 'Ramp' as const };
+    expect(roomPlan(world, center, ramp).issue).toMatch(/spawn/);
+    const plan = roomPlan(world, { ...center, z: 1 }, ramp);
+    expect(plan.issue).toBe('');
+    expect(validateWorld(plan.world)).toEqual([]);
+    const play = new SoloPlay(plan.world);
+    let frame = play.advance(0, idleInput);
+    for (let i = 0; i < 205; i++) {
+        frame = play.advance(1 / 60, { ...idleInput, move: 1 });
+    }
+    expect(frame.camera.z).toBeLessThan(1);
+    expect(frame.camera.y).toBeCloseTo(style === 'Treehouse' ? 4.6 : -1.4, 0);
+    for (let i = 0; i < 202; i++) {
+        frame = play.advance(1 / 60, { ...idleInput, move: -1 });
+    }
+    expect(frame.camera.z).toBeGreaterThan(8);
+    expect(frame.camera.y).toBeCloseTo(1.6, 0);
+});

@@ -119,6 +119,7 @@ function Features({ world, room, set }: Design) {
                     onChange={() => set({ ...room, windows: !room.windows })}
                 />
             </label>
+            {room.windows && <PaintWindows room={room} set={set} />}
             <label>
                 Bed<input type="checkbox" checked={room.bed} onChange={() => set({ ...room, bed: !room.bed })} />
             </label>
@@ -132,6 +133,36 @@ function Features({ world, room, set }: Design) {
                         {world.objects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                     </select>
                 </label>
+            )}
+        </>
+    );
+}
+
+function PaintWindows({ room, set }: Pick<Design, 'room' | 'set'>) {
+    const [open, toggle] = useState(false);
+    const materials = ['Air', 'Wood', 'Rock', 'Sand', 'Snow', 'Leaves'] as const;
+    const [brush, choose] = useState<typeof materials[number]>('Air');
+    return (
+        <>
+            <button aria-expanded={open} onClick={() => toggle(!open)}>Paint windows</button>
+            {open && (
+                <>
+                    <small>Tap a square to paint both side walls. Air opens a view.</small>
+                    <TerrainChoice label="Window brush" value={brush} choices={materials} change={choose} />
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(44px,1fr))' }}>
+                        {room.panes.map((material, i) => (
+                            <button
+                                key={i}
+                                aria-label={'Pane ' + (i + 1) + ' · ' + material}
+                                style={{ borderBottom: '8px solid ' + colours[material] }}
+                                onClick={() =>
+                                    set({ ...room, panes: room.panes.map((value, k) => k === i ? brush : value) })}
+                            >
+                                {material}
+                            </button>
+                        ))}
+                    </div>
+                </>
             )}
         </>
     );
@@ -153,6 +184,17 @@ function Dimensions({ room, set, world }: Design) {
                 change={(width) => set({ ...room, width, door: Math.min(room.door, width - 4) })}
                 unit=" m"
             />
+            {(room.style === 'Treehouse' || room.style === 'Cellar') && (
+                <>
+                    <TerrainChoice
+                        label="Approach"
+                        value={room.approach}
+                        choices={['Stairs', 'Ramp'] as const}
+                        change={(approach) => set({ ...room, approach })}
+                    />
+                    {room.approach === 'Ramp' && <small>A gentler climb over six blocks. Try X 0, Z 1.</small>}
+                </>
+            )}
             <label>
                 Check fit<select value={room.occupant} onChange={(e) => set({ ...room, occupant: e.target.value })}>
                     <option value="">Explorer</option>

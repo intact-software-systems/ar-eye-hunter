@@ -74,3 +74,19 @@ before Play and retraction by a timer during the trip. The passenger
 can get off safely at home. All 47 focused tests and three WebKit phone
 checks passed, including export of the trout line. The ride, arrival
 rule and walk upstairs ran in simulation. App typecheck passed.
+
+## Window paint and long approaches
+
+Review found two choices missing from 3B–C. **Paint windows** opens
+a six-square brush on both side walls. Try Leaves above an Air opening.
+Select **Approach → Ramp** for a treehouse or cellar at X 0, Z 1. This
+voxel ramp gains one block every two metres. Stairs gain one per metre.
+The ramp uses the same collision and walking rules as the stairs.
+
+The first three regressions found missing paint and two ramps that
+would cross the spawn pad. All 50 focused tests now pass, including
+walks both ways. The phone test first failed to find Approach. After
+adding the tools, the test tried to open the same export dialog twice.
+It now checks both stairs and paint in a single export after reload.
+After correcting the test's wall coordinate for the initial X 3 plot,
+all three WebKit phone checks and the app typecheck passed.
