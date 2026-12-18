@@ -503,9 +503,9 @@ every session the page opens. The event's `data` is the event itself:
   carries `key` (the refused row's store key), `reason` (the decoder's message) and `atMs`, and no msgId, trace
   pair or payload: a row that does not decode names no message it can be trusted for
 - `durationMs`: how long that phase took, on every kind but `commit-phases`, `effect-drain-started`,
-  `control-admission`, `relay-forward-not-enqueued`, `receipt-confirmation`, `congestion`, the three `rtc-*` kinds, `track-index-end`, `message-end-stored`, `held-send-expired`, `resumed-send-outcome`, `resumed-send-refused` and the two
+  `relay-forward-not-enqueued`, `receipt-confirmation`, `congestion`, the three `rtc-*` kinds, `track-index-end`, `message-end-stored`, `held-send-expired`, `resumed-send-outcome`, `resumed-send-refused` and the two
   `publication-*` kinds, which are outcomes, not phases: `commit-phases` splits its own into the two halves
-  below, and `control-admission` is a verdict that states its own cost after its trace (below). On
+  below. `control-admission` is a verdict, not a phase, and states its own `durationMs` after its trace (below). On
   `readiness-probe` it is not a phase of a commit at all but what that owner's
   storage read cost
 - `origin`: which call path asked for the commit — `send` for a caller's own
@@ -564,7 +564,7 @@ every session the page opens. The event's `data` is the event itself:
   `startedAtMs`. It has no `selectionDurationMs` or `queueWaitMs`: the outbound
   owner reserves straight from the queue, so it reads no page and sees no row's
   due time. Then `claims`, one `{ payloadKind, effectId, expedited, run,
-  durationMs, outcome, retryReason, thrownMessage, commitConflicts }` for each run of a claim whose row's work
+  durationMs, outcome, retryReason, thrownMessage, commitConflicts, readyAtMs }` for each run of a claim whose row's work
   decoded, in the order the runs settled, a run that threw among them. `effectId` is the claimed row's effect. `expedited` is true
   for a row `expedite()` claimed ahead of the batch's remaining claims (a parked
   control's replay), and `run` counts that claim's runs in the batch from 1: a
@@ -604,9 +604,17 @@ every session the page opens. The event's `data` is the event itself:
   retry schedule). `fence` is the fence that decided the loss: `sender-version` (the sender's version row),
   `message-version` (the message's own version, and for a control its owner too), `pending-admission` (a retained
   admission that changed), `observed-work` (a work row the write observed that moved), `guarded-row` (a guarded or
-  identity row), `shared-write` (two bundles of one group writing one row) or `backend` (a conflict the backend
-  raised itself). The counts are a window over the store: a dequeue group's runs overlap, so a loss in that window is
-  counted in each of them
+  identity row), `canonical-fact` (a canonical message or identity fact the commit re-read inside its write had
+  moved since its read), `shared-write` (two bundles of one group writing one row) or `backend`. `backend` means the
+  fence is unknown, never that no sender fence lost: it is a conflict the store's own checks did not name, such as
+  the IndexedDB or in-memory backend's own commit-time conflict, which on the durable lane can hide a sender version
+  that moved. The counts are the store-wide delta over the run's window, not the run's own losses: any write of the
+  store that lost while the run ran lands in it, so a dequeue group's sibling runs, which overlap, each count a loss in
+  their shared window, and a control admitted in a turn beside the run counts in it too. Last, `readyAtMs` is when a
+  `not-ready` run asked to run again (a carrier's retry, capped at the message's expiry; an open breaker's backoff; a
+  deferred retained admission's or a planner's authority delay; an end's held admission), and `null` for every other
+  outcome. A dequeued row the lane holds answers `retained`, not `not-ready`, so the lease or release that ends such a
+  hold is not stated here. `readyAtMs` is the entry's last field
 - after `claims` the outbound `effect-drain` states `expeditedCount`, the rows
   `expedite()` named that joined the batch after its selection (they count in
   `claimedCount` too), then `end`: `drained` for a batch that ran its claims
@@ -614,9 +622,12 @@ every session the page opens. The event's `data` is the event itself:
   `not-ready`), or `failed` for one whose release flush, or a claim group's
   start, threw. Only a `drained` batch reports the store's first-batch recovery
   and the server's dequeue timing; the counts of the other two describe no rows
-  they settled. Last, `commitConflicts` states every lost write of the lane's store since the store was built, in the
-  claim entries' `{ write, fence, count }` shape and the order each pair first lost: the only count of the losses no
-  claim ran, such as a direct admission's retry schedule that lost its sender fence, whose throw its carrier discards.
+  they settled. Last, `commitConflicts` states every lost `bundle`, `control-admission` and `retry-schedule` write of
+  the lane's store since the store was built, in the claim entries' `{ write, fence, count }` shape and the order each
+  pair first lost: the only count of the losses no claim ran, such as a direct admission's retry schedule that lost its
+  sender fence, whose throw its carrier discards. Two conflicts are not counted: an ordering message end
+  (`commitOrderingMessageEnd`), which `track-index-end` reports, and a pending-admission retention that lost, which
+  reads the winning owner instead.
   Two drains of a lane differ by the losses between them. The inbound lanes relay drained batches only and state no
   start:
 
@@ -645,7 +656,8 @@ every session the page opens. The event's `data` is the event itself:
         "outcome": "completed",
         "retryReason": "none",
         "thrownMessage": "none",
-        "commitConflicts": []
+        "commitConflicts": [],
+        "readyAtMs": null
       },
       {
         "payloadKind": "admit-control",
@@ -659,7 +671,8 @@ every session the page opens. The event's `data` is the event itself:
         "thrownMessage": "none",
         "commitConflicts": [
           { "write": "control-admission", "fence": "message-version", "count": 3 }
-        ]
+        ],
+        "readyAtMs": null
       },
       {
         "payloadKind": "send-prepared",
@@ -671,7 +684,8 @@ every session the page opens. The event's `data` is the event itself:
         "outcome": "completed",
         "retryReason": "none",
         "thrownMessage": "none",
-        "commitConflicts": []
+        "commitConflicts": [],
+        "readyAtMs": null
       }
     ],
     "expeditedCount": 1,
@@ -834,8 +848,9 @@ every session the page opens. The event's `data` is the event itself:
   conflict, and `replay` with `run` 1 once a later batch claims its row. After
   the trace pair every event states what its admission cost: `durationMs`, from
   the admission's start to its verdict (the repair-authority read, every
-  in-call attempt and any parking; a committed NACK's retry schedule runs after
-  it and is not in it), and, present exactly when `admission` is `direct`,
+  in-call attempt and any parking). The not-yet-in-sync retry schedule a
+  committed control may write runs after the verdict and is not in it: a lost
+  schedule shows only in a drain's `retry-schedule` count. Then, present exactly when `admission` is `direct`,
   `turnWaitMs`, how long the control waited from its arrival at its lane for the
   running batch's turn (`runInTurn`) before the admission started; a replay ran
   in a claim, which its `effect-drain` entry times:
