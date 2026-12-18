@@ -34,8 +34,8 @@ export namespace EdgeOrderReceiver {
     export interface Dependencies<Message> {
         readonly timers: Timers;
         /**
-         * `lateByMs` is how late the wake that decided the hand-over ran: 0 for one on time or brought by an
-         * arrival. The message was not past its deadline at the instant the wake was planned for.
+         * `lateByMs` is how late the wake that decided the hand-over ran, 0 for one on time or brought by an
+         * arrival: the message was not past its deadline at the instant the wake was planned for.
          */
         handOver(message: Message, origin: EdgeOrderStreamOrigin, lateByMs: number): void;
         reportGap(gap: RallarMessageOrderGap): void;
@@ -50,8 +50,8 @@ export namespace EdgeOrderReceiver {
         readonly lateMessages: number;
         readonly duplicateMessages: number;
         /**
-         * Messages given up because they were past their own deadline when their turn was decided: on arrival, as a
-         * release timer that runs late decides for the instant it was planned for.
+         * Messages past their own deadline at the instant their turn was decided for, which is on arrival: a held
+         * message's release is planned before its deadline, and a timer that runs late decides for that instant.
          */
         readonly expiredMessages: number;
         /** Held messages given up by `dropHeldMessages`. */
