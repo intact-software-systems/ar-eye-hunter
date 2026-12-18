@@ -19,7 +19,10 @@ import {
     type ResourceInboxRelease
 } from './queue-box-types.ts';
 import { hasSameResourceEntryValue } from './resource-entry-observations.ts';
-import { computeResourceInboxRenewal } from './resource-inbox/compute-resource-inbox-renewal.ts';
+import {
+    computeResourceInboxRenewal,
+    type ResourceInboxRenewalLease
+} from './resource-inbox/compute-resource-inbox-renewal.ts';
 import {
     EntityStatus,
     toKeyAsString,
@@ -95,7 +98,7 @@ interface ComputedIndexedDbQueueRenewal {
 export function computeIndexedDbQueueRenewal(
     value: IDBRequest['result'],
     observed: ResourceEntry,
-    renewedAt: Temporal.Instant
+    renewal: ResourceInboxRenewalLease
 ): Either<Error, ComputedIndexedDbQueueRenewal | null> {
     if (value === undefined) {
         return Either.ofRight(null);
@@ -105,7 +108,7 @@ export function computeIndexedDbQueueRenewal(
         if (stored.keyString !== toKeyAsString(observed.key)) {
             return Either.ofLeft(new TypeError('IndexedDB queue lookup returned a row for another key'));
         }
-        const entry = computeResourceInboxRenewal(decodeStoredResourceEntry(stored), observed, renewedAt);
+        const entry = computeResourceInboxRenewal(decodeStoredResourceEntry(stored), observed, renewal);
         return Either.ofRight(
             entry === undefined ? null : { entry, value: encodeStoredResourceEntry(entry, stored.revision + 1) }
         );

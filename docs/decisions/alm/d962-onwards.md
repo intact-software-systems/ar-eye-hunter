@@ -4783,9 +4783,9 @@ The third question and its options, word for word as put to the maintainer on 20
   retained after their batch, which run until the lease ends by design.
 - Options: as asked, below.
 - Decision: the seven answers, and the two later ones (rulings 8 and 9), built in #1203.
-  - **The store operation.** `QueueBoxResourceEntryRepository.renewReservations(observed)`
+  - **The store operation.** `QueueBoxResourceEntryRepository.renewReservations(observed, leaseTs)`
     (`packages/shared/queuebox/queue-box-types.ts`) on all three stores: each observed row still
-    RESERVED exactly as observed, and live, gets its `dequeueAudit.startTs` set to the store's own
+    RESERVED exactly as observed, and live past the new lease's end (ruling 9), gets its `dequeueAudit.startTs` set to the store's own
     clock, the one its reservations stamp and its lease sweep compares against; nothing else in the
     row moves, and the answer holds the renewed rows. A row left out is a claim lost to a sweep, a
     release, its expiry or its removal. Memory and IndexedDB share the pure compute
@@ -4861,6 +4861,19 @@ The third question and its options, word for word as put to the maintainer on 20
     past it the claim lapses as a lost claim does (ruling 4): its release is skipped, its signal
     aborts, it is counted, and the lease sweep recovers its row once its last lease ends. With the
     10 s lease: ten renewals, the signal aborts at 55 s, the row's lease ends at 60 s.
+  - **The rows' end (ruling 9).** A renewal never carries a lease to its row's end: each store
+    leaves out a row whose expiry falls at or before the renewal's start plus the lease, on the
+    store's own clock (`computeResourceInboxRenewal` asks `isExpiredResourceEntry` at the new lease
+    end; PostgreSQL adds `expire_ts > now() + leaseMs`). It is the expiry check the renewal already
+    made, one lease later, in the store and not in the loop, so the clock that stamps the lease is
+    the one it is judged on. A lease ending at the expiry itself is refused: the row is expired from
+    that instant (`isExpiredAudit`, `>=`). The claim is lost there while its row still lives, its
+    last lease ending before the row's end, so another owner can take the row over. With ruling 8
+    the earlier bound decides: the store refuses a renewal asked for (ruling 9), and the loop does
+    not ask for one past the ceiling (ruling 8); both are tested in either order
+    (`packages/tests/shared/alm/work/al-work-claim-leases.test.ts`), and the boundary in
+    `packages/tests/shared/queuebox/queue-reservation-renewal.test.ts`. The registry's PostgreSQL
+    rows state the new guard.
   - **The registry.** Ruling 1's write is recorded in the `rows` of the three stores' entries of
     `docs/app-inbox-direct-write-registry.md`, with the question and answer; no store's review
     changes, and `alm-receipt-record` stays `under-review`. The browser and in-memory stores' write
@@ -4900,6 +4913,20 @@ The third question and its options, word for word as put to the maintainer on 20
        than the ceiling runs twice again), "No bound, state the limit", "Only the running claim
        renews", "Ceiling plus handler abort".
      - Answer: "Ceiling of N leases (Recommended)".
+  9. The rows' end, with #1195, asked on 2026-12-18 after #1203 was built: "Claim renewal (#1203)
+     with #1195: what happens when a renewed browser claim outlives its message's stored rows? #1195
+     fixes the rows of an ordered copy in the browser to end at the message's lifetime plus one 10 s
+     lease. With renewal, a handler can still hold the claim past that. Tested in a scratch merge of
+     the two PRs with two tabs: the renewal keeps the other tab from taking the claim over until the
+     rows are gone, and the app is then told 'held-message-expired' for a message its handler is in
+     fact still running, which contradicts #1195's own rule that a handed message is reported as
+     'delivery-unfinished'."
+     - Options: "Renewal stops at the rows' end (Recommended)" (renewal never carries a lease past
+       the rows' own end; the claim lapses with the rows, the live tab recovers it and reports
+       'delivery-unfinished'; no extra writes; code on #1203's side; a handler running past lifetime
+       - 10 s is told unfinished, a stated limit), "Rows follow the renewed lease", "Keep as is,
+         state the limit".
+     - Answer: "Renewal stops at the rows' end (Recommended)".
 - Limits (`docs/rallar-alm-limits.md`, "Delivery and repeats"): renewal makes a second run rare,
   not impossible. A crash, a missed renewal (a throttled or frozen browser page, an event loop
   blocked past the lease) or a renewal that loses to a sweep still redelivers; application dispatch,

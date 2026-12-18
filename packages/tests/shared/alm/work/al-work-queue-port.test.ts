@@ -123,9 +123,9 @@ describe('ALWorkQueuePort', () => {
         await port.releaseAll([{ claim: lost, outcome: { status: 'completed' } }]);
         const renewals: number[] = [];
         const renewReservations = queue.renewReservations.bind(queue);
-        queue.renewReservations = async (observed) => {
+        queue.renewReservations = async (observed, leaseTs) => {
             renewals.push(observed.length);
-            return await renewReservations(observed);
+            return await renewReservations(observed, leaseTs);
         };
 
         queueNowMs = 12_500;

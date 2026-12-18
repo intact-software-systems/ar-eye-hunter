@@ -198,6 +198,21 @@ Where the build differs from the design above, or says more:
   its row waits for its last lease to end, which the lease sweep then recovers as on `main`. With
   the 10 s lease a claim is renewed ten times, its signal aborts 55 s after its reservation and its
   row's lease ends at 60 s.
+- **The rows' end (ruling 9).** `renewReservations(observed, leaseTs)` now carries the lease, and
+  each store leaves out a row whose expiry falls at or before the renewal's start plus that lease:
+  the pure compute shared by memory and IndexedDB (`computeResourceInboxRenewal`, which asks
+  `isExpiredResourceEntry` at the new lease end where it asked it at the renewal's start) and
+  PostgreSQL's statement (`expire_ts > now() + leaseMs`). The check lives in the store, not the
+  loop: it replaces the expiry check the renewal already made, one lease later, on the clock that
+  stamps the lease, so no clock skew between the loop and the store can let a lease reach the
+  row's end. A lease ending at the expiry itself is refused, since the row is expired from that
+  instant (`isExpiredAudit` compares `>=`) and could not be recovered in it. The claim is then
+  lost as ruling 4 says, while its row lives: its last lease ends at most half a lease after, and
+  before the row's end, so another owner can take the row over in between. The two bounds compose
+  by whichever comes first: the store's refusal (ruling 9) is a renewal asked for and answered
+  without the row; the ceiling (ruling 8) is a renewal not asked for. The design's proposal of
+  #1195's session, to move the copy's retention with the renewal, is not built: ruling 9 chose to
+  stop the renewal instead.
 - **A failed renewal** (the store did not answer) is reported as a batch failure and tried again a
   tenth of the lease later; a report that throws is logged and cannot reject the releases.
 
@@ -244,6 +259,19 @@ for word:
      ceiling runs twice again), "No bound, state the limit", "Only the running claim renews",
      "Ceiling plus handler abort".
    - Answer: "Ceiling of N leases (Recommended)".
+9. The rows' end, with #1195. The question: "Claim renewal (#1203) with #1195: what happens when a
+   renewed browser claim outlives its message's stored rows? #1195 fixes the rows of an ordered copy
+   in the browser to end at the message's lifetime plus one 10 s lease. With renewal, a handler can
+   still hold the claim past that. Tested in a scratch merge of the two PRs with two tabs: the
+   renewal keeps the other tab from taking the claim over until the rows are gone, and the app is
+   then told 'held-message-expired' for a message its handler is in fact still running, which
+   contradicts #1195's own rule that a handed message is reported as 'delivery-unfinished'."
+   - Options: "Renewal stops at the rows' end (Recommended)" (renewal never carries a lease past the
+     rows' own end; the claim lapses with the rows, the live tab recovers it and reports
+     'delivery-unfinished'; no extra writes; code on #1203's side; a handler running past lifetime +
+     10 s is told unfinished, a stated limit), "Rows follow the renewed lease", "Keep as is, state
+     the limit".
+   - Answer: "Renewal stops at the rows' end (Recommended)".
 
 The design above is the one approved. The pull request that builds it records the write in
 `docs/app-inbox-direct-write-registry.md` as ruling 1 says, and gives the second run that stays

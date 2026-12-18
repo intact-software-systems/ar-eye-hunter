@@ -346,8 +346,14 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
         return released;
     }
 
-    async renewReservations(observed: readonly ResourceEntry[]): Promise<Map<Key, ResourceEntry>> {
-        const renewed = computeResourceInboxRenewals(observed, (key) => this.data.get(key), this.now());
+    async renewReservations(
+        observed: readonly ResourceEntry[],
+        leaseTs: Temporal.Duration
+    ): Promise<Map<Key, ResourceEntry>> {
+        const renewed = computeResourceInboxRenewals(observed, (key) => this.data.get(key), {
+            renewedAt: this.now(),
+            leaseTs
+        });
         if (renewed.length > 0) {
             this.applyEntries(renewed.map((entry) => [toKeyAsString(entry.key), entry] as const)).publish();
         }

@@ -184,9 +184,9 @@ async function startHeldDequeue(
     const renewedAtMs: number[] = [];
     let authorityReads = 0;
     const renewReservations = outbox.renewReservations.bind(outbox);
-    outbox.renewReservations = async (observed) => {
+    outbox.renewReservations = async (observed, leaseTs) => {
         renewedAtMs.push(Date.now());
-        return await renewReservations(observed);
+        return await renewReservations(observed, leaseTs);
     };
     const runtime = createDefaultOutboundTestRuntime({
         outbox,

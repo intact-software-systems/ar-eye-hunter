@@ -395,7 +395,10 @@ export class IndexedDbQueueBox implements QueueBoxResourceEntryRepository {
         }
     }
 
-    async renewReservations(observed: readonly ResourceEntry[]): Promise<Map<Key, ResourceEntry>> {
+    async renewReservations(
+        observed: readonly ResourceEntry[],
+        leaseTs: Temporal.Duration
+    ): Promise<Map<Key, ResourceEntry>> {
         const validated = toValidatedResourceInboxRenewals(observed);
         if (validated.length === 0) {
             return new Map<Key, ResourceEntry>();
@@ -411,7 +414,7 @@ export class IndexedDbQueueBox implements QueueBoxResourceEntryRepository {
                 db,
                 storeName: this.#storeName,
                 observed: validated,
-                renewedAt: this.#now()
+                renewal: { renewedAt: this.#now(), leaseTs }
             });
         }
         finally {

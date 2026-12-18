@@ -13,7 +13,7 @@ import { IndexedDbQueueBox } from '@shared/queuebox/indexed-db-queue-box.ts';
 import type { QueueBoxResourceEntryRepository } from '@shared/queuebox/queue-box-types.ts';
 import { EntityStatus, NEVER_EXPIRE_TS, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
-import { describeQueueReservationRenewalContract, type RenewalQueue } from './queue-reservation-renewal-contract.ts';
+import { describeQueueReservationRenewalContract, RENEWAL_LEASE_TS, type RenewalQueue } from './queue-reservation-renewal-contract.ts';
 
 /** Hours ahead of the wall clock, so a renewal stamped from any clock but the queue's own shows. */
 function createStoreClock(): { readonly now: () => Temporal.Instant; passTime(milliseconds: number): void; } {
@@ -59,7 +59,7 @@ it('an IndexedDB renewal of no reservations opens no operation', async () => {
     const observer = createCountingIndexedDbOperationObserver();
     const queue = createIndexedDbQueue(Temporal.Now.instant, observer);
 
-    await queue.renewReservations([]);
+    await queue.renewReservations([], RENEWAL_LEASE_TS);
 
     expect(observer.getCounts().total).toBe(0);
 });
@@ -74,12 +74,30 @@ it('an IndexedDB renewal of several reservations is one write operation', async 
     const observed = await Promise.all(entries.map(async (entry) => (await queue.getItem(entry.key))!));
     observer.reset();
 
-    const renewed = await queue.renewReservations(observed);
+    const renewed = await queue.renewReservations(observed, RENEWAL_LEASE_TS);
 
     expect({ renewed: renewed.size, counts: observer.getCounts().byKind }).toEqual({ renewed: 3, counts: { 'work-write': 1 } });
 });
 
-function createReservedEntry(resourceId: string): ResourceEntry {
+it('a memory renewal renews a row whose expiry falls 1 ms after the new lease end, and not one whose expiry is that end', async () => {
+    const clock = createStoreClock();
+    const queue = new InMemoryQueueBox(new Map(), clock.now);
+    const leaseEnd = clock.now().add(RENEWAL_LEASE_TS);
+    const entries = [
+        createReservedEntry('expires-at-lease-end', leaseEnd),
+        createReservedEntry('expires-after-lease-end', leaseEnd.add({ milliseconds: 1 }))
+    ];
+    for (const entry of entries) {
+        await queue.enqueue(entry);
+    }
+    const observed = await Promise.all(entries.map(async (entry) => (await queue.getItem(entry.key))!));
+
+    const renewed = await queue.renewReservations(observed, RENEWAL_LEASE_TS);
+
+    expect([...renewed.values()].map((entry) => entry.key.resourceId)).toEqual(['expires-after-lease-end']);
+});
+
+function createReservedEntry(resourceId: string, expiryTs: Temporal.Instant = NEVER_EXPIRE_TS): ResourceEntry {
     const createdAt = Temporal.Now.zonedDateTimeISO('UTC');
     return {
         key: { topicId: 'renewal.v1', resourceId, contextId: 'renewal-context' },
@@ -90,7 +108,7 @@ function createReservedEntry(resourceId: string): ResourceEntry {
             date: createdAt.toPlainTime(),
             createdBy: 'renewal',
             createdTs: createdAt.toPlainDateTime(),
-            expiryTs: NEVER_EXPIRE_TS
+            expiryTs
         },
         dequeueAudit: { startTs: Temporal.Now.instant().subtract({ seconds: 1 }), attempts: 1 },
         db: undefined

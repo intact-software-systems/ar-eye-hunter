@@ -1,5 +1,3 @@
-import type { Temporal } from '@js-temporal/polyfill';
-
 import { IndexedDbWriteDeadline, waitForIndexedDbTransaction } from '../persistence/indexed-db-request.ts';
 import {
     requireLivePersistenceWrite,
@@ -12,6 +10,7 @@ import type {
     IndexedDbQueueExpectedState
 } from './indexed-db-queue-box-entry.ts';
 import { validateComputedIndexedDbQueueMutations } from './indexed-db-queue-box-entry.ts';
+import type { ResourceInboxRenewalLease } from './resource-inbox/compute-resource-inbox-renewal.ts';
 import { toKeyAsString, type Key, type ResourceEntry } from './ResourceEntry.ts';
 
 export interface IndexedDbQueueWriteState {
@@ -170,7 +169,7 @@ export interface WriteIndexedDbQueueRenewalsInput {
     readonly db: IDBDatabase;
     readonly storeName: string;
     readonly observed: readonly ResourceEntry[];
-    readonly renewedAt: Temporal.Instant;
+    readonly renewal: ResourceInboxRenewalLease;
 }
 
 /**
@@ -188,7 +187,7 @@ export async function writeIndexedDbQueueRenewals(
     for (const observed of input.observed) {
         const request = store.get(toKeyAsString(observed.key));
         request.onsuccess = () => {
-            const renewal = computeIndexedDbQueueRenewal(request.result, observed, input.renewedAt);
+            const renewal = computeIndexedDbQueueRenewal(request.result, observed, input.renewal);
             if (renewal.left !== undefined) {
                 storedValueErrors.push(renewal.left);
                 transaction.abort();

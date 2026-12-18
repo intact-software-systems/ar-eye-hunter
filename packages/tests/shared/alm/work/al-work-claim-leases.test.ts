@@ -28,6 +28,8 @@ interface RenewalHarnessInput {
     readonly holdRenewalAnswer?: boolean;
     /** Starts every batch's claims as one group that throws before any runs. */
     readonly throwingGroup?: boolean;
+    /** Each row's expiry, this long after the work clock's start; by default the row's own. */
+    readonly expiresAfterMs?: Readonly<Record<string, number>>;
 }
 
 interface RenewalHarness {
@@ -285,6 +287,55 @@ describe('a work loop renewing its live claims', () => {
             swept: [{ row: 'a', attempts: 2 }]
         });
     });
+
+    it.each([
+        { bound: 'its row\'s expiry', expiresAfterMs: 2 * LEASE_MS + 2_000, lapsedAtMs: 3 * HALF_LEASE_MS },
+        { bound: 'the hold ceiling', expiresAfterMs: AL_WORK_CLAIM_HOLD_CEILING_MS + LEASE_MS, lapsedAtMs: AL_WORK_CLAIM_HOLD_CEILING_MS - HALF_LEASE_MS }
+    ])(
+        'lets a claim lapse at the renewal past $bound, whichever comes first, and a second loop sweeps the row before it expires',
+        async ({ expiresAfterMs, lapsedAtMs }) => {
+            const harness = await startRenewalHarness({ answers: { a: 'gated' }, expiresAfterMs: { a: expiresAfterMs } });
+            const batch = harness.runBatch();
+            await expect.poll(() => harness.log).toEqual(['run:a']);
+            const signal = harness.workLoop.getClaimSignal(newWorkEntry('AL_TEST', 'a').key);
+
+            await harness.advance(lapsedAtMs - 1);
+            const beforeLapse = signal.aborted;
+            await harness.advance(1);
+            harness.open('a');
+            const ended = await batch;
+            await harness.workLoop.dispose();
+            const lapsed = await harness.readRow('a');
+            // The row's last lease ends half a lease after the lapse, before the row's own end.
+            await harness.advance(HALF_LEASE_MS + 1);
+            const second = createALWorkQueuePort({
+                queue: harness.queue,
+                workTypes: AL_TEST_TYPES,
+                leaseMs: LEASE_MS,
+                nowMs: Date.now,
+                random: () => 0.5,
+                leaseRecovery: { kind: 'every-batch' }
+            });
+            const swept = await second.claim({ maxCount: 1, observedEntries: undefined, heldTypes: new Set() });
+
+            expect({
+                beforeLapse,
+                aborted: signal.aborted,
+                renewals: harness.log.filter((entry) => entry.startsWith('renew:')).length,
+                lost: ended.lostClaimCount,
+                lapsed: lapsed?.status,
+                swept: swept.map((claim) => ({ row: claim.entry.key.contextId, attempts: claim.attempts }))
+            }).toEqual({
+                beforeLapse: false,
+                aborted: true,
+                // A renewal the store refuses is asked for; one past the ceiling is not.
+                renewals: expiresAfterMs < AL_WORK_CLAIM_HOLD_CEILING_MS ? lapsedAtMs / HALF_LEASE_MS : lapsedAtMs / HALF_LEASE_MS - 1,
+                lost: 1,
+                lapsed: EntityStatus.RESERVED,
+                swept: [{ row: 'a', attempts: 2 }]
+            });
+        }
+    );
 
     it('answers an aborted signal for a row it holds no claim on', () => {
         const harness = startIdleLoop();
@@ -577,7 +628,13 @@ async function startRenewalHarness(input: RenewalHarnessInput): Promise<RenewalH
         await workLoop.dispose();
     });
     for (const effectId of [...Object.keys(input.answers), ...(input.finalized === undefined ? [] : [input.finalized])]) {
-        await queue.enqueueIfAbsent(newWorkEntry('AL_TEST', effectId));
+        const entry = newWorkEntry('AL_TEST', effectId);
+        const expiresAfterMs = input.expiresAfterMs?.[effectId];
+        await queue.enqueueIfAbsent(
+            expiresAfterMs === undefined
+                ? entry
+                : { ...entry, audit: { ...entry.audit, expiryTs: Temporal.Instant.fromEpochMilliseconds(nowMs() + expiresAfterMs) } }
+        );
     }
     const readRow = (effectId: string) => queue.getItem(newWorkEntry('AL_TEST', effectId).key);
     return {

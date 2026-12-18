@@ -78,7 +78,7 @@ function createCapturedQueue(): { readonly statements: CapturedStatement[]; read
 it('a PostgreSQL renewal of no reservations sends no statement', async () => {
     const { statements, queue } = createCapturedQueue();
 
-    await queue.renewReservations([]);
+    await queue.renewReservations([], Temporal.Duration.from({ milliseconds: 10_000 }));
 
     expect(statements).toEqual([]);
 });
@@ -86,10 +86,14 @@ it('a PostgreSQL renewal of no reservations sends no statement', async () => {
 it('a PostgreSQL renewal of several reservations is one autocommit statement, planned on every execution', async () => {
     const { statements, queue } = createCapturedQueue();
 
-    await queue.renewReservations([createReservedEntry('a', '1'), createReservedEntry('b', '2'), createReservedEntry('c', '3')]);
+    await queue.renewReservations(
+        [createReservedEntry('a', '1'), createReservedEntry('b', '2'), createReservedEntry('c', '3')],
+        Temporal.Duration.from({ milliseconds: 10_000 })
+    );
 
     expect(statements.map(({ text, plannedPerExecution }) => ({
         renewsStart: text.startsWith('update resource_inbox set start_ts = now() at time zone \'UTC\''),
+        outlivesLease: text.includes('and resource_inbox.expire_ts > (now() at time zone \'UTC\') + ? * interval \'1 millisecond\''),
         plannedPerExecution
-    }))).toEqual([{ renewsStart: true, plannedPerExecution: true }]);
+    }))).toEqual([{ renewsStart: true, outlivesLease: true, plannedPerExecution: true }]);
 });
