@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ALOutboundCommitConflictCount } from '@shared/alm/outbound/admission/al-outbound-commit-conflicts.ts';
+import type { ALOutboundCommitConflictCount } from '@shared/alm/outbound/admission/commit-fences/al-outbound-commit-conflicts.ts';
 import { settleALOutboundClaim } from '@shared/alm/outbound/lane/settle-al-outbound-claim.ts';
 import { ALStorageUnavailableError } from '@shared/alm/storage/al-storage-unavailable.ts';
 import type { ALWorkAttemptResult } from '@shared/alm/work/al-work-loop.ts';

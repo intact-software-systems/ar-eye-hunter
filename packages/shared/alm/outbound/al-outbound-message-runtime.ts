@@ -41,7 +41,7 @@ import type {
     ALOutboundPreparedMessageDecoder
 } from './admission/al-outbound-admission-store.ts';
 import type { ALOutboundCapturedPolicy } from './admission/al-outbound-admission-validation.ts';
-import type { ALOutboundCommitConflictCount } from './admission/al-outbound-commit-conflicts.ts';
+import type { ALOutboundCommitConflictCount } from './admission/commit-fences/al-outbound-commit-conflicts.ts';
 import type { ALAccountViewAuthority } from './admission/al-outbound-scope-authority.ts';
 import type { ALSessionInvalidationAuthority } from './admission/al-session-invalidation-authority.ts';
 import { admitALOutboundOrderedTrackRate } from './admission/sequencing/admit-al-outbound-ordered-track-rate.ts';

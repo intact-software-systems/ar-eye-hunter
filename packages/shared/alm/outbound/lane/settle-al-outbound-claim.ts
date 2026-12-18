@@ -10,7 +10,7 @@ import type {
 import {
     computeALOutboundCommitConflictDelta,
     type ALOutboundCommitConflictCount
-} from '../admission/al-outbound-commit-conflicts.ts';
+} from '../admission/commit-fences/al-outbound-commit-conflicts.ts';
 import type { ALOutboundDequeuedAdmission } from './al-outbound-dequeued-admission.ts';
 import { toALOutboundHeldSend, type ALOutboundHeldSend } from './al-outbound-held-send-deadlines.ts';
 import type { ALOutboundReceiptWorkEvidence } from './al-outbound-receipt-observation.ts';
@@ -59,12 +59,13 @@ export interface ALOutboundClaimRun extends ALOutboundClaimWork, ALWorkClaimRun,
 }
 
 /**
- * What a claim answered the work loop, or what it threw, which its lane rethrows, with its one run when its timing was
- * wanted and its work decoded. A lane with no diagnostics sink takes no run.
+ * What a claim answered the work loop, or what it threw (normalized, as the work loop normalizes it), which its lane
+ * rethrows, with its one run when its timing was wanted and its work decoded. A lane with no diagnostics sink takes no
+ * run.
  */
 export type ALOutboundSettledClaim =
     | Readonly<{ kind: 'answered'; outcome: ALWorkAttemptResult; runs: readonly ALOutboundClaimRun[]; }>
-    | Readonly<{ kind: 'threw'; error: unknown; runs: readonly ALOutboundClaimRun[]; }>;
+    | Readonly<{ kind: 'threw'; error: Error; runs: readonly ALOutboundClaimRun[]; }>;
 
 /** The work attempt and physical claim identity handed from the lane or group to settlement. */
 export interface ALOutboundClaimAttemptSettlement {
@@ -170,8 +171,9 @@ export async function settleALOutboundClaim<TPrepared>(
         const outcome = toALOutboundAnsweredClaimRunOutcome(answered.result, answered.awaitingAuthority);
         return { kind: 'answered', outcome: answered.result, runs: toRuns(outcome) };
     }
-    catch (error) {
-        return { kind: 'threw', error, runs: toRuns(toALOutboundThrownClaimRunOutcome(toError(error))) };
+    catch (thrown) {
+        const error = toError(thrown);
+        return { kind: 'threw', error, runs: toRuns(toALOutboundThrownClaimRunOutcome(error)) };
     }
 }
 

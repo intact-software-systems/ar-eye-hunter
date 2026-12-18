@@ -41,7 +41,7 @@ import {
     ALOutboundFenceConflictError,
     resolveALOutboundCommitFence,
     type ALOutboundCommitConflictTally
-} from '../admission/al-outbound-commit-conflicts.ts';
+} from '../admission/commit-fences/al-outbound-commit-conflicts.ts';
 import type {
     ALOutboundMessageRuntime,
     ALOutboundSettlementEmitter

@@ -1,4 +1,4 @@
-import { ALAdmissionBackendConflictError } from '../../ALAdmissionBackendConflictError.ts';
+import { ALAdmissionBackendConflictError } from '../../../ALAdmissionBackendConflictError.ts';
 
 /**
  * The conditional write that lost: a bundle commit (`commitBundle`, `commitBundles`: dispatch, repair, the repair-hint

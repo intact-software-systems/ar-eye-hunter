@@ -11,15 +11,10 @@ import type { ALStoreDurability } from '../../../al-contracts/al-policy.ts';
 import type { ALReadyable, ALSeqRange } from '../../../al-contracts/al-runtime.ts';
 import type { StateScope } from '../../../api/state-types.ts';
 import { PersistenceWriteExpiredError } from '../../../persistence/persistence-write-deadline.ts';
-import { hasSameResourceEntryValue } from '../../../queuebox/resource-entry-observations.ts';
 import { toKeyAsString, type Key, type ResourceEntry } from '../../../queuebox/ResourceEntry.ts';
 import { settleAllInOrder } from '../../../resilience/settle-all-in-order.ts';
 import { ALAdmissionCorruptionError } from '../../al-admission-decoder.ts';
-import type {
-    ALAdmissionReadSession,
-    ALAdmissionWorkBackend,
-    ALAdmissionWorkWriteContext
-} from '../../al-admission-work-backend.ts';
+import type { ALAdmissionReadSession, ALAdmissionWorkBackend } from '../../al-admission-work-backend.ts';
 import type {
     ALOutboundPendingAckSnapshot,
     ALOutboundRepairAttemptSnapshot,
@@ -95,13 +90,13 @@ import {
     type ALOutboundCanonicalFactWrite
 } from './al-outbound-canonical-fact-writes.ts';
 import type { ALOutboundCapturedPolicyTiming } from './al-outbound-captured-policy-timing.ts';
+import { ALOutboundDecisionReadSession } from './al-outbound-decision-read-session.ts';
 import {
     ALOutboundCommitConflictTally,
-    ALOutboundFenceConflictError,
     resolveALOutboundCommitFence,
     type ALOutboundCommitConflictCount
-} from './al-outbound-commit-conflicts.ts';
-import { ALOutboundDecisionReadSession } from './al-outbound-decision-read-session.ts';
+} from './commit-fences/al-outbound-commit-conflicts.ts';
+import { readALOutboundCurrentCommitFences } from './commit-fences/read-al-outbound-current-commit-fences.ts';
 import { readALOutboundSendGuards, type ALOutboundSendGuards } from './read-al-outbound-send-guards.ts';
 import type {
     ALOutboundRoomSentFloorChange,
@@ -254,7 +249,7 @@ export interface ALOutboundObservedDecision<TPrepared, TDecision> {
     readonly observation: ALOutboundCommitObservation<TPrepared> | undefined;
 }
 
-interface ALOutboundCommitCandidate<TPrepared> {
+export interface ALOutboundCommitCandidate<TPrepared> {
     readonly executionExpiresAtMs: number | null;
     readonly bundle: ALOutboundCommitBundle<TPrepared>;
     readonly effects: readonly ALOutboundEffectCandidate<TPrepared>[];
@@ -1108,7 +1103,11 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
                     return 'expired';
                 }
                 const [, canonicalSlots] = await Promise.all([
-                    this.assertCurrentCommitFence(tx, candidates),
+                    readALOutboundCurrentCommitFences(tx, candidates, {
+                        reads: this.reads,
+                        effectStore: this.effectStore,
+                        mutations: this.mutations
+                    }),
                     readALOutboundCanonicalFactSlots(tx, canonicalWrites)
                 ]);
                 if (
@@ -1153,63 +1152,6 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
                 bundle.canonicalEntry.audit.expiryTs.epochMilliseconds <= eligibilityAtMs) ||
             effects.some((effect) => effect.entry.audit.expiryTs.epochMilliseconds <= eligibilityAtMs)
         );
-    }
-
-    /**
-     * Every fence the commit owes, re-read inside the write and all at once: the one sender version of
-     * the group when the group fences it, then the fences of each bundle. That version decides first and
-     * the bundles in order after it, so the read order never changes which fence leaves the write.
-     */
-    private async assertCurrentCommitFence(
-        tx: ALAdmissionWorkWriteContext,
-        candidates: readonly ALOutboundCommitCandidate<TPrepared>[]
-    ): Promise<void> {
-        const { senderId, expectedVersion, fencesSender } = candidates[0]!.bundle;
-        const [current, bundleFences] = await Promise.all([
-            fencesSender ? this.reads.readClientRecord(tx, senderId) : undefined,
-            Promise.all(candidates.map((candidate) => this.readBundleFenceError(tx, candidate)))
-        ]);
-        if (fencesSender && current?.version !== expectedVersion) {
-            throw new ALOutboundFenceConflictError('sender-version', 'Outbound sender version changed');
-        }
-        const failed = bundleFences.find((error) => error !== undefined);
-        if (failed !== undefined) {
-            throw failed;
-        }
-    }
-
-    /** One bundle's message version, pending row, observed effect and ended send rows, guarded rows and identity. */
-    private async readBundleFenceError(
-        tx: ALAdmissionWorkWriteContext,
-        candidate: ALOutboundCommitCandidate<TPrepared>
-    ): Promise<Error | undefined> {
-        const { bundle, effects, mutations } = candidate;
-        const [messageVersion, pending, effectIssues, endedSendIssues, guardConflict, identityConflict] = await Promise
-            .all([
-                this.reads.readMessageVersion(tx, bundle.message),
-                bundle.pendingAdmission ? tx.readWork(bundle.pendingAdmission.key) : undefined,
-                this.effectStore.readObservedWorkIssues(tx, effects),
-                this.effectStore.readEndedSendIssues(tx, bundle.endedSends),
-                this.mutations.readGuardConflict(tx, mutations),
-                this.mutations.readMessageIdentityConflict(tx, bundle.mutations)
-            ]);
-        if (messageVersion?.version !== bundle.message.expectedVersion) {
-            return new ALOutboundFenceConflictError('message-version', 'Outbound message version changed');
-        }
-        if (bundle.pendingAdmission && (!pending || !hasSameResourceEntryValue(pending, bundle.pendingAdmission))) {
-            return new ALOutboundFenceConflictError('pending-admission', 'Outbound pending admission changed');
-        }
-        const issues = [...effectIssues, ...endedSendIssues];
-        if (issues.length > 0) {
-            return new ALOutboundFenceConflictError('observed-work', issues.map((issue) => issue.message).join('; '));
-        }
-        const fenced = guardConflict ?? identityConflict;
-        if (fenced === undefined) {
-            return undefined;
-        }
-        return fenced.kind === 'conflict'
-            ? new ALOutboundFenceConflictError('guarded-row', fenced.message)
-            : new ALAdmissionCorruptionError(fenced.key, new TypeError(fenced.message));
     }
 
     async retainPendingAdmission(
