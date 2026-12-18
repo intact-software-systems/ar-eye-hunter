@@ -17,7 +17,8 @@ export async function saveRelease(session: StudioSession, release: WorldLibrary.
         }
     }
     const current = () =>
-        !session.disposed && !session.room && session.view.mode === 'Create' &&
+        !session.disposed && !session.room && (view.mode === 'Create' || view.mode === 'Draw') &&
+        session.view.mode === view.mode &&
         session.view.world === view.world && session.view.draft === view.draft;
     session.archiving = true;
     session.message(launch ? 'Saving copy for launch…' : 'Saving copy…', 'saving-copy');

@@ -14,11 +14,13 @@ import { SoundBank } from '../../../../apps/fjordfall/src/controls/sound-bank.ts
 import { usePlaySession, type SessionProps } from '../../../../apps/fjordfall/src/controls/use-play-session.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { createAdventure } from '../../../../apps/fjordfall/src/games/create-adventure.ts';
+import { wholeCreation } from '../../../../apps/fjordfall/src/parts/animation-track.ts';
+import { createClip, restPose } from '../../../../apps/fjordfall/src/parts/animation.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { FjordScene } from '../../../../apps/fjordfall/src/scene/fjord-scene.ts';
 import { GraphicsQuality } from '../../../../apps/fjordfall/src/scene/graphics-quality.ts';
 import { starterTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
-import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { createObject, createWorld, type FjordWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { prepareLaunch } from '../../../../apps/fjordfall/src/world/release/launch.ts';
 import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
 import { WorldLibrary } from '../../../../apps/fjordfall/src/world/world-library.ts';
@@ -33,7 +35,7 @@ vi.mock('@shared-web/browser/rallar.ts', () => ({
         }
     }
 }));
-const output = vi.hoisted(() => ({ foam: 0 }));
+const output = vi.hoisted(() => ({ foam: 0, scales: new Set<number>() }));
 vi.mock('three', async (original) => ({
     ...await original<typeof import('three')>(),
     WebGLRenderer: class {
@@ -46,8 +48,13 @@ vi.mock('three', async (original) => ({
         setSize() {}
         render(scene: THREE.Scene) {
             output.foam = 0;
+            output.scales.clear();
             const matrix = new THREE.Matrix4();
+            const scale = new THREE.Vector3();
             scene.traverseVisible((node) => {
+                if (node instanceof THREE.Mesh) {
+                    output.scales.add(Number(node.getWorldScale(scale).x.toFixed(4)));
+                }
                 if (node instanceof THREE.InstancedMesh) {
                     for (let index = 0; index < node.count; index++) {
                         node.getMatrixAt(index, matrix);
@@ -98,9 +105,7 @@ function bridgeLaunch() {
     return launch;
 }
 
-it.each(['Boat', 'Swim', 'Broken Bridge boat'])('makes a ring on the first %s launch only', async (kind) => {
-    const creation = kind === 'Boat' ? boat : drawing;
-    const { world, item } = kind === 'Broken Bridge boat' ? bridgeLaunch() : { world: { ...bay, objects: [creation] }, item: creation };
+async function openStudio(world: FjordWorld) {
     const slot = { world, savedAt: 1 };
     const nextId = () => 'initial';
     const library = new WorldLibrary({
@@ -116,6 +121,52 @@ it.each(['Boat', 'Swim', 'Broken Bridge boat'])('makes a ring on the first %s la
     });
     const studio = new Studio({ library, nextId });
     await studio.files.start();
+    return studio;
+}
+
+it.each(['Fly', 'Swim'] as const)('hands the last Wake pose to the first %s frame exactly once', async (kind) => {
+    const track = { ...wholeCreation(drawing), id: 'bob', ability: 'Automatic' as const, clip: createClip('Bob', 'y', 3) };
+    const model = { ...drawing, parts: [track] };
+    const item: WorldObject = kind === 'Fly' ? setAbility(model, 'Fly', true) : {
+        ...model,
+        solid: false,
+        swim: { mode: 'Free swim', personality: 'Curious', radius: 6, route: [] }
+    };
+    const world = { ...bay, objects: [item] };
+    const studio = await openStudio(world);
+    const wake = { ...restPose, scale: 1.1234 };
+    studio.mode('Play', { visit: item.id, action: kind === 'Swim' ? 'Become' : undefined, wake });
+    expect(studio.snapshot().mode, studio.snapshot().notice).toBe('Play');
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+    const canvas = document.createElement('canvas');
+    const scene = new FjordScene(canvas, studio.graphics);
+    const root = createRoot(document.createElement('div'));
+    try {
+        scene.environment(world.terrain);
+        scene.show(world.objects, '', false);
+        await act(async () => root.render(createElement(Session, { studio, scene, audio: new SoundBank(), canvas })));
+        await act(async () => {
+            vi.advanceTimersByTime(16);
+        });
+        expect(output.scales.has(wake.scale)).toBe(true);
+        expect(studio.takeRelease()).toBeUndefined();
+        await act(async () => {
+            vi.advanceTimersByTime(400);
+        });
+        expect(output.scales.has(wake.scale)).toBe(false);
+    }
+    finally {
+        await act(async () => root.unmount());
+        scene.dispose();
+        await studio.dispose();
+    }
+});
+
+it.each(['Boat', 'Swim', 'Broken Bridge boat'])('makes a ring on the first %s launch only', async (kind) => {
+    const creation = kind === 'Boat' ? boat : drawing;
+    const { world, item } = kind === 'Broken Bridge boat' ? bridgeLaunch() : { world: { ...bay, objects: [creation] }, item: creation };
+    const studio = await openStudio(world);
     if (kind === 'Swim') {
         await studio.companion.choose({ world: world.id, object: item.id, travelling: true, movement: 'Swim' });
     }

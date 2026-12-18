@@ -123,3 +123,32 @@ had previously seen the racer and jellyfish colours. The crab and whale
 were the least certain. This exercise checks visual continuity. It
 cannot tell us whether a new player recognises their own work or wants
 to show it to someone. Mossback is the next side profile to investigate.
+
+## One arrival and a private picture
+
+| Choose from Wake up | Swim on a dry start | Save a pose | Open offline |
+| --- | --- | --- | --- |
+| ![Destination choices](choose.png) | ![Trout in the Archipelago](arrival.png) | ![Boot and postcard controls](paper-postcard.png) | ![Reopened postcard](offline-postcard.png) |
+
+The WebKit exercise on a 320 × 568 viewport starts with a blank world.
+Cancel Play now, check there is no placed object, then try Swim, Walk
+or Fly separately. Each path ended with one editable copy, the original
+coloured grid and the chosen Swing clip. A double launch saved one
+copy. Interrupting the version write before placement left none.
+The live view blends the last pose into steering over 18 simulation
+ticks. Reduced motion starts immediately with the gameplay pose.
+
+Save redraws the current frame without advancing it. Reopening the
+browser offline after editing the paper recovered the original PNG.
+The album belongs to this browser profile. Anyone using it can see the
+pictures. The controls use a separate strip above the artwork.
+The first fixed lift pushed a single block out of view on Spin.
+[The corrected dot](spin.png) stays framed with a lift and sideways
+offset limited by its height. The projection check samples 41 frames
+per movement with left and right replies.
+
+In one scripted short path the first stroke took 36 ms and opening
+Wake up and selecting a side took another 220 ms, measured to the
+direction label in reduced-motion WebKit. Loading and setup were
+excluded. These are automation timings. Human discovery time,
+deliberate repetition and physical tap latency remain unknown.

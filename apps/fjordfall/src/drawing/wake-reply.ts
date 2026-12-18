@@ -1,6 +1,11 @@
 import type { PartPose } from '../parts/animation.ts';
 
-export function replyPose(pose: PartPose, side: -1 | 1, seconds: number): PartPose {
+interface Invitation {
+    readonly side: -1 | 1;
+    readonly travel: number;
+}
+
+export function replyPose(pose: PartPose, { side, travel }: Invitation, seconds: number): PartPose {
     if (seconds >= .8) {
         return pose;
     }
@@ -10,7 +15,7 @@ export function replyPose(pose: PartPose, side: -1 | 1, seconds: number): PartPo
     const [pitch, yaw, roll] = pose.rotation;
     return {
         ...pose,
-        translation: [x + lean, y, z],
+        translation: [x + Math.min(1, travel) * lean, y, z],
         rotation: [pitch, yaw + 24 * lean, roll - 8 * lean]
     };
 }

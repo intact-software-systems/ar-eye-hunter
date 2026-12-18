@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { sampleAnimation } from '../parts/animation.ts';
 import { motionPreview, type QuickMotion } from '../swimming/motion-picker.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
-import { wakePose } from './wake-pose.ts';
+import { wakePose, wakeTravel } from './wake-pose.ts';
 import { replyPose } from './wake-reply.ts';
 
 export function useWakeMotion(model: WorldObject) {
@@ -21,24 +21,27 @@ export function useWakeMotion(model: WorldObject) {
     }, [quick, still, repeat]);
 
     const [reply, invite] = useState<{ side: -1 | 1; }>();
+    const travel = useMemo(() => wakeTravel(model.sketch), [model.sketch]);
     const breathe = useMemo(() => {
+        const motion = { clip, still, travel };
         let elapsed = 0;
         return (dt: number) => {
             elapsed += dt;
-            return wakePose(clip, elapsed, still);
+            return wakePose(motion, elapsed);
         };
-    }, [clip, still]);
+    }, [clip, still, travel]);
     const wake = useMemo(() => {
         if (!reply) {
             return breathe;
         }
         let seconds = 0;
+        const invitation = { ...reply, travel };
         return (dt: number) => {
             seconds += dt;
             const frame = breathe(dt);
-            return { ...frame, pose: replyPose(frame.pose, reply.side, still ? .2 : seconds) };
+            return { ...frame, pose: replyPose(frame.pose, invitation, still ? .2 : seconds) };
         };
-    }, [reply, still, breathe]);
+    }, [reply, still, breathe, travel]);
 
     return {
         motion,

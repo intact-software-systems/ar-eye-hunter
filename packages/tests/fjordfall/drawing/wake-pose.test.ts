@@ -1,32 +1,74 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
 
-import { wakePose } from '../../../../apps/fjordfall/src/drawing/wake-pose.ts';
+import { wakePose, wakeTravel } from '../../../../apps/fjordfall/src/drawing/wake-pose.ts';
+import { replyPose } from '../../../../apps/fjordfall/src/drawing/wake-reply.ts';
 import { createClip, restPose, sampleAnimation } from '../../../../apps/fjordfall/src/parts/animation.ts';
 import { createPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import { focusTool } from '../../../../apps/fjordfall/src/parts/selection-draft.ts';
+import { nearClip, verticalFovDegrees } from '../../../../apps/fjordfall/src/play/visibility.ts';
+import { BuildCamera } from '../../../../apps/fjordfall/src/scene/camera/build-camera.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
+import { motionPreview } from '../../../../apps/fjordfall/src/swimming/motion-picker.tsx';
 import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+
+it.each(['Spin', 'Swing', 'Bob'] as const)('keeps a single dot in the phone frame throughout the first %s', (name) => {
+    const paper = createWorld('dot');
+    const sketch = { ...paper.sketch, depth: 1, grid: paper.sketch.grid.map((_, i) => Number(i === 2080)) };
+    const source = createObject({ ...paper, sketch }, 'dot', { x: 0, z: 0 });
+    const { world, motion } = motionPreview(source, name);
+    const item = world.objects[0];
+    const build = new BuildCamera(new THREE.PerspectiveCamera(verticalFovDegrees, 259 / 198, nearClip, 300));
+    build.open({ worldId: world.id, mode: 'Create', purpose: 'motion', item });
+    const tool = focusTool(item.id, motion);
+    const material = new THREE.MeshLambertMaterial();
+    const mesh = new CreationMesh(item, material, tool);
+    const screen = new THREE.Box3();
+    const travel = wakeTravel(item.sketch);
+    try {
+        for (let frame = 0; frame <= 40; frame++) {
+            const wake = wakePose({ clip: motion.clip, travel, still: false }, frame / 60);
+            for (const pose of [wake.pose, replyPose(wake.pose, { side: -1, travel }, .2), replyPose(wake.pose, { side: 1, travel }, .2)]) {
+                mesh.build({ ...tool, ...wake, pose });
+                const dot = mesh.pieces[0].surface.mesh;
+                for (let index = 0; index < dot.geometry.getAttribute('position').count; index++) {
+                    const point = dot.getVertexPosition(index, new THREE.Vector3());
+                    screen.expandByPoint(point.applyMatrix4(dot.matrixWorld).project(build.camera));
+                }
+            }
+        }
+        expect(screen.max.y).toBeLessThan(1);
+        expect(screen.min.y).toBeGreaterThan(-1);
+        expect(screen.min.x).toBeGreaterThan(-1);
+        expect(screen.max.x).toBeLessThan(1);
+    }
+    finally {
+        mesh.dispose();
+        material.dispose();
+    }
+});
 
 it('lifts and rocks once over the selected motion, then settles into its exact timing', () => {
     const clip = createClip('Spin', 'y', 3);
-    expect(wakePose(clip, 0, false)).toEqual({ pose: restPose, wakeTime: 0 });
-    const first = wakePose(clip, .16, false);
-    const second = wakePose(clip, .48, false);
+    const motion = { clip, travel: 2, still: false };
+    expect(wakePose(motion, 0)).toEqual({ pose: restPose, wakeTime: 0 });
+    const first = wakePose(motion, .16);
+    const second = wakePose(motion, .48);
     expect(first.pose.translation[1]).toBeGreaterThan(0);
     expect(first.pose.rotation[2] * second.pose.rotation[2]).toBeLessThan(0);
     expect(first.pose.rotation[1]).toBeCloseTo(360 * .16);
     expect(first.pose.scale).toBe(1);
     for (const time of [.65, 1.16, 5.48]) {
-        expect(wakePose(clip, time, false)).toEqual({ pose: sampleAnimation(clip, time), wakeTime: time });
+        expect(wakePose(motion, time)).toEqual({ pose: sampleAnimation(clip, time), wakeTime: time });
     }
 });
 
 it('holds a readable joint pose with no extra lift or drift in still mode', () => {
     const clip = createClip('Bob', 'y', 3);
-    const still = wakePose(clip, 0, true);
+    const motion = { clip, travel: 1, still: true };
+    const still = wakePose(motion, 0);
     expect(still).toEqual({ pose: sampleAnimation(clip, .37), wakeTime: .37 });
-    expect(wakePose(clip, 23, true)).toEqual(still);
+    expect(wakePose(motion, 23)).toEqual(still);
 });
 
 it('flexes only the authored automatic wing during Wake and restores the resting editor pose', () => {
@@ -49,7 +91,7 @@ it('flexes only the authored automatic wing during Wake and restores the resting
     try {
         const active = mesh.pieces.find((piece) => piece.part === wing)!;
         const idle = mesh.pieces.find((piece) => piece.part === manual)!;
-        const preview = { ...tool, ...wakePose(body.clip, 1 / 3, false) };
+        const preview = { ...tool, ...wakePose({ clip: body.clip, still: false, travel: 1 }, 1 / 3) };
         mesh.build(preview);
         expect(active.surface.mesh.rotation.x).toBeCloseTo(Math.PI / 4);
         expect(active.surface.mesh.position).toEqual(active.pivot);

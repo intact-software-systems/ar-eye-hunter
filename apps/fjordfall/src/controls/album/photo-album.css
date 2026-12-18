@@ -50,18 +50,23 @@
 .story-editor label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .story-editor label input { min-width: 0; width: 100%; }
 
+/* The controls and the artwork have separate rows, even during the first lift. */
+.wake-drawing .swim-window:has(.photo-album) {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    background: #29475d;
+}
+.wake-drawing .swim-window > :is(canvas, .wake-side) {
+    grid-row: 2;
+}
 .wake-drawing .photo-album {
-    position: absolute;
-    inset: 4px 4px auto;
-    padding: 0;
+    grid-row: 1;
+    padding: 4px;
     border: none;
-    pointer-events: none;
-    z-index: 1;
 }
 .wake-drawing .photo-album > .row { justify-content: space-between; }
 .wake-drawing .photo-album button {
     position: static;
-    pointer-events: auto;
     padding-inline: 8px;
     min-height: 44px;
 }
@@ -74,13 +79,25 @@
     color: white;
 }
 .wake-drawing .postcard-gallery {
-    pointer-events: auto;
     padding: 10px;
     gap: 8px;
     background: #102532;
+    overscroll-behavior: contain;
+    scroll-padding-top: 64px;
+}
+.wake-drawing .postcard-gallery > .row:first-child {
+    position: sticky;
+    top: -10px;
+    background: inherit;
 }
 @media (orientation: portrait) and (max-height: 650px) {
-    .wake-drawing .postcard-gallery:has([role="status"]) img {
-        max-height: max(120px, calc(90dvh - 302px));
+    .wake-drawing .postcard-gallery img {
+        max-height: max(120px, calc(90dvh - 350px));
+    }
+}
+@media (orientation: landscape) and (max-height: 600px) {
+    .wake-drawing .postcard-gallery img {
+        position: sticky;
+        top: 0;
     }
 }

@@ -5,6 +5,7 @@ import { ThreeRigidModels } from '../../../../packages/game-assets/three/three-r
 import type { Explorer } from '../controls/explorer/explorer.ts';
 import type { SceneHit } from '../drawing/extrusion.ts';
 import type { BlockStroke } from '../drawing/sculpt/block-stroke.ts';
+import type { PartPose } from '../parts/animation.ts';
 import type { ExplorerActivity } from '../play/explorer-activity.ts';
 import type { GesturePose } from '../play/explorer-gesture.ts';
 import type { PlayFrame } from '../play/solo-play.ts';
@@ -159,6 +160,9 @@ export class FjordScene {
     }
     replayDrawing(id: string) {
         revealDrawing(this.stage, id, 'replay');
+    }
+    arrive(id: string, wake: PartPose) {
+        this.stage.objects.get(id)?.arrive(wake);
     }
     finishMotion() {
         return finishMotion(this.stage);

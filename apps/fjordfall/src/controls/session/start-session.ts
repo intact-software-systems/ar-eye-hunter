@@ -30,7 +30,7 @@ export function startSession(session: SessionDependencies) {
     const adventure = soloPlay && (adventureFor(world) || (sandbox && challengeName(world)));
     const ride = adventure ? 'ride' : undefined;
     const entry = studio.takeRelease() ?? ride;
-    const launch = sandbox && typeof entry === 'string' && entry !== ride ? entry : undefined;
+    const launch = sandbox && entry !== ride ? entry : undefined;
     const filming = adventure ? undefined : sandbox;
     const motion = sandbox ? window.matchMedia('(prefers-reduced-motion: reduce)') : undefined;
     const stopWatching = () => sandbox?.stopWatchingRelease();

@@ -9,6 +9,7 @@ import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout
 import { designSwimmer } from '../../../../apps/fjordfall/src/drawing/swimmer-design.ts';
 import type { LibraryVersion } from '../../../../apps/fjordfall/src/library/library-version.ts';
 import { previewUpdates } from '../../../../apps/fjordfall/src/library/placement/preview-updates.ts';
+import { restPose } from '../../../../apps/fjordfall/src/parts/animation.ts';
 import { prepareIsland, swimTrial } from '../../../../apps/fjordfall/src/swimming/prepare-island.ts';
 import type { FjordWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { releaseCreation } from '../../../../apps/fjordfall/src/world/release-creation.ts';
@@ -600,4 +601,35 @@ it.each(['Ground', 'Fly', 'Swim'] as const)('remembers %s only after placing a c
     expect(home).toHaveLength(1);
     expect(home[0].sketch).toEqual(source.sketch);
     expect(home[0].abilities).toBeUndefined();
+});
+
+it('accepts one wake arrival from unchanged paper and ignores a second tap', async () => {
+    const { studio, versions } = await workshop();
+    studio.mode('Draw');
+    await vi.waitFor(() => expect(studio.snapshot().draftSaving).toBe(false));
+    const { world, draft } = studio.snapshot();
+    const trial = launch(studio, world);
+    const wake = { world, draft, pose: restPose };
+    await Promise.all([releaseCreation(studio, { ...trial, wake }), releaseCreation(studio, { ...trial, wake })]);
+    expect(versions.size).toBe(1);
+    expect(studio.snapshot().world.objects).toHaveLength(1);
+    expect(studio.takeRelease()).toMatchObject({ visit: trial.item.id, wake: restPose });
+    await studio.dispose();
+});
+
+it('leaves no version or placement if the wake arrival is interrupted', async () => {
+    const { studio, slots, versions, writeVersion } = await workshop();
+    studio.mode('Draw');
+    await vi.waitFor(() => expect(studio.snapshot().draftSaving).toBe(false));
+    const { world, draft } = studio.snapshot();
+    writeVersion.mockImplementationOnce(async (key, version) => {
+        versions.set(key, version);
+        studio.mode('Create');
+    });
+    await releaseCreation(studio, { ...launch(studio, world), wake: { world, draft, pose: restPose } });
+    expect(writeVersion).toHaveBeenCalledOnce();
+    expect(slots.get(world.id)?.world).toEqual(world);
+    expect(versions.size).toBe(0);
+    expect(studio.takeRelease()).toBeUndefined();
+    await studio.dispose();
 });

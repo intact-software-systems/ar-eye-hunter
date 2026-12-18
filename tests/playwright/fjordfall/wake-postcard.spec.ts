@@ -101,3 +101,53 @@ test('only a working Wake preview can save a frame and album keys edit the capti
     await button(page, 'Back to editing').click();
     await expect(page.getByText('Still pose')).toBeVisible();
 });
+
+test('postcard controls leave the spinning dot and its turn buttons clear', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/#studio');
+    await button(page, 'Draw mine').click();
+    await page.getByLabel('Drawing canvas').click();
+    await button(page, 'Wake up').click();
+    await button(page, 'Spin').click();
+    await button(page, 'My Fjordfall Album').hover();
+    await picture(page, 'spin');
+    const canvas = await page.getByLabel('Spin preview').boundingBox();
+    for (const label of ['Save to album', 'My Fjordfall Album']) {
+        const target = await button(page, label).boundingBox();
+        expect(target!.y + target!.height).toBeLessThanOrEqual(canvas!.y);
+    }
+    for (const label of ['Turn left', 'Turn right']) {
+        const target = await button(page, label).boundingBox();
+        expect(target!.y).toBe(canvas!.y);
+        expect(target!.height).toBe(canvas!.height);
+    }
+});
+
+test('reach story and exit after a new postcard joins a phone album with a story', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/#studio');
+    await button(page, 'Draw mine').click();
+    await drawBoot(page);
+    await button(page, 'Wake up').click();
+    await button(page, 'Save to album').click();
+    await button(page, 'Add to story').click();
+    await page.getByLabel('Page caption').fill('My first postcard');
+    await button(page, 'Save page').click();
+    await button(page, 'Read story').waitFor();
+    await button(page, 'Back to editing').click();
+    await button(page, 'Save to album').click();
+    await expect(page.getByText('1 / 2', { exact: true })).toBeVisible();
+    await picture(page, 'busy-album');
+    for (const label of ['Read story', 'Back to editing', 'Add to story']) {
+        await expect(button(page, label)).toBeInViewport({ ratio: .99, timeout: 2000 });
+    }
+    await page.setViewportSize({ width: 568, height: 320 });
+    await button(page, 'Read story').scrollIntoViewIfNeeded();
+    await expect(button(page, 'Back to editing')).toBeInViewport({ ratio: .99 });
+    await picture(page, 'scrolled-story');
+    await expect(page.getByAltText('Saved postcard')).toBeInViewport({ ratio: .99, timeout: 2000 });
+    await button(page, 'Read story').click();
+    await expect(page.getByText('My first postcard')).toBeVisible();
+    await button(page, 'Back to editing').click();
+    await expect(button(page, 'Back to drawing')).toBeVisible();
+});

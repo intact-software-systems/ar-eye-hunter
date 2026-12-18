@@ -1,6 +1,8 @@
 import { fantasyDestination } from '../../games/fantasy/destination.ts';
 import { lagoonLantern } from '../../home/lagoon.ts';
 import type { PlayFrame } from '../../play/solo-play.ts';
+import type { FjordScene } from '../../scene/fjord-scene.ts';
+import type { Studio } from '../../world/studio.ts';
 import type { PlayerInput } from '../input/player-input.ts';
 import type { Display, Playback } from '../use-play-session.ts';
 import { createAdventureMemory } from './adventure-memory.ts';
@@ -53,13 +55,21 @@ export function sceneOptions(
     };
 }
 
-export function startRendering(playback: Playback, launch: string | undefined) {
+function showRelease(scene: FjordScene, launch: ReturnType<Studio['takeRelease']>) {
+    if (typeof launch === 'string') {
+        scene.water.release(launch);
+    }
+    else if (launch?.wake) {
+        scene.arrive(launch.visit, launch.wake);
+    }
+}
+
+export function startRendering(playback: Playback, launch: ReturnType<Studio['takeRelease']>) {
     const { session, view, play, sandbox } = playback;
     const { studio, scene, input, publish, audio, demo } = session;
     const displayFor = createDisplayReader(playback);
-    const visit = play && !demo && !view.testing
-        ? createAdventureMemory(playback.world, play, studio.companion)
-        : undefined;
+    const localPlay = play && !demo && !view.testing;
+    const visit = localPlay ? createAdventureMemory(playback.world, play, studio.companion) : undefined;
     const soundscape = play ? createSoundscape(audio, fantasyDestination(playback.world.game)) : undefined;
     let then = performance.now();
     let driving = false;
@@ -68,7 +78,7 @@ export function startRendering(playback: Playback, launch: string | undefined) {
     const publishChanges = createPublisher(publish);
     function render(now: number) {
         const seconds = Math.max(0, (now - then) / 1000);
-        const elapsed = play && !view.testing && !demo && !studio.room ? input.soloElapsed(seconds) : seconds;
+        const elapsed = localPlay && !studio.room ? input.soloElapsed(seconds) : seconds;
         then = now;
         if (play && (input.previewing || elapsed === 0 && lastFrame)) {
             input.clear();
@@ -84,12 +94,12 @@ export function startRendering(playback: Playback, launch: string | undefined) {
             return;
         }
 
+        // The companion inventory replaces the saved drawing before the first play frame.
+        if (!lastFrame) {
+            showRelease(scene, launch);
+        }
         const focus = input.view ? undefined : sandbox?.focus();
         if (play || studio.room?.host || lastFrame?.tick !== frame.tick) {
-            // The companion inventory replaces the saved drawing before the first play frame.
-            if (!lastFrame && launch) {
-                scene.water.release(launch);
-            }
             const options = sceneOptions(playback, focus);
             atEntry &&= !manual && !!options.focus && view.portals.some((link) => link.object === options.focus);
             scene.play(presented, elapsed, atEntry ? { ...options, framePortal: true } : options);
@@ -104,10 +114,7 @@ export function startRendering(playback: Playback, launch: string | undefined) {
         if (recall && display.companionGuide) {
             display.companionGuide += ' · ' + recall;
         }
-        if (
-            travel && play && !demo && !view.testing && !input.view && !frame.occupied &&
-            (display.portal || view.returnWorld)
-        ) {
+        if (travel && localPlay && !input.view && !frame.occupied && (display.portal || view.returnWorld)) {
             void studio.travel(display.portal);
         }
         driving = display.driving;

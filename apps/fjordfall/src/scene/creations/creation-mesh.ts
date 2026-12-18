@@ -7,8 +7,8 @@ import { MountedPulley } from './mounted-pulley.ts';
 
 import { nearbyRadius } from '../../abilities/ability.ts';
 import { BLOCK_SIZE, blockCenter, computeSize, computeVolume } from '../../drawing/extrusion.ts';
-import { wakePartPose } from '../../drawing/wake-pose.ts';
-import { restPose } from '../../parts/animation.ts';
+import { wakePartPose, WakePoseBlend } from '../../drawing/wake-pose.ts';
+import { restPose, type PartPose } from '../../parts/animation.ts';
 import type { ObjectPart, PartTool } from '../../parts/part-selection.ts';
 import type { SoloFrame } from '../../play/solo-play.ts';
 import type { Terrain } from '../../terrain/landscapes.ts';
@@ -43,6 +43,7 @@ export class CreationMesh {
     private readonly motion = new THREE.Group();
     private readonly pivot = new THREE.Vector3();
     private readonly whole?: ObjectPart;
+    private readonly arrival = new WakePoseBlend();
     private readonly crane = new CraneMount();
     private pulley?: MountedPulley;
     private belt?: THREE.Mesh<THREE.ShapeGeometry, THREE.MeshBasicMaterial>;
@@ -120,7 +121,11 @@ export class CreationMesh {
             this.root.add(this.range);
         }
     }
+    arrive(wake: PartPose) {
+        this.arrival.reset(wake);
+    }
     build(tool?: PartTool) {
+        this.arrival.reset();
         this.showRange(tool?.gesture?.kind === 'Path' && tool.gesture.nearby);
         this.pulley?.detach();
         this.belt?.removeFromParent();
@@ -182,7 +187,8 @@ export class CreationMesh {
         }
         this.wave?.advance(pose, tick);
         const motion = pieceMotion({ pose, tick, reduced, wave: this.wave, light: this.item.light });
-        transform(this.motion, this.pivot, motion.whole(this.whole));
+        const live = motion.whole(this.whole);
+        transform(this.motion, this.pivot, this.arrival.sample(live, tick, reduced));
         for (const piece of this.pieces) {
             motion.apply(piece);
         }

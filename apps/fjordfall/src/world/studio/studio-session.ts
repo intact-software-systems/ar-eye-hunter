@@ -2,6 +2,7 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 
 import { RoomCopies } from '../../library/room-copies.ts';
 import type { RoomSession } from '../../multiplayer/room-session.ts';
+import type { PartPose } from '../../parts/animation.ts';
 import { type PartTool } from '../../parts/part-selection.ts';
 import { GraphicsQuality, type Quality } from '../../scene/graphics-quality.ts';
 import type { TerrainTool } from '../../terrain/terrain-editor.tsx';
@@ -136,7 +137,11 @@ export class StudioSession {
     message(notice: string, noticeKind?: StudioView['noticeKind']) {
         this.publish({ notice, noticeKind });
     }
-    released?: string | { readonly visit: string; readonly action?: 'Become' | 'Ashore' | 'Visit'; };
+    released?: string | {
+        readonly visit: string;
+        readonly action?: 'Become' | 'Ashore' | 'Visit';
+        readonly wake?: PartPose;
+    };
     takeRelease() {
         const released = this.released;
         this.released = undefined;

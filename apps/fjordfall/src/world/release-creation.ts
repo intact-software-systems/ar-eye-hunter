@@ -3,6 +3,7 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { setAbility } from '../abilities/ability.ts';
 import type { Drawing } from '../layers/drawing-layers.ts';
 import type { LibraryVersion } from '../library/library-version.ts';
+import type { PartPose } from '../parts/animation.ts';
 import type { CompanionMovement } from '../play/travelling-companion.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
 import {
@@ -15,6 +16,7 @@ import type { Studio } from './studio.ts';
 export type Destination = Terrain['landscape'] | FjordWorld;
 
 interface Release {
+    readonly wake?: { readonly world: FjordWorld; readonly draft?: WorldObject; readonly pose: PartPose; };
     readonly destination: Destination;
     readonly world: FjordWorld;
     readonly source: WorldObject;
@@ -26,12 +28,12 @@ interface Release {
 
 export async function releaseCreation(
     studio: Studio,
-    { destination, world, source, model, item, play, companion }: Release
+    { destination, world, source, model, item, play, companion, wake }: Release
 ) {
     const view = studio.snapshot();
     if (
         studio.room || studio.savingPlacement || view.busy || view.status !== 'Saved' || view.draftSaving ||
-        view.mode !== 'Create' ||
+        view.mode !== (wake ? 'Draw' : 'Create') ||
         view.editing
     ) {
         return;
@@ -40,7 +42,11 @@ export async function releaseCreation(
         studio.message('Check the workspace warning before releasing your creation.');
         return;
     }
-    if (source !== view.draft || !view.draftSource || !jsonEquals(view.draftSource, view.world.sketch)) {
+    const drawing = wake ? wake.world.sketch : view.draftSource;
+    const stale = wake
+        ? wake.world !== view.world || wake.draft !== view.draft || (view.draft && !studio.draftMatchesDrawing)
+        : source !== view.draft;
+    if (stale || !drawing || !jsonEquals(drawing, view.world.sketch)) {
         studio.message('The drawing changed. Open Draw and try Make 3D again.');
         return;
     }
@@ -54,7 +60,7 @@ export async function releaseCreation(
     const placed = companion ? setAbility(item, 'Follow', false) : item;
     const draft = createPlacementDraft(
         companion ? setAbility(model, 'Follow', false) : model,
-        view.draftSource,
+        drawing,
         studio.nextId()
     );
     const saved = await studio.saveRelease(
@@ -66,7 +72,12 @@ export async function releaseCreation(
             const home = { world: saved.id, object: item.id, travelling: true };
             void studio.companion.choose(companion === 'Ground' ? home : { ...home, movement: companion });
         }
-        studio.mode('Play', play === true ? item.id : { visit: item.id, action: play });
+        if (wake) {
+            studio.mode('Play', { visit: item.id, action: play === true ? undefined : play, wake: wake.pose });
+        }
+        else {
+            studio.mode('Play', play === true ? item.id : { visit: item.id, action: play });
+        }
     }
 }
 
