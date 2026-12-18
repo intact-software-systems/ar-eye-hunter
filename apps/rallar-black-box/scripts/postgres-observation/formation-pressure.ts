@@ -1,5 +1,6 @@
 import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+
 import { HeartbeatDelay } from './heartbeat/heartbeat-delay.ts';
 import { replayClosingStalls } from './replay-closing-stalls.ts';
 
@@ -125,27 +126,30 @@ export function applyFormationPressure(
         }
         pending++;
         return Promise.resolve(response).then(async (value) => {
-            const current = ++ordinal;
-            function record(kind: 'started' | 'released') {
-                appendFileSync(
-                    path,
-                    JSON.stringify({
-                        kind,
-                        ordinal: current,
-                        atEpochMs: Date.now(),
-                        delayMs: FORMATION_PRESSURE_MS,
-                        aborted: request.signal.aborted
-                    }) + '\n'
-                );
-            }
-            record('started');
-            await new Promise((resolve) => setTimeout(resolve, FORMATION_PRESSURE_MS));
-            record('released');
+            await delayFormationResponse(path, ++ordinal, request.signal);
             return value;
         }).finally(() => {
             pending--;
         });
     };
+}
+
+async function delayFormationResponse(path: string, ordinal: number, signal: AbortSignal): Promise<void> {
+    function record(kind: 'started' | 'released') {
+        appendFileSync(
+            path,
+            JSON.stringify({
+                kind,
+                ordinal,
+                atEpochMs: Date.now(),
+                delayMs: FORMATION_PRESSURE_MS,
+                aborted: signal.aborted
+            }) + '\n'
+        );
+    }
+    record('started');
+    await new Promise((resolve) => setTimeout(resolve, FORMATION_PRESSURE_MS));
+    record('released');
 }
 
 class FormationLoad {

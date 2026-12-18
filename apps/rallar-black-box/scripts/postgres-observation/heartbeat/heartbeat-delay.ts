@@ -1,3 +1,5 @@
+import { readLivenessCapture } from '../read-liveness-capture.ts';
+
 // #1194. First 15 C heartbeats in the historical incident had a 39.351 s
 // median duration. The delay precedes the real handler and holds no pool slot.
 export const HEARTBEAT_DELAY_MS = 39351;
@@ -9,9 +11,11 @@ export class HeartbeatDelay {
         }
         if (
             (mode !== 'early' && mode !== 'late') || env.RALLAR_BLACK_BOX_FORMATION_PRESSURE !== 'stalls' ||
-            !env.VITE_RALLAR_API_BASE_URL_C
+            !readLivenessCapture(env) || !env.VITE_RALLAR_API_BASE_URL_C
         ) {
-            throw new Error('Heartbeat delay requires early or late with the replica C stall replay');
+            throw new Error(
+                'Heartbeat delay requires early or late with liveness capture and the replica C stall replay'
+            );
         }
         if (env.RALLAR_API_BASE_URL === env.VITE_RALLAR_API_BASE_URL_C) {
             return new HeartbeatDelay(mode);

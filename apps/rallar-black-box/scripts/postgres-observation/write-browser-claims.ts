@@ -1,13 +1,15 @@
 import { writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+
+import type { BrowserClaimEvent } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/browser-claim-event.ts';
 import {
     retryModeForAgent,
     type RetryReplayReport
 } from '../../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/retry-replay-report.ts';
-import { readRetryReplayMode } from './create-browser-claim-probe.ts';
-import type { RetryReplay } from './retry-replay.ts';
 
-import type { BrowserClaimEvent } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/browser-claim-event.ts';
+import { readRetryReplayMode } from './create-browser-claim-probe.ts';
+import { readLivenessCapture } from './read-liveness-capture.ts';
+import type { RetryReplay } from './retry-replay.ts';
 
 declare global {
     interface Window {
@@ -45,12 +47,14 @@ export async function writeBrowserClaims(
         return JSON.stringify({ effectId, stage, atEpochMs, expiresAtMs }) + '\n';
     }).join('');
     await writeFile(file, journal, { flag: 'wx', mode: 0o600 });
-    const sockets = await page.evaluate(() => window.__readBrowserSockets?.());
-    // Preserve independent retry evidence. The fleet report gates missing socket observations.
-    await writeFile(join(dirname(file), 'browser-ws-' + agentId + '.json'), JSON.stringify(sockets ?? []), {
-        flag: 'wx',
-        mode: 0o600
-    });
+    if (readLivenessCapture(process.env)) {
+        const sockets = await page.evaluate(() => window.__readBrowserSockets?.());
+        // Preserve independent retry evidence. The fleet report gates missing socket observations.
+        await writeFile(join(dirname(file), 'browser-ws-' + agentId + '.json'), JSON.stringify(sockets ?? []), {
+            flag: 'wx',
+            mode: 0o600
+        });
+    }
     const mode = readRetryReplayMode(process.env);
     if (mode) {
         const replay = await page.evaluate(() => window.__readRetryReplay?.());

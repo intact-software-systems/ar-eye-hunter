@@ -5,6 +5,7 @@ import { installFormationPressure, readFormationPressure } from './formation-pre
 import { installHeartbeatObservation } from './heartbeat/observe-heartbeats.ts';
 import { observeApiSockets } from './observe-api-sockets.ts';
 import { enableQueueObservation, installQueueObservation } from './postgres-wait-queue.ts';
+import { readLivenessCapture } from './read-liveness-capture.ts';
 import { successfulEnqueueTime } from './successful-enqueue-time.ts';
 
 export async function replayRtcSchedulingDelay(
@@ -25,12 +26,7 @@ export async function replayRtcSchedulingDelay(
     }
     const formation = readFormationPressure(process.env);
     const heartbeatDelay = formation ? installFormationPressure(directory, storage, formation) : undefined;
-    if (mode === 'dispatch-control') {
-        // Resolve the same adapter instance that the API copies into its Bun.serve options.
-        const api = new URL('../../../api-v1/package.json', import.meta.url);
-        const { websocket } = await import(import.meta.resolve('hono/bun', api.href));
-        observeApiSockets(directory, websocket);
-    }
+    const capture = readLivenessCapture(process.env);
     const isPrimary = PORT === new URL(primary).port;
     if (!isPrimary && mode !== 'dispatch-control') {
         return;
@@ -41,7 +37,12 @@ export async function replayRtcSchedulingDelay(
     const { connectDisposablePostgres } = await import('./connect-disposable-postgres.ts');
     const { sql } = await connectDisposablePostgres('rtc-scheduling-delay');
     await sql.end();
-    if (mode === 'dispatch-control') {
+    if (capture) {
+        // Resolve the same adapter instance that the API copies into its Bun.serve options.
+        const api = new URL('../../../api-v1/package.json', import.meta.url);
+        const { websocket } = await import(import.meta.resolve('hono/bun', api.href));
+        observeApiSockets(directory, websocket);
+
         installHeartbeatObservation(directory, heartbeatDelay?.wait.bind(heartbeatDelay));
     }
     if (dispatchMode) {

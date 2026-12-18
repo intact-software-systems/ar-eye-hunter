@@ -1,4 +1,5 @@
 import type { ApiJsonValue } from '../../../../../shared/api/api-json-value.ts';
+
 export interface SocketActivity {
     readonly ageMs: number | null;
     readonly afterPressureMs: number | null;

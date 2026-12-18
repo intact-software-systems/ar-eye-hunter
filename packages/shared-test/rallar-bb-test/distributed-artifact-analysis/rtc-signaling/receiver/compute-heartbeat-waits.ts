@@ -1,9 +1,22 @@
-import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from '../../../../../shared/api/api-json-value.ts';
+import {
+    isApiJsonObject,
+    type ApiJsonObject,
+    type ApiJsonValue
+} from '../../../../../shared/api/api-json-value.ts';
+
 import {
     isNonnegativeInteger,
     isNonnegativeNumber
 } from '../../../browser/diagnostic-recording/routine-diagnostic-values.ts';
 import { computeDurationSummary, type DurationSummary } from '../../mixed-rtc/timing/compute-duration-summary.ts';
+
+export interface HeartbeatReport {
+    readonly requests: readonly RequestWaits[];
+    readonly all: Cohort;
+    readonly early: Cohort | null;
+    readonly middle: Cohort | null;
+    readonly late: Cohort | null;
+}
 
 interface HeartbeatWindow {
     readonly events: readonly ApiJsonValue[];
@@ -58,14 +71,6 @@ interface Cohort {
     readonly operations: Readonly<Record<string, PhaseSummary>>;
 }
 
-interface HeartbeatReport {
-    readonly requests: readonly RequestWaits[];
-    readonly all: Cohort;
-    readonly early: Cohort | null;
-    readonly middle: Cohort | null;
-    readonly late: Cohort | null;
-}
-
 // A delayed response belongs to its start cohort even when a later heartbeat finishes first.
 // #1194 had first starts within four seconds and disconnects just after 24 seconds.
 export function computeHeartbeatWaits(
@@ -74,6 +79,24 @@ export function computeHeartbeatWaits(
     if (cutoff === null) {
         return null;
     }
+    const requests = computeRequests(events, origin, cutoff);
+    const hasPressure = origin !== null && origin < cutoff;
+    function cohort(min: number, max: number): Cohort | null {
+        if (!hasPressure) {
+            return null;
+        }
+        return summarize(requests.filter(({ startAfterPressureMs: at }) => at !== null && at >= min && at < max));
+    }
+    return {
+        requests,
+        all: summarize(requests),
+        early: cohort(0, 4000),
+        middle: cohort(4000, 24000),
+        late: cohort(24000, Infinity)
+    };
+}
+
+function computeRequests(events: readonly ApiJsonValue[], origin: number | null, cutoff: number): RequestWaits[] {
     const byOrdinal = new Map<number, RequestWaits>();
     for (const event of events) {
         if (!isApiJsonObject(event) || !isNonnegativeInteger(event.atEpochMs)) {
@@ -111,21 +134,7 @@ export function computeHeartbeatWaits(
         }
         record(request, event, offset);
     }
-    const requests = [...byOrdinal.values()];
-    const hasPressure = origin !== null && origin < cutoff;
-    function cohort(min: number, max: number): Cohort | null {
-        if (!hasPressure) {
-            return null;
-        }
-        return summarize(requests.filter(({ startAfterPressureMs: at }) => at !== null && at >= min && at < max));
-    }
-    return {
-        requests,
-        all: summarize(requests),
-        early: cohort(0, 4000),
-        middle: cohort(4000, 24000),
-        late: cohort(24000, Infinity)
-    };
+    return [...byOrdinal.values()];
 }
 
 function record(request: RequestWaits, event: ApiJsonObject, offset: number | null): void {

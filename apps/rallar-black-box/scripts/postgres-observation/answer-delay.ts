@@ -2,12 +2,12 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Page } from 'playwright';
-import { retryModeForAgent } from '../../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/retry-replay-report.ts';
 
 import {
     measureBrowserClaim,
     parseBrowserClaims
 } from '../../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/browser-claim-event.ts';
+import { retryModeForAgent } from '../../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/retry-replay-report.ts';
 import type { ALInboundAdmittedDelivery } from '../../../../packages/shared/alm/inbound/al-inbound-admitted-delivery.ts';
 import {
     isApiJsonObject,
@@ -21,6 +21,7 @@ import { readRetryReplayMode } from './create-browser-claim-probe.ts';
 import { delayGroupReads, readLocalFleetStorage } from './delay-group-reads.ts';
 import { observeBrowserSockets } from './observe-browser-sockets.ts';
 import { isRtcDispatch } from './observe-rtc-dispatch.ts';
+import { readLivenessCapture } from './read-liveness-capture.ts';
 
 export type AnswerDelayMode = 'neither' | 'server' | 'browser' | 'both';
 
@@ -85,7 +86,10 @@ interface AnswerBindings {
 }
 
 export async function installBrowserDelays(page: Page, config: HeadlessWorkerConfig, agentId: string): Promise<void> {
-    await page.addInitScript(observeBrowserSockets, new URL(config.apiBaseUrl).host);
+    if (readLivenessCapture(process.env)) {
+        readLocalFleetStorage(config);
+        await page.addInitScript(observeBrowserSockets, new URL(config.apiBaseUrl).host);
+    }
     const retry = readRetryReplayMode(process.env);
     if (retry) {
         readLocalFleetStorage(config);

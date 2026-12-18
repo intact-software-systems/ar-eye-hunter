@@ -32,12 +32,15 @@ beforeEach(() => {
     return () => {
         vi.useRealTimers();
         vi.unstubAllGlobals();
+        vi.unstubAllEnvs();
     };
 });
 
 it('keeps API close calls distinct from observed events without URLs or reasons', async ({ onTestFinished }) => {
     const storage = await mkdtemp(join(tmpdir(), 'socket-observation-'));
     onTestFinished(() => rm(storage, { recursive: true, force: true }));
+    vi.stubEnv('RALLAR_BLACK_BOX_CAPTURE_LIVENESS', 'true');
+    vi.stubEnv('RALLAR_BLACK_BOX_SCHEDULING_DELAY', 'dispatch-control');
     new window.WebSocket('ws://127.0.0.1:18164/control');
     const url = 'ws://127.0.0.1:18160/api/ws/session?ticket=private';
     const local = new window.WebSocket(url);
@@ -110,4 +113,19 @@ it('samples each active second per direction and tracks exact final activity bef
     const rows = window.__readBrowserSockets?.();
     expect(rows).toMatchObject([{ sent: [1000], received: [1499, 3000], lastActivityAtEpochMs: 3400 }]);
     expect(JSON.stringify(rows)).not.toContain('private');
+});
+
+it.each([undefined, 'false'])('leaves browser socket evidence off for %s and retains claims', async (flag) => {
+    const storage = await mkdtemp(join(tmpdir(), 'socket-observation-'));
+    try {
+        vi.stubEnv('RALLAR_BLACK_BOX_CAPTURE_LIVENESS', flag);
+        vi.stubEnv('RALLAR_BLACK_BOX_SCHEDULING_DELAY', 'dispatch-control');
+        const page = { url: () => 'http://127.0.0.1:18163/', evaluate: async <T>(read: () => T) => read() };
+        await writeBrowserClaims(page, 'controller-01', join(storage, 'close-evidence'));
+        expect(await readFile(join(storage, 'browser-claims-controller-01.jsonl'), 'utf8')).toBe('');
+        await expect(readFile(join(storage, 'browser-ws-controller-01.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+    }
+    finally {
+        await rm(storage, { recursive: true, force: true });
+    }
 });

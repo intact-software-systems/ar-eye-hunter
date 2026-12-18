@@ -7,10 +7,14 @@ import { HeartbeatDelay } from '../../../apps/rallar-black-box/scripts/postgres-
 
 it('requires a matching isolated formation treatment and delays only the third API', () => {
     const env = {
+        RALLAR_BLACK_BOX_CAPTURE_LIVENESS: 'true',
+        RALLAR_BLACK_BOX_SCHEDULING_DELAY: 'dispatch-control',
         RALLAR_BLACK_BOX_HEARTBEAT_DELAY: 'early',
         RALLAR_BLACK_BOX_FORMATION_PRESSURE: 'stalls',
         VITE_RALLAR_API_BASE_URL_C: 'http://127.0.0.1:18162'
     };
+    expect(() => HeartbeatDelay.forReplica({ ...env, RALLAR_BLACK_BOX_CAPTURE_LIVENESS: 'false' })).toThrow(/Heartbeat delay/);
+    expect(() => HeartbeatDelay.forReplica({ ...env, RALLAR_BLACK_BOX_SCHEDULING_DELAY: 'control' })).toThrow(/dispatch-control/);
     expect(HeartbeatDelay.forReplica({})).toBeUndefined();
     expect(() => readFormationPressure({ RALLAR_BLACK_BOX_HEARTBEAT_DELAY: 'early' })).toThrow(/Heartbeat delay/);
     expect(() => HeartbeatDelay.forReplica({ ...env, RALLAR_BLACK_BOX_FORMATION_PRESSURE: '1' })).toThrow();

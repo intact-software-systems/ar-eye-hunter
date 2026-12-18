@@ -28,6 +28,7 @@ import {
 } from '../../../apps/rallar-black-box/scripts/postgres-observation/formation-pressure.ts';
 import { HEARTBEAT_DELAY_MS } from '../../../apps/rallar-black-box/scripts/postgres-observation/heartbeat/heartbeat-delay.ts';
 import { RTC_DISPATCH_GAPS_MS } from '../../../apps/rallar-black-box/scripts/postgres-observation/observe-rtc-dispatch.ts';
+import { readLivenessCapture } from '../../../apps/rallar-black-box/scripts/postgres-observation/read-liveness-capture.ts';
 import { measureClosingStalls } from '../../../apps/rallar-black-box/scripts/postgres-observation/replay-closing-stalls.ts';
 import { readRtcReserve } from '../../../apps/rallar-black-box/scripts/postgres-observation/rtc-pool-reservation.ts';
 import { startPostgresWaitSampling } from '../../../apps/rallar-black-box/scripts/postgres-observation/start-postgres-wait-sampling.ts';
@@ -96,6 +97,7 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
     ];
     const variant = process.env.RALLAR_BLACK_BOX_SIGNALING_VARIANT ?? 'coordinated';
     const reserve = readRtcReserve(process.env);
+    const capture = readLivenessCapture(process.env);
     const formation = readFormationPressure(process.env);
     const answerDelay = readAnswerDelayMode();
     const replay = readRetryReplayMode(process.env);
@@ -241,19 +243,13 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
             mode: 0o600
         });
         const journals = new Set(await readdir(storage));
-        if (process.env.RALLAR_BLACK_BOX_SCHEDULING_DELAY === 'dispatch-control') {
+        if (capture || formation) {
             const markerFile = 'formation-pressure-start.json';
             const marker: ApiJsonValue = journals.has(markerFile)
                 ? JSON.parse(await readFile(join(storage, markerFile), 'utf8'))
                 : null;
             const replicas = await Promise.all(apiUrls.map(async (url, index) => {
-                const agents = expectedAgents.filter((agent) => replicaByAgent[agent] === index);
-                const browsers = await Promise.all(agents.map(async (agent): Promise<BrowserSocketSnapshot[]> => {
-                    const file = 'browser-ws-' + agent + '.json';
-                    return journals.has(file) ? JSON.parse(await readFile(join(storage, file), 'utf8')) : [];
-                }));
                 const directory = join(storage, 'api-' + new URL(url).port);
-                const server = await readJournal(join(directory, 'socket.jsonl'));
                 const formationPressure = [];
                 const modes = !formation
                     ? []
@@ -283,12 +279,33 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
                         );
                     }
                 }
+                const pressureEvidence = {
+                    stalls:
+                        formation === 'stalls' && index === 2 && existsSync(join(directory, 'formation-stalls.jsonl'))
+                            ? measureClosingStalls(
+                                await readJournal(join(directory, 'formation-stalls.jsonl')),
+                                pressureStartedAtEpochMs,
+                                teardown.firstCleanupAtEpochMs
+                            )
+                            : null,
+                    formationPressure
+                };
+                if (!capture) {
+                    return pressureEvidence;
+                }
+                const agents = expectedAgents.filter((agent) => replicaByAgent[agent] === index);
+                const browsers = await Promise.all(agents.map(async (agent): Promise<BrowserSocketSnapshot[]> => {
+                    const file = 'browser-ws-' + agent + '.json';
+                    return journals.has(file) ? JSON.parse(await readFile(join(storage, file), 'utf8')) : [];
+                }));
+                const server = await readJournal(join(directory, 'socket.jsonl'));
                 const heartbeats = computeHeartbeatWaits({
                     events: await readJournal(join(directory, 'heartbeat.jsonl')),
                     pressureStartedAtEpochMs,
                     firstCleanupAtEpochMs: teardown.firstCleanupAtEpochMs
                 });
                 return {
+                    ...pressureEvidence,
                     expected: agents.length,
                     heartbeats,
                     completions: computeHeartbeatCompletions({
@@ -298,15 +315,6 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
                         records,
                         firstCleanupAtEpochMs: teardown.firstCleanupAtEpochMs
                     }),
-                    stalls:
-                        formation === 'stalls' && index === 2 && existsSync(join(directory, 'formation-stalls.jsonl'))
-                            ? measureClosingStalls(
-                                await readJournal(join(directory, 'formation-stalls.jsonl')),
-                                pressureStartedAtEpochMs,
-                                teardown.firstCleanupAtEpochMs
-                            )
-                            : null,
-                    formationPressure,
                     evidence: computeSocketClosures({
                         pressureStartedAtEpochMs,
                         browsers,
@@ -316,14 +324,34 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
                     })
                 };
             }));
-            await writeFile(join(storage, 'analysis', 'rtc-sockets.json'), JSON.stringify(replicas, null, 2), {
-                mode: 0o600
-            });
+            await writeFile(
+                join(storage, 'analysis', capture ? 'rtc-sockets.json' : 'rtc-formation.json'),
+                JSON.stringify(replicas, null, 2),
+                {
+                    mode: 0o600
+                }
+            );
             if (formation === 'stalls') {
                 expect.soft(replicas[2].stalls, 'Missing complete replica C stall replay').not.toBeNull();
             }
             const heartbeatMode = process.env.RALLAR_BLACK_BOX_HEARTBEAT_DELAY;
-            for (const [index, { expected, evidence, formationPressure, heartbeats }] of replicas.entries()) {
+            for (const [index, replica] of replicas.entries()) {
+                const { formationPressure } = replica;
+                for (const observation of formationPressure) {
+                    if ((formation === 'sustained' || formation === 'stalls') && observation.mode === 'load') {
+                        expect.soft(
+                            observation.lastReleaseAfterFirstStartMs,
+                            'Closing reads must span the prior disconnect window'
+                        ).toBeGreaterThanOrEqual(25011);
+                    }
+                    expect.soft(observation.failed, 'Failed formation reads').toBe(0);
+                    expect.soft(observation.verified, 'No complete closing formation exposure before cleanup')
+                        .toBeGreaterThan(0);
+                }
+                if (!('heartbeats' in replica)) {
+                    continue;
+                }
+                const { expected, evidence, heartbeats } = replica;
                 if (formation) {
                     expect.soft(heartbeats?.all.started, 'Missing heartbeat evidence').toBeGreaterThan(0);
                 }
@@ -341,17 +369,6 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
                 }
                 else {
                     expect.soft(holds).toHaveLength(0);
-                }
-                for (const observation of formationPressure) {
-                    if ((formation === 'sustained' || formation === 'stalls') && observation.mode === 'load') {
-                        expect.soft(
-                            observation.lastReleaseAfterFirstStartMs,
-                            'Closing reads must span the prior disconnect window'
-                        ).toBeGreaterThanOrEqual(25011);
-                    }
-                    expect.soft(observation.failed, 'Failed formation reads').toBe(0);
-                    expect.soft(observation.verified, 'No complete closing formation exposure before cleanup')
-                        .toBeGreaterThan(0);
                 }
                 expect.soft(evidence?.observedAgents, 'Missing browser socket observations').toBe(expected);
                 expect.soft(evidence?.serverOpens, 'Missing API socket observations').toBeGreaterThanOrEqual(expected);

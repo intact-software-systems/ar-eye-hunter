@@ -27,6 +27,9 @@ interface SocketEvent {
     readonly atEpochMs: number;
     readonly code?: number | null;
 }
+
+type RecordActivity = (state: Activity, event: SocketEvent) => void;
+
 export function observeApiSockets(directory: string, handlers: SocketHandlers): void {
     const path = join(directory, 'socket.jsonl');
     writeFileSync(path, '', { mode: 0o600, flag: 'wx' });
@@ -46,50 +49,10 @@ export function observeApiSockets(directory: string, handlers: SocketHandlers): 
         const state: Activity = { socket: ++ordinal, lastActivityAtEpochMs: Date.now(), sent: -1, received: -1 };
         sockets.set(ws, state);
         record(state, { kind: 'open', atEpochMs: state.lastActivityAtEpochMs });
-        const request = ws.close;
-        ws.close = function (...args) {
-            record(state, { kind: 'close-requested', atEpochMs: Date.now(), code: args[0] });
-            return request.apply(this, args);
-        };
-        const send = ws.send;
-        ws.send = function (...args) {
-            let result: number;
-            try {
-                result = send.apply(this, args);
-            }
-            catch (error) {
-                record(state, { kind: 'send-error', atEpochMs: Date.now() });
-                throw error;
-            }
-            // Bun accepts -1 into its buffer. A zero can also mean an already closed socket.
-            if (result === 0) {
-                record(state, { kind: 'dropped', atEpochMs: Date.now() });
-                return result;
-            }
-            state.lastActivityAtEpochMs = Date.now();
-            if (result === -1) {
-                record(state, { kind: 'backpressure', atEpochMs: state.lastActivityAtEpochMs });
-            }
-            else if (state.sent !== Math.floor(state.lastActivityAtEpochMs / 1000)) {
-                record(state, { kind: 'sent', atEpochMs: state.lastActivityAtEpochMs });
-            }
-            state.sent = Math.floor(state.lastActivityAtEpochMs / 1000);
-            return result;
-        };
+        observeSocketWrites(ws, state, record);
         return open.call(this, ws);
     };
-    // Bun exposes incoming control frames. Do not change application idle time
-    // or assume that each pong identifies a specific outbound ping.
-    for (const kind of ['ping', 'pong'] as const) {
-        const receive = handlers[kind];
-        handlers[kind] = function (ws, data) {
-            const state = sockets.get(ws);
-            if (state) {
-                record(state, { kind, atEpochMs: Date.now() });
-            }
-            return receive?.call(this, ws, data);
-        };
-    }
+    observeControlFrames(handlers, sockets, record);
     handlers.message = function (ws, data) {
         const state = sockets.get(ws);
         if (state) {
@@ -116,4 +79,60 @@ export function observeApiSockets(directory: string, handlers: SocketHandlers): 
         }
         return close.call(this, ws, code, reason);
     };
+}
+
+function observeSocketWrites(
+    ws: ApiSocket,
+    state: Activity,
+    record: RecordActivity
+): void {
+    const request = ws.close;
+    ws.close = function (...args) {
+        record(state, { kind: 'close-requested', atEpochMs: Date.now(), code: args[0] });
+        return request.apply(this, args);
+    };
+    const send = ws.send;
+    ws.send = function (...args) {
+        let result: number;
+        try {
+            result = send.apply(this, args);
+        }
+        catch (error) {
+            record(state, { kind: 'send-error', atEpochMs: Date.now() });
+            throw error;
+        }
+        // Bun accepts -1 into its buffer. A zero can also mean an already closed socket.
+        if (result === 0) {
+            record(state, { kind: 'dropped', atEpochMs: Date.now() });
+            return result;
+        }
+        state.lastActivityAtEpochMs = Date.now();
+        if (result === -1) {
+            record(state, { kind: 'backpressure', atEpochMs: state.lastActivityAtEpochMs });
+        }
+        else if (state.sent !== Math.floor(state.lastActivityAtEpochMs / 1000)) {
+            record(state, { kind: 'sent', atEpochMs: state.lastActivityAtEpochMs });
+        }
+        state.sent = Math.floor(state.lastActivityAtEpochMs / 1000);
+        return result;
+    };
+}
+
+function observeControlFrames(
+    handlers: SocketHandlers,
+    sockets: WeakMap<ApiSocket, Activity>,
+    record: RecordActivity
+): void {
+    // Bun exposes incoming control frames. Do not change application idle time
+    // or assume that each pong identifies a specific outbound ping.
+    for (const kind of ['ping', 'pong'] as const) {
+        const receive = handlers[kind];
+        handlers[kind] = function (ws, data) {
+            const state = sockets.get(ws);
+            if (state) {
+                record(state, { kind, atEpochMs: Date.now() });
+            }
+            return receive?.call(this, ws, data);
+        };
+    }
 }

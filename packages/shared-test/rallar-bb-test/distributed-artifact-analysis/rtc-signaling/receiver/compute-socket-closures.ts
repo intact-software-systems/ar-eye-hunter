@@ -1,7 +1,16 @@
-import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from '../../../../../shared/api/api-json-value.ts';
+import {
+    isApiJsonObject,
+    type ApiJsonObject,
+    type ApiJsonValue
+} from '../../../../../shared/api/api-json-value.ts';
+
 import { computeDurationSummary, type DurationSummary } from '../../mixed-rtc/timing/compute-duration-summary.ts';
 
-import { SocketTimeline, type ActivitySecond, type SocketActivity } from './socket-timeline.ts';
+import {
+    SocketTimeline,
+    type ActivitySecond,
+    type SocketActivity
+} from './socket-timeline.ts';
 
 export interface BrowserSocketSnapshot {
     readonly sent: readonly number[];
@@ -49,6 +58,27 @@ interface ReplicaClosures {
     readonly formation: DurationSummary;
 }
 
+interface Pressure {
+    backpressured: number;
+    drains: number;
+    dropped: number;
+    sendErrors: number;
+}
+interface ServerTraffic extends Pressure {
+    readonly sendingSockets: number;
+}
+interface ServerClose extends SocketClose, Pressure {
+    readonly socket: number;
+}
+
+interface SocketObservation {
+    readonly kind: ApiJsonValue | undefined;
+    readonly socket: number;
+    readonly atEpochMs: number;
+    readonly code: number | null;
+    readonly lastActivityAtEpochMs: ApiJsonValue | undefined;
+}
+
 // Clocks share a local host. Socket ordinals belong to the API process only.
 // Neither timestamps nor close codes establish cross-process identity.
 export function computeSocketClosures(input: ReplicaObservations): ReplicaClosures | null {
@@ -91,19 +121,6 @@ export function computeSocketClosures(input: ReplicaObservations): ReplicaClosur
     };
 }
 
-interface Pressure {
-    backpressured: number;
-    drains: number;
-    dropped: number;
-    sendErrors: number;
-}
-interface ServerTraffic extends Pressure {
-    readonly sendingSockets: number;
-}
-interface ServerClose extends SocketClose, Pressure {
-    readonly socket: number;
-}
-
 function emptyPressure(): Pressure {
     return { backpressured: 0, drains: 0, dropped: 0, sendErrors: 0 };
 }
@@ -120,24 +137,13 @@ function serverEvidence(
     const serverCloses: ServerClose[] = [];
     const totals = emptyPressure();
     for (const row of rows) {
-        if (!isApiJsonObject(row)) {
-            throw new Error('Invalid socket event');
-        }
-        const { kind, socket, atEpochMs, code, lastActivityAtEpochMs } = row;
-        if (
-            typeof socket !== 'number' || typeof atEpochMs !== 'number' || (code !== null && typeof code !== 'number')
-        ) {
-            throw new Error('Invalid socket observation');
-        }
+        const { kind, socket, atEpochMs, code, lastActivityAtEpochMs } = toSocketObservation(row);
         if (atEpochMs >= timeline.cutoff) {
             continue;
         }
         if (kind === 'ping' || kind === 'pong') {
-            keepalives.push({
-                kind,
-                socket,
-                ...timeline.activity(atEpochMs, lastActivityAtEpochMs, opens.get(socket) ?? null)
-            });
+            const activity = timeline.activity(atEpochMs, lastActivityAtEpochMs, opens.get(socket) ?? null);
+            keepalives.push({ kind, socket, ...activity });
             continue;
         }
         const counts = pressure.get(socket) ?? emptyPressure();
@@ -192,4 +198,17 @@ function pressureCounter(kind: ApiJsonValue | undefined): keyof Pressure {
         default:
             throw new Error('Unexpected socket event');
     }
+}
+
+function toSocketObservation(row: ApiJsonValue): SocketObservation {
+    if (!isApiJsonObject(row)) {
+        throw new Error('Invalid socket event');
+    }
+    const { kind, socket, atEpochMs, code, lastActivityAtEpochMs } = row;
+    if (
+        typeof socket !== 'number' || typeof atEpochMs !== 'number' || (code !== null && typeof code !== 'number')
+    ) {
+        throw new Error('Invalid socket observation');
+    }
+    return { kind, socket, atEpochMs, code, lastActivityAtEpochMs };
 }
