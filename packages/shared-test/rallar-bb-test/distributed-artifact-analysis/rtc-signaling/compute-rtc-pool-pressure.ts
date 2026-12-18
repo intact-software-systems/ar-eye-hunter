@@ -164,6 +164,7 @@ function summarize(observations: Observations, batch?: VolatileDrain): PressureW
             }
             const { deferredMs, wait } = row;
             totals.correlated++;
+            totals.preSendMs += row.leaseWaitMs ?? 0;
             if (deferredMs === null) {
                 continue;
             }

@@ -26,6 +26,7 @@ export interface QueryDispatch {
     readonly kind: 'query';
     readonly at: number;
     readonly key: string;
+    readonly leaseWaitMs: number | null;
     readonly assignmentMs: number | null;
     readonly deferredMs: number | null;
     readonly wait: { readonly waiting: number; readonly fullyLeased: boolean; } | undefined;
@@ -54,15 +55,23 @@ export function decodeRtcPoolObservation(row: ApiJsonValue): Lease | QueryDispat
     }
     const { queryPreSendMs, queryResponseMs, queryCompletionMs, deferredMs } = row;
     if (
-        row.kind !== 'query' || !isNonnegativeNumber(queryPreSendMs) || !isNonnegativeNumber(queryResponseMs) ||
+        row.kind !== 'query' ||
+        !isNonnegativeNumber(queryPreSendMs) || !isNonnegativeNumber(queryResponseMs) ||
         !isNonnegativeNumber(queryCompletionMs)
     ) {
         return undefined;
     }
     const key = queryPhaseKey(queryPreSendMs, queryResponseMs, queryCompletionMs);
+    let leaseWaitMs: number | null = null;
+    if (row.leaseWaitMs !== undefined) {
+        if (!isNonnegativeNumber(row.leaseWaitMs) || row.assignmentMs !== row.leaseWaitMs) {
+            return { kind: 'invalid-dispatch', key };
+        }
+        leaseWaitMs = row.leaseWaitMs;
+    }
     if (
         !isNonnegativeNumber(at) ||
-        (deferredMs !== null && (!isNonnegativeNumber(deferredMs) || deferredMs > queryPreSendMs))
+        (deferredMs !== null && (!isNonnegativeNumber(deferredMs) || deferredMs > (leaseWaitMs ?? queryPreSendMs)))
     ) {
         return { kind: 'invalid-dispatch', key };
     }
@@ -74,13 +83,15 @@ export function decodeRtcPoolObservation(row: ApiJsonValue): Lease | QueryDispat
         reserved: typeof row.reserved === 'boolean' ? row.reserved : null,
         at,
         key,
-        assignmentMs: isNonnegativeNumber(row.assignmentMs) && row.assignmentMs <= queryPreSendMs
+        leaseWaitMs,
+        assignmentMs: isNonnegativeNumber(row.assignmentMs) && row.assignmentMs <= (leaseWaitMs ?? queryPreSendMs)
             ? row.assignmentMs
             : null,
         deferredMs,
         ahead,
         wait: wait && { waiting: wait.waiting, fullyLeased: wait.fullyLeased },
-        transactionPick: wait && deferredMs !== null && ahead?.head === 'transaction' && ahead.position === wait.waiting
+        transactionPick: wait && deferredMs !== null && (ahead?.head === 'transaction' || ahead?.head === 'reserve') &&
+                ahead.position === wait.waiting
             ? decodeTransactionPick(row.transactionPick, wait)
             : null
     };

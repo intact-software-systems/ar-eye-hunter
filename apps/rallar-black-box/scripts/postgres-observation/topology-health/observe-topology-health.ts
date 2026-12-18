@@ -43,24 +43,27 @@ function classifyShutdown(error: Error | undefined, renewalErrors: WeakSet<Error
     return { source: 'unknown', reason: 'unknown' };
 }
 
-// renewStreamLease executes one UPDATE. If that changes, never attribute
-// a single query's duration to an ambiguous renewal.
+// BEGIN, SET LOCAL and COMMIT also have query traces. Only the lease UPDATE
+// receives a pool route. Suppress timing if several updates match.
 class Renewal {
-    private starts = 0;
+    private updates = 0;
     timing: DriverTiming | undefined;
 
     bind(): (timing: DriverTiming) => void {
-        this.starts++;
-        this.timing = undefined;
         return (timing: DriverTiming) => {
-            if (this.starts === 1) {
-                this.timing = timing;
+            if (timing.poolMax !== null) {
+                this.updates++;
+                this.timing = this.updates === 1 ? timing : undefined;
             }
         };
     }
 }
 
 const currentRenewal = new AsyncLocalStorage<Renewal>();
+
+export function isRenewingLease(): boolean {
+    return currentRenewal.getStore() !== undefined;
+}
 
 export function bindRenewalQuery(): ((timing: DriverTiming) => void) | undefined {
     return currentRenewal.getStore()?.bind();

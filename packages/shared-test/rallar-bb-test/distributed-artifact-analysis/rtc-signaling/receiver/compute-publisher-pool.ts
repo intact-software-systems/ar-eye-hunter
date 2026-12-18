@@ -27,6 +27,8 @@ interface AssignmentTotals {
     readonly assignments: number;
     readonly waiting: number;
     readonly waitingToAssignmentMs: number | null;
+    readonly reserveHeadToAssignmentMs: number | null;
+    readonly blockedReserve: number;
     readonly transactionHeadToAssignmentMs: number | null;
     readonly fullyLeased: number;
     readonly blockedTransaction: number;
@@ -129,15 +131,18 @@ function totals(rows: readonly Assignment[] = []): AssignmentTotals {
     }
     // Snapshot categories overlap. Their intervals do not imply a blocker stayed in place.
     const waiting = rows.filter((row) => row.waiting !== null);
-    const blocked = rows.filter((row) => row.transactionPick);
+    const blocked = rows.filter((row) => row.transactionPick && row.ahead?.head === 'transaction');
+    const reserve = rows.filter((row) => row.transactionPick && row.ahead?.head === 'reserve');
     return {
         assignments: rows.length,
         waiting: waiting.length,
         waitingToAssignmentMs: sum('deferredToAssignmentMs', waiting),
+        reserveHeadToAssignmentMs: sum('deferredToAssignmentMs', reserve),
+        blockedReserve: reserve.length,
         transactionHeadToAssignmentMs: sum('deferredToAssignmentMs', blocked),
         fullyLeased: rows.filter((row) => row.fullyLeased).length,
         blockedTransaction: blocked.length,
-        transactionInflight: rows.filter((row) => row.transactionPick?.inflight).length,
+        transactionInflight: blocked.filter((row) => row.transactionPick?.inflight).length,
         preSendMs: sum('preSendMs'),
         beforeDeferralMs: sum('beforeDeferralMs'),
         deferredToAssignmentMs: sum('deferredToAssignmentMs'),

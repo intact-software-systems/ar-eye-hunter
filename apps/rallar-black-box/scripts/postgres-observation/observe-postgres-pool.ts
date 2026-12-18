@@ -7,9 +7,10 @@ import { isApiJsonObject, type ApiJsonObject } from '../../../../packages/shared
 
 import { bindHeartbeatQuery } from './heartbeat/observe-heartbeats.ts';
 import { PostgresTransactionLeases } from './postgres-transaction-leases.ts';
-import { ahead, assignments, transactionPicks } from './postgres-wait-queue.ts';
+import { ahead, assignments, leaseWaits, transactionPicks } from './postgres-wait-queue.ts';
 import { readLivenessCapture } from './read-liveness-capture.ts';
 import {
+    batchAdmissions,
     generationReads,
     readReservationMode,
     renewalRoutes,
@@ -17,7 +18,7 @@ import {
 } from './rtc-pool-reservation.ts';
 import { bindRenewalQuery } from './topology-health/observe-topology-health.ts';
 
-interface Wait {
+export interface PoolWait {
     readonly waiting: number;
     readonly leased: number;
     readonly idle: number;
@@ -28,7 +29,7 @@ interface Wait {
 interface Dispatch {
     readonly finishRenewal: ReturnType<typeof bindRenewalQuery>;
     readonly phase: ReturnType<typeof bindHeartbeatQuery>;
-    wait?: Wait;
+    wait?: PoolWait;
     deferredAt?: number;
 }
 
@@ -187,8 +188,12 @@ function recordQuery(pool: PoolObservation, trace: ApiJsonObject, dispatch: Disp
     // supplies queue pressure evidence, and neither timestamp reports ordinary query assignment.
     const end = dispatch.deferredAt;
     transactions.query(trace, { queued, sent, firstByte, complete });
-    const deferredMs = end !== undefined && queued <= end && end <= sent ? sent - end : null;
-    const wait = deferredMs === null ? undefined : dispatch.wait;
+    const admission = batchAdmissions.get(trace);
+    const job = admission?.job ?? trace;
+    const wait = admission ? leaseWaits.get(job) : dispatch.wait;
+    const deferredMs = admission
+        ? wait ? admission.leaseWaitMs : null
+        : end !== undefined && queued <= end && end <= sent ? sent - end : null;
     const assigned = assignments.get(trace);
     const timing = {
         assignmentMs: assigned !== undefined && assigned >= queued && assigned <= sent ? assigned - queued : null,
@@ -211,15 +216,16 @@ function recordQuery(pool: PoolObservation, trace: ApiJsonObject, dispatch: Disp
         generationRead: generationReads.has(trace),
         reserved: reservedReads.has(trace),
         atEpochMs: Date.now(),
-        ahead: ahead.get(trace) ?? null,
-        transactionPick: transactionPicks.get(trace) ?? null,
+        ahead: ahead.get(job) ?? null,
+        transactionPick: transactionPicks.get(job) ?? null,
         ...timing,
+        ...(admission && { leaseWaitMs: admission.leaseWaitMs, assignmentMs: admission.leaseWaitMs }),
         deferredMs,
         ...(wait ?? { waiting: null, leased: null, idle: null, opening: null, connections: null })
     });
 }
 
-function readWait(stats: ApiJsonObject): Wait | undefined {
+function readWait(stats: ApiJsonObject): PoolWait | undefined {
     const { waiting, leased, idle, opening, connections } = stats;
     if (
         isNonnegativeNumber(waiting) && isNonnegativeNumber(leased) && isNonnegativeNumber(idle) &&

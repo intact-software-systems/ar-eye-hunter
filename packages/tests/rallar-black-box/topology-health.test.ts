@@ -147,6 +147,7 @@ it('attributes only the single renewal query across concurrent completion contex
             return { status: 'registered', stream };
         },
         async renewStreamLease() {
+            bindRenewalQuery()?.({ poolMax: null, reserved: null, assignmentMs: null, waiting: null, queryPreSendMs: 1, queryResponseMs: 1, queryCompletionMs: 1 });
             captures.push(bindRenewalQuery());
             if (captures.length === 2) {
                 captures.push(bindRenewalQuery());
