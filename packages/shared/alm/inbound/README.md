@@ -320,10 +320,24 @@ Example: the server confirms 4, which waits on 3; 3 is lost and ends; the origin
 arrives, 4 is released, then 5. No stored row changes: 4's slot still waits on 3, and delivery decides. At the WS server
 a delivery whose waited sequence has no stored slot and that the position passed waits on it no longer, only on each
 delivery still owed below it (`readOrderingPredecessor`, `isALInboundDeliveryOwedBelow`), so 4 goes before 5 in any
-claim order. A session keeps `main`'s answer, `resync-required`. At the WS server such a skip is not announced, and it
-includes a copy that is next in order whose consumer fails until its lifetime ends: 1 delivered, 2 fails until it
-expires, then 3 and 4 are delivered where `main` answers them `resync-required`
-([limits page](../../../../docs/rallar-alm-limits.md#delivery-and-repeats)).
+claim order. At the WS server such a skip is not announced, and it includes a copy that is next in order whose consumer
+fails until its lifetime ends: 1 delivered, 2 fails until it expires, then 3 and 4 are delivered where `main` answers
+them `resync-required` ([limits page](../../../../docs/rallar-alm-limits.md#delivery-and-repeats)). A session no longer
+answers `resync-required` for a sequence its delivery passes: it tells the app of that sequence once, in its place, and
+delivers the copies after it. The reason is `held-message-expired` for a copy whose lifetime ended, `held-message-lost`
+for a copy whose stored rows the page's retention ended before its lifetime, and `delivery-unfinished` for a copy whose
+delivery row ended `FAILED` or `NON_RETRYABLE`, told by the delivery after it. In the example, a session delivers 1,
+tells 2 `held-message-expired`, and delivers 3 and 4.
+
+A session's copy that is handed to the app under a claim whose 10 s lease ends after the copy's lifetime is kept until
+that lease ends, and no later (`computeALSessionDeliveryLeaseMutations`, D3). The claim keeps the copy's slot, message
+row, owner row, delivery progress and record; it does not renew the claim or keep the copy's work row. While the claim
+lasts, nothing is told of the copy, the copy after it waits, and the handler's completion commits as usual, late or
+not. When the lease ends without a completion, because the tab holding it died or its handler is slower than the
+lease, the copy is told `held-message-expired` and the copy after it is delivered; the copy is not handed to anyone
+again and no row ends `FAILED`. A retry is a new claim: one made before the lifetime ended keeps the copy until its own
+lease ends. A copy with no lifetime, or whose lifetime ends after the lease, costs no write. The WS server hands a
+claimed copy on as before.
 
 The rewrite of another message's slot is the `set-buffered` row of a slot on the observed track, in the commit that
 deletes the older slot and under its observation fence over the track's buffered slots, ruled on 2026-12-09 ("Approve,

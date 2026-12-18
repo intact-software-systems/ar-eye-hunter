@@ -217,10 +217,6 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: Every carrier; hop-ordered tracks with a `supersedenceKey`.
   - Removed by: Nothing planned.
   - Source: [inbound README](../packages/shared/alm/inbound/README.md) on the superseded held slot; #1132; #1138. Ruled 2026-12-09, on the rewrite of the waiting slot of another message: "Approve, in store entry (Recommended)" ([D1102](decisions/alm/d962-onwards.md#d1102)); 2026-12-09, on the delivery gate's stalls on a record that contradicts itself: "Keep strict gate (Recommended)" ([D1103](decisions/alm/d962-onwards.md#d1103)). [R20]
-- **Stated; not ruled.** At a browser session, an ordered track whose position rests on a sequence with no stored slot delivers nothing more. A held copy at the top of the run a release delivers can expire first: 3 held, 4 held with a 2 s lifetime that ends, then 2 arrives, and 1, 2 and 3 are delivered with the position at 4. A release can also step over, last, a sequence a newer message of its `supersedenceKey` deleted, once the copy that waited on it expired; or a held copy can expire before the copy that closes its gap arrives. No delivery completes that sequence, every later copy waits on it, and the strict delivery gate ends each `resync-required`: 5 and 6 above. The application can read its state again, but the track stays stopped: in a run, nine more sends over 270 s each ended `resync-required`. It ends with the track's lifetime, or when the sender uses another `orderingKey` (from reading, not run). The WS server no longer stops here since #1176 (under [Closed](#closed)).
-  - Applies to: Every carrier, at a session; hop-ordered tracks. No `supersedenceKey` is needed.
-  - Removed by: #1185 (open), ruled 2026-12-12: "Yes, in the browser now (Recommended)" (its D1109).
-  - Source: [D1106](decisions/alm/d962-onwards.md#d1106); [inbound README](../packages/shared/alm/inbound/README.md) on the stored copy the WS server's release would pass; "a browser session past a held copy that expired" in `al-inbound-carrier-prior-below-position.test.ts`, as on `main`. Ruled 2026-12-15 for the WS server only: "No write, fix the check (Recommended)". [R26]
 - **Stated; not ruled.** At the WS server, a track that has delivered waits without bound behind a WS send that never reaches it while the origin keeps sending unreceipted. Each unreceipted send names the one before it, which the origin still awaits, so each is held behind the missing one and nothing more is delivered: in a run with a real origin, `chat-1` and `chat-2` arrived while 47 more were sent over 48 s, each with a 30 s lifetime. The wait ends when the origin goes quiet past every held copy's deadline (the held copies expire undelivered, with no `resync-required`, and the next send is delivered), when the track holds 256 copies (each later copy ends `resync-required`), or when the track's lifetime ends: about 60 minutes without a send by default, the later of the track's lifetime and the last copy's deadline, restarted by each send. The WS server has no resynchronization owner, so nothing an application does resets the track; another `orderingKey` starts a new one (from reading, not run). Receipted sends wait only until the lost send has ended and a later send passes it. The same on `main`.
   - Applies to: `ws` and the WS leg of `rtc-with-ws-fallback`, at the WS server; hop-ordered unreceipted tracks.
   - Removed by: Not built. A bound at the WS server is to be designed in its own pull request, ruled 2026-12-16: "Design it now, own PR (Recommended)" (D1106); the design needs its own answer before any code.
@@ -229,7 +225,7 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws` and the WS leg of `rtc-with-ws-fallback`, at the WS server; hop-ordered tracks.
   - Removed by: Nothing planned; a backlog item.
   - Source: `resolveALOutboundCarrierPriorSeq` in [`to-al-outbound-origin-ordering.ts`](../packages/shared/alm/outbound/admission/sequencing/to-al-outbound-origin-ordering.ts); [D1106](decisions/alm/d962-onwards.md#d1106). [R26]
-- **Stated limit for 1.0.** Ordered means that messages start in order, not that one is handled at a time: at a server with two or more workers on one database, the next message of a track can start while another worker's handler still runs the one before it. Two ways lead there. A handler that runs past the 10 s work lease: another worker claims the same message and handles it twice, and the next one follows (as on `main`). A message whose lifetime ends while its handler still runs: its stored row goes with it, nothing stored says it is still being handled, and the next one starts (since #1176; `main` did so only for a released message next in sequence, and otherwise held or stopped the track). The second needs a message with less than about 10 s left to live and a handler slower than that. A handler that reads, works and then writes can put an older value over a newer one: compare the message's sequence (`ordering.seq`) with the last one written when you write. A browser session is as on `main`.
+- **Stated limit for 1.0.** Ordered means that messages start in order, not that one is handled at a time: at a server with two or more workers on one database, the next message of a track can start while another worker's handler still runs the one before it. Two ways lead there. A handler that runs past the 10 s work lease: another worker claims the same message and handles it twice, and the next one follows (as on `main`). A message whose lifetime ends while its handler still runs: its stored row goes with it, nothing stored says it is still being handled, and the next one starts (since #1176; `main` did so only for a released message next in sequence, and otherwise held or stopped the track). The second needs a message with less than about 10 s left to live and a handler slower than that. A handler that reads, works and then writes can put an older value over a newer one: compare the message's sequence (`ordering.seq`) with the last one written when you write. A browser session waits for a handler past the message's lifetime until the tab's 10 s claim ends, with nothing told and the next message held. A handler slower than that claim is the stated limit there: at the claim's end the message is told `held-message-expired` and the next one is delivered while the handler still runs. With two tabs of a session the other tab tells and delivers at the claim's end; a single tab runs no delivery while its handler runs, so its app hears the notice and the next message after the handler returns. The claim is not renewed (ruled 2026-12-18: "Wait up to the claim (Recommended)").
   - Applies to: `ws` and the WS leg of `rtc-with-ws-fallback`, at a server with two or more workers; hop-ordered tracks.
   - Removed by: Nothing planned.
   - Source: [Developer guide](rallar-alm-guide.md#on-the-server); "while the application still holds it" in `al-inbound-carrier-prior-below-position.test.ts` (shown on an in-memory store, not on PostgreSQL); [D1106](decisions/alm/d962-onwards.md#d1106). Ruled 2026-12-16: "State it as a limit (Recommended)". [R26]
@@ -746,6 +742,17 @@ who looks for it finds where it went.
   path for other senders. The WS server's caps now refuse a hop-ordered data send past its track's
   rate; the entry under [Ordering](#ordering) states the refusal and what is left, over RTC
   included. Ruled 2026-11-29: "A caps limit, in caps work (Recommended)". [R1, S7]
+- **Closed by #1185.** At a browser session, an ordered track whose position rested on a sequence
+  with no stored slot delivered nothing more: a held copy that expired at the top of a released
+  run, a sequence a newer message of its `supersedenceKey` deleted, or a held copy that expired
+  before its gap closed. Every later copy waited on it and the strict delivery gate ended each
+  `resync-required`; in a run, nine more sends over 270 s did so. A session now tells the app of
+  such a sequence once, in its place, and delivers the copies after it: `held-message-expired` for
+  a copy whose lifetime ended, `held-message-lost` for one whose stored rows the page's retention
+  ended first, and `delivery-unfinished` for one whose delivery ended `FAILED` or
+  `NON_RETRYABLE`; it asks no resynchronization. Source: "a browser session past a held copy that
+  expired" in `al-inbound-carrier-prior-below-position.test.ts`. Ruled 2026-12-12: "Yes, in the
+  browser now (Recommended)" (D1109). [R26]
 - **Closed by #1176.** At the WS server, a held copy whose carrier prior the position had already
   passed waited forever, as did a stored copy a later copy passed; both are now released in order on
   the release, arrival and bounded-hold paths, and delivery steps over a passed sequence with no
@@ -770,8 +777,7 @@ who looks for it finds where it went.
 Each line names the open pull request and the entries on this page it changes. None of them is on
 `main`.
 
-- #1185: a browser session moves past a passed sequence with no stored slot, as the WS server does,
-  and states the skip ([Delivery and repeats](#delivery-and-repeats), [R26]).
+None now.
 
 Merged and changing no entry here: #999, the `message-end-stored` outbound diagnostic (D790),
 which the `durable-takeover` owner waits on after its cancel, #998 (lane recipes wait on
