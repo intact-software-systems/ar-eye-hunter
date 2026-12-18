@@ -2,12 +2,8 @@ import type { ALDeliveryCarrier } from '../../../al-contracts/al-control-value-c
 import type { ALInboundMessageReference } from '../al-inbound-canonical-message.ts';
 import type { ALInboundResolvedDeliverySnapshot } from '../al-inbound-ordering-validation.ts';
 import type { ALInboundOrderingSkipReason } from './al-inbound-ordering-skip.ts';
-import {
-    toALSessionNotice,
-    toALSessionNoticesAdded,
-    type ALSessionConversation,
-    type ALSessionNotice
-} from './al-session-conversation.ts';
+import { toALSessionNotice, type ALSessionConversation, type ALSessionNotice } from './al-session-conversation.ts';
+import { toALSessionNoticesAdded } from './al-session-notices.ts';
 
 /** How long a lane that claimed notices tells them alone: past it, another lane or tab tells them. */
 export const AL_SESSION_TELLING_LEASE_MS = 5_000;

@@ -10,7 +10,6 @@ import type { ALInboundMessageReference } from '../al-inbound-canonical-message.
 import type { ALInboundOrderingSkipReason } from './al-inbound-ordering-skip.ts';
 import {
     toALSessionNotice,
-    toALSessionNoticesAdded,
     type ALSessionArrived,
     type ALSessionConversation,
     type ALSessionConversationName,
@@ -18,6 +17,7 @@ import {
     type ALSessionGapAsk,
     type ALSessionNotice
 } from './al-session-conversation.ts';
+import { toALSessionNoticesAdded } from './al-session-notices.ts';
 import { resolveALSessionGoneReason } from './compute-al-session-telling.ts';
 
 /**

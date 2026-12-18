@@ -5,7 +5,6 @@ import {
     AL_MESSAGE_RESOURCE_LIMITS
 } from '../../../al-contracts/al-message-resource-limits.ts';
 import type { ALOrderingTrackSnapshot, ALSeqRange } from '../../../al-contracts/al-runtime.ts';
-import { computeALSeqRangeDifference } from '../../../al-contracts/al-seq-range.ts';
 import {
     decodeALAdmissionArray,
     decodeALAdmissionCarrier,
@@ -19,6 +18,7 @@ import type { ALInboundAdmissionObservations } from '../al-inbound-admission-sto
 import type { ALInboundMessageReference } from '../al-inbound-canonical-message.ts';
 import { computeALGapRenewalDelayMs } from '../gap-renewal/compute-al-inbound-gap-renewal.ts';
 import type { ALInboundOrderingSkipReason } from './al-inbound-ordering-skip.ts';
+import { decodeALSessionNotices } from './al-session-notices.ts';
 
 /** What a gap's asks send: the peer the gap NACK of the copy that revealed it went to, and whether that NACK was signed. */
 export interface ALSessionGapAsk {
@@ -184,32 +184,6 @@ export function toALSessionNotice(
     };
 }
 
-/**
- * A record's notices with `added` stored beside `kept`: a sequence a notice already holds, told or being told, gets no
- * second notice whatever the reason, so each skip is told once; what is left of an added range is stored in its parts.
- * Every step that adds a notice stores its record's notices through this.
- */
-export function toALSessionNoticesAdded(
-    kept: readonly ALSessionNotice[],
-    added: readonly ALSessionNotice[]
-): readonly ALSessionNotice[] {
-    const notices = added.reduce<readonly ALSessionNotice[]>(
-        (stored, notice) => [
-            ...stored,
-            ...stored
-                .reduce<readonly ALSeqRange[]>(
-                    (left, each) => computeALSeqRangeDifference(left, { from: each.fromSeq, to: each.throughSeq }),
-                    [{ from: notice.fromSeq, to: notice.throughSeq }]
-                )
-                .map((part) => ({ ...notice, fromSeq: part.from, throughSeq: part.to }))
-        ],
-        kept
-    );
-    const sorted = [...notices].sort((left, right) => left.fromSeq - right.fromSeq);
-    assertALSessionNoticesApart(sorted);
-    return sorted;
-}
-
 /** The notices of a stored position: none for the WS server's snapshot. */
 export function toALSessionNotices(snapshot: ALOrderingTrackSnapshot | undefined): readonly ALSessionNotice[] {
     return isALSessionConversation(snapshot) ? snapshot.notices : [];
@@ -244,7 +218,7 @@ export function decodeALSessionConversationFields(
         epoch: decodeALAdmissionNumber(value['epoch']),
         gaps: decodeALSessionConversationGaps(value['gaps'], snapshot),
         arrived: decodeALAdmissionArray(value['arrived'], decodeArrived),
-        notices: decodeNotices(value['notices'])
+        notices: decodeALSessionNotices(value['notices'])
     };
 }
 
@@ -275,16 +249,6 @@ export const AL_SESSION_CONVERSATION_FIELDS = [
     'notices'
 ] as const;
 const GAP_FIELDS = ['from', 'to', 'message', 'carrier', 'dueAtMs', 'ask'] as const;
-const NOTICE_FIELDS = ['fromSeq', 'throughSeq', 'reason', 'carrier', 'message', 'telling'] as const;
-const NOTICE_REASONS: ReadonlySet<string> = new Set<ALInboundOrderingSkipReason>([
-    'delivery-unfinished',
-    'gave-up',
-    'held-message-expired',
-    'held-message-lost',
-    'held-message-replaced',
-    'held-message-refused',
-    'started-here'
-]);
 const ASK_FIELDS = ['toPeerId', 'traceId', 'signsForRecipient'] as const;
 
 function decodeGapTerms(value: unknown): ALSessionGapTerms {
@@ -330,45 +294,4 @@ function decodeArrived(value: unknown): ALSessionArrived {
         deliverableUntilMs: decodeALAdmissionNumber(arrived.deliverableUntilMs),
         message: decodeMessageReference(arrived.message)
     };
-}
-
-function isNoticeReason(value: unknown): value is ALInboundOrderingSkipReason {
-    return typeof value === 'string' && NOTICE_REASONS.has(value);
-}
-
-/** Stored notices are ordered, apart and each a range with a known reason. */
-function decodeNotices(value: unknown): readonly ALSessionNotice[] {
-    const notices = decodeALAdmissionArray(value, (entry): ALSessionNotice => {
-        const notice = decodeALAdmissionRecord(entry, NOTICE_FIELDS);
-        const reason = notice.reason;
-        if (!isNoticeReason(reason)) {
-            throw new TypeError('Persisted conversation notice must name a known reason');
-        }
-        return {
-            fromSeq: decodeALAdmissionNumber(notice.fromSeq),
-            throughSeq: decodeALAdmissionNumber(notice.throughSeq),
-            reason,
-            carrier: decodeALAdmissionCarrier(notice.carrier),
-            message: decodeMessageReference(notice.message),
-            telling: notice.telling === null ? null : decodeTelling(notice.telling)
-        };
-    });
-    assertALSessionNoticesApart(notices);
-    return notices;
-}
-
-/** A record's notices are ranges, lowest first and apart: what its decoder reads and every step that adds one keeps. */
-function assertALSessionNoticesApart(notices: readonly ALSessionNotice[]): void {
-    if (
-        notices.some((notice, index) =>
-            notice.throughSeq < notice.fromSeq || notice.fromSeq <= (notices[index - 1]?.throughSeq ?? 0)
-        )
-    ) {
-        throw new TypeError('Persisted conversation notices must be ranges, lowest first and apart');
-    }
-}
-
-function decodeTelling(value: unknown): ALSessionNoticeTelling {
-    const telling = decodeALAdmissionRecord(value, ['workerId', 'untilMs']);
-    return { workerId: decodeALAdmissionString(telling.workerId), untilMs: decodeALAdmissionNumber(telling.untilMs) };
 }

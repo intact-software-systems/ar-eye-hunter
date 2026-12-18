@@ -53,8 +53,8 @@ describe('a session record under every write a session makes to it', () => {
         for (let step = 0; step < STEPS; step += 1) {
             trace.push(applyWrite(world));
             if (world.record !== undefined) {
-                const stored: unknown = JSON.parse(JSON.stringify(world.record));
-                expect(() => decodeALInboundOrderingSnapshot(stored), trace.join('\n')).not.toThrow();
+                const record = JSON.stringify(world.record);
+                expect(() => decodeALInboundOrderingSnapshot(JSON.parse(record)), trace.join('\n')).not.toThrow();
             }
         }
     });
