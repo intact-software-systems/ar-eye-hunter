@@ -108,3 +108,9 @@ Join in during a tap twice. The meeting walk now pauses during the
 greeting and game, resuming when the visit ends. Post runs are excluded.
 The final group passed 122 unit checks and four WebKit phone journeys
 covering a portrait after reload, landscape layout, Pass and Hide.
+
+The integration run found that the picture selector left only 23% of
+the resting message visible on a 320 px phone. Review prompted testing
+with a mural selected too. Shorter actions and a compact row preserve
+the preview, selectors, message and save button. WebKit and Chromium
+both passed at 320 × 568 with 125% text, including the selected picture.

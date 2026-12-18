@@ -162,6 +162,8 @@ test('enlarged cabin choices and Build controls fit a narrow phone', async ({ pa
     await page.setViewportSize({ width: 320, height: 568 });
     await build(page);
     await expectPorchClearOfSave(page);
+    await page.getByLabel('Nest picture').selectOption({ index: 1 });
+    await expectPorchClearOfSave(page);
     await page.addStyleTag({ content: 'html { font-size: 125% !important }' });
     await button(page, 'Lagoon').click();
     await page.getByLabel('Right side').selectOption('Cushion');

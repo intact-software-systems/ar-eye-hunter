@@ -1,5 +1,7 @@
 # Fjordfall · The Wonder of Creation
 
+[Play guide and slice evidence](../../apps/fjordfall/audit/wonder/README.md) · [Implementation decisions](../../docs/decisions/fjordfall/fj164.md#fj164)
+
 [Original vision](fjordfall.md) · [The Living Storybook in play](../../apps/fjordfall/audit/story/README.md) · [Product decision FJ163](../../docs/decisions/fjordfall/fj163.md#fj163) · [PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181)
 
 **I can draw something nobody has ever seen, watch it discover the world, and build a place where it belongs.**

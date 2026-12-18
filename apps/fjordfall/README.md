@@ -1,5 +1,9 @@
 # Fjordfall
 
+[The Wonder of Creation](audit/wonder/README.md) starts in **Make 3D → Try shapes**.
+Give a drawing a scarf, introduce two friends, paint a walk-in home,
+rehearse a rescue or follow the stream behind a waterfall.
+
 [The Living Storybook](audit/story/README.md) lets friends discover your bridge. You can
 wear your drawings and act out adventures. Try **Build → Games → My story**
 in an empty world or **Choose world → Follow the stream** for a walk.

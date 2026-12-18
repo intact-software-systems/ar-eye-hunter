@@ -141,10 +141,11 @@ function HomeOptions({ design, change, travelling, options, pictures }: HomeOpti
                 ))}
             </div>
             <Porch design={design} options={options} change={change} />
-            <div className="home-porch">
+            <div className="home-porch nest-picture">
                 <label>
-                    Nest picture
+                    {!mural && 'Nest picture'}
                     <select
+                        aria-label="Nest picture"
                         value=""
                         onChange={(event) => {
                             const source = pictures[event.target.selectedIndex - 1];
@@ -153,13 +154,13 @@ function HomeOptions({ design, change, travelling, options, pictures }: HomeOpti
                             }
                         }}
                     >
-                        <option value="">{mural ? 'Replace picture' : 'Choose drawing'}</option>
+                        <option value="">{mural ? 'Replace' : 'Choose drawing'}</option>
                         {pictures.map((item, index) => (
                             <option key={index} value={index}>{item.name} · {index + 1}</option>
                         ))}
                     </select>
                 </label>
-                {mural && <button onClick={() => change(plain)}>Remove picture</button>}
+                {mural && <button aria-label="Remove picture" onClick={() => change(plain)}>Remove</button>}
             </div>
             <small aria-live="polite">
                 {design.left === 'Shell' || design.right === 'Shell'
@@ -167,7 +168,7 @@ function HomeOptions({ design, change, travelling, options, pictures }: HomeOpti
                     : options.left.includes('Shell')
                     ? 'Choose Shell on either side to remember Shell Cove.'
                     : travelling
-                    ? 'Send your companion home to rest.'
+                    ? 'Send your companion home.'
                     : 'Your companion is resting at home.'}
             </small>
         </div>

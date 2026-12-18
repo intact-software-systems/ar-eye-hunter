@@ -221,3 +221,16 @@ dialog.companion-menu {
 
 .friend-landscape { display:inline-block; width:48px; height:24px; margin-right:5px; vertical-align:middle; }
 .friend-card .friend-landscape :is(canvas,svg) { position:static; width:100%; height:100%; border-radius:5px; color: var(--mint); }
+
+.nest-picture:not(:has(button)) label {
+    grid-column: 1 / -1;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+}
+.nest-picture label, .nest-picture select { min-width: 0; }
+@media (max-height: 600px) {
+    .companion-menu:has(.home-preview), .home-options { gap: 4px; }
+    .home-options { padding-block: 2px; }
+    .home-preview { height: 100px; }
+}
