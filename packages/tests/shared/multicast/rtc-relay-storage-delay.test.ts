@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { decodeALControlMessage } from '@shared/al-contracts/al-control.ts';
+import { decodeALControlMessage, type ALPeerControlMessage } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
 import type { InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores, createVolatileALOutboundMemory } from '@shared/alm/al-runtime-stores.ts';
 import { ALInboundAcknowledgementEvidence } from '@shared/alm/inbound/control/al-inbound-acknowledgement-evidence.ts';
@@ -33,6 +34,9 @@ interface RelayPath {
 
 const ACK_WAIT_MS = 10_000;
 const RELEASE_WAIT_MS = 30_000;
+/** A session waits for a missing copy 7 to 10.5 s after the gap opens, then gives it up (ruled 2026-12-17). */
+const GAP_WAIT_LEAST_MS = AL_MESSAGE_RESOURCE_LIMITS.gapRenewalIntervalsMs.reduce((sum, intervalMs) => sum + intervalMs, 0);
+const GAP_WAIT_MOST_MS = GAP_WAIT_LEAST_MS * AL_MESSAGE_RESOURCE_LIMITS.gapRenewalMaxStretch;
 
 describe('RTC relay storage latency at the origin', () => {
     useFakeClock();
@@ -145,6 +149,7 @@ describe('RTC relay storage latency at the origin', () => {
         await deliverEach(sent, relay, 'a');
         await drainUntil(async () => (await relay.readSent('c')).length >= 2);
         await deliverEach(await relay.readSent('c'), leaf, 'r');
+        const gapOpenedAtMs = Date.now();
 
         for (const request of [1, 2]) {
             if (request === 2) {
@@ -162,8 +167,18 @@ describe('RTC relay storage latency at the origin', () => {
         const blocked = pauseClaimsUntil(backend, release.promise);
         send.mockImplementation(write);
         const wait = handle.wait({ until: ['transport-accepted'], timeoutMs: RELEASE_WAIT_MS });
+        // A stall longer than the leaf's wait outlasts it: the leaf holds 3 until the wait ends, then gives 2 up.
+        const outlastsLeafWait = delayMs > GAP_WAIT_MOST_MS;
         try {
-            await vi.advanceTimersByTimeAsync(delayMs);
+            if (outlastsLeafWait) {
+                const heldMs = gapOpenedAtMs + GAP_WAIT_LEAST_MS - 1 - Date.now();
+                await vi.advanceTimersByTimeAsync(heldMs);
+                expect(readLeafHeard(leaf)).toEqual(['1']);
+                await vi.advanceTimersByTimeAsync(delayMs - heldMs);
+            }
+            else {
+                await vi.advanceTimersByTimeAsync(delayMs);
+            }
             expect(blocked()).toBe(true);
             expect(sent.map((message) => message.ordering?.seq)).toEqual([1, 3]);
             if (delayMs > RELEASE_WAIT_MS) {
@@ -180,18 +195,46 @@ describe('RTC relay storage latency at the origin', () => {
         }
         expect(handle.lifecycle().state).toBe('transport-accepted');
 
-        expect(leaf.delivered.map((message) => message.ordering?.seq)).toEqual([1]);
+        expect(readLeafHeard(leaf)).toEqual(outlastsLeafWait ? ['1', 'gave-up 2-2', '3'] : ['1']);
         await relay.receive(sent.find((message) => message.id.msgId === handle.msgId)!, 'a');
         await drainUntil(async () => (await relay.readSent('c')).some((message) => message.id.msgId === handle.msgId));
         await leaf.receive((await relay.readSent('c')).find((message) => message.id.msgId === handle.msgId)!, 'r');
+        if (outlastsLeafWait) {
+            // 2 arrives below the position the give-up moved: refused, and told nothing more.
+            await drainUntil(async () => (await leaf.readSentControls('r')).some((control) => isBeforeEntryNack(control, handle.msgId)));
+            expect(readLeafHeard(leaf)).toEqual(['1', 'gave-up 2-2', '3']);
+            expect(leaf.delivered.map((message) => message.ordering?.seq)).toEqual([1, 3]);
+            return;
+        }
         await drainUntil(() => leaf.delivered.length >= 3);
         expect(leaf.delivered.map((message) => message.ordering?.seq)).toEqual([1, 2, 3]);
+        expect(readLeafHeard(leaf)).toEqual(['1', '2', '3']);
     });
 });
 
 function isDeliveryAck(message: ALMessage): boolean {
     const control = decodeALControlMessage(message).right;
     return control?.type === 'ack' && control.payload.logicalRecipientPeerId === 'c' && control.payload.status === 'delivered';
+}
+
+/**
+ * What the leaf's app heard, in order: each copy delivered and each skip it was told. The chain hop's page wires no skip
+ * listener, so a skip is dropped and reported in its place in the same diagnostic stream.
+ */
+function readLeafHeard(leaf: RtcRelayOverlayFixture): readonly string[] {
+    return leaf.diagnostics.flatMap((event) => {
+        if (event.kind === 'ordering-skip-dropped') {
+            return [`${event.skip.reason} ${event.skip.fromSeq}-${event.skip.throughSeq}`];
+        }
+        if (event.kind === 'dispatch-decision' && event.disposition === 'port-returned') {
+            return [String(leaf.delivered.find((message) => message.id.msgId === event.msgId)?.ordering?.seq)];
+        }
+        return [];
+    });
+}
+
+function isBeforeEntryNack(control: ALPeerControlMessage, msgId: string): boolean {
+    return control.type === 'nack' && control.payload.msgId === msgId && control.payload.reason === 'before-entry';
 }
 
 function pauseClaimsUntil(backend: InMemoryAdmissionBackend, release: Promise<void>): () => boolean {
