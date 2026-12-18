@@ -8,56 +8,15 @@ import {
 } from 'react';
 
 import { ModelPreview } from '../../controls/trick-stage.tsx';
-import { versionHeads } from '../../library/library-version.ts';
 import type { RuleFocus } from '../../rules/rule-editor.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
-import { portalLabel } from '../../world/studio-view.ts';
 import type { Studio } from '../../world/studio.ts';
 import { createClip, sampleAnimation } from '../animation.ts';
 import { focusTool } from '../selection-draft.ts';
+import { availableDrawings, type DrawingChoice } from './available-drawings.ts';
 import { assemble, sides, type Assembly } from './invention.ts';
+import { fitKitPart, type KitChoice } from './workshop-kit.ts';
 import './combine.css';
-
-interface DrawingChoice {
-    readonly label: string;
-    readonly item: WorldObject;
-}
-
-async function availableDrawings(studio: Studio) {
-    const { world, worlds } = studio.snapshot();
-    const choices: DrawingChoice[] = [];
-    for (const slot of [world, ...worlds.filter((entry) => entry.id !== world.id)]) {
-        for (const item of slot.objects) {
-            choices.push({ label: item.name + ' · ' + portalLabel(slot, worlds), item });
-        }
-    }
-    try {
-        const result = await studio.files.readVersions();
-        if (!result.right) {
-            return { choices, notice: result.left };
-        }
-        for (const entry of versionHeads(result.right)) {
-            if (entry.kind === 'World' || entry.kind === 'Game') {
-                continue;
-            }
-            for (const item of entry.world.objects) {
-                choices.push({ label: item.name + ' · ' + entry.folder, item });
-            }
-        }
-        const { drafts, incomplete } = await studio.files.readWorkingDrafts(result.right);
-        for (const draft of drafts) {
-            if (draft.world.id === world.id) {
-                continue;
-            }
-            const item = draft.world.objects[0];
-            choices.push({ label: item.name + ' · Draft in ' + draft.origin, item });
-        }
-        return { choices, notice: incomplete ? 'Some drafts could not be opened.' : '' };
-    }
-    catch {
-        return { choices, notice: 'Some saved drawings could not be opened.' };
-    }
-}
 
 export function Combine({ studio, item }: RuleFocus) {
     const [open, show] = useState(false);
@@ -93,14 +52,9 @@ function InventionWorkshop({ studio, item, close }: RuleFocus & { readonly close
                 <strong>Combine drawings</strong>
                 <button onClick={close}>Cancel</button>
             </div>
-            {!library ? <p>Finding your drawings…</p> : library.choices.length
-                ? <AssemblyEditor studio={studio} base={base} choices={library.choices} close={close} />
-                : (
-                    <p>
-                        Place a drawing in a world or save it in My library. Then open another drawing and choose
-                        Combine.
-                    </p>
-                )}
+            {!library
+                ? <p>Finding your drawings…</p>
+                : <AssemblyEditor studio={studio} base={base} choices={library.choices} close={close} />}
             {library?.notice && <small role="alert">{library.notice}</small>}
         </dialog>
     );
@@ -108,7 +62,7 @@ function InventionWorkshop({ studio, item, close }: RuleFocus & { readonly close
 
 interface AssemblyProps {
     readonly base: WorldObject;
-    readonly choices: readonly DrawingChoice[];
+    readonly choices: readonly (DrawingChoice | KitChoice)[];
     readonly studio: Studio;
     readonly close: () => void;
 }
@@ -118,19 +72,28 @@ interface Fit extends Required<Pick<Assembly, 'side' | 'divisor' | 'offset' | 'p
     readonly index: number;
 }
 
-function useAssembly({ studio, base, choices, close }: AssemblyProps) {
-    const [id] = useState(() => studio.nextId());
-    const [fit, change] = useState<Fit>({
-        index: 0,
-        side: 'Top',
-        divisor: 2,
+function startFit(choice: DrawingChoice | KitChoice, index: number): Fit {
+    return {
+        index,
+        side: 'kind' in choice ? choice.side : 'Top',
+        divisor: 'kind' in choice ? choice.divisor : 2,
         offset: [0, 0],
         pivot: 'Hinge'
-    });
+    };
+}
+
+function useAssembly({ studio, base, choices, close }: AssemblyProps) {
+    const [id] = useState(() => studio.nextId());
+    const [fit, change] = useState(() => startFit(choices[0], 0));
     const [test, pose] = useState(false);
     const [error, report] = useState('');
-    const donor = choices[fit.index].item;
-    const model = useMemo(() => assemble({ base, donor, id, ...fit }), [base, donor, id, fit]);
+    const choice = choices[fit.index];
+    const kit = 'kind' in choice ? choice : undefined;
+    const donor = choice.item;
+    const model = useMemo(() => {
+        const result = assemble({ base, donor, id, ...fit });
+        return kit && typeof result !== 'string' ? fitKitPart(result, kit) : result;
+    }, [base, donor, id, fit, kit]);
 
     function adjust(next: Partial<typeof fit>) {
         pose(false);
@@ -157,7 +120,39 @@ function useAssembly({ studio, base, choices, close }: AssemblyProps) {
             report(studio.snapshot().notice || 'Could not attach this part.');
         }
     }
-    return { model, donor, error, keep, fit, adjust, test, pose };
+    return { kit, model, donor, error, keep, fit, adjust, test, pose };
+}
+
+function attachmentHint({ kit, fit }: ReturnType<typeof useAssembly>) {
+    switch (kit?.kind) {
+        case 'Door':
+            return 'Interact swings the door without cutting a hole.';
+        case 'Lamp':
+            return 'Interact switches the lamp on or off.';
+        case 'Seat':
+            return 'A decorative seat. Move it into place with the arrows.';
+        case 'Sail':
+            return 'A decorative sail. Try turning the view.';
+        case 'Roof':
+            return fit.divisor === 1 ? 'Move the roof with the arrows.' : 'Try Full for a wider roof.';
+        default:
+            return (fit.pivot === 'Hinge' ? 'Swing at the joint.' : 'Spin around the middle.') +
+                ' Smaller copies lose detail.';
+    }
+}
+
+function usePivotPreview({ model, test, fit }: ReturnType<typeof useAssembly>) {
+    return useMemo(() => {
+        if (!test || typeof model === 'string') {
+            return;
+        }
+        const part = model.parts!.at(-1)!;
+        const clip = part.clip ?? createClip(fit.pivot === 'Hinge' ? 'Flap' : 'Spin', part.axis, part.travel);
+        return {
+            ...focusTool(model.id, part),
+            pose: sampleAnimation(clip, part.clip ? 1 : fit.pivot === 'Hinge' ? 1 / 3 : 1 / 8)
+        };
+    }, [model, test, fit.pivot]);
 }
 
 function AssemblyEditor(props: AssemblyProps) {
@@ -166,21 +161,17 @@ function AssemblyEditor(props: AssemblyProps) {
     const assembly = useAssembly(props);
     const { model, fit, adjust, donor, error, keep, test, pose } = assembly;
     const invalid = typeof model === 'string';
-    const tool = useMemo(() => {
-        if (!test || invalid) {
-            return;
-        }
-        const part = model.parts!.at(-1)!;
-        const clip = createClip(fit.pivot === 'Hinge' ? 'Flap' : 'Spin', part.axis, part.travel);
-        return { ...focusTool(model.id, part), pose: sampleAnimation(clip, fit.pivot === 'Hinge' ? 1 / 3 : 1 / 8) };
-    }, [model, test, fit.pivot, invalid]);
+    const tool = usePivotPreview(assembly);
     const issue = error || (invalid ? model : '');
     return (
         <>
             <label>
                 Copy from<select
                     value={fit.index}
-                    onChange={(event) => adjust({ index: Number(event.target.value) })}
+                    onChange={(event) => {
+                        const index = Number(event.target.value);
+                        adjust(startFit(choices[index], index));
+                    }}
                 >
                     {choices.map(({ label }, i) => <option key={i} value={i}>{label}</option>)}
                 </select>
@@ -200,8 +191,7 @@ function AssemblyEditor(props: AssemblyProps) {
             <NudgeCopy {...assembly} />
             {issue ? <small role="alert">{issue}</small> : (
                 <small role="status">
-                    {fit.pivot === 'Hinge' ? 'Swing at the joint.' : 'Spin around the middle.'}{' '}
-                    Smaller copies lose detail. {studio.snapshot().editing && 'Save as new to keep the original.'}
+                    {attachmentHint(assembly)} {studio.snapshot().editing && 'Save as new to keep the original.'}
                 </small>
             )}
             <div className="invention-options">
@@ -215,13 +205,14 @@ function AssemblyEditor(props: AssemblyProps) {
     );
 }
 
-function AttachmentOptions({ fit, adjust }: ReturnType<typeof useAssembly>) {
+function AttachmentOptions({ kit, fit, adjust }: ReturnType<typeof useAssembly>) {
     return (
         <>
             <div className="invention-options" role="group" aria-label="Attach on">
                 {sides.map((side) => (
                     <button
                         key={side}
+                        disabled={kit?.kind === 'Door' && side !== 'Front'}
                         aria-pressed={side === fit.side}
                         onClick={() => adjust({ side })}
                     >
@@ -244,6 +235,7 @@ function AttachmentOptions({ fit, adjust }: ReturnType<typeof useAssembly>) {
                 {(['Hinge', 'Centre'] as const).map((pivot) => (
                     <button
                         key={pivot}
+                        disabled={kit?.kind === 'Door' && pivot !== 'Hinge'}
                         aria-pressed={fit.pivot === pivot}
                         onClick={() => adjust({ pivot, offset: fit.offset })}
                     >

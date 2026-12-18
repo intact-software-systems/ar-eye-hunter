@@ -152,3 +152,22 @@ Try it on a tail or a lid too. Select a part, then use **Motion and light
 part starts automatically. An existing animation keeps its start setting.
 
 ![An independently taught wing with replay, keep and discard](first-play/wing-dance.png)
+
+## Build with a first drawing
+
+Draw a filled square near the middle. Choose **Make 3D → Parts → Combine**.
+Look under **Copy from**. Your own drawings come first, followed by five
+kit parts. Try **Door** at Half, tap **Test pivot**, then **Attach part**.
+Open Combine again and try **Roof**. Turn the view and use the arrows to
+move it. Try giving your house wings.
+
+| A door on my square | Testing the hinge | Trying a roof on the same square |
+| --- | --- | --- |
+| ![Green door](first-play/kit-Door.png) | ![Open door](first-play/door-swing-320.png) | ![Red roof](first-play/kit-Roof.png) |
+
+Stand close and use **Interact** in play. The door swings over your
+drawing without cutting a hole. Add a **Lamp** and the same action
+switches it on and off. The **Seat** and **Sail** are decorative.
+Like the roof, you can give each its own animation in Parts.
+Leave room in front for a door. If the drawing fills all 16 depth
+layers, try less depth or attach something on top.

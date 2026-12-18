@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import {
     button,
     drawBoot,
+    drawSquare,
     picture,
     place,
     worldFile
@@ -57,13 +58,18 @@ test('attach a saved trout to a boot and play with the invention as one creation
     expect(world.objects[1].parts?.[0]).toMatchObject({ name: 'Creation 1', clip: { name: 'Spin' } });
 });
 
-test('explain an empty workshop and cancel a preview without attaching a part', async ({ page }) => {
+test('cancel both kit and saved drawing previews without attaching a part', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/#studio');
     for (const name of ['Try the trout', 'Make 3D', 'Parts', 'Combine']) {
         await button(page, name).click();
     }
-    await expect(page.getByText(/Place a drawing in a world/)).toBeVisible();
+    const source = page.getByLabel('Copy from');
+    await source.selectOption({ label: 'Lamp · Kit' });
+    const preview = page.getByLabel('Invention preview');
+    const lamp = await preview.screenshot();
+    await source.selectOption({ label: 'Sail · Kit' });
+    await expect.poll(async () => lamp.equals(await preview.screenshot())).toBe(false);
     await button(page, 'Cancel').click();
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
@@ -75,10 +81,64 @@ test('explain an empty workshop and cancel a preview without attaching a part', 
         await button(page, name).click();
     }
     const dialog = page.getByRole('dialog');
+    await expect(source.locator('option:checked')).toHaveText('Creation 1 · Fjordfall');
     expect(await dialog.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
     await dialog.getByRole('button', { name: 'Top', exact: true }).click();
     await expect(button(page, 'Attach part')).toBeEnabled();
     await button(page, 'Cancel').click();
     await button(page, 'Parts').click();
     await expect(page.getByLabel('Edit part').getByRole('option')).toHaveCount(1);
+});
+
+test('use a kit door on a first drawing and keep its hinge after reloading', async ({ page }) => {
+    await drawSquare(page);
+    for (const name of ['Make 3D', 'Parts', 'Combine']) {
+        await button(page, name).click();
+    }
+    const source = page.getByLabel('Copy from');
+    const preview = page.getByLabel('Invention preview');
+    const attach = button(page, 'Attach part');
+    const dialog = page.getByRole('dialog');
+    const hint = dialog.getByRole('status');
+    for (const piece of ['Lamp', 'Sail', 'Seat', 'Roof', 'Door']) {
+        await source.selectOption({ label: piece + ' · Kit' });
+        if (piece === 'Roof') {
+            await expect(hint).toContainText('Try Full');
+            await button(page, 'Full').click();
+            await expect.soft(hint).toContainText('Move the roof', { timeout: 1000 });
+        }
+        await expect(attach).toBeEnabled();
+        await picture(page, 'kit-' + piece);
+    }
+    await expect.soft(hint).toContainText('Interact swings the door without cutting a hole.', { timeout: 1000 });
+    for (const name of ['Front', 'Half', 'Hinge']) {
+        await expect(dialog.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    }
+    await expect(button(page, 'Centre')).toBeDisabled();
+    const closed = await preview.screenshot();
+    await button(page, 'Test pivot').click();
+    await expect.poll(async () => closed.equals(await preview.screenshot())).toBe(false);
+    const viewport = page.viewportSize()!;
+    for (const size of [{ width: 320, height: 568 }, { width: 568, height: 320 }, viewport]) {
+        await page.setViewportSize(size);
+        await picture(page, 'door-swing-' + size.width);
+        await expect(preview).toBeInViewport({ ratio: .99 });
+        await expect(attach).toBeInViewport({ ratio: .99 });
+    }
+    await attach.click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    const { world } = await worldFile(page);
+    expect(world.objects).toHaveLength(1);
+    const [building] = world.objects;
+    expect(building.parts).toMatchObject([
+        { name: 'Door', axis: 'y', locked: false, ability: 'Interact', clip: { name: 'Hinge', loop: false } }
+    ]);
+    const door = building.parts![0];
+    expect(door.blocks).toContain(door.pivot);
+    const columns = door.blocks.map((block) => block % 64);
+    expect([Math.min(...columns), Math.max(...columns)]).toContain(door.pivot % 64);
+    expect(Math.abs(door.clip!.keys.at(-1)!.rotation[1])).toBe(90);
 });

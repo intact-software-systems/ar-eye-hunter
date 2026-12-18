@@ -1,5 +1,5 @@
 import { computeLooseMounts, isExposedFace } from '../../drawing/block-mount.ts';
-import { AREA, computeVolume, GRID_SIZE } from '../../drawing/extrusion.ts';
+import { AREA, computeVolume, GRID_SIZE, MAX_DEPTH, type Volume } from '../../drawing/extrusion.ts';
 import { visibleSurface } from '../../drawing/sculpt/block-stroke.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { createPart, type ObjectPart } from '../part-selection.ts';
@@ -45,6 +45,11 @@ function partName(name: string, parts: readonly ObjectPart[] = []) {
     return candidate;
 }
 
+function isFrontFull({ cells, maxZ }: Volume) {
+    const front = (MAX_DEPTH - 1) * AREA;
+    return maxZ === MAX_DEPTH - 1 && cells.every((ink, block) => !ink || cells[front + block % AREA]);
+}
+
 export function assemble(request: Assembly): WorldObject | string {
     const { base, donor, divisor, id } = request;
     const volume = computeVolume(base.sketch);
@@ -66,6 +71,9 @@ export function assemble(request: Assembly): WorldObject | string {
     }
     const start = fitAttachment(volume, copy.samples, request);
     if (start === undefined) {
+        if (request.side === 'Front' && isFrontFull(volume)) {
+            return 'No room in front. Try less depth or choose another piece.';
+        }
         return 'This does not fit here. Move the copy, reset or try a smaller size.';
     }
     const sketch = joinPaint(request, copy, start);

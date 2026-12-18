@@ -97,7 +97,7 @@ export async function holdWorldSave(afterArchive = false) {
     await acquired.promise;
 }
 
-export async function drawDragon(page: Page) {
+export async function drawSquare(page: Page) {
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
     await button(page, 'Colour #ab74ce').click();
@@ -113,6 +113,10 @@ export async function drawDragon(page: Page) {
     await page.mouse.up();
     await button(page, 'Fill').click();
     await canvas.click();
+}
+
+export async function drawDragon(page: Page) {
+    await drawSquare(page);
     await button(page, 'Make it magical').click();
     await button(page, 'Dragon').click();
     await button(page, 'Keep idea').click();
