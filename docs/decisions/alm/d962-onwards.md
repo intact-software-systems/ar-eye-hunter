@@ -4759,4 +4759,4 @@ The third question and its options, word for word as put to the maintainer on 20
   `packages/tests/shared/persistence/validated-open-transaction-completion.test.ts`,
   `packages/tests/shared-web/al-runtime/browser-al-storage-reset.test.ts`,
   `tests/playwright/rallar-black-box/browser-al-schema-reclaim-two-tabs.spec.ts`
-- Source: #1197; `plans/active/alm-work-claims.md`, "Results in #1197"; readiness plan, item 23.
+- Source: #1197 (its body, "Changes" and "Acceptance"); readiness plan, item 23.

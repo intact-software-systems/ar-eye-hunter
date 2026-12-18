@@ -1,58 +1,9 @@
-# ALM work claims: the reclaim's browser check, the lease-end index and claim renewal
+# ALM claim renewal: the design
 
-Readiness plan items 8 (C2) and 23 (P8), and one item the plan does not carry: renewing a work claim
-while its handler runs. The pull request on branch `claude/alm-work-claims` is the delivery record;
-this file holds the slice list and the renewal design that a later pull request builds.
-
-## Read on `main` at `b3d37b0426`
-
-- C2-a merged in #1146: a document's first open of an ALM IndexedDB database of another schema
-  empties it in one in-place upgrade and states the count; a document that opened it before refuses
-  it. Left by #1146: C2-b, the real-browser check of a tab that holds the old schema while a second
-  tab reclaims it, and whether a browser reports `blocked` for a connection that is closing with a
-  transaction in flight.
-- Item 23's remaining part: no queue store orders RESERVED rows by lease end, so the readiness scan
-  reads them in key order (`AL_WORK_READINESS_SCANS` in
-  `packages/shared/alm/work/read-al-work-ready-at.ts`) and a lapsed lease behind a page of live ones
-  is advertised up to one lease late. It is an IndexedDB schema change and waited for the reclaim.
-- Claim renewal: the inbound, outbound and receipt-record work leases are 10 s
-  (`AL_INBOUND_WORK_LEASE_MS`, `AL_OUTBOUND_WORK_LEASE_MS`, `AL_RECEIPT_RECORD_WORK_LEASE_MS`) and
-  nothing renews one while its handler runs. Ruled on 2026-12-18: renewing claims is its own pull
-  request.
-
-## Slices
-
-1. **C2-b.** A Playwright spec over a real browser: one page holds the old schema's connection while
-   a second page reclaims it, and the closing-connection case. Evidence only; a platform change
-   follows only from a red run.
-2. **Claim renewal, design.** Prove the lost claim with a test or a run, then a design for the shared
-   work loop (browser and server, inbound and outbound), written into the pull request. Not built
-   here.
-3. **The lease-end index.** Evidence first (a red test of the late advertisement), then the index on
-   every queue store and the readiness scan's reserved page in lease-end order.
-
-Each slice has a bird's-eye review, a pull-request review and TDD fix rounds until no findings are
-left.
-
-## Results in #1197
-
-- **C2-b** was red at first. The opener closed its first handle while its own schema reads were
-  still in flight, so WebKit reported `blocked` for that handle and refused every reclaim, and
-  Chromium did so under load (9 of 120). Both readers now wait for their transactions to complete:
-  `readIndexedDbSchemaIssues` in `packages/shared/persistence/open-indexed-db.ts` and
-  `readStoredSchemaRow` in `packages/shared/alm/open-indexed-db-admission-database.ts`. CI runs the
-  two-page spec on Chromium (48 of 48 under load). Run by hand, WebKit passes every case and
-  Firefox every case but the Chromium pin: Firefox reports no `blocked` for a connection that is
-  closing with a write in flight, and waits for the write instead. Recorded as D1110.
-- **The lease-end index.** A `due` page of RESERVED rows reads by reservation start on every store.
-  The lease is the same length for every row of an owner, so start order is lease-end order.
-  IndexedDB gains the index `by-type-status-start-key`, so the ALM schema id is now
-  `rallar-alm-2026-12-lease-order` and #1146's reclaim empties an older database. PostgreSQL orders
-  by the existing `resource_inbox_reserved_timeout_ix`, so no migration is needed. The readiness scan
-  reads all three statuses in due order. The timeout sweeps were already free of the lateness and
-  are unchanged.
-
-## Claim renewal: the design (built by a later pull request, if approved)
+Readiness plan item 41 (R28). A handler or a batch that holds a work claim past the 10 s lease has
+its row run again, and its own outcome is dropped. Ruled on 2026-12-18: renewing claims is its own
+pull request. #1197 carried the evidence and this design; nothing of it is built. The rulings below
+come first, one at a time.
 
 **Evidence.** `packages/tests/shared/alm/work/al-work-claim-renewal.test.ts` is kept on branch
 `claude/alm-claim-renewal-evidence` (commit `6d1f39f6d3`). It runs two real `ALWorkLoop`s over one
@@ -101,7 +52,7 @@ evidence test above is the proof that one loses its claim. The paths that can ge
     the clock expression its reservations write and its sweep compares against.
   - `replaceIfObserved` does not fit. It writes the caller's whole row with a start time from the
     caller's clock, while the PostgreSQL sweep compares against `now()`.
-- **What moves.** Only the stored start time. With the lease-end index of this pull request, a
+- **What moves.** Only the stored start time. With the lease-end index of #1197 (D1110), a
   renewed row moves in the index exactly as a fresh reservation would. The claim keeps the entry it
   was claimed with, so the first start lives in memory only, and it gains the renewed snapshot,
   which its release names so the release still passes its guard. The readers of `startTs`:

@@ -4199,8 +4199,8 @@ and added one row to the matrix.
     row swept and run again by another loop, and its own `completed` release is refused and dropped.
     Evidence: `packages/tests/shared/alm/work/al-work-claim-renewal.test.ts` on branch
     `claude/alm-claim-renewal-evidence` (`6d1f39f6d3`), red on `main` in 4 of its 5 cases on memory
-    and on IndexedDB. The design, a renewal of every live claim owned by `ALWorkLoop`, is in #1197's
-    body. Ruled on 2026-12-18: building it is its own pull request. Unblocked by: the maintainer's
+    and on IndexedDB. The design, a renewal of every live claim owned by `ALWorkLoop`, is in
+    `plans/active/alm-claim-renewal.md`. Ruled on 2026-12-18: building it is its own pull request. Unblocked by: the maintainer's
     rulings on the design, the first of them whether the renewal may write outside AppInbox. Meets:
     `packages/shared/alm/work/` and the three queue stores.
 
