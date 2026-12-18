@@ -748,4 +748,21 @@ describe('a look that gives up the gap a record opened from 1', () => {
 
         expect(toNoticeEntries(step.next)).toEqual(told);
     });
+
+    // A notice already holds the gap's sequences, as one a capped store's evicted record left on a slot it still keeps:
+    // the skip tells nothing more, and still passes the gap.
+    it('writes the passed gap a notice already tells, and tells nothing more', () => {
+        const before = conversation(0, [3], [[1, 2]], [[1, 2, 'held-message-refused']]);
+        const step = computeALSessionDue({
+            conversation: before,
+            liveHeldWaitedSeqs: { 3: 2 },
+            completedThrough: 0,
+            carrier: 'ws',
+            maySkip: true,
+            nowMs: NOW_MS + 7_000
+        });
+
+        expect({ changed: step.changed, position: step.next.lastContiguousSeq, notices: toNoticeEntries(step.next) })
+            .toEqual({ changed: true, position: 3, notices: [[1, 2, 'held-message-refused']] });
+    });
 });
