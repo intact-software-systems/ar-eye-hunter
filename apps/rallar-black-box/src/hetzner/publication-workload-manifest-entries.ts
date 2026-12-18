@@ -1,8 +1,7 @@
 import {
     createPublicationWorkloadRecipes,
     resolvePublicationWorkloadPrincipals,
-    type PublicationWorkloadRecipes,
-    type PublicationWorkloadRoleRecipe
+    type PublicationWorkloadRecipes
 } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/create-publication-workload-recipes.ts';
 import type { PublicationWorkloadParameters } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/validate-publication-workload-parameters.ts';
 import { toPrincipalPlaceholder } from '@shared-test/rallar-bb-test/conformance/alm/resolve-alm-conformance-principals.ts';
@@ -11,9 +10,9 @@ import {
     createBudgetedManifestEntry,
     HETZNER_DISTRIBUTED_MANIFEST_EXTENDED_ORDER,
     HETZNER_DISTRIBUTED_MANIFEST_GROUP,
-    toControllerAgentIds,
     type HetznerDistributedManifestEntry
 } from './hetzner-manifest-entry.ts';
+import { toAgentIdsByRecipeId, toRoleMapEntry } from './role-map-entry.ts';
 
 /** A point of the publication workload family, under the name a run picks it by. */
 export interface PublicationWorkloadPoint {
@@ -96,17 +95,17 @@ export function createPublicationWorkloadManifestEntry(
         )
     );
     const roles = recipes.rooms.flatMap((room) => room.roles);
-    const agentCount = computeSum(roles.map((role) => role.agentCount));
+    const targetAgentIds = Object.values(agentIdsByRecipeId).flat();
     const entry = createBudgetedManifestEntry({
         filePath: input.filePath,
         title: input.title,
         description: input.point.description,
         distributedRunId: input.distributedRunId,
         recipes: roles.map((role) => role.recipe),
-        agentCount,
+        agentCount: targetAgentIds.length,
         profiles: ['alm', 'messages.rtc', 'publication-workload', input.point.name],
         live: true,
-        targetAgentIds: toControllerAgentIds(agentCount),
+        targetAgentIds,
         targetPolicyMode: 'role-map',
         rolePattern: 'all-agents',
         mainline: false,
@@ -117,30 +116,5 @@ export function createPublicationWorkloadManifestEntry(
         groupAssertions: [],
         metadata: { family: 'publication-workload', point: input.point.name }
     });
-    return {
-        ...entry,
-        manifest: {
-            ...entry.manifest,
-            recipes: entry.manifest.recipes.map((selection) => ({ ...selection, role: selection.recipeId })),
-            targetPolicy: { mode: 'role-map', roles: agentIdsByRecipeId, expectedParticipantCount: agentCount }
-        }
-    };
-}
-
-/**
- * The agents are handed out in the order the rooms and their roles come, so the run's first agent writes the first
- * room's group.
- */
-function toAgentIdsByRecipeId(
-    roles: readonly PublicationWorkloadRoleRecipe[]
-): Readonly<Record<string, readonly string[]>> {
-    const agentIds = toControllerAgentIds(computeSum(roles.map((role) => role.agentCount)));
-    return Object.fromEntries(roles.map((role, index) => {
-        const firstAgent = computeSum(roles.slice(0, index).map((earlier) => earlier.agentCount));
-        return [role.recipe.recipeId, agentIds.slice(firstAgent, firstAgent + role.agentCount)];
-    }));
-}
-
-function computeSum(counts: readonly number[]): number {
-    return counts.reduce((sum, count) => sum + count, 0);
+    return toRoleMapEntry(entry, agentIdsByRecipeId);
 }

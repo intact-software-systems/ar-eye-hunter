@@ -18,7 +18,10 @@ import {
     toDistributedRunArtifactContent,
     toDistributedRunBundleContent
 } from './distributed-artifact-analysis/to-distributed-run-artifact-content.ts';
-import { parseDistributedArtifactPipeline } from './distributed-artifact-pipeline.ts';
+import {
+    parseDistributedArtifactPipeline,
+    type ParsedDistributedArtifactPipeline
+} from './distributed-artifact-pipeline.ts';
 import type { DistributedRunAnalysisReport } from './distributed-run-analysis/distributed-run-analysis-report.ts';
 import type { RunVerdictView } from './distributed-run-analysis/run-verdict-view.ts';
 
@@ -288,6 +291,13 @@ export function computeDistributedRunArtifactAnalysis(
     input: DistributedRunAnalysisInput
 ): Either<DistributedRunArtifactRejection, DistributedRunArtifactAnalysis> {
     const parsed = parseDistributedArtifactPipeline(input.files, { projection: 'literal-loose-files' });
+    return computeParsedRunAnalysis(parsed, input.generatedAtEpochMs);
+}
+
+export function computeParsedRunAnalysis(
+    parsed: ParsedDistributedArtifactPipeline,
+    generatedAtEpochMs: number
+): Either<DistributedRunArtifactRejection, DistributedRunArtifactAnalysis> {
     return toDistributedRunArtifactContent(parsed).mapRight((content): DistributedRunArtifactAnalysis =>
         content.variant === 'distributed-run'
             ? {
@@ -295,13 +305,13 @@ export function computeDistributedRunArtifactAnalysis(
                 analysis: computeDistributedRunArtifactPipelineAnalysis({
                     parsed,
                     content,
-                    generatedAtEpochMs: input.generatedAtEpochMs,
+                    generatedAtEpochMs,
                     artifactSchemaVersion: resolveArtifactSchemaVersion(parsed)
                 }).analysis
             }
             : {
                 variant: 'control-request-failure',
-                analysis: computeControlRequestFailureAnalysis(content, input.generatedAtEpochMs)
+                analysis: computeControlRequestFailureAnalysis(content, generatedAtEpochMs)
             }
     );
 }

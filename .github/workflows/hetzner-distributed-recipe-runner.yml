@@ -828,7 +828,13 @@ jobs:
             echo "No artifact directory copied; skipping analysis."
             exit 0
           fi
+          journal=".artifacts/hetzner-operation/${DISTRIBUTED_RUN_ID}/api-journal.log"
+          timing_args=()
+          if [[ -s "${journal}" ]]; then
+            timing_args=(--api-journal "${journal}")
+          fi
           npx tsx apps/rallar-black-box/scripts/write-distributed-run-artifact-analysis.ts \
+            "${timing_args[@]}" \
             --artifact-dir "${artifact_dir}" \
             --out-dir "${artifact_dir}/analysis"
 

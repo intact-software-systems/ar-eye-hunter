@@ -14,7 +14,9 @@ import type { GroupRef } from '../../api/group-types.ts';
 import type { Either } from '../../resilience/Either.ts';
 import type { ALWorkOutcome } from '../work/al-work-queue-port.ts';
 import type { ALInboundDurableEffect } from './al-inbound-admission-store.ts';
+import { toALInboundLocalDeliveryEffectId } from './al-inbound-effect-intent.ts';
 import type { ALInboundMessageRuntime } from './al-inbound-message-runtime.ts';
+import type { ALPersistedInboundEffect } from './al-inbound-work-entry.ts';
 import type { ALInboundAcknowledgementEvidence } from './control/al-inbound-acknowledgement-evidence.ts';
 
 /**
@@ -101,7 +103,52 @@ export type ALInboundRtcAckIngress =
     )
     & ALMessageTrace;
 
+export interface ALInboundQueueTiming {
+    readonly kind: 'queue-timing';
+    readonly effectId: string;
+    readonly stage: 'queued' | 'dequeued' | ALInboundDispatchDisposition;
+    readonly traceId: string;
+    readonly senderId: string;
+    readonly msgId: string;
+    /** Time since the current attempt became due. Zero for admission. */
+    readonly queueAgeMs: number;
+    readonly expiresAtMs: number;
+}
+
+interface ALInboundQueueObservation {
+    readonly effect: ALPersistedInboundEffect;
+    readonly msg: ALMessage | undefined;
+    readonly stage: ALInboundDispatchDisposition | 'dequeued';
+    readonly clock: { readonly nowMs: () => number; };
+    readonly nowMs: number | undefined;
+}
+
+export function recordALInboundQueueTiming(
+    sink: ALInboundRuntimeDiagnosticsSink | undefined,
+    input: ALInboundQueueObservation
+): void {
+    const { effect, msg, stage } = input;
+    if (
+        !msg || sink?.queueTimingTypeId !== msg.payload.typeId || effect.payload.kind !== 'dispatch-local' ||
+        stage === 'port-returned'
+    ) {
+        return;
+    }
+    const { senderId, msgId, traceId } = msg.id;
+    recordALInboundDiagnostic(sink, {
+        kind: 'queue-timing',
+        effectId: effect.effectId,
+        stage,
+        senderId,
+        msgId,
+        traceId,
+        queueAgeMs: Math.max(0, (input.nowMs ?? input.clock.nowMs()) - effect.retryAtMs),
+        expiresAtMs: effect.expireAtTimestamp
+    });
+}
+
 export type ALInboundRuntimeDiagnosticsEvent =
+    | ALInboundQueueTiming
     | ALInboundDispatchDecision
     | ALInboundConsumerInvocation
     | ALInboundRtcAckIngress
@@ -347,6 +394,8 @@ export function toOldestFirstALInboundDeferredEffects(
 
 export interface ALInboundRuntimeDiagnosticsSink {
     (event: ALInboundRuntimeDiagnosticsEvent): void;
+    /** Opt-in local delivery timing for this payload type only. */
+    readonly queueTimingTypeId?: string;
     readonly acknowledgementCapture?: ALInboundAcknowledgementEvidence.Capture;
 }
 
@@ -485,6 +534,22 @@ export function recordALInboundAdmissionOutcome(
     input: ALInboundAdmissionOutcomeInput
 ): void {
     try {
+        if (
+            sink?.queueTimingTypeId === input.msg.payload.typeId && input.admitted.right?.kind === 'admitted' &&
+            input.msg.constraints?.expiresAtMs !== undefined
+        ) {
+            const { traceId, senderId, msgId } = input.msg.id;
+            recordALInboundDiagnostic(sink, {
+                kind: 'queue-timing',
+                stage: 'queued',
+                effectId: toALInboundLocalDeliveryEffectId(input.msg),
+                traceId,
+                senderId,
+                msgId,
+                queueAgeMs: 0,
+                expiresAtMs: input.msg.constraints.expiresAtMs
+            });
+        }
         sink?.({
             kind: 'admission-outcome',
             workerId: input.workerId,

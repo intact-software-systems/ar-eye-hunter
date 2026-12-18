@@ -272,6 +272,12 @@ describe('owned RTC signaling observations', () => {
         });
         await service.connectSignaler();
         await receive({ resource: JSON.stringify({ ...offer(), toId: 'other' }), senderId: 'peer', sessionId: 'self', recipientId: 'other' });
+        expect(events).toContainEqual(expect.objectContaining({
+            kind: 'signal-transport',
+            disposition: 'receipt',
+            localSessionId: 'self',
+            peerSessionId: 'peer'
+        }));
         await receive({ resource: JSON.stringify({ ...offer(), fromId: 'self' }), senderId: 'self', sessionId: 'self', recipientId: 'self' });
         expect(runtime.createdConnections).toHaveLength(0);
         expect(admittedPeerIds).toEqual([]);

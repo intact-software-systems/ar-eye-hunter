@@ -62,15 +62,15 @@ const CONSOLE_WARNING_RULES: readonly ConsoleWarningRule[] = [
     { ...RTC_WARNING, literal: 'Ignoring self-connection attempt', pattern: 'self-connection-attempt' }
 ];
 
-interface RuntimeEventContext extends BlackBoxRallarScopeDiagnostics {
-    readonly connection: string;
-    readonly actor: string | undefined;
-    readonly transport: BlackBoxRallarTransport;
-    readonly roomId: string | undefined;
-    readonly laneId: string;
-}
-
 export namespace BlackBoxRallarRuntimeDiagnostics {
+    export interface Context extends BlackBoxRallarScopeDiagnostics {
+        readonly connection: string;
+        readonly actor: string | undefined;
+        readonly transport: BlackBoxRallarTransport;
+        readonly roomId: string | undefined;
+        readonly laneId: string;
+    }
+
     export interface Input {
         now(): number;
         publish(event: BlackBoxRallarEvent): void | Promise<void>;
@@ -81,6 +81,7 @@ export namespace BlackBoxRallarRuntimeDiagnostics {
     }
     export interface ErrorInput {
         readonly config: BlackBoxRallarConnectionConfig | undefined;
+        readonly context?: BlackBoxRallarRuntimeDiagnostics.Context;
         readonly topic: string;
         readonly error: Error;
         readonly data?: object;
@@ -103,8 +104,13 @@ export class BlackBoxRallarRuntimeDiagnostics {
         }
     };
 
-    emitDiagnostic = (config: BlackBoxRallarConnectionConfig, topic: string, data?: object): void => {
-        this.emit({ kind: 'diagnostic', topic, ...this.context(config), data });
+    emitDiagnostic = (
+        source: BlackBoxRallarConnectionConfig | BlackBoxRallarRuntimeDiagnostics.Context,
+        topic: string,
+        data?: object
+    ): void => {
+        const context = 'rallar' in source ? this.context(source) : source;
+        this.emit({ kind: 'diagnostic', topic, ...context, data });
     };
 
     emitRoutineDiagnostic = (config: BlackBoxRallarConnectionConfig, topic: string): void => {
@@ -125,7 +131,7 @@ export class BlackBoxRallarRuntimeDiagnostics {
         this.emit({
             kind: 'diagnostic',
             topic: input.topic,
-            ...(input.config ? this.context(input.config) : {}),
+            ...(input.context ?? (input.config ? this.context(input.config) : {})),
             data: input.data,
             error: toBlackBoxRallarSerializedError(input.error)
         });
@@ -154,7 +160,7 @@ export class BlackBoxRallarRuntimeDiagnostics {
         });
     };
 
-    private context(config: BlackBoxRallarConnectionConfig): RuntimeEventContext {
+    private context(config: BlackBoxRallarConnectionConfig): BlackBoxRallarRuntimeDiagnostics.Context {
         return {
             connection: config.connection,
             actor: config.actor,

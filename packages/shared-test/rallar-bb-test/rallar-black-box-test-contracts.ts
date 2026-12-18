@@ -13,6 +13,7 @@ import type { ScriptedTransportFault, TransportFaultRewrite } from '@shared/tran
 import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
 import type { AlmFaultRewrite } from './alm/decode-alm-fault-rewrite.ts';
 import type { RallarBlackBoxTestAssertComparisonOperator } from './assert/is-assert-comparison.ts';
+import type { WaitForLayout } from './barrier/wait-for-layout.ts';
 import type { RecipeEventHistorySelection } from './recipe/validate-recipe-event-history.ts';
 import type {
     ResultCaptureIdentity,
@@ -295,6 +296,8 @@ export type RallarBlackBoxTestBarrierCommand =
     & RallarBlackBoxTestCommandBase<'barrier'>
     & Readonly<{
         barrierId: string;
+        /** A final recipe barrier also runs on fail-fast before cleanup, preserving the failed command. */
+        runOnFailure?: boolean;
         timeoutMs: number;
         participants?: readonly string[];
     }>;
@@ -1128,6 +1131,7 @@ export interface RallarBlackBoxTestCommandOutcome {
 }
 
 export interface RallarBlackBoxTestCommandContext {
+    readonly waitForLayout?: WaitForLayout;
     /** Absent for a command runner invoked outside an owned runtime sequence. */
     readonly rtcCapture?: RecipeCaptureSequence.Selection;
     state(): RallarBlackBoxTestState;

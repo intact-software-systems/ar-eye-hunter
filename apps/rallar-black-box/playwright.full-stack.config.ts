@@ -3,6 +3,7 @@ import {
     devices,
     type PlaywrightTestConfig
 } from '@playwright/test';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { FULL_STACK_SPA_START_TIMEOUT_MS } from '../../packages/shared-test/rallar-bb-test/browser-test-budgets/full-stack-web-server-start-timeouts.ts';
@@ -37,7 +38,21 @@ const fullStackControlBaseUrl = readFullStackControlBaseUrl();
 const fullStackApiServerMode = fullStackEnabled
     ? readFullStackApiServerMode()
     : 'postgres';
-const reuseExistingServer = !process.env.CI;
+const localMixedRtc = process.env.RALLAR_BLACK_BOX_LOCAL_MIXED_RTC === '1';
+const signalingSchedule = process.env.RALLAR_BLACK_BOX_SIGNALING_SCHEDULE;
+const reuseExistingServer = !process.env.CI && !localMixedRtc && !signalingSchedule;
+if (localMixedRtc) {
+    // Playwright probes each configured server before entering the test body.
+    const { RALLAR_SQL_BACKEND } = process.env;
+    const origins = [fullStackApiBaseUrl, fullStackSpaBaseUrl, fullStackControlBaseUrl];
+    if (
+        fullStackApiServerMode !== 'memory' || process.env.RALLAR_ICE_MODE !== 'local' ||
+        (RALLAR_SQL_BACKEND !== undefined && RALLAR_SQL_BACKEND !== 'pglite-memory') ||
+        origins.some((origin) => !/^http:\/\/(localhost|127\.0\.0\.1):[0-9]+$/.test(origin))
+    ) {
+        throw new Error('Local mixed RTC requires the memory stack, local ICE and loopback origins.');
+    }
+}
 const requireFreshPostgresApi = [
     '1',
     'true'
@@ -61,6 +76,29 @@ const clusterApiBaseUrls = [
 ].filter((url): url is string => Boolean(url));
 if (liveRtcClusterEnabled && (fullStackApiServerMode !== 'postgres' || clusterApiBaseUrls.length !== 2)) {
     throw new Error('Live RTC cluster proof requires Postgres and distinct B/C API base URLs.');
+}
+
+const storage = process.env.RALLAR_BLACK_BOX_STORAGE_DIR;
+const apiOrigins = [fullStackApiBaseUrl, ...clusterApiBaseUrls];
+if (
+    signalingSchedule && (
+        !['authored', 'concurrent', 'waves', 'aged-waves', 'shifted-waves'].includes(signalingSchedule) ||
+        !fullStackEnabled ||
+        !headlessSpaEnabled ||
+        !liveRtcClusterEnabled || !requireFreshPostgresApi || !storage ||
+        new Set(apiOrigins.map(portFromBaseUrl)).size !== 3 ||
+        [...apiOrigins, fullStackSpaBaseUrl, fullStackControlBaseUrl].some((url) =>
+            new URL(url).hostname !== '127.0.0.1'
+        )
+    )
+) {
+    throw new Error(
+        'Signaling measurements require a fresh three-replica loopback PostgreSQL stack and isolated storage.'
+    );
+}
+
+function timingDirectory(url: string): string | undefined {
+    return signalingSchedule && storage ? join(storage, 'api-' + portFromBaseUrl(url)) : timingCaptureDirectory;
 }
 
 // The test composition root admits the complete predeclared selection before
@@ -104,9 +142,13 @@ if (preparedProduction?.right) {
 const spaWebServer = preparedProduction?.right
     ? createFullStackRtcPreviewServer(preparedProduction.right)
     : {
-        command: `cd ../.. && npm --workspace ${
-            headlessSpaEnabled ? 'rallar-black-box-headless' : 'rallar-black-box'
-        } run dev -- --port ${portFromBaseUrl(fullStackSpaBaseUrl)} --force`,
+        command: signalingSchedule
+            ? `cd ../.. && npm --workspace rallar-black-box-headless run build && npm --workspace rallar-black-box-headless run preview -- --host 127.0.0.1 --strictPort --port ${
+                portFromBaseUrl(fullStackSpaBaseUrl)
+            }`
+            : `cd ../.. && npm --workspace ${
+                headlessSpaEnabled ? 'rallar-black-box-headless' : 'rallar-black-box'
+            } run dev -- --port ${portFromBaseUrl(fullStackSpaBaseUrl)} --force`,
         env: { VITE_RALLAR_API_BASE_URL: fullStackApiBaseUrl },
         url: headlessSpaEnabled ? `${fullStackSpaBaseUrl}/headless/` : fullStackSpaBaseUrl,
         reuseExistingServer,
@@ -122,8 +164,8 @@ const webServer: NonNullable<PlaywrightTestConfig['webServer']> = [
                 spaBaseUrl: fullStackSpaBaseUrl,
                 reuseExistingServer,
                 requireFreshPostgres: requireFreshPostgresApi || admittedRtcAttempt?.locator.environmentId === 'E4-pg',
-                timingCaptureDirectory,
-                appInboxPhaseTiming: captureSetupTiming,
+                timingCaptureDirectory: timingDirectory(fullStackApiBaseUrl),
+                appInboxPhaseTiming: captureSetupTiming || Boolean(signalingSchedule),
                 admittedRtcCaseId: admittedRtcAttempt?.locator.caseId ?? null,
                 environment: process.env
             }),
@@ -135,6 +177,7 @@ const webServer: NonNullable<PlaywrightTestConfig['webServer']> = [
                         spaBaseUrl: fullStackSpaBaseUrl,
                         reuseExistingServer,
                         requireFreshPostgres: requireFreshPostgresApi,
+                        timingCaptureDirectory: timingDirectory(apiBaseUrl),
                         admittedRtcCaseId: admittedRtcAttempt?.locator.caseId ?? null,
                         environment: process.env
                     })
@@ -166,6 +209,7 @@ export default defineConfig({
     projects: [
         {
             name: 'chromium',
+            metadata: { localMixedRtc },
             use: {
                 ...devices['Desktop Chrome'],
                 launchOptions: {

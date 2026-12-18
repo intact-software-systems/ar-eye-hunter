@@ -1,9 +1,57 @@
 import { describe, expect, it } from 'vitest';
+
+import type { RallarMessagePayload } from '@shared-web/browser/messages/rallar-message-contracts.ts';
+
+import { createDefaultRallarBlackBoxBrowserTestRuntime } from '../../shared-test/rallar-bb-test/create-rallar-black-box-browser-test-runtime.ts';
 import {
     computeRallarBlackBoxRtcStreamPlan,
     computeRallarBlackBoxRtcStreamResultValue,
     toRallarBlackBoxRtcStreamFramePayload
 } from '../../shared-test/rallar-bb-test/rtc-stream.ts';
+import { createBrowserRallarRequiredMethodsTestDouble } from './browser-rallar-required-methods-test-double.ts';
+
+const roomRef = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
+const applicationData = { waitForReadyPeersMs: 15000, position: 1 };
+
+it.each([
+    { send: { layoutBarrierId: 'room', data: 'frame' }, scope: {}, allowed: false },
+    { send: { waitForReadyPeersMs: 15000, data: 'frame' }, scope: {}, allowed: false },
+    { send: { waitForReadyPeersMs: 15000, roomRef, data: 'frame' }, scope: {}, allowed: false },
+    { send: applicationData, scope: { roomRef }, allowed: false },
+    { send: { waitForReadyPeersMs: 15000, payload: 'frame' }, scope: { transport: 'messages.rtc' as const }, allowed: false },
+    { send: applicationData, scope: {}, allowed: true },
+    { send: { data: applicationData }, scope: { roomRef }, allowed: true }
+])('rejects room waits before scheduling rtc.stream frames and preserves application data %#', async ({ send, scope, allowed }) => {
+    const frames: RallarMessagePayload[] = [];
+    const runtime = createDefaultRallarBlackBoxBrowserTestRuntime({
+        readSession: () => undefined,
+        rallarRuntime: {
+            ...createBrowserRallarRequiredMethodsTestDouble(),
+            connect: async () => undefined,
+            send: async (frame) => {
+                frames.push(frame);
+                return { status: 'sent', transport: 'realtime', results: [] };
+            },
+            refreshRoom: async () => undefined,
+            close: async () => undefined,
+            health: async () => undefined
+        }
+    });
+    const result = await runtime.run({
+        kind: 'rtc.stream',
+        transport: 'realtime',
+        count: 1,
+        intervalMs: 10,
+        continueOnSendFailure: true,
+        ...scope,
+        send
+    });
+    expect(result.ok).toBe(allowed);
+    expect(frames).toEqual(allowed ? [{ ...send, ...scope }] : []);
+    if (!allowed) {
+        expect(result.error?.message).toContain('waitForReadyPeersMs');
+    }
+});
 
 describe('rallar-bb-test rtc stream helpers', () => {
     it('plans count, duration, and rate based frame schedules', () => {

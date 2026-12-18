@@ -1,0 +1,350 @@
+{
+  "schemaVersion": 1,
+  "distributedRunId": "hetzner-diagnostic-auth-staggered-75-agent",
+  "controlRunId": "hetzner-manifest-template-control-run",
+  "displayName": "Authentication staggered 75 agents",
+  "group": {
+    "applicationId": "rallar-server",
+    "workspaceId": "default",
+    "groupId": "hetzner-headless-room"
+  },
+  "recipes": [
+    {
+      "recipeId": "login-wave-1",
+      "recipe": {
+        "schemaVersion": 1,
+        "recipeId": "login-wave-1",
+        "name": "Login wave 1",
+        "continueOnFailure": false,
+        "commands": [
+          {
+            "kind": "wait",
+            "commandId": "before-login",
+            "absent": true,
+            "timeoutMs": 1000,
+            "match": {
+              "kind": "diagnostic",
+              "topic": "rallar.browser.auth.login_started"
+            }
+          },
+          {
+            "kind": "http.request",
+            "commandId": "login",
+            "timeoutMs": 35000,
+            "request": {
+              "method": "GET",
+              "path": "/api/config"
+            },
+            "response": {
+              "body": "none",
+              "acceptedStatusCodes": [
+                200
+              ]
+            }
+          },
+          {
+            "kind": "barrier",
+            "commandId": "authenticated",
+            "barrierId": "authenticated",
+            "timeoutMs": 120000
+          }
+        ]
+      },
+      "role": "login-wave-1",
+      "profile": "authentication",
+      "variables": {}
+    },
+    {
+      "recipeId": "login-wave-2",
+      "recipe": {
+        "schemaVersion": 1,
+        "recipeId": "login-wave-2",
+        "name": "Login wave 2",
+        "continueOnFailure": false,
+        "commands": [
+          {
+            "kind": "wait",
+            "commandId": "before-login",
+            "absent": true,
+            "timeoutMs": 13000,
+            "match": {
+              "kind": "diagnostic",
+              "topic": "rallar.browser.auth.login_started"
+            }
+          },
+          {
+            "kind": "http.request",
+            "commandId": "login",
+            "timeoutMs": 35000,
+            "request": {
+              "method": "GET",
+              "path": "/api/config"
+            },
+            "response": {
+              "body": "none",
+              "acceptedStatusCodes": [
+                200
+              ]
+            }
+          },
+          {
+            "kind": "barrier",
+            "commandId": "authenticated",
+            "barrierId": "authenticated",
+            "timeoutMs": 120000
+          }
+        ]
+      },
+      "role": "login-wave-2",
+      "profile": "authentication",
+      "variables": {}
+    },
+    {
+      "recipeId": "login-wave-3",
+      "recipe": {
+        "schemaVersion": 1,
+        "recipeId": "login-wave-3",
+        "name": "Login wave 3",
+        "continueOnFailure": false,
+        "commands": [
+          {
+            "kind": "wait",
+            "commandId": "before-login",
+            "absent": true,
+            "timeoutMs": 25000,
+            "match": {
+              "kind": "diagnostic",
+              "topic": "rallar.browser.auth.login_started"
+            }
+          },
+          {
+            "kind": "http.request",
+            "commandId": "login",
+            "timeoutMs": 35000,
+            "request": {
+              "method": "GET",
+              "path": "/api/config"
+            },
+            "response": {
+              "body": "none",
+              "acceptedStatusCodes": [
+                200
+              ]
+            }
+          },
+          {
+            "kind": "barrier",
+            "commandId": "authenticated",
+            "barrierId": "authenticated",
+            "timeoutMs": 120000
+          }
+        ]
+      },
+      "role": "login-wave-3",
+      "profile": "authentication",
+      "variables": {}
+    },
+    {
+      "recipeId": "login-wave-4",
+      "recipe": {
+        "schemaVersion": 1,
+        "recipeId": "login-wave-4",
+        "name": "Login wave 4",
+        "continueOnFailure": false,
+        "commands": [
+          {
+            "kind": "wait",
+            "commandId": "before-login",
+            "absent": true,
+            "timeoutMs": 37000,
+            "match": {
+              "kind": "diagnostic",
+              "topic": "rallar.browser.auth.login_started"
+            }
+          },
+          {
+            "kind": "http.request",
+            "commandId": "login",
+            "timeoutMs": 35000,
+            "request": {
+              "method": "GET",
+              "path": "/api/config"
+            },
+            "response": {
+              "body": "none",
+              "acceptedStatusCodes": [
+                200
+              ]
+            }
+          },
+          {
+            "kind": "barrier",
+            "commandId": "authenticated",
+            "barrierId": "authenticated",
+            "timeoutMs": 120000
+          }
+        ]
+      },
+      "role": "login-wave-4",
+      "profile": "authentication",
+      "variables": {}
+    },
+    {
+      "recipeId": "login-wave-5",
+      "recipe": {
+        "schemaVersion": 1,
+        "recipeId": "login-wave-5",
+        "name": "Login wave 5",
+        "continueOnFailure": false,
+        "commands": [
+          {
+            "kind": "wait",
+            "commandId": "before-login",
+            "absent": true,
+            "timeoutMs": 49000,
+            "match": {
+              "kind": "diagnostic",
+              "topic": "rallar.browser.auth.login_started"
+            }
+          },
+          {
+            "kind": "http.request",
+            "commandId": "login",
+            "timeoutMs": 35000,
+            "request": {
+              "method": "GET",
+              "path": "/api/config"
+            },
+            "response": {
+              "body": "none",
+              "acceptedStatusCodes": [
+                200
+              ]
+            }
+          },
+          {
+            "kind": "barrier",
+            "commandId": "authenticated",
+            "barrierId": "authenticated",
+            "timeoutMs": 120000
+          }
+        ]
+      },
+      "role": "login-wave-5",
+      "profile": "authentication",
+      "variables": {}
+    }
+  ],
+  "targetPolicy": {
+    "mode": "role-map",
+    "roles": {
+      "login-wave-1": [
+        "controller-01",
+        "controller-02",
+        "controller-03",
+        "controller-04",
+        "controller-05",
+        "controller-06",
+        "controller-07",
+        "controller-08",
+        "controller-09",
+        "controller-10",
+        "controller-11",
+        "controller-12",
+        "controller-13",
+        "controller-14",
+        "controller-15"
+      ],
+      "login-wave-2": [
+        "controller-16",
+        "controller-17",
+        "controller-18",
+        "controller-19",
+        "controller-20",
+        "controller-21",
+        "controller-22",
+        "controller-23",
+        "controller-24",
+        "controller-25",
+        "controller-26",
+        "controller-27",
+        "controller-28",
+        "controller-29",
+        "controller-30"
+      ],
+      "login-wave-3": [
+        "controller-31",
+        "controller-32",
+        "controller-33",
+        "controller-34",
+        "controller-35",
+        "controller-36",
+        "controller-37",
+        "controller-38",
+        "controller-39",
+        "controller-40",
+        "controller-41",
+        "controller-42",
+        "controller-43",
+        "controller-44",
+        "controller-45"
+      ],
+      "login-wave-4": [
+        "controller-46",
+        "controller-47",
+        "controller-48",
+        "controller-49",
+        "controller-50",
+        "controller-51",
+        "controller-52",
+        "controller-53",
+        "controller-54",
+        "controller-55",
+        "controller-56",
+        "controller-57",
+        "controller-58",
+        "controller-59",
+        "controller-60"
+      ],
+      "login-wave-5": [
+        "controller-61",
+        "controller-62",
+        "controller-63",
+        "controller-64",
+        "controller-65",
+        "controller-66",
+        "controller-67",
+        "controller-68",
+        "controller-69",
+        "controller-70",
+        "controller-71",
+        "controller-72",
+        "controller-73",
+        "controller-74",
+        "controller-75"
+      ]
+    },
+    "expectedParticipantCount": 75
+  },
+  "variables": {},
+  "roleAssignments": [],
+  "ackTimeoutMs": 30000,
+  "barrier": {
+    "enabled": true,
+    "timeoutMs": 60000
+  },
+  "startMode": "manual",
+  "groupAssertions": [],
+  "metadata": {
+    "createdBy": "rallar-black-box-hetzner-manifest-catalog",
+    "rolePattern": "all-agents",
+    "manifestSuite": "hetzner-distributed",
+    "diagnostic": true,
+    "expectedFailure": false,
+    "family": "authentication",
+    "schedule": "staggered",
+    "intervalMs": 12000,
+    "recommendedTerminalTimeoutSeconds": 294
+  },
+  "description": "Start five groups of 15 browsers 12000 ms apart and wait for all 75 to authenticate."
+}

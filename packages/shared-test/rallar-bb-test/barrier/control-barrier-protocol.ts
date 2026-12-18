@@ -1,10 +1,18 @@
+import { isGroupLayoutIdentity } from '@shared/api/group-lifecycle/group-layout-identity.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
+import { isIdentity, isIdentityList } from '../browser/diagnostic-recording/routine-diagnostic-values.ts';
 import { RALLAR_BLACK_BOX_CONTROL_PROTOCOL_VERSION, type ControlClientIdentity } from '../control-protocol.ts';
 import type {
+    LayoutAgreement,
+    LayoutObservation
+} from '../distributed-artifact-analysis/mixed-rtc/qualification/compute-layout-agreement.ts';
+import type {
     RallarBlackBoxTestBarrierCommand,
+    RallarBlackBoxTestRecord,
     RallarBlackBoxTestRuntimeEventInput
 } from '../rallar-black-box-test-contracts.ts';
+import { decodeRecord } from '../runtime/decode-runtime-result-values.ts';
 import { isJsonRecordValue } from '../schema/json-schema-validation.ts';
 
 export const RALLAR_BLACK_BOX_BARRIER_ARRIVED_TOPIC = 'rallar.bb.barrier.arrived';
@@ -23,14 +31,23 @@ export type ControlBarrierFailureReason = typeof CONTROL_BARRIER_FAILURE_REASONS
 
 /** What an agent reports on reaching a barrier; the control server keys it by the envelope's agent. */
 export interface RallarBlackBoxBarrierArrival {
+    /** This agent has finished its recipe body and can no longer reach an earlier barrier. */
+    readonly terminal?: true;
     readonly barrierId: string;
     readonly timeoutMs: number;
     /** Undefined: every target agent the distributed run started takes part. */
     readonly participants: readonly string[] | undefined;
+    /** The session in the RTC graph, distinct from the control envelope's agent. */
+    readonly layout?: LayoutObservation;
 }
 
 export type ControlBarrierResolution =
-    | Readonly<{ outcome: 'released'; arrivedAgentIds: readonly string[]; }>
+    | Readonly<{
+        outcome: 'released';
+        arrivedAgentIds: readonly string[];
+        /** A released observation round authorizes a send only when its layout is ready. */
+        layoutStatus?: LayoutAgreement['status'];
+    }>
     | Readonly<{
         outcome: 'failed';
         reason: ControlBarrierFailureReason;
@@ -49,7 +66,8 @@ export type ControlBarrierEnvelope = Readonly<{
 }>;
 
 export function toBarrierArrivedEvent(
-    command: RallarBlackBoxTestBarrierCommand & Readonly<{ commandId: string; }>
+    command: RallarBlackBoxTestBarrierCommand & Readonly<{ commandId: string; }>,
+    layout?: LayoutObservation
 ): RallarBlackBoxTestRuntimeEventInput {
     return {
         kind: 'event',
@@ -59,6 +77,8 @@ export function toBarrierArrivedEvent(
         payload: {
             barrierId: command.barrierId,
             timeoutMs: command.timeoutMs,
+            ...(command.runOnFailure === true ? { terminal: true } : {}),
+            ...(layout === undefined ? {} : { layout }),
             ...(command.participants === undefined ? {} : { participants: [...command.participants] })
         }
     };
@@ -81,9 +101,9 @@ export function decodeBarrierArrival(event: unknown): Either<string, RallarBlack
     ) {
         return Either.ofLeft('Not a barrier arrival.');
     }
-    const { barrierId, timeoutMs, participants } = event.payload;
+    const { barrierId, timeoutMs, participants, layout, terminal } = event.payload;
     if (
-        typeof barrierId !== 'string' || barrierId.length === 0 ||
+        !isIdentity(barrierId) ||
         typeof timeoutMs !== 'number' || !Number.isInteger(timeoutMs) || timeoutMs < 1
     ) {
         return Either.ofLeft('A barrier arrival names its barrierId and a positive integer timeoutMs.');
@@ -91,7 +111,25 @@ export function decodeBarrierArrival(event: unknown): Either<string, RallarBlack
     if (participants !== undefined && !isTextList(participants)) {
         return Either.ofLeft('Barrier participants are role names.');
     }
-    return Either.ofRight({ barrierId, timeoutMs, participants });
+    if (terminal !== undefined) {
+        if (terminal !== true || layout !== undefined) {
+            return Either.ofLeft('Only a terminal barrier may declare completion of the recipe body.');
+        }
+        return Either.ofRight({ barrierId, timeoutMs, participants, terminal });
+    }
+    if (layout === undefined) {
+        return Either.ofRight({ barrierId, timeoutMs, participants });
+    }
+    if (participants !== undefined || !isLayoutObservation(layout)) {
+        return Either.ofLeft('Layout rounds require a session observation from every started agent.');
+    }
+    return Either.ofRight({ barrierId, timeoutMs, participants, layout });
+}
+
+function isLayoutObservation(value: unknown): value is LayoutObservation {
+    return isJsonRecordValue(value) && isIdentity(value.agentId) && isIdentity(value.state) &&
+        (value.acceptedLayoutIdentity === undefined || isGroupLayoutIdentity(value.acceptedLayoutIdentity)) &&
+        isIdentityList(value.desiredPeerIds) && isIdentityList(value.readyPeerIds);
 }
 
 export function decodeBarrierResolution(value: unknown): Either<string, ControlBarrierResolution> {
@@ -100,12 +138,20 @@ export function decodeBarrierResolution(value: unknown): Either<string, ControlB
     }
     const arrivedAgentIds = value.arrivedAgentIds;
     if (value.outcome === 'released') {
-        return Either.ofRight({ outcome: 'released', arrivedAgentIds });
+        const { layoutStatus } = value;
+        if (layoutStatus === undefined) {
+            return Either.ofRight({ outcome: 'released', arrivedAgentIds });
+        }
+        if (layoutStatus !== 'ready' && layoutStatus !== 'incomplete' && layoutStatus !== 'diverged') {
+            return Either.ofLeft('Invalid layout round status.');
+        }
+        return Either.ofRight({ outcome: 'released', arrivedAgentIds, layoutStatus });
     }
-    if (value.outcome === 'failed' && isFailureReason(value.reason) && isTextList(value.missingAgentIds)) {
+    const reason = CONTROL_BARRIER_FAILURE_REASONS.find((candidate) => candidate === value.reason);
+    if (value.outcome === 'failed' && reason !== undefined && isTextList(value.missingAgentIds)) {
         return Either.ofRight({
             outcome: 'failed',
-            reason: value.reason,
+            reason,
             arrivedAgentIds,
             missingAgentIds: value.missingAgentIds
         });
@@ -124,7 +170,7 @@ export function decodeControlBarrierEnvelope(
         return Either.ofLeft('Not a control barrier envelope.');
     }
     const barrierId = record.barrierId;
-    if (record.runId !== expected.runId || record.agentId !== expected.agentId || !isText(barrierId)) {
+    if (record.runId !== expected.runId || record.agentId !== expected.agentId || !isIdentity(barrierId)) {
         return Either.ofLeft('Control barrier envelope does not address this agent.');
     }
     return decodeBarrierResolution(record.resolution).mapRight((resolution) => ({
@@ -137,24 +183,15 @@ export function decodeControlBarrierEnvelope(
     }));
 }
 
-function decodeJsonRecord(message: unknown): Readonly<Record<string, unknown>> | undefined {
+function decodeJsonRecord(message: unknown): RallarBlackBoxTestRecord | undefined {
     try {
-        const decoded: unknown = typeof message === 'string' ? JSON.parse(message) : message;
-        return isJsonRecordValue(decoded) ? decoded : undefined;
+        return decodeRecord(typeof message === 'string' ? JSON.parse(message) : message);
     }
     catch {
         return undefined;
     }
 }
 
-function isText(value: unknown): value is string {
-    return typeof value === 'string' && value.length > 0;
-}
-
 function isTextList(value: unknown): value is readonly string[] {
-    return Array.isArray(value) && value.every(isText);
-}
-
-function isFailureReason(value: unknown): value is ControlBarrierFailureReason {
-    return CONTROL_BARRIER_FAILURE_REASONS.some((reason) => reason === value);
+    return Array.isArray(value) && value.every(isIdentity);
 }

@@ -1,6 +1,21 @@
-import type { RallarBlackBoxTestRecord } from '../rallar-black-box-test-contracts.ts';
+import type { RallarBlackBoxTestCommand, RallarBlackBoxTestRecord } from '../rallar-black-box-test-contracts.ts';
 import { toControlCommandIssue, type ControlCommandIssue } from './control-command-issue.ts';
-import { validateIntegerField } from './validate-control-command-fields.ts';
+import { validateBooleanField, validateIntegerField } from './validate-control-command-fields.ts';
+
+export type CommandScope = 'root' | 'recipe-child' | 'nested';
+
+export function recipeChildScope(scope: CommandScope): CommandScope {
+    return scope === 'root' ? 'recipe-child' : 'nested';
+}
+
+export function terminalBarrierIssue(
+    command: RallarBlackBoxTestRecord | RallarBlackBoxTestCommand,
+    scope: CommandScope
+): string | undefined {
+    return command.kind === 'barrier' && command.runOnFailure === true && scope !== 'recipe-child'
+        ? 'A runOnFailure barrier must be the last direct command of a top-level recipe.'
+        : undefined;
+}
 
 export function validateBarrierControlCommand(command: RallarBlackBoxTestRecord): readonly ControlCommandIssue[] {
     const barrierId = command.barrierId;
@@ -9,6 +24,7 @@ export function validateBarrierControlCommand(command: RallarBlackBoxTestRecord)
             ? []
             : [toControlCommandIssue('barrier.barrierId must be a non-empty string.')]),
         ...validateIntegerField({ record: command, key: 'timeoutMs', path: 'barrier', minimum: 1 }),
+        ...validateBooleanField(command, 'runOnFailure', 'barrier'),
         ...validateBarrierParticipants(command)
     ];
 }
