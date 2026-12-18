@@ -11,12 +11,14 @@ import {
     overlapsWalker,
     radius
 } from './collision.ts';
+import { fallenBranch, type FallenBranch } from './fallen-branch.ts';
 import type { MachineTrial } from './machine-trial.ts';
 import type { ShellFactory } from './shell-factory.ts';
 
 export const gateLift = GRID_SIZE * BLOCK_SIZE + 1;
 
 export interface PlaySpace {
+    readonly branch?: FallenBranch;
     readonly machineTrial?: MachineTrial;
     readonly factory?: ShellFactory;
     readonly rainbowBridge?: RainbowBridge;
@@ -107,6 +109,9 @@ export function obstructed(input: ObstructedInput) {
 }
 
 function resolveObstacle({ body, space, feet, height, driving, platform }: ObstructedInput) {
+    if (space.branch && space.branch.lift < 1 && feet < .85 && intersects(body, fallenBranch, !driving)) {
+        return 'a fallen branch';
+    }
     function meetsPlayer(point: Footprint, elevation: number) {
         return overlapsWalker({ elevation }, feet, height) &&
             (driving ? intersects(point, body, true) : Math.hypot(body.x - point.x, body.z - point.z) < 2 * radius);

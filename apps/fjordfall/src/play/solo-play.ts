@@ -5,6 +5,7 @@ import { visibleSurface } from '../drawing/sculpt/block-stroke.ts';
 import type { GameStatus } from '../games/game-definition.ts';
 import type { HostPermissions } from '../multiplayer/host-permissions.ts';
 import type { sounds } from '../rules/rule-actions.ts';
+import { hasShellBank } from '../terrain/shell-bank.ts';
 import type {
     FjordWorld,
     GroundPoint,
@@ -17,6 +18,7 @@ import type { ExplorerGesture, GesturePose } from './explorer-gesture.ts';
 import { nearestVisible } from './nearest-interaction.ts';
 import { defaultWalkingPitch, Participant } from './participant.ts';
 import type { CartPose } from './physics/cart.ts';
+import { branchFits, FallenBranch } from './physics/fallen-branch.ts';
 import type { Pulley } from './physics/pulley.ts';
 import { resolveSpawn } from './physics/walking-position.ts';
 import type { PlayObject } from './play-object.ts';
@@ -88,6 +90,8 @@ export interface PlayFrame {
 }
 
 export interface SoloFrame extends PlayFrame {
+    readonly shellBank?: true;
+    readonly branchLift?: number;
     readonly poses: readonly (Pose & {
         readonly pulley?: Pulley['pose'];
         readonly beltDirection?: number;
@@ -149,6 +153,18 @@ export class SoloPlay {
     private readonly session: SimulationState;
     constructor(world: FjordWorld, previewId?: string, preview?: SoloPlay.Preview) {
         this.session = new SimulationState(world, previewId, preview);
+    }
+    exploreShore() {
+        if (this.session.shellBank !== undefined) {
+            return;
+        }
+        // Decide once from the saved world, before travelling companions join the display.
+        const { terrain, objects, game, access, challenge, previewId, previewMode } = this.session;
+        this.session.shellBank = !game && !access && !challenge && !previewId && !previewMode &&
+            hasShellBank(terrain, objects);
+        if (this.session.shellBank && branchFits(terrain, objects)) {
+            this.session.branch = new FallenBranch();
+        }
     }
     get factory() {
         return this.session.factory;

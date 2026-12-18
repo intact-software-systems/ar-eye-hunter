@@ -26,15 +26,16 @@ import type { CoveShore } from '../landscape/cove/add-shore.ts';
 import { createLandscape } from '../landscape/create-landscape.ts';
 import type { Daylight } from '../landscape/daylight.ts';
 import { FogLamps } from '../landscape/fog-lamps.ts';
+import type { HighlandWind } from '../landscape/highland-wind.ts';
 import { ChimneySmoke } from '../landscape/landmarks/chimney-smoke.ts';
 import { LandmarkSkyline } from '../landscape/landmarks/landmark-skyline.ts';
-import type { ShoreLife } from '../landscape/shore-life.ts';
 import { LandscapeEffects } from '../landscape/landscape-effects.ts';
 import { LostLighthouse } from '../landscape/lost-lighthouse.ts';
 import { alpinePack, readAlpinePack } from '../landscape/meadow/alpine-pack.ts';
 import { Meadow } from '../landscape/meadow/meadow.ts';
 import { Precipitation } from '../landscape/precipitation.ts';
 import type { RainPath } from '../landscape/rain-path.ts';
+import type { ShoreLife } from '../landscape/shore-life.ts';
 import { TerrainMesh } from '../landscape/terrain-mesh.ts';
 import type { GardenPlant } from '../living-garden.ts';
 import { modelSource } from '../model-source.ts';
@@ -65,6 +66,7 @@ function createDefaultModels() {
     });
 }
 export class SceneStage {
+    wind?: HighlandWind;
     shoreLife?: ShoreLife;
     lighthouse?: LostLighthouse;
     resident?: ResidentEncounter;

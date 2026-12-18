@@ -65,3 +65,28 @@ it('the chase camera keeps a swimmer in view even though the player occupies no 
     fish.dispose();
     shore.dispose();
 });
+
+it('shows the fallen branch at the simulation height, keeping a clear path once lifted', () => {
+    const shore = new ShoreLife();
+    const frame = {
+        camera: { x: 0, y: 1.6, z: 10, pitch: 0, yaw: Math.PI },
+        tick: 0,
+        players: [],
+        poses: [],
+        occupied: undefined,
+        prompt: '',
+        speed: 0,
+        sounds: [],
+        message: ''
+    };
+    shore.draw({ ...frame, branchLift: 0 }, new Map(), false, false);
+    const branch = shore.getObjectByName('Fallen branch')!;
+    expect(branch.visible).toBe(true);
+    expect(branch.position.z).toBe(13.5);
+    expect(branch.rotation.z).toBe(0);
+    shore.draw({ ...frame, branchLift: 1 }, new Map(), false, false);
+    expect(branch.rotation.z).toBeGreaterThan(1.4);
+    shore.draw(frame, new Map(), false, false);
+    expect(branch.visible).toBe(false);
+    shore.dispose();
+});

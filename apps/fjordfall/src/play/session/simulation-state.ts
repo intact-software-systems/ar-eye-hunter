@@ -14,6 +14,7 @@ import type {
     WorldObject
 } from '../../world/fjord-world.ts';
 import { Participant, step } from '../participant.ts';
+import type { FallenBranch } from '../physics/fallen-branch.ts';
 import { MachineTrial } from '../physics/machine-trial.ts';
 import { computePlaySpace } from '../physics/play-space.ts';
 import { Pulley } from '../physics/pulley.ts';
@@ -30,6 +31,8 @@ import { WorldEffectSession } from '../world-effect-session.ts';
 import { createPlayObjects } from './create-play-objects.ts';
 
 export class SimulationState {
+    shellBank?: boolean;
+    branch?: FallenBranch;
     readonly pulley = new Pulley(this);
     readonly factory?: ShellFactory;
     readonly invitation: ResidentInvitation;
@@ -67,6 +70,7 @@ export class SimulationState {
             ),
             machineTrial: this.access ? undefined : this.machineTrial,
             factory: this.access ? undefined : this.factory,
+            branch: this.branch,
             diving: this.game?.diving,
             adventure: !!this.adventure,
             terrain: this.terrain,

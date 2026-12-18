@@ -173,3 +173,21 @@ obscures a vehicle or nearby swimmer. The bank checks for clear water
 and existing structures first. Edited docks, challenges, games and
 multiplayer can all suppress the scene. Whether a player chooses to
 follow it unprompted is unknown.
+
+## 3B · A choice of routes
+
+[Blocked on foot](blocked.png) · [Lifting the fork](lifting.png) · [Following seeds](breeze.png)
+
+Before, the walker went straight through to the shore. A fork now stops
+the direct crossing. Tests reach the far side around its end, by driving
+into the fork or by flying above it. The fork stays up for the visit.
+Review found the branch could lift for a parked drawing and disappear
+with a companion present. Lift requires approaching it. The scene and
+collision now use one decision. The weakest view is directly against the
+fork on foot, where it can be below the camera. A short hint names the detour.
+
+In the Highlands, moving disturbs winged seeds. Their colours match a
+sail farther up the ridge. Flooding the route disables it. A close pass
+used to fill the lens with a seed, so nearby seeds shrink. The wind
+route passed three browser profiles and the branch passed nine cases
+across the same profiles. Whether players notice the connection is open.

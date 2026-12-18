@@ -23,6 +23,8 @@ export function edit(
     stage.smoke.reset();
     stage.worldEffect.reset();
     stage.lamps.reset();
+    stage.wind?.dispose();
+    stage.wind = undefined;
     stage.shoreLife?.dispose();
     stage.shoreLife = undefined;
     stage.lastPlay = undefined;

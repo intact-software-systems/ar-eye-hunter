@@ -32,6 +32,9 @@ export function startSession(session: SessionDependencies) {
     const entry = studio.takeRelease() ?? ride;
     const launch = sandbox && entry !== ride ? entry : undefined;
     const filming = adventure ? undefined : sandbox;
+    if (filming && world.terrain?.landscape === 'Archipelago') {
+        filming.exploreShore();
+    }
     const motion = sandbox ? window.matchMedia('(prefers-reduced-motion: reduce)') : undefined;
     const stopWatching = () => sandbox?.stopWatchingRelease();
     const shore = sandbox && typeof entry === 'object' && entry.action === 'Ashore' ? entry.visit : undefined;

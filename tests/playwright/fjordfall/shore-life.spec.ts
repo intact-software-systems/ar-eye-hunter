@@ -119,11 +119,20 @@ test('walk to the quiet shore and turn away without accepting a task', async ({ 
     }
     const meadow = await shoreline(page, 'spawn');
     expect(meadow.shell).toBeGreaterThan(500);
+    // Step around the east end of the fallen branch and rejoin the line to the shell.
+    await move(page, 'a', 5);
     await move(page, 'w', 18);
+    await move(page, 'd', 5);
     await picture(page, 'approach');
     await move(page, 'w', 7);
     await picture(page, 'bank');
-    await move(page, 's', 22);
+    await button(page, 'Map').click();
+    await expect(page.getByRole('dialog', { name: 'Exploration map' })).toContainText(/You · -[23], 1[67] ·/);
+    await button(page, 'Back').click();
+    await move(page, 's', 7);
+    await move(page, 'a', 5);
+    await move(page, 's', 18);
+    await move(page, 'd', 5);
     await picture(page, 'return');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await button(page, 'Play menu').click();

@@ -1,7 +1,7 @@
-import type { PlayFrame } from '../../play/solo-play.ts';
-import { hasShellBank } from '../../terrain/shell-bank.ts';
+import type { PlayFrame, SoloFrame } from '../../play/solo-play.ts';
 import { frameEncounter } from '../camera/frame-encounter.ts';
 import { reactionTicks } from '../companion-reaction.ts';
+import { hasWindRidge, HighlandWind } from '../landscape/highland-wind.ts';
 import { ShoreLife } from '../landscape/shore-life.ts';
 import { visiblePlayers } from '../player-avatars.ts';
 
@@ -11,17 +11,20 @@ import { showPlayPoses } from './show-play-poses.ts';
 import { stream } from './stage-terrain.ts';
 export function play(
     stage: SceneStage,
-    frame: PlayFrame,
+    frame: SoloFrame,
     { focus, walker, gesture, activity, pilot, form, framePortal, sandbox }: FjordScene.PlayOptions = {}
 ) {
     const entering = !stage.playing;
     stage.playing = true;
-    if (
-        sandbox && (entering || !stage.lastPlay) && !stage.shoreLife &&
-        hasShellBank(stage.terrain, stage.objects.values())
-    ) {
+    if (sandbox && frame.shellBank && !stage.shoreLife) {
         stage.shoreLife = new ShoreLife();
         stage.scene.add(stage.shoreLife);
+    }
+    if (
+        sandbox && (entering || !stage.lastPlay) && !stage.wind && hasWindRidge(stage.terrain, stage.objects.values())
+    ) {
+        stage.wind = new HighlandWind();
+        stage.scene.add(stage.wind);
     }
     if (entering) {
         stage.markers.show([], stage.objects);
@@ -89,6 +92,7 @@ function drawPlayEffects(stage: SceneStage, frame: PlayFrame) {
 }
 
 export function drawPlay(stage: SceneStage, frame: PlayFrame) {
+    stage.wind?.draw(frame, stage.walker, stage.reducedMotion.matches);
     stage.shoreLife?.draw(frame, stage.objects, !!stage.resident, stage.reducedMotion.matches);
     stage.resident?.advance(
         frame,

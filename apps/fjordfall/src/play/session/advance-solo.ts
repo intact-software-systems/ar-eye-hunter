@@ -98,6 +98,15 @@ function presentSolo(
             };
         }
     }
+    if (session.shellBank) {
+        display = { ...display, shellBank: true, branchLift: session.branch?.lift };
+        if (
+            !view && !display.message && player && !player.driver && !player.spectating &&
+            session.branch?.near(player.pedestrian)
+        ) {
+            display = { ...display, message: 'Fallen branch · Go around, drive to lift or fly over.' };
+        }
+    }
     display = session.invitation.show(display, session.byId);
     display = session.meal?.show(display) ?? display;
     return session.crossing.bridge

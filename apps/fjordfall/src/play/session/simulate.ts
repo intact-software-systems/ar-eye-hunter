@@ -47,6 +47,7 @@ export function simulate(session: SimulationState, { elapsedSeconds, inputs, sol
             }
         }
         for (const player of players) {
+            session.branch?.advance(player.driver, session.tick);
             player.move({
                 soloFreePlay,
                 source: inputs.get(player.id)!,

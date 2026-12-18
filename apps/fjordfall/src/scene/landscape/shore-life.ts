@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
-import type { PlayFrame } from '../../play/solo-play.ts';
+import { fallenBranch } from '../../play/physics/fallen-branch.ts';
+import type { SoloFrame } from '../../play/solo-play.ts';
 import { swimClearance } from '../../play/swimming/swimming-space.ts';
 import { shellApproach } from '../../terrain/shell-bank.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
@@ -29,9 +30,29 @@ function shoreDetails() {
     return mesh;
 }
 
+function createBranch() {
+    const wood = new LandscapeBlocks();
+    const { x, z, width } = fallenBranch;
+    wood.add([width / 2, 0, 0], [width, .42, .46], 0x85442b);
+    wood.add([width / 2, .2, 0], [width - .16, .11, .3], 0xb36f3f);
+    wood.add([width, 0, 0], [.05, .32, .36], 0xf3be79);
+    wood.addBeam([.5, 0, 0], [1.2, .55, 0], 0x85442b);
+    wood.addBeam([2.1, 0, 0], [2.8, .45, .18], 0xad6637);
+    wood.add([1.32, .55, 0], [.49, .18, .35], 0x72a448);
+    wood.add([2.83, .49, .19], [.5, .18, .35], 0xa5be47);
+    for (const offset of [1.6, 1.82]) {
+        wood.add([offset, 0, 0], [.09, .55, .5], 0xffc552);
+    }
+    const branch = wood.createMesh(null);
+    branch.name = 'Fallen branch';
+    branch.position.set(x - width / 2, .24, z);
+    return branch;
+}
+
 export class ShoreLife extends THREE.Group {
     private readonly crest = new THREE.Color(0xbbfff3);
     private readonly stone = new THREE.Color(0xd6c794);
+    private readonly branch = createBranch();
     private readonly cove = new ShellCove();
     private readonly rockBounds = new THREE.Box3().setFromObject(this.cove.rock).expandByScalar(.2);
     private readonly sight = new THREE.Ray();
@@ -42,11 +63,14 @@ export class ShoreLife extends THREE.Group {
     private readonly transform = new THREE.Object3D();
     constructor() {
         super();
-        this.add(this.cove, this.details);
+        this.add(this.cove, this.details, this.branch);
     }
 
-    draw(frame: PlayFrame, objects: ReadonlyMap<string, CreationMesh>, residents: boolean, reduced: boolean) {
+    draw(frame: SoloFrame, objects: ReadonlyMap<string, CreationMesh>, residents: boolean, reduced: boolean) {
         const { tick } = frame;
+        this.branch.visible = frame.branchLift !== undefined;
+        const lift = frame.branchLift ?? 0;
+        this.branch.rotation.z = (reduced ? Math.floor(lift) : lift) * Math.PI / 2;
         this.motion.advance(tick);
         const { x, y, z } = frame.camera;
         this.sight.origin.set(x, y, z);
