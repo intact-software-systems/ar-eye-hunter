@@ -14,6 +14,7 @@ import { PreviewCanvas } from '../scene/preview-canvas.tsx';
 import type { FaceDesign, WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { ExpressionDetails } from './expression-details.tsx';
+import { computeVolume, resolveFaceInk } from './extrusion.ts';
 import { changeEyeStyle, eyeStyles } from './face-details.ts';
 import { MountPicker } from './mount-picker.tsx';
 import { newFace, suggestFace } from './suggest-face.ts';
@@ -121,7 +122,7 @@ function useReducedMotion() {
 export function FaceWorkshop(props: SessionProps) {
     const { studio, back, close } = props;
     const session = useFaceSession(props);
-    const { original, design, picking, pick, start, view, stale, mount, error } = session;
+    const { design, picking, start, view, stale, error } = session;
     const reduced = useReducedMotion();
     const [paused, pause] = useState(false);
     return (
@@ -142,12 +143,7 @@ export function FaceWorkshop(props: SessionProps) {
             </div>
             <div className="face-options">
                 {picking || !design
-                    ? (
-                        <>
-                            <MountPicker kind="Face" item={original} face={design?.face} select={mount} />
-                            {design && <button onClick={() => pick(false)}>Back to face</button>}
-                        </>
-                    )
+                    ? <FaceTarget session={session} />
                     : (
                         <FaceControls design={design} session={session}>
                             {reduced ? <small>Still preview</small> : (
@@ -160,6 +156,32 @@ export function FaceWorkshop(props: SessionProps) {
                 {(stale || error) && <small role="alert">{stale ? 'Drawing changed. Reopen Face.' : error}</small>}
             </div>
         </div>
+    );
+}
+
+function FaceTarget({ session }: { readonly session: ReturnType<typeof useFaceSession>; }) {
+    const { original, design, pick, mount, change } = session;
+    const [eye, choose] = useState(false);
+    function select(face: number) {
+        if (!eye) {
+            mount(face);
+            return;
+        }
+        const ink = resolveFaceInk(computeVolume(original.sketch), Math.floor(face / 6), face % 6);
+        const tint = Number.parseInt(original.sketch.palette[ink - 1].colour.slice(1), 16);
+        const current = design ? changeEyeStyle(design, 'Eye') : newFace(face);
+        change({ ...current, face, tint, eyeDepth: 'Raised', highlight: 'Gleam' });
+        pick(false);
+    }
+    return (
+        <>
+            <div className="row">
+                {session.remove && <button aria-pressed={eye} onClick={() => choose(!eye)}>This is an eye</button>}
+                {design && <button onClick={() => pick(false)}>Back to face</button>}
+            </div>
+            {eye && <small>Tap a dot to raise one blinking eye in its colour.</small>}
+            <MountPicker kind="Face" item={original} face={design?.face} select={select} />
+        </>
     );
 }
 

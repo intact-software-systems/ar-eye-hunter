@@ -6,6 +6,7 @@ import {
 
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import { MotionSettings } from './motion-settings.tsx';
+import { MovingPartPicker } from './moving-part-picker.tsx';
 import { createPart, type ObjectPart, type PartTool } from './part-selection.ts';
 import { focusTool, reconcileTool } from './selection-draft.ts';
 import { SelectionTools } from './selection-tools.tsx';
@@ -157,6 +158,7 @@ function SelectionEditor({ studio, item, tool, part }: SelectionFocus) {
             <button className="primary" disabled={!tool.blocks.length || !name.trim()} onClick={commit}>
                 {part ? 'Save selection and name' : 'Create part'}
             </button>
+            {!part && <MovingPartPicker studio={studio} item={item} blocks={tool.blocks} name={name} />}
         </>
     );
 }
