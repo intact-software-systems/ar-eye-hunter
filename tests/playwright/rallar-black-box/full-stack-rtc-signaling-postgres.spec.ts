@@ -26,6 +26,7 @@ import {
     formationLoadBounds,
     readFormationPressure
 } from '../../../apps/rallar-black-box/scripts/postgres-observation/formation-pressure.ts';
+import { HEARTBEAT_DELAY_MS } from '../../../apps/rallar-black-box/scripts/postgres-observation/heartbeat/heartbeat-delay.ts';
 import { RTC_DISPATCH_GAPS_MS } from '../../../apps/rallar-black-box/scripts/postgres-observation/observe-rtc-dispatch.ts';
 import { measureClosingStalls } from '../../../apps/rallar-black-box/scripts/postgres-observation/replay-closing-stalls.ts';
 import { readRtcReserve } from '../../../apps/rallar-black-box/scripts/postgres-observation/rtc-pool-reservation.ts';
@@ -37,6 +38,8 @@ import { computeRtcPoolPressure } from '../../../packages/shared-test/rallar-bb-
 import type { RtcSignalingTrace } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-signaling-trace.ts';
 import { computeRtcTeardownReport } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-teardown-report.ts';
 import { computeFormationPressure } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-formation-pressure.ts';
+import { computeHeartbeatCompletions } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-heartbeat-completions.ts';
+import { computeHeartbeatWaits } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-heartbeat-waits.ts';
 import { computePublisherPool } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-publisher-pool.ts';
 import { computePublisherReplay } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-publisher-replay.ts';
 import { computeRetryFleet } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-retry-fleet.ts';
@@ -280,8 +283,21 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
                         );
                     }
                 }
+                const heartbeats = computeHeartbeatWaits({
+                    events: await readJournal(join(directory, 'heartbeat.jsonl')),
+                    pressureStartedAtEpochMs,
+                    firstCleanupAtEpochMs: teardown.firstCleanupAtEpochMs
+                });
                 return {
                     expected: agents.length,
+                    heartbeats,
+                    completions: computeHeartbeatCompletions({
+                        heartbeats,
+                        pressureStartedAtEpochMs,
+                        replicaIndex: index,
+                        records,
+                        firstCleanupAtEpochMs: teardown.firstCleanupAtEpochMs
+                    }),
                     stalls:
                         formation === 'stalls' && index === 2 && existsSync(join(directory, 'formation-stalls.jsonl'))
                             ? measureClosingStalls(
@@ -306,7 +322,26 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
             if (formation === 'stalls') {
                 expect.soft(replicas[2].stalls, 'Missing complete replica C stall replay').not.toBeNull();
             }
-            for (const { expected, evidence, formationPressure } of replicas) {
+            const heartbeatMode = process.env.RALLAR_BLACK_BOX_HEARTBEAT_DELAY;
+            for (const [index, { expected, evidence, formationPressure, heartbeats }] of replicas.entries()) {
+                if (formation) {
+                    expect.soft(heartbeats?.all.started, 'Missing heartbeat evidence').toBeGreaterThan(0);
+                }
+                const holds = heartbeats?.requests.filter((request) => request.hold !== null) ?? [];
+                if (heartbeatMode && index === 2) {
+                    const offset = heartbeatMode === 'early' ? 0 : 24000;
+                    expect.soft(heartbeats?.all.holds.released, 'Missing heartbeat delay exposure').toBe(15);
+                    expect.soft(heartbeats?.all.holds.censored).toBe(0);
+                    for (const request of holds) {
+                        expect.soft(request.startAfterPressureMs).toBeGreaterThanOrEqual(offset);
+                        expect.soft(request.startAfterPressureMs).toBeLessThan(offset + 4000);
+                        expect.soft(request.phases.find((phase) => phase.operation === 'before-handler')?.durationMs)
+                            .toBeGreaterThanOrEqual(HEARTBEAT_DELAY_MS - 2);
+                    }
+                }
+                else {
+                    expect.soft(holds).toHaveLength(0);
+                }
                 for (const observation of formationPressure) {
                     if ((formation === 'sustained' || formation === 'stalls') && observation.mode === 'load') {
                         expect.soft(

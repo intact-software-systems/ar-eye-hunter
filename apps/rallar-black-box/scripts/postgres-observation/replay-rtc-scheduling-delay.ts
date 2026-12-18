@@ -2,6 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { installFormationPressure, readFormationPressure } from './formation-pressure.ts';
+import { installHeartbeatObservation } from './heartbeat/observe-heartbeats.ts';
 import { observeApiSockets } from './observe-api-sockets.ts';
 import { enableQueueObservation, installQueueObservation } from './postgres-wait-queue.ts';
 import { successfulEnqueueTime } from './successful-enqueue-time.ts';
@@ -23,9 +24,7 @@ export async function replayRtcSchedulingDelay(
         throw new Error('Scheduling treatment requires one isolated local PostgreSQL fleet');
     }
     const formation = readFormationPressure(process.env);
-    if (formation) {
-        installFormationPressure(directory, storage, formation);
-    }
+    const heartbeatDelay = formation ? installFormationPressure(directory, storage, formation) : undefined;
     if (mode === 'dispatch-control') {
         // Resolve the same adapter instance that the API copies into its Bun.serve options.
         const api = new URL('../../../api-v1/package.json', import.meta.url);
@@ -42,6 +41,9 @@ export async function replayRtcSchedulingDelay(
     const { connectDisposablePostgres } = await import('./connect-disposable-postgres.ts');
     const { sql } = await connectDisposablePostgres('rtc-scheduling-delay');
     await sql.end();
+    if (mode === 'dispatch-control') {
+        installHeartbeatObservation(directory, heartbeatDelay?.wait.bind(heartbeatDelay));
+    }
     if (dispatchMode) {
         enableQueueObservation(reserve);
         const { ALInboundAdmittedDelivery } = await import(

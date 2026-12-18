@@ -9,6 +9,8 @@ interface ApiSocket {
 interface SocketHandlers {
     open(socket: ApiSocket): void;
     message(socket: ApiSocket, data: string | ArrayBufferView): void;
+    ping?(socket: ApiSocket, data: Uint8Array): void | Promise<void>;
+    pong?(socket: ApiSocket, data: Uint8Array): void | Promise<void>;
     drain?(socket: ApiSocket): void;
     close(socket: ApiSocket, code: number, reason: string): void;
 }
@@ -76,6 +78,18 @@ export function observeApiSockets(directory: string, handlers: SocketHandlers): 
         };
         return open.call(this, ws);
     };
+    // Bun exposes incoming control frames. Do not change application idle time
+    // or assume that each pong identifies a specific outbound ping.
+    for (const kind of ['ping', 'pong'] as const) {
+        const receive = handlers[kind];
+        handlers[kind] = function (ws, data) {
+            const state = sockets.get(ws);
+            if (state) {
+                record(state, { kind, atEpochMs: Date.now() });
+            }
+            return receive?.call(this, ws, data);
+        };
+    }
     handlers.message = function (ws, data) {
         const state = sockets.get(ws);
         if (state) {

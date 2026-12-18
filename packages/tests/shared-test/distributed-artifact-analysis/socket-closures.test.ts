@@ -74,7 +74,7 @@ it('aligns independent active sockets by UTC second and clips at cleanup, retain
         { secondStartAfterPressureMs: 350, browserSent: 0, browserReceived: 0, apiSent: 0, apiReceived: 0 },
         { secondStartAfterPressureMs: 1350, browserSent: 0, browserReceived: 1, apiSent: 1, apiReceived: 0 }
     ]);
-    expect(result?.serverCloses).toMatchObject([{ ageMs: 2098, quietMs: 88, afterPressureMs: 1449 }]);
+    expect(result?.serverCloses).toMatchObject([{ socket: 1, ageMs: 2098, quietMs: 88, afterPressureMs: 1449 }]);
     expect(result?.browserCloses).toEqual([]);
     expect(computeSocketClosures(input)?.browserCloses).toMatchObject([{ ageMs: 8, quietMs: 1, afterPressureMs: 2 }]);
     expect(computeSocketClosures({ ...input, pressureStartedAtEpochMs: null })?.timeline).toBeNull();
@@ -88,4 +88,21 @@ it('reports unknown age for a close without prior open evidence', () => {
     });
     expect(report?.serverCloses).toMatchObject([{ ageMs: null }]);
     expect(report?.browserCloses).toMatchObject([{ ageMs: null }]);
+});
+
+it('retains native callbacks on both sides of pressure onset without counting application traffic or teardown', () => {
+    const server = ['open', 'ping', 'pong', 'pong', 'pong'].map((kind, i) => ({
+        kind,
+        socket: 1,
+        code: null,
+        atEpochMs: [1, 5, 8, 19, 20][i],
+        lastActivityAtEpochMs: 1
+    }));
+    const report = computeSocketClosures({ ...input, server });
+    expect(report?.keepalives).toEqual([
+        { kind: 'ping', socket: 1, atEpochMs: 5, ageMs: 4, quietMs: 4, afterPressureMs: -3 },
+        { kind: 'pong', socket: 1, atEpochMs: 8, ageMs: 7, quietMs: 7, afterPressureMs: 0 },
+        { kind: 'pong', socket: 1, atEpochMs: 19, ageMs: 18, quietMs: 18, afterPressureMs: 11 }
+    ]);
+    expect(report?.timeline).toMatchObject([{ apiReceived: 0, apiSent: 0 }]);
 });

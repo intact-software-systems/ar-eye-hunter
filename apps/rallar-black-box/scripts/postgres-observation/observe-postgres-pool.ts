@@ -1,6 +1,7 @@
 import { channel, tracingChannel, type Channel, type ChannelListener } from 'node:diagnostics_channel';
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
+import { bindHeartbeatQuery } from './heartbeat/observe-heartbeats.ts';
 import { generationReads, readRtcReserve, reservedReads } from './rtc-pool-reservation.ts';
 
 import { isNonnegativeNumber } from '../../../../packages/shared-test/rallar-bb-test/browser/diagnostic-recording/routine-diagnostic-values.ts';
@@ -18,6 +19,7 @@ interface Wait {
 }
 
 interface Dispatch {
+    readonly phase: ReturnType<typeof bindHeartbeatQuery>;
     wait?: Wait;
     deferredAt?: number;
 }
@@ -58,10 +60,20 @@ async function observePostgresPool(directory: string): Promise<void> {
 
     const transaction = tracingChannel('postgres:transaction');
     const transactions = new PostgresTransactionLeases();
-    observe(transaction.start, (trace) => transactions.begin(trace));
+    const transactionPhases = new WeakMap<object, NonNullable<ReturnType<typeof bindHeartbeatQuery>>>();
+    observe(transaction.start, (trace) => {
+        transactions.begin(trace);
+        const phase = bindHeartbeatQuery();
+        if (phase) {
+            transactionPhases.set(trace, phase);
+        }
+    });
     observe(transaction.asyncEnd, (trace) => {
         const record = transactions.finish(trace);
         if (record) {
+            const phase = transactionPhases.get(trace);
+            phase?.('transaction-wait', record.waitedMs);
+            phase?.('transaction-held', record.heldMs);
             buffer += JSON.stringify(record) + '\n';
         }
     });
@@ -69,7 +81,7 @@ async function observePostgresPool(directory: string): Promise<void> {
     const dispatches = new WeakMap<object, Dispatch>();
     const active: object[] = [];
     observe(query.start, (trace) => {
-        dispatches.set(trace, {});
+        dispatches.set(trace, { phase: bindHeartbeatQuery() });
         active.push(trace);
     });
     observe(channel('postgres:pool'), (event) => {
@@ -129,6 +141,8 @@ async function observePostgresPool(directory: string): Promise<void> {
         // supplies queue pressure evidence, and neither timestamp reports ordinary query assignment.
         const end = dispatch.deferredAt;
         transactions.query(trace, { queued, sent, firstByte, complete });
+        dispatch.phase?.('query-pre-send', sent - queued);
+        dispatch.phase?.('query-response', firstByte - sent);
         const deferredMs = end !== undefined && queued <= end && end <= sent ? sent - end : null;
         const wait = deferredMs === null ? undefined : dispatch.wait;
         const assigned = assignments.get(trace);

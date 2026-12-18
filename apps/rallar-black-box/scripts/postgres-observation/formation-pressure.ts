@@ -1,5 +1,6 @@
 import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { HeartbeatDelay } from './heartbeat/heartbeat-delay.ts';
 import { replayClosingStalls } from './replay-closing-stalls.ts';
 
 // Round the prior 18.846 s median up to whole seconds. The harness still reads with its real deadline.
@@ -16,10 +17,12 @@ interface Treatment {
     readonly directory: string;
     readonly storage: string;
     readonly mode: 'delay' | 'load' | 'paired' | 'sustained' | 'stalls';
+    readonly heartbeatDelay?: HeartbeatDelay;
     readonly thirdReplica?: boolean;
 }
 
 export function readFormationPressure(env: NodeJS.ProcessEnv): Treatment['mode'] | undefined {
+    HeartbeatDelay.forReplica(env);
     const value = env.RALLAR_BLACK_BOX_FORMATION_PRESSURE;
     if (value === undefined) {
         return;
@@ -55,21 +58,31 @@ interface ApiOptions {
 
 declare const Bun: { serve(options: ApiOptions): object; };
 
-export function installFormationPressure(directory: string, storage: string, mode: Treatment['mode']): void {
+export function installFormationPressure(
+    directory: string,
+    storage: string,
+    mode: Treatment['mode']
+): HeartbeatDelay | undefined {
+    const heartbeatDelay = HeartbeatDelay.forReplica(process.env);
     const serve = Bun.serve;
     Bun.serve = function (options) {
         applyFormationPressure(options, {
             directory,
             storage,
             mode,
+            heartbeatDelay,
             thirdReplica: !!process.env.RALLAR_API_BASE_URL &&
                 process.env.RALLAR_API_BASE_URL === process.env.VITE_RALLAR_API_BASE_URL_C
         });
         return serve.call(this, options);
     };
+    return heartbeatDelay;
 }
 
-export function applyFormationPressure(host: ApiOptions, { directory, storage, mode, thirdReplica }: Treatment): void {
+export function applyFormationPressure(
+    host: ApiOptions,
+    { directory, storage, mode, thirdReplica, heartbeatDelay }: Treatment
+): void {
     const bounds = formationLoadBounds(mode);
     const path = join(directory, 'formation-pressure.jsonl');
     const marker = join(storage, 'formation-pressure-start.json');
@@ -78,7 +91,7 @@ export function applyFormationPressure(host: ApiOptions, { directory, storage, m
         writeFileSync(journal, '', { mode: 0o600, flag: 'wx' });
     }
     const original = host.fetch.bind(host);
-    const load = new FormationLoad(loadPath, bounds);
+    const load = new FormationLoad(loadPath, bounds, heartbeatDelay);
     let expires: number | undefined;
     let ordinal = 0;
     let pending = 0;
@@ -142,7 +155,9 @@ class FormationLoad {
     private ordinal = 0;
 
     private readonly bounds: FormationBounds;
-    constructor(path: string, bounds: FormationBounds) {
+    private readonly heartbeatDelay?: HeartbeatDelay;
+    constructor(path: string, bounds: FormationBounds, heartbeatDelay?: HeartbeatDelay) {
+        this.heartbeatDelay = heartbeatDelay;
         this.bounds = bounds;
         this.path = path;
     }
@@ -189,6 +204,10 @@ class FormationLoad {
     }
 
     private record(kind: 'started' | 'released', ordinal: number, status: number | null): void {
-        appendFileSync(this.path, JSON.stringify({ kind, ordinal, atEpochMs: Date.now(), status }) + '\n');
+        const atEpochMs = Date.now();
+        if (kind === 'started' && ordinal === 1) {
+            this.heartbeatDelay?.arm(atEpochMs);
+        }
+        appendFileSync(this.path, JSON.stringify({ kind, ordinal, atEpochMs, status }) + '\n');
     }
 }

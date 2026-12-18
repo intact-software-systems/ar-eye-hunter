@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -97,3 +98,56 @@ it('keeps activity in its sampled UTC second when journaling crosses a boundary'
         { kind: 'close', atEpochMs: 4500, lastActivityAtEpochMs: 3000 }
     ]);
 });
+
+it('records incoming native frames without resetting application activity or consuming existing handlers', async ({ onTestFinished }) => {
+    const directory = mkdtempSync(join(tmpdir(), 'api-control-'));
+    vi.useFakeTimers({ now: 10 });
+    onTestFinished(() => {
+        vi.useRealTimers();
+        rmSync(directory, { recursive: true, force: true });
+    });
+    const events: string[] = [];
+    const handlers: Parameters<typeof observeApiSockets>[1] = {
+        open() {},
+        message() {},
+        close() {},
+        async pong(_ws, payload) {
+            await Promise.resolve();
+            events.push(new TextDecoder().decode(payload));
+        }
+    };
+    observeApiSockets(directory, handlers);
+    const socket = { send: () => 1, close() {} };
+    handlers.open(socket);
+    vi.setSystemTime(50);
+    const data = new TextEncoder().encode('private');
+    handlers.ping?.(socket, data);
+    vi.setSystemTime(75);
+    await handlers.pong?.(socket, data);
+    expect(events).toEqual(['private']);
+    const journal = readFileSync(join(directory, 'socket.jsonl'), 'utf8');
+    expect(journal).not.toContain('private');
+    expect(journal.trim().split('\n').slice(1).map((line) => JSON.parse(line))).toEqual([
+        { kind: 'ping', socket: 1, atEpochMs: 50, lastActivityAtEpochMs: 10, code: null },
+        { kind: 'pong', socket: 1, atEpochMs: 75, lastActivityAtEpochMs: 10, code: null }
+    ]);
+});
+
+it.skipIf(process.env.RALLAR_BLACK_BOX_KEEPALIVE_CONTROL !== '1')(
+    'observes native pongs on idle Chromium while regular application traffic keeps its sibling active',
+    () => {
+        const output = execFileSync('bun', [join(import.meta.dirname, 'run-native-keepalive.ts')], {
+            encoding: 'utf8',
+            timeout: 170000,
+            stdio: ['ignore', 'pipe', 'pipe']
+        });
+        const evidence = JSON.parse(output);
+        expect(evidence.serverOpens).toBe(2);
+        expect(evidence.serverCloses).toEqual([]);
+        expect(evidence.idleMs).toBeGreaterThanOrEqual(135000);
+        expect(evidence.activeReceives).toBeGreaterThanOrEqual(8);
+        expect(evidence.keepalives).toContainEqual(expect.objectContaining({ kind: 'pong', socket: 1 }));
+        expect(evidence.keepalives).not.toContainEqual(expect.objectContaining({ socket: 2 }));
+    },
+    180000
+);
