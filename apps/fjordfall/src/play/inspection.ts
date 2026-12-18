@@ -118,7 +118,11 @@ export function greetingStep(actor: PlayObject, peer: PlayObject, view: Viewing)
 
 // Keep the starting pad reserved until touchdown. Recheck the entire short hop
 // so a new wall, trigger or another arriving visitor can cancel it safely.
-export function clearHop(actor: PlayObject, stop: Footprint, space: PlaySpace, flyer: PlayObject) {
+interface Ride {
+    readonly actor: PlayObject;
+    readonly flyer: PlayObject;
+}
+export function clearHop({ actor, flyer }: Ride, stop: Footprint, space: PlaySpace) {
     const area = {
         ...space,
         floor: actor.floor,

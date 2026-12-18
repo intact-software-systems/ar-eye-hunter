@@ -284,7 +284,7 @@ export class SoloPlay {
         const space = this.session.space();
         for (const [dx, dz] of [[2, 0], [-2, 0], [0, -2], [0, 2]]) {
             const stop = { ...origin, x: origin.x + dx, z: origin.z + dz };
-            if (!clearHop(peer, stop, space, companion.body)) {
+            if (!clearHop({ actor: peer, flyer: companion.body }, stop, space)) {
                 continue;
             }
             peer.inspection = undefined;
@@ -295,7 +295,7 @@ export class SoloPlay {
                     if (
                         this.session.companion !== companion || byId.get(id) !== peer || peer.routine ||
                         peer.box.x !== origin.x || peer.box.z !== origin.z || !this.canIntroduce(id) ||
-                        !clearHop(peer, stop, this.session.space(), companion.body)
+                        !clearHop({ actor: peer, flyer: companion.body }, stop, this.session.space())
                     ) {
                         return false;
                     }

@@ -46,7 +46,7 @@ it.each(['', 'Time is up', 'solo won'])('offers to keep only the completed cross
         adventure: 'The Broken Bridge',
         game: { ...game, result },
         replay() {},
-        keepCrossing: 'Keep crossing'
+        keepsake: 'Keep crossing'
     }));
     expect(score.includes('Keep crossing')).toBe(result === 'solo won');
 });
