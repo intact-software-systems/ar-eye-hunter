@@ -725,9 +725,7 @@ describe('a copy whose lifetime ends while it is next in order', () => {
                 random: () => 0,
                 effectWorkerId: `carrier-prior-below-position-held-${observer}-${name}`,
                 onResyncRequired: (resync) => log.push(`${name} resync ${resync.msg.ordering?.seq}`),
-                ...toToldSkipListener((skip) =>
-                    log.push(`${name} told ${skip.reason} ${skip.fromSeq}-${skip.throughSeq}`)
-                ),
+                ...toToldSkipListener((skip) => log.push(`${name} told ${skip.reason} ${skip.fromSeq}-${skip.throughSeq}`)),
                 gateDispatch: async (msg) => {
                     log.push(`${name} hands ${msg.ordering?.seq}`);
                     if (msg.ordering?.seq === 2) {
