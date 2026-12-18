@@ -6,24 +6,14 @@ import type { WorldObject } from '../../world/fjord-world.ts';
 
 function backdrop() {
     const sky = document.createElement('canvas');
-    sky.width = 1536;
-    sky.height = 900;
+    sky.width = sky.height = 256;
     const context = sky.getContext('2d')!;
-    const gradient = context.createLinearGradient(0, 0, 0, sky.height);
-    gradient.addColorStop(0, '#354f6b');
-    gradient.addColorStop(0.43, '#99b8ce');
-    gradient.addColorStop(1, '#435f7a');
+    const gradient = context.createRadialGradient(128, 118, 5, 128, 118, 167);
+    gradient.addColorStop(0, '#d9ddd9');
+    gradient.addColorStop(.55, '#829fb6');
+    gradient.addColorStop(1, '#385472');
     context.fillStyle = gradient;
     context.fillRect(0, 0, sky.width, sky.height);
-    for (const layer of [0, 1, 2]) {
-        context.fillStyle = ['#e5eff637', '#617e9829', '#394e6633'][layer];
-        for (let x = 0; x < sky.width; x += 16) {
-            const slope = 140 * Math.sin(Math.PI * x / sky.width);
-            const peak = 48 * Math.cos(x / 83 + layer) + 20 * Math.sin(x / 23);
-            const top = Math.round((168 + 64 * layer + slope + peak) / 12) * 12;
-            context.fillRect(x, top, 16, sky.height);
-        }
-    }
     const texture = new THREE.CanvasTexture(sky);
     texture.colorSpace = THREE.SRGBColorSpace;
     return texture;
@@ -114,6 +104,13 @@ export class Workshop extends THREE.Group {
         shaft.position.z = -0.06;
         head.position.z = -0.155;
         this.arrow.add(shaft, head);
+        this.grid.material.transparent = true;
+        this.grid.material.opacity = .29;
+        this.grid.material.depthWrite = false;
+        this.shadow.renderOrder = 1;
+        const fill = new THREE.HemisphereLight(0xfff5dd, 0x000000, .68);
+        fill.position.set(1, .3, -2);
+        this.add(fill);
         this.floor.add(this.platform, this.grid, this.shadow, this.arrow);
         this.mirror.visible = false;
         this.mirror.renderOrder = 1;

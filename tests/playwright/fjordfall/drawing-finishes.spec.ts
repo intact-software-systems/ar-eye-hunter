@@ -23,7 +23,7 @@ test('compare three finishes on a drawn boot and reopen its plush paint offline'
     await expect(compare).toHaveAttribute('aria-pressed', 'true');
     const choices = page.getByRole('group', { name: 'Choose a finish to enlarge' });
     await expect(choices.getByRole('button')).toHaveCount(3, { timeout: 1500 });
-    for (const finish of ['Painted wood', 'Plush', 'Ice']) {
+    for (const finish of ['Clay', 'Plush', 'Toy plastic']) {
         await expect(button(page, finish)).toBeInViewport({ ratio: 1 });
     }
     await picture(page, 'boot-finishes');

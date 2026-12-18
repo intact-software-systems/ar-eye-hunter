@@ -108,13 +108,46 @@ interface PaintChoicesProps {
     readonly preview: (item: WorldObject) => void;
 }
 
-const compared = [
-    'Painted wood',
-    'Plush',
-    'Ice'
-] as const;
-const quickStyles: readonly (typeof drawingStyles[number])[] = [...compared, 'Clay', 'Carved wood', 'Polished'];
-const moreStyles = [...drawingStyles.filter((style) => !quickStyles.includes(style)), undefined];
+const compared = ['Clay', 'Plush', 'Toy plastic'] as const;
+const quickStyles = [...compared, 'Carved wood', 'Polished', 'Porcelain'] as const;
+const moreStyles = [...drawingStyles.filter((style) => !quickStyles.some((choice) => choice === style)), undefined];
+type FinishChoice = SurfaceFinish['properties']['style'] | 'Toy plastic' | 'Porcelain';
+
+const glazes = {
+    'Toy plastic': { style: 'Polished', gloss: 62, reflection: 6 },
+    Porcelain: { style: 'Clay', gloss: 85, reflection: 18 }
+} as const;
+
+function selectedStyle({ properties }: SurfaceFinish): FinishChoice {
+    for (const name of ['Toy plastic', 'Porcelain'] as const) {
+        const glaze = glazes[name];
+        if (
+            properties.style === glaze.style && properties.gloss === glaze.gloss &&
+            properties.reflection === glaze.reflection
+        ) {
+            return name;
+        }
+    }
+    return properties.style;
+}
+
+function previewStyle(item: WorldObject, ink: number, choice: FinishChoice) {
+    const current = resolvePaintFinish(item, ink);
+    if (choice === 'Toy plastic' || choice === 'Porcelain') {
+        return withPaintFinish(item, ink, {
+            effect: current.effect,
+            properties: { ...current.properties, ...glazes[choice] }
+        });
+    }
+    if (selectedStyle(current) !== current.properties.style) {
+        const unglazed = withPaintFinish(item, ink, {
+            effect: current.effect,
+            properties: { ...current.properties, gloss: 0, reflection: 0 }
+        });
+        return withDrawingStyle(unglazed, ink, choice);
+    }
+    return withDrawingStyle(item, ink, choice);
+}
 
 function PaintChoices({ targets, draft, preview, level, paused }: PaintChoicesProps) {
     const [index, select] = useState(0);
@@ -123,9 +156,9 @@ function PaintChoices({ targets, draft, preview, level, paused }: PaintChoicesPr
     const drawing = useMemo(() =>
         compare && target && !target.protectedBy
             ? [
-                withDrawingStyle(draft, target.ink, compared[0]),
-                withDrawingStyle(draft, target.ink, compared[1]),
-                withDrawingStyle(draft, target.ink, compared[2])
+                previewStyle(draft, target.ink, compared[0]),
+                previewStyle(draft, target.ink, compared[1]),
+                previewStyle(draft, target.ink, compared[2])
             ] as const
             : draft, [compare, target, draft]);
 
@@ -242,11 +275,11 @@ interface FinishChoicesProps {
 }
 
 interface StyleButtonsProps extends FinishChoicesProps {
-    readonly choices: readonly SurfaceFinish['properties']['style'][];
+    readonly choices: readonly FinishChoice[];
 }
 
 function StyleButtons({ draft, ink, disabled, apply, choices }: StyleButtonsProps) {
-    const { style } = resolvePaintFinish(draft, ink).properties;
+    const style = selectedStyle(resolvePaintFinish(draft, ink));
     return (
         <div
             className="paint-styles"
@@ -258,7 +291,7 @@ function StyleButtons({ draft, ink, disabled, apply, choices }: StyleButtonsProp
                     key={choice ?? 'Original'}
                     disabled={disabled}
                     aria-pressed={style === choice}
-                    onClick={() => apply(withDrawingStyle(draft, ink, choice))}
+                    onClick={() => apply(previewStyle(draft, ink, choice))}
                 >
                     {choice ?? 'Original'}
                 </button>

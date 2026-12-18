@@ -111,3 +111,51 @@ it('leaves no frame that can undo an interrupted replay at a fractional start ti
     expect(creation.root.scale.z).toBe(creation.root.scale.x);
     expect(pending.size).toBe(0);
 });
+
+it('keeps a faint precision grid and rear fill local to the workshop without another shadow pass', () => {
+    const workshop = new Workshop();
+    const grid = workshop.floor.children.find((child) => child instanceof THREE.GridHelper);
+    expect(grid?.material.transparent).toBe(true);
+    expect(grid?.material.opacity).toBeGreaterThan(0);
+    expect(grid?.material.opacity).toBeLessThan(.5);
+    const fill = workshop.children.find((child) => child instanceof THREE.HemisphereLight);
+    expect(fill?.castShadow).toBe(false);
+    expect(fill?.position.z).toBeLessThan(0);
+});
+
+it('shows the full three-quarter pose immediately under reduced motion and still allows manual orbit', () => {
+    const frame = vi.fn();
+    vi.stubGlobal('requestAnimationFrame', frame);
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    const item = createObject(createWorld('bay'), 'boat', { x: 2, z: 4 });
+    const creation = new CreationMesh(item, new THREE.MeshLambertMaterial());
+    const workshop = new Workshop();
+    workshop.frame(item);
+    const scene = new THREE.Scene();
+    scene.background = workshop.sky;
+    const build = new BuildCamera(new THREE.PerspectiveCamera(verticalFovDegrees, .45, nearClip, 300));
+    build.focus(item);
+    build.reveal(0);
+    const start = build.angles;
+    revealDrawing(
+        {
+            workshop,
+            scene,
+            build,
+            objects: new Map([[item.id, creation]]),
+            disposed: false,
+            reducedMotion: { matches: true },
+            animation: 0,
+            draw() {}
+        },
+        item.id,
+        'fresh'
+    );
+    expect(frame).not.toHaveBeenCalled();
+    expect(creation.root.scale.z).toBe(creation.root.scale.x);
+    const pose = build.angles;
+    expect(pose.elevation).toBeGreaterThan(start.elevation);
+    expect(pose.yaw).not.toBeCloseTo(start.yaw);
+    build.orbit(-.2, 0, 1);
+    expect(build.angles.yaw).not.toBeCloseTo(pose.yaw);
+});
