@@ -9,21 +9,33 @@ import {
 } from 'vitest';
 
 import { newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
-import { AL_OUTBOUND_WORK_LEASE_MS } from '@shared/alm/outbound/al-outbound-work-entry.ts';
+import { AL_OUTBOUND_WORK_LEASE_MS, toALOutboundWorkType } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { createDefaultALOutboundDequeueResilience } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
-import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
+import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
 import {
     createDefaultOutboundTestRuntime,
     createDefaultOutboundTestStores,
+    createOutboundMessage,
     runOutboundWorkTask
 } from '../../outbound-runtime-test-fixture.ts';
 
 const DEQUEUE_TYPE = 'WS_OUTBOX';
-/** Far past the lease, so only the lease can end the hold. */
+/** Far past the lease, so only the lease, or the claim's loss, can end the hold. */
 const TTL_MS = 6 * AL_OUTBOUND_WORK_LEASE_MS;
+
+/** A dequeued row whose authority holds it, claimed by one batch of its lane. */
+interface HeldDequeue {
+    readonly outbox: InMemoryQueueBox;
+    readonly entry: ResourceEntry;
+    readonly claimedAtMs: number;
+    /** When each renewal of the lane's claims ran. */
+    readonly renewedAtMs: number[];
+    /** How many times the hold read its authority. */
+    authorityReads(): number;
+}
 
 beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
@@ -35,61 +47,125 @@ afterEach(() => {
 
 describe('an outbound claim its work loop renews', () => {
     it('holds a dequeued row its authority holds until its first lease end, although the claim was renewed', async () => {
-        const outbox = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(Date.now()));
-        const renewedAtMs: number[] = [];
-        const renewReservations = outbox.renewReservations.bind(outbox);
-        outbox.renewReservations = async (observed) => {
-            renewedAtMs.push(Date.now());
-            return await renewReservations(observed);
-        };
+        const held = await startHeldDequeue('held-renewed');
+
+        await vi.advanceTimersByTimeAsync(AL_OUTBOUND_WORK_LEASE_MS - 200);
+        const reserved = await held.outbox.getItem(held.entry.key);
+        await vi.advanceTimersByTimeAsync(400);
+        const released = await held.outbox.getItem(held.entry.key);
+
+        expect({
+            renewedAfterMs: held.renewedAtMs.map((atMs) => atMs - held.claimedAtMs),
+            reserved: reserved?.status,
+            released: released?.status,
+            readyAfterMs: released?.dequeueAudit.nextTs === undefined
+                ? undefined
+                : released.dequeueAudit.nextTs.epochMilliseconds - held.claimedAtMs
+        }).toEqual({
+            renewedAfterMs: [AL_OUTBOUND_WORK_LEASE_MS / 2],
+            reserved: EntityStatus.RESERVED,
+            released: EntityStatus.RETRY,
+            readyAfterMs: AL_OUTBOUND_WORK_LEASE_MS
+        });
+    });
+
+    it('stops holding a dequeued row once its renewal finds the claim lost, and releases nothing', async () => {
+        const held = await startHeldDequeue('held-lost');
+        const taken = await held.outbox.getItem(held.entry.key);
+        await held.outbox.releaseEntries([{ entry: taken!, disposition: { status: EntityStatus.COMPLETED, delayMs: null } }]);
+
+        await vi.advanceTimersByTimeAsync(AL_OUTBOUND_WORK_LEASE_MS / 2 + 100);
+        const readsAtLoss = held.authorityReads();
+        await vi.advanceTimersByTimeAsync(AL_OUTBOUND_WORK_LEASE_MS);
+
+        expect({
+            readsSinceLoss: held.authorityReads() - readsAtLoss,
+            status: (await held.outbox.getItem(held.entry.key))?.status
+        }).toEqual({ readsSinceLoss: 0, status: EntityStatus.COMPLETED });
+    });
+
+    it('aborts a prepared send in flight once its renewal finds the claim lost', async () => {
+        const stores = createDefaultOutboundTestStores();
+        const sendSignals: AbortSignal[] = [];
         const runtime = createDefaultOutboundTestRuntime({
-            outbox,
-            stores: createDefaultOutboundTestStores(outbox),
-            dequeue: { types: new Set([DEQUEUE_TYPE]), resilience: createDefaultALOutboundDequeueResilience() },
-            readDequeuedAdmissionAuthority: async () => ({
-                status: 'not-ready',
-                reason: 'RTC room transport is halted',
-                retryAfterMs: 50
-            }),
+            stores,
             planOutgoingMessage: (msg) => ({
                 msg,
                 dropReasonCode: undefined,
                 lane: 'durable',
                 preparedMessages: [{ peer: 'receiver' }]
             }),
-            sendPreparedMessage: async () => ({ status: 'sent', submissionAttempted: true })
+            sendPreparedMessage: (_prepared, _phase, lifecycle) => {
+                sendSignals.push(lifecycle.signal);
+                return new Promise((resolve) => {
+                    lifecycle.signal.addEventListener(
+                        'abort',
+                        () => resolve({ status: 'cancelled', submissionAttempted: false, reason: 'The claim was lost.' }),
+                        { once: true }
+                    );
+                });
+            }
         });
-        const message = newALUnicastMessage({
-            createdAtEpochMs: Date.now(),
-            senderId: 'server',
-            route: { topicId: 'chat', resourceId: 'held-renewed', contextId: 'conversation-1' },
-            toPeerId: 'peer-1',
-            typeId: 'chat.private-text.v1',
-            resource: { text: 'held-renewed' },
-            options: { ttlMs: TTL_MS }
+        await runtime.enqueueIfAbsent(createOutboundMessage('send-lost', { ttlMs: TTL_MS }));
+        void runOutboundWorkTask(runtime);
+        await vi.waitFor(() => expect(sendSignals).toHaveLength(1));
+        const reserved = await stores.workQueue.readWorkPage({
+            typeId: toALOutboundWorkType(stores.admissionStore.namespace),
+            status: EntityStatus.RESERVED,
+            maxToRead: 1,
+            order: 'key',
+            cursor: null
         });
-        const entry = QueueBoxUtilities.toResourceEntryFromMsg(message, DEQUEUE_TYPE, Temporal.Now.instant());
-        await outbox.enqueueIfAbsent(entry);
+        await stores.workQueue.releaseEntries(
+            reserved.entries.map((entry) => ({ entry, disposition: { status: EntityStatus.COMPLETED, delayMs: null } }))
+        );
 
-        const claimedAtMs = Date.now();
-        await runOutboundWorkTask(runtime);
-        await vi.advanceTimersByTimeAsync(AL_OUTBOUND_WORK_LEASE_MS - 200);
-        const held = await outbox.getItem(entry.key);
-        await vi.advanceTimersByTimeAsync(400);
-        const released = await outbox.getItem(entry.key);
+        await vi.advanceTimersByTimeAsync(AL_OUTBOUND_WORK_LEASE_MS / 2 - 100);
+        const beforeRenewal = sendSignals[0].aborted;
+        await vi.advanceTimersByTimeAsync(200);
 
-        expect({
-            renewedAfterMs: renewedAtMs.map((atMs) => atMs - claimedAtMs),
-            held: held?.status,
-            released: released?.status,
-            readyAfterMs: released?.dequeueAudit.nextTs === undefined
-                ? undefined
-                : released.dequeueAudit.nextTs.epochMilliseconds - claimedAtMs
-        }).toEqual({
-            renewedAfterMs: [AL_OUTBOUND_WORK_LEASE_MS / 2],
-            held: EntityStatus.RESERVED,
-            released: EntityStatus.RETRY,
-            readyAfterMs: AL_OUTBOUND_WORK_LEASE_MS
-        });
+        expect({ reserved: reserved.entries.length, beforeRenewal, afterRenewal: sendSignals[0].aborted })
+            .toEqual({ reserved: 1, beforeRenewal: false, afterRenewal: true });
     });
 });
+
+async function startHeldDequeue(text: string): Promise<HeldDequeue> {
+    const outbox = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(Date.now()));
+    const renewedAtMs: number[] = [];
+    let authorityReads = 0;
+    const renewReservations = outbox.renewReservations.bind(outbox);
+    outbox.renewReservations = async (observed) => {
+        renewedAtMs.push(Date.now());
+        return await renewReservations(observed);
+    };
+    const runtime = createDefaultOutboundTestRuntime({
+        outbox,
+        stores: createDefaultOutboundTestStores(outbox),
+        dequeue: { types: new Set([DEQUEUE_TYPE]), resilience: createDefaultALOutboundDequeueResilience() },
+        readDequeuedAdmissionAuthority: async () => {
+            authorityReads += 1;
+            return { status: 'not-ready', reason: 'RTC room transport is halted', retryAfterMs: 50 };
+        },
+        planOutgoingMessage: (msg) => ({
+            msg,
+            dropReasonCode: undefined,
+            lane: 'durable',
+            preparedMessages: [{ peer: 'receiver' }]
+        }),
+        sendPreparedMessage: async () => ({ status: 'sent', submissionAttempted: true })
+    });
+    const message = newALUnicastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: 'server',
+        route: { topicId: 'chat', resourceId: text, contextId: 'conversation-1' },
+        toPeerId: 'peer-1',
+        typeId: 'chat.private-text.v1',
+        resource: { text },
+        options: { ttlMs: TTL_MS }
+    });
+    const entry = QueueBoxUtilities.toResourceEntryFromMsg(message, DEQUEUE_TYPE, Temporal.Now.instant());
+    await outbox.enqueueIfAbsent(entry);
+    const claimedAtMs = Date.now();
+    await runOutboundWorkTask(runtime);
+    return { outbox, entry, claimedAtMs, renewedAtMs, authorityReads: () => authorityReads };
+}
