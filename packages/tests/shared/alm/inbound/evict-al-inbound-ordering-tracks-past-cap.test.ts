@@ -311,6 +311,29 @@ describe('the ordering-track eviction pass\'s record of what it evicted', () => 
         expect(await readHeldTracks(backend)).toEqual(['a', 'c']);
         expect(await readEvictedTracks(backend)).toEqual([{ trackKey: 'b', untilMs: START_MS + ORDERING_TRACK_TTL_MS }]);
     });
+
+    // Today's behaviour, pinned while the handling of unreadable records awaits a ruling: the pass lists every snapshot
+    // with the decoder, so one that does not decode ends the whole pass, and no track leaves while that row lasts.
+    it.each<InboundTestStorage>(['memory', 'indexeddb'])(
+        'on %s, removes and records nothing past the cap while one snapshot does not decode',
+        async (storage) => {
+            const { backend } = await createOrderingCapFixture(storage);
+            await writeOrderingSnapshots(backend, ['a', 'b', 'c']);
+            await backend.write(async (transaction) => {
+                await transaction.set(`${ORDERING_PREFIX}corrupt`, { lastContiguousSeq: 'not a sequence' });
+            });
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+            onTestFinished(() => {
+                warn.mockRestore();
+            });
+
+            await evictPastCap(backend, 1);
+
+            expect(await readHeldTracks(backend)).toEqual(['a', 'b', 'c', 'corrupt']);
+            expect(await readEvictedTracks(backend)).toBeUndefined();
+            expect(warn).toHaveBeenCalledTimes(1);
+        }
+    );
 });
 
 describe('the inbound store\'s read of the tracks its cap evicted', () => {
