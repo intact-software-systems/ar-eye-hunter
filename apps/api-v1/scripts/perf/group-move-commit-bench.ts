@@ -15,6 +15,7 @@ import { PSqlGroupStateEventRepository } from '@shared-server/rallar-system/stat
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import type { GroupMoveAction } from '@shared/api/mutation/group-move.ts';
 
+import defaults from '../../resources/configuration/defaults-config.json' with { type: 'json' };
 import { toApiV1PostgresClient } from '../../src/db/api-v1-database-lifecycle.ts';
 import { API_V1_IN_MEMORY_SCHEMA_URL } from '../../src/db/in-memory-schema-bootstrap.ts';
 import { createStateWriteServiceRuntime } from './create-state-write-service-runtime.ts';
@@ -43,7 +44,7 @@ const sql = postgres(databaseUrl, {
 try {
     await sql.unsafe(`create schema "${schema}"`);
     await sql.unsafe(await readFile(API_V1_IN_MEMORY_SCHEMA_URL, 'utf8'));
-    const database = toApiV1PostgresClient(sql, undefined, 20_000);
+    const database = toApiV1PostgresClient(sql, undefined, defaults.database.operationTimeoutMs);
     const runtimeRepository = new PSqlRuntimeStateRepository(database);
     const auth = new AuthSessionRepository(runtimeRepository);
     const groupState = createGroupStateService({

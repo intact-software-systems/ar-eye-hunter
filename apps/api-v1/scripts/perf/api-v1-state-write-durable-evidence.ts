@@ -15,6 +15,7 @@ import type { GroupTopologyConfigMutationReceipt } from '@shared/api/graph-topol
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 
+import defaults from '../../resources/configuration/defaults-config.json' with { type: 'json' };
 import { toApiV1PostgresClient } from '../../src/db/api-v1-database-lifecycle.ts';
 import { parsePersistedResult } from './api-v1-state-write-attempt-evidence.ts';
 import {
@@ -99,7 +100,7 @@ class StateWriteDurableEvidenceReader {
 
     constructor(input: QueryStateWriteDurableEvidenceInput) {
         this.input = input;
-        const database = toApiV1PostgresClient(input.sql, undefined, 20_000);
+        const database = toApiV1PostgresClient(input.sql, undefined, defaults.database.operationTimeoutMs);
         const runtime = new PSqlRuntimeStateRepository(database);
         this.clients = new ClientStateRepository(runtime, new PSqlClientStateEventRepository(database));
         this.groups = new GroupStateRepository(runtime, new PSqlGroupStateEventRepository(database));

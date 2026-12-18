@@ -119,7 +119,7 @@ export function createStateWriteServiceRuntime(input: CreateStateWriteServiceRun
     const { sql, serviceId, context, timing } = input;
     const nowEpochMs = Date.now;
     const instrumentedSql = createInstrumentedStateWriteSql({
-        sql: toApiV1PostgresClient(sql, undefined, 20_000),
+        sql: toApiV1PostgresClient(sql, undefined, defaults.database.operationTimeoutMs),
         metrics: context.sql,
         timing
     });
