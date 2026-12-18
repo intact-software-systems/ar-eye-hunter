@@ -1,9 +1,9 @@
 import { MeshLambertMaterial, Raycaster, Vector3 } from 'three';
 import { expect, it } from 'vitest';
-import { AREA, BLOCK_SIZE, computeVolume, createSketch } from '../../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { CreationMesh } from '../../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
-import { SurfaceNets } from '../../../../../apps/fjordfall/src/scene/creations/surface-nets.ts';
-import { createObject, createWorld } from '../../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { AREA, BLOCK_SIZE, computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
+import { SurfaceNets } from '../../../../apps/fjordfall/src/scene/creations/surface-nets.ts';
+import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 it('eases a terrace over several cells while holding the plateau and the occupied face', () => {
     const grid = createSketch().grid.map((_, i) => Number(Math.abs(i % 64 - 32) <= 9 && Math.abs(Math.floor(i / 64) - 32) <= 9));

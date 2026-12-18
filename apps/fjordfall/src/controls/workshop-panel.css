@@ -317,3 +317,26 @@
     .workshop-panel:not(:has(.pinned-tools)) .workshop-strip > button {font-size:13px; padding:0; flex-direction:column; gap:0;}
     .workshop-panel:not(:has(.pinned-tools)) .workshop-tools {grid-row:1/-1;}
 }
+
+/* Let the six drawing tools share two rows instead of squeezing long labels. */
+.workshop-panel .workshop-tools > .shape-actions:has(> button:nth-child(6)) {
+    display: grid;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    gap: 4px;
+}
+.workshop-panel .workshop-tools > .shape-actions:has(> button:nth-child(6)) > button {
+    font-size: 13px;
+}
+.workshop-panel .workshop-tools > .surface-choice > button {
+    padding: 1px;
+    min-width: 0;
+    font-size: 13px;
+    line-height: 1.12;
+}
+@media (orientation: portrait) and (max-height: 700px), (orientation: landscape) and (max-height: 380px) {
+    .workshop-panel .workshop-tools:has(.shape-actions) { padding-block: 0; gap: 2px; }
+    .workshop-tools:has(.shape-actions) input[type=range] { margin-block: 0; }
+}
+@media (max-width: 380px), (orientation: landscape) and (max-width: 650px) {
+    .surface-choice > span { display:none; }
+}

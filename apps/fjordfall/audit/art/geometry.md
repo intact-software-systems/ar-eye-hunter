@@ -41,7 +41,7 @@ median frame intervals were 6 ms in both runs and the 31st sorted sample was
 noise. Total process peak and sustained performance on physical phones remain
 unmeasured. Preserve the face count and keep the option off by default.
 
-The [geometry tests](../../../../packages/tests/fjordfall/scene/creations/fine-curves.test.ts)
+The [geometry tests](../../../../packages/tests/fjordfall/scene/fine-curves.test.ts)
 first exposed a flat normal two cells from a step, then a clipped spray tip.
 Both now pass alongside the nine existing smooth-surface tests. The
 [visible control test](../../../../tests/playwright/fjordfall/fine-curves.spec.ts)

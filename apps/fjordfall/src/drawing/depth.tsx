@@ -135,8 +135,8 @@ function SurfaceChoice({ studio, item }: DepthProps) {
         studio.update(smooth ? { ...blocky, surface: 'Smooth' } : blocky);
     }
     return (
-        <div className="row" role="group" aria-label="Surface">
-            Surface
+        <div className="row surface-choice" role="group" aria-label="Surface">
+            <span>Surface</span>
             <button aria-pressed={!item.surface} onClick={() => choose(false)}>Blocky</button>
             <button aria-pressed={item.surface === 'Smooth'} onClick={() => choose(true)}>Smooth</button>
             {item.surface && !studio.room && (
