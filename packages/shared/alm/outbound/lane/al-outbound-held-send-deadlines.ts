@@ -106,9 +106,10 @@ interface ALOutboundHeldSendIdlePass {
     readonly delayMs: number;
 }
 
-/** The claim an attempt runs under, told apart from the row's other claims by identity. */
+/** The claim an attempt runs under; `replaced` once a newer claim of its row started, which then decides the row. */
 interface ALOutboundHeldSendClaim {
     readonly workKey: string;
+    replaced: boolean;
 }
 
 /**
@@ -126,10 +127,11 @@ interface ALOutboundHeldSendAttempt {
  * lands at or near its deadline is never claimed again, and an expired row is never claimed, so without this watch no
  * owner states its lapse. A watched row stays watched through its next attempt: the watch does not state it while the
  * attempt runs, and an `expired` the attempt itself states gets the diagnostic. A row whose claim the work loop lost is
- * watched as any released row is: its next claim takes it, and if none does by its deadline the watch states it. A message is stated once, whichever of
- * its copies lapses first, but for the exceptions the outbound README lists: a copy never watched, or one whose
- * attempt outlived its work lease, released after the statement is held anew and stated again. Only a lane whose rows no other process claims may use it: a row another process claimed
- * and sent would be stated expired here too.
+ * watched as any released row is: its next claim takes it, and if none does by its deadline the watch states it. A
+ * message is stated once, whichever of its copies lapses first, but for the exceptions the outbound README lists: a
+ * copy never watched, or one whose attempt outlived its work lease, released after the statement is held anew and
+ * stated again. Only a lane whose rows no other process claims may use it: a row another process claimed and sent
+ * would be stated expired here too.
  */
 export class ALOutboundHeldSendDeadlines {
     private readonly input: ALOutboundHeldSendDeadlines.Input;
@@ -171,11 +173,15 @@ export class ALOutboundHeldSendDeadlines {
      * which the work loop makes only once it lost the older one, decides it in place of the older.
      */
     startAttempt(workKey: string): ALOutboundHeldSendDeadlines.Attempt {
-        const claim: ALOutboundHeldSendClaim = { workKey };
+        const claim: ALOutboundHeldSendClaim = { workKey, replaced: false };
         this.contain(() => {
             const watched = this.heldSends.take(workKey)?.value;
             // The older claim of the row was lost: its newer claim answers for the watched row it took, and its statement.
-            const older = watched === undefined ? this.attempts.get(workKey) : undefined;
+            const current = this.attempts.get(workKey);
+            if (current !== undefined) {
+                current.claim.replaced = true;
+            }
+            const older = watched === undefined ? current : undefined;
             this.attempts.set(workKey, {
                 claim,
                 heldSend: watched ?? older?.heldSend,
@@ -224,11 +230,11 @@ export class ALOutboundHeldSendDeadlines {
             );
             return;
         }
-        const attempt = this.attempts.get(claim.workKey);
-        if (attempt !== undefined && attempt.claim !== claim) {
-            // A newer claim of the row took it once this one was lost, and decides it.
+        if (claim.replaced) {
+            // A newer claim of the row took it once this one was lost, and decides it, whether or not it ended.
             return;
         }
+        const attempt = this.attempts.get(claim.workKey);
         this.attempts.delete(claim.workKey);
         const watched = heldSend ?? attempt?.heldSend;
         if (watched === undefined || attempt?.stated === true) {

@@ -4,8 +4,8 @@ import { toError } from '../../resilience/to-error.ts';
 import type { ALWorkClaim, ALWorkLease, ALWorkQueuePort, ALWorkRelease } from './al-work-queue-port.ts';
 
 /**
- * The longest a claim holds its row, from its reservation: a renewal that would carry its lease past it is not asked
- * for, and the claim lapses (ruled 2026-12-18, D1112). It is AppInbox's own reservation lease,
+ * The longest a claim holds its row, from its reservation's answer on the loop's clock: a renewal that would carry its
+ * lease past it is not asked for, and the claim lapses (ruled 2026-12-18, D1112). It is AppInbox's own reservation lease,
  * `APP_INBOX_RESERVATION_LEASE_MS` (`packages/shared-server/rallar-system/app-inbox/app-inbox-options.ts:6`), which
  * this package cannot import.
  */

@@ -124,9 +124,8 @@ export interface ALWorkQueuePort {
     /**
      * Renews, in one queue write, every lease whose row is still reserved exactly as observed and outlives the renewed
      * lease, from the store's own clock; answers each renewed lease by queue key (`toKeyAsString`). A lease left out of
-     * the answer is lost. It only
-     * moves a reserved row's lease end later, so a readiness answer read before it is early, never late: it owes no
-     * `ALWorkLoop.committed()`.
+     * the answer is lost. It only moves a reserved row's lease end later, so a readiness answer read before it is early,
+     * never late: it owes no `ALWorkLoop.committed()`.
      */
     renewAll(leases: readonly ALWorkLease[]): Promise<ReadonlyMap<string, ALWorkLease>>;
     readEntry(key: Key): Promise<ResourceEntry | undefined>;

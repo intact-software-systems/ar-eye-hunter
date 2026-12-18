@@ -225,6 +225,26 @@ describe('the held-send deadlines', () => {
         expect(stated).toEqual(['later']);
     });
 
+    it.each([
+        { case: 'completed', expiredByNewer: false },
+        { case: 'stated expired', expiredByNewer: true }
+    ])('a lost claim that settles after a newer claim of its row $case states nothing more', async ({ expiredByNewer }) => {
+        const { deadlines, stated, diagnosed } = createDeadlines({ capacity: 4 });
+        const held = toHeldSend('newer-first', Date.now() + 100);
+        const lost = deadlines.startAttempt(held.workKey);
+        const newer = deadlines.startAttempt(held.workKey);
+
+        if (expiredByNewer) {
+            await vi.advanceTimersByTimeAsync(200);
+            deadlines.recordSettlement(toExpiredFact('newer-first'));
+        }
+        newer.settle(held, { status: 'completed' });
+        lost.settle(held, { status: 'not-ready', readyAtMs: 0 });
+        await vi.advanceTimersByTimeAsync(400);
+
+        expect({ stated, diagnosed }).toEqual({ stated: [], diagnosed: [] });
+    });
+
     it('a newer claim of a watched row its lost claim took answers for it: past its deadline, decoding nothing, it is stated', async () => {
         const { deadlines, stated } = createDeadlines({ capacity: 4 });
         const held = toHeldSend('inherited', Date.now() + 100);
