@@ -80,7 +80,7 @@ export function reactionAtTick(gesture: CompanionGesture, id: string, frame: Rea
     if (exchange) {
         const performing = id === (exchange.resident ? answer?.id : gesture.id);
         if (elapsed < togetherStart) {
-            return performing ? perform(exchange, elapsed, frame) : undefined;
+            return performing || exchange.duet ? perform(exchange, elapsed, frame) : undefined;
         }
         return performing ? undefined : response(reaction, still ? .32 : (elapsed - togetherStart) / reactionTicks);
     }

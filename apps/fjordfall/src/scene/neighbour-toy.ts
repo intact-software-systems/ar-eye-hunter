@@ -4,6 +4,7 @@ import type { SceneStage } from './rendering/scene-stage.ts';
 
 export interface Neighbours {
     readonly preferred?: string | null;
+    readonly flyer?: boolean;
     readonly visitor: string;
     readonly resident: string;
     readonly friends: readonly string[];
@@ -36,12 +37,13 @@ export function neighbourToy(view: Pick<SceneStage, 'scene' | 'camera' | 'object
             root.position.distanceTo(guest.root.position),
             root.position.distanceTo(host.root.position)
         );
+        const score = pair.flyer && item.material === 'Metal' ? distance * .5 : distance;
         if (
-            distance < best && pin(entry, view.camera) &&
+            distance < 5 && score < best && pin(entry, view.camera) &&
             visible(entry, view)
         ) {
             toy = item;
-            best = distance;
+            best = score;
         }
     }
     return toy;

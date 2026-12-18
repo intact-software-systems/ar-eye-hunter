@@ -97,7 +97,7 @@ const conflictMessage = 'Friends changed in another tab. This change was not sav
 export function CompanionMenu(props: CompanionMenuProps) {
     const { state } = props;
     const { paw, showCare, dialog, panel, choose, back } = useCareNavigation(props);
-    const { meeting, introduce, game, stop } = useIntroductions(props.scene, state, props.idea);
+    const { meeting, introduce, game, stop, stopDance } = useIntroductions(props.scene, state, props.idea);
     const decorating = panel === 'home' && !state.forgetFailed && state.here ? state.drawing : undefined;
     const solo = state.forgetFailed ? undefined : state.solo;
     useLayoutEffect(() => {
@@ -133,7 +133,14 @@ export function CompanionMenu(props: CompanionMenuProps) {
                 <PawPrint />
                 {state.waiting && 'Waiting for water'}
             </button>
-            {meeting && <Greeting state={state} meeting={meeting} />}
+            {meeting?.dance
+                ? (
+                    <div className="shared-greeting" role="status">
+                        <span>Our dance · {meeting.exchange?.trick.moves.join(' + ')}</span>
+                        <button style={{ pointerEvents: 'auto' }} onClick={stopDance}>Stop dance</button>
+                    </div>
+                )
+                : meeting && <Greeting state={state} meeting={meeting} />}
             {game && <NeighbourGame state={state} game={game} stop={stop} />}
             <dialog
                 aria-label="My companion"
@@ -197,7 +204,7 @@ function Greeting({ state, meeting }: GreetingProps) {
 }
 
 interface CarePanelProps extends ProfileProps {
-    readonly introduce: (friend: CompanionBond) => boolean;
+    readonly introduce: (friend: CompanionBond, dance?: boolean) => boolean;
     readonly panel: CareTool | undefined;
     readonly back: () => void;
 }

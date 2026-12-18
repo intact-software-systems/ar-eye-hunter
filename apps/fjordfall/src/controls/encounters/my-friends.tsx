@@ -9,13 +9,13 @@ import { LandscapePreview } from '../../terrain/landscape-preview.tsx';
 import { haveMet, waterGarden, type CompanionBond } from '../../world/companion-choice.ts';
 import { companionId } from '../../world/decode-stored-bond.ts';
 import { postHomes, type usePlayCompanion } from '../session/use-play-companion.ts';
-import { sharedGreeting } from './use-introductions.ts';
+import { pairDance, sharedGreeting } from './use-introductions.ts';
 
 interface FriendListProps {
     readonly state: Extract<NonNullable<ReturnType<typeof usePlayCompanion>>, { bond: CompanionBond; }>;
     readonly back: () => void;
     readonly close: () => void;
-    readonly introduce: (friend: CompanionBond) => boolean;
+    readonly introduce: (friend: CompanionBond, dance?: boolean) => boolean;
 }
 
 export function MyFriends(props: FriendListProps) {
@@ -79,8 +79,8 @@ function FriendCard({ state, friend, back, close, introduce }: FriendListProps &
                     <Introduction
                         state={state}
                         friend={friend}
-                        meet={() => {
-                            if (!introduce(friend)) {
+                        meet={(dance) => {
+                            if (!introduce(friend, dance)) {
                                 return false;
                             }
                             close();
@@ -111,7 +111,7 @@ function FriendCard({ state, friend, back, close, introduce }: FriendListProps &
 interface IntroductionProps {
     readonly state: FriendListProps['state'];
     readonly friend: CompanionBond;
-    readonly meet: () => boolean;
+    readonly meet: (dance?: boolean) => boolean;
 }
 
 function Introduction({ state, friend, meet }: IntroductionProps) {
@@ -126,6 +126,17 @@ function Introduction({ state, friend, meet }: IntroductionProps) {
                     <button disabled={state.busy || state.waiting || !state.visitor} onClick={() => update(!meet())}>
                         {known ? 'Greet again' : 'Introduce'}
                     </button>
+                    {known && (
+                        <>
+                            <button
+                                disabled={state.busy || state.waiting || !state.visitor}
+                                onClick={() => update(!meet(true))}
+                            >
+                                Dance together
+                            </button>
+                            <DanceLesson state={state} friend={friend} />
+                        </>
+                    )}
                     {away && <small role="status">Bring both friends close together with a clear view.</small>}
                 </>
             )}
@@ -315,6 +326,30 @@ function Garden({ state }: Pick<FriendListProps, 'state'>) {
             {garden && (
                 <button disabled={busy} onClick={() => void studio.companion.choose(without)}>Remove plant</button>
             )}
+        </>
+    );
+}
+
+function DanceLesson({ state, friend }: Pick<IntroductionProps, 'state' | 'friend'>) {
+    const { bond, studio, busy } = state;
+    const tricks = bond.tricks ?? [];
+    const move = pairDance(bond, friend).moves[0];
+    const name = 'Friend\'s ' + move;
+    if (tricks.some((t) => t.name.toLowerCase() === name.toLowerCase())) {
+        return <small>Learned a step</small>;
+    }
+    if (tricks.length === 3) {
+        return <small>Trick book full</small>;
+    }
+    return (
+        <>
+            <small>From my friend · {move}</small>
+            <button
+                disabled={busy}
+                onClick={() => void studio.companion.choose({ ...bond, tricks: [...tricks, { name, moves: [move] }] })}
+            >
+                Learn a step
+            </button>
         </>
     );
 }

@@ -42,8 +42,9 @@ it('passes a miniature of a visible nearby harmless drawing, never a friend or m
         expect(neighbourToy(view, { ...pair, preferred: 'ball' })).toBe(ball.item);
         expect(neighbourToy(view, { ...pair, preferred: 'missing' })).toBeUndefined();
         expect(neighbourToy(view, { ...pair, preferred: null })).toBeUndefined();
-        const twin = add('copy', .2, { name: ball.item.name });
+        const twin = add('copy', .2, { name: ball.item.name, material: 'Metal' });
         expect(neighbourToy(view, { ...pair, preferred: 'copy' })).toBe(twin.item);
+        expect(neighbourToy(view, { ...pair, flyer: true })).toBe(twin.item);
         twin.root.visible = false;
         expect(neighbourToy(view, { ...pair, preferred: 'copy' })).toBeUndefined();
         ball.root.visible = false;

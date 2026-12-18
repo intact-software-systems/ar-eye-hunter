@@ -35,6 +35,7 @@ export function forgetTrick(bond: CompanionBond, name: string): CompanionBond {
 }
 
 export interface FavouriteExchange {
+    readonly duet?: boolean;
     readonly resident: boolean;
     readonly trick: CompanionTrick;
 }
