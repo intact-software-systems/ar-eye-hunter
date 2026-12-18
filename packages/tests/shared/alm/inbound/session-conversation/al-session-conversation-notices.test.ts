@@ -371,6 +371,36 @@ describe('a session past its store\'s cap on ordering tracks', () => {
 
         expect(notices.heard).toEqual([1, 2, 'delivery-unfinished 2-2', 3]);
     });
+
+    // A stated limit: a record whose owed copies end before every other record's end is evicted all the same. The
+    // conversation starts again at 3, and the start already tells 2, so 2's refusal adds nothing.
+    it.each(STORAGES)('on %s, with a cap of 2 in place of 256, evicts the record whose owed copy ends first, and tells the start once', async (storage) => {
+        const notices = createNoticePage(`notices-track-cap-evicted-${storage}`, storage, {
+            maxOrderingTracks: 2,
+            // The case follows what the app hears of chat alone.
+            receive: async (msg, heard) => {
+                if (msg.ordering?.orderingKey !== 'chat') {
+                    heard.pop();
+                }
+                if (msg.ordering?.orderingKey === 'chat' && msg.ordering.seq === 2) {
+                    throw new NonRetryableException('The app cannot take this message');
+                }
+            }
+        });
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await runUntil(notices.page, 0);
+        notices.listening = false;
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: 5_000 });
+        for (const [atMs, orderingKey] of [[1_000, 'other-a'], [2_000, 'other-b']] as const) {
+            setPageTime(notices.page, atMs);
+            await notices.page.runtime.admitIncomingMessage(session({ orderingKey, seq: 1, priorSeq: 0 }), INBOUND_TEST_SOURCE);
+        }
+        notices.listening = true;
+        await admit(notices.page, { seq: 3, priorSeq: 2 });
+        await runUntil(notices.page, 10_000);
+
+        expect(notices.heard).toEqual([1, 2, 'started-here 1-2', 3]);
+    });
 });
 
 describe('a session whose page cannot finish delivering a copy that nothing follows yet', () => {
