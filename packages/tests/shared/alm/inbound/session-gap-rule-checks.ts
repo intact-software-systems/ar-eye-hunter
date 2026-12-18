@@ -373,6 +373,9 @@ function isReasonTrue(
             return conversation.refusedAtDelivery.has(seq);
         case 'delivery-unfinished':
             return conversation.unfinishedAtDelivery.has(seq);
+        // No case damages a stored record, so no conversation of a case broke.
+        case 'conversation-broken':
+            return false;
     }
 }
 
