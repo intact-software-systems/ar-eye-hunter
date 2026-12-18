@@ -555,13 +555,14 @@ export class ALOutboundStoreLane<TPrepared> {
 
     /**
      * A watched row stays watched through its claim's attempt; a row released held or for a retry is watched anew,
-     * including one whose attempt threw, which the work loop releases as a retry. A claim the work loop lost watches
-     * nothing: its release is discarded, and the row's owner decides the row's fate.
+     * including one whose attempt threw, which the work loop releases as a retry. A claim the work loop lost is
+     * watched the same way, though its release is discarded: the row's next claim takes it from the watch, and a row
+     * no claim takes by its deadline is stated expired.
      */
     private async settleOutboundClaim(settlement: ALOutboundClaimAttemptSettlement): Promise<ALWorkAttemptResult> {
         const { heldSendDeadlines } = this.input;
         const { key } = settlement.claim.entry;
-        const heldAttempt = heldSendDeadlines?.startAttempt(toKeyAsString(key), this.work.getClaimSignal(key));
+        const heldAttempt = heldSendDeadlines?.startAttempt(toKeyAsString(key));
         try {
             const settled = await settleALOutboundClaim({
                 ...settlement,

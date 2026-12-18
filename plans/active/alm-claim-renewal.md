@@ -179,8 +179,17 @@ Where the build differs from the design above, or says more:
   with `willRetry: false` and a detail naming the lost claim, not the disposal's or the sender's
   cancel. A claim is lost when its row was taken over, ended or expired, so whether anyone runs it
   again is not known; `willRetry: false` is the statement true in all three (review round 2;
-  `willRetry` on a `cancelled` attempt changes no handle state). The lost attempt watches no
-  held-send deadline and leaves a later attempt's watch of its row in place.
+  `willRetry` on a `cancelled` attempt changes no handle state). On a lane with the held-send
+  watch (whose rows no other process claims) the lost attempt's row is watched to its deadline as
+  any held row is, review round 3: the row's next claim takes it from the watch and settles the
+  message; a row no claim takes, one past its deadline already among them, is stated `expired` by
+  the watch, since an expired row is never claimed again. Before, the lost attempt watched
+  nothing, and a message whose deadline came before its first renewal (the renewal then finds the
+  row expired), or whose claim ruling 9 ended within a lease of the deadline and whose row no
+  claim took in time, was never stated `expired`
+  (`packages/tests/shared/alm/outbound/lane/al-outbound-claim-renewal.test.ts`, both red before
+  the fix). A newer claim of a row decides it in place of an older, lost one that settles late,
+  so the watch tracks every attempt, and no longer reads the claim's signal.
 - **A batch that throws lets its claims lapse.** Its release drops every claim still held that it
   neither released nor retained; the row waits for its lease to end, as before renewal. Disposal
   joins the batch and the retained releases, so no renewal timer outlives it.

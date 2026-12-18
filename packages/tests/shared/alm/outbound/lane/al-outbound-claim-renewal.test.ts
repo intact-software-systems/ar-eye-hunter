@@ -155,15 +155,17 @@ describe('an outbound claim its work loop renews', () => {
         }
     );
 
-    it('watches no deadline for a prepared send its lost claim aborted: the row\'s owner settles the message', async () => {
+    // Completing the row elsewhere only makes the renewal lose the claim: no other owner claims a watched lane's rows, so
+    // the row stands for one no later claim of the lane takes.
+    it('watches the deadline of a prepared send its lost claim aborted, and states it once when no claim takes the row', async () => {
         const lost = await startLostPreparedSend('send-lost-watch', 'in-carrier');
 
         await vi.advanceTimersByTimeAsync(TTL_MS + 1_000);
 
-        expect(lost.settlements.map((settlement) => settlement.kind)).toEqual(['attempt-started', 'attempt-settled']);
+        expect(lost.settlements.map((settlement) => settlement.kind)).toEqual(['attempt-started', 'attempt-settled', 'expired']);
     });
 
-    it('watches no deadline for a dequeued row whose hold its lost claim ended', async () => {
+    it('watches the deadline of a dequeued row whose hold its lost claim ended, and states it once', async () => {
         const settlements: ALDeliverySettlement[] = [];
         const held = await startHeldDequeue('held-lost-watch', (settlement) => settlements.push(settlement));
         const taken = await held.outbox.getItem(held.entry.key);
@@ -172,7 +174,41 @@ describe('an outbound claim its work loop renews', () => {
         await vi.advanceTimersByTimeAsync(TTL_MS + 1_000);
 
         // The hold's one `not-ready` is stated as it starts, before the claim is lost.
-        expect(settlements.map((settlement) => settlement.kind)).toEqual(['attempt-settled']);
+        expect(settlements.map((settlement) => settlement.kind)).toEqual(['attempt-settled', 'expired']);
+    });
+});
+
+describe('a prepared send whose claim is lost by its row\'s end', () => {
+    it.each([
+        { case: 'expired before its first renewal', ttlMs: AL_OUTBOUND_WORK_LEASE_MS / 2 - 100 },
+        { case: 'ending within the lease its renewal asks for', ttlMs: AL_OUTBOUND_WORK_LEASE_MS + 2_000 }
+    ])('states the message expired once, with its row $case', async ({ ttlMs }) => {
+        const stores = createDefaultOutboundTestStores();
+        const settlements: ALDeliverySettlement[] = [];
+        const runtime = createDefaultOutboundTestRuntime({
+            stores,
+            settlements: (settlement) => settlements.push(settlement),
+            planOutgoingMessage: (msg) => ({ msg, dropReasonCode: undefined, lane: 'durable', preparedMessages: [{ peer: 'receiver' }] }),
+            sendPreparedMessage: (_prepared, _phase, lifecycle) =>
+                new Promise((resolve) => {
+                    // The carrier's own expiry answers a little after the deadline, as on a busy event loop.
+                    setTimeout(
+                        () => resolve({ status: 'failed', submissionAttempted: true, reason: 'The carrier expired the send.' }),
+                        Math.max(0, (lifecycle.expiresAtMs ?? 0) - Date.now()) + 300
+                    );
+                    lifecycle.signal.addEventListener(
+                        'abort',
+                        () => resolve({ status: 'cancelled', submissionAttempted: false, reason: 'The send was aborted.' }),
+                        { once: true }
+                    );
+                })
+        });
+        await runtime.enqueueIfAbsent(createOutboundMessage('expired-in-flight', { ttlMs }));
+        const drained = runOutboundWorkTask(runtime);
+        await vi.advanceTimersByTimeAsync(AL_OUTBOUND_WORK_LEASE_MS * 3);
+        await drained;
+
+        expect(settlements.filter((settlement) => settlement.kind === 'expired')).toHaveLength(1);
     });
 });
 

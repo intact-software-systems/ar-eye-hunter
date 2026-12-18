@@ -1963,8 +1963,10 @@ settlement when it lands during or after the send. The loss of the attempt's wor
 row taken over by another owner, ended or expired) aborts the same signal, and that attempt states `outcome:
 'cancelled'` with `willRetry: false` and a detail naming the lost claim, whether the abort lands before the carrier
 runs or the carrier answers `cancelled` to it: this owner does not run the row again, and whether another does is
-not known here. The lost claim releases nothing and watches no deadline: the row's owner, if any, settles the
-message. The page remembers the cancel for
+not known here. The lost claim releases nothing. On a lane with the held-send watch, whose rows no other process
+claims, its row is watched as any held row is: the row's next claim takes it from the watch and settles the
+message, and a row no claim takes by its deadline, or that has expired already, is stated `expired` by the watch,
+since an expired row is never claimed again (review round 3). The page remembers the cancel for
 `DEFAULT_AL_REPOSITORY_TTL_MS` (60 minutes, D181), which is its own immediate guard, and the lane that holds
 the message ends it where it is stored, in a commit the cancel starts and `dispose` joins, so the next owner
 drains nothing for it (D752). `handOver(msgId)` aborts the same signal, ends the message the same way and

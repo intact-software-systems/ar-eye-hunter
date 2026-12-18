@@ -4848,8 +4848,12 @@ The third question and its options, word for word as put to the maintainer on 20
     `attempt-settled` `cancelled` with `willRetry: false` and a detail naming the lost claim
     (`packages/shared/alm/outbound/al-outbound-message-effects.ts`), not the disposal's or the
     sender's cancel: a claim is lost when its row was taken over, ended or expired, so this owner
-    does not run it again and cannot say whether another does. The lost attempt watches no
-    held-send deadline (`al-outbound-held-send-deadlines.ts`). An application callback already
+    does not run it again and cannot say whether another does. On a lane with the held-send watch,
+    whose rows no other process claims, the lost attempt's row is watched to its deadline as any
+    held row is (review round 3, `al-outbound-held-send-deadlines.ts`): its next claim takes it and
+    settles the message, and a row no claim takes, or one already expired, is stated `expired`,
+    since an expired row is never claimed again. A newer claim of a row decides it in place of an
+    older, lost one. An application callback already
     running cannot be stopped; only its outcome is discarded.
   - **The hold ceiling (ruling 8).** `AL_WORK_CLAIM_HOLD_CEILING_MS` (60 s,
     `packages/shared/alm/work/al-work-claim-leases.ts`) is AppInbox's own reservation lease,

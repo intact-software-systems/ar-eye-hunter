@@ -4,7 +4,6 @@ import { toKeyAsString } from '../../../queuebox/ResourceEntry.ts';
 import { createDefaultBackgroundTimers, type Timers } from '../../../resilience/timers.ts';
 import { BoundedDueSchedule } from '../../../resilience/timing/bounded-due-schedule.ts';
 import { scheduleAtDeadline } from '../../../resilience/timing/schedule-at-deadline.ts';
-import { isALWorkClaimLost } from '../../work/al-work-claim-leases.ts';
 import type { ALWorkAttemptResult } from '../../work/al-work-loop.ts';
 import type { ALOutboundEffectSnapshot } from '../admission/al-outbound-admission-store.ts';
 import {
@@ -107,16 +106,18 @@ interface ALOutboundHeldSendIdlePass {
     readonly delayMs: number;
 }
 
-/** The claim an attempt runs under: its work row, and the signal that aborts once the work loop loses it. */
+/** The claim an attempt runs under, told apart from the row's other claims by identity. */
 interface ALOutboundHeldSendClaim {
     readonly workKey: string;
-    readonly claimSignal: AbortSignal;
 }
 
-/** A watched row under an attempt; `stated` once its message's lapse was stated while the attempt ran. */
+/**
+ * A row under an attempt: the watched row it took, if any, and `stated` once that row's message lapse was stated while
+ * the attempt ran.
+ */
 interface ALOutboundHeldSendAttempt {
     readonly claim: ALOutboundHeldSendClaim;
-    readonly heldSend: ALOutboundHeldSend;
+    readonly heldSend: ALOutboundHeldSend | undefined;
     stated: boolean;
 }
 
@@ -124,7 +125,8 @@ interface ALOutboundHeldSendAttempt {
  * The deadlines of the message work one lane released `not-ready` or for a retry, in memory. A held row whose release
  * lands at or near its deadline is never claimed again, and an expired row is never claimed, so without this watch no
  * owner states its lapse. A watched row stays watched through its next attempt: the watch does not state it while the
- * attempt runs, and an `expired` the attempt itself states gets the diagnostic. A message is stated once, whichever of
+ * attempt runs, and an `expired` the attempt itself states gets the diagnostic. A row whose claim the work loop lost is
+ * watched as any released row is: its next claim takes it, and if none does by its deadline the watch states it. A message is stated once, whichever of
  * its copies lapses first, but for the exceptions the outbound README lists: a copy never watched, or one whose
  * attempt outlived its work lease, released after the statement is held anew and stated again. Only a lane whose rows no other process claims may use it: a row another process claimed
  * and sent would be stated expired here too.
@@ -132,7 +134,10 @@ interface ALOutboundHeldSendAttempt {
 export class ALOutboundHeldSendDeadlines {
     private readonly input: ALOutboundHeldSendDeadlines.Input;
     private readonly heldSends: BoundedDueSchedule<ALOutboundHeldSend>;
-    /** Watched rows under an attempt, by work key; every claim's settle, thrown or answered, removes its own only. */
+    /**
+     * Every row under an attempt, by work key: its latest claim's; every claim's settle, thrown or answered, removes its
+     * own only.
+     */
     private readonly attempts = new Map<string, ALOutboundHeldSendAttempt>();
     private cancelTimer: (() => void) | undefined;
     /** The last pass, when it found nothing due. */
@@ -162,16 +167,14 @@ export class ALOutboundHeldSendDeadlines {
     }
 
     /**
-     * A claim took the work row again: while its attempt runs, the attempt decides the row's fate, unless the claim is
-     * lost (`claimSignal`, `isALWorkClaimLost`): the row's owner then decides it, and the attempt watches nothing.
+     * A claim took the work row: while its attempt runs, the attempt decides the row's fate. A newer claim of the row,
+     * which the work loop makes only once it lost the older one, decides it in place of the older.
      */
-    startAttempt(workKey: string, claimSignal: AbortSignal): ALOutboundHeldSendDeadlines.Attempt {
-        const claim: ALOutboundHeldSendClaim = { workKey, claimSignal };
+    startAttempt(workKey: string): ALOutboundHeldSendDeadlines.Attempt {
+        const claim: ALOutboundHeldSendClaim = { workKey };
         this.contain(() => {
             const watched = this.heldSends.take(workKey);
-            if (watched !== undefined) {
-                this.attempts.set(workKey, { claim, heldSend: watched.value, stated: false });
-            }
+            this.attempts.set(workKey, { claim, heldSend: watched?.value, stated: false });
         });
         return { settle: (heldSend, outcome) => this.settleAttempt(claim, heldSend, outcome) };
     }
@@ -216,14 +219,17 @@ export class ALOutboundHeldSendDeadlines {
             return;
         }
         const attempt = this.attempts.get(claim.workKey);
-        const own = attempt?.claim === claim ? attempt : undefined;
-        if (own !== undefined) {
-            this.attempts.delete(claim.workKey);
-        }
-        const watched = heldSend ?? own?.heldSend;
-        if (watched === undefined || own?.stated === true || isALWorkClaimLost(claim.claimSignal)) {
+        if (attempt !== undefined && attempt.claim !== claim) {
+            // A newer claim of the row took it once this one was lost, and decides it.
             return;
         }
+        this.attempts.delete(claim.workKey);
+        const watched = heldSend ?? attempt?.heldSend;
+        if (watched === undefined || attempt?.stated === true) {
+            return;
+        }
+        // A lost claim's row is watched as any released one is: only this lane claims it, so either its next claim
+        // takes it from the watch, or no claim does, and an expired row is never claimed again.
         if (outcome.status === 'not-ready' || outcome.status === 'retry') {
             this.hold(watched);
         }
@@ -287,7 +293,7 @@ export class ALOutboundHeldSendDeadlines {
     private forgetMessage(msgId: string): ALOutboundHeldSend | undefined {
         let owed = this.heldSends.takeOwned(msgId)[0]?.value;
         for (const attempt of this.attempts.values()) {
-            if (attempt.heldSend.msgId === msgId && !attempt.stated) {
+            if (attempt.heldSend?.msgId === msgId && !attempt.stated) {
                 attempt.stated = true;
                 owed ??= attempt.heldSend;
             }
