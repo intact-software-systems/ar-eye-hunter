@@ -182,7 +182,7 @@ function createLane(run: CaseRun, lane: Lane): InboundTestRuntime {
     return createInboundTestRuntime({
         carrier: lane.carrier,
         orderingObserver: 'addressed',
-        stores: withStoreFaults(run, lane.page),
+        stores: withStoreFaults(run, lane),
         random: () => lane.stretchDraw,
         effectWorkerId: `gap-rule-${run.input.storage}-${run.input.receivers}-${run.input.seed}-${lane.carrier}-${lane.pageLife}`,
         canDispatchMessage: () => state.listening,
@@ -264,10 +264,11 @@ function toStagedPlan(run: CaseRun, plan: ALMessageHandlingPlan, msg: ALMessage)
 /**
  * Fails every call while the store fails or its page closes, as each call reaches the store; where the case stages
  * it, refuses three in ten calls of every commit method, each one the store has whose name starts with `commit`, as a
- * conflict.
+ * conflict. Records the progress each of the lane's conversation steps commits.
  */
-function withStoreFaults(run: CaseRun, page: 0 | 1): ALInboundRuntimeStores {
+function withStoreFaults(run: CaseRun, lane: Lane): ALInboundRuntimeStores {
     const { state } = run;
+    const { page } = lane;
     const stores = run.stores[page];
     const refuses = run.staging.stages.has('refuses-commits');
     const admissionStore = new Proxy(stores.admissionStore, {
@@ -286,6 +287,7 @@ function withStoreFaults(run: CaseRun, page: 0 | 1): ALInboundRuntimeStores {
                     const status = refuses && isRefused(run, args[0]) ? 'conflict' : await commit.apply(target, args);
                     if (property === 'commitConversationStep') {
                         recordLookCommit(state, args[0], status);
+                        recordProgressCommit(state, toTeller(lane), { committed: args[0], status });
                     }
                     if (status === 'committed') {
                         recordStored(run, args[0]);
@@ -312,6 +314,24 @@ function recordLookCommit(state: CaseState, committed: CommitArgs[0], status: st
             untilMs: nowMs + AL_SESSION_LOOK_RETRY_MS
         });
     }
+}
+
+/** A tab's conversation step that committed a track's progress, as its removal of the notices it told does. */
+function recordProgressCommit(
+    state: CaseState,
+    teller: string,
+    step: Readonly<{ committed: CommitArgs[0]; status: string; }>
+): void {
+    if (step.status !== 'committed' || !('mutations' in step.committed)) {
+        return;
+    }
+    const atMs = Date.now();
+    const commits = step.committed.mutations.flatMap((mutation) =>
+        mutation.kind === 'set-delivery-progress'
+            ? [{ trackKey: mutation.trackKey, completedThrough: mutation.value.completedThrough, atMs }]
+            : []
+    );
+    state.progressCommits.set(teller, [...(state.progressCommits.get(teller) ?? []), ...commits]);
 }
 
 /** A copy arrives when a commit first stores its slot: a refused or failed admission stored nothing. */

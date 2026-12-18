@@ -134,9 +134,17 @@ export interface CaseState {
     listeningSinceMs: number | undefined;
     /** By tab, each time the case ran it. */
     readonly runsAtMs: Map<string, number[]>;
+    /** By tab, each conversation step of its that committed a track's progress: the track, how far, and when. */
+    readonly progressCommits: Map<string, ProgressCommit[]>;
     readonly faults: Set<Fault>;
     /** The stages that took place as staged. */
     readonly fired: Set<Stage>;
+}
+
+export interface ProgressCommit {
+    readonly trackKey: string;
+    readonly completedThrough: number;
+    readonly atMs: number;
 }
 
 export function createConversation(orderingKey: string, trackKey: string): Conversation {
@@ -177,6 +185,7 @@ export function createCaseState(startMs: number): CaseState {
         lastLookAtMs: startMs,
         listeningSinceMs: -Infinity,
         runsAtMs: new Map(),
+        progressCommits: new Map(),
         faults: new Set(),
         fired: new Set()
     };
@@ -378,7 +387,7 @@ export function toOutcomeFaults(state: CaseState, stages: ReadonlySet<Stage>): r
         if (deliveries.at(-1)?.seq !== conversation.lastSeq) {
             faults.add('stop');
         }
-        for (const fault of [...toDeliveryFaults(conversation, deliveries), ...toToldFaults(conversation, deliveries, state.runsAtMs)]) {
+        for (const fault of [...toDeliveryFaults(conversation, deliveries), ...toToldFaults(conversation, deliveries, state)]) {
             faults.add(fault);
         }
     }
@@ -425,7 +434,7 @@ function isOutOfOrder(deliveries: readonly Delivery[]): boolean {
 function toToldFaults(
     conversation: Conversation,
     deliveries: readonly Delivery[],
-    runsAtMs: CaseState['runsAtMs']
+    state: Pick<CaseState, 'runsAtMs' | 'progressCommits'>
 ): readonly Fault[] {
     const faults: Fault[] = [];
     const delivered = new Set(deliveries.map((delivery) => delivery.seq));
@@ -440,7 +449,9 @@ function toToldFaults(
         faults.push('unfinished-untold');
     }
     const isToldBefore = (event: ToldEvent, index: number) =>
-        skips.slice(0, index).some((other) => other.seq === event.seq && other.life === event.life && !isRetoldPastAStall(other, event, runsAtMs));
+        skips.slice(0, index).some((other) =>
+            other.seq === event.seq && other.life === event.life && !isRetoldPastAStall(conversation.trackKey, { first: other, second: event }, state)
+        );
     if (skips.some(isToldBefore)) {
         faults.push('told-twice');
     }
@@ -464,13 +475,24 @@ function toToldFaults(
 
 /**
  * The stated limit of a telling claim: a tab that runs nothing for the claim's length between telling a notice and
- * removing it lets another tab tell it again. A notice told twice is so excused only where the case's own runs show the
- * tab that told it first ran nothing for that long between the two tellings.
+ * removing it lets another tab tell it again. A notice told twice is so excused only where another tab told it the
+ * second time, the tab that told it first committed no progress past it in between, so its removal was refused or never
+ * ran, and the case's own runs show that tab ran nothing for the claim's length between the two tellings.
  */
-function isRetoldPastAStall(first: ToldEvent, second: ToldEvent, runsAtMs: CaseState['runsAtMs']): boolean {
-    const runs = (runsAtMs.get(first.teller) ?? []).filter((atMs) => first.atMs < atMs && atMs < second.atMs);
+function isRetoldPastAStall(
+    trackKey: string,
+    told: Readonly<{ first: ToldEvent; second: ToldEvent; }>,
+    state: Pick<CaseState, 'runsAtMs' | 'progressCommits'>
+): boolean {
+    const { first, second } = told;
+    const isBetween = (atMs: number) => first.atMs < atMs && atMs < second.atMs;
+    const removed = (state.progressCommits.get(first.teller) ?? []).some((commit) =>
+        commit.trackKey === trackKey && commit.completedThrough >= first.seq && isBetween(commit.atMs)
+    );
+    const runs = (state.runsAtMs.get(first.teller) ?? []).filter(isBetween);
     const times = [first.atMs, ...runs, second.atMs];
-    return times.some((atMs, index) => index > 0 && atMs - times[index - 1]! >= AL_SESSION_TELLING_LEASE_MS);
+    return second.teller !== first.teller && !removed &&
+        times.some((atMs, index) => index > 0 && atMs - times[index - 1]! >= AL_SESSION_TELLING_LEASE_MS);
 }
 
 /**
