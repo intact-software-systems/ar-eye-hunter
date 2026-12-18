@@ -280,13 +280,10 @@ describe('a session whose page refuses a copy at its delivery and loses that com
     });
 });
 
-describe('a session whose refused copy completes after the page let its record go', () => {
-    // A stated limit, awaiting a ruling: a record ends `orderingTrackTtlMs` after its last write even while a copy it
-    // names can still be delivered. Here the record's last write is at 0 and the page keeps it 1 s; 2's delivery row
-    // lives on, and its refused completion loses every attempt before 5 s. The completion then finds no record to store
-    // the notice in, so it moves the progress and 2 is told nothing. With the defaults it takes a copy whose lifetime
-    // is longer than the record's hour, delivered more than an hour after the record's last write.
-    it.each(STORAGES)('on %s, tells the refused copy nothing, then delivers the copy after it', async (storage) => {
+describe('a session whose refused copy completes after its record\'s last write ended', () => {
+    // The page keeps a record 1 s after its last write, at 0; 2's refused completion loses every attempt before 5 s. The
+    // record names 2 and 3 until their slots end, so the completion still finds it and stores 2's notice there.
+    it.each(STORAGES)('on %s, tells the refused copy in its place, then delivers the copy after it', async (storage) => {
         const refusing = { seq: 0 };
         const notices = createNoticePage(`notices-refused-record-kept-${storage}`, storage, {
             orderingTrackTtlMs: 1_000,
@@ -306,7 +303,7 @@ describe('a session whose refused copy completes after the page let its record g
         refusing.seq = 2;
         await runUntil(notices.page, 20_000);
 
-        expect(notices.heard).toEqual([1, 3]);
+        expect(notices.heard).toEqual([1, 'held-message-refused 2-2', 3]);
     });
 });
 
