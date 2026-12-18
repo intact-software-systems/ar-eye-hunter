@@ -181,12 +181,6 @@ and it has no status list.
   cadence (as `paced-capacity` does) or ask for a receipt; a harness-level
   guard (refuse a `close` within the hold after an unreceipted send) would
   make the hold unnecessary.
-- Close the cancel-during-admission gap for every send (S1-ii, branch review
-  M2): `writeCapturedMessage` consults the registry's lifecycle before
-  `writeCarrierOutboxAdmission` and skips the admission of a send already
-  terminal, so a cancel that lands while the carrier is admitting the value
-  stops that admission instead of reading `cancelled` while the carrier sends.
-  Queued as item 40 of `plans/active/alm-v1-production-readiness.md` (controller ruling, 2026-12-09, not put to the maintainer: its own queue item after T1 slice 5c, shown with evidence first).
 - The publication stage's passes still run one at a time and a pass ends only
   once every due lane's `submit` settled (`al-outbound-publication-stage.ts`),
   so a submit held past a sibling lane's cadence delays that sibling's later
@@ -250,9 +244,11 @@ and it has no status list.
   `unsupported`, since no presence row can key its addressee; before Slice 8
   it was admitted. No product caller sends one; one that did degrades to WS
   under the fallback or is refused under `rtc` alone.
-- A lost forwarded hop-end (S8-i, D587; pre-existing for the relay-authored
-  NACK): a forwarded hop-end lost on the relay-to-origin hop while the relay's
-  terminal ACK arrives leaves that recipient unconfirmed until the deadline.
+- A forwarded hop-end lost behind a completed relay, narrowed by #1198 (D25,
+  D587): over a bootstrap overlay, or a layout that does not place the
+  recipient, the retry re-asks the completed relay only once no other hop
+  still owes, so while another next hop stays unconfirmed the recipient waits
+  on it, until the receipt's retry budget or deadline.
 - The flood of distinct forged statements at a relay (S8-ii, D600, D602): a
   child may send any number of distinct forged statements about a recipient,
   and each is stored, forwarded once and refused at the origin; each retried
@@ -1098,14 +1094,6 @@ and it has no status list.
   forces a custom plan only for a statement marked `toPlannedPerExecution()`
   (`postgres-sql-adapter.ts`, `p-sql-fragment.ts`); neither the presence read
   nor the `due` page is marked.
-- No store orders RESERVED rows by lease end, so ALM's readiness scan pages
-  them by key, and with more than a page of reserved rows a lease that has
-  ended can be advertised up to one lease (10 s) late (D673). Pinned as
-  today's behaviour in
-  `packages/tests/shared/alm/outbound-work-readiness-reserved.test.ts`. The
-  timeout sweep reaches the row on every store, so "up to one lease late"
-  holds on each. The lease-end index waits for C2's reclaim (item 8 of the
-  ALM 1.0 plan).
 - A claim reads past rows whose attempts are spent with no bound on how
   many, on every store (D671), and every claim walks them again; a `due` page
   returns them. No writer leaves a pending row spent, so the bound on expired
@@ -1113,17 +1101,6 @@ and it has no status list.
   them. A cost, not a correctness gap. PostgreSQL keeps no such bound on expired rows:
   its statements leave them out and the eviction deletes them every 15 s; what
   its claim read costs behind many of them is not measured.
-- Three IndexedDB limits of the due order (D671), each a difference from
-  memory and PostgreSQL: the fairness pass selects an undated RETRY row at its
-  creation instant where the other stores exclude it (pinned in
-  `indexeddb-queuebox-indexed-reads.test.ts`), and no writer produces one
-  today (a RETRY release requires a delay); a due claim reads only the
-  statuses in the due index, so a claim naming RETRY with a non-pending
-  status would see none of that status's undated rows, and no caller makes
-  one; an undated pending row whose creation instant is ahead of the store's
-  clock is not read until the clock reaches it, though the rule calls it due
-  at once, and only a writer whose clock runs ahead of the store's produces
-  one.
 - `okRallarValidation` (`packages/shared/api/rallar-validation.ts`) is still
   exported, and re-exported by `packages/shared/mod.ts`, but nothing outside
   its file calls it since item 26 deleted its one outside caller,

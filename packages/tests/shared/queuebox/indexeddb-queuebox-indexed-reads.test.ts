@@ -523,7 +523,7 @@ describe('IndexedDbQueueBox due order', () => {
         });
     });
 
-    it('a due page of reserved rows, which carry no next time, holds them in key order', async () => {
+    it('a due page of reserved rows with no reservation start holds them at their creation instant, a tie in key order', async () => {
         const queue = createQueueAt('due-page-reserved');
         for (const id of ['b', 'a']) {
             await queue.enqueue(createDueEntry(id, { nextTs: undefined, status: EntityStatus.RESERVED }));

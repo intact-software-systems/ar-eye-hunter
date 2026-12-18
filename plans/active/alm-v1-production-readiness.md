@@ -106,12 +106,14 @@ it:
    not sit on the hand-over of `rtc-with-ws-fallback`, the default strategy (section 5.7): T1's
    slices 1 to 5 and 5c are built, and 5b remains.
 7. **The product contract is not adopted.** Each of the ten completion criteria carries a mark since
-   #950, one met and nine partial, and criterion 5 is ruled met since 2026-11-28; dozens of rulings
+   #950, one met and nine partial, criterion 5 is ruled met since 2026-11-28 and criterion 10 is
+   met since #1197 closed C2; dozens of rulings
    are recorded as provisional or made on the maintainer's behalf, of which the maintainer
    confirmed nine groups of decision rows and changed one, D403, on 2026-12-02 (section 8, A3;
    built in #1118),
    the upgrade rule is written
-   (decision 5, #1001) and its signal, reclaim and rehearsal are not built, the developer guide,
+   (decision 5, #1001) and its reclaim is built (C2, #1146 and #1197), but its signal to an open
+   tab and its rehearsal (C1, G5) are not, the developer guide,
    limits page and runbook exist (#1001, #1012), and no game uses a capability delivered after
    Release 8. The database
    writes outside AppInbox are recorded in a registry that a blocking check reads (#959). Two single
@@ -842,6 +844,7 @@ Each item has an id for later reference, its source, and a class:
 | R21 | A unicast outside a room does not reach an addressee on another server           | #974, 2026-11-29, #985, #990, #997    | Closed  |
 | R22 | A room unicast of 8,000 bytes or more reached nobody; its sender read `admitted` | #968, #974, 2026-11-29, #984          | Closed  |
 | R26 | The WS server held a copy whose carrier prior its release passed, for good       | 2026-12-11, D1106, #1176              | Closed  |
+| R28 | A claim held past its 10 s lease runs again, and its outcome is dropped          | #1197, 2026-12-18                     | Should  |
 
 R1 was "ordered receipted room sends do not keep up at +5 ms of database latency" until #885. Its
 row is restated on what the runs on #885's tree show: five slow tracks keep up there, one fast
@@ -1096,8 +1099,9 @@ Notes on the rows that need them:
   receipt record is a stated limit for 1.0 (section 8, "R10, 2026-12-02"). On
   2026-11-28 the maintainer put the caps design first of the three (S7). Since 2026-12-02 queue
   item 11 also carries four leftovers of the triage, which #1027 does not build: a forwarded
-  hop-end lost on the way, the hint-dependent repair planner at the default budget, a first-hop
-  attempt charged with no frame written, and a buffered copy acknowledged at admission (5.9).
+  hop-end lost on the way (fixed in #1198), the hint-dependent repair planner at the default
+  budget, a first-hop attempt charged with no frame written, and a buffered copy acknowledged at
+  admission (5.9).
 - **R11.** Closed as a stated limit by ruling. Asked on 2026-12-02 with the double fault beside it
   (over RTC, a frame lost when a relay's layout changes twice inside one overlap window and the copy
   on the new path is also lost, derived from code and pinned by no test), the maintainer answered
@@ -1376,6 +1380,9 @@ Notes on the rows that need them:
   [D1106](../../docs/decisions/alm/d962-onwards.md#d1106). The session stop, the WS server's
   unbounded wait mid-track, the origin's 32-send walk, the cost of copies 9 or more apart and
   overlapping handlers (ruled 2026-12-16) are limits entries under Delivery and repeats.
+- **R28.** [Reproduced: red unit tests, 2026-12-18.] Nothing renews a work claim while its handler
+  or its batch runs, so one held past the 10 s lease is swept and run again, and its own release is
+  dropped. Queue item 41.
 
 ### 5.2 Security and trust
 
@@ -2039,14 +2046,14 @@ Notes on the rows that need them:
 
 ### 5.5 Compatibility, deployment and operation
 
-| Id | Item                                                                | Source                       | Class   |
-| -- | ------------------------------------------------------------------- | ---------------------------- | ------- |
-| C1 | No version or upgrade policy beyond a coordinated deploy            | D8, D722 to D759, decision 5 | Blocker |
-| C2 | A mismatched browser store is reclaimed; its two-tab check is unrun | D663, F9, PC10               | Blocker |
-| C3 | No ALM operations runbook                                           | #1001                        | Closed  |
-| C4 | Observability gaps an operator would hit                            | backlog                      | Should  |
-| C5 | Queue retries compare an application clock with the database's      | backlog                      | Should  |
-| C6 | A memory-only server loses the receipt record at a restart          | #885                         | Should  |
+| Id | Item                                                              | Source                       | Class   |
+| -- | ----------------------------------------------------------------- | ---------------------------- | ------- |
+| C1 | No version or upgrade policy beyond a coordinated deploy          | D8, D722 to D759, decision 5 | Blocker |
+| C2 | A mismatched browser store is reclaimed; checked in real browsers | D663, F9, PC10               | Closed  |
+| C3 | No ALM operations runbook                                         | #1001                        | Closed  |
+| C4 | Observability gaps an operator would hit                          | backlog                      | Should  |
+| C5 | Queue retries compare an application clock with the database's    | backlog                      | Should  |
+| C6 | A memory-only server loses the receipt record at a restart        | #885                         | Should  |
 
 - **C1.** ALM migrates nothing and keeps no compatibility window, by ruling (D8). Each wire or
   stored-shape change since has a disclosed window: an old page has every NACK refused until it
@@ -2062,15 +2069,23 @@ Notes on the rows that need them:
   Blocker now. The rule is written since #1001, in `docs/rallar-alm-upgrade-rule.md`, with what a
   skew costs in `docs/rallar-alm-limits.md`; the signal to an open tab and the rehearsal (G5) are
   not built, so the row stays a Blocker. The reclaim (C2) is built by C2-a.
-- **C2.** The only two "Partial" rows of the matrix. Built by slice C2-a: a page's first open of a
-  database of another schema, older or newer, empties it in one in-place IndexedDB upgrade and
+- **C2.** Closed by #1146 and #1197. They were the only two "Partial" rows of the matrix. Built by slice
+  C2-a: a page's first open of a database of another schema, older or newer, empties it in one in-place IndexedDB upgrade and
   states the reason, the schema id found and the number of records deleted on the `storage` port's
   `reset`; a document that opened it before refuses and keeps it, and a schema that cannot be read
   is a storage failure and keeps it (ruled 2026-12-09: "Empty it, state the count (Recommended)",
-  "Same rule both ways (Recommended)"). Left: slice C2-b, the real-browser check of a tab holding
-  the old schema while a second tab reclaims it, which `fake-indexeddb` cannot stand in for, and
-  whether a browser reports `blocked` for a connection that is closing with a transaction in
-  flight.
+  "Same rule both ways (Recommended)"). Slice C2-b, in #1197, ran the reclaim across two pages of
+  one real browser: a second page reclaims a database the first holds open under the old schema,
+  the only page reclaims one another page wrote and closed, a connection that stays open refuses
+  the reclaim until it closes, and a closing write on either store delays it. Chromium and WebKit
+  report `blocked` for a connection closing with a transaction in flight; Firefox waits. The run
+  found that the opener's own first handle, closed with its schema reads in flight, blocked its
+  reclaim: WebKit refused every only-page reclaim, Chromium 9 of 120 under load. The reads now wait
+  for their transactions. CI runs the spec on Chromium (48 of 48 under load). Run by hand, WebKit
+  passes every case, and Firefox every case but the one that pins Chromium's own `blocked`. On a
+  database whose store names are not the current ones, only a closing write on the admission store
+  delays the reclaim; one on another store is still refused as `open-failed` in Chromium and
+  WebKit (upgrade rule). Nothing of C2 is left.
 - **C3.** Closed by #1001: `docs/rallar-alm-operations-runbook.md` says what an operator reads
   (the admin realtime read's `almReceipts.losses`, `almInbound.losses.lostParks` and
   `wsLiveResend`, and, since #1012, the caps' counts `almCapacity.counts`), receipt-record
@@ -2134,7 +2149,8 @@ Notes on the rows that need them:
   (an unreceipted at-least-once send, and what #939 left), 5 (the durable send's pin rose past D87's
   budget in #869 with no decision row; met once a row accepts 11 or the extra read is removed), 6
   (no RTC receiver checks a room send's context, a stated limit), 7 (no game sends `world`), 8 (S7),
-  9 (T1, A9) and 10 (C2). A mark changes in the pull request that closes the item named beside it.
+  9 (T1, A9) and 10 (C2). A mark changes in the pull request that closes the item named beside it:
+  criterion 10 is met since #1197 closed C2.
 
   Criterion 5 is ruled met. Asked on 2026-11-28 about the rise of the durable send's
   `al-admission` pin from 10 to 11 in #869, against D87's rule that the figure may only fall, with
@@ -2681,13 +2697,13 @@ Product and receipt behaviour:
 
 | Leftover                                                                                      | Checked                                   | Outcome                                                             |
 | --------------------------------------------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------- |
-| A cancel during the carrier's admission reads `cancelled` while the carrier sends (`backlog`) | read                                      | Queued: item 40                                                     |
+| A cancel during the carrier's admission reads `cancelled` while the carrier sends (`backlog`) | read                                      | Not a bug (#1198), item 40                                          |
 | The publication stage awaits each due lane's submit in turn (`backlog`)                       | read                                      | Built in #1042; a submit held across passes: `backlog`              |
 | The WS ingress reads proxy rules statically (`backlog`)                                       | read                                      | Limit: Delivery and repeats                                         |
 | A ruling asked on the `superseded` settlement's `traceId` (`backlog`)                         | read                                      | Dropped: the stage and the durable path agree, pinned by a test     |
 | A held send frozen before it was held runs to its retry on `unknown-key` (`backlog`)          | read                                      | Built in #1047                                                      |
 | A hop-end's reason is lost when it reaches the relay first (`backlog`)                        | read                                      | Limit: Preview capabilities                                         |
-| A forwarded hop-end lost on the way leaves its recipient unconfirmed (`backlog`)              | read                                      | Queued: item 11                                                     |
+| A forwarded hop-end lost on the way leaves its recipient unconfirmed (`backlog`)              | read                                      | Fixed in #1198, item 11                                             |
 | A dequeue re-plan refused `unsupported` after a reload ends a sent message (`backlog`)        | read                                      | Built in #1042 with an open receipt; without: `backlog`             |
 | A page that cannot sign gets no RTC room send repaired through a relay (`backlog`, D728)      | read                                      | Limit: Carriers                                                     |
 | The WS server's `storage-unavailable` answer has no ingress test (`backlog`)                  | read                                      | Built in #1116                                                      |
@@ -2715,9 +2731,9 @@ Product and receipt behaviour:
 | One timer commit per timeout; the WS server's `not-ready` charged (`backlog`)                 | read; the WS server part not traced       | Limit: Receipts                                                     |
 | No `expired` for a lapsed held row (`backlog`, C4)                                            | traced on 2026-12-04                      | Built in #1057 (browser lanes)                                      |
 | The sent row's `sentPositions` justified as an older build's shape (`backlog`)                | read                                      | Built in #1042                                                      |
-| RESERVED rows are not ordered by lease end (`backlog`, product description)                   | read                                      | Sweeps built in #1046; the lease-end index queued: item 8           |
+| RESERVED rows are not ordered by lease end (`backlog`, product description)                   | read                                      | Sweeps built in #1046; the lease-end order built: item 23           |
 | A claim reads past expired and spent rows with no bound (`backlog`)                           | read                                      | Built in #1046 for expired rows; spent rows: `backlog`              |
-| Three IndexedDB due-order differences (`backlog`)                                             | read                                      | Queued: item 8, into the claim-order document                       |
+| Three IndexedDB due-order differences (`backlog`)                                             | read                                      | Moved into the claim-order document: item 23                        |
 | The dequeue circuit still claims gated rows (`backlog`)                                       | read                                      | Built in #1046                                                      |
 | The timeout sweep is starved under a backlog (`backlog`)                                      | read                                      | Built in #1046                                                      |
 | Commits fence the sender whatever their message (`backlog`)                                   | read for two commits; three not read      | Queued: item 24                                                     |
@@ -2838,7 +2854,7 @@ triage, with its class now and where it ends:
 | P5  | Decide | Ruled deferral to the first rung (decision 11), printed: Outside 1.0                                                           |
 | P6  | Decide | Limit: Capacity (the budget's figures)                                                                                         |
 | P7  | Should | Queued: items 5 and 7                                                                                                          |
-| P8  | Should | Built in #1046; the lease-end index queued: item 8                                                                             |
+| P8  | Should | Built in #1046; the lease-end order built: item 23                                                                             |
 | P9  | Closed | Closed by the ruling "Accept 340 KiB (Recommended)"                                                                            |
 | P10 | Should | Limit: Outside 1.0 (decision 12); read in item 7                                                                               |
 | P11 | Should | Limit: Outside 1.0 (decision 14)                                                                                               |
@@ -2948,8 +2964,8 @@ on `main`. Criterion 4 is met (#1004), and no other is met in full.
    and no limit is enforced. S1 and S2 are closed: every ordinary RTC room send is signed (decision
    3, #1005).
 7. _There is an upgrade rule._ Open. Ruled (decision 5); written since #1001
-   (`docs/rallar-alm-upgrade-rule.md`). The signal to an open tab, the reclaim (C2) and the
-   rehearsal are not built.
+   (`docs/rallar-alm-upgrade-rule.md`). The reclaim (C2) is built (#1146) and checked in real
+   browsers (#1197). The signal to an open tab and the rehearsal (C1, G5) are not built.
 8. _It is adopted._ Open. Of A3's list, D784 and D783 are now the maintainer's own rulings. On
    2026-12-02 the maintainer confirmed nine groups of rows made while building, Slice 8's receipt
    statements among them, and changed D403 (section 8); what remains of A3 (PL9 to PL25, PL27,
@@ -2958,7 +2974,8 @@ on `main`. Criterion 4 is met (#1004), and no other is met in full.
    contract and its evidence matrix were ruled on 2026-12-09 and are documented; its measured
    capacity waits for item 7. The
    completion criteria are marked (#950): one met, nine partial; criterion 5 is ruled met
-   since, and its mark is not changed yet (A2). A10: two written exceptions are in the registry,
+   since, and its mark is not changed yet, and criterion 10 is met since #1197 closed C2 (A2).
+   A10: two written exceptions are in the registry,
    `alm-receipt-record/confirmation-row` and `alm-inbound-admission/parked-message`, both
    `approved`, the second since #988 met P5 and P6. The second path
    is written since #986: "the transport admission path", with eight requirements in the canonical
@@ -3390,8 +3407,9 @@ and added one row to the matrix.
    freeze, a written rule, rehearsed once. Unblocked by: nothing. Its files are not read for this
    reading.
    C2: slice C2-a builds the reclaim in the ALM opener and the generic IndexedDB opener (ruled
-   2026-12-09, C2-Q1 and C2-Q2); C2-b, the real-browser two-tab check, is next. The lease-end
-   index that waits for the reclaim can follow C2-a.
+   2026-12-09, C2-Q1 and C2-Q2); C2-b, the real-browser two-page check, is done in #1197 and
+   fixed the reclaim's own handle blocking it in WebKit. The lease-end order that waited for the
+   reclaim is built (item 23).
 9. **A consumer per 1.0 mode (A4)** and the developer guide, limits page and runbook (A5, C3). The
    three documents are written (#1001): `docs/rallar-alm-guide.md`, `docs/rallar-alm-limits.md`
    and `docs/rallar-alm-operations-runbook.md`; the consumers are left.
@@ -3442,14 +3460,17 @@ and added one row to the matrix.
     questions, ruled on 2026-12-03, the refused class in the receipt row is approved and built in
     #1035; the other is a stated limit (section 8, "R10,
     2026-12-02"). Unblocked by: nothing. Joined on 2026-12-02
-    and still open on this item, not built by #1027: a forwarded hop-end lost on the way leaves its
-    recipient unconfirmed until the deadline; a first-hop attempt charged with no frame written,
-    printed meanwhile as a limit; and a buffered copy acknowledged at admission, where #869 fixed the
-    duplicate `delivered` half and a test settles the rest. The hint-dependent repair planner at the
-    default budget (D573) is answered: for numbered gap requests, #1027's two-route case puts one
-    request under one attempt identity with a changed copy and charges it once, through four numbers
-    and the fifth's `repair-exhausted`, since a number the requester's count covers is free, and a
-    second case pins two members on their own budgets at the default of 4; for an un-numbered
+    and not built by #1027: a forwarded hop-end lost on the way, fixed in #1198 (the origin's retry
+    sends a completed relay a copy when only its subtree holds a missing recipient, and the relay
+    re-forwards the child ACKs it stored, D25, D587), with a narrower limit in `plans/backlog.md`:
+    over a bootstrap overlay the retry re-asks the completed relay only once no other hop still
+    owes; a first-hop attempt charged with no frame written, printed meanwhile as a limit; and,
+    still open on this item, a buffered copy acknowledged at admission, where #869 fixed the
+    duplicate `delivered` half and a test settles the rest. The hint-dependent repair planner at
+    the default budget (D573) is answered: for numbered gap requests, #1027's two-route case puts
+    one request under one attempt identity with a changed copy and charges it once, through four
+    numbers and the fifth's `repair-exhausted`, since a number the requester's count covers is
+    free, and a second case pins two members on their own budgets at the default of 4; for an un-numbered
     `retransmit` request, #1178 (T17, D1107) charges its attempt once whatever copy a hint run again
     across a layout change re-plans, and, as the maintainer ruled, sends a frame on each reporting
     route and caps only a hint's re-plans, at its first claim's copies and one rerun's
@@ -3685,12 +3706,25 @@ and added one row to the matrix.
       rows 0.5 ms and a claim that takes nothing 0.003 ms (P8 has the figures before). IndexedDB,
       not measured: a claim reads the rows it counts and at most 256 expired rows of each type and
       status. PostgreSQL, not measured: the first rung (item 7, P7).
-    - **Waits for C2's reclaim (item 8), built by C2-a.** The lease-end index, a schema change on IndexedDB. Until
-      it lands, a lapsed lease past a page of reserved rows is advertised up to 10 s late on every
-      store, and the backlog's three IndexedDB due-order differences stay there; when it lands
-      they move into the queue's claim-order document.
+    - **The lease-end order, after C2's reclaim (item 8, built by C2-a).** A `due` page of RESERVED
+      rows reads them by reservation start on every store, and the readiness scan reads its reserved
+      page so, not by key: an owner's leases are one length, so the page holds the leases that end
+      first, and a lapsed lease past a page of reserved rows is advertised at once, not up to 10 s
+      late. Memory: the work index places a reserved row at its start in the ordered tree. IndexedDB:
+      a new index, `by-type-status-start-key`, over a field only a reserved row carries; the ALM
+      schema id is bumped to `rallar-alm-2026-12-lease-order`, so the reclaim empties a database of
+      the old schema at its first open. PostgreSQL: the page orders by `start_ts` in the order of the
+      existing `resource_inbox_reserved_timeout_ix`, so no migration. The timeout sweeps are
+      unchanged: each already reaches a lapsed lease behind live ones (#1046). The backlog's three
+      IndexedDB due-order differences moved into `resource-inbox-claim-order.ts`.
+    - **Left open, as under key order.** A reserved page made only of rows whose own sweep is
+      closed (the finalization sweep for rows that have spent their attempts, the timeout sweep for
+      rows with attempts left) is read but not advertised, so it still hides a lapsed lease whose
+      sweep is open, until the closed window opens, up to one lease late
+      (`read-al-work-ready-at.ts`; stated in `docs/rallar-alm-limits.md`). Pre-existing; no change
+      without a red test.
 
-    Unblocked by: nothing; item 8 for the lease-end index. Meets: `packages/shared/alm/work/`
+    Unblocked by: nothing. Meets: `packages/shared/alm/work/`
     (`al-work-queue-port.ts`, `read-al-work-ready-at.ts`), the three queue stores under
     `packages/shared/queuebox/` and `packages/shared-server/queuebox/postgres/`,
     `packages/shared/ordered-tree/`, and the bundle budgets. No database write on an incoming path
@@ -4164,7 +4198,20 @@ and added one row to the matrix.
     `main` before any fix. The backlog's
     fix (`writeCapturedMessage` reads the registry's lifecycle before `writeCarrierOutboxAdmission`
     and skips a send already terminal) is a proposal until that test exists. Unblocked by: T1 slice
-    5c. Meets: `packages/shared-web/browser/messages/`.
+    5c. Meets: `packages/shared-web/browser/messages/`. Not a bug (#1198): the carriers' send controls
+    remember a cancel that lands while the admission commits, and every claimed send effect checks it
+    before it sends (`al-outbound-send-controls.ts`, `readSettledBeforeEffect` in
+    `al-outbound-store-lane.ts`), pinned by `browser-message-cancel-during-admission.test.ts`. A
+    frame already handed to the transport can still leave after the cancel resolves: the stated R9
+    window (`docs/rallar-alm-limits.md`).
+41. **Claim renewal (R28).** A handler or a batch that holds a work claim past the 10 s lease has its
+    row swept and run again by another loop, and its own `completed` release is refused and dropped.
+    Evidence: `packages/tests/shared/alm/work/al-work-claim-renewal.test.ts` on branch
+    `claude/alm-claim-renewal-evidence` (`6d1f39f6d3`), red on `main` in 4 of its 5 cases on memory
+    and on IndexedDB. The design, a renewal of every live claim owned by `ALWorkLoop`, is in
+    `plans/active/alm-claim-renewal.md`. Ruled on 2026-12-18: building it is its own pull request. Ruled on 2026-12-18: all seven
+    questions as recommended, the first "Approve the write (Recommended)". Unblocked by: nothing. Meets:
+    `packages/shared/alm/work/` and the three queue stores.
 
 ### Notes for the maintainer, not queued
 

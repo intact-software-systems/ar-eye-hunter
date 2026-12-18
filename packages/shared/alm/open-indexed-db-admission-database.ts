@@ -1,5 +1,5 @@
 import { LatestRepository } from '../cache/LatestRepository.ts';
-import { readIndexedDbRequest } from '../persistence/indexed-db-request.ts';
+import { readIndexedDbRequest, readIndexedDbTransaction } from '../persistence/indexed-db-request.ts';
 import {
     openIndexedDbWithValidatedStores,
     type IndexedDbStoreDefinition,
@@ -25,7 +25,7 @@ export const AL_ADMISSION_SCHEMA_KEY = '__rallar_al_schema__';
  * Bump for an index or store change. A field-level change of a row is refused per row by its decoder, not per
  * database, so it does not bump this (docs/rallar-alm-upgrade-rule.md).
  */
-export const AL_ADMISSION_SCHEMA_ID = 'rallar-alm-2026-10-roster-fence';
+export const AL_ADMISSION_SCHEMA_ID = 'rallar-alm-2026-12-lease-order';
 export const AL_ADMISSION_EXPIRY_INDEX_NAME = 'expireAtTimestamp';
 
 /**
@@ -371,11 +371,17 @@ async function readFoundAdmissionSchemaOrClose(
     }
 }
 
-/** A read that failed is a storage failure, never a mismatch: nothing is deleted on it. */
+/**
+ * A read that failed is a storage failure, never a mismatch: nothing is deleted on it. It resolves once its
+ * transaction has completed, so the reclaim may close this handle and open the next version at once
+ * (`readIndexedDbSchemaIssues`).
+ */
 async function readStoredSchemaRow(db: IDBDatabase, storeName: string): Promise<IDBRequest['result']> {
     try {
-        return await readIndexedDbRequest(
-            db.transaction(storeName, 'readonly').objectStore(storeName).get(AL_ADMISSION_SCHEMA_KEY)
+        const transaction = db.transaction(storeName, 'readonly');
+        return await readIndexedDbTransaction(
+            transaction,
+            () => readIndexedDbRequest(transaction.objectStore(storeName).get(AL_ADMISSION_SCHEMA_KEY))
         );
     }
     catch (error) {
