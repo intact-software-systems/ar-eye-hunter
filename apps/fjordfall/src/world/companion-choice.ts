@@ -25,6 +25,7 @@ export interface CompanionTrick {
 export type HomeDecoration = typeof decorations[number];
 
 export interface CompanionHouse {
+    readonly mural?: readonly number[];
     readonly roof: 'Gable' | 'Round' | 'Flat';
     readonly paint: 'Berry' | 'Lagoon' | 'Honey';
     readonly left: HomeDecoration;

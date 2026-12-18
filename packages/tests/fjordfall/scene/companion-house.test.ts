@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
 
-import { cabinFurniture, createCompanionHouse, fitInsideHouse, setCabinGate } from '../../../../apps/fjordfall/src/scene/companion-house.ts';
+import { cabinFurniture, createCompanionHouse, fitInsideHouse, nestPicture, setCabinGate } from '../../../../apps/fjordfall/src/scene/companion-house.ts';
 import type { CompanionHouse } from '../../../../apps/fjordfall/src/world/companion-choice.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
@@ -127,4 +127,15 @@ it('shows a gold fan above the stand without blocking the gate or displacing the
     expect(front(house, -.98, .8)).toBeLessThan(-.8);
     expect(front(house, -.79, .6)).toBeLessThan(-.8);
     expect(cabinFurniture(design).owner!.x).toBeGreaterThan(0);
+});
+
+it('hangs a tiny copy of the drawing above the bed and leaves the original in place', () => {
+    const world = createWorld('den');
+    const drawing = createObject(world, 'star', { x: 4, z: 2 });
+    const sketch = { ...drawing.sketch, grid: drawing.sketch.grid.map((_, i) => i === 65 ? 1 : 0) };
+    const design = { ...cabin, mural: nestPicture({ ...drawing, sketch }) };
+    expect(design.mural).toContain(Number.parseInt(sketch.palette[0].colour.slice(1), 16));
+    const picture = createCompanionHouse(design);
+    expect(front(picture, 0, 1.25)).toBeGreaterThan(-.95);
+    expect(sketch.grid.filter(Boolean)).toEqual([1]);
 });

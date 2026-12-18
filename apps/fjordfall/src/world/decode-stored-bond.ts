@@ -69,7 +69,19 @@ function isDecoration(value: unknown): value is HomeDecoration {
 }
 
 function isHouse(value: unknown): value is CompanionHouse {
-    return !!value && typeof value === 'object' && Object.keys(value).length === 4 &&
+    if (!value || typeof value !== 'object') {
+        return false;
+    }
+    if ('mural' in value) {
+        const pixels = value.mural;
+        if (
+            !Array.isArray(pixels) || pixels.length !== 100 ||
+            !Array.from(pixels).every((colour) => Number.isInteger(colour) && colour >= 0 && colour <= 0xffffff)
+        ) {
+            return false;
+        }
+    }
+    return Object.keys(value).length === ('mural' in value ? 5 : 4) &&
         'roof' in value && (value.roof === 'Gable' || value.roof === 'Round' || value.roof === 'Flat') &&
         'paint' in value && (value.paint === 'Berry' || value.paint === 'Lagoon' || value.paint === 'Honey') &&
         'left' in value && isDecoration(value.left) && 'right' in value && isDecoration(value.right);

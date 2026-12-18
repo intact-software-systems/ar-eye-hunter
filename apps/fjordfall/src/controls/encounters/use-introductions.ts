@@ -99,6 +99,12 @@ export function useIntroductions(scene: FjordScene, state: ReturnType<typeof use
             );
         }
     }, [meeting, play?.solo]);
+    const host = meeting?.resident ?? game?.resident;
+    useEffect(() => {
+        if (host && !host.outing) {
+            return play?.solo.current?.pauseForGame(host.object);
+        }
+    }, [host, play?.solo]);
     useGreeting({ scene, meeting, idea }, (met) => {
         show(undefined);
         met.ride?.land();
@@ -200,7 +206,8 @@ export function useIntroductions(scene: FjordScene, state: ReturnType<typeof use
             });
             if (resident) {
                 met.current.add(resident.object);
-                const party = resident.house && (resident.house.left !== 'Empty' || resident.house.right !== 'Empty');
+                const party = resident.house &&
+                    (resident.house.left !== 'Empty' || resident.house.right !== 'Empty' || resident.house.mural);
                 show({
                     guest,
                     resident,

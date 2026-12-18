@@ -271,6 +271,16 @@ export class SoloPlay {
     visitCreation(id: string, aspect: number) {
         startAtCreation(this.session, { id, aspect, visit: true });
     }
+    pauseForGame(id: string) {
+        const route = this.session.byId.get(id)?.routine;
+        if (!route || route.place.post || route.paused) {
+            return;
+        }
+        route.paused = true;
+        return () => {
+            route.paused = false;
+        };
+    }
     offerLift(id: string) {
         const { companion, byId, restingOriginals } = this.session;
         const peer = byId.get(id);

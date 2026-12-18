@@ -266,7 +266,7 @@ function CarePanel({ state, panel, back, close, open, introduce }: CarePanelProp
         return <CompanionTricks {...props} />;
     }
     if (panel === 'home') {
-        return <HomeBuilder {...props} />;
+        return <HomeBuilder {...props} pictures={state.world.objects} />;
     }
     if (panel === 'welcome') {
         const welcome = !state.adventure && homeWelcome(bond);

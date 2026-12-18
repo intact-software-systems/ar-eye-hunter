@@ -1,5 +1,7 @@
 import { useState } from 'react';
 
+import { nestPicture } from '../scene/companion-house.ts';
+import { harmless } from '../scene/neighbour-toy.ts';
 import type {
     CompanionBond,
     CompanionChoice,
@@ -11,6 +13,7 @@ import { HomePreview } from './trick-stage.tsx';
 
 interface HomeBuilderProps {
     readonly drawing: WorldObject;
+    readonly pictures: readonly WorldObject[];
     readonly choice: CompanionChoice;
     readonly bond: CompanionBond;
     readonly busy: boolean;
@@ -50,7 +53,7 @@ function Porch({ design, change, options }: HomeDesignProps) {
     );
 }
 
-export function HomeBuilder({ drawing, choice, bond, busy, back }: HomeBuilderProps) {
+export function HomeBuilder({ drawing, pictures, choice, bond, busy, back }: HomeBuilderProps) {
     const [design, change] = useState(bond.house ?? cabin);
     const found = bond.discoveries?.includes('Shell');
     const options = {
@@ -90,7 +93,13 @@ export function HomeBuilder({ drawing, choice, bond, busy, back }: HomeBuilderPr
                     );
                 })}
             </div>
-            <HomeOptions design={design} options={options} change={change} travelling={bond.travelling} />
+            <HomeOptions
+                pictures={[drawing, ...pictures.filter((item) => item !== drawing && harmless(item))]}
+                design={design}
+                options={options}
+                change={change}
+                travelling={bond.travelling}
+            />
             <div className="companion-tools">
                 {bond.house && <button disabled={busy} onClick={remove}>Remove house</button>}
                 <button className="primary" disabled={busy} onClick={save}>Save home</button>
@@ -100,10 +109,12 @@ export function HomeBuilder({ drawing, choice, bond, busy, back }: HomeBuilderPr
 }
 
 interface HomeOptionsProps extends HomeDesignProps {
+    readonly pictures: readonly WorldObject[];
     readonly travelling: boolean;
 }
 
-function HomeOptions({ design, change, travelling, options }: HomeOptionsProps) {
+function HomeOptions({ design, change, travelling, options, pictures }: HomeOptionsProps) {
+    const { mural, ...plain } = design;
     return (
         <div className="home-options">
             <div role="group" aria-label="Roof" className="companion-tools">
@@ -130,6 +141,26 @@ function HomeOptions({ design, change, travelling, options }: HomeOptionsProps) 
                 ))}
             </div>
             <Porch design={design} options={options} change={change} />
+            <div className="home-porch">
+                <label>
+                    Nest picture
+                    <select
+                        value=""
+                        onChange={(event) => {
+                            const source = pictures[event.target.selectedIndex - 1];
+                            if (source) {
+                                change({ ...design, mural: nestPicture(source) });
+                            }
+                        }}
+                    >
+                        <option value="">{mural ? 'Replace picture' : 'Choose drawing'}</option>
+                        {pictures.map((item, index) => (
+                            <option key={index} value={index}>{item.name} · {index + 1}</option>
+                        ))}
+                    </select>
+                </label>
+                {mural && <button onClick={() => change(plain)}>Remove picture</button>}
+            </div>
             <small aria-live="polite">
                 {design.left === 'Shell' || design.right === 'Shell'
                     ? 'We found this shell together at Shell Cove.'

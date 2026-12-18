@@ -796,3 +796,16 @@ it('reunites a favourite pair at their saved spot', async () => {
     await again.start();
     expect(again.snapshot().bond?.game).toEqual(game);
 });
+
+it('keeps a nest picture offline and rejects an oversized replacement', async () => {
+    const store = memory(housed);
+    const choice = new CompanionChoice(async () => store);
+    await choice.start();
+    const house = { ...cabin, mural: Array(100).fill(0x2266cc) };
+    await choice.choose({ ...housed, house });
+    await choice.choose({ ...housed, house: { ...house, mural: Array(101).fill(0) } });
+    await choice.dispose();
+    const reopened = new CompanionChoice(async () => store);
+    await reopened.start();
+    expect(reopened.snapshot().bond?.house).toEqual(house);
+});

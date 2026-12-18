@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
-import { computeSize, computeVolume } from '../drawing/extrusion.ts';
+import { AREA, computeSize, computeVolume, GRID_SIZE, resolveFaceInk } from '../drawing/extrusion.ts';
+import { visibleSurface } from '../drawing/sculpt/block-stroke.ts';
 import type {
     CompanionHouse,
     GrowthStage,
@@ -81,10 +82,37 @@ export function fitHouseLights(design: CompanionHouse, lights: THREE.PointLight[
     });
 }
 
+// A small local copy of the front paint keeps its colours when the source changes.
+export function nestPicture({ sketch, parts }: WorldObject) {
+    const visible = visibleSurface(computeVolume(sketch), parts ?? []);
+    const { minX, maxX, minRow, maxRow } = visible;
+    const span = Math.max(maxX - minX, maxRow - minRow) + 1;
+    const left = (minX + maxX + 1 - span) / 2;
+    const top = (minRow + maxRow + 1 - span) / 2;
+    return Array.from({ length: 100 }, (_, i) => {
+        const x = Math.floor(left + (i % 10 + .5) * span / 10);
+        const y = Math.floor(top + (Math.floor(i / 10) + .5) * span / 10);
+        if (x < minX || x > maxX || y < minRow || y > maxRow) {
+            return birch;
+        }
+        for (let z = sketch.depth - 1; z >= 0; z--) {
+            const block = z * AREA + y * GRID_SIZE + x;
+            if (visible.cells[block]) {
+                const ink = resolveFaceInk(visible, block, 5);
+                return Number.parseInt(sketch.palette[ink - 1].colour.slice(1), 16);
+            }
+        }
+        return birch;
+    });
+}
+
 export function createCompanionHouse(design: CompanionHouse, lighting: 'preview' | 'shared' = 'preview'): THREE.Group {
     const blocks = new LandscapeBlocks();
     const colour = paint[design.paint];
     addCabin(blocks, colour);
+    design.mural?.forEach((colour, i) => {
+        blocks.add([(i % 10 - 4.5) * .12, 1.8 - Math.floor(i / 10) * .12, -.895], [.12, .12, .05], colour);
+    });
 
     addDecoration(blocks, design.left, -1);
     addDecoration(blocks, design.right, 1);

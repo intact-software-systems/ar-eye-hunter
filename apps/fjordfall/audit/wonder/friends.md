@@ -90,3 +90,21 @@ now include nearby idle neighbours. Shy guests watch from where they
 stand. Others copy the steps. Nine reaction checks and the WebKit phone
 party passed. Review prompted matching hosts by ID and preserving a
 shy observer's chance to say hello later.
+
+### 2C follow-up · A picture for my nest
+
+Choose **Decorate house → Nest picture** for a portrait or another
+simple drawing in this world. A 10 × 10 tile mural on the back wall
+copies the visible front colours. Fine lines can be lost at this scale.
+The original stays in place and changing it later leaves the mural as
+it was. **Remove picture** clears this decoration. Saving a mural also
+counts as decorating for a welcome.
+
+The first checks missed the picture, its save and the phone control.
+Review prompted reading the front surface including sculpt edits, hidden
+parts and face paint. In a separate phone check the pair started walking
+to their new meeting spot during a second game of Hide. This removed
+Join in during a tap twice. The meeting walk now pauses during the
+greeting and game, resuming when the visit ends. Post runs are excluded.
+The final group passed 122 unit checks and four WebKit phone journeys
+covering a portrait after reload, landscape layout, Pass and Hide.

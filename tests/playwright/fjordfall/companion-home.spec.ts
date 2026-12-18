@@ -34,6 +34,7 @@ async function build(page: Page) {
 test('build a home for my boot, send it home and remember the roof after reload', async ({ page }) => {
     await build(page);
     await expect(page.getByLabel('Home preview')).toBeVisible();
+    await page.getByLabel('Nest picture').selectOption({ index: 1 }, { timeout: 2500 });
     await button(page, 'Round').click();
     await button(page, 'Lagoon').click();
     await button(page, 'Decorate left').click();
@@ -52,6 +53,9 @@ test('build a home for my boot, send it home and remember the roof after reload'
     for (const name of ['Enter world', 'My companion', 'Decorate house']) {
         await button(page, name).click();
     }
+    await expect(button(page, 'Remove picture')).toBeVisible();
+    await button(page, 'Remove picture').click();
+    await expect(button(page, 'Remove picture')).toHaveCount(0);
     await expect(button(page, 'Round')).toHaveAttribute('aria-pressed', 'true');
     await expect(button(page, 'Lagoon')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByLabel('Right side')).toHaveValue('Lantern');
