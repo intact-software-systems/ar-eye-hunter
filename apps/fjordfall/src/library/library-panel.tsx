@@ -109,7 +109,12 @@ export function LibraryPanel({ studio, close, children, expanded, visible }: Lib
                     <BookOpen />My library
                 </summary>
                 <fieldset disabled={busy}>
-                    {active && <LibraryPostcards play={view.pending || view.busy || studio.room ? undefined : play} />}
+                    {active && (
+                        <LibraryPostcards
+                            versions={versions}
+                            play={view.pending || view.busy || studio.room ? undefined : play}
+                        />
+                    )}
                     {typeof notice === 'string' && notice && <p role="alert">{notice}</p>}
                     <Collection versions={versions} actions={actions} ready={active && !busy} />
                     <LibraryBackupPanel

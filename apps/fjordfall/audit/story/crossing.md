@@ -59,3 +59,33 @@ enabled. Break the channel with Grass and the plants need rain again.
 The existing editable terrain holds this change. A test for the missing
 water supply now covers the dry, watered and interrupted states. All
 12 tests across Rain garden, kept crossings and Story Harbour passed.
+
+## 2F and 5F · Before and after
+
+Take two pictures in Photo mode. From **My library → Postcards**, open
+the later picture and choose **Before and after**. Pick another postcard
+or a saved Creation or Draft sketch for the left half. Check the preview
+and choose **Save pair**, or cancel and retake. Open the changed world
+before using **Play current world**. The album does not infer a world
+from a picture. Save and delete operate on one flat PNG, independently
+of the source pictures and world. Add the pair to a story to deliberately
+include it in a guest copy.
+
+The initial WebKit runs found no pairing action. Further runs caught
+the global canvas style covering Save and a folder label hiding the
+drawing's name. The preview now sits in the dialog layout. Review prompted
+numbering repeats of the same name. The phone project verified cancel,
+save, deletion, return to Play and offline reload. The saved 1200 × 600
+image showed the whole wide trout sketch (44 by 16 inked cells, measured
+at 396 × 144 pixels) in portrait and short landscape. This is browser
+emulation. Physical-device performance and unaided use remain open.
+
+## 2D · Bring back the light
+
+Win The Lost Lighthouse and select **Keep lighthouse** to copy the
+lantern sketch into the editable Story Harbour light. This preserves
+the maker's colours without bringing the quest, boat or unrelated
+objects into the harbour. WebKit initially failed on the missing action.
+All three phone journeys now pass, including a replay after reload and
+a check for the lantern in the exported harbour. Review led to a clearer
+message when an unfinished edit prevents building a crossing.

@@ -15,6 +15,8 @@ test('find postcards from Home, take a photo and return to the saved picture off
     await button(page, 'Photo mode').click();
     await button(page, 'Save to album').click();
     await button(page, 'Back to editing').click();
+    await button(page, 'Save to album').click();
+    await button(page, 'Back to editing').click();
     await button(page, 'Back to menu').click();
     await button(page, 'Close').click();
     await button(page, 'Home screen').click();
@@ -22,8 +24,20 @@ test('find postcards from Home, take a photo and return to the saved picture off
     await button(page, 'My library').click();
     await postcards.click();
     await expect(button(page, 'Add to story')).toBeVisible();
+    await button(page, 'Before and after').click();
+    await button(page, 'Cancel').click();
+    await expect(page.getByText('1 / 2')).toBeVisible();
+    await button(page, 'Before and after').click();
+    await button(page, 'Save pair').click();
+    await expect(page.getByText('1 / 3')).toBeVisible();
+    await button(page, 'Delete postcard').click();
+    await button(page, 'Confirm delete').click();
+    await expect(page.getByText('1 / 2')).toBeVisible();
     await button(page, 'Back to library').click();
     await expect(postcards).toBeFocused();
+    await postcards.click();
+    await button(page, 'Play current world').click();
+    await expect(button(page, 'Play menu')).toBeVisible();
 });
 
 for (const pause of [true, false]) {

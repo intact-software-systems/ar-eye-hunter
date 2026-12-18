@@ -5,7 +5,7 @@
     padding-top: 8px;
     border-top: 1px solid currentColor;
 }
-.photo-album img {
+.photo-album :is(img,.pair-preview) {
     justify-self: center;
     max-width: 100%;
     max-height: min(58dvh, calc(90dvh - 260px));
@@ -26,13 +26,13 @@
 }
 .postcard-gallery .row { gap: 6px; }
 @media (orientation: landscape) and (max-height: 600px) {
-    .postcard-gallery[open]:has(img) {
+    .postcard-gallery[open]:has(img,.pair-preview) {
         grid-template-columns: minmax(0, 1fr) minmax(270px, 1fr);
         padding: 8px;
         gap: 6px;
     }
-    .postcard-gallery > :not(img) { grid-column: 2; }
-    .postcard-gallery img {
+    .postcard-gallery > :not(img,.pair-preview) { grid-column: 2; }
+    .postcard-gallery :is(img,.pair-preview) {
         grid-column: 1;
         grid-row: 1 / span 4;
         max-height: 82dvh;
@@ -115,3 +115,7 @@
 .guest-copy input { width: 24px; height: 24px; }
 .postcard-gallery[open]:has(.guest-copy) { display: grid; grid-template-columns: minmax(0, 1fr); }
 .postcard-gallery[open]:has(.guest-copy) > * { grid-column: 1; }
+
+.postcard-gallery select {min-width:0;width:100%;}
+
+.pair-preview {position:static;height:auto;touch-action:auto;}

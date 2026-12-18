@@ -8,6 +8,8 @@ import {
 
 import { Either } from '@shared/resilience/Either.ts';
 
+import type { LibraryVersion } from '../../library/library-version.ts';
+import { BeforeAfter, beforeChoices } from './before-after.tsx';
 import { deviceAlbum, storyPages, type AlbumEdit, type Postcard, type StoryChange } from './device-album.ts';
 import { GuestCopy } from './guest-copy.tsx';
 import { usePostcardUrl } from './use-postcard-url.ts';
@@ -27,7 +29,8 @@ interface GalleryProps {
     readonly cards: readonly Postcard[];
     readonly busy: boolean;
     readonly dismiss: () => void;
-    readonly update: (change: AlbumEdit) => Promise<boolean>;
+    readonly versions?: readonly LibraryVersion[];
+    readonly update: (change: AlbumAction) => Promise<boolean>;
 }
 
 export function PhotoAlbum(props: PhotoAlbumProps) {
@@ -74,7 +77,7 @@ export function PhotoAlbum(props: PhotoAlbumProps) {
 
 const privacy = 'Only in this browser. Anyone using this profile can see the album. No uploads.';
 
-export function LibraryPostcards({ play }: { readonly play?: () => void; }) {
+export function LibraryPostcards({ play, versions }: Pick<AlbumDialogProps, 'play' | 'versions'>) {
     const album = useDeviceAlbum();
     const opener = useRef<HTMLButtonElement>(null);
     return (
@@ -82,7 +85,7 @@ export function LibraryPostcards({ play }: { readonly play?: () => void; }) {
             <button ref={opener} disabled={album.busy} aria-haspopup="dialog" onClick={() => album.update('open')}>
                 <Images /> Postcards
             </button>
-            <AlbumDialog album={album} showPrivacy library={opener} play={play} />
+            <AlbumDialog album={album} showPrivacy library={opener} versions={versions} play={play} />
         </section>
     );
 }
@@ -91,10 +94,11 @@ interface AlbumDialogProps {
     readonly album: ReturnType<typeof useDeviceAlbum>;
     readonly showPrivacy: boolean;
     readonly library?: RefObject<HTMLButtonElement | null>;
+    readonly versions?: readonly LibraryVersion[];
     readonly play?: () => void;
 }
 
-function AlbumDialog({ album, showPrivacy, library, play }: AlbumDialogProps) {
+function AlbumDialog({ album, showPrivacy, library, play, versions }: AlbumDialogProps) {
     const { cards, busy, message, close, update, dismiss } = album;
     const gallery = useRef<HTMLDialogElement>(null);
     useLayoutEffect(() => {
@@ -123,23 +127,33 @@ function AlbumDialog({ album, showPrivacy, library, play }: AlbumDialogProps) {
             {message && <p role="status">{message}</p>}
             {showPrivacy && <small>{privacy}</small>}
             {cards && (cards.length
-                ? <Gallery key={cards[0].id} cards={cards} busy={busy} dismiss={dismiss} update={update} />
+                ? (
+                    <Gallery
+                        versions={versions}
+                        key={cards[0].id}
+                        cards={cards}
+                        busy={busy}
+                        dismiss={dismiss}
+                        update={update}
+                    />
+                )
                 : (
                     <>
                         <p>No postcards yet.</p>
                         {library && <p>In Play, open the menu → Photo mode → Save to album.</p>}
-                        {play && (
-                            <button
-                                onClick={() => {
-                                    gallery.current?.close();
-                                    play();
-                                }}
-                            >
-                                Open Play
-                            </button>
-                        )}
                     </>
                 ))}
+            {play && cards && (
+                <button
+                    disabled={busy}
+                    onClick={() => {
+                        gallery.current?.close();
+                        play();
+                    }}
+                >
+                    {cards.length ? 'Play current world' : 'Open Play'}
+                </button>
+            )}
         </dialog>
     );
 }
@@ -200,8 +214,9 @@ async function openOrEditAlbum(action: AlbumAction) {
     return png ? deviceAlbum({ save: png }) : Either.ofLeft<string, readonly Postcard[]>('Cannot save this frame.');
 }
 
-function Gallery({ cards, busy, dismiss, update }: GalleryProps) {
+function Gallery({ versions, cards, busy, dismiss, update }: GalleryProps) {
     const [position, select] = useState(0);
+    const [pair, compare] = useState(false);
     const [reading, read] = useState(false);
     const [guest, showGuest] = useState(false);
     const pages = storyPages(cards);
@@ -210,6 +225,18 @@ function Gallery({ cards, busy, dismiss, update }: GalleryProps) {
     const card = list[index];
     const url = usePostcardUrl(card);
     const unit = reading ? 'page' : 'postcard';
+    const choices = versions ? beforeChoices(cards, card, versions) : [];
+    if (pair && choices.length) {
+        return (
+            <BeforeAfter
+                choices={choices}
+                card={card}
+                busy={busy}
+                cancel={() => compare(false)}
+                save={(canvas) => void update({ preview: () => canvas })}
+            />
+        );
+    }
     if (guest) {
         return <GuestCopy pages={pages} back={() => showGuest(false)} />;
     }
@@ -246,6 +273,17 @@ function Gallery({ cards, busy, dismiss, update }: GalleryProps) {
                         update={update}
                     />
                 )}
+            {!reading && choices.length > 0 && (
+                <button
+                    disabled={busy}
+                    onClick={() => {
+                        dismiss();
+                        compare(true);
+                    }}
+                >
+                    Before and after
+                </button>
+            )}
             {reading && (
                 <button
                     onClick={() => {

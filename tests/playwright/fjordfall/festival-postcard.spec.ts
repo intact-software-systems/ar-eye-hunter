@@ -35,4 +35,43 @@ test('take one saved creation to the stage, skip its greeting and keep a still',
         })
     ).toBeGreaterThan(10);
     await picture(page, 'stage-postcard');
+    await page.goto('/');
+    await page.reload();
+    await button(page, 'My library').click();
+    await button(page, 'Postcards').click();
+    await button(page, 'Before and after').click();
+    await page.getByRole('combobox', { name: 'Before' }).selectOption({ label: 'Sketch · Silver trout' });
+    await expect(page.locator('.pair-preview')).toBeInViewport({ ratio: 1 });
+    await button(page, 'Save pair').click();
+    await expect(page.getByText('1 / 2')).toBeVisible();
+    await page.context().setOffline(true);
+    await page.reload();
+    await button(page, 'My library').click();
+    await button(page, 'Postcards').click();
+    await expect(image).toHaveJSProperty('naturalWidth', 1200);
+    await expect(image).toBeInViewport({ ratio: 1 });
+    // The original trout spans 44 by 16 grid cells. Its full silhouette must survive the offline round trip.
+    expect(
+        await image.evaluate((img: HTMLImageElement) => {
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 600;
+            const ctx = canvas.getContext('2d')!;
+            ctx.drawImage(img, 0, 0);
+            const data = ctx.getImageData(0, 0, 600, 600).data;
+            let left = 600, right = 0, top = 600, bottom = 0;
+            for (let i = 0; i < data.length; i += 4) {
+                if (data[i] === 255 && data[i + 1] === 249 && data[i + 2] === 234) {
+                    continue;
+                }
+                const x = (i / 4) % 600, y = Math.floor(i / 2400);
+                left = Math.min(left, x);
+                right = Math.max(right, x);
+                top = Math.min(top, y);
+                bottom = Math.max(bottom, y);
+            }
+            return [right - left + 1, bottom - top + 1];
+        })
+    ).toEqual([396, 144]);
+    await page.setViewportSize({ width: 568, height: 320 });
+    await expect(image).toBeInViewport({ ratio: 1 });
 });
