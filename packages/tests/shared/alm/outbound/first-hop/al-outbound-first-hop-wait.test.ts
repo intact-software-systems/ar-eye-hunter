@@ -675,7 +675,7 @@ function admitBetweenResendCommits(fixture: FirstHopFixture, receipt: ALMessage)
     vi.spyOn(fixture.stores.admissionStore, 'commitBundle').mockImplementation(async (bundle, observation) => {
         const status = await commitBundle(bundle, observation);
         if (status === 'committed' && bundle.mutations.some((mutation) => mutation.kind === 'set-first-hop-wait')) {
-            expect(await otherRuntime.admit(receipt)).toEqual({ kind: 'committed' });
+            expect(await otherRuntime.admit(receipt, Date.now())).toEqual({ kind: 'committed' });
         }
         return status;
     });

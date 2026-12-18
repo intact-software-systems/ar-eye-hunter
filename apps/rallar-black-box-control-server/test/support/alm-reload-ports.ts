@@ -1328,7 +1328,9 @@ export class AlmReloadPorts {
             outcome,
             reason: 'none',
             admission: 'direct',
-            ...toPortControlTrace(message, `${message.msgId}-nack`)
+            ...toPortControlTrace(message, `${message.msgId}-nack`),
+            durationMs: 0,
+            turnWaitMs: 0
         });
     }
 
@@ -1475,7 +1477,9 @@ export class AlmReloadPorts {
             outcome: 'committed',
             reason: 'none',
             admission: 'direct',
-            ...toPortControlTrace(message, `${message.msgId}-ack`)
+            ...toPortControlTrace(message, `${message.msgId}-ack`),
+            durationMs: 0,
+            turnWaitMs: 0
         });
     }
 
@@ -1494,7 +1498,9 @@ export class AlmReloadPorts {
                 reason: 'none',
                 phase,
                 admission: 'direct',
-                ...toPortControlTrace(message, `${message.msgId}-receipt-${phase}`)
+                ...toPortControlTrace(message, `${message.msgId}-receipt-${phase}`),
+                durationMs: 0,
+                turnWaitMs: 0
             });
         }
     }
