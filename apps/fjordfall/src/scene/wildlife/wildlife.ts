@@ -10,7 +10,11 @@ import type { CreationMesh } from '../creations/creation-mesh.ts';
 import { disposeTree } from '../dispose-tree.ts';
 import { Butterfly } from '../face/butterfly.ts';
 import type { Planting } from '../landscape/meadow/compute-meadow.ts';
-import { puffinFlight, resolveHabitat, type Habitat } from './resolve-habitat.ts';
+import {
+    puffinFlight,
+    resolveHabitat,
+    type Habitat
+} from './resolve-habitat.ts';
 import { WildlifeEffects } from './wildlife-effects.ts';
 import { WildlifeModel } from './wildlife-model.ts';
 
@@ -51,6 +55,7 @@ export class Wildlife {
     private habitat?: {
         readonly site: Habitat | undefined;
         readonly distant: boolean;
+        readonly reduced: boolean;
         readonly flowers: readonly Planting[];
     };
 
@@ -138,12 +143,23 @@ export class Wildlife {
         this.visit(view, reduced ? 5 : elapsed % 14);
     }
 
-    private visit(view: Wildlife.View, t: number) {
+    private resolveVisitSite(view: Wildlife.View, t: number) {
         const distant = view.terrain.landscape === 'Fjordfall' && t >= 3;
-        if (!this.habitat || this.habitat.distant !== distant || this.habitat.flowers !== view.flowers) {
-            this.habitat = { site: resolveHabitat(view, distant), distant, flowers: view.flowers };
+        const { reduced, flowers } = view;
+        const cached = this.habitat;
+        if (cached && cached.distant === distant && cached.reduced === reduced && cached.flowers === flowers) {
+            return cached.site;
         }
-        const { site } = this.habitat;
+        let site = resolveHabitat(view, distant);
+        if (!site && reduced && distant) {
+            site = resolveHabitat(view, false);
+        }
+        this.habitat = { site, distant, reduced, flowers };
+        return site;
+    }
+
+    private visit(view: Wildlife.View, t: number) {
+        const site = this.resolveVisitSite(view, t);
         if (!site) {
             return;
         }
@@ -168,7 +184,7 @@ export class Wildlife {
                 this.flutter(t, detail);
                 break;
             case 'Fish':
-                this.jump(t, detail);
+                this.jump(view.reduced ? 1 : t, detail);
                 break;
             case 'Whale':
                 this.surface(t, detail);

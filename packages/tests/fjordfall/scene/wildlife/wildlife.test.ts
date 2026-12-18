@@ -116,6 +116,33 @@ it('separates the salmon jump and distant surfacing, and keeps blank worlds empt
     }
 });
 
+it('holds a whale in open water and a salmon above the shallows when rocks block the whale', () => {
+    const { at, wildlife, view } = watch('Fjordfall');
+    try {
+        const open = at(2, { reduced: true });
+        expect(open.has('Whale')).toBe(true);
+        expect(at(10, { reduced: true })).toEqual(open);
+
+        const { x, z } = view.frame.camera;
+        let terrain = view.terrain;
+        for (const ahead of [28, 37]) {
+            const rock = { x: Math.floor(x) + 3, y: 0, z: Math.floor(z) - ahead };
+            terrain = editTerrain(terrain, rock, { mode: 'Boulder', radius: 0, material: 'Rock' });
+        }
+        wildlife.reset();
+        at(0, { terrain });
+        expect(at(2, { terrain }).has('Fish')).toBe(true);
+        expect(at(6, { terrain }).size).toBe(0);
+        const still = at(7, { terrain, reduced: true });
+        expect(still.get('Fish')?.[13]).toBeGreaterThan(0);
+        expect(at(18, { terrain, reduced: true })).toEqual(still);
+        expect(at(20, { terrain }).size).toBe(0);
+    }
+    finally {
+        wildlife.dispose();
+    }
+});
+
 it('keeps cover on untouched ground and clears it for placement, including a moving creation', () => {
     const { at, view, wildlife } = watch('Snowlands');
     try {
