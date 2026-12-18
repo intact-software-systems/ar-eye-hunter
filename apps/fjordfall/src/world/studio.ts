@@ -1,5 +1,6 @@
 import type { LibraryVersion } from '../library/library-version.ts';
 import type { WorkingDraft } from '../library/working-drafts.ts';
+import type { FjordWorld } from './fjord-world.ts';
 import { confirmPlacement, place } from './placement/confirm-placement.ts';
 import { preview } from './placement/preview.ts';
 import {
@@ -181,8 +182,8 @@ export class Studio {
     playLibraryCopy(entry: LibraryVersion | WorkingDraft, links: ReadonlyMap<string, string>) {
         return playLibraryCopy(this.session, entry, links);
     }
-    testGame() {
-        testGame(this.session);
+    testGame(rehearsal?: FjordWorld) {
+        testGame(this.session, rehearsal);
     }
     retryWorkspace() {
         const view = this.snapshot();

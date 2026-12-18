@@ -1,0 +1,32 @@
+.story-board {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+}
+.build-body .story-board label {
+    display: grid;
+    min-width: 0;
+    gap: 2px;
+}
+.build-body .story-board select {
+    min-height: 44px;
+    width: 100%;
+    min-width: 0;
+}
+.story-card {
+    display: grid;
+    align-items: center;
+    grid-template-columns: 46px minmax(0, 1fr) 44px;
+    background: #254056;
+    padding: 6px;
+    gap: 6px;
+    border-radius: 14px;
+}
+.story-card svg {
+    width: 44px;
+    height: 44px;
+}
+.story-card button { min-height: 44px; }
+.story-card > button:first-child { padding: 0; }
+.story-card > button[aria-pressed=true] { border-color: var(--mint); }
+.story-board .story-card select { height: 44px; }

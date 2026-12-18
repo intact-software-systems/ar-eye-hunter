@@ -1,17 +1,21 @@
 import { createTestCourse } from '../../play/create-test-course.ts';
-import type { RuleAction } from '../../rules/rule-actions.ts';
 import { groupCreations, ungroupCreations } from '../build/group-creations.ts';
 import {
     placeObject,
     replaceObject,
     type WorldObject
 } from '../fjord-world.ts';
+import type { StudioView } from '../studio-view.ts';
 import { inspectWorld, validateWorld } from '../world-file.ts';
 import { update } from './edit-blocks.ts';
 import { commit } from './editor-history.ts';
 import type { StudioSession } from './studio-session.ts';
 
-export function pickTarget(session: StudioSession, action?: RuleAction, candidate = action?.target ?? '') {
+export function pickTarget(
+    session: StudioSession,
+    action?: NonNullable<StudioView['target']>['action'],
+    candidate = action?.target ?? ''
+) {
     session.publish({ target: action ? { action, candidate } : undefined });
 }
 export function select(session: StudioSession, selected: string) {
@@ -77,9 +81,9 @@ export function tryObject(session: StudioSession, item: WorldObject, label: stri
     session.publish({ mode: 'Play', testing: { kind: 'object', world, label, source: item.id }, notice: '' });
 }
 
-export function testGame(session: StudioSession) {
-    const { mode, world, pending, busy } = session.view;
-    if (session.room || mode !== 'Build' || pending || busy || !world.game) {
+export function testGame(session: StudioSession, world = session.view.world) {
+    const { mode, pending, busy } = session.view;
+    if (world.id !== session.view.world.id || session.room || mode !== 'Build' || pending || busy || !world.game) {
         return;
     }
     const [issue] = validateWorld(world);

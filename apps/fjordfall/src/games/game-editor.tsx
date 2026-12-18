@@ -9,6 +9,7 @@ import type { GameDefinition } from './game-definition.ts';
 import { ObjectiveEditor } from './objective-editor.tsx';
 import { makeShellRace } from './playground.ts';
 import { QuestEditor } from './quest-editor.tsx';
+import { StoryBoard } from './story-board.tsx';
 import { instantiate, templates } from './templates.ts';
 
 interface GameSettingsProps {
@@ -27,6 +28,7 @@ export function GameEditor(
 ) {
     const { world } = studio.snapshot();
     const race = makeShellRace(world);
+    const [story, showStory] = useState(false);
     const templatesStart = useRef<HTMLButtonElement>(null);
     const raceButton = useRef<HTMLButtonElement>(null);
     const [course, replaceCourse] = useState(0);
@@ -36,6 +38,9 @@ export function GameEditor(
             raceButton.current.focus({ preventScroll: true });
         }
     }, [course]);
+    if (story) {
+        return <StoryBoard key={world.id} studio={studio} close={() => showStory(false)} />;
+    }
     function choose(name: typeof templates[number]) {
         if (
             (world.objects.length || world.terrain || world.game) && !window.confirm(
@@ -64,6 +69,7 @@ export function GameEditor(
             )}
             <div className="row">
                 <h2>{world.game ? 'Templates' : 'Games'}</h2>
+                {!studio.room && <button onClick={() => showStory(true)}>My story</button>}
                 <Adventures studio={studio} />
                 <button onClick={close}>Done</button>
             </div>

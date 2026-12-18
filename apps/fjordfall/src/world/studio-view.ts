@@ -45,7 +45,10 @@ export interface StudioView {
         readonly source: string;
     };
     readonly worlds: readonly FjordWorld[];
-    readonly target: { action: RuleAction; candidate: string; } | undefined;
+    readonly target: {
+        action: RuleAction | { readonly kind: 'Story'; readonly slot: number; readonly target: string; };
+        candidate: string;
+    } | undefined;
     readonly selected: string;
     readonly multi?: readonly string[];
     readonly companions?: readonly WorldObject[];
