@@ -101,7 +101,7 @@ export class MountedTravelParts {
                 }
             }
         }
-        if (wings && wheels) {
+        if (wings) {
             this.fitFoldedWing(this.wings[0].marker);
         }
         this.connect(volume, pieces);
@@ -178,7 +178,7 @@ export class MountedTravelParts {
         if (pair === 'wheels') {
             model.root.position.y = -.5;
         }
-        else if (this.wheels.length) {
+        else {
             this.fitFoldedWing(model.root);
         }
         // The entire pair shares one tint and one lifetime. Only the pivots move independently.
@@ -218,7 +218,7 @@ export class MountedTravelParts {
         });
         const dual = !!this.wheels.length && !!this.wings.length;
         this.undercarriage.visible = !dual || !travel?.flying;
-        const folded = dual && !travel?.flying;
+        const folded = (dual || !!travel) && !travel?.flying;
         // Trade some flap for bank so both tips stay inside the fitted wingspan.
         const bank = motion?.flying ? THREE.MathUtils.degToRad(turn * .4) : 0;
         const lift = motion?.flying ? .42 + (.34 - Math.abs(bank)) * Math.sin(tick * Math.PI / 18) : .08;

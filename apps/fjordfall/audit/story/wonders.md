@@ -66,3 +66,19 @@ The phone test first found no hide button. All four WebKit introductions
 then passed, including two creatures named Pebble, guessing on either side,
 returning to their favourite game, clearing a preference and quiet mode.
 Review checked the turn pattern and immediate interruption.
+
+## From rock to river to sky · 5B
+
+The existing jointed feet already sample terrain and tails already
+follow turns. A lone pair of wings stayed at full span when the drawing
+landed. The first measurement found the same 3.30 metre span either way.
+Use the existing fold fit for feathered flyers too. Workshop previews
+keep their open wings. Fins also ignored depth. They now pitch at the
+same anchor as a swimmer dives, up to 0.22 radians. Reduced motion
+keeps the resting fin and the static landed shape. Neither visual
+change edits collision bounds or controls.
+
+All 51 focused travel, camera framing, swimming and foot tests passed.
+The phone WebKit dragon journey passed. Review covered marker and loaded
+geometry, the depth cap and motion settings. These checks do not cover
+every possible drawing or joint placement.

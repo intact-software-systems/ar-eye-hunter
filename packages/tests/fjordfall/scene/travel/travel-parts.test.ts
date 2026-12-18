@@ -385,3 +385,26 @@ it('banks a companion’s wings into turns, levels out and respects reduced moti
         paint.dispose();
     }
 });
+
+it('folds a feathered flyer without wheels after landing, even with motion reduced', async () => {
+    const bird = { ...boot, forward: 1, travelDesign: { version: 1 as const, wings: travelParts.wings } };
+    const paint = new THREE.MeshLambertMaterial();
+    const creation = new CreationMesh(bird, paint);
+    try {
+        creation.build();
+        await creation.travel!.load(models(art), () => {});
+        const pose = new SoloPlay({ ...world, objects: [bird] }).advance(0, idleInput).poses[0];
+        function width(flying: boolean) {
+            creation.play({ pose: { ...pose, travel: { flying, metres: 0 } }, tick: 20, reduced: true });
+            const [left, right] = visible(creation, travelParts.wings.tint).map(bounds);
+            return left.union(right).getSize(new THREE.Vector3()).z;
+        }
+        const flight = width(true);
+        expect(width(false)).toBeLessThan(flight * .9);
+        expect(width(true)).toBeCloseTo(flight);
+    }
+    finally {
+        creation.dispose();
+        paint.dispose();
+    }
+});

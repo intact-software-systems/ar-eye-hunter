@@ -316,8 +316,8 @@ it('steers a companion fin through turns without shifting the mount or relying o
     const pose = new SoloPlay({ ...world, objects: [boot] }).advance(0, idleInput).poses[0];
     const owner = creation.pieces[0].surface.mesh;
     const hinge = owner.children[0];
-    function aim(turnDegrees: number, reduced = false) {
-        creation.play({ pose: { ...pose, turnDegrees }, tick: 3, reduced });
+    function aim(turnDegrees: number, reduced = false, y = 0) {
+        creation.play({ pose: { ...pose, y, swimTicks: 3, turnDegrees }, tick: 3, reduced });
         return new THREE.Vector3(0, 1, 0).applyQuaternion(hinge.quaternion);
     }
     try {
@@ -328,6 +328,9 @@ it('steers a companion fin through turns without shifting the mount or relying o
         expect(right.angleTo(left)).toBeGreaterThan(.3);
         expect(ahead.angleTo(right)).toBeCloseTo(ahead.angleTo(left));
         expect(hinge.position.distanceTo(joint)).toBeCloseTo(0);
+        expect(ahead.angleTo(aim(0, false, -8))).toBeGreaterThan(.12);
+        expect(hinge.position.distanceTo(joint)).toBeCloseTo(0);
+        expect(aim(0, true, -8)).toEqual(aim(0, true));
         expect(aim(30, true)).toEqual(aim(0, true));
     }
     finally {

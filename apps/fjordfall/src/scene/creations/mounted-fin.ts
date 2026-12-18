@@ -58,13 +58,14 @@ export class MountedFin {
         redraw();
     }
 
-    pose(swimTicks: number, turn = 0) {
+    pose(swimTicks: number, turn = 0, depth = 0) {
         const { owner, corner, fin } = this.mount;
         this.frame.sample(owner, corner);
         const { center, up, normal, right } = this.frame;
         this.hinge.position.copy(center);
         this.hinge.quaternion.setFromRotationMatrix(this.basis.makeBasis(up, normal, right));
         this.hinge.rotateX(THREE.MathUtils.degToRad(turn * .6));
+        this.hinge.rotateZ(-Math.min(.22, depth * .15));
         if (fin.flip) {
             this.hinge.rotateY(Math.PI / 2);
         }
