@@ -29,7 +29,6 @@ import {
     isStoredQueueEntryTimedOut
 } from './indexed-db-queue-box-entry.ts';
 import {
-    INDEXED_DB_QUEUE_FAIRNESS_INDEX_NAME,
     readDeletableCompletedStoredQueueEntries,
     readExpiredStoredQueueEntries,
     readStoredQueueEntries,
@@ -445,7 +444,6 @@ export class IndexedDbQueueBox implements QueueBoxResourceEntryRepository {
             statusIds: input.statusIds,
             maxToReadPerCombination: input.maxToReadPerCombination,
             storeName: this.#storeName,
-            indexName: INDEXED_DB_QUEUE_FAIRNESS_INDEX_NAME,
             now,
             maxAttempts: input.maxAttempts,
             allowedTopicIds: input.allowedTopicIds
@@ -606,7 +604,6 @@ export class IndexedDbQueueBox implements QueueBoxResourceEntryRepository {
             const entriesByType = await readIndexedDbFairnessEntries({
                 db,
                 storeName: this.#storeName,
-                indexName: INDEXED_DB_QUEUE_FAIRNESS_INDEX_NAME,
                 typeIds: requestedTypes,
                 overdueBeforeEpochMs: Number(now.subtract({ milliseconds: staleDueThresholdMs }).epochMilliseconds),
                 maxToScan,
@@ -741,7 +738,6 @@ export class IndexedDbQueueBox implements QueueBoxResourceEntryRepository {
         const dueByType = await readIndexedDbFairnessEntries({
             db,
             storeName: this.#storeName,
-            indexName: INDEXED_DB_QUEUE_FAIRNESS_INDEX_NAME,
             typeIds: [...selection.typeIds],
             allowedTopicIds: selection.allowedTopicIds,
             overdueBeforeEpochMs: Number(now.epochMilliseconds),

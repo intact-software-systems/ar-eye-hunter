@@ -15,6 +15,8 @@ export type StoredResourceEntry = Readonly<{
     keyString: ResourceEntryKeyString;
     revision: number;
     fairnessDueEpochMs?: number;
+    /** A reserved row's place in the reservation-start index (`toReservationStartEpochMs`); absent on any other row. */
+    reservationStartEpochMs?: number;
     key: Key;
     resource: string;
     typeId: string;
@@ -67,7 +69,7 @@ const ROW_FIELDS: DataRecordFields = {
         'dequeueAudit',
         'endEpochMs'
     ],
-    optional: ['fairnessDueEpochMs']
+    optional: ['fairnessDueEpochMs', 'reservationStartEpochMs']
 };
 const KEY_FIELDS: DataRecordFields = { required: ['topicId', 'resourceId', 'contextId'] };
 const AUDIT_FIELDS: DataRecordFields = { required: ['date', 'createdBy', 'createdTs', 'expiryTs'] };
@@ -164,6 +166,7 @@ function toStoredResourceEntry(
         keyString: toKeyAsString(entry.key),
         revision,
         fairnessDueEpochMs: toFairnessDueEpochMs(entry.status, timestamps),
+        reservationStartEpochMs: toReservationStartEpochMs(entry.status, timestamps),
         key: { ...entry.key },
         resource: entry.resource,
         typeId: entry.typeId,
@@ -204,6 +207,9 @@ function decodeStoredResourceEntryTimestamps(
     const nextTs = toOptionalInstant(stored.dequeueAudit.nextTs);
     if (stored.fairnessDueEpochMs !== toFairnessDueEpochMs(stored.status, { createdTs, nextTs })) {
         throw new TypeError('IndexedDB queue fairness timestamp differs from its next timestamp');
+    }
+    if (stored.reservationStartEpochMs !== toReservationStartEpochMs(stored.status, { createdTs, startTs })) {
+        throw new TypeError('IndexedDB queue reservation start (ms) differs from its dequeue audit');
     }
     return { date, createdTs, expiryTs, startTs, endTs, nextTs };
 }
@@ -253,6 +259,22 @@ function toFairnessDueEpochMs(
     return NEW_AND_RETRY_STATUSES.has(status)
         ? toCreatedAtEpochMs(timestamps.createdTs)
         : undefined;
+}
+
+/**
+ * The reservation-start index time: a reserved row's reservation start, or its creation instant (stored as UTC wall
+ * time) when it has none; for any other row, none, which keeps it out of the index.
+ */
+function toReservationStartEpochMs(
+    status: EntityStatus,
+    timestamps: Pick<StoredResourceEntryTimestamps, 'createdTs' | 'startTs'>
+): number | undefined {
+    if (status !== EntityStatus.RESERVED) {
+        return undefined;
+    }
+    return timestamps.startTs === undefined
+        ? toCreatedAtEpochMs(timestamps.createdTs)
+        : Number(timestamps.startTs.epochMilliseconds);
 }
 
 function toPlainTime(value: string | Temporal.PlainTime): Temporal.PlainTime {
@@ -309,6 +331,14 @@ function decodeStoredResourceEntryFields<Value>(value: Value): StoredResourceEnt
                 fairnessDueEpochMs: requireSafeInteger(
                     stored.fairnessDueEpochMs,
                     'IndexedDB queue fairness timestamp'
+                )
+            }),
+        ...(stored.reservationStartEpochMs === undefined
+            ? {}
+            : {
+                reservationStartEpochMs: requireSafeInteger(
+                    stored.reservationStartEpochMs,
+                    'IndexedDB queue reservation start (ms)'
                 )
             }),
         key: decodeStoredKey(key),

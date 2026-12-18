@@ -7,6 +7,7 @@ import { EntityStatus, NEVER_EXPIRE_TS, type ResourceEntry } from '@shared/queue
 const CLAIM_LIMIT = 16;
 const PAGE_SIZE = 16;
 const LATER_SECONDS = 2;
+const RESERVED_PAGE_SIZE = 3;
 
 interface DueOrderRow {
     readonly resourceId: string;
@@ -70,6 +71,23 @@ async function writeRows(scope: DueOrderScope, rows: readonly DueOrderRow[]): Pr
     const now = Temporal.Now.instant();
     for (const row of rows) {
         const entry = toRowEntry(row, now);
+        await scope.queue.enqueue(entry);
+        scope.written.push(entry);
+    }
+}
+
+/** A row reserved `startedSecondsAgo` before now; the rows are written in the order given. */
+async function writeReservedRows(
+    scope: DueOrderScope,
+    rows: readonly (readonly [resourceId: string, startedSecondsAgo: number, expired: boolean])[]
+): Promise<void> {
+    const now = Temporal.Now.instant();
+    for (const [resourceId, startedSecondsAgo, expired] of rows) {
+        const row = { resourceId, typeId: scope.typeA, status: EntityStatus.RESERVED, dueInSeconds: null, expired };
+        const entry: ResourceEntry = {
+            ...toRowEntry(row, now),
+            dequeueAudit: { startTs: now.subtract({ seconds: startedSecondsAgo }), attempts: 1 }
+        };
         await scope.queue.enqueue(entry);
         scope.written.push(entry);
     }
@@ -203,6 +221,47 @@ export function describeQueueDueOrderContract(
             });
 
             expect(toResourceIds(page.entries)).toEqual(toResourceIds(toRuleDueOrder(scope.written, Temporal.Now.instant())));
+        });
+
+        it('a due page of reserved rows holds the earliest reservations', async () => {
+            // A reserved row's lease ends a lease after its start, so the earliest reservations end their leases
+            // first. Neither the keys nor the order the rows were written in follow their starts.
+            const scope = await createScope(createQueue);
+            await writeReservedRows(scope, [
+                ['a', 10, false],
+                ['b', 30, false],
+                ['c', 20, false],
+                ['d', 40, false],
+                ['e', 5, false]
+            ]);
+
+            const page = await scope.queue.readWorkPage({
+                typeId: scope.typeA,
+                status: EntityStatus.RESERVED,
+                maxToRead: 3,
+                order: 'due',
+                cursor: null
+            });
+
+            expect(toResourceIds(page.entries)).toEqual(['d', 'b', 'c']);
+        });
+
+        it('a due page of reserved rows reads on past a full page of expired reservations started earlier', async () => {
+            const scope = await createScope(createQueue);
+            await writeReservedRows(scope, [
+                ...toDueIds(RESERVED_PAGE_SIZE + 1, 'a').map((id, index) => [id, 60 - index, true] as const),
+                ['z-live', 5, false]
+            ]);
+
+            const page = await scope.queue.readWorkPage({
+                typeId: scope.typeA,
+                status: EntityStatus.RESERVED,
+                maxToRead: RESERVED_PAGE_SIZE,
+                order: 'due',
+                cursor: null
+            });
+
+            expect(toResourceIds(page.entries)).toEqual(['z-live']);
         });
 
         it('a key page pages with its cursor as before', async () => {

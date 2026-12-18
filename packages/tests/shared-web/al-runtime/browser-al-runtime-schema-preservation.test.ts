@@ -137,7 +137,7 @@ describe('browser cleanup schema reclaim', () => {
         expect(
             await readIndexedDbRequest(db.transaction(BROWSER_AL_RUNTIME_STORE_NAME).objectStore(BROWSER_AL_RUNTIME_STORE_NAME).get(AL_ADMISSION_SCHEMA_KEY))
         )
-            .toMatchObject({ key: '__rallar_al_schema__', value: 'rallar-alm-2026-10-roster-fence' });
+            .toMatchObject({ key: '__rallar_al_schema__', value: 'rallar-alm-2026-12-lease-order' });
         db.close();
     });
 });
