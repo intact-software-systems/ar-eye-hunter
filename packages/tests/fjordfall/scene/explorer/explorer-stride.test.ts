@@ -21,3 +21,15 @@ it('steps onto higher ground, excluding airborne and downhill travel', () => {
     expect(stride.sample({ x: 1.5, y: 0, z: 1 }, 1.45, false).climbing).toBe(false);
     expect(stride.sample({ x: 1.6, y: 1, z: 1 }, 1.48, true).climbing).toBe(false);
 });
+
+it('counts ground metres only once per step, ignoring air, pauses and jumps in position', () => {
+    const stride = new ExplorerStride();
+    const step = (x: number, time: number, air = false) => stride.sample({ x, y: 0, z: 0 }, time, air).metres;
+    expect(step(2, 0)).toBe(0);
+    expect(step(2.2, .1)).toBeCloseTo(.2);
+    expect(step(2.2, .1)).toBeCloseTo(.2);
+    expect(step(2.4, .2, true)).toBeCloseTo(.2);
+    expect(step(9, .3)).toBeCloseTo(.2);
+    expect(step(10, .8)).toBeCloseTo(.2);
+    expect(step(9.7, .9)).toBeCloseTo(.5);
+});

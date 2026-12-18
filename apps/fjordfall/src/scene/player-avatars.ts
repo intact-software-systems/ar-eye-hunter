@@ -5,7 +5,9 @@ import type { ExplorerActivity } from '../play/explorer-activity.ts';
 import type { GesturePose } from '../play/explorer-gesture.ts';
 import type { PlayFrame } from '../play/solo-play.ts';
 import { eyeHeight } from '../play/visibility.ts';
+import type { WorldObject } from '../world/fjord-world.ts';
 import type { CreationMesh } from './creations/creation-mesh.ts';
+import { DrawingAvatar } from './explorer/drawing-avatar.ts';
 import { ExplorerModel } from './explorer/explorer-model.ts';
 import { ExplorerStride } from './explorer/explorer-stride.ts';
 import { SeatedPilot } from './explorer/seated-pilot.ts';
@@ -39,6 +41,9 @@ export function visiblePlayers(frame: PlayFrame, deckHeight: number | undefined)
 interface Presentation {
     readonly seconds: number;
     readonly reduced: boolean;
+    readonly aspect?: number;
+    readonly form?: WorldObject;
+
     readonly pilot?: 'Drive' | 'Fly';
     readonly vehicle?: CreationMesh;
     readonly activity?: ExplorerActivity;
@@ -55,6 +60,8 @@ function isLocal(id: string, view?: Presentation) {
 export class PlayerAvatars extends THREE.Group {
     private readonly release: ReleaseAvatar;
 
+    private readonly createDrawing?: (item: WorldObject) => DrawingAvatar;
+    animatedPaint = false;
     private design = defaultExplorer;
     private stride = new ExplorerStride();
 
@@ -70,9 +77,10 @@ export class PlayerAvatars extends THREE.Group {
         }
     }
 
-    constructor(release: ReleaseAvatar) {
+    constructor(release: ReleaseAvatar, createDrawing?: (item: WorldObject) => DrawingAvatar) {
         super();
         this.release = release;
+        this.createDrawing = createDrawing;
     }
 
     show(players: PlayFrame['players'], view?: Presentation) {
@@ -84,9 +92,18 @@ export class PlayerAvatars extends THREE.Group {
                 pilot = avatar;
                 continue;
             }
+            const present = players.some((player) => player.id === avatar.name);
+            const local = isLocal(avatar.name, view);
+            if (avatar instanceof DrawingAvatar) {
+                if (!present || !local || avatar.item !== view?.form) {
+                    this.animatedPaint = false;
+                    avatar.dispose();
+                }
+                continue;
+            }
             if (
-                !players.some((player) => player.id === avatar.name) ||
-                isLocal(avatar.name, view) !== (avatar instanceof ExplorerModel)
+                (avatar.name === 'solo' && !!view?.form) ||
+                !present || local !== (avatar instanceof ExplorerModel)
             ) {
                 this.remove(avatar);
                 this.release(avatar);
@@ -103,14 +120,21 @@ export class PlayerAvatars extends THREE.Group {
             let avatar = this.children.find((child) => child.name === player.id);
             if (!avatar) {
                 const local = isLocal(player.id, view);
-                avatar = local ? new ExplorerModel(this.design) : createPlayerAvatar(player.id);
+                if (local && player.id === 'solo' && view?.form && this.createDrawing) {
+                    const drawing = this.createDrawing(view.form);
+                    this.animatedPaint = drawing.creation.pieces.some((piece) => piece.surface.animated);
+                    avatar = drawing;
+                }
+                else {
+                    avatar = local ? new ExplorerModel(this.design) : createPlayerAvatar(player.id);
+                }
                 if (local) {
                     this.stride = new ExplorerStride();
                 }
                 avatar.name = player.id;
                 this.add(avatar);
             }
-            if (view && avatar instanceof ExplorerModel) {
+            if (view && (avatar instanceof ExplorerModel || avatar instanceof DrawingAvatar)) {
                 this.present(avatar, player, view);
             }
             avatar.position.set(player.x, player.y, player.z);
@@ -118,8 +142,11 @@ export class PlayerAvatars extends THREE.Group {
         }
     }
 
-    private present(model: ExplorerModel, player: PlayFrame['players'][number], view: Presentation) {
+    private present(model: ExplorerModel | DrawingAvatar, player: PlayFrame['players'][number], view: Presentation) {
         const { activity, gesture, reduced, seconds } = view;
+        if (model instanceof DrawingAvatar) {
+            model.fit(view.aspect ?? 1);
+        }
         const stride = this.stride.sample(player, seconds, !!activity?.airborne);
         const exposed = activity && view.outdoors && !view.shelter?.covers({ ...player, y: player.y + eyeHeight });
         const context = activity && {
@@ -129,7 +156,7 @@ export class PlayerAvatars extends THREE.Group {
             snow: !!exposed && !!view.snow,
             breeze: exposed ? breeze.x * Math.cos(player.yaw) - breeze.z * Math.sin(player.yaw) : 0
         };
-        model.pose(seconds, { walking: stride.moving, reduced, context, gesture });
+        model.pose(seconds, { walking: stride.moving, metres: stride.metres, reduced, context, gesture });
     }
 }
 

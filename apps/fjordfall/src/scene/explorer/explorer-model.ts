@@ -12,6 +12,14 @@ import { gold, ice, ink, leather, wool } from './explorer-palette.ts';
 const coats = { Teal: 0x169e99, Coral: 0xed5247, Violet: 0x935ad9, Gold: 0xf2a322, Navy: 0x334877 };
 const sides = [-1, 1];
 
+export interface ExplorerPose {
+    readonly walking: boolean;
+    readonly metres?: number;
+    readonly reduced: boolean;
+    readonly context?: ExplorerResponse;
+    readonly gesture?: GesturePose;
+}
+
 export interface ExplorerResponse extends ExplorerActivity {
     readonly running: boolean;
     readonly climbing: boolean;
@@ -85,13 +93,7 @@ export class ExplorerModel extends THREE.Group {
 
     pose(
         seconds: number,
-        options: {
-            walking: boolean;
-            reduced: boolean;
-            context?: ExplorerResponse;
-            gesture?: GesturePose;
-            pilot?: 'Fly' | 'Drive';
-        }
+        options: ExplorerPose & { pilot?: 'Fly' | 'Drive'; }
     ) {
         const { walking, reduced, context, gesture } = options;
         const time = reduced ? 0 : seconds;
@@ -217,7 +219,7 @@ export class ExplorerModel extends THREE.Group {
     }
 }
 
-function sampleGesture(gesture: GesturePose | undefined, reduced: boolean) {
+export function sampleGesture(gesture: GesturePose | undefined, reduced: boolean) {
     const name = gesture?.name;
     const active = gesture && gesture.progress > 0 && gesture.progress < 1;
     const progress = active ? (reduced ? .5 : gesture.progress) : 0;
@@ -229,7 +231,7 @@ function sampleGesture(gesture: GesturePose | undefined, reduced: boolean) {
     const hop = name === 'Celebrate' ? Math.max(0, 1 - ((progress - .5) / .28) ** 2) : 0;
     const greeting = wave * (2.4 + .32 * Math.sin(progress * Math.PI * 8));
     const lift = cheer * 2.35;
-    return { weight, wave, crouch, cheer, hop, armLift: [lift, lift + greeting] };
+    return { progress, weight, wave, crouch, cheer, hop, armLift: [lift, lift + greeting] };
 }
 
 function scarfTail() {

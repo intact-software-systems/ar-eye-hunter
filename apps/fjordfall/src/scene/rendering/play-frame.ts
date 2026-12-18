@@ -8,7 +8,7 @@ import { stream } from './stage-terrain.ts';
 export function play(
     stage: SceneStage,
     frame: PlayFrame,
-    { focus, walker, gesture, activity, pilot }: FjordScene.PlayOptions = {}
+    { focus, walker, gesture, activity, pilot, form }: FjordScene.PlayOptions = {}
 ) {
     const entering = !stage.playing;
     stage.playing = true;
@@ -18,7 +18,8 @@ export function play(
     stage.playTime = frame.tick / 60;
     stage.scene.fog = stage.daylight.fog;
     stage.selection.visible = false;
-    stage.water.play(frame, stage.graphics.level, stage.reducedMotion.matches);
+    const reduced = stage.reducedMotion.matches;
+    stage.water.play(frame, stage.graphics.level, reduced);
     const { x, y, z, yaw, pitch } = frame.camera;
     stage.camera.position.set(x, y, z);
     stream(stage, frame.camera);
@@ -32,20 +33,28 @@ export function play(
     stage.camera.rotation.set(pitch, yaw, frame.camera.roll ?? 0, 'YXZ');
     showPlayPoses(stage, frame, focus);
     const vehicle = frame.occupied ? stage.objects.get(frame.occupied) : undefined;
-    stage.avatars.show(
-        visiblePlayers(frame, vehicle?.deckHeight),
-        {
-            seconds: stage.playTime,
-            reduced: stage.reducedMotion.matches,
-            vehicle,
-            pilot,
-            activity,
-            gesture,
-            snow: stage.terrain?.weather === 'Snow',
-            outdoors: !!stage.terrain,
-            shelter: stage.weather.shelter
-        }
-    );
+    stage.avatars.show(visiblePlayers(frame, vehicle?.deckHeight), {
+        seconds: stage.playTime,
+        aspect: stage.camera.aspect,
+        reduced,
+        form,
+        vehicle,
+        pilot,
+        activity,
+        gesture,
+        snow: stage.terrain?.weather === 'Snow',
+        outdoors: !!stage.terrain,
+        shelter: stage.weather.shelter
+    });
+    drawPlayEffects(stage, frame);
+    stage.playFocus = focus;
+    stage.contacts.draw(stage.terrain, stage.objects.values(), stage.camera.position);
+    stage.walker = walker;
+    stage.lastPlay = frame;
+    drawPlay(stage, frame);
+}
+
+function drawPlayEffects(stage: SceneStage, frame: PlayFrame) {
     stage.smoke.play(frame.tick, frame.camera, {
         workshop: stage.destination === 'The Forgotten Valley' && frame.poses.some((pose) =>
                 pose.id === 'workshop' && pose.lit
@@ -62,11 +71,6 @@ export function play(
         level: stage.graphics.level,
         reduced: stage.reducedMotion.matches
     });
-    stage.playFocus = focus;
-    stage.contacts.draw(stage.terrain, stage.objects.values(), stage.camera.position);
-    stage.walker = walker;
-    stage.lastPlay = frame;
-    drawPlay(stage, frame);
 }
 
 export function drawPlay(stage: SceneStage, frame: PlayFrame) {

@@ -1,29 +1,18 @@
 import { expect, test } from '@playwright/test';
 
-import {
-    button,
-    drawBoot,
-    picture
-} from './studio-controls.ts';
+import { draftBootAndGoHome, selectBootDraft } from './explorer-controls.ts';
+import { button, picture } from './studio-controls.ts';
 
 test('try wearing my boot drawing and keep it on my explorer offline', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
-    await button(page, 'Start drawing').click();
-    await button(page, 'Draw mine').click();
-    await drawBoot(page);
-    await button(page, 'Make 3D').click();
-    await expect(page.getByText('Draft saved', { exact: true })).toBeVisible();
-    await button(page, 'Worlds').click();
-    await button(page, 'Home').click();
+    await draftBootAndGoHome(page);
     const open = button(page, 'My explorer');
     await open.click();
     const wear = button(page, 'Wear');
     await wear.click();
-    const drawing = page.getByRole('combobox', { name: 'Drawing', exact: true });
-    const boot = drawing.getByRole('option', { name: /Creation 1/ });
-    await drawing.selectOption({ label: await boot.innerText() });
+    await selectBootDraft(page);
     const slot = page.getByRole('combobox', { name: 'Wear as' });
     const remove = button(page, 'Remove');
     const preview = page.getByLabel('Explorer preview');

@@ -1,6 +1,23 @@
 import { expect, type Page } from '@playwright/test';
 
-import { button } from './studio-controls.ts';
+import { button, drawBoot } from './studio-controls.ts';
+
+export async function draftBootAndGoHome(page: Page) {
+    await button(page, 'Start drawing').click();
+    await button(page, 'Draw mine').click();
+    await drawBoot(page);
+    await button(page, 'Make 3D').click();
+    await expect(page.getByText('Draft saved', { exact: true })).toBeVisible();
+    await button(page, 'Worlds').click();
+    await button(page, 'Home').click();
+}
+
+export async function selectBootDraft(page: Page) {
+    const drawing = page.getByRole('combobox', { name: 'Drawing', exact: true });
+    const boot = drawing.getByRole('option', { name: /Creation 1/ });
+    await drawing.selectOption({ label: await boot.innerText() });
+    return drawing;
+}
 
 export async function saveVioletFox(page: Page) {
     await page.goto('/');
@@ -21,6 +38,7 @@ export async function enterAsFox(page: Page, landscape: 'Grasslands' | 'Fjordfal
 
 interface CoatSample {
     readonly violet: number;
+    readonly gold: number;
     readonly row: number;
     readonly overWater: boolean;
 }
@@ -36,9 +54,12 @@ export function measureCoat(page: Page, view: 'Walker' | 'Pilot' = 'Walker') {
             requestAnimationFrame(() => {
                 context.drawImage(source, 0, 0, 180, 240);
                 const pixels = context.getImageData(55, view === 'Pilot' ? 40 : 90, 70, 140).data;
-                let violet = 0, rows = 0;
+                let violet = 0, gold = 0, rows = 0;
                 for (let i = 0; i < pixels.length; i += 4) {
                     const [r, g, b] = pixels.subarray(i, i + 3);
+                    if (r > 135 && r > g + 28 && g > b + 50) {
+                        gold++;
+                    }
                     if (b > r * 1.12 && r > g * 1.23 && b > 70) {
                         violet++;
                         rows += Math.floor(i / 4 / 70);
@@ -53,7 +74,7 @@ export function measureCoat(page: Page, view: 'Walker' | 'Pilot' = 'Walker') {
                         water++;
                     }
                 }
-                resolve({ violet, row: rows / violet, overWater: water > 24 * 20 * .75 });
+                resolve({ violet, gold, row: rows / violet, overWater: water > 24 * 20 * .75 });
             })
         );
     }, view);

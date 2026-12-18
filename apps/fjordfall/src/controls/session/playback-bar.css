@@ -1,0 +1,18 @@
+.play-options.drawing-form label {
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.play-options.drawing-form select {
+    width: 100%;
+}
+
+@media (max-width: 380px) {
+    .play-options .play-mute {
+        min-width: 48px;
+    }
+
+    .play-options .play-mute span {
+        display: none;
+    }
+}

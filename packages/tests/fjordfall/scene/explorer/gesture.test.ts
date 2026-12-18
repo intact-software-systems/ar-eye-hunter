@@ -4,7 +4,7 @@ import { setAbility } from '../../../../../apps/fjordfall/src/abilities/ability.
 import { sceneOptions } from '../../../../../apps/fjordfall/src/controls/session/start-rendering.ts';
 import { createTrout } from '../../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { extrude } from '../../../../../apps/fjordfall/src/library/village/village-drawing.ts';
-import { idleInput, type PlayFrame, SoloPlay } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
+import { idleInput, SoloPlay, type PlayFrame } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
 import { eyeHeight, frustum } from '../../../../../apps/fjordfall/src/play/visibility.ts';
 import { PlayerAvatars } from '../../../../../apps/fjordfall/src/scene/player-avatars.ts';
 import { editTerrain } from '../../../../../apps/fjordfall/src/terrain/edit-terrain.ts';
@@ -55,7 +55,7 @@ it.each([-1.5, 1.5])('frames the explorer after a vertical look of %s and allows
     expect(play.walkingView()!.pitch).toBeCloseTo(framed.pitch - .1);
 });
 
-it('explains a blocked gesture without pushing the camera through the wall', () => {
+function besideWall() {
     const world = createWorld('bay');
     const wall = {
         ...createObject(world, 'wall', { x: 0, z: 11 }),
@@ -63,6 +63,11 @@ it('explains a blocked gesture without pushing the camera through the wall', () 
     };
     const play = new SoloPlay({ ...world, objects: [wall] });
     play.advance(1 / 60, idleInput);
+    return { play, wall };
+}
+
+it('explains a blocked gesture without pushing the camera through the wall', () => {
+    const { play } = besideWall();
     play.gesture('Wave');
     const frame = advanceHalfGesture(play);
     expect(play.gesturePose?.progress).toBe(.5);
@@ -70,6 +75,20 @@ it('explains a blocked gesture without pushing the camera through the wall', () 
     expect(frame.camera.z).toBeLessThan(10.7);
     expect(frame.message).toMatch(/step away/i);
     expect(advanceHalfGesture(play).message).toBe('');
+});
+
+it('explains a blocked drawing change in both directions without running a gesture', () => {
+    const { play, wall } = besideWall();
+    for (const item of [wall, undefined]) {
+        expect(play.become(item)).toBe(true);
+        const frame = advanceHalfGesture(play);
+        expect(frame.players).toEqual([]);
+        expect(play.gesturePose).toBeUndefined();
+        expect(frame.message).toMatch(/step away/i);
+        const firstPerson = play.advance(1 / 60, { ...idleInput, camera: true });
+        expect(firstPerson.message).toBe('');
+        expect(advanceHalfGesture(play).message).toBe('');
+    }
 });
 
 it.each(

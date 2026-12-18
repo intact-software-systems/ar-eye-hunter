@@ -14,7 +14,7 @@ import type { TripShot } from '../play/trip-camera.ts';
 import type { FjordScene } from '../scene/fjord-scene.ts';
 import { useResidentChoice } from '../terrain/resident-choice.tsx';
 import { residentFor, type ResidentName } from '../terrain/residents.ts';
-import type { GroundPoint } from '../world/fjord-world.ts';
+import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
 import { PlayerInput } from './input/player-input.ts';
@@ -82,6 +82,8 @@ export interface Playback {
 interface PlaySessionState {
     readonly mode: 'Fly' | 'Become' | 'Follow' | undefined;
     readonly watch: SessionDependencies['watch'];
+    readonly become: (item: WorldObject | undefined) => boolean;
+    readonly currentForm: () => WorldObject | undefined;
     readonly gesture: (name: ExplorerGesture) => void;
     readonly selectShot: (shot: TripShot, subject?: string) => void;
     readonly changeEffect: (control: WorldEffectControl) => void;
@@ -168,6 +170,8 @@ function createPlayActions(
         solo.current?.transform(id, form);
     }
     return {
+        become: (item: WorldObject | undefined) => solo.current?.become(item) ?? false,
+        currentForm: () => solo.current?.form,
         gesture: (name: ExplorerGesture) => solo.current?.gesture(name),
         selectShot: (shot: TripShot, subject?: string) => solo.current?.tripCamera.select(shot, subject),
         changeEffect,

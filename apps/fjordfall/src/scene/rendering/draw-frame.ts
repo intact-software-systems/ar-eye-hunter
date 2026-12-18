@@ -67,7 +67,7 @@ export function drawFrame(stage: SceneStage, weatherOffset = 0) {
             stage.workshop.visible = stage.scene.background === stage.workshop.sky;
             stage.workshop.floor.visible = stage.build.angles.elevation > .01;
         }
-        if (stage.animatedPaint) {
+        if (stage.animatedPaint || stage.avatars.animatedPaint) {
             stage.atlas.animate(stage.playing ? stage.playTime : performance.now() / 1000, stage.reducedMotion.matches);
             if (!stage.playing && !stage.reducedMotion.matches && !stage.paintTimer) {
                 stage.paintTimer = setTimeout(() => {

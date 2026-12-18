@@ -19,7 +19,9 @@ import { InviteResident } from '../encounters/invite-resident.tsx';
 import { ExplorationMap } from '../map/exploration-map.tsx';
 import type * as PlaySession from '../play-session.tsx';
 import { useSoundSettings } from '../settings/device-settings.tsx';
+import { DrawingForm } from './drawing-form.tsx';
 import { usePlayDialog } from './use-play-dialog.ts';
+import './playback-bar.css';
 
 interface PlaybackControls extends PlaySession.PlayControls {
     readonly rate: number;
@@ -77,7 +79,7 @@ export function PlaybackBar(controls: PlaybackControls) {
 function PlayMenu(controls: PlaybackControls) {
     const { props, session, rate } = controls;
     const { hud, input } = session;
-    const [panel, show] = useState<'menu' | 'shots'>();
+    const [panel, show] = useState<'menu' | 'shots' | 'form'>();
     const close = () => show(undefined);
     return (
         <>
@@ -92,7 +94,8 @@ function PlayMenu(controls: PlaybackControls) {
             >
                 <Menu />
             </button>
-            {panel === 'menu' && <PlayOptions {...controls} close={close} shots={() => show('shots')} />}
+            {panel === 'menu' && <PlayOptions {...controls} close={close} show={show} />}
+            {panel === 'form' && <DrawingForm studio={props.studio} session={session} close={close} />}
             {panel === 'shots' && hud.trip && rate !== 0 && (
                 <TripShots
                     trip={hud.trip}
@@ -109,14 +112,16 @@ function PlayMenu(controls: PlaybackControls) {
 
 interface PlayOptionsProps extends PlaybackControls {
     readonly close: () => void;
-    readonly shots: () => void;
+    readonly show: (panel: 'shots' | 'form') => void;
 }
 
 function PlayOptions(controls: PlayOptionsProps) {
-    const { props, session, rate, speed, close } = controls;
+    const { props, session, rate, close } = controls;
     const dialog = usePlayDialog(session.input);
     const { world } = props.studio.snapshot();
     const occupied = world.objects.find((item) => item.id === session.hud.occupied);
+    const { driving, trip } = session.hud;
+    const onFoot = rate !== 0 && !driving && !session.mode && (!trip || trip.shot === 'Steady');
     return (
         <dialog
             ref={dialog}
@@ -127,6 +132,7 @@ function PlayOptions(controls: PlayOptionsProps) {
         >
             <div className="row">
                 <strong>Play menu</strong>
+                <Mute />
                 <button onClick={close}>Close</button>
             </div>
             {rate !== 0 && occupied && !occupied.abilities?.rideable && (
@@ -144,60 +150,77 @@ function PlayOptions(controls: PlayOptionsProps) {
                     </button>
                 </>
             )}
-            <label>
-                Play speed
-                <select
-                    value={rate}
-                    onChange={(event) => {
-                        const next = event.target.value;
-                        speed(next === '0' ? 0 : next === '0.25' ? .25 : 1);
-                        close();
-                    }}
-                >
-                    <option value="1">1×</option>
-                    <option value="0.25">¼× Slow</option>
-                    <option value="0">Freeze</option>
-                </select>
-            </label>
-            <ExplorerGestures {...controls} />
-            <PlayTools {...controls} />
+            <PlaySpeed {...controls} />
+            {onFoot && <ExplorerGestures {...controls} />}
+            <PlayTools {...controls} onFoot={onFoot} />
         </dialog>
     );
 }
 
-function ExplorerGestures({ session, rate, close }: PlayOptionsProps) {
-    const { driving, trip } = session.hud;
-    const canGesture = rate !== 0 && !driving && !session.mode && (!trip || trip.shot === 'Steady');
-    return canGesture
-        ? (
-            <div className="row" role="group" aria-label="Explorer gestures">
-                {explorerGestures.map((name) => (
-                    <button
-                        key={name}
-                        onClick={() => {
-                            session.gesture(name);
-                            close();
-                        }}
-                    >
-                        {name}
-                    </button>
-                ))}
-            </div>
-        )
-        : null;
+function PlaySpeed({ rate, speed, close }: PlayOptionsProps) {
+    return (
+        <label>
+            Play speed
+            <select
+                value={rate}
+                onChange={(event) => {
+                    const next = event.target.value;
+                    speed(next === '0' ? 0 : next === '0.25' ? .25 : 1);
+                    close();
+                }}
+            >
+                <option value="1">1×</option>
+                <option value="0.25">¼× Slow</option>
+                <option value="0">Freeze</option>
+            </select>
+        </label>
+    );
 }
 
-function PlayTools({ props, session, rate, replay, close, shots }: PlayOptionsProps) {
+function ExplorerGestures({ session, close }: PlayOptionsProps) {
+    return (
+        <div className="row" role="group" aria-label="Explorer gestures">
+            {explorerGestures.map((name) => (
+                <button
+                    key={name}
+                    onClick={() => {
+                        session.gesture(name);
+                        close();
+                    }}
+                >
+                    {name}
+                </button>
+            ))}
+        </div>
+    );
+}
+
+function FormButton({ session, close, show }: PlayOptionsProps) {
+    if (!session.currentForm()) {
+        return <button aria-haspopup="dialog" onClick={() => show('form')}>Become a drawing</button>;
+    }
+    function restore() {
+        session.become(undefined);
+        close();
+    }
+    return <button onClick={restore}>Be myself</button>;
+}
+
+function PlayTools(controls: PlayOptionsProps & { readonly onFoot: boolean; }) {
+    const { props, session, rate, replay, close, show, onFoot } = controls;
     const residents = useResidentChoice();
     const { world } = props.studio.snapshot();
     return (
         <div className="play-tools">
             {rate !== 0 && session.hud.trip?.shot === 'Steady' && (
-                <button aria-haspopup="dialog" onClick={shots}>
+                <button
+                    aria-haspopup="dialog"
+                    onClick={() => show('shots')}
+                >
                     <Camera /> Shots
                 </button>
             )}
-            <Mute />
+            {onFoot && <FormButton {...controls} />}
             {residents.eligible && (
                 <button
                     disabled={residents.busy}
@@ -223,6 +246,7 @@ function Mute() {
     return (
         <button
             aria-label="Mute"
+            className="play-mute"
             aria-pressed={sound.muted}
             disabled={busy}
             onClick={() => change({ ...sound, muted: !sound.muted })}

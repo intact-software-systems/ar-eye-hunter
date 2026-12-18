@@ -7,6 +7,7 @@ export class ExplorerStride {
     private movingUntil = 0;
     private climbingUntil = 0;
     private running = false;
+    private metres = 0;
 
     sample(point: Point, seconds: number, airborne: boolean) {
         const before = this.previous;
@@ -23,14 +24,22 @@ export class ExplorerStride {
             else if (speed > .01) {
                 this.movingUntil = seconds + .08;
                 this.running = speed > 3;
-                if (!airborne && point.y > before.y + .2) {
-                    this.climbingUntil = seconds + .26;
+                if (!airborne) {
+                    this.metres += distance;
+                    if (point.y > before.y + .2) {
+                        this.climbingUntil = seconds + .26;
+                    }
                 }
             }
         }
         this.previous = point;
         this.time = seconds;
         const moving = seconds < this.movingUntil;
-        return { moving, running: moving && this.running, climbing: !airborne && seconds < this.climbingUntil };
+        return {
+            moving,
+            metres: this.metres,
+            running: moving && this.running,
+            climbing: !airborne && seconds < this.climbingUntil
+        };
     }
 }

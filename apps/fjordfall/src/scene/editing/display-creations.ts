@@ -119,8 +119,12 @@ function add(stage: SceneStage, item: WorldObject) {
     stage.scene.add(entry.root);
     stage.level = -1;
     stage.objects.set(item.id, entry);
+    loadCreationModels(stage, entry);
+    return entry;
+}
+
+export function loadCreationModels(stage: SceneStage, entry: CreationMesh) {
     void entry.face?.load(stage.models, stage.refresh);
     void entry.fin?.load(stage.models, stage.refresh);
     void entry.travel?.load(stage.models, stage.refresh);
-    return entry;
 }

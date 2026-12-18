@@ -100,3 +100,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ96](fjordfall/fj96.md#fj96) Let the first drawing borrow editable kit parts — In force
 - [FJ97](fjordfall/fj97.md#fj97) Keep my explorer on this device across worlds — In force
 - [FJ98](fjordfall/fj98.md#fj98) Fit a copy of my drawing to my explorer — In force
+- [FJ99](fjordfall/fj99.md#fj99) Become a drawing for a solo walk — In force

@@ -255,3 +255,18 @@ whenever you want and try it on again to update the outfit.
 | One boot on a helmet | Two boots for wings |
 | --- | --- |
 | ![The buckle sits above the explorer's eyes](first-play/boot-helmet.png) | ![Two mirrored boots flap on the explorer's back](first-play/boot-wings.png) |
+
+## Become a drawing
+
+On foot in solo play, open **Play menu → Become a drawing**. Choose
+your boot and tap **Become**. Walk, try **Wave** or jump for joy with
+**Celebrate**. Open **Play menu → Be myself** to change back where you
+are standing.
+
+This changes how you look for this play session. The boot in your
+workshop and the clothes in **Me** stay yours. To steer a swimming fish
+or fly a real vehicle, use its own controls.
+
+| My drawing | Be myself |
+| --- | --- |
+| ![Walking as a boot in Grasslands](first-play/become-boot.png) | ![My fox returns in the same spot](first-play/be-myself.png) |

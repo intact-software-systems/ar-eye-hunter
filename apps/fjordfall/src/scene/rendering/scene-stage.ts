@@ -14,7 +14,9 @@ import { type CompanionGesture } from '../companion-reaction.ts';
 import { CreationMesh } from '../creations/creation-mesh.ts';
 import { disposeTree } from '../dispose-tree.ts';
 import { BuildMarkers } from '../editing/build-markers.ts';
+import { loadCreationModels } from '../editing/display-creations.ts';
 import { Workshop } from '../editing/workshop.ts';
+import { DrawingAvatar } from '../explorer/drawing-avatar.ts';
 import { FacePreview } from '../face/face-preview.ts';
 import { observePower, type GraphicsQuality } from '../graphics-quality.ts';
 import { ContactShadows } from '../landscape/contact-shadows.ts';
@@ -88,7 +90,11 @@ export class SceneStage {
     readonly contacts = new ContactShadows();
     readonly footprints = new THREE.Group();
     readonly selection = new THREE.Box3Helper(new THREE.Box3(), 0x50ffd2);
-    readonly avatars = new PlayerAvatars(disposeTree);
+    readonly avatars = new PlayerAvatars(disposeTree, (item) => {
+        const avatar = new DrawingAvatar(item, this.atlas.material);
+        loadCreationModels(this, avatar.creation);
+        return avatar;
+    });
     readonly water = new SwimEffects(this.scene);
     readonly weather = new Precipitation(this.scene);
     readonly markers = new BuildMarkers();
@@ -201,8 +207,8 @@ export class SceneStage {
         for (const entry of this.objects.values()) {
             entry.dispose();
         }
+        this.avatars.show([]);
         disposeTree(this.scene, this.atlas.material.map);
-        this.avatars.clear();
         this.atlas.material.dispose();
         this.objects.clear();
         this.renderer.dispose();

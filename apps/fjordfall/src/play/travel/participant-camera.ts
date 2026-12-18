@@ -13,6 +13,8 @@ import type { PlayFrame } from '../solo-play.ts';
 import { eyeHeight, verticalFovDegrees } from '../visibility.ts';
 import { computeChaseOffset } from './compute-chase-offset.ts';
 
+export const walkingDistance = 4;
+
 function chaseDistance(player: Participant) {
     if (!player.thirdPerson) {
         return 0;
@@ -27,7 +29,7 @@ function chaseDistance(player: Participant) {
             ? Math.max(4, driver.bounds.height + 2, widthFit + radius)
             : Math.max(3, driver.bounds.height * 2 + 2, widthFit + radius);
     }
-    return 4;
+    return walkingDistance;
 }
 
 export function participantCamera(player: Participant, space: PlaySpace, tick: number): PlayFrame['camera'] {
