@@ -87,6 +87,17 @@ export function toALSessionToldConversation(
     };
 }
 
+/**
+ * Why a stored copy whose slot is gone was not delivered: it expired once its own lifetime ended, else it was lost, the
+ * page's retention of it having ended first.
+ */
+export function resolveALSessionGoneReason(
+    stored: Readonly<{ expiresAtMs: number; }>,
+    nowMs: number
+): Extract<ALInboundOrderingSkipReason, 'held-message-expired' | 'held-message-lost'> {
+    return stored.expiresAtMs <= nowMs ? 'held-message-expired' : 'held-message-lost';
+}
+
 /** Stored copies the page will not deliver, and why: a newer copy of their key replaced them, or it refused them. */
 export interface ALSessionDropped {
     readonly dropped: readonly Readonly<{ seq: number; message: ALInboundMessageReference; }>[];

@@ -17,6 +17,7 @@ import {
     type ALSessionGapAsk,
     type ALSessionNotice
 } from './al-session-conversation.ts';
+import { resolveALSessionGoneReason } from './compute-al-session-telling.ts';
 
 /**
  * A copy as its conversation's rule reads it: its sequence, the prior its record names for this session, when its
@@ -385,14 +386,10 @@ export function toALSessionSettled(
         notices: [
             ...input.notices,
             ...expired.map((each) =>
-                toALSessionNotice(
-                    { from: each.seq, to: each.seq },
-                    each.expiresAtMs <= input.nowMs ? 'held-message-expired' : 'held-message-lost',
-                    {
-                        carrier: input.carrier,
-                        message: each.message
-                    }
-                )
+                toALSessionNotice({ from: each.seq, to: each.seq }, resolveALSessionGoneReason(each, input.nowMs), {
+                    carrier: input.carrier,
+                    message: each.message
+                })
             )
         ].sort((left, right) => left.fromSeq - right.fromSeq)
     };
