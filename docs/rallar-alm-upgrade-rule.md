@@ -169,11 +169,17 @@ When a page opens the database (`openIndexedDbAdmissionStorage`):
 - The opener's own first handle does not block its reclaim. Its reads of the store schema and of
   the identity row each wait for their transaction to complete, so that handle has none in flight
   when the opener closes it to open the next version; before, WebKit refused every reclaim of an
-  only page as `open-failed`. A write that another page's closing connection still finishes, on
-  either store, delays the reclaim instead of refusing it, since those reads queue behind it. The
-  two-page spec
+  only page as `open-failed`. On a database with the current store names, a write that another
+  page's closing connection still finishes, on either store, delays the reclaim instead of
+  refusing it, since those reads queue behind it. On a database with other store names the opener
+  reads no store schema (`readIndexedDbDatabaseMetadata` in
+  [`open-indexed-db.ts`](../packages/shared/persistence/open-indexed-db.ts)), and reads the identity
+  row only when the admission store is there (`readFoundAdmissionSchemaOrClose`), so only a
+  closing write on the admission store delays the reclaim there; a closing write on any other store
+  still refuses it as `open-failed` in Chromium and WebKit. The two-page spec
   [`browser-al-schema-reclaim-two-tabs.spec.ts`](../tests/playwright/rallar-black-box/browser-al-schema-reclaim-two-tabs.spec.ts)
-  runs in Chromium in CI and was run by hand in Firefox and WebKit.
+  runs in Chromium in CI. Run by hand, WebKit passes every case, and Firefox every case but the
+  one that pins Chromium's own `blocked` for a closing connection.
 - An open whose reclaim finds that another build's open reclaimed the database first, to the same
   version, is `open-failed` as well. This document has not opened the database yet, so the store's
   readiness tries again at its next call, and that open reclaims it.

@@ -1756,10 +1756,11 @@ by release.
     outcome and freshness, and no tier degrades without a typed outcome or a
     note on the handle.
 
-    **Partial.** Evidenced: one durable owner per session, typed storage outcomes and one
+    **Met.** Evidenced: one durable owner per session, typed storage outcomes and one
     recovery outcome per store per connect (I2a, #629 and #630), and the checkpoint restore
-    (I2b, #640). Not evidenced: a browser store whose schema differs is refused and kept, and
-    nothing reclaims it (D663).
+    (I2b, #640). A browser store whose schema differs is emptied at a page's first open, which
+    states the count on the `storage` port's `reset` (C2-a, #1146), and the reclaim is checked
+    across two pages of one real browser (C2-b, #1197).
 
 ## Complete-product summary
 

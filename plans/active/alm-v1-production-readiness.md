@@ -106,12 +106,14 @@ it:
    not sit on the hand-over of `rtc-with-ws-fallback`, the default strategy (section 5.7): T1's
    slices 1 to 5 and 5c are built, and 5b remains.
 7. **The product contract is not adopted.** Each of the ten completion criteria carries a mark since
-   #950, one met and nine partial, and criterion 5 is ruled met since 2026-11-28; dozens of rulings
+   #950, one met and nine partial, criterion 5 is ruled met since 2026-11-28 and criterion 10 is
+   met since #1197 closed C2; dozens of rulings
    are recorded as provisional or made on the maintainer's behalf, of which the maintainer
    confirmed nine groups of decision rows and changed one, D403, on 2026-12-02 (section 8, A3;
    built in #1118),
    the upgrade rule is written
-   (decision 5, #1001) and its signal, reclaim and rehearsal are not built, the developer guide,
+   (decision 5, #1001) and its reclaim is built (C2, #1146 and #1197), but its signal to an open
+   tab and its rehearsal (C1, G5) are not, the developer guide,
    limits page and runbook exist (#1001, #1012), and no game uses a capability delivered after
    Release 8. The database
    writes outside AppInbox are recorded in a registry that a blocking check reads (#959). Two single
@@ -842,6 +844,7 @@ Each item has an id for later reference, its source, and a class:
 | R21 | A unicast outside a room does not reach an addressee on another server           | #974, 2026-11-29, #985, #990, #997    | Closed  |
 | R22 | A room unicast of 8,000 bytes or more reached nobody; its sender read `admitted` | #968, #974, 2026-11-29, #984          | Closed  |
 | R26 | The WS server held a copy whose carrier prior its release passed, for good       | 2026-12-11, D1106, #1176              | Closed  |
+| R28 | A claim held past its 10 s lease runs again, and its outcome is dropped          | #1197, 2026-12-18                     | Should  |
 
 R1 was "ordered receipted room sends do not keep up at +5 ms of database latency" until #885. Its
 row is restated on what the runs on #885's tree show: five slow tracks keep up there, one fast
@@ -1376,6 +1379,9 @@ Notes on the rows that need them:
   [D1106](../../docs/decisions/alm/d962-onwards.md#d1106). The session stop, the WS server's
   unbounded wait mid-track, the origin's 32-send walk, the cost of copies 9 or more apart and
   overlapping handlers (ruled 2026-12-16) are limits entries under Delivery and repeats.
+- **R28.** [Reproduced: red unit tests, 2026-12-18.] Nothing renews a work claim while its handler
+  or its batch runs, so one held past the 10 s lease is swept and run again, and its own release is
+  dropped. Queue item 41.
 
 ### 5.2 Security and trust
 
@@ -2042,7 +2048,7 @@ Notes on the rows that need them:
 | Id | Item                                                              | Source                       | Class   |
 | -- | ----------------------------------------------------------------- | ---------------------------- | ------- |
 | C1 | No version or upgrade policy beyond a coordinated deploy          | D8, D722 to D759, decision 5 | Blocker |
-| C2 | A mismatched browser store is reclaimed; checked in real browsers | D663, F9, PC10               | Blocker |
+| C2 | A mismatched browser store is reclaimed; checked in real browsers | D663, F9, PC10               | Closed  |
 | C3 | No ALM operations runbook                                         | #1001                        | Closed  |
 | C4 | Observability gaps an operator would hit                          | backlog                      | Should  |
 | C5 | Queue retries compare an application clock with the database's    | backlog                      | Should  |
@@ -2062,8 +2068,8 @@ Notes on the rows that need them:
   Blocker now. The rule is written since #1001, in `docs/rallar-alm-upgrade-rule.md`, with what a
   skew costs in `docs/rallar-alm-limits.md`; the signal to an open tab and the rehearsal (G5) are
   not built, so the row stays a Blocker. The reclaim (C2) is built by C2-a.
-- **C2.** The only two "Partial" rows of the matrix. Built by slice C2-a: a page's first open of a
-  database of another schema, older or newer, empties it in one in-place IndexedDB upgrade and
+- **C2.** Closed by #1146 and #1197. The only two "Partial" rows of the matrix. Built by slice
+  C2-a: a page's first open of a database of another schema, older or newer, empties it in one in-place IndexedDB upgrade and
   states the reason, the schema id found and the number of records deleted on the `storage` port's
   `reset`; a document that opened it before refuses and keeps it, and a schema that cannot be read
   is a storage failure and keeps it (ruled 2026-12-09: "Empty it, state the count (Recommended)",
@@ -2074,8 +2080,11 @@ Notes on the rows that need them:
   report `blocked` for a connection closing with a transaction in flight; Firefox waits. The run
   found that the opener's own first handle, closed with its schema reads in flight, blocked its
   reclaim: WebKit refused every only-page reclaim, Chromium 9 of 120 under load. The reads now wait
-  for their transactions; the spec passes in Chromium (48 of 48 under load), Firefox and WebKit.
-  Nothing of C2 is left.
+  for their transactions. CI runs the spec on Chromium (48 of 48 under load). Run by hand, WebKit
+  passes every case, and Firefox every case but the one that pins Chromium's own `blocked`. On a
+  database whose store names are not the current ones, only a closing write on the admission store
+  delays the reclaim; one on another store is still refused as `open-failed` in Chromium and
+  WebKit (upgrade rule). Nothing of C2 is left.
 - **C3.** Closed by #1001: `docs/rallar-alm-operations-runbook.md` says what an operator reads
   (the admin realtime read's `almReceipts.losses`, `almInbound.losses.lostParks` and
   `wsLiveResend`, and, since #1012, the caps' counts `almCapacity.counts`), receipt-record
@@ -2139,7 +2148,8 @@ Notes on the rows that need them:
   (an unreceipted at-least-once send, and what #939 left), 5 (the durable send's pin rose past D87's
   budget in #869 with no decision row; met once a row accepts 11 or the extra read is removed), 6
   (no RTC receiver checks a room send's context, a stated limit), 7 (no game sends `world`), 8 (S7),
-  9 (T1, A9) and 10 (C2). A mark changes in the pull request that closes the item named beside it.
+  9 (T1, A9) and 10 (C2). A mark changes in the pull request that closes the item named beside it:
+  criterion 10 is met since #1197 closed C2.
 
   Criterion 5 is ruled met. Asked on 2026-11-28 about the rise of the durable send's
   `al-admission` pin from 10 to 11 in #869, against D87's rule that the figure may only fall, with
@@ -2953,8 +2963,8 @@ on `main`. Criterion 4 is met (#1004), and no other is met in full.
    and no limit is enforced. S1 and S2 are closed: every ordinary RTC room send is signed (decision
    3, #1005).
 7. _There is an upgrade rule._ Open. Ruled (decision 5); written since #1001
-   (`docs/rallar-alm-upgrade-rule.md`). The signal to an open tab, the reclaim (C2) and the
-   rehearsal are not built.
+   (`docs/rallar-alm-upgrade-rule.md`). The reclaim (C2) is built (#1146) and checked in real
+   browsers (#1197). The signal to an open tab and the rehearsal (C1, G5) are not built.
 8. _It is adopted._ Open. Of A3's list, D784 and D783 are now the maintainer's own rulings. On
    2026-12-02 the maintainer confirmed nine groups of rows made while building, Slice 8's receipt
    statements among them, and changed D403 (section 8); what remains of A3 (PL9 to PL25, PL27,
@@ -2963,7 +2973,8 @@ on `main`. Criterion 4 is met (#1004), and no other is met in full.
    contract and its evidence matrix were ruled on 2026-12-09 and are documented; its measured
    capacity waits for item 7. The
    completion criteria are marked (#950): one met, nine partial; criterion 5 is ruled met
-   since, and its mark is not changed yet (A2). A10: two written exceptions are in the registry,
+   since, and its mark is not changed yet, and criterion 10 is met since #1197 closed C2 (A2).
+   A10: two written exceptions are in the registry,
    `alm-receipt-record/confirmation-row` and `alm-inbound-admission/parked-message`, both
    `approved`, the second since #988 met P5 and P6. The second path
    is written since #986: "the transport admission path", with eight requirements in the canonical
@@ -4178,6 +4189,14 @@ and added one row to the matrix.
     fix (`writeCapturedMessage` reads the registry's lifecycle before `writeCarrierOutboxAdmission`
     and skips a send already terminal) is a proposal until that test exists. Unblocked by: T1 slice
     5c. Meets: `packages/shared-web/browser/messages/`.
+41. **Claim renewal (R28).** A handler or a batch that holds a work claim past the 10 s lease has its
+    row swept and run again by another loop, and its own `completed` release is refused and dropped.
+    Evidence: `packages/tests/shared/alm/work/al-work-claim-renewal.test.ts` on branch
+    `claude/alm-claim-renewal-evidence` (`6d1f39f6d3`), red on `main` in 4 of its 5 cases on memory
+    and on IndexedDB. The design, a renewal of every live claim owned by `ALWorkLoop`, is in #1197's
+    body. Ruled on 2026-12-18: building it is its own pull request. Unblocked by: the maintainer's
+    rulings on the design, the first of them whether the renewal may write outside AppInbox. Meets:
+    `packages/shared/alm/work/` and the three queue stores.
 
 ### Notes for the maintainer, not queued
 
