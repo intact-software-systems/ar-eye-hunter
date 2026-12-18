@@ -338,7 +338,8 @@ a claim whose 10 s lease ends after that slot, is kept until the lease ends, and
 of the page's retention of it. The page writes the lease by a timer it arms as it hands the copy on and cancels when the
 handler returns, so a handler that returns sooner costs no write; a claim made with no more than that second left writes
 the lease before it hands the copy on, and one whose write finds the slot already ended, or owned by another row, hands
-the copy to no one. A completion that comes while the timer's write is under way commits after it. The lease keeps the
+the copy to no one. The timer's write, lost each of its three attempts, is made again at once while the slot lasts; a
+completion that comes while it is under way commits after it. The lease keeps the
 copy's slot, message row, owner row, delivery progress and record; it does not renew the claim or keep the copy's work
 row. While it lasts, nothing is told of the copy, the copy after it waits, and the handler's completion commits as
 usual, late or not. When it ends without a completion, because the tab holding it died or its handler is slower than

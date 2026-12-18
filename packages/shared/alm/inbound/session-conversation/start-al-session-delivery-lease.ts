@@ -69,39 +69,49 @@ const WRITTEN: ALSessionDeliveryLeaseRun = { stop: async () => undefined };
  * Keeps a session's copy as long as the claim that hands it to the app, only while the app holds it: the lease is
  * written `AL_SESSION_DELIVERY_LEASE_MARGIN_MS` before the slot ends, or at once with no more than that left, which
  * answers `retry` where the claimed row no longer owns the slot or the write is lost each time, so the copy is handed
- * to no one. A lease the page writes later and loses leaves the copy to end with its slot, as a page that cannot run
- * then does.
+ * to no one. Once the app holds the copy, a write lost each time is made again at once while the slot lasts; one that
+ * finds the slot gone, or a store that throws, leaves the copy to end with its slot, as a page that cannot run then does.
  */
 export async function startALSessionDeliveryLease(
     input: StartALSessionDeliveryLeaseInput
 ): Promise<ALSessionDeliveryLeaseRun | 'retry'> {
-    const { admissionStore, lease, timers } = input;
-    const writeAtMs = input.slotEndsAtMs - AL_SESSION_DELIVERY_LEASE_MARGIN_MS;
+    const { admissionStore, lease, timers, slotEndsAtMs } = input;
+    const writeAtMs = slotEndsAtMs - AL_SESSION_DELIVERY_LEASE_MARGIN_MS;
     if (writeAtMs <= input.nowMs) {
-        return await writeALSessionDeliveryLease(admissionStore, lease) === 'kept' ? WRITTEN : 'retry';
+        return await commitALSessionDeliveryLease(admissionStore, lease) === 'committed' ? WRITTEN : 'retry';
     }
-    let writing: Promise<unknown> | undefined;
-    const cancel = scheduleAtDeadline(timers, writeAtMs, async () => {
-        // The app already holds the copy: a lease this loses, or a store that throws, changes nothing it holds.
-        writing = writeALSessionDeliveryLease(admissionStore, lease).catch(() => 'retry');
-        await writing;
-    });
+    const state: { stopped: boolean; cancel: () => void; writing: Promise<void> | undefined; } = {
+        stopped: false,
+        cancel: () => undefined,
+        writing: undefined
+    };
+    const write = async (): Promise<void> => {
+        const written = await commitALSessionDeliveryLease(admissionStore, lease).catch(() => 'gone' as const);
+        if (written === 'conflict' && !state.stopped && timers.nowMs() < slotEndsAtMs) {
+            state.cancel = timers.schedule(run, 0);
+        }
+    };
+    const run = async (): Promise<void> => {
+        state.writing = write();
+        await state.writing;
+    };
+    state.cancel = scheduleAtDeadline(timers, writeAtMs, run);
     return {
         stop: async () => {
-            cancel();
-            await writing;
+            state.stopped = true;
+            state.cancel();
+            await state.writing;
         }
     };
 }
 
-/** `kept` once the copy lasts the claim; `retry` where the claimed row no longer owns its slot or each write is lost. */
-async function writeALSessionDeliveryLease(
+/** The lease's write, made again at once while it loses, three attempts in all. */
+async function commitALSessionDeliveryLease(
     admissionStore: Pick<ALInboundAdmissionStore, 'commitDeliveryLease'>,
     lease: ALSessionDeliveryLease
-): Promise<'kept' | 'retry'> {
-    const written = await retryALInboundLostWrite({
+): Promise<'committed' | 'gone' | 'conflict'> {
+    return await retryALInboundLostWrite({
         attempt: () => admissionStore.commitDeliveryLease(lease),
         isLostWrite: (attempt) => attempt === 'conflict'
     });
-    return written === 'committed' ? 'kept' : 'retry';
 }
