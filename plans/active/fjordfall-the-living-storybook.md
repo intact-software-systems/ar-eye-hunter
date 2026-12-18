@@ -1,5 +1,7 @@
 # Fjordfall · The Living Storybook
 
+[Play the five initiatives and inspect the evidence](../../apps/fjordfall/audit/story/README.md) · [What a visit remembers](../../docs/decisions/fjordfall/fj162.md#fj162)
+
 [PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181) · [Original vision](fjordfall.md) · [A World of My Own in play](../../apps/fjordfall/audit/own/README.md) · [Product decision FJ161](../../docs/decisions/fjordfall/fj161.md#fj161)
 
 **Every drawing has a life. Every place has a story. Every adventure leaves something behind.**

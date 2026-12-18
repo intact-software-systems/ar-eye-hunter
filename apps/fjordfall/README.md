@@ -1,5 +1,9 @@
 # Fjordfall
 
+[The Living Storybook](audit/story/README.md) lets friends discover your bridge. You can
+wear your drawings and act out adventures. Try **Build → Games → My story**
+in an empty world or **Choose world → Follow the stream** for a walk.
+
 [A World of My Own](audit/own/README.md) follows a drawing from a friend’s
 favourite trick to a stage postcard. Try **Quick build → Ideas here** or
 **Choose world → Festival of Inventions**.
