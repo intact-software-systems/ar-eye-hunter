@@ -2068,7 +2068,7 @@ Notes on the rows that need them:
   Blocker now. The rule is written since #1001, in `docs/rallar-alm-upgrade-rule.md`, with what a
   skew costs in `docs/rallar-alm-limits.md`; the signal to an open tab and the rehearsal (G5) are
   not built, so the row stays a Blocker. The reclaim (C2) is built by C2-a.
-- **C2.** Closed by #1146 and #1197. The only two "Partial" rows of the matrix. Built by slice
+- **C2.** Closed by #1146 and #1197. They were the only two "Partial" rows of the matrix. Built by slice
   C2-a: a page's first open of a database of another schema, older or newer, empties it in one in-place IndexedDB upgrade and
   states the reason, the schema id found and the number of records deleted on the `storage` port's
   `reset`; a document that opened it before refuses and keeps it, and a schema that cannot be read
@@ -3713,6 +3713,11 @@ and added one row to the matrix.
       existing `resource_inbox_reserved_timeout_ix`, so no migration. The timeout sweeps are
       unchanged: each already reaches a lapsed lease behind live ones (#1046). The backlog's three
       IndexedDB due-order differences moved into `resource-inbox-claim-order.ts`.
+    - **Left open, as under key order.** A reserved page made entirely of rows whose sweep is
+      deferred (attempts spent while the finalization sweep is closed) is read but not advertised,
+      so it still hides a lapsed lease the open timeout sweep could recover, up to one lease late
+      (`read-al-work-ready-at.ts`; stated in `docs/rallar-alm-limits.md`). Pre-existing; no change
+      without a red test.
 
     Unblocked by: nothing. Meets: `packages/shared/alm/work/`
     (`al-work-queue-port.ts`, `read-al-work-ready-at.ts`), the three queue stores under

@@ -36,8 +36,10 @@ import { EntityStatus, type ResourceEntry } from '../ResourceEntry.ts';
  * millisecond, and expiry then row id in PostgreSQL. A reserved row with no reservation start falls at its creation
  * instant in memory and in IndexedDB and after every started row in PostgreSQL. The page keeps no bound of expired
  * rows, as a page of any status but NEW and RETRY keeps none: no claim removes them, so it reads past every one. That
- * is a cost without a bound in memory and in IndexedDB: a page behind many expired reservations reads all of them in
- * one call. It lasts until the expiry sweep deletes them.
+ * is a cost without a bound on every store: a page behind many expired reservations reads all of them in one call. In
+ * PostgreSQL the cost is smaller but no more bounded: `expire_ts` follows `start_ts` in the page's index, so the
+ * statement filters each expired entry inside the index without visiting its row, but it still steps over every one.
+ * It lasts until the expiry sweep deletes them.
  *
  * IndexedDB differs from memory and PostgreSQL in three ways (D671), none of which a caller meets today. Its fairness
  * pass selects an undated RETRY row at its creation instant where the other stores leave it out; no writer produces

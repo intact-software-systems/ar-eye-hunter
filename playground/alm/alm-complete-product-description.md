@@ -1760,7 +1760,10 @@ by release.
     recovery outcome per store per connect (I2a, #629 and #630), and the checkpoint restore
     (I2b, #640). A browser store whose schema differs is emptied at a page's first open, which
     states the count on the `storage` port's `reset` (C2-a, #1146), and the reclaim is checked
-    across two pages of one real browser (C2-b, #1197).
+    across two pages of one real browser (C2-b, #1197). A typed residual remains: on a database
+    with other store names, a closing write on a store other than the admission store is still
+    refused as `open-failed` on Chromium and WebKit, and a retry reclaims; CI runs the real-browser
+    spec on Chromium only.
 
 ## Complete-product summary
 
