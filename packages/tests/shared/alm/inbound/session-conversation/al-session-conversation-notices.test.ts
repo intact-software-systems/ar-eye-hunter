@@ -99,6 +99,20 @@ describe('a session whose held copy a newer copy of its key replaces', () => {
 
         expect(heard).toEqual(['started-here 1-1', 'held-message-replaced 2-2', 3]);
     });
+
+    // The order a review saw differ by store: 3, 4 and 5 admitted with no run between them. IndexedDB's page delivered 3
+    // while 5's admission was in flight, and memory's ran nothing until 5 had replaced 3; delivered first, 3 is not told.
+    it.each(STORAGES)('on %s, delivers a replaceable first copy handed on before a newer copy of its key arrives', async (storage) => {
+        const { page, heard } = createNoticePage(`notices-replaced-after-delivery-${storage}`, storage);
+        await admit(page, { seq: 3, priorSeq: 2, supersedenceKey: 'cursor' });
+        await runUntil(page, 0);
+        await admit(page, { seq: 4, priorSeq: 3 });
+        await runUntil(page, 250);
+        await admit(page, { seq: 5, priorSeq: 4, supersedenceKey: 'cursor' });
+        await runUntil(page, 1_000);
+
+        expect(heard).toEqual(['started-here 1-2', 3, 4, 5]);
+    });
 });
 
 describe('a session whose app does not listen while an in-order copy expires', () => {
