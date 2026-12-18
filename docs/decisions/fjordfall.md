@@ -110,3 +110,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ106](fjordfall/fj106.md#fj106) Take a parcel to a neighbour’s porch — In force
 - [FJ107](fjordfall/fj107.md#fj107) Take a repaired crossing home from an adventure — In force
 - [FJ108](fjordfall/fj108.md#fj108) Make a private story from chosen postcards — In force
+- [FJ109](fjordfall/fj109.md#fj109) Visit saved worlds through miniature displays in an editable harbour — In force

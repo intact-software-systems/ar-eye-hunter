@@ -17,7 +17,7 @@ export interface Assembly {
     readonly pivot?: 'Hinge' | 'Centre';
 }
 
-function sample(donor: WorldObject, divisor: number) {
+export function sampleDrawing(donor: WorldObject, divisor: number) {
     const original = computeVolume(donor.sketch);
     const visible = visibleSurface(original, donor.parts ?? []);
     const { cells, minX, minRow, minZ } = visible === original ? original : computeVolume(visible);
@@ -65,7 +65,7 @@ export function assemble(request: Assembly): WorldObject | string {
     if ((base.parts?.length ?? 0) >= 32) {
         return 'This drawing already has 32 parts.';
     }
-    const copy = sample(donor, divisor);
+    const copy = sampleDrawing(donor, divisor);
     if (!copy.samples.size) {
         return 'Choose a drawing with visible blocks.';
     }

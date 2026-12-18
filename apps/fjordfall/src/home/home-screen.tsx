@@ -42,6 +42,7 @@ import type { Studio } from '../world/studio.ts';
 import { LagoonDemo } from './lagoon-demo.tsx';
 import { LagoonLife } from './lagoon-life.tsx';
 import lagoon from './lagoon.webp';
+import { MyIsland } from './my-island.tsx';
 import './home-screen.css';
 
 type Panel = 'My explorer' | 'Choose world' | 'My library' | 'Play together' | 'Settings';
@@ -152,7 +153,7 @@ interface HomePanelProps {
     readonly create: (terrain: Terrain, meet?: boolean) => void;
     readonly locked: boolean;
 }
-type PlayMode = 'Play' | 'Quick world' | 'Design';
+type PlayMode = 'Island' | 'Play' | 'Quick world' | 'Design';
 
 function HomePanel({ panel, studio, enter, close, open, create, locked }: HomePanelProps) {
     const dialog = useRef<HTMLDialogElement>(null);
@@ -178,7 +179,9 @@ function HomePanel({ panel, studio, enter, close, open, create, locked }: HomePa
             {pending && <strong role="status">Saving adventure…</strong>}
             <div inert={pending} data-panel-root style={{ display: 'contents' }}>
                 <div className="row">
-                    {panel === 'Choose world'
+                    {mode === 'Island'
+                        ? <button onClick={() => setMode('Play')}>Back</button>
+                        : panel === 'Choose world'
                         ? (
                             <div className="world-modes">
                                 <Adventures studio={studio} enter={enter} />
@@ -198,8 +201,12 @@ function HomePanel({ panel, studio, enter, close, open, create, locked }: HomePa
                         <X />
                     </button>
                 </div>
-                {panel === 'Choose world' && (
-                    <PlayChoices {...{ mode, studio, open, create, locked, enter, pending, setPending }} />
+                {mode === 'Island' && <MyIsland studio={studio} enter={enter} />}
+                {panel === 'Choose world' && mode !== 'Island' && (
+                    <PlayChoices
+                        island={() => setMode('Island')}
+                        {...{ mode, studio, open, create, locked, enter, pending, setPending }}
+                    />
                 )}
                 {panel === 'My library' && <LibraryPanel studio={studio} close={enter} expanded>{null}</LibraryPanel>}
                 {panel === 'Play together' && <Together studio={studio} expanded />}
@@ -212,11 +219,12 @@ function HomePanel({ panel, studio, enter, close, open, create, locked }: HomePa
 
 interface PlayChoicesProps extends Omit<HomePanelProps, 'panel' | 'close'> {
     readonly mode: PlayMode;
+    readonly island: () => void;
     readonly pending: boolean;
     readonly setPending: (pending: boolean) => void;
 }
 
-function PlayChoices({ mode, studio, enter, pending, setPending, locked, open, create }: PlayChoicesProps) {
+function PlayChoices({ island, mode, studio, enter, pending, setPending, locked, open, create }: PlayChoicesProps) {
     const residents = useResidentChoice();
     const view = studio.snapshot();
     const design = mode === 'Design';
@@ -240,6 +248,9 @@ function PlayChoices({ mode, studio, enter, pending, setPending, locked, open, c
                         create(terrain, residentFor(terrain) ? residents.meet : undefined);
                     }}
                 >
+                    {mode === 'Play' && view.worlds.length > 0 && (
+                        <button className="island-start" onClick={island}>My island</button>
+                    )}
                     {mode === 'Play' && <FeaturedAdventures {...{ studio, enter, pending, setPending }} />}
                 </WorldChoices>
             )}

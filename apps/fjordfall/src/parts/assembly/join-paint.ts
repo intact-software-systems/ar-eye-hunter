@@ -8,7 +8,7 @@ import { resolvePaintFinish } from '../../materials/finish-area.ts';
 import type { Assembly } from './invention.ts';
 
 export function joinPaint(
-    { base, donor }: Assembly,
+    { base, donor }: Pick<Assembly, 'base' | 'donor'>,
     copy: { samples: ReadonlyMap<number, number>; cells: Volume['cells']; },
     start: number
 ) {

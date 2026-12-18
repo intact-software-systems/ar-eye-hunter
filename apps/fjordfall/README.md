@@ -557,6 +557,21 @@ after reopening, including offline.
 
 ![River carrying a parcel for Pebble](first-play/post-route.png)
 
+### My island
+
+After saving a world, open **Choose world → My island**. Pick up to three
+drawings in the order you want them displayed. **Create island** opens a new
+harbour with a cottage, a pier and your gallery. Rearrange it in Build.
+In Play, face a display and choose **Travel**. The return button brings you
+back to the island. Reopen the island from **My worlds**.
+
+Each miniature is a snapshot. Sharing the world includes those copies and
+their names. Portal destinations stay on this device. If your travelling
+friend gets between you and a display, step sideways or send it home.
+
+![Choosing River](first-play/island-choose.png)
+![River on a stand](first-play/island-display.png)
+
 ### Fly or swim with a companion
 
 Open **My companion** to change movement whenever you like. Your choice survives rest, reload and visits to other solo worlds. A drawing with wings or a swimming ability starts with that suggestion. You can give a boot wings or teach a bird to swim.

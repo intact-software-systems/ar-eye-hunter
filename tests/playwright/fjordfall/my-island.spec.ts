@@ -1,0 +1,51 @@
+import { expect, test } from '@playwright/test';
+
+import { meet } from './meet-friends.ts';
+import { button, picture, worldFile } from './studio-controls.ts';
+
+test('display a drawing on my island and visit its home offline without exporting the private link', async ({ page }) => {
+    await meet(page, 'River');
+    await button(page, 'Send home').click();
+    await button(page, 'Close').click();
+    await button(page, 'Edit world').click();
+    const home = await worldFile(page);
+    await page.goto('/');
+    await page.reload();
+    await button(page, 'Choose world').click();
+    await button(page, 'My island').click();
+    const display = button(page, 'Display River');
+    await display.click();
+    await expect(display).toBeDisabled();
+    await button(page, 'Remove display 1').click();
+    await display.click();
+    await picture(page, 'choose-exhibit');
+    const backLines = await button(page, 'Back').evaluate((element) => {
+        const text = document.createRange();
+        text.selectNodeContents(element);
+        return text.getClientRects().length;
+    });
+    expect(backLines).toBe(1);
+    await button(page, 'Create island').click();
+    await expect(button(page, 'Worlds')).toContainText('My island');
+    await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+    });
+    await page.context().setOffline(true);
+    await page.reload();
+    await button(page, 'Enter world').click();
+    const travel = button(page, 'Travel to Fjordfall');
+    await expect(travel).toBeInViewport({ ratio: .98 });
+    await picture(page, 'exhibit');
+    await travel.click();
+    await button(page, 'Back to My island').click();
+    await expect(travel).toBeVisible();
+    await button(page, 'Edit world').click();
+    const { world } = await worldFile(page);
+    expect(world.name).toBe('My island');
+    const exhibited = world.objects.filter((item) => item.name === 'River');
+    expect(exhibited).toHaveLength(1);
+    const { grid, overrides } = exhibited[0].sketch;
+    expect([...grid, ...Object.values(overrides)]).toEqual(expect.arrayContaining([2, 3, 15]));
+    expect(world).not.toHaveProperty('portals');
+    expect(JSON.stringify(world)).not.toContain(home.world.id);
+});
