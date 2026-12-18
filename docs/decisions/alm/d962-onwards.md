@@ -4734,8 +4734,8 @@ The third question and its options, word for word as put to the maintainer on 20
     `computeALOutboundNotYetInSyncRetry` decides: a waiting retry writes no second one, a spent
     budget or a message past its deadline is exhausted and states `not-yet-in-sync-exhausted` once
     the commit lands, carrying the NACK's trace as the other control facts do (it carried the sent
-    message's; a peer's NACK is built with that trace), an ended message owes nothing, otherwise the next attempt is scheduled. The
-    `nack-retry` work row and the retry record are written in the NACK's own commit, fenced on the
+    message's; a peer's NACK is built with that trace), an ended message owes nothing, otherwise the
+    next attempt is scheduled. The `nack-retry` work row and the retry record are written in the NACK's own commit, fenced on the
     message version and the observed work rows. No sender version moves on this path. Every write of
     the retry record moves the message version, so two NACKs of one message cannot both count the
     same attempt.
