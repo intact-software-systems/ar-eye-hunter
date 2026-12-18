@@ -131,3 +131,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ127](fjordfall/fj127.md#fj127) Give a face its own gaze, depth, highlights and individual eye positions — In force
 - [FJ128](fjordfall/fj128.md#fj128) Offer movable joints on editable wings, ears and feet — In force
 - [FJ129](fjordfall/fj129.md#fj129) Let a joint trail a turn while staying attached — In force
+- [FJ130](fjordfall/fj130.md#fj130) Let a curious companion point at a visible invention — In force

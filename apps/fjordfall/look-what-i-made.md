@@ -137,3 +137,7 @@ an upright hinge. **Stop following** returns the part to manual control.
 Drive or fly a bend. The part trails the turn by up to 30 degrees and
 eases back as you go straight. For a neck bend or a wing fold you want
 to perform yourself, try [Teach a joint](the-magic-of-making.md#teach-a-joint).
+
+### Follow a glance
+
+In solo play, pause on foot with a travelling Curious friend and a nearby invention in view. Watch for a trail of arrows from your friend to the invention. Walk away to interrupt it. Reduced motion keeps the arrows still. Quiet hides the invitation. Nothing starts the machine.

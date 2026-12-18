@@ -1,0 +1,193 @@
+import * as THREE from 'three';
+
+import type { PlayFrame } from '../play/solo-play.ts';
+import { creationFit } from './creations/creation-fit.ts';
+import type { CreationMesh } from './creations/creation-mesh.ts';
+import { hitsVisibleActor } from './hits-visible-actor.ts';
+import { EffectMarks } from './world-effect/effect-marks.ts';
+
+interface View {
+    readonly scene: THREE.Scene;
+    readonly objects: ReadonlyMap<string, CreationMesh>;
+    readonly camera: THREE.PerspectiveCamera;
+    readonly reduced: boolean;
+    readonly busy?: boolean;
+    readonly focus?: string;
+}
+
+interface Pause {
+    readonly camera: PlayFrame['camera'];
+    readonly friend: THREE.Vector3;
+    readonly toy: THREE.Vector3;
+    readonly id: string;
+    readonly start: number;
+    checkAt: number;
+}
+
+// Let the friend finish walking naturally. A glance changes only its displayed pose.
+export class InventionInterest extends EffectMarks {
+    description?: string;
+    private readonly friend: string;
+    private readonly seen = new Set<string>();
+    private pause?: Pause;
+
+    constructor(friend: string) {
+        super(64);
+        this.friend = friend;
+        this.visible = false;
+    }
+
+    draw(frame: PlayFrame, view: View) {
+        this.visible = false;
+        this.description = undefined;
+        const friend = view.objects.get(this.friend);
+        if (!friend?.root.visible || view.busy || frame.game || frame.occupied || frame.prompt || frame.message) {
+            this.pause = undefined;
+            return;
+        }
+        const origin = friend.root.position;
+        const candidate = this.nearest(frame, origin, view);
+        if (!candidate) {
+            this.pause = undefined;
+            return;
+        }
+        const { toy, to } = candidate;
+        const target = toy.root.position;
+        const { camera, tick } = frame;
+        const pause = this.pause;
+        if (
+            !pause || pause.id !== toy.item.id || tick < pause.start || moved(camera, pause.camera) ||
+            origin.distanceTo(pause.friend) > .02 || target.distanceTo(pause.toy) > .02
+        ) {
+            this.pause = undefined;
+            if (!this.seen.has(toy.item.id)) {
+                this.pause = {
+                    camera,
+                    friend: origin.clone(),
+                    toy: target.clone(),
+                    id: toy.item.id,
+                    start: tick,
+                    checkAt: tick
+                };
+            }
+            return;
+        }
+        const elapsed = tick - pause.start - 39;
+        if (elapsed < 0 || elapsed >= 180) {
+            return;
+        }
+        const from = pin(friend, view.camera);
+        if (!from) {
+            return;
+        }
+        if (tick >= pause.checkAt) {
+            // Check both ends only after settling. Recheck for passing obstacles twice a second.
+            if (!visible(toy, view) || !visible(friend, view)) {
+                this.pause = undefined;
+                return;
+            }
+            pause.checkAt = tick + 30;
+        }
+        this.seen.add(toy.item.id);
+        this.visible = true;
+        this.description = 'Your companion noticed ' + toy.item.name;
+        if (friend.face) {
+            friend.face.glance(centre(toy), tick, view.reduced);
+        }
+        if (!view.reduced) {
+            const weight = Math.min(1, elapsed / 18, (180 - elapsed) / 18);
+            friend.root.rotation.z -= Math.sign(to.x - from.x) * weight * .29;
+        }
+        point(this, { from, to, camera: view.camera });
+    }
+
+    private nearest(frame: PlayFrame, origin: THREE.Vector3, { objects, focus, camera }: View) {
+        let best = 6;
+        let nearest: { toy: CreationMesh; to: THREE.Vector3; } | undefined;
+        for (const pose of frame.poses) {
+            const lookingElsewhere = focus && focus !== this.friend && focus !== pose.id;
+            if (pose.id === this.friend || pose.animations.length || lookingElsewhere) {
+                continue;
+            }
+            const entry = objects.get(pose.id);
+            if (!entry?.root.visible || !entry.item.parts?.some((part) => !part.whole && !part.hidden)) {
+                continue;
+            }
+            const range = origin.distanceTo(entry.root.position);
+            const to = range < best && pin(entry, camera);
+            if (to) {
+                nearest = { toy: entry, to };
+                best = range;
+            }
+        }
+        return nearest;
+    }
+}
+
+function moved(a: PlayFrame['camera'], b: PlayFrame['camera']) {
+    return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > .02 ||
+        Math.abs(a.yaw - b.yaw) > .02 || Math.abs(a.pitch - b.pitch) > .02;
+}
+
+function pin(entry: CreationMesh, camera: THREE.PerspectiveCamera) {
+    const { bounds } = creationFit(entry.root);
+    const point = bounds.getCenter(new THREE.Vector3());
+    point.y = bounds.max.y;
+    entry.root.localToWorld(point).project(camera);
+    if (Math.abs(point.x) < .93 && Math.abs(point.y) < .9 && Math.abs(point.z) < 1) {
+        return point;
+    }
+}
+
+function centre(entry: CreationMesh) {
+    return entry.root.localToWorld(creationFit(entry.root).bounds.getCenter(new THREE.Vector3()));
+}
+
+function visible(entry: CreationMesh, { camera, scene }: View) {
+    entry.root.updateMatrixWorld(true);
+    const direction = centre(entry).sub(camera.position).normalize();
+    return hitsVisibleActor(new THREE.Raycaster(camera.position, direction), scene, entry.root);
+}
+
+interface Arrow {
+    readonly from: THREE.Vector3;
+    readonly to: THREE.Vector3;
+    readonly camera: THREE.PerspectiveCamera;
+}
+
+// Build the arrow in camera space at the depth of the two drawings. Terrain can still occlude it.
+function point(marks: EffectMarks, { from, to, camera }: Arrow) {
+    marks.count = 0;
+    const mark = (point: THREE.Vector3, size: number, colour: number) => {
+        point.unproject(camera);
+        const radius = size * point.distanceTo(camera.position);
+        marks.dot(colour, [point.x, point.y, point.z], [radius, radius, radius]);
+        point.lerp(camera.position, -size);
+        const rim = radius * 1.55;
+        marks.dot(0x0b2036, [point.x, point.y, point.z], [rim, rim, rim]);
+    };
+    function chevron(tip: THREE.Vector3, dx: number, dy: number) {
+        const length = Math.hypot(dx, dy) || 1;
+        for (let i = -3; i <= 3; i++) {
+            const p = tip.clone();
+            p.x += (i * dy - Math.abs(i) * dx) * .014 / (length * camera.aspect);
+            p.y -= (i * dx + Math.abs(i) * dy) * .014 / length;
+            mark(p, .009, 0xffc040);
+        }
+    }
+    const dx = (to.x - from.x) * camera.aspect;
+    for (let i = 0; i <= 8; i++) {
+        const t = i / 8;
+        const p = from.clone().lerp(to, t);
+        p.y += .09 + Math.sin(t * Math.PI) * .16;
+        if (i === 2 || i === 6) {
+            chevron(p, dx, to.y - from.y + Math.cos(t * Math.PI) * .16 * Math.PI);
+        }
+        else {
+            mark(p, .008, 0xfff8cf);
+        }
+    }
+    to.y += .02;
+    chevron(to, 0, -1);
+    marks.finish();
+}

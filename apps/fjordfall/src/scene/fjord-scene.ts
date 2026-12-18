@@ -50,6 +50,7 @@ import { environment, freezePreview } from './rendering/stage-terrain.ts';
 import {
     greetCompanion,
     meetResident,
+    noticeInventions,
     placeCompanionHome,
     plantGarden,
     showWildlife
@@ -232,6 +233,9 @@ export class FjordScene {
 
     greetCompanion(id: string, reaction: CompanionGesture['reaction']) {
         return greetCompanion(this.stage, id, reaction);
+    }
+    noticeInventions(id: string) {
+        return noticeInventions(this.stage, id);
     }
     introduceFriends(gesture: Omit<CompanionGesture, 'start'>, finish: () => void) {
         const stage = this.stage;

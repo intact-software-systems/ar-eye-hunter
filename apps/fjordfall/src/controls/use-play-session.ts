@@ -116,7 +116,7 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
     }, [input]);
 
     const [hud, setHud] = useState<Display>(idleDisplay);
-    const resident = useSessionResident(props, solo, hud.shore);
+    const { resident, quiet } = useSessionResident(props, solo, hud.shore);
     useEffect(
         () => startSession({ audio, studio, canvas, scene, demo, returnToPlay, input, watch, publish: setHud, solo }),
         [
@@ -141,6 +141,15 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
         demo: !!demo,
         waitingForWater: !!hud.waitingForWater
     });
+    const friend = companion && 'bond' in companion ? companion : undefined;
+    const visitor = friend?.visitor;
+    const curious = onFoot && !quiet && friend?.bond.travelling && !friend.adventure && !friend.waiting &&
+        (friend.bond.personality ?? 'Curious') === 'Curious';
+    useEffect(() => {
+        if (visitor && curious) {
+            return scene.noticeInventions(visitor);
+        }
+    }, [scene, visitor, curious, reset]);
     return {
         companion,
         onFoot,
@@ -211,5 +220,5 @@ function useSessionResident(
             };
         }
     }, [scene, resident, world, returnToPlay, solo]);
-    return resident;
+    return { resident, quiet: busy || !(eligible ? visible : meet) };
 }

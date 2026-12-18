@@ -1,4 +1,5 @@
 import type { PlayFrame } from '../../play/solo-play.ts';
+import { reactionTicks } from '../companion-reaction.ts';
 import { visiblePlayers } from '../player-avatars.ts';
 
 import { type FjordScene } from '../fjord-scene.ts';
@@ -32,6 +33,7 @@ export function play(
     }
     stage.camera.rotation.set(pitch, yaw, frame.camera.roll ?? 0, 'YXZ');
     showPlayPoses(stage, frame, focus);
+    showInterest(stage, frame, { walker, focus, gesture });
     const vehicle = frame.occupied ? stage.objects.get(frame.occupied) : undefined;
     stage.avatars.show(visiblePlayers(frame, vehicle?.deckHeight), {
         seconds: stage.playTime,
@@ -85,4 +87,26 @@ export function drawPlay(stage: SceneStage, frame: PlayFrame) {
         stage.objects
     );
     stage.draw();
+}
+
+function showInterest(stage: SceneStage, frame: PlayFrame, { walker, focus, gesture }: FjordScene.PlayOptions) {
+    const { camera, greeting, objects, renderer } = stage;
+    const interest = stage.interest;
+    if (!interest) {
+        return;
+    }
+    const canvas = renderer.domElement;
+    const previous = interest.description;
+    const busy = !walker || !!gesture || !!stage.meeting || stage.nearResident ||
+        (!!greeting && frame.tick - greeting.start < reactionTicks) || !!canvas.ownerDocument.querySelector('dialog[open]');
+    camera.updateMatrixWorld();
+    interest.draw(frame, { objects, camera, scene: stage.scene, focus, reduced: stage.reducedMotion.matches, busy });
+    if (interest.description !== previous) {
+        if (interest.description) {
+            canvas.setAttribute('aria-description', interest.description);
+        }
+        else {
+            canvas.removeAttribute('aria-description');
+        }
+    }
 }

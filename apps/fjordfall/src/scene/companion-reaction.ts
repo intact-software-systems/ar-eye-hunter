@@ -23,7 +23,7 @@ export interface CompanionGesture {
     readonly answer?: { readonly id: string; readonly reaction: LifeReaction; readonly together: LifeReaction; };
 }
 
-const reactionTicks = 120;
+export const reactionTicks = 120;
 const replyStart = 60;
 const togetherStart = replyStart + reactionTicks;
 export const meetingTicks = togetherStart + reactionTicks;

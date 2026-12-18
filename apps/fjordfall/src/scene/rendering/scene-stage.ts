@@ -11,6 +11,7 @@ import { groundLevel } from '../../terrain/voxel-world.ts';
 import type { GroundPoint, WorldObject } from '../../world/fjord-world.ts';
 import type { CabinVisit } from '../cabin-visit.ts';
 import { BuildCamera } from '../camera/build-camera.ts';
+import type { InventionInterest } from '../companion-interest.ts';
 import { type CompanionGesture } from '../companion-reaction.ts';
 import { CreationMesh } from '../creations/creation-mesh.ts';
 import { disposeTree } from '../dispose-tree.ts';
@@ -126,6 +127,7 @@ export class SceneStage {
     readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     partTool?: PartTool;
     greeting?: CompanionGesture;
+    interest?: InventionInterest;
     meeting?: CompanionGesture & { readonly finish: () => void; };
     link?: { from: WorldObject; to: WorldObject; overlay: SVGSVGElement; };
     constructor(canvas: HTMLCanvasElement, graphics: GraphicsQuality, models = createDefaultModels()) {
