@@ -568,9 +568,9 @@ describe('edge order: a disconnect while a release wake is due', () => {
             listeners[0].resolve();
             await settleTurns();
             await vi.advanceTimersByTimeAsync(10_000);
-            // The clock ends before listener 2 does: its run time cannot be read and counts as none, so 4's turn
-            // starts where listener 1 ended, or at the instant 4 was decided for, whichever is later.
-            await bob.page.endClock();
+            // The connect goes before listener 2 ends, and its clock with it: 2's run time cannot be read and counts
+            // as none, so 4's turn starts where listener 1 ended, or at the instant 4 was decided for, if later.
+            bob.page.detach();
             listeners[1].resolve();
             await Promise.all(delivered);
             await settleTurns();

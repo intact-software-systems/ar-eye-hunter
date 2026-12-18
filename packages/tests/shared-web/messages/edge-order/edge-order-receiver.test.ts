@@ -1001,6 +1001,41 @@ describe('EdgeOrderReceiver: a release wake that runs late', () => {
         expect(late.timers.pendingCount()).toBe(0);
     });
 
+    it.each([
+        { lateByMs: 0, arrivalAtMs: 5_999 },
+        { lateByMs: 16_001, arrivalAtMs: 20_000 }
+    ])(
+        'goes on from the instant a release $lateByMs ms late has reached when its hand-over brings the stream an arrival',
+        async ({ lateByMs, arrivalAtMs }) => {
+            const fixture = createReceiverFixture();
+            accept(fixture, stamp(1));
+            // Messages 2, 4 and 6 are lost; 3, 5 and 7 each end the wait just before their own deadlines.
+            accept(fixture, stampBehind(3, 2, 90_000), { expiresAtMs: 4_000 });
+            accept(fixture, stampBehind(5, 2, 90_000), { expiresAtMs: 6_000 });
+            accept(fixture, stampBehind(7, 2, 90_000), { expiresAtMs: 8_000 });
+            // Handed 5, the application causes 8 to be accepted, whose stamp says 6 has ended.
+            fixture.handOverListeners.push((message) => {
+                if (message === 'm5') {
+                    accept(fixture, stampBehind(8, 7, 90_000));
+                }
+            });
+            fixture.timerLag.ms = lateByMs;
+
+            // On time the wake for 5 999 hands 5 over at 5 999; late, the wake for 3 999 runs at 20 000 and its
+            // release reaches 5 999 before it hands 5 over: what 8 brings is decided from there, not from 3 999.
+            await fixture.timers.advanceTo(6_000);
+
+            expect(fixture.handedOver).toEqual(['m1', 'm3', 'm5', 'm7', 'm8']);
+            expect(fixture.handedOverDecidedAtMs).toEqual([START_MS, 3_999, 5_999, 5_999, arrivalAtMs]);
+            expect(fixture.gaps.map((gap) => [gap.fromPosition, gap.reason])).toEqual([
+                [2, 'held-message-deadline'],
+                [4, 'held-message-deadline'],
+                [6, 'ended-at-sender']
+            ]);
+            expect(fixture.gapsDecidedAtMs).toEqual([3_999, 5_999, 5_999]);
+        }
+    );
+
     it('still gives up a message past its deadline at the time its turn was planned: here, on arrival', async () => {
         const fixture = startGapWait(false);
         await fixture.timers.advanceTo(GAP_END_MS - 1);
