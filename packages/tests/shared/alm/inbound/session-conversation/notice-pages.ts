@@ -65,6 +65,8 @@ export interface NoticePageInput {
     readonly retention?: ALRuntimeStoreRetentionConfig;
     /** Absent keeps the fixture's. */
     readonly orderingTrackTtlMs?: number;
+    /** Absent keeps every track, as the WS server's stores do. */
+    readonly maxOrderingTracks?: number;
     /** Absent opens a durable store. */
     readonly storeDurability?: 'volatile';
     /**
@@ -89,6 +91,7 @@ export function createNoticePage(name: string, storage: InboundTestStorage, inpu
                 dbName: `${name}-${crypto.randomUUID()}`,
                 ...(input.retention === undefined ? {} : { retention: input.retention }),
                 ...(input.orderingTrackTtlMs === undefined ? {} : { orderingTrackTtlMs: input.orderingTrackTtlMs }),
+                ...(input.maxOrderingTracks === undefined ? {} : { maxOrderingTracks: input.maxOrderingTracks }),
                 ...(input.storeDurability === undefined ? {} : { durability: input.storeDurability })
             }),
             input.overrides ?? {}

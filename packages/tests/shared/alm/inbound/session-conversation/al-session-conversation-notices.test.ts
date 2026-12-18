@@ -339,6 +339,39 @@ describe('a session whose page cannot finish delivering a copy', () => {
     });
 });
 
+describe('a session past its store\'s cap on ordering tracks', () => {
+    // The page keeps two tracks. chat's record, written at 0, still owes 2, which lives two minutes; other-a and other-b
+    // open at 1 s and 2 s and end a minute after. The cap evicts the record that ends first, not chat's, so the app's
+    // refusal of 2 is told in chat's record.
+    it.each(STORAGES)('on %s, keeps the record that still owes a copy, and tells that copy\'s refusal', async (storage) => {
+        const notices = createNoticePage(`notices-track-cap-${storage}`, storage, {
+            maxOrderingTracks: 2,
+            // The case follows what the app hears of chat alone.
+            receive: async (msg, heard) => {
+                if (msg.ordering?.orderingKey !== 'chat') {
+                    heard.pop();
+                }
+                if (msg.ordering?.orderingKey === 'chat' && msg.ordering.seq === 2) {
+                    throw new NonRetryableException('The app cannot take this message');
+                }
+            }
+        });
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await runUntil(notices.page, 0);
+        notices.listening = false;
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: 120_000 });
+        for (const [atMs, orderingKey] of [[1_000, 'other-a'], [2_000, 'other-b']] as const) {
+            setPageTime(notices.page, atMs);
+            await notices.page.runtime.admitIncomingMessage(session({ orderingKey, seq: 1, priorSeq: 0 }), INBOUND_TEST_SOURCE);
+        }
+        notices.listening = true;
+        await admit(notices.page, { seq: 3, priorSeq: 2 });
+        await runUntil(notices.page, 10_000);
+
+        expect(notices.heard).toEqual([1, 2, 'delivery-unfinished 2-2', 3]);
+    });
+});
+
 describe('a session whose page cannot finish delivering a copy that nothing follows yet', () => {
     // The stated limit of D1: only the delivery after a copy reads that its row ended for good. With none, the copy is
     // told as its slot's end decides: expired at its lifetime, lost once the page no longer keeps it, or unfinished where
