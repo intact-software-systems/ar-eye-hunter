@@ -772,6 +772,7 @@ test('pick a covered dive point, rotate and undo the move in the new orientation
     await choice.selectOption({ label: 'Point 1 · 0.12 m' });
     const handle = button(page, 'Move point 1');
     await expect(handle).toHaveAttribute('aria-pressed', 'true');
+    await handle.click({ trial: true });
     const overlay = page.getByLabel('Edit loop in 3D');
     const rect = (await overlay.boundingBox())!;
     const position = { x: rect.width / 2 + rect.height / 8, y: rect.height / 2 };

@@ -98,6 +98,12 @@ function useLoopEditor({ world, change }: LoopProps) {
 
 export function LoopOverlay(props: LoopProps) {
     const { route, overlay, selected, notice, points, choose, preview, commit, place } = useLoopEditor(props);
+    // Draw the selected handle last so a dive at the same spot cannot cover it.
+    const handles = [...route.entries()];
+    if (selected !== undefined && route[selected]) {
+        handles.splice(selected, 1);
+        handles.push([selected, route[selected]]);
+    }
     return (
         <>
             {(notice || selected !== undefined) && (
@@ -113,7 +119,7 @@ export function LoopOverlay(props: LoopProps) {
                 }}
             >
                 <LoopLine points={points} />
-                {route.map((point, index) => (
+                {handles.map(([index, point]) => (
                     <LoopHandle
                         key={index}
                         index={index}

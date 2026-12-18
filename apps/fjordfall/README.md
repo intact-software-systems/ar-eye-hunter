@@ -4,6 +4,7 @@
 
 [Can I still see what I made?](audit/README.md) follows twelve original
 drawings through the workshop and into play, with a visual tour of Fjordfall.
+[Try the changes](audit/changes/README.md) with before-and-after captures and short exercises.
 
 [The Magic of Making](the-magic-of-making.md) starts with one oval. Turn it
 into a dragon, design [your explorer](the-magic-of-making.md#my-explorer)
