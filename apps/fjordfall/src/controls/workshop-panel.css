@@ -145,6 +145,8 @@
 }
 @media (orientation: landscape) and (max-height: 560px) {
     .studio.workshop { --rail: 104px; --panel-padding: 4px; }
+    /* Fit the check and two lines of save status in the 44px camera row. */
+    .workshop .studio-bar .save[role=status] { line-height: 1; }
     .studio.workshop > .workshop-panel { gap: 4px; }
     .workshop-panel .workshop-categories > button { height: 44px; padding: 2px; font-size: 14px; gap: 4px; }
     .workshop-panel .workshop-actions > button { padding: 0; line-height: 1.1; }
