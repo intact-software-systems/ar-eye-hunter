@@ -2,8 +2,10 @@ import type { Terrain } from '../terrain/landscapes.ts';
 import { groundLevel } from '../terrain/voxel-world.ts';
 import type { CompanionPersonality } from '../world/companion-choice.ts';
 import type { GroundPoint } from '../world/fjord-world.ts';
+import { crossingRoute } from './crossing-route.ts';
 import { outingMood } from './favourite-corner.ts';
 import { step } from './participant.ts';
+import type { PlaySpace } from './physics/play-space.ts';
 import type { PlayObject } from './play-object.ts';
 import type { SimulationState } from './session/simulation-state.ts';
 import type { CompanionMovement } from './travelling-companion.ts';
@@ -91,6 +93,33 @@ export class CompanionRoutine {
         this.index = 1;
     }
 
+    private crossing?: GroundPoint[] | null;
+    private retry = 0;
+    private goal?: GroundPoint;
+    nextStep(body: PlayObject, space: PlaySpace, tick: number) {
+        const goal = this.destination(body.box, space.terrain, tick);
+        if (!goal) {
+            return;
+        }
+        if (goal !== this.goal || (this.crossing === null && tick >= this.retry)) {
+            this.retry = tick + 60;
+            this.goal = goal;
+            this.crossing = goal === this.place || goal === this.stops[this.stops.length - 1]
+                ? crossingRoute(body, goal, space)
+                : undefined;
+        }
+        if (this.crossing === null) {
+            return;
+        }
+        while (this.crossing?.length) {
+            const point = this.crossing[0];
+            if (Math.hypot(point.x - body.box.x, point.z - body.box.z) > .00001) {
+                return point;
+            }
+            this.crossing.shift();
+        }
+        return goal;
+    }
     decoration?: GroundPoint | 'Precise';
     watchingSunset = false;
 

@@ -94,7 +94,7 @@ function moveAutonomous(body: PlayObject, movement: Parameters<typeof destinatio
         to = { ...to, yaw: yaw + options.spin * Math.PI * step / 180 };
     }
     const goal = body.routine
-        ? body.routine.destination(body.box, space.terrain, movement.tick)
+        ? body.routine.nextStep(body, space, movement.tick)
         : destinationFor(body, movement);
     if (body.routine?.watchingSunset) {
         // The evening light is at (25, -40) in the daylight orbit.

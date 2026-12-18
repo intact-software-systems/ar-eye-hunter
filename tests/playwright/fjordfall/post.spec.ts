@@ -7,7 +7,7 @@ async function meetCourier(page: Page) {
     await meet(page, 'Pebble');
     for (
         const name of [
-            'Home',
+            'Decorate house',
             'Save home',
             'My friends',
             'Make another friend',

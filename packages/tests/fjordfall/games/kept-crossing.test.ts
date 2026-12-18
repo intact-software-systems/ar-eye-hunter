@@ -21,7 +21,7 @@ const route = { ...world, objects: [courier, neighbour] };
 
 function delivers(local: FjordWorld) {
     const play = new SoloPlay(local);
-    play.setCompanion({ home: courier, travelling: false, here: true, resting: [restingCompanion(neighbour)] });
+    play.setCompanion({ home: local.objects[0], travelling: false, here: true, resting: [restingCompanion(neighbour)] });
     play.setRoutines(new Map([[courier.id, { x: 0, z: -4, post: neighbour.id }]]));
     for (let i = 0; i < 600; i++) {
         if (play.advance(1 / 60, idleInput).poses.some((pose) => pose.parcel === 'Delivered')) {
@@ -91,4 +91,25 @@ it('starts at the nearest bank instead of suggesting a long approach across dry 
     const terrain = { ...createTerrain('Blank world', 256, 7), edits };
     const local = { ...world, terrain };
     expect(proposedCrossing(local)).toMatchObject({ direction: 'East', start: { x: 2, z: 0 } });
+});
+
+it('discovers a deck off the direct post route, including after a village reload', () => {
+    const village = repairedVillage('home');
+    const outside = { ...village, objects: [{ ...courier, x: 4 }, neighbour] };
+    expect(delivers(JSON.parse(JSON.stringify(outside)))).toBe(true);
+    const missing = structuredClone(outside);
+    for (let x = -2; x < 2; x++) {
+        missing.terrain.edits[[x, -1, 1].join(',')] = 'Water';
+    }
+    expect(delivers(missing)).toBe(false);
+});
+
+it('does not balance a wide courier on the lip of a narrow plank', () => {
+    const village = repairedVillage('narrow');
+    for (let z = -2; z < 4; z++) {
+        for (const x of [-2, -1, 1]) {
+            village.terrain.edits[[x, -1, z].join(',')] = 'Water';
+        }
+    }
+    expect(delivers({ ...village, objects: [{ ...courier, sketch: extrude(['55555555555555555555555555555555'], 2) }, neighbour] })).toBe(false);
 });
