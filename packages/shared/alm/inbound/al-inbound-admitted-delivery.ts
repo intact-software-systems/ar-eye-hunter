@@ -406,7 +406,8 @@ export class ALInboundAdmittedDelivery {
         }
         let dispatched: void | 'completed' | 'retry';
         try {
-            // With no lease running, as on the WS server's every-track lane, the handing is awaited with no further turn.
+            // With no lease running, as on the WS server's every-track lane, the handing is awaited with no further
+            // turn, before the app has the copy or after it returns it.
             dispatched = await leaseRun.stopAfter(this.dependencies.dispatchInboxEntry(entry, plan, source));
         }
         catch (error) {

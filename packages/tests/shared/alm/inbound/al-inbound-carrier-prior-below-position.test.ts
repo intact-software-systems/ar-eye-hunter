@@ -788,6 +788,53 @@ describe('a copy whose lifetime ends while it is next in order', () => {
 
         expect(handed).toEqual([5]);
     });
+
+    // The same holds after the application returns: the WS server's next store call follows the return in as many
+    // turns as before a session's claim could keep a copy, since the lease run it awaits is none.
+    it.each([
+        { lifetime: 'that its claim outlasts', ttlMs: 2_000 },
+        { lifetime: 'that outlasts its claim', ttlMs: 60_000 }
+    ])('the WS server reaches the store again two turns after the application returns a copy $lifetime', async ({ ttlMs }) => {
+        const turns = createTurnCounter();
+        const { backend, stores } = createInboundTestBackendStores({
+            namespace: `carrier-prior-below-position-return-turns-${ttlMs}`,
+            storage: 'memory',
+            observer: createPassThroughIndexedDbOperationObserver()
+        });
+        const returned: number[] = [];
+        const state = { returning: false };
+        const stopOnReturn = (): void => {
+            if (state.returning) {
+                state.returning = false;
+                returned.push(turns.stop());
+            }
+        };
+        const [readWithin, write] = [backend.readWithin.bind(backend), backend.write.bind(backend)];
+        vi.spyOn(backend, 'readWithin').mockImplementation((read) => {
+            stopOnReturn();
+            return readWithin(read);
+        });
+        vi.spyOn(backend, 'write').mockImplementation((mutate, ...rest) => {
+            stopOnReturn();
+            return write(mutate, ...rest);
+        });
+        const fixture = createInboundTestRuntime({
+            carrier: 'ws',
+            orderingObserver: 'every-track',
+            canDispatchMessage: () => true,
+            stores,
+            random: () => 0,
+            effectWorkerId: `carrier-prior-below-position-return-turns-${ttlMs}`,
+            gateDispatch: async () => {
+                state.returning = true;
+                turns.start();
+            }
+        });
+        await admitAndRun(fixture, copy(1, 0, undefined, ttlMs));
+        fixture.runtime.dispose();
+
+        expect(returned).toEqual([2]);
+    });
 });
 
 /** Counts the microtask turns since it was last started, up to a thousand, until it is stopped. */
