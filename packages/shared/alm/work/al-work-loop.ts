@@ -398,7 +398,10 @@ export class ALWorkLoop<TSuccession = never> {
         this.engine.startOwnedEngine();
     }
 
-    /** Cancels synchronously; completion joins the owned engine, running batch and retained releases. */
+    /**
+     * Cancels synchronously; completion joins the owned engine, running batch and retained releases. Each of them
+     * releases or drops the claims it holds, so no renewal, and no renewal timer, outlives the completion.
+     */
     async dispose(): Promise<void> {
         this.shutdown.abort();
         this.turns.close();
@@ -938,7 +941,11 @@ export class ALWorkLoop<TSuccession = never> {
     ): Promise<void> {
         const { clock, port, storageHealth } = this.dependencies;
         const startedAtMs = clock.nowMs();
-        await port.releaseAll(await this.leases.takeReleases(releases));
+        const owed = await this.leases.takeReleases(releases);
+        // Every claim still held that is not retained is one this batch threw past: renewing it would hold its row for
+        // the process's life.
+        this.leases.dropUnretained();
+        await port.releaseAll(owed);
         const endedAtMs = clock.nowMs();
         progress.releaseDurationMs = computeALWorkElapsedMs(startedAtMs, endedAtMs);
         if (releases.length > 0) {
@@ -953,6 +960,7 @@ export class ALWorkLoop<TSuccession = never> {
      * releases nothing.
      */
     private releaseRetainedClaim(claim: ALWorkClaim, settled: Promise<ALWorkOutcome>): void {
+        this.leases.retain(claim);
         const release = settled
             .then(async (outcome) => {
                 const owed = await this.leases.takeReleases([{ claim, outcome }]);

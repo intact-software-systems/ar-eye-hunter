@@ -26,6 +26,8 @@ interface RenewalHarnessInput {
     readonly finalized?: string;
     /** Holds the answer of each renewal, after the store renewed, until `answerRenewal()`. */
     readonly holdRenewalAnswer?: boolean;
+    /** Starts every batch's claims as one group that throws before any runs. */
+    readonly throwingGroup?: boolean;
 }
 
 interface RenewalHarness {
@@ -44,6 +46,8 @@ interface RenewalHarness {
     completeElsewhere(effectId: string): Promise<void>;
     /** Lets the held renewal answer the loop. */
     answerRenewal(): void;
+    /** The timers scheduled and not yet run. */
+    pendingTimerCount(): number;
 }
 
 describe('a work loop renewing its live claims', () => {
@@ -178,6 +182,32 @@ describe('a work loop renewing its live claims', () => {
             log: ['run:a', 'renew:a', 'release:a'],
             status: EntityStatus.COMPLETED,
             startedAtMs: claimedAt! + HALF_LEASE_MS
+        });
+    });
+
+    it('lets the claims of a batch that threw go unrenewed to their lease end, and leaves no timer after disposal', async () => {
+        const harness = await startRenewalHarness({ answers: { a: 'completed' }, throwingGroup: true });
+        const failures = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        onTestFinished(() => failures.mockRestore());
+        const ended = await harness.runBatch();
+        const claimed = await harness.readRow('a');
+
+        await harness.advance(6 * LEASE_MS);
+        const row = await harness.readRow('a');
+        await harness.workLoop.dispose();
+
+        expect({
+            end: ended.end,
+            log: harness.log,
+            status: row?.status,
+            startedAtMs: row?.dequeueAudit.startTs?.epochMilliseconds,
+            pendingTimers: harness.pendingTimerCount()
+        }).toEqual({
+            end: 'failed',
+            log: [],
+            status: EntityStatus.RESERVED,
+            startedAtMs: claimed?.dequeueAudit.startTs?.epochMilliseconds,
+            pendingTimers: 0
         });
     });
 
@@ -374,6 +404,11 @@ async function startRenewalHarness(input: RenewalHarnessInput): Promise<RenewalH
         selectReady: async (claimable, size) =>
             toTestALWorkReadySelection(await claimable.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })),
         claimSuccessor: undefined,
+        runClaimGroup: input.throwingGroup === true
+            ? () => {
+                throw new Error('The claim group threw');
+            }
+            : undefined,
         runClaim: async (claim) => {
             const effectId = claim.entry.key.contextId;
             log.push(`run:${effectId}`);
@@ -422,7 +457,8 @@ async function startRenewalHarness(input: RenewalHarnessInput): Promise<RenewalH
             const row = await readRow(effectId);
             await queue.releaseEntries([{ entry: row!, disposition: { status: EntityStatus.COMPLETED, delayMs: null } }]);
         },
-        answerRenewal: () => renewalAnswer.resolve()
+        answerRenewal: () => renewalAnswer.resolve(),
+        pendingTimerCount: () => timers.pendingCount()
     };
 }
 

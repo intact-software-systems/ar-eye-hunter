@@ -25,6 +25,8 @@ interface ALWorkLiveClaim {
      * its own clock, which may run apart from the loop's.
      */
     renewAtMs: number;
+    /** Whether its work outlives its batch: it stays held until its retained release takes it. */
+    retained: boolean;
     readonly lost: AbortController;
 }
 
@@ -49,15 +51,24 @@ export class ALWorkClaimLeases {
     }
 
     hold(claims: readonly ALWorkClaim[]): void {
+        const renewAtMs = this.readRenewAtMs();
         for (const claim of claims) {
             const key = toKeyAsString(claim.entry.key);
             const older = this.live.get(key);
             if (older !== undefined) {
                 this.lose(key, older);
             }
-            this.live.set(key, { claim, lease: claim, renewAtMs: this.readRenewAtMs(), lost: new AbortController() });
+            this.live.set(key, { claim, lease: claim, renewAtMs, retained: false, lost: new AbortController() });
         }
         this.arm();
+    }
+
+    /** Keeps a claim whose work outlives its batch held, and renewed, until its retained release takes it. */
+    retain(claim: ALWorkClaim): void {
+        const live = this.live.get(toKeyAsString(claim.entry.key));
+        if (live?.claim === claim) {
+            live.retained = true;
+        }
     }
 
     /** Aborts once the claim of the row at `key` is lost; already aborted for a row this loop holds no claim on. */
@@ -106,6 +117,19 @@ export class ALWorkClaimLeases {
     /** Lets a claim go that owes no release; its row waits for its lease to end. */
     drop(claim: ALWorkClaim): void {
         this.take(claim);
+        this.arm();
+    }
+
+    /**
+     * Lets every claim go that its batch neither released nor retained, as a batch that threw leaves them: each row
+     * waits for its lease to end. Called at a batch's release, when every such claim is that batch's.
+     */
+    dropUnretained(): void {
+        for (const [key, live] of this.live) {
+            if (!live.retained) {
+                this.live.delete(key);
+            }
+        }
         this.arm();
     }
 
