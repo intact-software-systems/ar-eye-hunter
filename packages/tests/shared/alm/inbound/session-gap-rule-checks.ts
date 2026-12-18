@@ -27,6 +27,7 @@ const FAULTS = {
     'refused-untold': 'a sequence refused at delivery was never told',
     'unfinished-untold': 'a sequence whose delivery ended for good was never told',
     'handed-past-held': 'a copy was handed to the app while one below it of its conversation was still with its handler',
+    'record-undecodable': 'a lane\'s look failed on a conversation record its page wrote, which its decoder refused',
     'start-untold': 'a store life started above 1 without telling where',
     'wrong-start': 'a start named other sequences than 1 through the one before the start',
     'gave-up-before-start': 'a sequence below the start was given up',

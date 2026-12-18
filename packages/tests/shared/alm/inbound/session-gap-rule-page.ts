@@ -3,6 +3,7 @@ import type { ALMessageHandlingPlan } from '@shared/al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import type { ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundMessageRuntime, ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { AL_SESSION_LOOK_RETRY_MS } from '@shared/alm/inbound/session-conversation/al-session-look-memory.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { NonRetryableException } from '@shared/queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
@@ -375,6 +376,9 @@ export async function settleAndLook(run: CaseRun): Promise<void> {
             run.state.runsAtMs.set(toTeller(lane), [...runsAtMs, Date.now()]);
             await lane.fixture!.timers.advanceTo(Date.now());
             await lane.fixture!.queueEngine.runOnce();
+            if (lane.fixture!.diagnostics.some(isUndecodableRecordLook)) {
+                run.state.faults.add('record-undecodable');
+            }
         }));
         await yieldToStorage();
         const looks = await readDueLooks(run);
@@ -436,4 +440,9 @@ export async function readFinalPositions(
         life.position = position;
         life.passedThrough = completed === undefined ? position : Math.min(position!, completed);
     }
+}
+
+/** A look that failed because the conversation record it read does not decode: no case writes a corrupt row itself. */
+function isUndecodableRecordLook(event: ALInboundRuntimeDiagnosticsEvent): boolean {
+    return event.kind === 'session-look-failed' && event.error.startsWith('Stored AL admission record is invalid');
 }
