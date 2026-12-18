@@ -956,6 +956,17 @@ Anyone using this browser profile can see it, even offline. Nothing uploads.
 Use **Download PNG** before clearing browser data. At eight pictures or
 24 MiB total, download directly or delete a picture and confirm.
 
+### Our memories
+
+Pick a postcard and choose **Add to story**. Add a few words or leave the
+picture to tell the story. **Save page**, then pick another moment.
+**Edit page** moves it **Earlier** or **Later**. Choose **Read story** to
+turn the pages, even offline. **Remove page** keeps the photo. Deleting the
+photo removes its page too. The PNG download contains just the picture.
+Anyone using this browser profile can read the story.
+
+![A story page about meeting a friend](first-play/storybook.png)
+
 Release starts a single splash above the new swimmer. Moving swimmers leave a wake near the surface. Bubbles rise underwater. Low graphics quality and reduced motion turn these effects off. [Phone release](first-play/phone-release.png)
 
 [Desktop preview](first-play/desktop-swim.png) · [Phone preview](first-play/phone-swim.png) · [Desktop landing](first-play/desktop-shore.png) · [Tablet shoreline](first-play/tablet-shore.png) · [Phone landing](first-play/phone-shore.png) · [Phone rotated](first-play/phone-shore-landscape.png) · [Phone path controls](first-play/phone-route.png)

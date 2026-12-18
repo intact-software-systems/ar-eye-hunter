@@ -7,10 +7,13 @@ import {
 
 import { Either } from '@shared/resilience/Either.ts';
 
-import { deviceAlbum, type Postcard } from './device-album.ts';
+import { deviceAlbum, storyPages, type AlbumEdit, type Postcard, type StoryChange } from './device-album.ts';
 import './photo-album.css';
 
-type AlbumAction = { readonly preview: HTMLCanvasElement | null; } | { readonly remove: string; } | 'open';
+type AlbumAction =
+    | { readonly preview: HTMLCanvasElement | null; }
+    | AlbumEdit
+    | 'open';
 
 interface PhotoAlbumProps {
     readonly preview: RefObject<HTMLCanvasElement | null>;
@@ -20,7 +23,7 @@ interface PhotoAlbumProps {
 interface GalleryProps {
     readonly cards: readonly Postcard[];
     readonly busy: boolean;
-    readonly remove: (id: string) => void;
+    readonly update: (change: AlbumEdit) => Promise<boolean>;
 }
 
 export function PhotoAlbum({ preview, disabled }: PhotoAlbumProps) {
@@ -58,7 +61,7 @@ export function PhotoAlbum({ preview, disabled }: PhotoAlbumProps) {
                 </div>
                 {message && <p role="status">{message}</p>}
                 {cards && (cards.length
-                    ? <Gallery key={cards[0].id} cards={cards} busy={busy} remove={(id) => update({ remove: id })} />
+                    ? <Gallery key={cards[0].id} cards={cards} busy={busy} update={update} />
                     : <p>No postcards yet.</p>)}
             </dialog>
         </section>
@@ -81,8 +84,15 @@ function useDeviceAlbum() {
             if (result.right) {
                 show(result.right);
                 if (action !== 'open') {
-                    report('preview' in action ? 'Postcard saved on this device.' : 'Postcard deleted.');
+                    report(
+                        'action' in action
+                            ? 'Story saved.'
+                            : 'preview' in action
+                            ? 'Postcard saved on this device.'
+                            : 'Postcard deleted.'
+                    );
                 }
+                return true;
             }
             else {
                 report(result.left ?? '');
@@ -94,6 +104,7 @@ function useDeviceAlbum() {
         finally {
             setBusy(false);
         }
+        return false;
     }
     return { cards, busy, message, close, update };
 }
@@ -102,7 +113,7 @@ async function openOrEditAlbum(action: AlbumAction) {
     if (action === 'open') {
         return deviceAlbum();
     }
-    if ('remove' in action) {
+    if ('remove' in action || 'action' in action) {
         return deviceAlbum(action);
     }
     const { preview } = action;
@@ -110,54 +121,136 @@ async function openOrEditAlbum(action: AlbumAction) {
     return png ? deviceAlbum({ save: png }) : Either.ofLeft<string, readonly Postcard[]>('Cannot save this frame.');
 }
 
-function Gallery({ cards, busy, remove }: GalleryProps) {
-    const [position, select] = useState(0);
-    const index = Math.min(position, cards.length - 1);
-    const card = cards[index];
-    return (
-        <>
-            <div className="row">
-                <button aria-label="Previous postcard" disabled={busy || !index} onClick={() => select(index - 1)}>
-                    Previous
-                </button>
-                <span>{index + 1} / {cards.length}</span>
-                <button
-                    aria-label="Next postcard"
-                    disabled={busy || index + 1 === cards.length}
-                    onClick={() => select(index + 1)}
-                >
-                    Next
-                </button>
-            </div>
-            <SavedPostcard key={card.id} card={card} busy={busy} remove={remove} />
-        </>
-    );
-}
-
-interface SavedPostcardProps {
-    readonly card: Postcard;
-    readonly busy: boolean;
-    readonly remove: (id: string) => void;
-}
-
-function SavedPostcard({ card, busy, remove }: SavedPostcardProps) {
+function usePostcardUrl(card: Postcard) {
     const [url, setUrl] = useState<string>();
-    const [confirm, setConfirm] = useState(false);
     useLayoutEffect(() => {
         const source = URL.createObjectURL(new Blob([card.png], { type: 'image/png' }));
         setUrl(source);
         return () => URL.revokeObjectURL(source);
     }, [card]);
+    return url;
+}
+
+function Gallery({ cards, busy, update }: GalleryProps) {
+    const [position, select] = useState(0);
+    const [reading, read] = useState(false);
+    const pages = storyPages(cards);
+    const list = reading ? pages : cards;
+    const index = Math.min(position, list.length - 1);
+    const card = list[index];
+    const url = usePostcardUrl(card);
+    const unit = reading ? 'page' : 'postcard';
+    function toggle() {
+        select(reading ? cards.indexOf(card) : 0);
+        read(!reading);
+    }
     return (
         <>
+            <div className="row">
+                <button aria-label={'Previous ' + unit} disabled={busy || !index} onClick={() => select(index - 1)}>
+                    Previous
+                </button>
+                <span>{index + 1} / {list.length}</span>
+                <button
+                    aria-label={'Next ' + unit}
+                    disabled={busy || index + 1 === list.length}
+                    onClick={() => select(index + 1)}
+                >
+                    Next
+                </button>
+            </div>
             <img src={url} alt="Saved postcard" />
+            {reading
+                ? <p className="story-caption">{card.page?.caption}</p>
+                : <PageTools url={url} key={card.id} card={card} count={pages.length} busy={busy} update={update} />}
+            {!!pages.length && (
+                <button disabled={busy} onClick={toggle}>{reading ? 'Back to postcards' : 'Read story'}</button>
+            )}
+        </>
+    );
+}
+
+interface PageToolsProps extends Omit<GalleryProps, 'cards'> {
+    readonly card: Postcard;
+    readonly count: number;
+    readonly url?: string;
+}
+
+function PageTools({ url, card, busy, count, update }: PageToolsProps) {
+    const [mode, show] = useState<'View' | 'Delete' | 'Edit'>('View');
+    const { id, page } = card;
+    async function change(action: StoryChange['action']) {
+        if (await update({ id, expected: page, action })) {
+            show('View');
+        }
+    }
+    if (mode === 'Edit') {
+        return <PageEditor page={page} count={count} busy={busy} change={change} cancel={() => show('View')} />;
+    }
+    const confirm = mode === 'Delete';
+    return (
+        <>
             <div className="row">
                 <a href={url} download="Fjordfall.png">Download PNG</a>
-                {confirm && <button disabled={busy} onClick={() => setConfirm(false)}>Cancel</button>}
-                <button disabled={busy} onClick={() => confirm ? remove(card.id) : setConfirm(true)}>
+                {confirm && <button disabled={busy} onClick={() => show('View')}>Cancel</button>}
+                <button
+                    disabled={busy}
+                    onClick={() => confirm ? void update({ remove: id, expected: page }) : show('Delete')}
+                >
                     {confirm ? 'Confirm delete' : 'Delete postcard'}
                 </button>
             </div>
+            {confirm && page && <small>This also removes the story page.</small>}
+            <button disabled={busy} onClick={() => show('Edit')}>
+                {page ? 'Edit page' : 'Add to story'}
+            </button>
         </>
+    );
+}
+
+interface PageEditorProps {
+    readonly page: Postcard['page'];
+    readonly count: number;
+    readonly busy: boolean;
+    readonly change: (action: StoryChange['action']) => Promise<void>;
+    readonly cancel: () => void;
+}
+
+function PageEditor({ page, count, busy, change, cancel }: PageEditorProps) {
+    const [caption, write] = useState(page?.caption ?? '');
+    return (
+        <div className="story-editor">
+            <label>
+                Page caption<input
+                    maxLength={100}
+                    disabled={busy}
+                    value={caption}
+                    onChange={(event) => write(event.target.value)}
+                />
+            </label>
+            <div className="row">
+                <button className="primary" disabled={busy} onClick={() => void change({ caption })}>
+                    Save page
+                </button>
+                <button disabled={busy} onClick={cancel}>Cancel</button>
+            </div>
+            {page && (
+                <div className="row">
+                    <button
+                        disabled={busy || !page.order || caption !== page.caption}
+                        onClick={() => void change('Earlier')}
+                    >
+                        Earlier
+                    </button>
+                    <button
+                        disabled={busy || page.order === count - 1 || caption !== page.caption}
+                        onClick={() => void change('Later')}
+                    >
+                        Later
+                    </button>
+                    <button disabled={busy} onClick={() => void change('Remove')}>Remove page</button>
+                </div>
+            )}
+        </div>
     );
 }
