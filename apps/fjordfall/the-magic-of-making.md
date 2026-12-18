@@ -87,3 +87,18 @@ and tap the four arrows beside a feature. Move the smile up and right.
 the positions with the expression.
 
 ![Adjusting the smile independently on a golden boot](first-play/boot-smile.png)
+
+## Dress a trout
+
+Try the trout. Choose **Make 3D → Shape → Smooth**, then **Paint → Magic
+paint**. Set **Paint colour** to Orange and tap **Turn view**. Scroll down
+the finishes to try a different coat on the same fish. **Keep paint** saves
+your choice. The marking follows that paint around the fish, leaving the
+eye and the gold stripe alone. Try **Magical** for stars or **Starlight**
+for a pulse of light.
+
+| Original | Scales | Fur |
+| --- | --- | --- |
+| ![Plain trout](first-play/trout-Original.png) | ![Overlapping scales](first-play/trout-Scales.png) | ![Fine fur](first-play/trout-Fur.png) |
+| **Feathers** | **Flowers** | **Plates** |
+| ![Feather shafts](first-play/trout-Feathers.png) | ![Pink flowers](first-play/trout-Flowers.png) | ![Riveted panels](first-play/trout-Plates.png) |

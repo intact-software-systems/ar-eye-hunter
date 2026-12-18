@@ -27,6 +27,52 @@ vec3 finishDrawing(vec3 ink, float style, float edge, float sky) {
     float diagonal = p.x * .57 - p.y;
     float tooth = fleck(floor(p * 12.0));
     float glow = smoothstep(.12,.95,tooth);
+    if (style == ${styleId('Scales')}) {
+        // Stagger the overlapping rows. The rim belongs to the scale above it.
+        vec2 row = p / vec2(3.6, 2.25);
+        float seam = 1.;
+        float lip = 0.;
+        for (int i = 0; i < 2; i++) {
+            float band = floor(row.y) + float(i);
+            float x = fract(row.x + band*.5) - .5;
+            float arc = band + .88*x*x - row.y;
+            seam = min(seam,abs(arc));
+            lip = max(lip,1.-smoothstep(.02,.1,abs(arc+.13)));
+        }
+        float shine = .18*lip + .09*edge;
+        return ink*(.48+.55*smoothstep(.025,.095,seam)+.3*lip)+vec3(.6,.98,1.)*shine;
+    }
+    if (style == ${styleId('Fur')}) {
+        float flow = p.x + .27*sin(p.y*1.1+p.x*.63);
+        vec2 strand = vec2(flow*5.,p.y*.45);
+        strand.y += fleck(vec2(floor(strand.x),2.));
+        float hair = fleck(floor(strand));
+        float tip = smoothstep(.15,.96,fract(strand.y));
+        return ink*(.57+.64*hair+.16*tooth)+vec3(1.,.83,.64)*(.18*tip*hair+.17*edge);
+    }
+    if (style == ${styleId('Feathers')}) {
+        vec2 quill = vec2(fract((p.x+.22*p.y)*.27)-.5,p.y);
+        float shaft = 1.-smoothstep(.012,.052,abs(quill.x));
+        float vane = sin(quill.y*5.4-abs(quill.x)*11.);
+        float shade = .86+.21*vane+.35*quill.x-.28*smoothstep(.34,.48,abs(quill.x));
+        return ink*shade + vec3(.9,.86,.61)*(.37*shaft+.09*edge);
+    }
+    if (style == ${styleId('Flowers')}) {
+        vec2 bed = p*.19;
+        bed.x += .5*floor(bed.y);
+        vec2 d = fract(bed)-.5;
+        float radius = length(d);
+        float petals = .29+.082*cos(5.*atan(d.y,d.x+.0001));
+        vec3 flower = mix(ink,vec3(1.,.64,.79),1.-smoothstep(petals-.035,petals,radius));
+        return mix(flower,vec3(1.,.52,.028),1.-smoothstep(.075,.115,radius));
+    }
+    if (style == ${styleId('Plates')}) {
+        vec2 plate = abs(fract(p*.2)-.5);
+        float rim = max(plate.x,plate.y);
+        float bolt = 1.-smoothstep(.036,.073,length(plate-.345));
+        float sheen = .26*smoothstep(.32,.44,rim)+.18*sin(diagonal+sky*4.);
+        return mix(ink,vec3(.32),.22)*(.92+sheen-.69*smoothstep(.43,.485,rim))+vec3(.52*bolt);
+    }
     if (style == ${styleId('Painted wood')} || style == ${styleId('Carved wood')}) {
         vec2 knot = mod(p + 2.0, vec2(8.0,4.0)) - vec2(4.0,2.0);
         float rings = length(knot * vec2(.56,1.5));

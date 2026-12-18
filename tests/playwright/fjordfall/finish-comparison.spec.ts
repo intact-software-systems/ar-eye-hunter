@@ -1,6 +1,15 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 import sharp from 'sharp';
-import { button, picture, worldFile } from './studio-controls.ts';
+
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 const styles = ['Clay', 'Carved wood', 'Polished', 'Plush'];
 
@@ -41,6 +50,50 @@ function difference(first: Buffer, second: Buffer) {
     return changed;
 }
 
+async function captureDistinctFinish(page: Page, name: string, frames: Map<string, Buffer>) {
+    const frame = await trout(page, name);
+    for (const [previous, other] of frames) {
+        expect(difference(other, frame), previous + ' vs ' + name).toBeGreaterThan(20);
+    }
+    frames.set(name, frame);
+}
+
+async function openTroutPaint(page: Page) {
+    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Shape', 'Smooth', 'Paint', 'Magic paint']) {
+        await button(page, name).click();
+    }
+}
+
+async function verifySavedFinish(page: Page, style: string) {
+    await button(page, 'Keep paint').click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    const item = (await worldFile(page)).world.objects[0];
+    expect(item.surface).toBe('Smooth');
+    expect(item.paintProperties?.[3]?.style).toBe(style);
+    expect(item.sketch.overrides).toEqual({});
+}
+
+test('try five distinct textures on a turned smooth trout and keep the metal plates', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await openTroutPaint(page);
+    await page.getByLabel('Paint colour').selectOption({ label: 'Orange · Paint' });
+    await button(page, 'Turn view').click();
+    const frames = new Map([['Original', await trout(page, 'Original')]]);
+    for (const style of ['Scales', 'Fur', 'Feathers', 'Flowers', 'Plates']) {
+        const choice = button(page, style);
+        await choice.click();
+        await expect(choice).toHaveAttribute('aria-pressed', 'true');
+        await captureDistinctFinish(page, style, frames);
+    }
+    await picture(page, 'paint-options');
+    await verifySavedFinish(page, 'Plates');
+});
+
 for (const quality of ['Low', 'High']) {
     test('compare a trout by day and night offline on ' + quality, async ({ page, context, hasTouch }) => {
         await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -64,20 +117,8 @@ for (const quality of ['Low', 'High']) {
         if (quality === 'Low') {
             await page.getByLabel('Interface theme').selectOption('High contrast');
         }
-        for (
-            const name of [
-                'Close',
-                'Start drawing',
-                'Try the trout',
-                'Make 3D',
-                'Shape',
-                'Smooth',
-                'Paint',
-                'Magic paint'
-            ]
-        ) {
-            await button(page, name).click();
-        }
+        await button(page, 'Close').click();
+        await openTroutPaint(page);
         await picture(page, 'open');
         await inspectControls(page);
         await expect(button(page, 'Resume preview')).toBeVisible();
@@ -96,12 +137,7 @@ for (const quality of ['Low', 'High']) {
                 }
                 await expect(choice).toHaveAttribute('aria-pressed', 'true');
                 await expect(button(page, light)).toHaveAttribute('aria-pressed', 'true');
-                const name = light + '-' + style;
-                const frame = await trout(page, name);
-                for (const [previous, other] of frames) {
-                    expect(difference(other, frame), previous + ' vs ' + name).toBeGreaterThan(20);
-                }
-                frames.set(name, frame);
+                await captureDistinctFinish(page, light + '-' + style, frames);
             }
         }
         await button(page, 'Turn view').press('Enter');
@@ -111,14 +147,6 @@ for (const quality of ['Low', 'High']) {
         await picture(page, 'landscape');
         await inspectControls(page);
         await button(page, 'Carved wood').click();
-        await button(page, 'Keep paint').click();
-        await button(page, 'Place in world').click();
-        await button(page, 'Place').click();
-        await expect(button(page, 'Saved')).toBeVisible();
-        await page.reload();
-        const item = (await worldFile(page)).world.objects[0];
-        expect(item.surface).toBe('Smooth');
-        expect(item.paintProperties?.[3]?.style).toBe('Carved wood');
-        expect(item.sketch.overrides).toEqual({});
+        await verifySavedFinish(page, 'Carved wood');
     });
 }
