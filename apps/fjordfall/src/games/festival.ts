@@ -1,6 +1,8 @@
 import { defaults, setAbility } from '../abilities/ability.ts';
 import { createTrout } from '../drawing/create-trout.ts';
 import { createShellFactory } from '../library/village/create-shell-factory.ts';
+import { song } from '../rules/tunes.ts';
+import { createTerrain } from '../terrain/landscapes.ts';
 import { createObject, createWorld, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
 import { miniatureCopy } from '../world/miniature-copy.ts';
 import { instantiate } from './templates.ts';
@@ -15,10 +17,13 @@ export const events = [
     'Great Flying Parade',
     'Impossible Race',
     'Delivery Challenge',
-    'Wonderful Machine'
+    'Wonderful Machine',
+    'Night of Lights',
+    'Grand Exhibition'
 ] as const;
 export interface Festival {
     readonly event: typeof events[number];
+    readonly quiet?: boolean;
     readonly width: number;
     readonly offset?: number;
     readonly power?: 'Drive' | 'Fly' | 'Auto';
@@ -47,7 +52,7 @@ function parade(item: WorldObject, width: number, index: number): WorldObject {
 }
 
 export function festivalWorld(
-    { id, event, width, art, offset = 0, power = 'Drive' }: Festival & { readonly id: string; }
+    { id, event, width, art, quiet = true, offset = 0, power = 'Drive' }: Festival & { readonly id: string; }
 ): FjordWorld {
     const world = { ...createWorld(id), name: event };
     if (event === 'Wonderful Machine') {
@@ -64,6 +69,35 @@ export function festivalWorld(
         const { item } = miniatureCopy({ ...base, name: source.name }, source);
         return event === 'Great Flying Parade' ? parade(item, width, index) : item;
     });
+    if (event === 'Night of Lights') {
+        return {
+            ...world,
+            terrain: { ...createTerrain('Blank world', 256, 174), night: true },
+            objects: objects.map((item, index) => ({
+                ...item,
+                x: [0, -2, 2][index],
+                z: 7.6,
+                light: ['#ffbf52', '#8df8ff', '#ff99ca'][index],
+                rules: [{
+                    id: 'lights',
+                    trigger: 'Interact',
+                    actions: [
+                        ...objects.map((other) => ({
+                            kind: 'Light up' as const,
+                            target: other === item ? 'self' : other.id
+                        })),
+                        ...quiet
+                            ? []
+                            : [{
+                                kind: 'Play sound' as const,
+                                target: 'self',
+                                sound: [song(['C', 'D', 'E']), song(['G', 'E', 'C']), song(['D', 'G', 'A'])][index]
+                            }]
+                    ]
+                }]
+            }))
+        };
+    }
     if (course) {
         const delivery = event === 'Delivery Challenge';
         const track = instantiate(world, delivery ? 'Delivery' : 'Race');

@@ -15,3 +15,11 @@ The first browser test could not find the festival. The first geometry check lac
 Choose Drive, Fly or Auto, then place the gates left, straight or right. The first drawing carries the player along a practice course. Auto uses the same checkpoints as a rideable Move path. Watch the objective prompts to spot a missed parcel or gate. Edit the layout in the new world. Restart for a fresh parcel. Wonderful Machine opens a separate shell factory with the existing size sensor, signal trace and delivery cart. Link the feeder, inspect a stop, send the cart or reset. This demonstration uses the factory kit, independent of your cast.
 
 The initial simulation caught a flyer stuck at ground level. Starting a quarter metre up let both flight and road finish both straight courses. A new test failed for unassisted delivery before the rideable route was added. The turn now works on idle input. Six focused tests and app typecheck passed. Four WebKit journeys covered offline rehearsal, both Fly launches, custom gates, and linking the factory until Send cart became available. Review moved storage errors outside the cast picker so the machine can report them too.
+
+## Night of Lights and Grand Exhibition
+
+Interact with any lantern drawing to light the group. The default is steady and silent. Opt into three-note tunes for a different melody per drawing. Lighting stays in the festival world, so returning to the earlier world brings back its own sky. Two failing night tests now illuminate three drawings and confirm zero or one audio cue on the same interaction.
+
+Grand Exhibition starts with a preview of the invitation. **Visit solo** creates a local display world. To host, open **Edit world → Worlds → Together → Host**. Check the drawing names and images before inviting. Watch is the default. Build together explicitly permits edits to the shared copy. Guests can keep copies in either role. Share the code privately and end the visit through the existing room controls.
+
+Both new browser tests initially failed on missing festival choices. WebKit now verifies silent night rules and a private visit up to the explicit Share copy action. These tests create no live room and invite nobody.

@@ -48,3 +48,31 @@ for (const name of ['Impossible Race', 'Delivery Challenge', 'Wonderful Machine'
         expect(world.objects.some((o) => o.x === -1)).toBe(true);
     });
 }
+
+test('preview an invitation and open only a local exhibition', async ({ page }) => {
+    await page.goto('/');
+    for (const action of ['Start drawing', 'Home screen', 'Choose world', 'Festival of Inventions']) {
+        await button(page, action).click();
+    }
+    await page.getByLabel('Festival event').selectOption('Grand Exhibition', { timeout: 3000 });
+    await expect(page.getByText(/Watch.*Build together/)).toBeVisible();
+    await button(page, 'Visit solo').click();
+    await button(page, 'Edit world').click();
+    await button(page, 'Worlds').click();
+    await button(page, 'Together').click();
+    await button(page, 'Host').click();
+    await expect(button(page, 'Share copy')).toBeVisible();
+});
+
+test('play Night of Lights without music by default', async ({ page }) => {
+    await page.goto('/');
+    for (const action of ['Start drawing', 'Home screen', 'Choose world', 'Festival of Inventions']) {
+        await button(page, action).click();
+    }
+    await page.getByLabel('Festival event').selectOption('Night of Lights', { timeout: 3000 });
+    await button(page, 'Visit at night').click();
+    await button(page, 'Edit world').click();
+    const { world } = await worldFile(page);
+    expect(world.terrain?.night).toBe(true);
+    expect(world.objects[0].rules[0].actions.map((a) => a.kind)).toEqual(['Light up']);
+});

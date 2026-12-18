@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTrickPlayback } from '../controls/companion-tricks.tsx';
 import { TrickStage } from '../controls/trick-stage.tsx';
 import { events, festivalTrout, festivalWorld, type Festival } from '../games/festival.ts';
+import { Thumbnail } from '../rules/target-picker.tsx';
 import { savedWorldName } from '../terrain/favourites/world-favourites.ts';
 import type { TrickMove } from '../world/companion-choice.ts';
 import { projectName, type WorldObject } from '../world/fjord-world.ts';
@@ -29,12 +30,15 @@ export function FestivalHall({ studio, enter, pending, setPending }: Props) {
     const course = event === 'Impossible Race' || event === 'Delivery Challenge';
     const [power, ride] = useState<'Drive' | 'Fly' | 'Auto'>('Drive');
     const [offset, aim] = useState(0);
+    const [quiet, mute] = useState(true);
+    const night = event === 'Night of Lights';
+    const exhibition = event === 'Grand Exhibition';
     const parade = event === 'Great Flying Parade';
     async function open() {
         if (studio.room || pending || !canSwitchWorld(view) || studio.snapshot() !== view) {
             return;
         }
-        const world = festivalWorld({ event, width, power, offset, art: cast, id: studio.nextId() });
+        const world = festivalWorld({ quiet, event, width, power, offset, art: cast, id: studio.nextId() });
         const [error] = validateWorld(world);
         if (error) {
             report(error);
@@ -103,13 +107,55 @@ export function FestivalHall({ studio, enter, pending, setPending }: Props) {
                         />
                     </label>
                 )
+                : night
+                ? (
+                    <>
+                        <small>Walk up to a drawing. Interact to light the group or turn it off.</small>
+                        <select
+                            aria-label="Music"
+                            value={quiet ? 'Silent' : 'Tunes'}
+                            onChange={(e) => mute(e.target.value === 'Silent')}
+                        >
+                            <option value="Silent">Steady · silent</option>
+                            <option value="Tunes">Steady · play tunes</option>
+                        </select>
+                    </>
+                )
+                : exhibition
+                ? <Invitation cast={cast} />
                 : <Show cast={cast} />}
             <button className="primary" disabled={pending || !canSwitchWorld(view)} onClick={() => void open()}>
-                {machine ? 'Start machine' : course ? 'Start practice' : parade ? 'Watch parade' : 'Keep exhibits'}
+                {machine
+                    ? 'Start machine'
+                    : course
+                    ? 'Start practice'
+                    : parade
+                    ? 'Watch parade'
+                    : night
+                    ? 'Visit at night'
+                    : exhibition
+                    ? 'Visit solo'
+                    : 'Keep exhibits'}
             </button>
             {issue && <p role="alert">{issue}</p>}
             {!machine && <PerformerPicker studio={studio} art={art} choose={choose} />}
         </div>
+    );
+}
+
+function Invitation({ cast }: { readonly cast: readonly WorldObject[]; }) {
+    return (
+        <>
+            <strong>Invitation preview · Grand Exhibition</strong>
+            <div className="row">{cast.map((item, i) => <Thumbnail key={i} item={item} fit />)}</div>
+            <small>
+                Guests can keep copies. Watch lets them look around. Build together lets them edit the shared copy.
+            </small>
+            <small>
+                To invite friends after rehearsing, choose Edit world → Worlds → Together → Host. Review before Share
+                copy. Keep the code private.
+            </small>
+        </>
     );
 }
 
