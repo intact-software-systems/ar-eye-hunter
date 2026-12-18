@@ -1,9 +1,11 @@
 import { spawn } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { WebSocketServer } from 'ws';
+import { readCloseEvidence } from '../../../apps/rallar-black-box/scripts/headless-worker-close.ts';
 
 const repoRoot = path.resolve(__dirname, '../../..');
 
@@ -61,7 +63,14 @@ async function listenOnLoopback(server: Server): Promise<number> {
             resolve();
         });
     });
-    const address = server.address() as AddressInfo;
+    return listenPort(server);
+}
+
+function listenPort(server: WebSocketServer | Server): number {
+    const address = server.address();
+    if (!address || typeof address === 'string') {
+        throw new Error('Expected a listening TCP server');
+    }
     return address.port;
 }
 
@@ -105,7 +114,7 @@ window.__blackBoxRallar = { close: async () => { ${closeBody} } };
 async function startHeldReadAgent(closeBody: string): Promise<HeldReadAgent> {
     const readServer = new WebSocketServer({ host: '127.0.0.1', port: 0 });
     await new Promise<void>((resolve) => readServer.once('listening', () => resolve()));
-    const readUrl = `ws://127.0.0.1:${(readServer.address() as AddressInfo).port}/held-read`;
+    const readUrl = `ws://127.0.0.1:${listenPort(readServer)}/held-read`;
     const readOpened = new Promise<void>((resolve) => readServer.once('connection', () => resolve()));
     const readClosed = new Promise<Readonly<{ code: number; reason: string; }>>((resolve) => {
         readServer.once('connection', (socket) => {
@@ -126,8 +135,8 @@ async function startHeldReadAgent(closeBody: string): Promise<HeldReadAgent> {
 }
 
 function toHeldReadWorkerEnv(agent: HeldReadAgent, pageDisconnectTimeoutMs: number): NodeJS.ProcessEnv {
-    const spaUrl = `http://127.0.0.1:${(agent.spaServer.address() as AddressInfo).port}`;
-    const controlUrl = `http://127.0.0.1:${(agent.controlServer.address() as AddressInfo).port}`;
+    const spaUrl = `http://127.0.0.1:${listenPort(agent.spaServer)}`;
+    const controlUrl = `http://127.0.0.1:${listenPort(agent.controlServer)}`;
     return {
         ...process.env,
         RALLAR_BLACK_BOX_SPA_URL: spaUrl,
@@ -186,6 +195,52 @@ async function within<T>(
 }
 
 describe('rallar-black-box headless worker script', () => {
+    it('keeps the control socket alive through a delayed cleanup acknowledgement before destroying the page', async () => {
+        const directory = await mkdtemp(path.join(tmpdir(), 'held-ack-'));
+        const agent = await startHeldReadAgent(`
+            socket.addEventListener('message', () => socket.close(1000, 'cleanup acknowledged'));
+            socket.send('cleanup');
+            return { status: 'closed' };
+        `);
+        let runningWorker: ReturnType<typeof startHeadlessWorker> | undefined;
+        const cleanup = Promise.withResolvers<void>();
+        agent.readServer.once('connection', (socket) => {
+            socket.once('message', () => cleanup.resolve());
+        });
+        try {
+            runningWorker = startHeadlessWorker({
+                ...toHeldReadWorkerEnv(agent, 10_000),
+                RALLAR_BLACK_BOX_CLOSE_EVIDENCE_DIR: directory
+            });
+            await within(waitForOutput(runningWorker, 'headless agents are registered'), 15_000, 'Agent not registered');
+            expect(runningWorker.worker.kill('SIGTERM')).toBe(true);
+            await within(cleanup.promise, 5_000, 'Cleanup did not reach the control port');
+            const phase = await within(
+                Promise.race([
+                    agent.readClosed.then(() => 'destroyed'),
+                    waitForOutput(runningWorker, 'awaiting control close').then(() => 'pending')
+                ]),
+                5_000,
+                'Missing control close'
+            );
+            expect(phase).toBe('pending');
+            for (const socket of agent.readServer.clients) {
+                socket.send('accepted');
+            }
+            expect(await within(agent.readClosed, 5_000, 'No close handshake')).toEqual({
+                code: ORDERLY_CLOSE_CODE,
+                reason: 'cleanup acknowledged'
+            });
+            await writeFile(path.join(directory, HELD_READ_AGENT_ID + '.closed'), '');
+            expect((await within(runningWorker.result, 10_000, 'Worker did not exit')).exitCode).toBe(0);
+            expect(await readCloseEvidence(directory, HELD_READ_AGENT_ID)).toMatchObject({ status: 'acknowledged' });
+        }
+        finally {
+            await stopWorker(runningWorker);
+            await stopHeldReadAgent(agent);
+            await rm(directory, { recursive: true, force: true });
+        }
+    }, 45_000);
     it('redacts malformed credential-bearing startup configuration errors', async () => {
         const env: NodeJS.ProcessEnv = {
             ...process.env,
@@ -213,16 +268,13 @@ describe('rallar-black-box headless worker script', () => {
     });
 
     it('exits gracefully when SIGTERM interrupts agent registration', async () => {
-        let markRegistrationStarted!: () => void;
-        const registrationStarted = new Promise<void>((resolve) => {
-            markRegistrationStarted = resolve;
-        });
+        const registrationStarted = Promise.withResolvers<void>();
         const spaServer = createServer((_request, response) => {
             response.writeHead(200, { 'Content-Type': 'text/html' });
             response.end('<!doctype html><html><body>worker test</body></html>');
         });
         const controlServer = createServer(() => {
-            markRegistrationStarted();
+            registrationStarted.resolve();
         });
         let runningWorker: ReturnType<typeof startHeadlessWorker> | undefined;
 
@@ -255,7 +307,7 @@ describe('rallar-black-box headless worker script', () => {
             });
 
             await within(
-                registrationStarted,
+                registrationStarted.promise,
                 10_000,
                 'Worker did not start registration'
             );
@@ -276,14 +328,7 @@ describe('rallar-black-box headless worker script', () => {
             );
         }
         finally {
-            if (
-                runningWorker &&
-                runningWorker.worker.exitCode === null &&
-                runningWorker.worker.signalCode === null
-            ) {
-                runningWorker.worker.kill('SIGKILL');
-                await runningWorker.result.catch(() => undefined);
-            }
+            await stopWorker(runningWorker);
             await closeServer(controlServer);
             await closeServer(spaServer);
         }
@@ -320,12 +365,20 @@ describe('rallar-black-box headless worker script', () => {
         }
     }, 45_000);
 
-    it('closes the browser context once a page disconnect exceeds its bound', async () => {
-        const agent = await startHeldReadAgent('await new Promise(() => undefined);');
+    it.each([
+        { stage: 'runtime close', closeBody: 'await new Promise(() => undefined);' },
+        { stage: 'missing controller acknowledgement', closeBody: 'return { status: "closed" };' }
+    ])('closes the context when $stage exceeds the shared disconnect bound', async ({ closeBody }) => {
+        const agent = await startHeldReadAgent(closeBody);
+        const directory = await mkdtemp(path.join(tmpdir(), 'missing-ack-'));
         let runningWorker: ReturnType<typeof startHeadlessWorker> | undefined;
 
         try {
-            runningWorker = startHeadlessWorker(toHeldReadWorkerEnv(agent, 500));
+            await writeFile(path.join(directory, 'other-agent.closed'), '');
+            runningWorker = startHeadlessWorker({
+                ...toHeldReadWorkerEnv(agent, 500),
+                RALLAR_BLACK_BOX_CLOSE_EVIDENCE_DIR: directory
+            });
             await within(agent.readOpened, 15_000, 'Agent page did not open its held read');
             await within(
                 waitForOutput(runningWorker, 'headless agents are registered'),
@@ -338,10 +391,12 @@ describe('rallar-black-box headless worker script', () => {
             expect.soft(result.exitCode).toBe(0);
             expect.soft(result.output).toContain(`Agent ${HELD_READ_AGENT_ID} page disconnect exceeded 500ms`);
             expect.soft(result.output).toContain('Rallar black-box headless worker stopped.');
+            expect(await readCloseEvidence(directory, HELD_READ_AGENT_ID)).toMatchObject({ status: 'timeout' });
         }
         finally {
             await stopWorker(runningWorker);
             await stopHeldReadAgent(agent);
+            await rm(directory, { recursive: true, force: true });
         }
     }, 45_000);
 });

@@ -2,17 +2,28 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 import type { WebSocketServerMessageContext } from '@shared/services/queue-message-callbacks.ts';
 import type { WsServerLiveSendResult } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
 import type { WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
+import type { RTC_SIGNALING_STAGES, RtcSignalingQueryDetails } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
 import type { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
-import { toError } from '@shared/resilience/to-error.ts';
-import { recordRallarTiming, type RallarTimingSink } from '../observability/timing.ts';
+import {
+    recordRallarTiming,
+    type RallarTimingSink,
+    type RallarTimingStatus
+} from '../observability/timing.ts';
 import { encodeLiveWsNotice } from '../queue-pubsub/live-ws-notice.ts';
 import type { RallarServerWsRouterOptions } from '../websocket/router/rallar-server-ws-router-contracts.ts';
 import { decodeRtcSignalingRoute } from './decode-rtc-signaling-route.ts';
 import { isInstanceLocalRtcSignal } from './is-instance-local-rtc-signal.ts';
+
+/** Invokes one dispatch in an isolated query scope. The same scope remains active until its timing row is recorded. */
+export interface RtcSignalingQueryTiming {
+    run<T>(action: () => Promise<T>): Promise<T>;
+    getDetails(): RtcSignalingQueryDetails | undefined;
+}
 
 export interface InstallRtcSignalingWsTopicInput {
     readonly service: WsQueueBoxServerService;
@@ -28,6 +39,7 @@ export interface InstallRtcSignalingWsTopicInput {
      * the `ws-receipt` row of the same `msgId` dates its receipt.
      */
     readonly timing: RallarTimingSink | undefined;
+    readonly queryTiming?: RtcSignalingQueryTiming;
 }
 
 interface RelayRtcSignalingMessageInput extends InstallRtcSignalingWsTopicInput {
@@ -44,14 +56,17 @@ interface PublishRtcSignalingNoticeInput {
     readonly expiresAtMs: number;
 }
 
-/** One signal's local send, which every later step of its relay is timed and reported against. */
+/** Boundaries reached by one dispatch, including a stage whose effect throws. */
 interface RtcSignalingRelayAttempt {
     readonly relay: RelayRtcSignalingMessageInput;
-    readonly sent: WsServerLiveSendResult;
     readonly dispatchedAtMs: number;
+    sent: Pick<WsServerLiveSendResult, 'sentCount' | 'recipientCount'>;
+    operation: RtcSignalingRelayOperation;
+    currentnessStartedAtMs: number | undefined;
+    publicationStartedAtMs: number | undefined;
 }
 
-type RtcSignalingRelayOperation = 'local-send' | 'cluster-notice' | 'undelivered';
+type RtcSignalingRelayOperation = typeof RTC_SIGNALING_STAGES.relay[number];
 
 export function installRtcSignalingWsTopic(input: InstallRtcSignalingWsTopicInput): void {
     input.service.onInboxMessageDo(AppTopics.rtcSignaling, {
@@ -68,13 +83,16 @@ export function installRtcSignalingWsTopic(input: InstallRtcSignalingWsTopicInpu
                 throw new TypeError(route.left.message);
             }
             if (route.right) {
-                return relayRtcSignalingMessage({
+                const relay = {
                     ...input,
                     message,
                     entry,
                     context,
                     recipientSessionId: route.right.toId
-                });
+                };
+                return input.timing && input.queryTiming
+                    ? input.queryTiming.run(() => relayRtcSignalingMessage(relay))
+                    : relayRtcSignalingMessage(relay);
             }
             return Promise.resolve();
         }
@@ -91,27 +109,50 @@ async function relayRtcSignalingMessage(relay: RelayRtcSignalingMessageInput): P
         throw new TypeError('Admitted RTC signaling has no authenticated source scope.');
     }
     const expiresAtMs = relay.entry.audit.expiryTs.epochMilliseconds;
-    const dispatchedAtMs = relay.nowEpochMs();
-    if (expiresAtMs <= dispatchedAtMs) {
-        return;
-    }
-    const sent = sendRtcSignalHere(relay, scope, expiresAtMs);
-    const attempt = { relay, sent, dispatchedAtMs };
-    if (!relay.publication) {
-        recordRtcSignalingRelayTiming(attempt, sent.sentCount > 0 ? 'local-send' : 'undelivered', undefined);
-        return;
-    }
-    if (sent.sentCount > 0 && await readSentConnectionCurrentness(relay)) {
-        recordRtcSignalingRelayTiming(attempt, 'local-send', undefined);
-        return;
-    }
+    const attempt: RtcSignalingRelayAttempt = {
+        relay,
+        dispatchedAtMs: relay.nowEpochMs(),
+        sent: { recipientCount: 0, sentCount: 0 },
+        operation: 'undelivered',
+        currentnessStartedAtMs: undefined,
+        publicationStartedAtMs: undefined
+    };
+    let status: RallarTimingStatus = 'ok';
+    let publicationError: Error | undefined;
     try {
+        if (expiresAtMs <= attempt.dispatchedAtMs) {
+            attempt.operation = 'expired-before-dispatch';
+            return;
+        }
+        attempt.sent = sendRtcSignalHere(relay, scope, expiresAtMs);
+        if (attempt.sent.sentCount > 0) {
+            attempt.operation = 'local-send';
+            const connection = relay.publication && relay.context.server.connections.get(relay.recipientSessionId);
+            if (connection) {
+                attempt.currentnessStartedAtMs = relay.timing ? relay.nowEpochMs() : undefined;
+                if (await relay.readConnectionCurrentness(connection)) {
+                    return;
+                }
+            }
+        }
+        if (!relay.publication) {
+            return;
+        }
+        attempt.operation = 'cluster-notice';
+        attempt.publicationStartedAtMs = relay.timing ? relay.nowEpochMs() : undefined;
         await publishRtcSignalingNotice({ relay, publication: relay.publication, scope, expiresAtMs });
-        recordRtcSignalingRelayTiming(attempt, 'cluster-notice', undefined);
     }
     catch (error) {
-        recordRtcSignalingRelayTiming(attempt, 'cluster-notice', toError(error));
+        status = 'error';
+        if (attempt.operation === 'cluster-notice') {
+            publicationError = toError(error);
+        }
         throw error;
+    }
+    finally {
+        if (relay.timing) {
+            recordRtcSignalingRelayTiming(attempt, status, publicationError);
+        }
     }
 }
 
@@ -133,11 +174,6 @@ function sendRtcSignalHere(
         console.error(`Local RTC signaling send failed for ${sent.failedCount} recipients.`);
     }
     return sent;
-}
-
-async function readSentConnectionCurrentness(relay: RelayRtcSignalingMessageInput): Promise<boolean> {
-    const connection = relay.context.server.connections.get(relay.recipientSessionId);
-    return connection !== undefined && await relay.readConnectionCurrentness(connection);
 }
 
 /**
@@ -169,10 +205,13 @@ async function publishRtcSignalingNotice(input: PublishRtcSignalingNoticeInput):
 
 function recordRtcSignalingRelayTiming(
     attempt: RtcSignalingRelayAttempt,
-    operation: RtcSignalingRelayOperation,
-    error: Error | undefined
+    status: RallarTimingStatus,
+    publicationError: Error | undefined
 ): void {
-    const { relay, sent } = attempt;
+    const { relay, sent, operation, dispatchedAtMs, currentnessStartedAtMs, publicationStartedAtMs } = attempt;
+    const end = relay.nowEpochMs();
+    const socketEnd = currentnessStartedAtMs ?? publicationStartedAtMs ?? end;
+    const currentnessEnd = publicationStartedAtMs ?? end;
     recordRallarTiming({
         sink: relay.timing,
         event: {
@@ -181,14 +220,34 @@ function recordRtcSignalingRelayTiming(
             sessionId: relay.recipientSessionId,
             traceId: relay.message.id.traceId,
             details: {
+                ...readRelayQueryDetails(relay.queryTiming),
                 msgId: relay.message.id.msgId,
                 senderId: relay.message.id.senderId,
                 recipientCount: sent.recipientCount,
-                sentCount: sent.sentCount
+                sentCount: sent.sentCount,
+                ...(operation === 'expired-before-dispatch'
+                    ? {}
+                    : { socketSendMs: Math.max(0, socketEnd - dispatchedAtMs) }),
+                ...(currentnessStartedAtMs === undefined
+                    ? {}
+                    : { currentnessMs: Math.max(0, currentnessEnd - currentnessStartedAtMs) }),
+                ...(publicationStartedAtMs === undefined
+                    ? {}
+                    : { publicationMs: Math.max(0, end - publicationStartedAtMs) })
             }
         },
-        status: error === undefined ? 'ok' : 'error',
-        durationMs: relay.nowEpochMs() - attempt.dispatchedAtMs,
-        ...(error === undefined ? {} : { error })
+        status,
+        durationMs: Math.max(0, end - dispatchedAtMs),
+        ...(publicationError === undefined ? {} : { error: publicationError })
     });
+}
+
+function readRelayQueryDetails(queryTiming: RtcSignalingQueryTiming | undefined): RtcSignalingQueryDetails | undefined {
+    try {
+        return queryTiming?.getDetails();
+    }
+    catch {
+        // A diagnostic read must never replace a relay outcome or cause a second delivery.
+        return undefined;
+    }
 }

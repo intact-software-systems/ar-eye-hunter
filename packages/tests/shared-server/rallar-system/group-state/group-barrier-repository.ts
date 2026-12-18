@@ -19,15 +19,9 @@ export class GroupBarrierRepository extends FakeRuntimeStateRepository {
     hotPathListReads = 0;
     snapshotListReads = 0;
     serializeGroupTestTransactions = true;
-    private groupReadsRemaining = 0;
-    private groupReadsArrived = 0;
-    private releaseGroupReads: (() => void) | undefined;
-    private presenceReadsRemaining = 0;
-    private presenceReadsArrived = 0;
-    private releasePresenceReads: (() => void) | undefined;
-    private admissionReadsRemaining = 0;
-    private admissionReadsArrived = 0;
-    private releaseAdmissionReads: (() => void) | undefined;
+    private groupReads = new ReadBarrier(0);
+    private presenceReads = new ReadBarrier(0);
+    private admissionReads = new ReadBarrier(0);
     private barrierTransactionTail: Promise<void> = Promise.resolve();
     private presenceSummaryConflictsRemaining = 0;
     private groupConflictsRemaining = 0;
@@ -53,18 +47,15 @@ export class GroupBarrierRepository extends FakeRuntimeStateRepository {
     }
 
     armGroupReadBarrier(readers: number): void {
-        this.groupReadsRemaining = readers;
-        this.groupReadsArrived = 0;
+        this.groupReads = new ReadBarrier(readers);
     }
 
     armPresenceReadBarrier(readers: number): void {
-        this.presenceReadsRemaining = readers;
-        this.presenceReadsArrived = 0;
+        this.presenceReads = new ReadBarrier(readers);
     }
 
     armAdmissionReadBarrier(readers: number): void {
-        this.admissionReadsRemaining = readers;
-        this.admissionReadsArrived = 0;
+        this.admissionReads = new ReadBarrier(readers);
     }
 
     holdGroupReadsFor(key: string): ManualRepositoryGateControl {
@@ -117,12 +108,6 @@ export class GroupBarrierRepository extends FakeRuntimeStateRepository {
         ) {
             this.hotPathListReads += 1;
         }
-        if (
-            (namespace === 'group-state:members' || namespace === 'group-state:sessions') &&
-            new Error().stack?.includes('readStableStateSnapshot')
-        ) {
-            this.snapshotListReads += 1;
-        }
         return super.findEntriesByPrefix(namespace, keyPrefix);
     }
 
@@ -132,14 +117,14 @@ export class GroupBarrierRepository extends FakeRuntimeStateRepository {
         if (namespace === 'group-state:groups' && this.heldGroupRead?.key === key) {
             await this.heldGroupRead.arrive();
         }
-        if (namespace === 'group-state:groups' && this.groupReadsRemaining > 0) {
-            await this.waitAtBarrier('group');
+        if (namespace === 'group-state:groups' && this.groupReads.remaining > 0) {
+            await this.groupReads.arrive();
         }
-        if (namespace === 'group-state:sessions' && this.presenceReadsRemaining > 0) {
-            await this.waitAtBarrier('presence');
+        if (namespace === 'group-state:sessions' && this.presenceReads.remaining > 0) {
+            await this.presenceReads.arrive();
         }
-        if (namespace === 'group-state:presence-admissions' && this.admissionReadsRemaining > 0) {
-            await this.waitAtBarrier('admission');
+        if (namespace === 'group-state:presence-admissions' && this.admissionReads.remaining > 0) {
+            await this.admissionReads.arrive();
         }
         return value;
     }
@@ -161,10 +146,7 @@ export class GroupBarrierRepository extends FakeRuntimeStateRepository {
         if (stack?.includes('readGroupMutation')) {
             this.hotPathListReads += prefixSelectors.length;
         }
-        if (
-            stack?.includes('readStableStateSnapshot') ||
-            stack?.includes('readGroupStateAuthorityBatch')
-        ) {
+        if (stack?.includes('readGroupStateAuthorityBatch')) {
             this.snapshotListReads += prefixSelectors.length;
         }
 
@@ -178,22 +160,22 @@ export class GroupBarrierRepository extends FakeRuntimeStateRepository {
         if (groupSelector && this.heldGroupRead?.key === groupSelector.key) {
             await this.heldGroupRead.arrive();
         }
-        if (groupSelector && this.groupReadsRemaining > 0) {
-            await this.waitAtBarrier('group');
+        if (groupSelector && this.groupReads.remaining > 0) {
+            await this.groupReads.arrive();
         }
         if (
             keySelectors.some((selector) => selector.namespace === 'group-state:sessions') &&
-            this.presenceReadsRemaining > 0
+            this.presenceReads.remaining > 0
         ) {
-            await this.waitAtBarrier('presence');
+            await this.presenceReads.arrive();
         }
         if (
             keySelectors.some(
                 (selector) => selector.namespace === 'group-state:presence-admissions'
             ) &&
-            this.admissionReadsRemaining > 0
+            this.admissionReads.remaining > 0
         ) {
-            await this.waitAtBarrier('admission');
+            await this.admissionReads.arrive();
         }
         return selections;
     }
@@ -279,67 +261,38 @@ export class GroupBarrierRepository extends FakeRuntimeStateRepository {
             this.presenceSummaryGuards += 1;
         }
     }
+}
 
-    /**
-     * The fixture is deterministic: the last arrival continues at once and the
-     * earlier arrivals resume one macrotask later, so the last arrival's read,
-     * compute and transaction entry complete before any other reader can
-     * observe the same state, and every run exercises the same interleaving.
-     */
-    private async waitAtBarrier(kind: 'group' | 'presence' | 'admission'): Promise<void> {
-        if (kind === 'group') {
-            this.groupReadsArrived += 1;
-            if (this.groupReadsArrived === this.groupReadsRemaining) {
-                this.groupReadsRemaining = 0;
-                releaseAfterMacrotask(this.releaseGroupReads);
-                return;
-            }
-            await new Promise<void>((resolve) => {
-                this.releaseGroupReads = resolve;
-            });
+/** The last reader proceeds immediately. Earlier readers resume on the next task, after transaction entry. */
+class ReadBarrier {
+    private readonly release = Promise.withResolvers<void>();
+    remaining: number;
+
+    constructor(readers: number) {
+        this.remaining = readers;
+    }
+
+    async arrive(): Promise<void> {
+        this.remaining--;
+        if (this.remaining === 0) {
+            setTimeout(this.release.resolve, 0);
             return;
         }
-        if (kind === 'admission') {
-            this.admissionReadsArrived += 1;
-            if (this.admissionReadsArrived === this.admissionReadsRemaining) {
-                this.admissionReadsRemaining = 0;
-                releaseAfterMacrotask(this.releaseAdmissionReads);
-                return;
-            }
-            await new Promise<void>((resolve) => {
-                this.releaseAdmissionReads = resolve;
-            });
-            return;
-        }
-        this.presenceReadsArrived += 1;
-        if (this.presenceReadsArrived === this.presenceReadsRemaining) {
-            this.presenceReadsRemaining = 0;
-            releaseAfterMacrotask(this.releasePresenceReads);
-            return;
-        }
-        await new Promise<void>((resolve) => {
-            this.releasePresenceReads = resolve;
-        });
+        await this.release.promise;
     }
 }
 
-function releaseAfterMacrotask(release: (() => void) | undefined): void {
-    if (release !== undefined) {
-        setTimeout(release, 0);
-    }
-}
-
-type ManualRepositoryGateControl = Readonly<{
-    firstArrival: Promise<void>;
+interface ManualRepositoryGateControl {
+    readonly firstArrival: Promise<void>;
     arrivalCount(): number;
     release(): void;
-}>;
+}
 
-type ManualRepositoryGate = Readonly<{
-    key: string;
+interface ManualRepositoryGate {
+    readonly key: string;
     arrive(): Promise<void>;
     control(onRelease: () => void): ManualRepositoryGateControl;
-}>;
+}
 
 function createManualRepositoryGate(key: string): ManualRepositoryGate {
     let arrivals = 0;

@@ -7,7 +7,7 @@ import { toRuntimeStateReadBatchSelectedKey } from '../../../runtime-state/read-
 import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
 import type { RuntimeStateRepositoryLike } from '../../../runtime-state/runtime-state-repository.ts';
 import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
-import { StateSnapshotReadConflictError } from '../../state-events/state-snapshot-read.ts';
+import { StateSnapshotReadConflictError } from '../../state-events/state-snapshot-read-conflict-error.ts';
 import type { GroupStateCurrentSnapshotCache } from '../snapshot/group-state-current-snapshot-cache.ts';
 import type { GroupStateMembershipCache } from '../snapshot/group-state-membership-cache.ts';
 import { canonicalStoredGroup } from './aggregate/group-aggregate-repository.ts';
@@ -206,7 +206,7 @@ async function readActivePrincipalMembers(
     tally: PrincipalListTally
 ): Promise<readonly RuntimeStateEntryValue<GroupMember>[]> {
     const [storedMembers] = await readLiveSelections(input.repository, [toPrincipalMembersSelector(input)], tally);
-    return toActivePrincipalMembers(storedMembers!, input);
+    return toActivePrincipalMembers(storedMembers, input);
 }
 
 function toPrincipalMembersSelector(input: PrincipalGroupSelectionInput): RuntimeStateReadBatchSelector {
@@ -247,9 +247,9 @@ async function readPrincipalMembersAndGroups(
         tally
     );
     return {
-        members: toActivePrincipalMembers(storedMembers!, input),
+        members: toActivePrincipalMembers(storedMembers, input),
         groupsByKey: new Map(refs.flatMap((ref, index) => {
-            const [storedGroup] = storedGroups[index]!;
+            const [storedGroup] = storedGroups[index];
             const group = storedGroup === undefined ? undefined : canonicalStoredGroup(storedGroup, ref);
             return group === undefined ? [] : [[groupStateGroupStorageKey(ref), group.value]];
         }))

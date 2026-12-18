@@ -104,6 +104,26 @@ it.each(['enabled', 'disabled'] as const)('records signaling with %s routine pol
     const signaling = facade.records.defaultWrites.at(-1)?.diagnosticsPorts?.signalingDiagnostics;
     expect(signaling).toBeTypeOf('function');
     const retained: readonly RtcSignalingDiagnostics.Event[] = [
+        {
+            ...signalIdentity,
+            kind: 'signal-transport',
+            signalType: 'IceCandidate',
+            offerId: undefined,
+            disposition: 'receipt',
+            senderId: signalIdentity.peerSessionId,
+            msgId: 'candidate-message',
+            traceId: 'candidate-trace',
+            connectionGeneration: 1
+        },
+        {
+            ...signalIdentity,
+            kind: 'signal-transport',
+            disposition: 'submission',
+            senderId: signalIdentity.localSessionId,
+            msgId: 'message-1',
+            traceId: 'trace-1',
+            connectionGeneration: 1
+        },
         { ...signalIdentity, kind: 'service-signal-route', disposition: 'accepted-peer-result', result: 'signal-handle-failed' },
         { ...signalIdentity, kind: 'service-signal-route', disposition: 'policy-retry', result: undefined },
         {

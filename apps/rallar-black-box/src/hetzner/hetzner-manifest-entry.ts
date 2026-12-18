@@ -115,7 +115,7 @@ export function createManifestEntry(input: ManifestCatalogInput): HetznerDistrib
         targetPolicyMode: input.targetPolicyMode,
         rolePattern: input.rolePattern,
         ackTimeoutMs: ACK_TIMEOUT_MS,
-        barrier: toBarrierPolicy(input.barrier),
+        barrier: toBarrierPolicy(input),
         startMode: 'manual',
         expectedParticipantCount: input.agentCount,
         groupAssertions: input.groupAssertions,
@@ -157,7 +157,7 @@ export function createBudgetedManifestEntry(input: ManifestCatalogInput): Hetzne
             recommendedTerminalTimeoutSeconds: computeDistributedRunTerminalTimeoutSeconds({
                 recipes: input.recipes,
                 ackTimeoutMs: ACK_TIMEOUT_MS,
-                barrier: toBarrierPolicy(input.barrier)
+                barrier: toBarrierPolicy(input)
             })
         }
     });
@@ -178,14 +178,14 @@ export function createRootBoundManifestEntry(
             recommendedTerminalTimeoutSeconds: computeRootBoundTerminalTimeoutSeconds({
                 rootBudgetMs,
                 ackTimeoutMs: ACK_TIMEOUT_MS,
-                barrier: toBarrierPolicy(input.barrier)
+                barrier: toBarrierPolicy(input)
             })
         }
     });
 }
 
-function toBarrierPolicy(barrier: boolean): RallarBlackBoxDistributedBarrierPolicy {
-    return barrier ? { enabled: true, timeoutMs: BARRIER_TIMEOUT_MS } : { enabled: false };
+function toBarrierPolicy({ barrier, agentCount }: ManifestCatalogInput): RallarBlackBoxDistributedBarrierPolicy {
+    return barrier ? { enabled: true, timeoutMs: agentCount > 50 ? 60_000 : BARRIER_TIMEOUT_MS } : { enabled: false };
 }
 
 export function toControllerAgentIds(count: number): readonly string[] {
@@ -193,7 +193,7 @@ export function toControllerAgentIds(count: number): readonly string[] {
 }
 
 /**
- * A mesh threshold above every fleet size this catalog runs, so the topology planner keeps a tree.
+ * The fixed tree threshold for profiles of up to 50 agents.
  * A run that wants the tree to depend on its own size writes its participant count plus one.
  */
 export const TREE_ONLY_MESH_MIN_SIZE = 51;

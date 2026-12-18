@@ -7,7 +7,8 @@ import type { RallarBlackBoxTestRecipe } from '@shared-test/rallar-bb-test/ralla
 import {
     computeDistributedRunPassedWaitMs,
     computeDistributedRunToPassedWaitMs,
-    DISTRIBUTED_STATE_POLL_TIMEOUT_MS
+    DISTRIBUTED_STATE_POLL_TIMEOUT_MS,
+    waitForDistributedState
 } from '../../../tests/playwright/rallar-black-box/distributed-recipes/distributed-control.ts';
 import {
     computeLiveDistributedRecipesTestTimeoutMs,
@@ -23,6 +24,7 @@ import {
     healthRecipe,
     rtcConnectRecipe
 } from '../../../tests/playwright/rallar-black-box/distributed-recipes/recipe-manifests.ts';
+import { createDistributedRunSnapshot } from '../shared-test/distributed-artifact-analysis/distributed-artifact-files-fixture.ts';
 
 const group: RallarBlackBoxDistributedGroupRef = {
     applicationId: 'rallar-server',
@@ -39,6 +41,38 @@ function toManifest(recipe: RallarBlackBoxTestRecipe) {
         targetPolicy: { mode: 'all-online-group-members', expectedParticipantCount: 3 }
     });
 }
+
+it('keeps collecting late starts on terminal failure and rejects once every assignment has settled', async () => {
+    const manifest = toManifest(healthRecipe('health'));
+    const { distributedRunId, controlRunId } = manifest;
+    const reads: number[] = [];
+    let polls = 0;
+    await expect(waitForDistributedState({
+        distributedRunId,
+        state: 'passed',
+        request: {
+            async get() {
+                if (++polls > 3) {
+                    throw new Error('Polling continued beyond the final result');
+                }
+                const snapshot = createDistributedRunSnapshot({
+                    manifest,
+                    controlRunId,
+                    distributedRunId,
+                    agentIds: ['agent-a', 'agent-b', 'agent-c'],
+                    state: polls === 1 ? 'running' : 'failed'
+                });
+                return { ok: () => true, json: async () => snapshot };
+            }
+        },
+        async allResultsRecorded() {
+            reads.push(polls);
+            return polls === 3;
+        }
+    })).rejects.toThrow('did not reach passed');
+    expect(reads).toEqual([2, 3]);
+    expect(polls).toBe(3);
+});
 
 describe('computeDistributedRunPassedWaitMs', () => {
     // runToPassed waited 45 s for passed while the connect recipe may take its 10 s ack, a 135 s room-joining connect

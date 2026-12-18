@@ -1,9 +1,17 @@
+import {
+    describe,
+    expect,
+    it,
+    vi
+} from 'vitest';
+
 import { BrowserDeliverySettlements } from '@shared-web/browser/connection/browser-delivery-settlements.ts';
 import { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
 import { BrowserRallarMessageDispatch } from '@shared-web/browser/messages/browser-rallar-message-dispatch.ts';
 import { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
 import { BrowserPublicationStages } from '@shared-web/browser/messages/publication/browser-publication-stages.ts';
 import type { RallarMessageHandle } from '@shared-web/browser/messages/rallar-message-contracts.ts';
+import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import {
     newALMulticastMessage,
     newALUnicastMessage,
@@ -16,12 +24,6 @@ import type { ALOutboundControlAdmissionResult, ALOutboundEnqueueResult } from '
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import type { RtcGrantedTopicReader } from '@shared/multicast/publication/rtc-granted-topic-reader.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
-import {
-    describe,
-    expect,
-    it,
-    vi
-} from 'vitest';
 
 import { toTestALNackPayload } from '../../al-control-test-payloads.ts';
 import {
@@ -83,7 +85,7 @@ describe('a left member\'s room send at its RTC origin (T6)', () => {
     it.each(SENDS)(
         'refuses a %s send under %s once the page read its own leave: rejected unauthorized before anything goes out',
         async (receipt, strategy) => {
-            const fixture = createLeftSenderFixture(toOriginSnapshotAfterLeave(createOriginSnapshot(['a', 'b', 'c'], 4), 'a'));
+            const fixture = createLeftSenderFixture(toLeftRoom());
             const message = createRoomSend(`after-leave-${receipt}-${strategy}`, receipt);
 
             const handle = fixture.send(message, strategy);
@@ -111,7 +113,7 @@ describe('a left member\'s room send at its RTC origin (T6)', () => {
     it.each(SENDS)(
         'refuses a %s room-scoped unicast under %s once the page read its own leave: rejected unauthorized',
         async (receipt, strategy) => {
-            const fixture = createLeftSenderFixture(toOriginSnapshotAfterLeave(createOriginSnapshot(['a', 'b', 'c'], 4), 'a'));
+            const fixture = createLeftSenderFixture(toLeftRoom());
             const message = createRoomUnicast(`unicast-after-leave-${receipt}-${strategy}`, receipt);
 
             const handle = fixture.send(message, strategy);
@@ -427,6 +429,7 @@ function createLeftSenderFixture(
         grantedTopics,
         onSettlement: (settlement) => feed.capture()?.settlements.rtc(settlement)
     });
+
     const wsAdmissions: ALMessage[] = [];
     const legAdmitted: Array<() => void> = [];
     const context = createDefaultApiMiddlewareTestDouble({
@@ -453,6 +456,16 @@ function createLeftSenderFixture(
             }
         }
     });
+
+    return {
+        origin,
+        wsAdmissions,
+        afterLegAdmitted: (run) => legAdmitted.push(run),
+        send: createRoomSender(context, feed)
+    };
+}
+
+function createRoomSender(context: ApiMiddleware, feed: BrowserDeliverySettlements): LeftSenderFixture['send'] {
     const deliveries = new BrowserRallarDeliveryRegistry({
         timers: createDefaultTimers(),
         nowMs: Date.now,
@@ -473,27 +486,23 @@ function createLeftSenderFixture(
         publicationStages: new BrowserPublicationStages(),
         readPublicationPermissions: () => undefined
     });
-    return {
-        origin,
-        wsAdmissions,
-        afterLegAdmitted: (run) => legAdmitted.push(run),
-        send: (message, strategy) => {
-            const handle = deliveries.open({ message, carrier: 'rtc', readDeadlineEpochMs: Date.now });
-            dispatch.send({
-                requestedConfiguration: undefined,
-                rtcCapture: { status: 'unavailable', reason: 'absent' },
-                context,
-                carrier: 'rtc',
-                message,
-                canFallback: strategy === 'rtc-with-ws-fallback',
-                admittedCopy: false,
-                payloadIssues: [],
-                access: 'members',
-                onStorageUnavailable: 'refuse',
-                publication: undefined
-            });
-            return handle;
-        }
+
+    return (message, strategy) => {
+        const handle = deliveries.open({ message, carrier: 'rtc', readDeadlineEpochMs: Date.now });
+        dispatch.send({
+            requestedConfiguration: undefined,
+            rtcCapture: { status: 'unavailable', reason: 'absent' },
+            context,
+            carrier: 'rtc',
+            message,
+            canFallback: strategy === 'rtc-with-ws-fallback',
+            admittedCopy: false,
+            payloadIssues: [],
+            access: 'members',
+            onStorageUnavailable: 'refuse',
+            publication: undefined
+        });
+        return handle;
     };
 }
 

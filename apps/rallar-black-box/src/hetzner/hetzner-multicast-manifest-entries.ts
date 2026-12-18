@@ -169,50 +169,6 @@ export function createDiagnosticRtcMessagesAllPeer50Agent30s20hzTreeEntry(): Het
     });
 }
 
-export function createRtcMessagesAllPeer50Agent30s5hzTreeEntry(): HetznerDistributedManifestEntry {
-    return createBudgetedManifestEntry({
-        filePath: HETZNER_DISTRIBUTED_MANIFEST_EXTENDED_ORDER[8],
-        title: 'RTC messages all-peer 50-agent 30s 5 Hz tree',
-        description: 'All 50 headless peers multicast RTC messages at 5 Hz through a forced tree topology.',
-        distributedRunId: 'hetzner-rtc-messages-all-peer-50-agent-30s-5hz-tree',
-        recipes: [createRallarBlackBoxRtcMessagesAllPeerMulticastRecipe({
-            participantCount: 50,
-            durationSeconds: 30,
-            rateHz: 5,
-            minReceiveRatio: 0.9,
-            group: HETZNER_DISTRIBUTED_MANIFEST_GROUP,
-            readyTimeoutMs: RALLAR_BLACK_BOX_RTC_READINESS_TIMEOUT_MS,
-            stream: {
-                maxP95SendDurationMs: 2_500,
-                maxP99SendDurationMs: 4_000
-            }
-        })],
-        agentCount: 50,
-        profiles: ['rtc', 'messages.rtc', 'all-peer', 'multicast', 'tree', 'extended'],
-        live: true,
-        targetAgentIds: [],
-        targetPolicyMode: 'all-online-group-members',
-        rolePattern: 'all-agents',
-        mainline: false,
-        diagnostic: false,
-        expectedFailure: false,
-        stress: false,
-        barrier: true,
-        groupAssertions: [],
-        metadata: toMulticastManifestMetadata({
-            topologyProfile: 'tree',
-            treeMeshMinSize: TREE_ONLY_MESH_MIN_SIZE,
-            participantCount: 50,
-            senderCount: 50,
-            durationSeconds: 30,
-            rateHz: 5,
-            minReceiveRatio: 0.9,
-            receiverExpectedFrames: 7_350,
-            catalogProfiles: []
-        })
-    });
-}
-
 export function createRtcMessagesPrincipal50Agent30s20hzMeshEntry(): HetznerDistributedManifestEntry {
     return createBudgetedManifestEntry({
         filePath: HETZNER_DISTRIBUTED_MANIFEST_EXTENDED_ORDER[7],
@@ -459,16 +415,25 @@ function createPrincipalMeshAlternative(
     });
 }
 
-function createAllPeerTreeAlternative(
-    input: { readonly participantCount: number; readonly allPeerTreePath: string; }
+const ALL_PEER_TREE_EXTENDED_PATHS = {
+    15: HETZNER_DISTRIBUTED_MANIFEST_EXTENDED_ORDER[11],
+    30: HETZNER_DISTRIBUTED_MANIFEST_EXTENDED_ORDER[14],
+    50: HETZNER_DISTRIBUTED_MANIFEST_EXTENDED_ORDER[8]
+};
+
+export function createAllPeerTreeEntry(
+    participantCount: 15 | 30 | 50 | 75 | 100
 ): HetznerDistributedManifestEntry {
-    const { participantCount, allPeerTreePath } = input;
+    const diagnostic = participantCount === 75 || participantCount === 100;
+    const name = `rtc-messages-all-peer-${participantCount}-agent-30s-5hz-tree`;
     return createBudgetedManifestEntry({
-        filePath: allPeerTreePath,
+        filePath: diagnostic
+            ? `apps/rallar-black-box/manifests/hetzner/diagnostic/${name}.json`
+            : ALL_PEER_TREE_EXTENDED_PATHS[participantCount],
         title: `RTC messages all-peer ${participantCount}-agent 30s 5 Hz tree`,
         description:
             `All ${participantCount} headless peers multicast RTC messages at 5 Hz through a forced tree topology.`,
-        distributedRunId: `hetzner-rtc-messages-all-peer-${participantCount}-agent-30s-5hz-tree`,
+        distributedRunId: diagnostic ? `hetzner-diagnostic-${name}` : `hetzner-${name}`,
         recipes: [createRallarBlackBoxRtcMessagesAllPeerMulticastRecipe({
             participantCount,
             durationSeconds: 30,
@@ -482,15 +447,15 @@ function createAllPeerTreeAlternative(
             }
         })],
         agentCount: participantCount,
-        profiles: ['rtc', 'messages.rtc', 'all-peer', 'multicast', 'tree', 'extended'],
+        profiles: ['rtc', 'messages.rtc', 'all-peer', 'multicast', 'tree', diagnostic ? 'diagnostic' : 'extended'],
         live: true,
         targetAgentIds: [],
         targetPolicyMode: 'all-online-group-members',
         rolePattern: 'all-agents',
         mainline: false,
-        diagnostic: false,
+        diagnostic,
         expectedFailure: false,
-        stress: false,
+        stress: diagnostic,
         barrier: true,
         groupAssertions: [],
         metadata: toMulticastManifestMetadata({
@@ -520,11 +485,8 @@ const RTC_MESSAGES_MAINLINE_ALTERNATIVE_AGENT_COUNTS = [15, 30] as const;
 export function createRtcMessagesMainlineAlternativeEntries(): readonly HetznerDistributedManifestEntry[] {
     return RTC_MESSAGES_MAINLINE_ALTERNATIVE_AGENT_COUNTS.flatMap((participantCount) => {
         const pathOffset = participantCount === 15 ? 9 : 12;
-        const [principalTreePath, principalMeshPath, allPeerTreePath] = [
-            HETZNER_DISTRIBUTED_MANIFEST_EXTENDED_ORDER[pathOffset]!,
-            HETZNER_DISTRIBUTED_MANIFEST_EXTENDED_ORDER[pathOffset + 1]!,
-            HETZNER_DISTRIBUTED_MANIFEST_EXTENDED_ORDER[pathOffset + 2]!
-        ];
+        const principalTreePath = HETZNER_DISTRIBUTED_MANIFEST_EXTENDED_ORDER[pathOffset];
+        const principalMeshPath = HETZNER_DISTRIBUTED_MANIFEST_EXTENDED_ORDER[pathOffset + 1];
         const principalRecipes = createRallarBlackBoxRtcMessagesPrincipalMulticastRecipes({
             participantCount,
             durationSeconds: 30,
@@ -559,26 +521,23 @@ export function createRtcMessagesMainlineAlternativeEntries(): readonly HetznerD
                 principalRecipes,
                 principalMetadata
             }),
-            createAllPeerTreeAlternative({ participantCount, allPeerTreePath })
+            createAllPeerTreeEntry(participantCount)
         ];
     });
 }
 
 export function createRtcMessagesMediumScaleMatrixEntries(): readonly HetznerDistributedManifestEntry[] {
-    return RTC_MESSAGES_MATRIX_AGENT_COUNTS.flatMap((participantCount) =>
-        RTC_MESSAGES_MATRIX_DURATION_SECONDS.flatMap((durationSeconds) =>
-            RTC_MESSAGES_MATRIX_RATE_HZ.flatMap((rateHz) =>
-                RTC_MESSAGES_MATRIX_PROFILES.map((profile) =>
-                    createRtcMessagesMatrixEntry({
-                        profile,
-                        participantCount,
-                        durationSeconds,
-                        rateHz
-                    })
-                )
-            )
-        )
-    );
+    const entries: HetznerDistributedManifestEntry[] = [];
+    for (const participantCount of RTC_MESSAGES_MATRIX_AGENT_COUNTS) {
+        for (const durationSeconds of RTC_MESSAGES_MATRIX_DURATION_SECONDS) {
+            for (const rateHz of RTC_MESSAGES_MATRIX_RATE_HZ) {
+                for (const profile of RTC_MESSAGES_MATRIX_PROFILES) {
+                    entries.push(createRtcMessagesMatrixEntry({ profile, participantCount, durationSeconds, rateHz }));
+                }
+            }
+        }
+    }
+    return entries;
 }
 
 function createRtcMessagesMatrixEntry(

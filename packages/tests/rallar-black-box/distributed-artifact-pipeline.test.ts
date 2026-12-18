@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { projectDistributedArtifactEnvelope } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-envelope.ts';
+import { parseLooseArtifactStreams } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-pipeline.ts';
+import { validateDistributedRunArtifactFromParsed } from '../../../packages/shared-test/rallar-bb-test/distributed-run-observation/validate-distributed-run-artifact.ts';
+import type { ApiJsonObject } from '../../../packages/shared/api/api-json-value.ts';
+
 import {
     distributedArtifactPipelineFile,
     parseDistributedArtifactPipeline,
@@ -16,7 +20,7 @@ function jsonParseError(text: string): string {
     throw new Error('Expected malformed JSON.');
 }
 
-function envelope(distributedRunId: string, files: Record<string, unknown>): string {
+function envelope(distributedRunId: string, files: ApiJsonObject): string {
     return JSON.stringify({
         artifactSchemaVersion: 2,
         distributedRunId,
@@ -443,4 +447,37 @@ describe('distributed artifact parse pipeline', () => {
             status: 'missing'
         });
     });
+});
+
+it('analyzes loose journals without whole-file strings across arbitrary chunk boundaries', async () => {
+    for (const text of [' \n{"id":"🥕"}\r\nbad\n\n42', '\n {\n"data": "}"\n}\n', ' \n', '{"a":\n}\n{"b":1}\n']) {
+        const parsed = await parseLooseArtifactStreams({}, new Map([['events.jsonl', Array.from(text)]]));
+        const original = parseDistributedArtifactPipeline({ 'events.jsonl': text }, { projection: 'literal-loose-files' });
+        const { text: raw, ...expected } = original.files['events.jsonl'];
+        expect(raw).toBe(text);
+        expect(parsed.files['events.jsonl']).toEqual(expected);
+        expect(parsed.telemetry).toEqual(original.telemetry);
+    }
+});
+
+it('counts streamed evidence once without adding fictitious bundle text or unrelated journals', async () => {
+    const files = { 'distributed-run.json': '{}', 'manifest.json': '{}', 'control-run.json': '{}' };
+    const parsed = await parseLooseArtifactStreams(files, new Map([['events.jsonl', ['{}']], ['results.jsonl', ['{}']], ['other.jsonl', ['{}']]]));
+    const result = validateDistributedRunArtifactFromParsed({ artifactSchemaVersion: 1, distributedRunId: 'dist', generatedAtEpochMs: 1, files }, parsed);
+    expect(result).toMatchObject({ status: 'valid', fileCount: 5 });
+});
+
+it('retains just the metadata-selected JSONL control response as literal text', async () => {
+    const parsed = await parseLooseArtifactStreams(
+        { 'control-post-error-metadata.json': '{"responseFile":"error.jsonl"}' },
+        new Map([
+            ['error.jsonl', ['{ "error":', ' "bad" }']],
+            ['events.jsonl', ['{}\n', '{}']]
+        ])
+    );
+    expect(parsed.projectedFiles['error.jsonl']).toBe('{ "error": "bad" }');
+    expect(parsed.files['error.jsonl']).toMatchObject({ format: 'json', value: { error: 'bad' } });
+    expect(parsed.files['events.jsonl'].text).toBeUndefined();
+    expect(parsed.telemetry.jsonlRowParseCount).toBe(2);
+    expect(parsed.telemetry.jsonDocumentParseCount).toBe(2);
 });
