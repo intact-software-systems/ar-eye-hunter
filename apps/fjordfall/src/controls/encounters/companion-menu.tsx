@@ -142,6 +142,7 @@ export function CompanionMenu(props: CompanionMenuProps) {
                                 : meeting.activity === 'Party'
                                 ? 'Welcome · ' + meeting.resident.house?.roof
                                 : 'Our dance · ' + meeting.exchange?.trick.moves.join(' + ')}
+                            {meeting.neighbours?.some((friend) => friend.watching) && ' · A shy friend watches'}
                         </span>
                         <button style={{ pointerEvents: 'auto' }} onClick={stopVisit}>
                             {meeting.activity === 'Ride'

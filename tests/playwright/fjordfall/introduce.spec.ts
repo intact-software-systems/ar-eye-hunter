@@ -83,7 +83,8 @@ test('two friends offer a quiet game after their greeting', async ({ page }) => 
     await expect(button(page, 'Send home')).toBeEnabled();
     await button(page, 'My friends').click();
     await expect(page.getByText('Favourite game · Pass the star')).toBeVisible();
-    await button(page, 'Meet here').click({ timeout: 2000 });
+    await expect(button(page, 'Move meeting')).toBeEnabled({ timeout: 2000 });
+    await button(page, 'Move meeting').click();
     await expect(button(page, 'Move meeting')).toBeEnabled();
     await button(page, 'Forget meeting').click();
     await expect(button(page, 'Meet here')).toBeEnabled();

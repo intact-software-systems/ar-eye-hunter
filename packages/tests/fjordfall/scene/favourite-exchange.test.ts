@@ -60,3 +60,18 @@ it('shares a glance at a confirmed drawing before turning back to the other perf
     expect(meetingFocus(meeting, 'pot', 210)).toBe('bird');
     expect(meetingFocus(meeting, 'other', 101)).toBeUndefined();
 });
+
+it('gives a shy neighbour a view of a porch dance while others join the steps', () => {
+    const meeting = {
+        id: 'visitor',
+        start: 0,
+        reaction: 'Look' as const,
+        answer: { id: 'host', reaction: 'Peek' as const, together: 'Bounce' as const },
+        exchange: { resident: true, duet: true, trick: guest.tricks![0] },
+        neighbours: [{ id: 'mouse', watching: true }, { id: 'fox', watching: false }]
+    };
+    expect(meetingFocus(meeting, 'mouse', 45)).toBe('host');
+    expect(reactionAtTick(meeting, 'mouse', { tick: 45 })).toBeUndefined();
+    expect(reactionAtTick(meeting, 'fox', { tick: 45 })?.lift).toBeGreaterThan(0);
+    expect(reactionAtTick(meeting, 'fox', { tick: meetingTicks })).toBeUndefined();
+});

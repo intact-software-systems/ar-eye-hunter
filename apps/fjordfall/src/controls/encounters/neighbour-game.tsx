@@ -64,12 +64,18 @@ export function NeighbourGame({ state, game, stop }: NeighbourGameProps) {
                     stop();
                     if (rounds >= 2 && !state.busy) {
                         const previous = state.world.objects.find((item) => item.id === game.favourite?.toy);
+                        // A saved game without a spot means the maker has already forgotten it.
+                        const place = game.favourite
+                            ? game.favourite.spot
+                            : !game.resident.outing
+                            ? state.solo.current?.walkingView()
+                            : undefined;
                         void studio.companion.choose({
                             ...bond,
                             game: {
                                 world: state.world.id,
                                 peer: resident.id,
-                                ...(game.favourite?.spot ? { spot: game.favourite.spot } : {}),
+                                ...(place ? { spot: { x: place.x, z: place.z } } : {}),
                                 toy: toy?.id ?? previous?.id ?? null,
                                 kind: hide ? 'Hide' : 'Pass'
                             }

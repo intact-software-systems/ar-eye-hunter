@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 
-import { companionReaction } from '../../scene/companion-reaction.ts';
+import { companionReaction, type CompanionGesture } from '../../scene/companion-reaction.ts';
 import type { FjordScene } from '../../scene/fjord-scene.ts';
 import { haveMet, type CompanionBond } from '../../world/companion-choice.ts';
 import { companionId, friendPair } from '../../world/decode-stored-bond.ts';
@@ -29,6 +29,7 @@ export function sharedGreeting(a: CompanionBond, b: CompanionBond) {
 export type Visit = 'Dance' | 'Ride' | 'Party';
 interface Meeting {
     readonly activity?: Visit;
+    readonly neighbours?: CompanionGesture['neighbours'];
     readonly ride?: GroundPoint & { land(): boolean; };
     readonly guest: CompanionBond;
     readonly resident: CompanionBond;
@@ -56,6 +57,7 @@ function useGreeting({ scene, meeting, idea }: GreetingScene, finish: (met: Meet
             focus: idea,
             exchange: meeting.exchange,
             ride: meeting.ride,
+            neighbours: meeting.neighbours,
             reaction: companionReaction(guest.personality ?? 'Curious', 'Visit'),
             answer: {
                 id: resident.object,
@@ -134,6 +136,24 @@ export function useIntroductions(scene: FjordScene, state: ReturnType<typeof use
         return play?.friends.includes(friend) && play.solo.current?.canIntroduce(friend.object, place) &&
             !document.querySelector('dialog[open]');
     }
+    function welcome(host: CompanionBond) {
+        if (!play) {
+            return;
+        }
+        const neighbours = play.friends.filter((friend) =>
+            friend.object !== host.object && friend.world === play.world.id && !friend.outing &&
+            play.solo.current?.canIntroduce(friend.object)
+        ).map((friend) => {
+            if (friend.personality !== 'Shy') {
+                met.current.add(friend.object);
+            }
+            return { id: friend.object, watching: friend.personality === 'Shy' };
+        });
+        return {
+            neighbours,
+            exchange: { resident: true, trick: pairDance(play.bond, host), duet: true }
+        };
+    }
     const check = useEffectEvent(() => {
         if (meeting?.activity && !canPlay(meeting.resident)) {
             show(undefined);
@@ -187,7 +207,8 @@ export function useIntroductions(scene: FjordScene, state: ReturnType<typeof use
                     visitor,
                     first: false,
                     automatic: true,
-                    activity: party ? 'Party' : undefined
+                    activity: party ? 'Party' : undefined,
+                    ...party ? welcome(resident) : {}
                 });
             }
         }, 750);
@@ -214,9 +235,10 @@ export function useIntroductions(scene: FjordScene, state: ReturnType<typeof use
             first,
             ride,
             activity,
-            exchange: activity === 'Dance' || activity === 'Party'
-                ? { resident: true, trick: pairDance(guest, resident), duet: true }
-                : undefined
+            ...activity === 'Party' ? welcome(resident) : {},
+            ...activity === 'Dance'
+                ? { exchange: { resident: true, trick: pairDance(guest, resident), duet: true } }
+                : {}
         });
         if (first) {
             void play.studio.companion.introduce(resident);

@@ -84,7 +84,8 @@ function showGreetings(stage: SceneStage, tick: number) {
     if ((still && !meeting?.exchange) || (!meeting && !greeting)) {
         return;
     }
-    for (const id of new Set([meeting?.id, meeting?.answer?.id, greeting?.id])) {
+    const invited = meeting?.neighbours?.map((friend) => friend.id) ?? [];
+    for (const id of new Set([meeting?.id, meeting?.answer?.id, greeting?.id, ...invited])) {
         if (!id) {
             continue;
         }
@@ -93,7 +94,7 @@ function showGreetings(stage: SceneStage, tick: number) {
             continue;
         }
         const mesh = actor.root;
-        const exchange = meeting?.exchange && (id === meeting.id || id === meeting.answer?.id);
+        const exchange = meeting?.exchange && (id === meeting.id || id === meeting.answer?.id || invited.includes(id));
         const focus = meeting && (exchange || meeting.focus) && meetingFocus(meeting, id, tick);
         if (focus && actor.face) {
             const partner = stage.objects.get(focus);

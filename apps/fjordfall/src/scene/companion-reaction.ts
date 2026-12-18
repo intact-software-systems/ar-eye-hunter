@@ -19,6 +19,7 @@ export function companionReaction(personality: CompanionPersonality, occasion: E
 }
 
 export interface CompanionGesture {
+    readonly neighbours?: readonly { readonly id: string; readonly watching: boolean; }[];
     readonly ride?: GroundPoint;
     readonly focus?: string;
     readonly id: string;
@@ -35,6 +36,9 @@ export const meetingTicks = togetherStart + reactionTicks;
 
 export function meetingFocus(meeting: CompanionGesture, actor: string, tick: number) {
     const { id, answer, focus, start } = meeting;
+    if (meeting.neighbours?.some((guest) => guest.id === actor)) {
+        return answer?.id;
+    }
     if (!answer || (actor !== id && actor !== answer.id)) {
         return;
     }
@@ -74,7 +78,13 @@ export function reactionAtTick(gesture: CompanionGesture, id: string, frame: Rea
     const { tick, still } = frame;
     const { answer, exchange } = gesture;
     const elapsed = tick - gesture.start;
-    if (elapsed < 0 || elapsed >= meetingTicks || (id !== gesture.id && id !== answer?.id)) {
+    if (elapsed < 0 || elapsed >= meetingTicks) {
+        return;
+    }
+    if (id !== gesture.id && id !== answer?.id) {
+        if (exchange && elapsed < togetherStart && gesture.neighbours?.some((g) => g.id === id && !g.watching)) {
+            return perform(exchange, elapsed, frame);
+        }
         return;
     }
     const responding = answer && id === answer.id;

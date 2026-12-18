@@ -75,3 +75,18 @@ Six introduction checks and two WebKit phone visits passed including
 decline, re-offer, interruption and party. Review confirmed a house alone
 does not occupy the walker. A flat clear hop is required. This is still
 a maker invitation, with borrowed wings available for walking visitors.
+
+### 2B and 2F follow-up · Our spot and a welcome
+
+The first phone run could only set a meeting manually. After two turns
+and Stop, idle friends now remember where the player stood for their
+first favourite game. Move meeting, Forget meeting and Forget game
+passed on phone WebKit. Removing the spot keeps the game without a
+spot on subsequent plays. A walker with a route still keeps its plans.
+
+The original party only included two friends. A new third friend test
+could not find the host to watch. Both invitations and automatic welcomes
+now include nearby idle neighbours. Shy guests watch from where they
+stand. Others copy the steps. Nine reaction checks and the WebKit phone
+party passed. Review prompted matching hosts by ID and preserving a
+shy observer's chance to say hello later.
