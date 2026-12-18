@@ -338,19 +338,24 @@ stores it through `toALSessionNoticesAdded`, which adds nothing for a sequence a
 either reason, and keeps the notices apart as the record's decoder reads them. A copy whose end comes after a notice that
 already holds it, such as the start a conversation tells once a capped store evicted its record, is told by that notice.
 
-A session's copy is RESERVED while a claim holds it, as AppInbox holds a message (ruled 2026-12-18: "a message should
-be "RESERVED", exactly like in Appinbox while being handled" and "Let's do keep rows 10 seconds longer"). AppInbox's
-rule is rows that outlive the claim: a reservation lasts 60 s (`APP_INBOX_RESERVATION_LEASE_MS`,
-`app-inbox-options.ts:6`) and a row at least an hour past its ingress or completion (`app-inbox-options.ts:13-25`), and
-its sweep removes rows by expiry, not status. A session does the same in the writes that already store a copy: the
-delivery row of a copy whose delivery is next (`dispatch-local` or `release-buffered`) is written to end one claim's
-lease (`AL_INBOUND_WORK_LEASE_MS`, 10 s) after the copy's deliverable end, its lifetime or, with none, the page's
-retention of it (`toALSessionDeliveryWork`). The row keeps that end as `deliverableUntilMs`; its slot, message row,
-owner row, delivery progress and record follow the row's longer end. A copy held in a gap is stored with that end
-already: its admission writes the held slot, and so its owner row, message row and record, one claim past its lifetime
+A session's copy is RESERVED while a claim holds it, as AppInbox holds a message (ruled 2026-12-18: "a message should be
+"RESERVED", exactly like in Appinbox while being handled" and "Let's do keep rows 10 seconds longer"). AppInbox's rule
+is rows that outlive the claim: a reservation lasts 60 s (`APP_INBOX_RESERVATION_LEASE_MS`, `app-inbox-options.ts:6`)
+and a row at least an hour past its ingress or completion (`app-inbox-options.ts:13-25`), and its sweep removes rows by
+expiry, not status. A session does the same in the writes that already store a copy: the delivery row of a copy whose
+delivery is next (`dispatch-local` or `release-buffered`) is written to end one claim's lease
+(`AL_INBOUND_WORK_LEASE_MS`, 10 s) after the copy's deliverable end, its lifetime or, with none, the page's retention of
+it (`toALSessionDeliveryWork`). The row keeps that end as `deliverableUntilMs`; its slot, message row, owner row,
+delivery progress and record follow the row's longer end. A copy held in a gap is stored with that end already: its
+admission writes the held slot, and so its owner row, message row and record, one claim past its lifetime
 (`computeALInboundSlotExpiryMs`), since the release that later hands it on writes its slot and progress but not its
-owner row, which only the copy's own admission writes. No row is kept past that end, so no claim outlives the rows it holds; a renewed
-claim would need the rows to cover the renewed lease too.
+owner row, which only the copy's own admission writes. Past its lifetime such a copy is only waiting to be told: no
+newer copy of its key replaces it (`isALBufferedCopyPastLifetime`), so it is told `held-message-expired` as when its
+slot ended at the lifetime. It still counts against the buffer's 256 copies and its bytes for those 10 s, unlike then:
+the copy that closes its gap releases every live slot in one commit, which holds at most 256 effects, so the cap guards
+that commit. A full buffer of such copies refuses that copy `resync-required` up to 10 s longer than before
+(`al-session-expired-held-copy.test.ts`). No row is kept past that end, so no claim outlives the rows it holds; a
+renewed claim would need the rows to cover the renewed lease too.
 
 The lifetime is read from the row wherever a decision needs it (`resolve-al-session-delivery-end.ts`). A claim made at
 or after it hands the copy to no one. A copy the app may already have is told `delivery-unfinished`, never expired: one
