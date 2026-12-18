@@ -1,6 +1,7 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALMessageHandlingPlan } from '@shared/al-contracts/al-policy.ts';
-import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
+import { toALOrderingTrackKey, type ALOrderingTrackSnapshot } from '@shared/al-contracts/al-runtime.ts';
+import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
 import type { ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundMessageRuntime, ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
@@ -417,9 +418,7 @@ async function readDueLooks(run: CaseRun): Promise<string | undefined> {
 
 export async function look(run: CaseRun): Promise<void> {
     const positions = await Promise.all(
-        run.state.conversations.map(async (conversation) =>
-            [conversation, await run.stores[0].admissionStore.readOrderingSnapshot(conversation.trackKey, Date.now())] as const
-        )
+        run.state.conversations.map(async (conversation) => [conversation, await readPosition(run, conversation)] as const)
     );
     checkGaps(run.state, new Map(positions));
 }
@@ -432,13 +431,27 @@ export async function readFinalPositions(
 ): Promise<void> {
     const store = run.stores[0].admissionStore;
     for (const conversation of conversations) {
-        const position = (await store.readOrderingSnapshot(conversation.trackKey, Date.now()))?.lastContiguousSeq;
+        const position = (await readPosition(run, conversation))?.lastContiguousSeq;
         const completed = position === undefined || ending === 'case'
             ? undefined
             : (await store.readOrderedDelivery(conversation.trackKey, position + 1, 'addressed')).completedThrough;
         const life = conversation.lives.at(-1)!;
         life.position = position;
         life.passedThrough = completed === undefined ? position : Math.min(position!, completed);
+    }
+}
+
+/** A conversation's stored position on the first page's store; one that does not decode is the fault, and unread. */
+async function readPosition(run: CaseRun, conversation: Conversation): Promise<ALOrderingTrackSnapshot | undefined> {
+    try {
+        return await run.stores[0].admissionStore.readOrderingSnapshot(conversation.trackKey, Date.now());
+    }
+    catch (error) {
+        if (!(error instanceof ALAdmissionCorruptionError)) {
+            throw error;
+        }
+        run.state.faults.add('record-undecodable');
+        return undefined;
     }
 }
 
