@@ -21,6 +21,7 @@ import {
     agentsPerBrowser,
     verifyGroupReadReplay
 } from '../../../apps/rallar-black-box/scripts/postgres-observation/delay-group-reads.ts';
+import { FORMATION_PRESSURE_MS } from '../../../apps/rallar-black-box/scripts/postgres-observation/formation-pressure.ts';
 import { RTC_DISPATCH_GAPS_MS } from '../../../apps/rallar-black-box/scripts/postgres-observation/observe-rtc-dispatch.ts';
 import { startPostgresWaitSampling } from '../../../apps/rallar-black-box/scripts/postgres-observation/start-postgres-wait-sampling.ts';
 import { successfulEnqueueTime } from '../../../apps/rallar-black-box/scripts/postgres-observation/successful-enqueue-time.ts';
@@ -29,6 +30,8 @@ import { writeDistributedRunArtifactAnalysis } from '../../../apps/rallar-black-
 import { computeRtcPoolPressure } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-pool-pressure.ts';
 import type { RtcSignalingTrace } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-signaling-trace.ts';
 import { computeRtcTeardownReport } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-teardown-report.ts';
+import { computeFormationPressure } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-formation-pressure.ts';
+import { computePublisherReplay } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-publisher-replay.ts';
 import { computeRetryFleet } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-retry-fleet.ts';
 import {
     computeSocketClosures,
@@ -133,7 +136,12 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         }
         await waitForOwnedWorkerAgents(workers[0], { ...launches[0], credentials }, signal);
         const timingPaths = apiUrls.map((url) => join(storage, 'api-' + new URL(url).port, 'api-setup-timing.jsonl'));
-        const intervention = await startRtcIntervention({ storage, timingPath: timingPaths[0], signal });
+        const intervention = await startRtcIntervention({
+            runId: manifest.controlRunId,
+            storage,
+            timingPath: timingPaths[0],
+            signal
+        });
         const sampler = await startPostgresWaitSampling(storage).catch(async (error) => {
             await intervention.stop();
             throw error;
@@ -192,6 +200,10 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         const trace: RtcSignalingTrace = JSON.parse(
             await readFile(join(storage, 'analysis', 'rtc-signaling.json'), 'utf8')
         );
+        const publishers = computePublisherReplay(trace);
+        await writeFile(join(storage, 'analysis', 'rtc-publisher.json'), JSON.stringify(publishers, null, 2), {
+            mode: 0o600
+        });
         const transactions = computeRtcTransactions({
             pools,
             replicaByAgent,
@@ -208,15 +220,30 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         await writeFile(join(storage, 'analysis', 'rtc-pool.json'), JSON.stringify(pressure, null, 2), { mode: 0o600 });
         const journals = new Set(await readdir(storage));
         if (process.env.RALLAR_BLACK_BOX_SCHEDULING_DELAY === 'dispatch-control') {
+            const pressureEnabled = process.env.RALLAR_BLACK_BOX_FORMATION_PRESSURE !== undefined;
+            const markerFile = 'formation-pressure-start.json';
+            const marker: ApiJsonValue = journals.has(markerFile)
+                ? JSON.parse(await readFile(join(storage, markerFile), 'utf8'))
+                : null;
             const replicas = await Promise.all(apiUrls.map(async (url, index) => {
                 const agents = expectedAgents.filter((agent) => replicaByAgent[agent] === index);
                 const browsers = await Promise.all(agents.map(async (agent): Promise<BrowserSocketSnapshot[]> => {
                     const file = 'browser-ws-' + agent + '.json';
                     return journals.has(file) ? JSON.parse(await readFile(join(storage, file), 'utf8')) : [];
                 }));
-                const server = await readJournal(join(storage, 'api-' + new URL(url).port, 'socket.jsonl'));
+                const directory = join(storage, 'api-' + new URL(url).port);
+                const server = await readJournal(join(directory, 'socket.jsonl'));
+                const formationPressure = pressureEnabled
+                    ? computeFormationPressure({
+                        marker,
+                        events: await readJournal(join(directory, 'formation-pressure.jsonl')),
+                        firstCleanupAtEpochMs: teardown.firstCleanupAtEpochMs,
+                        delayMs: FORMATION_PRESSURE_MS
+                    })
+                    : null;
                 return {
                     expected: agents.length,
+                    formationPressure,
                     evidence: computeSocketClosures({
                         browsers,
                         server,
@@ -228,7 +255,11 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
             await writeFile(join(storage, 'analysis', 'rtc-sockets.json'), JSON.stringify(replicas, null, 2), {
                 mode: 0o600
             });
-            for (const { expected, evidence } of replicas) {
+            for (const { expected, evidence, formationPressure } of replicas) {
+                if (formationPressure) {
+                    expect.soft(formationPressure.verified, 'No complete closing formation hold before cleanup')
+                        .toBeGreaterThan(0);
+                }
                 expect.soft(evidence?.observedAgents, 'Missing browser socket observations').toBe(expected);
                 expect.soft(evidence?.serverOpens, 'Missing API socket observations').toBeGreaterThanOrEqual(expected);
             }

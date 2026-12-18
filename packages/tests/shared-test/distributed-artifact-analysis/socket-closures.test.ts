@@ -28,3 +28,22 @@ it('keeps independent browser and server observations strictly before cleanup, w
 it('does not attribute shutdown without a known cleanup boundary', () => {
     expect(computeSocketClosures({ ...input, firstCleanupAtEpochMs: null })).toBeNull();
 });
+
+it('isolates server pressure by socket and cutoff without claiming an idle cause', () => {
+    const event = (kind: string, socket: number, atEpochMs: number) => ({ kind, socket, atEpochMs, code: null });
+    const server = [
+        event('open', 1, 1),
+        event('open', 2, 2),
+        event('sent', 1, 3),
+        event('backpressure', 1, 5),
+        event('drain', 1, 6),
+        event('dropped', 2, 8),
+        event('send-error', 2, 9),
+        { ...event('close', 1, 14), lastActivityAtEpochMs: 5 },
+        event('dropped', 2, 20)
+    ];
+    expect(computeSocketClosures({ ...input, server })).toMatchObject({
+        serverTraffic: { sendingSockets: 1, backpressured: 1, dropped: 1, drains: 1, sendErrors: 1 },
+        serverCloses: [{ quietMs: 9, backpressured: 1, dropped: 0, drains: 1, sendErrors: 0 }]
+    });
+});

@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { installFormationPressure, readFormationPressure } from './formation-pressure.ts';
 import { observeApiSockets } from './observe-api-sockets.ts';
 import { enableQueueObservation, installQueueObservation } from './postgres-wait-queue.ts';
 import { successfulEnqueueTime } from './successful-enqueue-time.ts';
@@ -19,6 +20,9 @@ export async function replayRtcSchedulingDelay(
         (mode !== 'control' && mode !== 'stall' && !dispatchMode)
     ) {
         throw new Error('Scheduling treatment requires one isolated local PostgreSQL fleet');
+    }
+    if (readFormationPressure(process.env)) {
+        installFormationPressure(directory, storage);
     }
     if (mode === 'dispatch-control') {
         // Resolve the same adapter instance that the API copies into its Bun.serve options.

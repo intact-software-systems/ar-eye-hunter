@@ -31,7 +31,8 @@ interface BrowserClose extends SocketClose {
 interface ReplicaClosures {
     readonly observedAgents: number;
     readonly serverOpens: number;
-    readonly serverCloses: readonly SocketClose[];
+    readonly serverCloses: readonly ServerClose[];
+    readonly serverTraffic: ServerTraffic;
     readonly browserCloses: readonly BrowserClose[];
     readonly formation: DurationSummary;
 }
@@ -75,18 +76,38 @@ export function computeSocketClosures(input: ReplicaObservations): ReplicaClosur
     };
 }
 
+interface Pressure {
+    backpressured: number;
+    drains: number;
+    dropped: number;
+    sendErrors: number;
+}
+interface ServerTraffic extends Pressure {
+    readonly sendingSockets: number;
+}
+interface ServerClose extends SocketClose, Pressure {
+    readonly quietMs: number | null;
+}
+
+function emptyPressure(): Pressure {
+    return { backpressured: 0, drains: 0, dropped: 0, sendErrors: 0 };
+}
+
 function serverEvidence(
     rows: readonly ApiJsonValue[],
     cutoff: number
-): Pick<ReplicaClosures, 'serverOpens' | 'serverCloses'> {
+): Pick<ReplicaClosures, 'serverOpens' | 'serverCloses' | 'serverTraffic'> {
     const opens = new Set<number>();
     const requests = new Set<number>();
-    const serverCloses: SocketClose[] = [];
+    const sending = new Set<number>();
+    const pressure = new Map<number, Pressure>();
+    const serverCloses: ServerClose[] = [];
+    const totals = emptyPressure();
     for (const row of rows) {
         if (!isApiJsonObject(row)) {
             throw new Error('Invalid socket event');
         }
-        const { kind, socket, atEpochMs, code } = row;
+        const { kind, socket, atEpochMs, code, lastActivityAtEpochMs } = row;
         if (
             typeof socket !== 'number' || typeof atEpochMs !== 'number' || (code !== null && typeof code !== 'number')
         ) {
@@ -95,6 +116,11 @@ function serverEvidence(
         if (atEpochMs >= cutoff) {
             continue;
         }
+        const counts = pressure.get(socket) ?? emptyPressure();
+        pressure.set(socket, counts);
+        if (kind === 'sent' || kind === 'backpressure') {
+            sending.add(socket);
+        }
         if (kind === 'open') {
             opens.add(socket);
         }
@@ -102,11 +128,32 @@ function serverEvidence(
             requests.add(socket);
         }
         else if (kind === 'close') {
-            serverCloses.push({ atEpochMs, code, requested: requests.has(socket) });
+            // Application traffic excludes protocol keepalives. Silence alone cannot identify a timeout.
+            const quietMs = typeof lastActivityAtEpochMs === 'number' && lastActivityAtEpochMs <= atEpochMs
+                ? atEpochMs - lastActivityAtEpochMs
+                : null;
+            serverCloses.push({ atEpochMs, code, requested: requests.has(socket), quietMs, ...counts });
         }
-        else {
-            throw new Error('Unexpected socket event');
+        else if (kind !== 'sent') {
+            const key = pressureCounter(kind);
+            totals[key]++;
+            counts[key]++;
         }
     }
-    return { serverOpens: opens.size, serverCloses };
+    return { serverOpens: opens.size, serverCloses, serverTraffic: { ...totals, sendingSockets: sending.size } };
+}
+
+function pressureCounter(kind: ApiJsonValue | undefined): keyof Pressure {
+    switch (kind) {
+        case 'drain':
+            return 'drains';
+        case 'backpressure':
+            return 'backpressured';
+        case 'dropped':
+            return 'dropped';
+        case 'send-error':
+            return 'sendErrors';
+        default:
+            throw new Error('Unexpected socket event');
+    }
 }

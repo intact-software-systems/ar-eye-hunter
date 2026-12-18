@@ -8,7 +8,9 @@ import {
     connectDisposablePostgres,
     verifyDisposable
 } from '../../../apps/rallar-black-box/scripts/postgres-observation/connect-disposable-postgres.ts';
+import { readFormationPressure } from '../../../apps/rallar-black-box/scripts/postgres-observation/formation-pressure.ts';
 import { successfulEnqueueTime } from '../../../apps/rallar-black-box/scripts/postgres-observation/successful-enqueue-time.ts';
+import { RtcTeardownJournal } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/read-rtc-teardown-observations.ts';
 
 import { readJournalLines } from './read-journal-lines.ts';
 
@@ -17,6 +19,7 @@ export interface RtcIntervention {
 }
 
 interface Experiment {
+    readonly runId: string;
     readonly storage: string;
     readonly timingPath: string;
     readonly signal: AbortSignal;
@@ -28,6 +31,7 @@ interface Treatment extends Experiment {
 }
 
 export async function startRtcIntervention(input: Experiment): Promise<RtcIntervention> {
+    const formation = readFormationPressure(process.env);
     const mode = process.env.RALLAR_BLACK_BOX_WRITE_PRESSURE;
     const replay = process.env.RALLAR_BLACK_BOX_GROUP_READ_REPLAY;
     if (
@@ -36,7 +40,7 @@ export async function startRtcIntervention(input: Experiment): Promise<RtcInterv
     ) {
         throw new Error('Group read replay requires dispatch-control without write pressure');
     }
-    if (mode === undefined && !replay) {
+    if (mode === undefined && !replay && !formation) {
         return { async stop() {} };
     }
     if (mode !== undefined && mode !== 'control' && mode !== 'lock') {
@@ -45,7 +49,7 @@ export async function startRtcIntervention(input: Experiment): Promise<RtcInterv
     const { sql, identity } = await connectDisposablePostgres('rtc-write-pressure');
     const done = new AbortController();
     const signal = AbortSignal.any([input.signal, done.signal]);
-    const experiment = mode === undefined
+    const experiment = formation ? armFormationPressure({ ...input, signal }) : mode === undefined
         ? firstEnqueue({ ...input, signal }).then((at) =>
             writeFile(join(input.storage, 'group-replay-start'), String(at), { flag: 'wx', mode: 0o600 })
         )
@@ -128,4 +132,36 @@ async function firstEnqueue({ timingPath, signal }: Experiment): Promise<number>
         }
     }
     throw new Error('Pressure experiment ended before a successful signaling enqueue');
+}
+
+export function openingReceiptAt(line: string, runId: string): number | undefined {
+    if (!line.includes('black-box.convergence.opening')) {
+        return;
+    }
+    const journal = new RtcTeardownJournal(runId);
+    const agent = journal.record(line);
+    if (agent && journal.agents.get(agent)?.openingReceipt) {
+        return JSON.parse(line).atEpochMs;
+    }
+}
+
+async function armFormationPressure({ storage, runId, signal }: Experiment): Promise<void> {
+    const path = join(storage, 'runs', runId, 'events.jsonl');
+    while (!existsSync(path)) {
+        if (signal.aborted) {
+            return;
+        }
+        await delay(40);
+    }
+    for await (const line of readJournalLines(path, signal)) {
+        const openingAtEpochMs = openingReceiptAt(line, runId);
+        if (openingAtEpochMs !== undefined) {
+            await writeFile(
+                join(storage, 'formation-pressure-start.json'),
+                JSON.stringify({ openingAtEpochMs, armedAtEpochMs: Date.now() }),
+                { flag: 'wx', mode: 0o600 }
+            );
+            return;
+        }
+    }
 }

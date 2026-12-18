@@ -10,7 +10,7 @@ afterEach(() => {
     vi.unstubAllEnvs();
 });
 
-const input = { storage: '', timingPath: '', signal: new AbortController().signal };
+const input = { runId: 'run', storage: '', timingPath: '', signal: new AbortController().signal };
 
 it('does nothing with no opt-in and rejects a remote host or missing disposable identity before connecting', async () => {
     vi.stubEnv('DATABASE_URL', 'postgres://example.invalid:5432/postgres');
