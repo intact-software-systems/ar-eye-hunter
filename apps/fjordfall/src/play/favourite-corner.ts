@@ -3,6 +3,7 @@ import { groundLevel, terrainCell } from '../terrain/voxel-world.ts';
 import type { FjordWorld, GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import { computeFootprint, onGround } from '../world/geometry/footprint.ts';
 import type { RoutineStop } from './companion-routine.ts';
+import { materialFor } from './physics/material-physics.ts';
 import type { CompanionMovement } from './travelling-companion.ts';
 
 // Only propose destinations. The normal collision sweep still owns every step there.
@@ -12,7 +13,10 @@ export function chooseCorner(world: FjordWorld, home: WorldObject, movement: Com
     const attractors = world.objects.filter((item) =>
         movement === 'Swim'
             ? item.abilities?.enabled.includes('Float')
-            : movement === 'Ground' && terrain?.night && item.abilities?.enabled.includes('Light up')
+            : movement === 'Fly'
+            ? item.id !== home.id && materialFor(item) === 'Metal'
+            : item.name === 'Bed' ||
+                (terrain?.night && (item.name === 'Window' || item.abilities?.enabled.includes('Light up')))
     );
     let best = -Infinity;
     let spot: GroundPoint | undefined;

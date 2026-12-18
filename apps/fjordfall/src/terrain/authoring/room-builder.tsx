@@ -1,0 +1,137 @@
+import { useState } from 'react';
+
+import type { Studio } from '../../world/studio.ts';
+import { defaultRoom, roomPlan, type Room } from './room-plan.ts';
+import { TerrainChoice } from './terrain-choice.tsx';
+
+const colours = {
+    Wood: '#ba7240',
+    Rock: '#7d7979',
+    Leaves: '#569759',
+    Snow: '#feefdb',
+    Sand: '#ebbf69',
+    Air: '#152e40',
+    Grass: '#8cc263',
+    Water: '#6ebbd7',
+    Road: '#645e55'
+};
+export function RoomBuilder({ studio }: { readonly studio: Studio; }) {
+    const { world, terrainTool } = studio.snapshot();
+    const [room, set] = useState(defaultRoom);
+    const [open, toggle] = useState(false);
+    if (!terrainTool) {
+        return null;
+    }
+    if (!open) {
+        return <button onClick={() => toggle(true)}>Make enterable</button>;
+    }
+    const { center } = terrainTool;
+    const plan = roomPlan(world, center, room);
+    return (
+        <section aria-label="House plot">
+            <h2>Draw a house</h2>
+            <small>
+                Tap the map for the front wall. The room extends 6 m away from you toward −Z. Pick a flat plot.
+            </small>
+            <Front {...{ world, plan, room, set }} />
+            <Features {...{ room, set, world, plan }} />{' '}
+            <small>{plan.issue || 'Wood floor · 3 m headroom · open skylight'}</small>
+            <div className="row">
+                <button onClick={() => toggle(false)}>Cancel house</button>
+                <button
+                    className="primary"
+                    disabled={!!plan.issue}
+                    onClick={() => {
+                        if (studio.commit(plan.world)) {
+                            toggle(false);
+                        }
+                    }}
+                >
+                    Build room
+                </button>
+            </div>
+        </section>
+    );
+}
+
+interface Design {
+    readonly world: ReturnType<typeof roomPlan>['world'];
+    readonly plan: ReturnType<typeof roomPlan>;
+    readonly room: Room;
+    readonly set: (room: Room) => void;
+}
+function Front({ world, plan, room, set }: Design) {
+    return (
+        <>
+            <label>
+                House front<select
+                    value={room.drawing}
+                    onChange={(event) => set({ ...room, drawing: event.target.value })}
+                >
+                    <option value="">My drawing</option>
+                    {world.objects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
+            </label>
+            <svg
+                width="100%"
+                height="112"
+                role="img"
+                aria-label="Front view"
+                viewBox={'0 0 ' + room.width + ' ' + plan.front.length}
+            >
+                {plan.front.map((row, y) =>
+                    row.map((material, x) => (
+                        <rect
+                            key={x + '-' + y}
+                            x={x}
+                            y={plan.front.length - 1 - y}
+                            width={1}
+                            height={1}
+                            fill={colours[material]}
+                        />
+                    ))
+                )}
+            </svg>
+        </>
+    );
+}
+function Features({ world, room, set }: Design) {
+    return (
+        <>
+            <TerrainChoice
+                label="Door width"
+                choices={[1, 2, 3, 4]}
+                value={room.door}
+                change={(door) => set({ ...room, door })}
+                unit=" m"
+            />
+            <TerrainChoice
+                label="Door position"
+                choices={[-1, 0, 1]}
+                value={room.offset}
+                change={(offset) => set({ ...room, offset })}
+            />
+            <label>
+                Side windows<input
+                    type="checkbox"
+                    checked={room.windows}
+                    onChange={() => set({ ...room, windows: !room.windows })}
+                />
+            </label>
+            <label>
+                Bed<input type="checkbox" checked={room.bed} onChange={() => set({ ...room, bed: !room.bed })} />
+            </label>
+            {room.bed && (
+                <label>
+                    Bed drawing<select
+                        value={room.furniture}
+                        onChange={(e) => set({ ...room, furniture: e.target.value })}
+                    >
+                        <option value="">Starter bed</option>
+                        {world.objects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                    </select>
+                </label>
+            )}
+        </>
+    );
+}

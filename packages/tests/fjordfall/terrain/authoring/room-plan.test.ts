@@ -1,0 +1,53 @@
+import { expect, it } from 'vitest';
+import { starter, starterPatterns } from '../../../../../apps/fjordfall/src/drawing/guide/starters.ts';
+import { idleInput, SoloPlay } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
+import { defaultRoom, roomPlan } from '../../../../../apps/fjordfall/src/terrain/authoring/room-plan.ts';
+import { createTerrain } from '../../../../../apps/fjordfall/src/terrain/landscapes.ts';
+import { createWorld } from '../../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { validateWorld } from '../../../../../apps/fjordfall/src/world/world-file.ts';
+
+const world = { ...createWorld('home'), sketch: starter(starterPatterns.House), terrain: createTerrain('Grasslands', 256, 715) };
+const center = { x: 0, y: 0, z: 4 };
+it('takes a house drawing through the front door and back', () => {
+    const plan = roomPlan(world, center, defaultRoom);
+    expect(plan.issue).toBe('');
+    expect(validateWorld(plan.world)).toEqual([]);
+    expect(world.terrain.edits).toEqual({});
+    expect(plan.world.sketch).toEqual(world.sketch);
+    expect(plan.world.terrain?.edits['0,0,4']).toBeUndefined();
+    expect(plan.world.terrain?.edits['0,3,4']).toBe('Wood');
+    const play = new SoloPlay(plan.world);
+    let frame = play.advance(0, idleInput);
+    for (let i = 0; i < 170; i++) {
+        frame = play.advance(1 / 60, { ...idleInput, move: 1 });
+    }
+    expect(frame.camera.z).toBeLessThan(3);
+    expect(frame.camera.y).toBeLessThan(2);
+    for (let i = 0; i < 170; i++) {
+        frame = play.advance(1 / 60, { ...idleInput, move: -1 });
+    }
+    expect(frame.camera.z).toBeGreaterThan(8);
+});
+it('checks the entire plot before overwriting a previous home or spawn', () => {
+    const first = roomPlan(world, center, defaultRoom);
+    expect(roomPlan(first.world, center, defaultRoom).issue).toBeTruthy();
+    expect(roomPlan(world, { ...center, z: 11 }, defaultRoom).issue).toBeTruthy();
+});
+
+it('keeps side windows open and leaves a clear exit beside the bed drawing', () => {
+    const plan = roomPlan(world, center, { ...defaultRoom, windows: true, bed: true });
+    expect(plan.issue).toBe('');
+    expect(validateWorld(plan.world)).toEqual([]);
+    const bed = plan.world.objects[0];
+    expect(bed.name).toBe('Bed');
+    expect(bed.solid).toBe(false);
+    expect(plan.world.terrain?.edits['-4,1,1']).toBeUndefined();
+    expect(plan.world.terrain?.edits['-4,0,1']).toBe('Wood');
+});
+
+it('respects the custom spawn and keeps even a wide bed in the room', () => {
+    const game = { spawn: { x: 0, z: 0 }, objectives: [], goal: 0, teams: false, seconds: 0, instructions: '' };
+    expect(roomPlan({ ...world, game }, center, defaultRoom).issue).toBeTruthy();
+    const bed = roomPlan(world, center, { ...defaultRoom, bed: true }).world.objects[0];
+    expect(bed.x).toBeGreaterThanOrEqual(-1);
+});

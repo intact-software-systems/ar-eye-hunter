@@ -71,3 +71,10 @@ it('prefers shade beside leaves on a dry day', () => {
     const corner = chooseCorner({ ...world, terrain: shade, objects: [home] }, home, 'Ground')!;
     expect(corner.x).toBeLessThan(-2);
 });
+
+it.each(['Bed', 'Metal', 'Window'])('prefers the %s by the lane to an empty patch', (name) => {
+    const marker = { ...createObject(world, 'marker', { x: -4.5, z: .5 }), name, material: name === 'Metal' ? 'Metal' as const : 'Wood' as const };
+    const local = { ...world, objects: [home, marker], terrain: { ...terrain, night: name === 'Window' } };
+    const corner = chooseCorner(local, home, name === 'Metal' ? 'Fly' : 'Ground')!;
+    expect(Math.hypot(corner.x - marker.x, corner.z - marker.z)).toBeLessThan(3);
+});

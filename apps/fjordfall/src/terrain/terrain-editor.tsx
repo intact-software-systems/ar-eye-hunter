@@ -8,6 +8,7 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 
 import { LandmarkGallery } from '../library/landmark-gallery.tsx';
 import type { Studio } from '../world/studio.ts';
+import { RoomBuilder } from './authoring/room-builder.tsx';
 import {
     SeasonChoice,
     TerrainChoice,
@@ -84,6 +85,7 @@ export function TerrainEditor({ studio, done }: { readonly studio: Studio; reado
     }
     return (
         <div className="terrain-editor" ref={editor}>
+            {terrain && !studio.room && <RoomBuilder studio={studio} />}
             {terrain && <BrushControls studio={studio} tool={tool} terrain={terrain} save={save} />}
             <div className="row landscape-actions">
                 <LandmarkGallery studio={studio} />
