@@ -323,6 +323,8 @@ it('measures closing readiness and directed delivery without requiring a layout 
     const { layout } = await computeRtcTeardownReport({ ...input, lines });
     expect(layout.postPromotion).toBeNull();
     expect(layout.closingControl).toEqual({
+        reciprocal: true,
+        connected: true,
         readyAtSendAgents: 2,
         unknownReadinessAgents: 0,
         desiredEdges: 2,
@@ -517,5 +519,91 @@ it('requires an ordered clean close after cleanup for each agent and distinguish
         ]
     ) {
         expect(await report([release, ...rows])).toMatchObject({ closedAgents: 0, outcomesBeforeCloseAgents: 0 });
+    }
+});
+
+function checkpoint(side: typeof firstAgent, firstLayout = opening) {
+    const { agent, peer } = side;
+    const lines = transition(side, { acceptedAt: 34, firstLayout });
+    const ready = { acceptedLayoutIdentity: firstLayout, state: 'open', desiredPeerIds: [peer], readyPeerIds: [peer] };
+    lines[2] = agent.observed(11, 'realtime.send_completed', {
+        status: 'sent',
+        roomRef,
+        selection: { source: 'room-ready', room: ready },
+        peerIds: [peer],
+        results: [{ peerId: peer, result: { status: 'sent' } }]
+    });
+    return [
+        ...lines,
+        agent.event(12, 'rallar.browser.realtime.message', {
+            roomRef,
+            remotePeerId: peer,
+            data: { ...closing, topic: 'black-box.convergence.opening' }
+        }),
+        agent.release(54, 'outcomes-collected'),
+        agent.observed(55, 'cleanup.started'),
+        agent.observed(56, 'closed', { status: 'closed', connection: 'convergenceRtc', disconnected: true, cleanupErrors: [] })
+    ];
+}
+
+it('qualifies both directed checkpoints independently of strict layout identity and promotion sampling', async () => {
+    const lines = [...checkpoint(firstAgent), ...checkpoint(secondAgent)];
+    const input = { lines, runId: 'run', expectedAgents: 2, apiTimings: [JSON.stringify(initial), JSON.stringify(promotion)] };
+    expect(await computeRtcTeardownReport(input)).toMatchObject({
+        checkpointConvergence: 'converged',
+        layout: { changedLayoutAgents: 2, openingControl: { receivedEdges: 2, allReceivedAfterFirstReleaseMs: 2 } }
+    });
+    expect((await computeRtcTeardownReport({ ...input, apiTimings: [] })).checkpointConvergence).toBe('ready-at-send');
+    const same = [...checkpoint(firstAgent, promoted), ...checkpoint(secondAgent, promoted)];
+    expect((await computeRtcTeardownReport({ ...input, lines: same, apiTimings: [] })).checkpointConvergence).toBe('unchanged');
+});
+
+it('rejects missing, cross-round, wrong-sender and late evidence even with all closing sends', async () => {
+    const first = checkpoint(firstAgent);
+    const other = checkpoint(secondAgent);
+    for (
+        const lines of [
+            first.slice(0, -1),
+            first.filter((line) => !line.includes('convergence.closing')),
+            first.map((line) => line.replace('opening-layout-1', 'opening-layout-2')),
+            first.map((line) => line.replace('"remotePeerId":"private-b"', '"remotePeerId":"foreign"')),
+            first.map((line) => line.replace('"atEpochMs":12', '"atEpochMs":52')),
+            first.map((line) => line.replace('"atEpochMs":54', '"atEpochMs":52')),
+            [...first, '{']
+        ]
+    ) {
+        const report = await computeRtcTeardownReport({ lines: [...lines, ...other], runId: 'run', expectedAgents: 2, apiTimings: [] });
+        expect(report.checkpointConvergence).toBe('incomplete');
+    }
+});
+
+it('does not credit an agent with outbound success but no reciprocal peer', async () => {
+    const third = { agent: agent('third'), peer: firstAgent.session, session: 'third-session' };
+    const lines = [
+        ...checkpoint(firstAgent),
+        ...checkpoint(secondAgent),
+        ...checkpoint(third),
+        fast.event(12, 'rallar.browser.realtime.message', {
+            roomRef,
+            remotePeerId: third.session,
+            data: { ...closing, topic: 'black-box.convergence.opening' }
+        }),
+        fast.event(53, 'rallar.browser.realtime.message', { roomRef, remotePeerId: third.session, data: closing })
+    ];
+    const report = await computeRtcTeardownReport({ lines, runId: 'run', expectedAgents: 3, apiTimings: [] });
+    expect(report.checkpointConvergence).toBe('incomplete');
+});
+
+it('rejects disconnected reciprocal pairs despite full delivery at both checkpoints', async () => {
+    const lines = [
+        firstAgent,
+        secondAgent,
+        { agent: agent('third'), session: 'third-session', peer: 'fourth-session' },
+        { agent: agent('fourth'), session: 'fourth-session', peer: 'third-session' }
+    ].flatMap((side) => checkpoint(side, promoted));
+    const report = await computeRtcTeardownReport({ lines, runId: 'run', expectedAgents: 4, apiTimings: [] });
+    expect(report.checkpointConvergence).toBe('incomplete');
+    for (const control of [report.layout.openingControl, report.layout.closingControl]) {
+        expect(control).toMatchObject({ receivedEdges: 4, reciprocal: true, connected: false });
     }
 });

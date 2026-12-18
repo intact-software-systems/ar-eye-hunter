@@ -30,7 +30,7 @@ import { HEARTBEAT_DELAY_MS } from '../../../apps/rallar-black-box/scripts/postg
 import { RTC_DISPATCH_GAPS_MS } from '../../../apps/rallar-black-box/scripts/postgres-observation/observe-rtc-dispatch.ts';
 import { readLivenessCapture } from '../../../apps/rallar-black-box/scripts/postgres-observation/read-liveness-capture.ts';
 import { measureClosingStalls } from '../../../apps/rallar-black-box/scripts/postgres-observation/replay-closing-stalls.ts';
-import { readRtcReserve } from '../../../apps/rallar-black-box/scripts/postgres-observation/rtc-pool-reservation.ts';
+import { readReservationMode } from '../../../apps/rallar-black-box/scripts/postgres-observation/rtc-pool-reservation.ts';
 import { startPostgresWaitSampling } from '../../../apps/rallar-black-box/scripts/postgres-observation/start-postgres-wait-sampling.ts';
 import { successfulEnqueueTime } from '../../../apps/rallar-black-box/scripts/postgres-observation/successful-enqueue-time.ts';
 import { readRestartC } from '../../../apps/rallar-black-box/scripts/postgres-observation/topology-health/renewal-hold.ts';
@@ -99,7 +99,8 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         readFullStackApiBaseUrl({ VITE_RALLAR_API_BASE_URL: process.env.VITE_RALLAR_API_BASE_URL_C })
     ];
     const variant = process.env.RALLAR_BLACK_BOX_SIGNALING_VARIANT ?? 'coordinated';
-    const reserve = readRtcReserve(process.env);
+    const reservation = readReservationMode(process.env);
+    const reserve = reservation === 'generation';
     const restart = readRestartC(process.env);
     const capture = readLivenessCapture(process.env);
     const formation = readFormationPressure(process.env);
@@ -384,9 +385,10 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
                 expect.soft(renewals.length, 'No completed natural renewal').toBeGreaterThan(0);
                 expect.soft(
                     renewals.filter((row) =>
-                        row.driver === null || row.intervalDeltaMs === null || row.deadlineMarginMs === null
+                        row.driver?.reserved !== (reservation === 'renewal') || row.driver.poolMax === null ||
+                        row.intervalDeltaMs === null || row.deadlineMarginMs === null
                     ),
-                    'Incomplete renewal attribution'
+                    'Missing renewal timing, pool limit or requested routing'
                 ).toEqual([]);
                 if (restart && index === 2) {
                     expect.soft(health?.shutdown?.reason).toBe('lease-deadline');
@@ -601,8 +603,13 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
             }
         }
         expect(result.right, 'See the distributed run and trace for the recipe outcome').toBe(true);
-        expect(teardown.layout.closingControl?.unknownReadinessAgents).toBe(0);
-        expect(teardown.layout.closingControl?.allReceivedAfterFirstReleaseMs).not.toBeNull();
+        if (variant === 'immediate') {
+            expect(teardown.layout.closingControl?.unknownReadinessAgents).toBe(0);
+            expect(teardown.layout.closingControl?.allReceivedAfterFirstReleaseMs).not.toBeNull();
+        }
+        else {
+            expect(teardown.checkpointConvergence).toBe('unchanged');
+        }
         expect(teardown.layout.pairedSendAgents).toBe(credentials.length);
         expect(teardown.layout.changedLayoutAgents).toBe(0);
         expect(teardown.layout.openingReceiptAgents).toBe(credentials.length);

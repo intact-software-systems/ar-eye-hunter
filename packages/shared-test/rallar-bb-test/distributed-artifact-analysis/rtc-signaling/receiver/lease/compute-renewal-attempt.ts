@@ -20,6 +20,8 @@ export interface RenewalAttempt {
 }
 
 export interface DriverTiming {
+    readonly poolMax: number | null;
+    readonly reserved: boolean | null;
     readonly assignmentMs: number | null;
     readonly waiting: number | null;
     readonly queryPreSendMs: number;
@@ -98,6 +100,8 @@ function toDriverTiming(reply: ApiJsonObject): DriverTiming | null {
     return isNonnegativeNumber(queryPreSendMs) && isNonnegativeNumber(queryResponseMs) &&
             isNonnegativeNumber(queryCompletionMs)
         ? {
+            poolMax: isNonnegativeInteger(reply.poolMax) && reply.poolMax > 0 ? reply.poolMax : null,
+            reserved: typeof reply.reserved === 'boolean' ? reply.reserved : null,
             assignmentMs: isNonnegativeNumber(reply.assignmentMs) && reply.assignmentMs <= queryPreSendMs
                 ? reply.assignmentMs
                 : null,

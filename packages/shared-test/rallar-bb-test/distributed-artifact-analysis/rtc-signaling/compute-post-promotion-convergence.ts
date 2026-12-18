@@ -5,7 +5,7 @@ import {
 } from '../../../../shared/api/group-lifecycle/group-layout-identity.ts';
 import { isIdentityList, isSameIdentitySet } from '../../browser/diagnostic-recording/routine-diagnostic-values.ts';
 import { matchesFleetRoom } from '../mixed-rtc/decode-fleet-formation-diagnostic.ts';
-import type { ClosingDelivery } from './compute-closing-delivery.ts';
+import type { ClosingDelivery } from './compute-control-delivery.ts';
 import type { SendPair } from './decode-send-pair.ts';
 import type { RtcLayoutPromotion } from './read-rtc-layout-promotions.ts';
 

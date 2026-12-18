@@ -1,5 +1,6 @@
 import { isApiJsonObject } from '../../../../shared/api/api-json-value.ts';
 import { matchesFleetRoom } from '../mixed-rtc/decode-fleet-formation-diagnostic.ts';
+import { computeReachableCount } from '../mixed-rtc/qualification/compute-layout-agreement.ts';
 import type { SendPair } from './decode-send-pair.ts';
 
 interface DirectedCounts {
@@ -12,61 +13,67 @@ export interface ClosingDelivery extends DirectedCounts {
     readonly allReceivedMs: number | null;
 }
 
-export interface ClosingControl extends DirectedCounts {
+export interface ControlDelivery extends DirectedCounts {
+    readonly reciprocal: boolean;
+    readonly connected: boolean;
     readonly readyAtSendAgents: number;
     readonly unknownReadinessAgents: number;
     readonly allReceivedAfterFirstReleaseMs: number | null;
 }
 
-interface ClosingEvidence {
-    readonly closingControl: ClosingControl;
+interface ControlEvidence {
+    readonly control: ControlDelivery;
     readonly delivery: ClosingDelivery;
 }
 
-export function computeClosingDelivery(pairs: readonly SendPair[], promoted: number | null): ClosingEvidence {
+export function computeControlDelivery(
+    pairs: readonly SendPair[],
+    phase: 'opening' | 'closing',
+    promoted: number | null
+): ControlEvidence {
     const received: number[] = [];
     const afterPromotion: number[] = [];
     const owners = indexSessions(pairs);
+    const neighbors = new Map<string, readonly string[]>();
     let firstRelease = Infinity;
-    let readyAtSendAgents = 0;
-    let unknownReadinessAgents = 0;
+    let reciprocal = true;
     let desiredEdges = 0;
     let sentEdges = 0;
     for (const pair of pairs) {
         const [sender] = pair.agent.sessions;
-        if (pair.closing.readyAtSend === null) {
-            unknownReadinessAgents++;
+        if (owners.get(sender) === pair) {
+            neighbors.set(sender, [...pair[phase].desired]);
         }
-        else if (pair.closing.readyAtSend) {
-            readyAtSendAgents++;
-        }
-        const release = pair.agent.closingLayout ?? Infinity;
+        const release = (phase === 'closing' ? pair.agent.closingLayout : pair.agent.openingLayout) ?? Infinity;
         firstRelease = Math.min(firstRelease, release);
-        for (const peer of pair.closing.desired) {
+        for (const peer of pair[phase].desired) {
             desiredEdges++;
-            if (!pair.closing.sent?.has(peer)) {
+            const receiver = owners.get(peer);
+            reciprocal &&= !!receiver?.[phase].desired.has(sender);
+            if (!pair[phase].sent?.has(peer)) {
                 continue;
             }
             sentEdges++;
-            const receiver = owners.get(peer);
             if (!receiver || receiver === pair || owners.get(sender) !== pair) {
                 continue;
             }
-            const first = computeFirstReceipts(receiver, sender, { release, promoted });
-            if (first.closing !== undefined) {
-                received.push(first.closing);
+            const first = computeFirstReceipts(receiver, sender, { release, promoted, phase });
+            if (first.control !== undefined) {
+                received.push(first.control);
             }
             if (first.promoted !== undefined) {
                 afterPromotion.push(first.promoted);
             }
         }
     }
-    const closingControl: ClosingControl = {
+    const control: ControlDelivery = {
         desiredEdges,
         sentEdges,
         receivedEdges: received.length,
-        readyAtSendAgents,
-        unknownReadinessAgents,
+        reciprocal,
+        connected: reciprocal && computeReachableCount(neighbors) === pairs.length,
+        readyAtSendAgents: pairs.filter((pair) => pair[phase].readyAtSend).length,
+        unknownReadinessAgents: pairs.filter((pair) => pair[phase].readyAtSend === null).length,
         allReceivedAfterFirstReleaseMs: computeCompletionMs(received, desiredEdges, firstRelease)
     };
     const delivery: ClosingDelivery = {
@@ -75,7 +82,7 @@ export function computeClosingDelivery(pairs: readonly SendPair[], promoted: num
         receivedEdges: afterPromotion.length,
         allReceivedMs: promoted === null ? null : computeCompletionMs(afterPromotion, desiredEdges, promoted)
     };
-    return { closingControl, delivery };
+    return { control, delivery };
 }
 
 function computeCompletionMs(receipts: number[], desired: number, start: number): number | null {
@@ -93,30 +100,35 @@ function indexSessions(pairs: readonly SendPair[]) {
 }
 
 interface ReceiptWindow {
+    readonly phase: 'opening' | 'closing';
     readonly release: number;
     readonly promoted: number | null;
 }
 
 interface FirstReceipts {
-    readonly closing: number | undefined;
+    readonly control: number | undefined;
     readonly promoted: number | undefined;
 }
 
 // A receiver can observe a message before the sender records send completion.
 function computeFirstReceipts(receiver: SendPair, sender: string, window: ReceiptWindow): FirstReceipts {
-    let closing: number | undefined;
+    let control: number | undefined;
     let promoted: number | undefined;
-    for (const { at, payload } of receiver.agent.receipts) {
+    const { agent } = receiver;
+    const opening = window.phase === 'opening';
+    const receipts = opening ? agent.openingReceipts : agent.receipts;
+    const end = Math.min(agent.cleanup ?? Infinity, opening ? agent.closingLayout ?? Infinity : Infinity);
+    for (const { at, payload } of receipts) {
         if (
-            at >= window.release && at < (receiver.agent.cleanup ?? Infinity) &&
+            at >= window.release && at < end && at <= (agent.outcome ?? Infinity) &&
             payload.remotePeerId === sender && isApiJsonObject(payload.roomRef) &&
-            matchesFleetRoom(payload, receiver.closing.room)
+            matchesFleetRoom(payload, receiver[window.phase].room)
         ) {
-            closing = Math.min(closing ?? at, at);
+            control = Math.min(control ?? at, at);
             if (window.promoted !== null && at >= window.promoted) {
                 promoted = Math.min(promoted ?? at, at);
             }
         }
     }
-    return { closing, promoted };
+    return { control, promoted };
 }

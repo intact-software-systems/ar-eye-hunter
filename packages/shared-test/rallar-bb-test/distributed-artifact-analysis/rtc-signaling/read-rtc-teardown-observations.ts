@@ -21,7 +21,9 @@ export interface AgentObservations {
     readonly sends: { at: number; data: ApiJsonObject; }[];
     readonly formations: { at: number; data: ApiJsonObject; }[];
     readonly receipts: { at: number; payload: ApiJsonObject; }[];
-    openingReceipt: boolean;
+    readonly openingReceipts: { at: number; payload: ApiJsonObject; }[];
+    readonly openingReceipt: boolean;
+    readonly layoutReleases: Set<string>;
     openingLayout: number | undefined;
     closingLayout: number | undefined;
     outcome: number | undefined;
@@ -105,7 +107,11 @@ function createAgentObservations(): AgentObservations {
         sends: [],
         formations: [],
         receipts: [],
-        openingReceipt: false,
+        openingReceipts: [],
+        get openingReceipt() {
+            return this.openingReceipts.length > 0;
+        },
+        layoutReleases: new Set(),
         openingLayout: undefined,
         closingLayout: undefined,
         outcome: undefined,
@@ -175,10 +181,14 @@ function recordConvergenceObservation(
     if (topic !== 'rallar.browser.realtime.message' || data.marker !== 'same-room-positive-control') {
         return;
     }
-    if (data.topic === 'black-box.convergence.closing') {
-        agent.receipts.push({ at, payload });
+    switch (data.topic) {
+        case 'black-box.convergence.closing':
+            agent.receipts.push({ at, payload });
+            break;
+        case 'black-box.convergence.opening':
+            agent.openingReceipts.push({ at, payload });
+            break;
     }
-    agent.openingReceipt ||= data.topic === 'black-box.convergence.opening';
 }
 
 function isSendOutcome({ status, peerIds, results }: ApiJsonObject): boolean {
@@ -198,9 +208,11 @@ function recordRelease(agent: AgentObservations, at: number, payload: ApiJsonObj
         return;
     }
     if (/^opening-layout-\d+$/.test(barrierId)) {
+        agent.layoutReleases.add(barrierId);
         agent.openingLayout = Math.min(agent.openingLayout ?? at, at);
     }
     if (/^closing-layout-\d+$/.test(barrierId)) {
+        agent.layoutReleases.add(barrierId);
         agent.closingLayout = Math.min(agent.closingLayout ?? at, at);
     }
 }

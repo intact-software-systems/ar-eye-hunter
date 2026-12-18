@@ -7,6 +7,7 @@ import { installHeartbeatObservation } from './heartbeat/observe-heartbeats.ts';
 import { observeApiSockets } from './observe-api-sockets.ts';
 import { enableQueueObservation, installQueueObservation } from './postgres-wait-queue.ts';
 import { readLivenessCapture } from './read-liveness-capture.ts';
+import type { RtcReservationMode } from './rtc-pool-reservation.ts';
 import { successfulEnqueueTime } from './successful-enqueue-time.ts';
 import { observeTopologyHealth } from './topology-health/observe-topology-health.ts';
 import { createRenewalHold } from './topology-health/renewal-hold.ts';
@@ -14,7 +15,7 @@ import { createRenewalHold } from './topology-health/renewal-hold.ts';
 export async function replayRtcSchedulingDelay(
     directory: string,
     mode: string,
-    reserve: boolean
+    reserve: RtcReservationMode
 ): Promise<void> {
     const dispatchMode = mode === 'dispatch-control' || mode === 'sustained';
     const { PORT, RALLAR_BLACK_BOX_STORAGE_DIR: storage, VITE_RALLAR_API_BASE_URL: primary } = process.env;

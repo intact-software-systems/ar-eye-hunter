@@ -1,4 +1,8 @@
-import { computeRtcLayoutReport, type RtcLayoutReport } from './compute-rtc-layout-report.ts';
+import {
+    computeCheckpointConvergence,
+    computeRtcLayoutReport,
+    type RtcLayoutReport
+} from './compute-rtc-layout-report.ts';
 import {
     readRtcTeardownObservations,
     type AgentObservations,
@@ -6,6 +10,7 @@ import {
 } from './read-rtc-teardown-observations.ts';
 
 export interface RtcTeardownReport extends LaneOverlap {
+    readonly checkpointConvergence: ReturnType<typeof computeCheckpointConvergence>;
     readonly layout: RtcLayoutReport;
     readonly observedAgents: number;
     readonly expectedAgents: number;
@@ -44,8 +49,10 @@ export async function computeRtcTeardownReport(input: RtcTeardownReportInput): P
         cleanups.length === expectedAgents;
     const outcomesCollectedAgents = agents.filter((agent) => agent.outcome !== undefined).length;
     const missing = (count: number) => Math.max(0, expectedAgents - count);
+    const layout = computeRtcLayoutReport(agents, input);
     return {
-        layout: computeRtcLayoutReport(agents, input),
+        layout,
+        checkpointConvergence: malformedRows ? 'incomplete' : computeCheckpointConvergence(agents, layout),
         observedAgents: agents.length,
         malformedRows,
         expectedAgents,

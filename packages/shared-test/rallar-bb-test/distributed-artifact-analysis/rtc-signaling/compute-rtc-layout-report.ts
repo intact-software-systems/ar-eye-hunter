@@ -4,7 +4,7 @@ import {
     type GroupLayoutIdentity
 } from '../../../../shared/api/group-lifecycle/group-layout-identity.ts';
 import { computeSendLayouts } from '../mixed-rtc/qualification/compute-layout-agreement.ts';
-import { computeClosingDelivery, type ClosingControl } from './compute-closing-delivery.ts';
+import { computeControlDelivery, type ControlDelivery } from './compute-control-delivery.ts';
 import {
     computePostPromotionConvergence,
     type PostPromotionConvergence
@@ -29,7 +29,8 @@ export interface RtcLayoutReport extends LayoutWindow {
 }
 
 interface LayoutWindow {
-    readonly closingControl: ClosingControl | null;
+    readonly openingControl: ControlDelivery | null;
+    readonly closingControl: ControlDelivery | null;
     readonly postPromotion: PostPromotionConvergence | null;
     readonly openingPromotion: RtcLayoutPromotion | null;
     readonly opening: GroupLayoutIdentity | null;
@@ -84,6 +85,7 @@ function computeEdgeChanges(pairs: SendPair[], field: 'desired' | 'sent'): EdgeC
 function computeWindow(pairs: SendPair[], apiTimings: Iterable<string>): LayoutWindow {
     const first = pairs[0];
     const missing = {
+        openingControl: null,
         closingControl: null,
         postPromotion: null,
         openingPromotion: null,
@@ -114,9 +116,12 @@ function computeWindow(pairs: SendPair[], apiTimings: Iterable<string>): LayoutW
     const consistent = opening && closing && last && isSameGroupLayoutIdentity(last.layout, closing);
     const unique = last && history?.filter(({ layout }) => isSameGroupLayoutIdentity(layout, last.layout)).length === 1;
     const promotion = consistent && openingPromotion && unique ? last : null;
-    const result = closing ? computeClosingDelivery(pairs, promotion ? start + promotion.afterOpeningMs : null) : null;
+    const result = closing
+        ? computeControlDelivery(pairs, 'closing', promotion ? start + promotion.afterOpeningMs : null)
+        : null;
     return {
-        closingControl: result?.closingControl ?? null,
+        openingControl: opening ? computeControlDelivery(pairs, 'opening', null).control : null,
+        closingControl: result?.control ?? null,
         postPromotion: promotion && result
             ? computePostPromotionConvergence({ pairs, promotion, start, end, delivery: result.delivery })
             : null,
@@ -144,4 +149,35 @@ function computeLongestGap(promotions: RtcLayoutPromotion[], duration: number): 
         prior = promotion.afterOpeningMs;
     }
     return Math.max(longest, duration - prior);
+}
+
+// Local observations establish two checkpoints, never continuous connectivity between them.
+export function computeCheckpointConvergence(
+    agents: readonly AgentObservations[],
+    layout: RtcLayoutReport
+): 'unchanged' | 'converged' | 'ready-at-send' | 'incomplete' {
+    const { openingControl, closingControl, postPromotion } = layout;
+    const rounds = new Set(agents.flatMap((agent) => [...agent.layoutReleases]));
+    if (
+        rounds.size !== 2 || agents.some((agent) =>
+            agent.closed !== 'after-release' || !agent.releasedBeforeCleanup ||
+            agent.sends.some(({ at }) => at > (agent.outcome ?? -Infinity))
+        )
+    ) {
+        return 'incomplete';
+    }
+    for (const control of [openingControl, closingControl]) {
+        if (
+            !control?.connected || control.readyAtSendAgents !== agents.length ||
+            control.allReceivedAfterFirstReleaseMs === null
+        ) {
+            return 'incomplete';
+        }
+    }
+    if (!layout.changedLayoutAgents) {
+        return layout.desired.changedAgents || layout.sent.changedAgents ? 'incomplete' : 'unchanged';
+    }
+    return postPromotion && postPromotion.allReadyMs !== null && postPromotion.allReceivedMs !== null
+        ? 'converged'
+        : 'ready-at-send';
 }

@@ -36,6 +36,8 @@ it('measures cadence, prior lease margin and isolated driver timing separately f
         atEpochMs: 16334,
         status: 'renewed',
         assignmentMs: 4498,
+        poolMax: 5,
+        reserved: false,
         waiting: 550,
         queryPreSendMs: 4500,
         queryResponseMs: 1600,
@@ -58,7 +60,15 @@ it('measures cadence, prior lease margin and isolated driver timing separately f
             repositoryMs: 6134,
             deadlineMarginMs: 13676,
             pendingMs: null,
-            driver: { assignmentMs: 4498, waiting: 550, queryPreSendMs: 4500, queryResponseMs: 1600, queryCompletionMs: 10 },
+            driver: {
+                assignmentMs: 4498,
+                waiting: 550,
+                poolMax: 5,
+                reserved: false,
+                queryPreSendMs: 4500,
+                queryResponseMs: 1600,
+                queryCompletionMs: 10
+            },
             activity: { signalDequeues: 1, queryPreSendMs: { measured: 1, max: 5100 } }
         },
         {
@@ -72,6 +82,24 @@ it('measures cadence, prior lease margin and isolated driver timing separately f
             activity: { signalDequeues: 0 }
         }
     ]);
+});
+
+it('distinguishes an observed protected dispatch from missing or invalid pool evidence', () => {
+    const reply = {
+        ...renew,
+        status: 'renewed',
+        atEpochMs: 10015,
+        queryPreSendMs: 1,
+        queryResponseMs: 3,
+        queryCompletionMs: 1
+    };
+    const driver = (row: typeof reply) => computeTopologyHealth({ ...input, events: [...events, row] })?.renewals[0].driver;
+    const protectedReply = { ...reply, poolMax: 5, reserved: true };
+    expect(driver(protectedReply)).toMatchObject({ poolMax: 5, reserved: true });
+    const missing = { poolMax: null, reserved: null };
+    expect(driver(reply)).toMatchObject(missing);
+    const invalid = { ...reply, poolMax: 0, reserved: 'false' };
+    expect(driver(invalid)).toMatchObject(missing);
 });
 
 it('reports a deliberate hold even before a fence and keeps incomplete SQL timings unavailable', () => {
