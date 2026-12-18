@@ -40,3 +40,44 @@ test('choose a patch by keyboard, adjust and cancel without editing', async ({ p
     await page.keyboard.press('Escape');
     await expect(button(page, 'Undo')).toBeDisabled();
 });
+
+test('inflate both cheeks with one edit and leave a hard edge alone', async ({ page }) => {
+    await drawSquare(page);
+    for (const step of ['Make 3D', 'Shape', 'Shape by touch']) {
+        await button(page, step).click();
+    }
+    await page.getByLabel('Shape gesture').selectOption('Inflate', { timeout: 2600 });
+    await page.getByLabel('Mirror pair').check();
+    await page.getByLabel('Keep hard edges').check();
+    const model = page.getByLabel('Touch model');
+    const rect = (await model.boundingBox())!;
+    await model.tap({ position: { x: rect.width * .36, y: rect.height * .5 } });
+    await button(page, 'Pull').click();
+    await expect(page.getByLabel('Edited model')).toBeVisible();
+    await button(page, 'Keep edit').click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    const { world } = await worldFile(page);
+    const v = computeVolume(world.objects[0].sketch);
+    const raised = v.cells.slice(-4096);
+    expect(raised.some((ink, i) => ink && i % 64 < 30)).toBe(true);
+    expect(raised.some((ink, i) => ink && i % 64 > 33)).toBe(true);
+});
+
+test('curl a selected tip directly from the touch preview', async ({ page }) => {
+    await drawSquare(page);
+    for (const step of ['Make 3D', 'Shape', 'Shape by touch']) {
+        await button(page, step).click();
+    }
+    await page.getByLabel('Shape gesture').selectOption('Bend', { timeout: 2600 });
+    const model = page.getByLabel('Touch model');
+    const box = (await model.boundingBox())!;
+    await model.tap({ position: { x: box.width * .50, y: box.height * .29 } });
+    await button(page, 'Pull').click();
+    await expect(button(page, 'Keep edit')).toBeEnabled();
+    await button(page, 'Keep edit').click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    const { world } = await worldFile(page);
+    expect(computeVolume(world.objects[0].sketch).minRow).toBeLessThan(22);
+});

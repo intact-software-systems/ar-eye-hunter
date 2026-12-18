@@ -63,3 +63,21 @@ using mouse and keyboard. Review led to a full-size live preview as well
 as the small profile. Pull inherits the surface colour. Preview uses the
 workshop's layer locks and mount checks. Each new patch starts from the
 original model until the player keeps the edit.
+
+## Shape the parts · 1C–D
+
+Choose Inflate, Pinch or Smooth in the touch editor. Pull adds a bump
+or tip, Push cuts in and Smooth works in either direction. Mirror pair
+repeats the stroke across the current width. Keep hard edges leaves the
+outline and colour boundaries alone. Turn both off for a crooked wing.
+For Stretch, Bend and Join choose a tip and move vertically in the plane
+of the paper. Use Reshape for a longer freehand path. Existing locks and
+part checks still apply.
+
+Both new journeys first lacked a gesture selector. Bending the middle
+of a flat square had no visible effect. Touching the upper edge instead
+moved its exported bound. The other journey checks both cheeks on the
+outermost layer. All four journeys passed on WebKit and Chromium after
+rerunning the cheek check alone when concurrent runners removed a trace.
+Review found that cancelling an orbit could leave a stale marker. Cancel
+now restores the angle as well as the earlier patch.

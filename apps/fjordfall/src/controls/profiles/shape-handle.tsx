@@ -2,8 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEven
 import { Raycaster, Vector2 } from 'three';
 
 import { computeVolume, type SceneHit } from '../../drawing/extrusion.ts';
-import { remapPull, sculptStroke, type BlockStroke } from '../../drawing/sculpt/block-stroke.ts';
-import { lockedDrawingBlocks } from '../../layers/locked-drawing-blocks.ts';
+import { computeShapePatch, gestures, type ShapeSettings } from '../../drawing/sculpt/shape-patch.ts';
 import type { RuleFocus } from '../../rules/rule-editor.tsx';
 import { pickSurface } from '../../scene/editing/scene-picking.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
@@ -45,12 +44,6 @@ function usePatch({ studio, item }: ShapeDialogProps) {
         stage.current?.draw({ lift: .32, yaw, roll: 0 }, 'Day');
     }
     useEffect(() => rotate(0), []);
-    function interrupt() {
-        if (drag.current) {
-            select(drag.current.previous);
-            drag.current = undefined;
-        }
-    }
     function keyboard(e: React.KeyboardEvent<HTMLCanvasElement>) {
         if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key) || drag.current) {
             return;
@@ -77,9 +70,21 @@ function usePatch({ studio, item }: ShapeDialogProps) {
         const hit = pickSurface(ray, [[item.id, life.model]]);
         return hit ? { hit, x, y, amount: 0 } : undefined;
     }
+
+    return { canvas, failed, patch, select, drag, keyboard, angle, rotate, pick };
+}
+function useDrag(props: ShapeDialogProps) {
+    const editor = usePatch(props);
+    const { patch, select, drag, angle, rotate, pick } = editor;
+    function interrupt() {
+        if (drag.current) {
+            rotate(drag.current.angle);
+            select(drag.current.previous);
+            drag.current = undefined;
+        }
+    }
     function down(e: PointerEvent<HTMLCanvasElement>) {
-        const life = stage.current?.life;
-        if (!life || drag.current || !e.isPrimary) {
+        if (drag.current || !e.isPrimary) {
             interrupt();
             return;
         }
@@ -114,42 +119,102 @@ function usePatch({ studio, item }: ShapeDialogProps) {
             drag.current = undefined;
         }
     }
-    return { canvas, failed, patch, select, down, move, release, interrupt, keyboard, angle };
+    return { ...editor, down, move, release, interrupt };
 }
 
-function useResult(props: ShapeDialogProps, patch: Patch | undefined) {
-    const { item } = props;
-    const source = props.studio.snapshot().draftSource;
+function PatchOptions(
+    { settings, change }: { readonly settings: ShapeSettings; readonly change: (s: ShapeSettings) => void; }
+) {
+    const { gesture, mirror, protect } = settings;
+    const outline = gesture === 'Stretch' || gesture === 'Join' || gesture === 'Bend';
+    return (
+        <div className="patch-options">
+            <select
+                aria-label="Shape gesture"
+                value={gesture}
+                onChange={(e) => change({ ...settings, gesture: gestures[e.target.selectedIndex] })}
+            >
+                {gestures.map((name) => <option key={name}>{name}</option>)}
+            </select>
+            {outline ? <small>Move the tip up or down on the drawing.</small> : (
+                <>
+                    <label>
+                        <input
+                            type="checkbox"
+                            checked={mirror}
+                            onChange={(e) => change({ ...settings, mirror: e.target.checked })}
+                        />Mirror pair
+                    </label>
+                    <label>
+                        <input
+                            type="checkbox"
+                            checked={protect}
+                            onChange={(e) => change({ ...settings, protect: e.target.checked })}
+                        />Keep hard edges
+                    </label>
+                </>
+            )}
+        </div>
+    );
+}
+interface ViewProps {
+    readonly editor: ReturnType<typeof useDrag>;
+    readonly preview: WorldObject | undefined;
+    readonly level: number;
+}
+function TouchView({ editor, preview, level }: ViewProps) {
+    const { canvas, patch, down, move, release, interrupt, keyboard, angle } = editor;
     const amount = patch?.amount ?? 0;
-    return useMemo(() => {
-        if (!patch || !amount) {
-            return item;
-        }
-        const stroke: BlockStroke = {
-            shape: amount > 0 ? 'Raise' : 'Lower',
-            tool: amount > 0 ? 'Add' : 'Remove',
-            hits: [patch.hit],
-            strength: Math.abs(amount),
-            size: 5,
-            mirror: 'Off',
-            ink: 1,
-            lockedLayer: lockedDrawingBlocks(source, item)
-        };
-        const sketch = sculptStroke(item.sketch, stroke, item.parts);
-        if (typeof sketch === 'string' || sketch === item.sketch) {
-            return typeof sketch === 'string' ? sketch : item;
-        }
-        return remapPull(item, sketch, stroke);
-    }, [item, patch, source, amount]);
+    return (
+        <div className="touch-view">
+            <canvas
+                aria-label="Touch model"
+                tabIndex={0}
+                onKeyDown={keyboard}
+                ref={canvas}
+                onPointerDown={down}
+                onPointerMove={move}
+                onPointerUp={release}
+                onPointerCancel={interrupt}
+                onLostPointerCapture={interrupt}
+            />
+            {preview && (
+                <ModelPreview
+                    drawing={preview}
+                    level={level}
+                    paused
+                    label="Edited model"
+                    yaw={angle.current}
+                    light="Day"
+                />
+            )}
+            {patch && (
+                <i
+                    style={{
+                        left: patch.x,
+                        top: patch.y,
+                        transform: 'translate(-50%,-50%) translateY(' + (-amount * 3) + 'px)'
+                    }}
+                />
+            )}
+        </div>
+    );
 }
 function ShapeDialog(props: ShapeDialogProps) {
     const ref = useRef<HTMLDialogElement>(null);
     useLayoutEffect(() => ref.current?.showModal(), []);
     const { item, close } = props;
-    const { apply, notice } = useShapePreview(props, 'Shape by touch');
-    const { canvas, failed, patch, select, down, move, release, interrupt, keyboard, angle } = usePatch(props);
+    const { source, apply, notice } = useShapePreview(props, 'Shape by touch');
+    const editor = useDrag(props);
+    const { failed, patch, select } = editor;
     const amount = patch?.amount ?? 0;
-    const result = useResult(props, patch);
+    const [settings, change] = useState<ShapeSettings>({ gesture: 'Pull / push', mirror: false, protect: false });
+    const result = useMemo(() => patch ? computeShapePatch(item, source, { ...settings, ...patch }) : item, [
+        patch,
+        source,
+        item,
+        settings
+    ]);
     const next = typeof result === 'string' ? item : result;
     const base = next.sketch;
     const label = amount > 0 ? 'Pull ' + amount : amount < 0 ? 'Push ' + Math.abs(amount) : 'Drag up or down';
@@ -171,38 +236,8 @@ function ShapeDialog(props: ShapeDialogProps) {
                 </button>
                 <button className="primary" disabled={next === item} onClick={() => apply(next)}>Keep edit</button>
             </div>
-            <div className="touch-view">
-                <canvas
-                    aria-label="Touch model"
-                    tabIndex={0}
-                    onKeyDown={keyboard}
-                    ref={canvas}
-                    onPointerDown={down}
-                    onPointerMove={move}
-                    onPointerUp={release}
-                    onPointerCancel={interrupt}
-                    onLostPointerCapture={interrupt}
-                />
-                {next !== item && (
-                    <ModelPreview
-                        drawing={next}
-                        level={props.studio.graphics.level}
-                        paused
-                        label="Edited model"
-                        yaw={angle.current}
-                        light="Day"
-                    />
-                )}
-                {patch && (
-                    <i
-                        style={{
-                            left: patch.x,
-                            top: patch.y,
-                            transform: 'translate(-50%,-50%) translateY(' + (-amount * 3) + 'px)'
-                        }}
-                    />
-                )}
-            </div>
+            <TouchView editor={editor} preview={next === item ? undefined : next} level={props.studio.graphics.level} />
+            <PatchOptions settings={settings} change={change} />
             <footer>
                 <ProfileThumbnail
                     option={{ base, volume: computeVolume(base), profile: 'Soft', cutawayRow: undefined }}
