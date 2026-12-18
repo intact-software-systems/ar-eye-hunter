@@ -195,6 +195,34 @@ describe('a session whose app does not listen while an in-order copy expires', (
     });
 });
 
+describe('a session whose look reads the track after the clock moved past a copy\'s lifetime', () => {
+    // 1's lifetime ends at 1 s and 2's at 1.1 s; the look 1's end brings reads the track at 1.2 s, when both slots
+    // have ended at their lifetimes. Each is told expired: it was not the page's retention that ended first.
+    it.each(STORAGES)('on %s, tells each copy whose slot ended at its lifetime expired', async (storage) => {
+        const clock = { movedAtLook: false };
+        const notices = createNoticePage(`notices-look-clock-moved-${storage}`, storage, {
+            overrides: {
+                readOrderingTrack: async (read, input) => {
+                    if (!clock.movedAtLook && Date.now() - T0 >= 1_000) {
+                        clock.movedAtLook = true;
+                        vi.setSystemTime(T0 + 1_200);
+                    }
+                    return await read(input);
+                }
+            }
+        });
+        notices.listening = false;
+        await admit(notices.page, { seq: 1, priorSeq: 0, ttlMs: 1_000 });
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: 1_100 });
+        await runUntil(notices.page, 1_000);
+        expect(clock.movedAtLook).toBe(true);
+        notices.listening = true;
+        await runUntil(notices.page, 3_000);
+
+        expect(notices.heard).toEqual(['held-message-expired 1-1', 'held-message-expired 2-2']);
+    });
+});
+
 describe('a session whose look loses the commits that would store an expired copy\'s notice', () => {
     // The gap rule sweep's one seed 17: chat-2's 16 expired as the app listened again while the look's commits were
     // refused; 9-15 were told and 17 delivered, stepping over 16's gone slot before any look stored its notice.
