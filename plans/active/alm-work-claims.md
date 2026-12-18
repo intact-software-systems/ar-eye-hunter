@@ -106,12 +106,19 @@ evidence test above is the proof that one loses its claim. The paths that can ge
   was claimed with, so the first start lives in memory only, and it gains the renewed snapshot,
   which its release names so the release still passes its guard. The readers of `startTs`:
   - see the renewed start: the readiness scan (`resolveALWorkEntryReadyAt` through
-    `computeALWorkLeaseUntilMs`), each store's timeout sweep, PostgreSQL's release guard and its
-    finalization selector;
+    `computeALWorkLeaseUntilMs`), each store's timeout sweep, PostgreSQL's release guard
+    (`replace-observed-resource-inbox-entry.ts`), its finalization selector (`p-sql-queue-box.ts`),
+    its lease-lapse presence check (`read-resource-inbox-work-presences.ts`) and the release timing
+    it reports (`reservationStartedAt`, `p-sql-queue-release-timing.ts`);
+  - the finished row keeps the renewed start: a release copies `startTs` from the store's current
+    row (`compute-resource-inbox-release.ts` :60; PostgreSQL writes
+    `replacement.startTimestamp`), so a completed or retried row records its last renewal, not its
+    first start;
   - read the claim's first entry, never the renewed snapshot: the outbound lease deadlines captured
     at the claim (`al-outbound-work-entry.ts` :111 and :170) and the timing diagnostics
     (`al-outbound-dequeue-timing.ts`, `al-outbound-captured-policy-timing.ts`,
-    `al-outbound-dequeued-admission.ts`).
+    `al-outbound-dequeued-admission.ts`, `claimStartedAtMs` in `al-outbound-receipt-observation.ts`,
+    and the fallback due time in `resource-inbox-attempt-telemetry.ts`).
 - **Cadence.**
   - One statement renews every live claim at half the lease (5 s) after the oldest of them.
   - A batch also renews between claims once any claim is past half its lease. A timer callback
