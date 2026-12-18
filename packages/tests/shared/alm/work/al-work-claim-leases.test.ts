@@ -1,11 +1,12 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { describe, expect, it, onTestFinished } from 'vitest';
 
+import { ALWorkClaimLeases } from '@shared/alm/work/al-work-claim-leases.ts';
 import { AL_WORK_READINESS_MEMORY_MS, ALWorkLoop, type ALWorkBatchDiagnostics } from '@shared/alm/work/al-work-loop.ts';
-import { createALWorkQueuePort, type ALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
+import { createALWorkQueuePort, type ALWorkClaim, type ALWorkLease, type ALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
 import { AL_WORK_UNDESCRIBED_COMMIT } from '@shared/alm/work/al-work-readiness-memory.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
-import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
+import { EntityStatus, toKeyAsString, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
 import { createManualTimers } from '../../resilience/manual-timers.ts';
 import { createEngine, newWorkEntry, readTestALWorkReadyAtMs, toTestALWorkReadySelection } from './al-work-test-entries.ts';
@@ -23,6 +24,8 @@ interface RenewalHarnessInput {
     readonly skipWhileRunning?: Readonly<Record<string, number>>;
     /** The row the exhaustion sweep of the first batch reserves for finalization. */
     readonly finalized?: string;
+    /** Holds the answer of each renewal, after the store renewed, until `answerRenewal()`. */
+    readonly holdRenewalAnswer?: boolean;
 }
 
 interface RenewalHarness {
@@ -39,6 +42,8 @@ interface RenewalHarness {
     readRow(effectId: string): Promise<ResourceEntry | undefined>;
     /** Completes the reserved row as another work owner would. */
     completeElsewhere(effectId: string): Promise<void>;
+    /** Lets the held renewal answer the loop. */
+    answerRenewal(): void;
 }
 
 describe('a work loop renewing its live claims', () => {
@@ -147,12 +152,132 @@ describe('a work loop renewing its live claims', () => {
         expect((await harness.readRow('x'))?.status).toBe(EntityStatus.NON_RETRYABLE);
     });
 
+    it('waits for a renewal in flight before it releases, and the release names the renewed row and lands', async () => {
+        const harness = await startRenewalHarness({ answers: { a: 'gated' }, holdRenewalAnswer: true });
+        const batch = harness.runBatch();
+        await expect.poll(() => harness.log).toEqual(['run:a']);
+        const claimedAt = (await harness.readRow('a'))?.dequeueAudit.startTs?.epochMilliseconds;
+
+        // The store has renewed the row; its answer is held, so the release must wait for it.
+        const advancing = harness.advance(HALF_LEASE_MS);
+        await expect.poll(() => harness.log).toEqual(['run:a', 'renew:a']);
+        harness.open('a');
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        const beforeAnswer = [...harness.log];
+        harness.answerRenewal();
+        await Promise.all([batch, advancing]);
+
+        const row = await harness.readRow('a');
+        expect({
+            beforeAnswer,
+            log: harness.log,
+            status: row?.status,
+            startedAtMs: row?.dequeueAudit.startTs?.epochMilliseconds
+        }).toEqual({
+            beforeAnswer: ['run:a', 'renew:a'],
+            log: ['run:a', 'renew:a', 'release:a'],
+            status: EntityStatus.COMPLETED,
+            startedAtMs: claimedAt! + HALF_LEASE_MS
+        });
+    });
+
     it('answers an aborted signal for a row it holds no claim on', () => {
         const harness = startIdleLoop();
 
         expect(harness.getClaimSignal(newWorkEntry('AL_TEST', 'unclaimed').key).aborted).toBe(true);
     });
 });
+
+describe('the live claims of a work loop', () => {
+    it('reports a renewal the store did not answer once, tries it again a tenth of the lease later, and loses nothing', async () => {
+        const leases = startClaimLeases({ answers: ['reject', 'renew', 'renew'] });
+        leases.hold([toTestClaim('a', LEASE_MS)]);
+
+        await leases.timers.advance(HALF_LEASE_MS);
+        const atFailure = { renewals: leases.renewals.length, failures: leases.failures.length };
+        await leases.timers.advance(LEASE_MS / 10 - 1);
+        const beforeRetry = leases.renewals.length;
+        await leases.timers.advance(1);
+        const atRetry = leases.renewals.map((renewal) => renewal.atMs);
+        await leases.timers.advance(HALF_LEASE_MS);
+
+        expect({ atFailure, beforeRetry, atRetry, renewedAtMs: leases.renewals.map((renewal) => renewal.atMs) }).toEqual({
+            atFailure: { renewals: 1, failures: 1 },
+            beforeRetry: 1,
+            atRetry: [HALF_LEASE_MS, HALF_LEASE_MS + LEASE_MS / 10],
+            renewedAtMs: [HALF_LEASE_MS, HALF_LEASE_MS + LEASE_MS / 10, LEASE_MS + LEASE_MS / 10]
+        });
+        expect({ lost: leases.claims.takeLostCount(), signalAborted: leases.claims.getSignal(toTestClaim('a', 0).entry.key).aborted })
+            .toEqual({ lost: 0, signalAborted: false });
+    });
+
+    it('lets a newer claim of a row replace an older one: the older is lost once, aborts, and owes no release', async () => {
+        const leases = startClaimLeases({ answers: [] });
+        const older = toTestClaim('a', LEASE_MS);
+        const newer = toTestClaim('a', LEASE_MS);
+        leases.hold([older]);
+        const olderSignal = leases.claims.getSignal(older.entry.key);
+
+        leases.hold([newer]);
+        const lost = [leases.claims.takeLostCount(), leases.claims.takeLostCount()];
+        const fromOlder = await leases.claims.takeReleases([{ claim: older, outcome: { status: 'completed' } }]);
+        const fromNewer = await leases.claims.takeReleases([{ claim: newer, outcome: { status: 'completed' } }]);
+
+        expect({
+            lost,
+            olderAborted: olderSignal.aborted,
+            fromOlder: fromOlder.length,
+            fromNewer: fromNewer.map((release) => release.claim)
+        }).toEqual({ lost: [1, 0], olderAborted: true, fromOlder: 0, fromNewer: [newer] });
+    });
+});
+
+/** How each renewal answers, in order: every lease renewed, or a rejection. */
+type ClaimLeasesAnswer = 'renew' | 'reject';
+
+interface ClaimLeasesRun {
+    readonly claims: ALWorkClaimLeases;
+    readonly timers: ReturnType<typeof createManualTimers>;
+    /** Each renewal the leases asked for, when and of which rows. */
+    readonly renewals: { readonly atMs: number; readonly rows: string; }[];
+    readonly failures: Error[];
+    hold(claims: readonly ALWorkClaim[]): void;
+}
+
+/** One loop's live claims over a store that stamps the lease on the loop's clock shifted by `storeClockOffsetMs`. */
+function startClaimLeases(input: { readonly answers: readonly ClaimLeasesAnswer[]; readonly storeClockOffsetMs?: number; }): ClaimLeasesRun {
+    const timers = createManualTimers(0);
+    const renewals: { atMs: number; rows: string; }[] = [];
+    const failures: Error[] = [];
+    const answers = [...input.answers];
+    const claims = new ALWorkClaimLeases({
+        port: {
+            leaseMs: LEASE_MS,
+            renewAll: async (leases) => {
+                renewals.push({ atMs: timers.nowMs(), rows: leases.map((lease) => lease.entry.key.contextId).join(',') });
+                const answer = answers.shift();
+                if (answer === 'reject') {
+                    throw new Error('The store did not answer the renewal');
+                }
+                // Past its scripted answers, the store answers nothing: every lease is lost and renewal stops.
+                return answer === undefined ? new Map() : toRenewedLeases(leases, timers.nowMs() + (input.storeClockOffsetMs ?? 0));
+            }
+        },
+        clock: timers,
+        timers,
+        reportFailure: (error) => failures.push(error)
+    });
+    return { claims, timers, renewals, failures, hold: (held) => claims.hold(held) };
+}
+
+function toRenewedLeases(leases: readonly ALWorkLease[], storeNowMs: number): ReadonlyMap<string, ALWorkLease> {
+    return new Map(leases.map((lease) => [toKeyAsString(lease.entry.key), { entry: { ...lease.entry }, leaseUntilMs: storeNowMs + LEASE_MS }]));
+}
+
+/** A claim of the row `effectId` whose lease the store stamped to end at `leaseUntilMs`. */
+function toTestClaim(effectId: string, leaseUntilMs: number): ALWorkClaim {
+    return { entry: newWorkEntry('AL_TEST', effectId), attempts: 1, leaseUntilMs };
+}
 
 async function startRenewalHarness(input: RenewalHarnessInput): Promise<RenewalHarness> {
     // A row stamps its own due time from the wall clock as it is built, so the work clock starts past it.
@@ -164,6 +289,10 @@ async function startRenewalHarness(input: RenewalHarnessInput): Promise<RenewalH
     const batches: ALWorkBatchDiagnostics[] = [];
     const batchEnds: ((event: ALWorkBatchDiagnostics) => void)[] = [];
     const gates = new Map(Object.keys(input.answers).map((effectId) => [effectId, Promise.withResolvers<void>()]));
+    const renewalAnswer = Promise.withResolvers<void>();
+    if (input.holdRenewalAnswer !== true) {
+        renewalAnswer.resolve();
+    }
     const port = createLoggingPort(
         createALWorkQueuePort({
             queue,
@@ -174,7 +303,10 @@ async function startRenewalHarness(input: RenewalHarnessInput): Promise<RenewalH
             leaseRecovery: { kind: 'every-batch' }
         }),
         log,
-        input.finalized === undefined ? undefined : newWorkEntry('AL_TEST', input.finalized)
+        {
+            finalized: input.finalized === undefined ? undefined : newWorkEntry('AL_TEST', input.finalized),
+            renewalAnswer: renewalAnswer.promise
+        }
     );
     const workLoop = new ALWorkLoop({
         timers,
@@ -213,6 +345,7 @@ async function startRenewalHarness(input: RenewalHarnessInput): Promise<RenewalH
     });
     onTestFinished(async () => {
         gates.forEach((gate) => gate.resolve());
+        renewalAnswer.resolve();
         await workLoop.dispose();
     });
     for (const effectId of [...Object.keys(input.answers), ...(input.finalized === undefined ? [] : [input.finalized])]) {
@@ -235,15 +368,21 @@ async function startRenewalHarness(input: RenewalHarnessInput): Promise<RenewalH
         completeElsewhere: async (effectId) => {
             const row = await readRow(effectId);
             await queue.releaseEntries([{ entry: row!, disposition: { status: EntityStatus.COMPLETED, delayMs: null } }]);
-        }
+        },
+        answerRenewal: () => renewalAnswer.resolve()
     };
 }
 
-/**
- * The port the loop writes through, logging each renewal and each release that names rows. Its exhaustion sweep
- * reserves `finalized` once, as a sweep reserves an exhausted row.
- */
-function createLoggingPort(port: ALWorkQueuePort, log: string[], finalized: ResourceEntry | undefined): ALWorkQueuePort {
+interface LoggingPortInput {
+    /** The row the exhaustion sweep reserves once, as a sweep reserves an exhausted row. */
+    readonly finalized: ResourceEntry | undefined;
+    /** Each renewal answers once the store renewed and this settled. */
+    readonly renewalAnswer: Promise<void>;
+}
+
+/** The port the loop writes through, logging each renewal and each release that names rows. */
+function createLoggingPort(port: ALWorkQueuePort, log: string[], input: LoggingPortInput): ALWorkQueuePort {
+    const { finalized } = input;
     let sweepLeft = finalized !== undefined;
     const toRows = (entries: readonly { readonly entry: ResourceEntry; }[]) => entries.map(({ entry }) => entry.key.contextId).join(',');
     return {
@@ -257,7 +396,9 @@ function createLoggingPort(port: ALWorkQueuePort, log: string[], finalized: Reso
         },
         renewAll: async (leases) => {
             log.push(`renew:${toRows(leases)}`);
-            return await port.renewAll(leases);
+            const renewed = await port.renewAll(leases);
+            await input.renewalAnswer;
+            return renewed;
         },
         releaseAll: async (releases) => {
             if (releases.length > 0) {
