@@ -231,7 +231,8 @@ export class MountedTravelParts {
                 hinge.position.set(0, 0, 0);
             }
         }
-        for (const { hinge } of this.wheels) {
+        for (const { hinge, base, side } of this.wheels) {
+            side.rotation.y = base.x <= 0 ? motion?.cart?.steer ?? 0 : 0;
             hinge.rotation.z = (motion?.metres ?? 0) / this.radius;
         }
         this.poseSupports();

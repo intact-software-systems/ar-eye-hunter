@@ -4,6 +4,7 @@ import { computeWalkingSpeed } from '../terrain/travel-surface.ts';
 import { supportAt } from '../terrain/voxel-world.ts';
 import type { Footprint } from '../world/geometry/footprint.ts';
 import { nearestInteraction } from './nearest-interaction.ts';
+import { attachCart } from './physics/cart.ts';
 import { walkingFootprint } from './physics/collision.ts';
 import { blocked, blocksTransition, type PlaySpace } from './physics/play-space.ts';
 import { sweep } from './physics/sweep.ts';
@@ -160,6 +161,9 @@ export class Participant {
         }
         this.altitude = Math.max(0, this.altitude + this.impulse * step);
         this.impulse = this.altitude > 0 ? this.impulse - this.gravity * step : 0;
+        if (driver) {
+            attachCart(driver, space);
+        }
         const from = driver?.box ?? this.pedestrian;
         const to = driver ? this.vehicle.drive(input, driver) : this.walk(input, motion);
         const { box, contacts, stopped } = sweep({
@@ -171,6 +175,10 @@ export class Participant {
         updateFloor(this, space, box);
         if (driver) {
             this.vehicle.accept(driver, from, box);
+            const report = driver.cart?.advance(from, space, step);
+            if (report) {
+                this.hint(report, tick);
+            }
             this.yaw += box.yaw - from.yaw;
             if (stopped) {
                 this.vehicle.impact(this, driver, tick);
@@ -231,6 +239,7 @@ export class Participant {
         this.vehicle.stop();
         if (this.driver) {
             this.driver.delivered = undefined;
+            this.driver.cart = undefined;
         }
         this.driver = undefined;
         this.thirdPerson = false;

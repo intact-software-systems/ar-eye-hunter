@@ -25,6 +25,13 @@ function chaseDistance(player: Participant) {
         const radius = Math.hypot(size.width, size.depth) / 2;
         const tangent = Math.tan(verticalFovDegrees * Math.PI / 360);
         const widthFit = radius / (Math.max(.25, player.aspect) * tangent * .9);
+        if (driver.cart) {
+            return Math.max(
+                driver.cart.reach + 3,
+                driver.bounds.height * 2 + driver.cart.reach,
+                widthFit + driver.cart.reach
+            );
+        }
         return driver.item.abilities?.rideable
             ? Math.max(4, driver.bounds.height + 2, widthFit + radius)
             : Math.max(3, driver.bounds.height * 2 + 2, widthFit + radius);

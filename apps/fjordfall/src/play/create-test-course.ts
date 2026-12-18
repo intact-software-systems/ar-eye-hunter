@@ -12,7 +12,7 @@ import {
 } from '../world/fjord-world.ts';
 import { computeFootprint, projectedRadius } from '../world/geometry/footprint.ts';
 
-function track() {
+function track(trailer: boolean) {
     const edits: Record<string, TerrainMaterial> = {};
     for (let z = 8; z >= -29; z--) {
         // Four metres per step keeps the ramp climbable by ordinary ground vehicles.
@@ -21,6 +21,12 @@ function track() {
             for (let y = -1; y < rise; y++) {
                 edits[[x, y, z].join(',')] = x === -5 || x === 4 ? 'Snow' : 'Road';
             }
+        }
+    }
+    if (trailer) {
+        // A single raised sleeper under the right wheel, before the symmetric hills.
+        for (let z = 0; z <= 2; z++) {
+            edits[[0, 0, z].join(',')] = 'Wood';
         }
     }
     for (let z = -30; z >= -82; z--) {
@@ -131,5 +137,5 @@ export function createTestCourse(world: FjordWorld, item: WorldObject): FjordWor
     for (const x of [-8, 8]) {
         objects.push(platform(fixture(x, 10)));
     }
-    return { ...course, terrain: track(), objects };
+    return { ...course, terrain: track(!!item.travelDesign?.wheels?.springs), objects };
 }

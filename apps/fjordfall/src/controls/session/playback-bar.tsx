@@ -54,7 +54,7 @@ export function PlaybackBar(controls: PlaybackControls) {
                     </button>
                 )}
                 {studio.room && !testing && <QuickMessages room={studio.room} />}
-                <TrialInstructions studio={studio} hud={hud} muted={sound.muted} />
+                <TrialInstructions studio={studio} hud={hud} muted={sound.muted} replay={replay} />
             </div>
             <div className="hud play-navigation">
                 {canAdjust && !world.game && rate !== 0 && (

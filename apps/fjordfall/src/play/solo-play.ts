@@ -16,6 +16,7 @@ import { explorerActivity } from './explorer-activity.ts';
 import type { ExplorerGesture, GesturePose } from './explorer-gesture.ts';
 import { nearestVisible } from './nearest-interaction.ts';
 import { defaultWalkingPitch, Participant } from './participant.ts';
+import type { CartPose } from './physics/cart.ts';
 import { resolveSpawn } from './physics/walking-position.ts';
 import type { PlayObject } from './play-object.ts';
 import type { RainbowBridge } from './rainbow-bridge.ts';
@@ -90,7 +91,7 @@ export interface SoloFrame extends PlayFrame {
         readonly turnDegrees?: number;
         readonly parcel?: CompanionRoutine['parcel'];
         readonly swimTicks?: number;
-        readonly travel?: { readonly flying: boolean; readonly metres: number; };
+        readonly travel?: { readonly flying: boolean; readonly metres: number; readonly cart?: CartPose; };
     })[];
     readonly machineTrace?: string;
     readonly rainbowBridge?: RainbowBridge;

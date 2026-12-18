@@ -149,6 +149,7 @@ export function TravelWorkshop(props: TravelWorkshopProps) {
                         />
                         <div className="recipe-fields">
                             <TravelTools {...{ original, name, model, change }} physics={!!back} />
+                            {name === 'Drive' && <CartTools {...{ studio, model, change, locked, cancel }} />}
                             {(stale || error) && (
                                 <small role="alert">{stale ? 'Drawing changed. Reopen the preview.' : error}</small>
                             )}
@@ -160,6 +161,54 @@ export function TravelWorkshop(props: TravelWorkshopProps) {
                         </div>
                     </div>
                 )}
+        </>
+    );
+}
+
+interface CartToolsProps {
+    readonly cancel: () => void;
+    readonly studio: Studio;
+    readonly model: WorldObject;
+    readonly change: (item: WorldObject) => void;
+    readonly locked: boolean;
+}
+
+function CartTools({ studio, model, change, locked, cancel }: CartToolsProps) {
+    const wheels = model.travelDesign?.wheels;
+    if (!wheels) {
+        return null;
+    }
+    const { springs, ...bare } = wheels;
+    function testCart() {
+        studio.tryObject(model, 'Cart');
+        if (studio.snapshot().testing) {
+            cancel();
+        }
+    }
+    function attach(springs?: 'Firm' | 'Soft') {
+        const part = springs ? { ...bare, springs } : bare;
+        change(withTravelPart(model, 'wheels', part));
+    }
+    if (!springs) {
+        return <button onClick={() => attach('Firm')}>Attach trailer</button>;
+    }
+    return (
+        <>
+            <div className="row">
+                {(['Firm', 'Soft'] as const).map((setting) => (
+                    <button
+                        key={setting}
+                        aria-pressed={springs === setting}
+                        onClick={() => attach(setting)}
+                    >
+                        {setting} springs
+                    </button>
+                ))}
+            </div>
+            <div className="row">
+                <button onClick={() => attach()}>Detach trailer</button>
+                <button disabled={locked} onClick={testCart}>Test cart</button>
+            </div>
         </>
     );
 }

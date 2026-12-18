@@ -139,6 +139,7 @@ const coordinate = { type: 'number', minimum: -1000, maximum: 1000 };
 const point = record({ x: coordinate, z: coordinate });
 const art = { asset: identifier, revision: identifier, tint: integer(0, 0xffffff) };
 const travelPart = record(art);
+const wheelPair = record(art, { springs: { enum: ['Firm', 'Soft'] } });
 const mount = { face: integer(0, AREA * MAX_DEPTH * 6 - 1), flip: { type: 'boolean' }, tint: art.tint };
 const step = integer(-faceStepLimit, faceStepLimit);
 const position = { ...record({ x: step, y: step }), not: { const: { x: 0, y: 0 } } };
@@ -196,8 +197,8 @@ export const worldObject = record({
             record({ version: { const: 1 }, gait: record({ kind: { enum: gaits }, tint: art.tint }) }, {
                 wings: travelPart
             }),
-            record({ version: { const: 1 }, wings: travelPart }, { wheels: travelPart }),
-            record({ version: { const: 1 }, wheels: travelPart }, { wings: travelPart })
+            record({ version: { const: 1 }, wings: travelPart }, { wheels: wheelPair }),
+            record({ version: { const: 1 }, wheels: wheelPair }, { wings: travelPart })
         ]
     },
     swimDesign: record({ version: { const: 1 }, heading: { enum: ['Left', 'Right'] } }, {

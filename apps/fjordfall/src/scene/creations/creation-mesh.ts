@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CartTrailer } from './cart-trailer.ts';
 import { CraneMount } from './crane-mount.ts';
 import { creationFit } from './creation-fit.ts';
 import { createPieces, mountSurfaceArt, pieceMotion, transform, type Piece } from './creation-pieces.ts';
@@ -41,6 +42,7 @@ export class CreationMesh {
     private readonly whole?: ObjectPart;
     private readonly crane = new CraneMount();
     private parcel?: THREE.InstancedMesh;
+    private trailer?: CartTrailer;
     readonly pieces: Piece[];
     readonly item: WorldObject;
     readonly tool?: PartTool;
@@ -95,6 +97,7 @@ export class CreationMesh {
         }
     }
     build(tool?: PartTool) {
+        this.trailer?.root.removeFromParent();
         this.crane.update(this.root);
         this.parcel?.removeFromParent();
         if (this.orientation) {
@@ -136,6 +139,16 @@ export class CreationMesh {
         const turn = reduced ? 0 : pose.turnDegrees ?? 0;
         this.fin?.pose(reduced ? 0 : pose.swimTicks ?? 0, turn);
         this.travel?.pose({ travel: pose.travel, tick, reduced, turn, terrain });
+        if (pose.travel?.cart) {
+            const trailer = this.trailer ??= new CartTrailer(this.item);
+            if (!trailer.root.parent) {
+                this.root.add(trailer.root);
+            }
+            trailer.pose(pose.travel.cart, reduced);
+        }
+        else {
+            this.trailer?.root.removeFromParent();
+        }
         if (pose.parcel) {
             const { bounds, base } = creationFit(this.root);
             const parcel = this.parcel ??= createPostParcel();
@@ -176,6 +189,9 @@ export class CreationMesh {
         return bounds;
     }
     dispose() {
+        if (this.trailer) {
+            disposeTree(this.trailer.root);
+        }
         this.crane.update(this.root);
         if (this.parcel) {
             disposeTree(this.parcel);

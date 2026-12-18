@@ -30,6 +30,10 @@ export interface TravelPart {
     readonly tint: number;
 }
 
+export interface WheelPair extends TravelPart {
+    readonly springs?: 'Firm' | 'Soft';
+}
+
 export type TravelDesign =
     | {
         readonly version: 1;
@@ -37,8 +41,8 @@ export type TravelDesign =
         readonly wheels?: never;
         readonly gait: { readonly kind: Gait; readonly tint: number; };
     }
-    | { readonly version: 1; readonly wings: TravelPart; readonly wheels?: TravelPart; readonly gait?: never; }
-    | { readonly version: 1; readonly wings?: TravelPart; readonly wheels: TravelPart; readonly gait?: never; };
+    | { readonly version: 1; readonly wings: TravelPart; readonly wheels?: WheelPair; readonly gait?: never; }
+    | { readonly version: 1; readonly wings?: TravelPart; readonly wheels: WheelPair; readonly gait?: never; };
 
 interface BlockMount {
     readonly face: number;

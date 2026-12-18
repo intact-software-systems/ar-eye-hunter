@@ -6,6 +6,9 @@ import { suspendedBox } from './hoist.ts';
 import { blocked, obstructed, type PlaySpace } from './play-space.ts';
 
 export function canAdvance(candidate: Footprint, driver: PlayObject | undefined, space: PlaySpace) {
+    if (driver?.cart && !driver.cart.clear(candidate, space)) {
+        return false;
+    }
     if (!space.terrain && (Math.abs(candidate.x) > 18 || candidate.z > 18 || candidate.z < -42)) {
         return false;
     }

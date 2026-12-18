@@ -212,7 +212,9 @@ function PlayReadouts(controls: PlayControls) {
             <span className="reticle" />
             <PortalActions {...controls} />
             <div className={hud.glow ? 'play-status lit' : 'play-status'} style={{ color: hud.glow }} role="status">
-                {(hud.message || (hud.lit && !adventure)) && <span>{hud.message || 'Lights on'}</span>}
+                {testing?.label !== 'Cart' && (hud.message || (hud.lit && !adventure)) && (
+                    <span>{hud.message || 'Lights on'}</span>
+                )}
             </div>
         </>
     );

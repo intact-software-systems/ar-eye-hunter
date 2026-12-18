@@ -25,7 +25,22 @@ export function computePlayPoses(
         ? [...objects, companion.body]
         : objects;
     return visible.filter((object) => !object.broken && !(companion?.waiting && companion.body === object)).map((
-        { box, elevation, hoist, item, flashTick, lit, animations, breach, swimTicks, flying, groundMetres, routine, turn }
+        {
+            box,
+            elevation,
+            hoist,
+            item,
+            flashTick,
+            lit,
+            animations,
+            breach,
+            swimTicks,
+            flying,
+            groundMetres,
+            routine,
+            turn,
+            cart
+        }
     ) => ({
         id: item.id,
         x: box.x,
@@ -40,7 +55,8 @@ export function computePlayPoses(
                     flying: flying ||
                         (companion?.body.item === item && companion.travelling &&
                             companion.movement === 'Fly'),
-                    metres: groundMetres
+                    metres: groundMetres,
+                    ...(cart ? { cart: cart.pose } : {})
                 }
             }
             : {}),

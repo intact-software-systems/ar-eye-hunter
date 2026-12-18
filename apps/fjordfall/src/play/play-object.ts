@@ -9,6 +9,7 @@ import { supportAt } from '../terrain/voxel-world.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { computeFootprint, type Footprint } from '../world/geometry/footprint.ts';
 import type { CompanionRoutine } from './companion-routine.ts';
+import type { Cart } from './physics/cart.ts';
 import { walkingFootprint } from './physics/collision.ts';
 import type { Grip } from './physics/gripper.ts';
 import type { Hoist } from './physics/hoist.ts';
@@ -22,6 +23,7 @@ export class PlayObject {
     readonly item: WorldObject;
     readonly submarine: boolean;
     turn?: TurnFollower;
+    cart?: Cart;
     readonly abilityRules;
     readonly material;
     readonly physics;

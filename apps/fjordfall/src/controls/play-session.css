@@ -496,6 +496,18 @@ dialog.play-options[open] {
     }
 }
 
+.trial-instruction.cart-trial {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.cart-trial button {
+    flex: none;
+    pointer-events: auto;
+}
+
 .trial-instruction.machine-trial {
     max-height: 20dvh;
     overflow-y: auto;

@@ -10,7 +10,9 @@ import {
     controlsMotion,
     type Ability
 } from '../../abilities/ability.ts';
+import { withTravelPart } from '../../abilities/travel-design.ts';
 import { GuestDeparture } from '../../multiplayer/room-copy-actions.tsx';
+import type { WorldObject } from '../../world/fjord-world.ts';
 import type { Studio } from '../../world/studio.ts';
 import type { PlayerInput } from '../input/player-input.ts';
 import { type Display } from '../use-play-session.ts';
@@ -65,10 +67,41 @@ function MachineProgress({ trace }: { readonly trace: string | undefined; }) {
     );
 }
 
-export function TrialInstructions({ studio, hud, muted }: { studio: Studio; hud: Display; muted: boolean; }) {
+interface TrialProps {
+    readonly studio: Studio;
+    readonly hud: Display;
+    readonly muted: boolean;
+    readonly replay: () => void;
+}
+
+function CartTrial({ studio, hud, replay, cart }: TrialProps & { readonly cart: WorldObject; }) {
+    const wheels = cart.travelDesign?.wheels;
+    const { pedal } = resolveVehicleControls(cart);
+    function retest() {
+        if (!wheels) {
+            return;
+        }
+        const soft = { ...wheels, springs: 'Soft' as const };
+        studio.finishTest(false);
+        studio.tryObject(withTravelPart(cart, 'wheels', soft), 'Cart');
+        replay();
+    }
+    return (
+        <div className="trial-instruction cart-trial" role="note" aria-label="How to try Cart">
+            <span role="status">{hud.message || `Hold W or ${pedal} over the plank.`}</span>
+            {wheels?.springs === 'Firm' && <button onClick={retest}>Try soft springs</button>}
+        </div>
+    );
+}
+
+export function TrialInstructions(props: TrialProps) {
+    const { studio, hud, muted } = props;
     const trial = studio.snapshot().testing;
     if (trial?.label === 'machine') {
         return <MachineProgress trace={hud.machineTrace} />;
+    }
+    if (trial?.label === 'Cart' && trial.candidate) {
+        return <CartTrial {...props} cart={trial.candidate} />;
     }
     const ability = abilities.find((name) => name === trial?.label);
     if (!trial || !ability) {
@@ -131,7 +164,7 @@ export function PlayControls({ studio, reset, input }: PlayControlsProps) {
                         className="primary"
                         onClick={() => studio.finishTest(true)}
                     >
-                        {trial.label === 'rule' ? 'Save rule' : 'Keep ability'}
+                        {trial.label === 'rule' ? 'Save rule' : trial.label === 'Cart' ? 'Keep cart' : 'Keep ability'}
                     </button>
                 )}
             </>

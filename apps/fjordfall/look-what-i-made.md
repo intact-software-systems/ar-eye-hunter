@@ -189,3 +189,7 @@ Look right from Shell Harbour. Line up the two striped arches and follow the fla
 ### Fit two drawings
 
 Place your first drawing, draw another and open **Parts → Combine**. Choose the saved piece, bring its edge against the drawing and try **Fixed** or **Hinge**. Drag the joint to move it. Preview the swing, attach and use Undo to try again. In play interact with the joined creation. Free placement still works in Build.
+
+### Drive a loaded cart
+
+Open **Parts → Wheels → Attach trailer**. In **Test cart**, hold Gas or W over the raised plank. Watch which wheel lifts and how the little copy of your drawing tips. Choose **Try soft springs** and drive the same route. **Keep cart** saves your choice with the wheels. Leave room behind the vehicle for the trailer when you drive in the world.
