@@ -80,9 +80,9 @@ async function admitInOrder(page: InboundTestRuntime, fromSeq: number, throughSe
     }
 }
 
-/** Moves the clock to `atMs` after `T0` in quarter seconds, running the page's due work at each. */
-async function runUntil(page: InboundTestRuntime, atMs: number): Promise<void> {
-    for (let nowMs = Date.now() - T0; nowMs <= atMs; nowMs += 250) {
+/** Moves the clock to `atMs` after `T0` in steps of `stepMs`, a quarter second unless named, running the page's due work at each. */
+async function runUntil(page: InboundTestRuntime, atMs: number, stepMs = 250): Promise<void> {
+    for (let nowMs = Date.now() - T0; nowMs <= atMs; nowMs += stepMs) {
         vi.setSystemTime(T0 + nowMs);
         await runInboundWorkDueNow(page);
     }
@@ -194,14 +194,18 @@ describe('a session whose look loses the commits that would store an expired cop
         await admit(notices.page, { seq: 2, priorSeq: 1 });
         await admit(notices.page, { seq: 3, priorSeq: 2, ttlMs: 10_000 });
         await admit(notices.page, { seq: 4, priorSeq: 3 });
-        await runUntil(notices.page, 9_750);
+        // While a delivery is refused or waits, its row stays due and each pass runs the engine to its round limit, so
+        // the case passes time in few steps: nothing else is due before 10 s, and after its first lost commit a look loses
+        // the next a second later.
+        vi.setSystemTime(T0 + 9_750);
+        await runInboundWorkDueNow(notices.page);
         losing.expired = true;
         vi.setSystemTime(T0 + 10_000);
         notices.listening = true;
-        await runUntil(notices.page, 12_000);
+        await runUntil(notices.page, 11_000, 1_000);
         losing.expired = false;
-        await runUntil(notices.page, 14_000);
+        await runUntil(notices.page, 14_000, 1_000);
 
         expect(notices.heard).toEqual([1, 2, 'held-message-expired 3-3', 4]);
-    }, 30_000);
+    });
 });
