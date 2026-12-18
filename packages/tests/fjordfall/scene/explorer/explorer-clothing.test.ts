@@ -37,7 +37,7 @@ it.each(wearSlots)('wears the coloured silhouette of my drawing on %s', (slot) =
         expect(pine.y).toBeCloseTo(gold.y);
         if (slot !== 'Wings') {
             // Front faces -Z, the back faces +Z.
-            expect(Math.sign(pine.x - gold.x)).toBe(slot === 'Cape' || slot === 'Backpack' ? 1 : -1);
+            expect(Math.sign(pine.x - gold.x)).toBe(slot === 'Cape' || slot === 'Backpack' || slot === 'Tail' ? 1 : -1);
         }
     }
 });

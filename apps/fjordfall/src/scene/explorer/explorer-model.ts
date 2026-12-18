@@ -63,7 +63,10 @@ export class ExplorerModel extends THREE.Group {
         this.scarf.position.set(-5.8 * width, 30, 5.5);
         this.torso.add(jacket, this.scarf);
         this.scarf.visible = !covered;
-        const { head: headMesh, gaze } = createExplorerHead(wear?.Helmet ? { ...design, hair: 'Bare' } : design, coat);
+        const { head: headMesh, gaze } = createExplorerHead(
+            wear?.Helmet || wear?.Hair ? { ...design, hair: 'Bare' } : design,
+            coat
+        );
         this.head = headMesh;
         this.gaze = gaze;
         headMesh.position.y = 40;

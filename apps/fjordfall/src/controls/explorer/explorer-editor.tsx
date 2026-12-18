@@ -13,6 +13,7 @@ export function ExplorerEditor({ studio, close }: { readonly studio: Studio; rea
     const { explorer, busy, notice, keep } = useExplorer();
     const [draft, change] = useState<Explorer>();
     const [submitted, setSubmitted] = useState(false);
+    const [previous, remember] = useState<Explorer>();
     const [yaw, turn] = useState(-.35);
     const [walking, walk] = useState(false);
     const [wearing, wear] = useState(false);
@@ -42,11 +43,23 @@ export function ExplorerEditor({ studio, close }: { readonly studio: Studio; rea
                 : <ExplorerChoices design={design} change={change} />}
             <small role="status">{status}</small>
             <div className="explorer-actions">
+                {previous && !draft && (
+                    <button
+                        disabled={busy}
+                        onClick={() => {
+                            keep(previous);
+                            remember(undefined);
+                        }}
+                    >
+                        Undo outfit
+                    </button>
+                )}
                 <button onClick={close}>{draft ? 'Cancel' : 'Done'}</button>
                 <button
                     className="primary"
                     disabled={busy || !draft}
                     onClick={() => {
+                        remember(explorer);
                         keep(design);
                         setSubmitted(true);
                         change(undefined);

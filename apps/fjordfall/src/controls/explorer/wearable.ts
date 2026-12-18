@@ -4,10 +4,24 @@ import { projectBlocks, resolveDrawingSide } from '../../layers/block-projection
 import { inkBounds } from '../../layers/selection/drawing-selection.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 
-export const wearSlots = ['Badge', 'Helmet', 'Face', 'Boots', 'Wings', 'Cape', 'Backpack'] as const;
+export const wearSlots = [
+    'Badge',
+    'Helmet',
+    'Face',
+    'Boots',
+    'Wings',
+    'Cape',
+    'Backpack',
+    'Hair',
+    'Horns',
+    'Tail',
+    'Jacket',
+    'Fins'
+] as const;
 export type WearSlot = typeof wearSlots[number];
 
 export interface Wearable {
+    readonly fit?: 'Small' | 'Medium';
     readonly width: number;
     readonly height: number;
     readonly inks: readonly number[];
@@ -64,7 +78,9 @@ function dimension(value: unknown): value is number {
 function isWearable(value: unknown): value is Wearable {
     if (
         !value || typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype ||
-        Object.keys(value).length !== 3 || !('width' in value) || !('height' in value) || !('inks' in value)
+        Object.keys(value).length !== 3 + Number('fit' in value) ||
+        ('fit' in value && value.fit !== 'Small' && value.fit !== 'Medium') || !('width' in value) ||
+        !('height' in value) || !('inks' in value)
     ) {
         return false;
     }

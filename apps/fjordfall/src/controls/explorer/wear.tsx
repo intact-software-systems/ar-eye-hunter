@@ -23,20 +23,42 @@ export function Wear({ studio, design, change, turn }: Props) {
         }
         const wear = changeClothing(design, slot, art);
         report('');
-        const back = slot === 'Backpack' || slot === 'Cape';
+        const back = slot === 'Backpack' || slot === 'Cape' || slot === 'Tail';
         turn(back || slot === 'Wings' ? Math.PI - .25 : -.22);
         change({ ...design, wear });
     }
+    const worn = design.wear?.[slot];
     return (
         <>
             <strong>Wear a drawing</strong>
             <div className="explorer-choices wear-items">
                 <DrawingSource {...source} />
-                <label className="full">
+                <label>
                     Wear as<select value={slot} onChange={(event) => choose(event.target.value as WearSlot)}>
                         {wearSlots.map((name) => (
                             <option key={name} value={name}>{name}{design.wear?.[name] ? ' ✓' : ''}</option>
                         ))}
+                    </select>
+                </label>
+                <label>
+                    Drawing fit<select
+                        disabled={!worn}
+                        value={worn?.fit ?? 'Full'}
+                        onChange={(event) => {
+                            if (!worn) {
+                                return;
+                            }
+                            const { width, height, inks } = worn;
+                            const size = event.target.value;
+                            const art: Wearable = size === 'Small' || size === 'Medium'
+                                ? { width, height, inks, fit: size }
+                                : { width, height, inks };
+                            change({ ...design, wear: changeClothing(design, slot, art) });
+                        }}
+                    >
+                        <option>Full</option>
+                        <option>Medium</option>
+                        <option>Small</option>
                     </select>
                 </label>
                 <button disabled={!item} onClick={() => fit(false)}>Try on</button>
@@ -64,6 +86,12 @@ function changeClothing(design: Explorer, slot: WearSlot, art?: Wearable) {
     }
     if (slot === 'Cape') {
         delete wear.Backpack;
+    }
+    if (slot === 'Helmet') {
+        delete wear.Hair;
+    }
+    if (slot === 'Hair') {
+        delete wear.Helmet;
     }
     wear[slot] = art;
     return wear;

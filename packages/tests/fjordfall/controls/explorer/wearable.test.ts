@@ -78,3 +78,12 @@ it('rejects inherited copies outside the saved explorer fields', () => {
     const inherited = Object.assign(Object.create({ wear: { Badge: badge } }), explorerLooks.Fox);
     expect(decodeExplorer(inherited)).toEqual(defaultExplorer);
 });
+
+it('keeps fitted drawings on my silhouette but rejects hidden or oversized fits', () => {
+    const fitted = { ...badge, fit: 'Small' };
+    const look = { ...explorerLooks.Robot, wear: { Hair: fitted, Tail: badge, Jacket: badge } };
+    expect(decodeExplorer(look)).toEqual(look);
+    for (const fit of ['Huge', null, undefined]) {
+        expect(decodeExplorer({ ...look, wear: { Tail: { ...badge, fit } } })).toEqual(defaultExplorer);
+    }
+});

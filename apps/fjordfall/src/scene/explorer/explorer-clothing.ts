@@ -23,7 +23,8 @@ interface Fit {
 // Keep square pixels, blank holes and the aspect ratio of the original.
 function artwork(slot: WearSlot, art: Wearable, fit: Fit) {
     const blocks = new LandscapeBlocks();
-    const step = Math.min(fit.width / art.width, fit.height / art.height);
+    const step = (art.fit === 'Small' ? .6 : art.fit === 'Medium' ? .8 : 1) *
+        Math.min(fit.width / art.width, fit.height / art.height);
     const direction = fit.side ?? (slot === 'Cape' || slot === 'Backpack' ? 1 : -1);
     const hinge = slot === 'Wings' ? art.width / 2 : 0;
     const top = slot === 'Cape' ? art.height / 2 : 0;
@@ -51,9 +52,35 @@ function artwork(slot: WearSlot, art: Wearable, fit: Fit) {
 }
 
 export function dressExplorer(wear: NonNullable<Explorer['wear']>, { head, torso, boots }: Mounts) {
+    if (wear.Hair) {
+        const hair = artwork('Hair', wear.Hair, { width: 20, height: 7, depth: 4 });
+        hair.position.set(0, 7, -7.6);
+        head.add(hair);
+    }
+    if (wear.Horns) {
+        const horns = artwork('Horns', wear.Horns, { width: 23, height: 7, depth: 2 });
+        horns.position.set(0, 10, -10.5);
+        head.add(horns);
+    }
+    if (wear.Jacket) {
+        const jacket = artwork('Jacket', wear.Jacket, { width: 12, height: 12, depth: 1 });
+        jacket.position.set(0, 23, -6.6);
+        torso.add(jacket);
+    }
+    if (wear.Fins) {
+        const fins = artwork('Fins', wear.Fins, { width: 21, height: 10, depth: 2 });
+        fins.position.set(0, 22, 4);
+        torso.add(fins);
+    }
+    const tail = wear.Tail && artwork('Tail', wear.Tail, { width: 11, height: 14, depth: 3, side: 1 });
+    if (tail) {
+        tail.position.set(0, 14, 11);
+        tail.rotation.x = -.98;
+        torso.add(tail);
+    }
     if (wear.Badge) {
         const badge = artwork('Badge', wear.Badge, { width: 9, height: 7, depth: 2 });
-        badge.position.set(0, 25.8, -5.6);
+        badge.position.set(0, 25.8, wear.Jacket ? -7.6 : -5.6);
         torso.add(badge);
     }
     if (wear.Helmet) {
@@ -94,6 +121,9 @@ export function dressExplorer(wear: NonNullable<Explorer['wear']>, { head, torso
         torso.add(cape);
     }
     return (seconds: number) => {
+        if (tail) {
+            tail.rotation.y = .33 * Math.sin(4 * seconds);
+        }
         if (cape) {
             cape.rotation.x = -.32 - .1 * Math.sin(3 * seconds);
         }
