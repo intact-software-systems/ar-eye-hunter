@@ -3,6 +3,10 @@ import {
     test,
     type Page
 } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+
+import { computeVolume } from '../../../apps/fjordfall/src/drawing/extrusion.ts';
+import type { LibraryVersion } from '../../../apps/fjordfall/src/library/library-version.ts';
 
 import {
     button,
@@ -62,6 +66,60 @@ async function turn(page: Page, name: string) {
     await expect.poll(async () => face.equals(await model.screenshot())).toBe(false);
     await picture(page, name);
 }
+
+async function savedPatch(page: Page, name: string) {
+    // An edit opens a private copy. Leave the active draft in its own world.
+    await button(page, 'Worlds').click();
+    await button(page, 'New world').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await button(page, 'Worlds').click();
+    if (!await page.getByLabel('Import library file').isVisible()) {
+        await page.getByText('My library', { exact: true }).click();
+    }
+    const card = page.getByRole('article').filter({ has: page.getByRole('img', { name, exact: true }) });
+    const download = page.waitForEvent('download');
+    await card.getByRole('button', { name: 'Export library file' }).click();
+    const version: LibraryVersion = JSON.parse(await readFile(await (await download).path(), 'utf8'));
+    await card.getByRole('button', { name: 'Edit a copy' }).click();
+    await button(page, 'Shape').click();
+    await button(page, 'Reshape').click();
+    await button(page, '3D').click();
+    const frame = await page.getByLabel('Reshape preview').screenshot();
+    await picture(page, name.includes('Raised') ? 'raised-copy' : 'original-copy');
+    await button(page, 'Cancel').click();
+    return { frame, world: version.world };
+}
+
+test('raise one patch, undo it and reopen both drafts offline', async ({ page }) => {
+    await mug(page);
+    await button(page, 'Reshape').click();
+    await expect(button(page, 'Raise patch')).toHaveAttribute('aria-pressed', 'true');
+    const before = await page.getByLabel('Reshape preview').screenshot();
+    await picture(page, 'before');
+    await page.getByLabel('Silhouette blocks').click({ position: await point(page, 42, 32) });
+    const keep = button(page, 'Keep both');
+    await expect(keep).toBeInViewport({ ratio: 1 });
+    await expect.poll(async () => before.equals(await page.getByLabel('Reshape preview').screenshot())).toBe(false);
+    await picture(page, 'raised');
+    await keep.click();
+    await button(page, 'Undo').click();
+    await expect(button(page, 'Undo')).toBeDisabled();
+    await button(page, 'Redo').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    const { frame: plain, world: original } = await savedPatch(page, 'Creation 1');
+    const { frame: changed, world: raised } = await savedPatch(page, 'Creation 1 · Raised');
+    expect(plain.equals(changed)).toBe(false);
+    expect(raised.sketch).toEqual(original.sketch);
+    const originalCells = computeVolume(original.objects[0].sketch).cells;
+    const raisedCells = computeVolume(raised.objects[0].sketch).cells;
+    expect(raisedCells.slice(0, originalCells.length)).toEqual(originalCells);
+    expect(raisedCells.length).toBe(4096 * 11);
+    for (let offset = originalCells.length; offset < raisedCells.length; offset += 4096) {
+        const layer = Array.from(raisedCells.slice(offset, offset + 4096));
+        expect(layer).toEqual(original.sketch.grid.map((ink) => ink === 6 ? 6 : 0));
+    }
+});
 
 test('punch a mug handle through six layers and drive it offline', async ({ page, hasTouch }) => {
     await mug(page);

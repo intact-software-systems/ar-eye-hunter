@@ -7,7 +7,9 @@ import {
     computeVolume,
     createSketch
 } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { firstShape } from '../../../../apps/fjordfall/src/drawing/first-shape.ts';
 import { computeSilhouette, type SilhouetteEdit } from '../../../../apps/fjordfall/src/drawing/sculpt/silhouette.ts';
+import { drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
 import {
     createObject,
     createWorld,
@@ -41,6 +43,50 @@ function connected(cells: Uint8Array, start: number) {
     }
     return seen;
 }
+
+it('raises only the connected ridge on a rounded first shape, leaving a same-colour eye alone', () => {
+    const grid = base.sketch.grid.map<number>((_, i) => Math.hypot(i % 64 - 32, Math.floor(i / 64) - 32) <= 14 ? 3 : 0);
+    const ridge = [centre + 13, centre + 14];
+    for (const pixel of [...ridge, centre]) {
+        grid[pixel] = 2;
+    }
+    const flat = { ...createSketch(), grid };
+    const sketch = firstShape(flat, flat);
+    expect(sketch.depth).toBe(16);
+    const before = computeVolume(sketch);
+    const raised = edited({ ...base, sketch }, { tool: 'Raise patch', size: 3, points: [ridge[0]] });
+    const expected = before.cells.slice();
+    for (const pixel of ridge) {
+        const top = before.cells.findLastIndex((ink, i) => !!ink && i % AREA === pixel);
+        for (let step = 1; step <= 3; step++) {
+            expected[top + step * AREA] = 2;
+        }
+    }
+    expect(raised.count).toBe(before.count + 6);
+    expect(raised.cells).toEqual(expected);
+});
+
+it('grows a flat patch into new layers without thickening nearby marks or burying face paint', () => {
+    const item = drawing(1, 1);
+    const sketch = { ...item.sketch, overrides: { [centre + 5 * AREA]: 2 } };
+    const edit: SilhouetteEdit = { tool: 'Raise patch', size: 5, points: [centre] };
+    const { cells, count } = edited({ ...item, sketch }, edit);
+    expect(count).toBe(9 * 6 + 5);
+    expect(cells[centre + 10 * AREA]).toBe(2);
+    const faceInks = { [(centre + 5 * AREA) * 6 + 5]: 4 };
+    expect(computeSilhouette({ ...item, sketch: { ...sketch, faceInks } }, edit)).toMatch(/paint/);
+    expect(computeSilhouette(item, { ...edit, points: [0] })).toMatch(/colour/);
+});
+
+it('keeps a locked patch intact and stops at the last available depth', () => {
+    const item = drawing(1, 1);
+    const edit: SilhouetteEdit = { tool: 'Raise patch', size: 15, points: [centre] };
+    const layer = { ...drawingLayer('layer', 1), locked: true, grid: item.sketch.grid };
+    expect(computeSilhouette(item, edit, { ...item.sketch, layers: [layer] })).toMatch(/Unlock/);
+    expect(edited(item, edit).count).toBe(9 * 16);
+    const full = { ...item, sketch: { ...item.sketch, depth: 16 } };
+    expect(computeSilhouette(full, edit)).toMatch(/full depth/);
+});
 
 it('punches a circular through hole and cuts a path across every edited depth', () => {
     const mug = drawing(6, 7);
@@ -112,6 +158,10 @@ it('does not pull hidden paint out of its layer or join to an invisible endpoint
     const points = [centre, centre + 3];
     const sketch = { ...source.sketch, overrides: { [centre + 3]: 2 } };
     const item = { ...source, sketch, parts: [{ ...hidden, blocks: [centre, centre + 3] }] };
+    const patch = { ...hidden, blocks: [centre + 5 * AREA] };
+    const edit: SilhouetteEdit = { tool: 'Raise patch', size: 3, points: [centre] };
+    expect(computeSilhouette({ ...item, parts: [patch] }, edit)).toMatch(/hidden/);
+    expect(computeSilhouette({ ...item, parts: [{ ...patch, hidden: false }] }, edit)).toMatch(/moving/);
     expect(computeSilhouette(item, { tool: 'Join', points, size: 1 })).toMatch(/end|paint/i);
     const { cells } = edited(item, { tool: 'Stretch', points, size: 1 });
     expect(cells[centre + 1]).toBe(0);

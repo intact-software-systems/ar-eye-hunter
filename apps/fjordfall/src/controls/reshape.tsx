@@ -5,17 +5,12 @@ import {
     useState
 } from 'react';
 
-import { AREA, GRID_SIZE } from '../drawing/extrusion.ts';
 import {
     computeSilhouette,
+    drawingGrid,
     silhouetteTools,
     type SilhouetteEdit
 } from '../drawing/sculpt/silhouette.ts';
-import {
-    projectBlocks,
-    resolveDrawingSide,
-    type BlockGrid
-} from '../layers/block-projections.ts';
 import { ProjectionCanvas } from '../layers/projection-canvas.tsx';
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
@@ -25,6 +20,7 @@ import './reshape.css';
 
 const views = ['Drawing', 'Both', '3D'] as const;
 const hints = {
+    'Raise patch': 'Tap one patch of colour to make it stand out. Size sets the height.',
     Pinch: 'Tap a waist or drag along its middle to make it narrower.',
     Stretch: 'Start on a block and drag out to make it longer.',
     Bend: 'Drag a tip to curl it. A larger size bends more of the tail.',
@@ -43,24 +39,10 @@ export function Reshape({ studio, item }: RuleFocus) {
     );
 }
 
-// Include blank space around the projected model so a stroke can extend past its bounds.
-function drawingGrid(item: WorldObject): BlockGrid {
-    const side = projectBlocks(item)[resolveDrawingSide(item.forward)];
-    const blocks = Array<number>(AREA).fill(-1);
-    const inks = Array<number>(AREA).fill(0);
-    side.blocks.forEach((block, index) => {
-        if (block >= 0) {
-            blocks[block % AREA] = block;
-            inks[block % AREA] = side.inks[index];
-        }
-    });
-    return { width: GRID_SIZE, height: GRID_SIZE, blocks, inks };
-}
-
 function useReshape(props: ShapeDialogProps) {
     const { item } = props;
-    const { source, notice: error, report, apply } = useShapePreview(props, 'Reshape');
-    const [edit, change] = useState<SilhouetteEdit>({ tool: 'Pinch', size: 5, points: [] });
+    const { source, notice: error, report, apply, keepBoth, saving } = useShapePreview(props, 'Reshape');
+    const [edit, change] = useState<SilhouetteEdit>({ tool: 'Raise patch', size: 5, points: [] });
     const result = useMemo(() => computeSilhouette(item, edit, source), [item, edit, source]);
     const drawing = typeof result === 'string' ? item : result;
     const issue = error ||
@@ -79,7 +61,16 @@ function useReshape(props: ShapeDialogProps) {
             report('Stay inside the drawing board. Try another stroke.');
         }
     }
-    return { edit, stage, drawing, issue, apply, stroke };
+    return {
+        edit,
+        stage,
+        drawing,
+        issue,
+        apply,
+        stroke,
+        saving,
+        keepBoth: edit.tool === 'Raise patch' ? keepBoth : undefined
+    };
 }
 
 function ReshapeDialog(props: ShapeDialogProps) {
@@ -88,17 +79,23 @@ function ReshapeDialog(props: ShapeDialogProps) {
     useLayoutEffect(() => ref.current?.showModal(), []);
     const [view, show] = useState<typeof views[number]>('Both');
     const [yaw, turn] = useState(0);
-    const { edit, stage, drawing, issue, apply, stroke } = useReshape(props);
+    const { edit, stage, drawing, issue, apply, stroke, saving, keepBoth } = useReshape(props);
     const grid = useMemo(() => drawingGrid(drawing), [drawing]);
     return (
-        <dialog className="reshape" aria-label="Reshape" ref={ref} onCancel={close}>
+        <dialog
+            className="reshape"
+            aria-label="Reshape"
+            ref={ref}
+            inert={saving}
+            onCancel={(event) => saving ? event.preventDefault() : close()}
+        >
             <ReshapeTools edit={edit} stage={stage} view={view} show={show} />
             <div className="reshape-views" data-view={view}>
                 <div className="reshape-input" hidden={view === '3D'}>
                     <ProjectionCanvas
                         key={edit.tool}
                         side="Silhouette"
-                        trace
+                        trace={edit.tool !== 'Raise patch'}
                         view={grid}
                         palette={item.sketch.palette}
                         apply={stroke}
@@ -110,19 +107,29 @@ function ReshapeDialog(props: ShapeDialogProps) {
                         level={studio.graphics.level}
                         label="Reshape preview"
                         paused
-                        yaw={yaw}
+                        light={edit.tool === 'Raise patch' ? 'Day' : undefined}
+                        yaw={edit.tool === 'Raise patch' ? yaw - Math.PI / 3 : yaw}
                     />
                     <button onClick={() => turn(yaw + Math.PI / 4)}>Turn view</button>
                 </div>
             </div>
             <small role="status">
                 {issue || (drawing === item
-                    ? 'Arrows move. Space starts a path. Enter previews.'
+                    ? edit.tool === 'Raise patch'
+                        ? 'Arrows move. Enter previews the patch.'
+                        : 'Arrows move. Space starts a path. Enter previews.'
+                    : keepBoth
+                    ? 'Apply to change it, or keep both in My library.'
                     : 'Preview. Apply to keep it. A new stroke replaces it.')}
             </small>
             <div className="reshape-actions">
                 <button onClick={close}>Cancel</button>
-                <button className="primary" onClick={() => apply(drawing)} disabled={!!issue || drawing === item}>
+                {keepBoth && (
+                    <button onClick={() => keepBoth(drawing, 'Raised')} disabled={saving || drawing === item}>
+                        Keep both
+                    </button>
+                )}
+                <button className="primary" onClick={() => apply(drawing)} disabled={saving || drawing === item}>
                     Apply
                 </button>
             </div>

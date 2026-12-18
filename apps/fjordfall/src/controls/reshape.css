@@ -18,7 +18,10 @@ dialog.reshape[open] {
 }
 .reshape-title label { justify-content: end; }
 .reshape-title select { width: 60px; height: 44px; }
-.reshape-tools { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.reshape-tools { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.reshape-tools button:first-child { grid-column: span 2; }
+.reshape-actions:has(:nth-child(3)) { grid-template-columns: 1fr 1.3fr 1fr; }
+.reshape-actions button { padding-inline: 2px; font-size: 14px; }
 .reshape-tools button, .reshape-result button { font-size: 14px; padding: 3px; }
 .reshape-views { grid-template-columns: 1.2fr 1fr; }
 .reshape-input, .reshape-result { min-width: 0; background: var(--ui-surface,#0b192f); border-radius: 8px; }

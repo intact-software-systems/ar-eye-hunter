@@ -33,3 +33,20 @@ observations by players.
   one block deep. In Wake up, switch Round body off to compare with the
   original block depth. Keeping the movement uses the selected shape.
   Source ink stays on paper until placement.
+
+## One patch, two versions
+
+At 320 × 568, open **Shape → Reshape** and tap the blue patch.
+Change Size to increase the height. Apply supports Undo and Redo.
+**Keep both** also stores two independent drafts in My library.
+Try opening each offline in an empty world.
+
+| Before | Raise patch | Reopened original | Reopened second version |
+| --- | --- | --- | --- |
+| ![Flat tab](before.png) | ![Raised tab](raised.png) | ![First library copy](original-copy.png) | ![Raised library copy](raised-copy.png) |
+
+Puff recomputed 5,336 blocks outside the selection in the control case.
+Raise patch grows only the connected colour the player taps. The offline
+test checks both copies including the source layers. A patch at the depth
+limit needs room first. A locked layer, moving part or face decoration
+can also prevent an edit. The original stays available.
