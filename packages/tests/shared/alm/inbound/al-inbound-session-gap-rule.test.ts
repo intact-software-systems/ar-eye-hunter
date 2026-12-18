@@ -22,7 +22,9 @@ const PAGES: Mode = { storage: 'indexeddb', receivers: 'pages', forOthers: 0.15,
 /**
  * The committed cases: every stage on memory, and those a database outlives a page for on IndexedDB too. One seed 6 and
  * lanes for others seed 2 are swept seeds kept for what only they met: a track start whose held copies all expired, and
- * a first arrival whose record names a prior above a missing start.
+ * a first arrival whose record names a prior above a missing start. Lanes without repair seed 1, lanes for others seed
+ * 21 and pages seed 5 are swept seeds with their drawn stages, kept because they fail when telling ignores another
+ * lane's claim (without repair 1, pages 5) or a stored copy below a notice (for others 21, pages 5), as no other does.
  */
 const CASES: readonly SessionGapRuleCase[] = [
     { ...ONE, seed: 1, stages: ['quiet', 'refuses-commits', 'wake-ups-removed-while-closed', 'away-throttled', 'replaced'] },
@@ -32,13 +34,16 @@ const CASES: readonly SessionGapRuleCase[] = [
     { ...ONE, seed: 6, stages: ['away-sender', 'reload-during-away'] },
     { ...LANES_FOR_OTHERS, seed: 1, stages: ['sleep', 'wake-ups-removed-while-asleep', 'refuses-commits', 'away-failing'] },
     { ...LANES_FOR_OTHERS, seed: 2, stages: ['away-listener'] },
+    { ...LANES_FOR_OTHERS, seed: 21, stages: ['quiet', 'refuses-commits', 'away-listener', 'two-conversations'] },
     { ...LANES_FOR_OTHERS, seed: 4, stages: ['reload-kept', 'wake-ups-expired-while-closed', 'away-throttled', 'two-conversations'] },
     { ...LANES_WITHOUT_REPAIR, seed: 1, stages: ['quiet', 'away-listener', 'reload-during-away', 'replaced'] },
     { ...LANES_WITHOUT_REPAIR, seed: 4, stages: ['reload-fresh', 'away-sender', 'refused-at-delivery'] },
+    { ...LANES_WITHOUT_REPAIR, seed: 1, stages: ['quiet', 'refuses-commits', 'away-listener', 'reload-during-away', 'two-conversations'] },
     { ...PAGES, seed: 1, stages: ['wake-ups-removed-while-closed', 'reload-kept', 'away-failing', 'replaced'] },
     { ...PAGES, seed: 2, stages: ['sleep', 'wake-ups-expired-while-asleep', 'away-throttled', 'reload-during-away'] },
     { ...PAGES, seed: 3, stages: ['refuses-commits', 'away-sender', 'refused-at-delivery', 'closed-while-telling'] },
-    { ...PAGES, seed: 4, stages: ['quiet', 'away-listener', 'two-conversations'] }
+    { ...PAGES, seed: 4, stages: ['quiet', 'away-listener', 'two-conversations'] },
+    { ...PAGES, seed: 5, stages: ['quiet', 'refuses-commits', 'away-listener', 'refused-at-delivery', 'two-conversations'] }
 ];
 
 // GAP_RULE_SEEDS=<n> runs n seeds of every mode from GAP_RULE_FIRST_SEED instead, each with stages drawn from its seed.
