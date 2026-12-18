@@ -5,7 +5,7 @@ import { AL_ADMISSION_SCHEMA_ID } from '../../../packages/shared/alm/open-indexe
 
 type Fixture = typeof import('./browser-al-schema-reclaim-two-tabs-fixture.ts');
 type FixtureCall = {
-    [Name in keyof Fixture]: Fixture[Name] extends (...args: infer _Args) => unknown ? Name : never;
+    [Name in keyof Fixture]: Fixture[Name] extends (...args: never[]) => void ? Name : never;
 }[keyof Fixture];
 
 const FIXTURE_URL = `/@fs${
@@ -49,7 +49,7 @@ function toSchemaMismatchReset(
     dbName: string,
     foundSchemaId: string | null,
     deletedRecords: number
-): Record<string, unknown> {
+) {
     return {
         ok: true,
         opening: 'reset:schema-mismatch',

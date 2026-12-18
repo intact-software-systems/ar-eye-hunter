@@ -293,10 +293,7 @@ async function readDatabaseState(db: IDBDatabase): Promise<DatabaseState> {
 }
 
 async function readSchemaId(db: IDBDatabase): Promise<string | null> {
-    const row = await readIndexedDbRequest<{ value?: unknown; } | undefined>(
-        db.transaction(BROWSER_AL_RUNTIME_STORE_NAME, 'readonly').objectStore(BROWSER_AL_RUNTIME_STORE_NAME).get(
-            AL_ADMISSION_SCHEMA_KEY
-        )
-    );
-    return typeof row?.value === 'string' ? row.value : null;
+    const store = db.transaction(BROWSER_AL_RUNTIME_STORE_NAME, 'readonly').objectStore(BROWSER_AL_RUNTIME_STORE_NAME);
+    const row: { readonly value: string; } | undefined = await readIndexedDbRequest(store.get(AL_ADMISSION_SCHEMA_KEY));
+    return row?.value ?? null;
 }
