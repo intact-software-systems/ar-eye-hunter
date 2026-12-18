@@ -64,12 +64,15 @@ five cases fail on both stores:
   `releaseALWorkClaims` drops it without a word;
 - the row ends `RETRY` with attempts 2, so work that is already done runs a third time.
 
-**Where a claim is held past 10 s today.**
+**Where a claim is held past 10 s today.** No hosted run has shown one handler over 10 s; the
+evidence test above is the proof that one loses its claim. The paths that can get there:
 
 - **A batch holds every claim until it ends.** It holds them until its one release flush
-  (`al-work-loop.ts`, `flushReleases` in the `finally`). D786 measured batches of 7.3 to 8.0 s on
-  three PostgreSQL WS servers. The hand-on limit (`AL_INBOUND_HAND_ON_BATCH_AGE_MS`) stops only new
-  hand-ons; a page of 16 claims can still pass the lease.
+  (`al-work-loop.ts`, `flushReleases` in the `finally`). After D786's hand-on bound
+  (`AL_INBOUND_HAND_ON_BATCH_AGE_MS`) the longest batches measured 5.8 to 6.1 s on three PostgreSQL
+  WS servers, none near the lease (`docs/decisions/alm/d682-d851.md`, D786). The bound stops only
+  new hand-ons: D786 states that a page of its own 16 claims, at about 0.6 s a claim, still passes
+  the lease.
 - **Waits with no deadline** inside a claim:
   - the server's inbound dispatch (`ws-queue-box-server-inbound-delivery.ts` :147 and :158-176,
     the router's reads and fan-out);
@@ -94,17 +97,26 @@ five cases fail on both stores:
     own clock and returns the new snapshot. This uses the observed-entry comparison the release
     already uses (`hasSameResourceEntryValue`).
   - A row left out of the answer is a lost claim.
-  - PostgreSQL does it in one `update ... set start_ts = now() ... returning *`.
+  - PostgreSQL does it in one `update ... set start_ts = now() at time zone 'UTC' ... returning *`,
+    the clock expression its reservations write and its sweep compares against.
   - `replaceIfObserved` does not fit. It writes the caller's whole row with a start time from the
     caller's clock, while the PostgreSQL sweep compares against `now()`.
-- **What moves.** Only the start time. With the lease-end index of this pull request, a renewed row
-  moves in the index exactly as a fresh reservation would. The claim's observed entry becomes the
-  renewed snapshot, so the release still passes its guard. Readers of `startTs` as "the attempt
-  began" keep the claim's first start.
+- **What moves.** Only the stored start time. With the lease-end index of this pull request, a
+  renewed row moves in the index exactly as a fresh reservation would. The claim keeps the entry it
+  was claimed with, so the first start lives in memory only, and it gains the renewed snapshot,
+  which its release names so the release still passes its guard. The readers of `startTs`:
+  - see the renewed start: the readiness scan (`resolveALWorkEntryReadyAt` through
+    `computeALWorkLeaseUntilMs`), each store's timeout sweep, PostgreSQL's release guard and its
+    finalization selector;
+  - read the claim's first entry, never the renewed snapshot: the outbound lease deadlines captured
+    at the claim (`al-outbound-work-entry.ts` :111 and :170) and the timing diagnostics
+    (`al-outbound-dequeue-timing.ts`, `al-outbound-captured-policy-timing.ts`,
+    `al-outbound-dequeued-admission.ts`).
 - **Cadence.**
   - One statement renews every live claim at half the lease (5 s) after the oldest of them.
-  - A batch also renews between claims once any claim is past half its lease, so a busy batch does
-    not depend on a timer.
+  - A batch also renews between claims once any claim is past half its lease. A timer callback
+    runs only when the event loop is free, and a batch that awaits one long handler after another
+    may not yield to it in time; the check between claims costs no statement when nothing is due.
   - A throttled or frozen browser page can miss a renewal. Recovery then stays where it is today.
 - **A lost renewal.**
   - The claim's release is skipped on purpose, not refused.
@@ -154,3 +166,30 @@ five cases fail on both stores:
 
 **Recommendation.** Renewal as designed above, with the start time stamped by the store. Releasing
 each claim as it ends is the fallback if the doctrine answer is no.
+
+## Questions for the maintainer (one ruling each, recommended option first)
+
+1. **This writes outside AppInbox.** It departs from the rule "AppInbox is mandatory for every
+   incoming database mutation". Rows written: the `resource_inbox` rows of the stores
+   `alm-inbound-admission`, `alm-outbound-admission` and `alm-receipt-record`; only `start_ts` is
+   set, to the store's own clock, and only on a row still RESERVED as this loop observed it. Path:
+   `ALWorkLoop` (`packages/shared/alm/work/al-work-loop.ts`) → `ALWorkQueuePort.renewAll` → each
+   store's `renewReservations`. The loop runs from a queue row or a timer, but a batch can start
+   from `committed()` on an incoming WS path. What AppInbox would cost instead: not measured. The
+   question: "May the ALM work loop renew its own claims by this write?"
+   - Approve it in the registry entries that already record these stores' claims and releases;
+     `alm-receipt-record` stays under review (Recommended).
+   - Route it through AppInbox.
+   - No new write: release each claim as it ends instead.
+2. **The mechanism.** Renewal at half the lease (Recommended); release each claim as it ends; a
+   longer lease; an attempt deadline.
+3. **The clock of the renewed start.** The store's own clock, as reservations stamp it
+   (Recommended); the caller's clock.
+4. **A lost renewal.** Skip the release, abort the claim's signal and count it (Recommended); skip
+   and count only.
+5. **Deadlines taken from the lease.** They stay at the first lease end (Recommended); they follow
+   the renewed lease.
+6. **Fencing.** No fencing token; a second run stays possible after a crash or a missed renewal,
+   and is stated as a limit (Recommended); a fencing token on the handlers' domain writes.
+7. **Scope.** Browser and server, one shared mechanism (Recommended); the server only, since a
+   browser has one Web Lock owner.
