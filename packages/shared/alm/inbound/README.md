@@ -310,8 +310,12 @@ completed with no dispatch, its message never delivered. The lookup of an owed d
 released one: it holds no delivery row, and the position let go of it. The slot above shares the lower delivery's end: where the lower copy can never be
 delivered, because it arrived naming a sequence a newer message of a key had already deleted, which only a record that
 contradicts itself does, its delivery ends `NON_RETRYABLE`, and at the WS server the slot above ends with it, both
-sent `resync-required`; before, the slot above was delivered. The strict gate is D1103. What a session does with this
-input no test shows.
+sent `resync-required`; before, the slot above was delivered. The strict gate is D1103. A session given a record that
+contradicts itself this way tells the deleted copy `held-message-replaced` once, delivers the copies that name it, and
+asks nothing of the sender (`al-session-conversation-notices.test.ts`, "a session on a record that contradicts
+itself"); in none of those orders does the lower copy's delivery end `NON_RETRYABLE`. Where one does at a session,
+`resolveALInboundRowPredecessor` answers `unfinished`, so the session would tell that copy `delivery-unfinished` and
+deliver the slot above; no test or probe has reached that order, so that answer is read from the code only.
 
 The WS server releases a held copy once its position reaches or passes a position the owner offers it at; a session
 releases one only at a position the owner names exactly
