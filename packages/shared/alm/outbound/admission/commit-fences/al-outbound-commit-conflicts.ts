@@ -10,7 +10,9 @@ export type ALOutboundConflictedWrite = 'bundle' | 'control-admission' | 'retry-
 /**
  * The fence that decided a lost write: the sender's version row, the message's own version (with, for a control, the
  * message's owner), a retained admission that changed, a work row the write observed that moved, a guarded or identity
- * row, two bundles of one group writing the same row, or a conflict the backend itself raised.
+ * row, a canonical message or identity fact the commit re-read that moved, two bundles of one group writing the same
+ * row, or `backend`: a fence the store does not know, such as a conflict the backend itself raised at commit, which may
+ * hide any of the others.
  */
 export type ALOutboundCommitFence =
     | 'sender-version'
@@ -18,6 +20,7 @@ export type ALOutboundCommitFence =
     | 'pending-admission'
     | 'observed-work'
     | 'guarded-row'
+    | 'canonical-fact'
     | 'shared-write'
     | 'backend';
 

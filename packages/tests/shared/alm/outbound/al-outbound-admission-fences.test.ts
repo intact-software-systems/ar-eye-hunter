@@ -214,6 +214,49 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
         ]);
     });
 
+    it('aborts a canonical fact that moved between the read and the commit, and names its fence', async () => {
+        const fixture = await createFenceFixture(storage);
+        const bundle = await readOutboundTestAdmission({
+            store: fixture.store,
+            message: createOutboundMessage('canonical-fence'),
+            creationNow: () => Temporal.Now.instant(),
+            clock: { nowMs: () => Date.now() }
+        });
+        const write = fixture.backend.write.bind(fixture.backend);
+        vi.spyOn(fixture.backend, 'write').mockImplementationOnce(async (body, executionExpiresAtMs) => {
+            // Another writer lands the message's canonical row after the commit read it absent.
+            await fixture.backend.workQueue.enqueue(bundle.canonicalEntry!);
+            return await write(body, executionExpiresAtMs);
+        });
+
+        expect(await fixture.store.commitBundle(bundle)).toBe('conflict');
+
+        expect(await fixture.backend.workQueue.getItem(bundle.canonicalEntry!.key)).toMatchObject({
+            resource: bundle.canonicalEntry!.resource
+        });
+        expect(fixture.store.getCommitConflictCounts()).toEqual([
+            { write: 'bundle', fence: 'canonical-fact', count: 1 }
+        ]);
+    });
+
+    it('refuses a group whose two bundles write one row, and names its fence', async () => {
+        const fixture = await createFenceFixture(storage);
+        const bundle = await readOutboundTestAdmission({
+            store: fixture.store,
+            message: createOutboundMessage('shared-write'),
+            creationNow: () => Temporal.Now.instant(),
+            clock: { nowMs: () => Date.now() }
+        });
+
+        const before = await fixture.readAdmissionState();
+        expect(await fixture.store.commitBundles([bundle, bundle])).toBe('conflict');
+
+        expect(await fixture.readAdmissionState()).toBe(before);
+        expect(fixture.store.getCommitConflictCounts()).toEqual([
+            { write: 'bundle', fence: 'shared-write', count: 1 }
+        ]);
+    });
+
     it('aborts a moved control owner without a write or a revision bump, and refuses the control on its next attempt', async () => {
         const fixture = await createFenceFixture(storage);
         const control = createFenceControlAdmission(fixture);
