@@ -93,7 +93,17 @@ function moveAutonomous(body: PlayObject, movement: Parameters<typeof destinatio
     if (options?.enabled.includes('Spin') && options.axis === 'y') {
         to = { ...to, yaw: yaw + options.spin * Math.PI * step / 180 };
     }
-    const goal = body.routine ? body.routine.destination(body.box) : destinationFor(body, movement);
+    const goal = body.routine
+        ? body.routine.destination(body.box, space.terrain, movement.tick)
+        : destinationFor(body, movement);
+    if (body.routine?.watchingSunset) {
+        // The evening light is at (25, -40) in the daylight orbit.
+        const angle = -Math.atan2(25, 40) - body.driveYaw(yaw);
+        const turn = Math.atan2(Math.sin(angle), Math.cos(angle));
+        if (Math.abs(turn) > .001) {
+            to = { ...to, yaw: yaw + Math.max(-.04, Math.min(.04, turn)) };
+        }
+    }
     if (goal) {
         const range = Math.hypot(goal.x - x, goal.z - z);
         if (range <= 0.00001) {

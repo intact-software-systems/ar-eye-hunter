@@ -4,6 +4,7 @@ import { companionReaction } from '../../scene/companion-reaction.ts';
 import type { FjordScene } from '../../scene/fjord-scene.ts';
 import { haveMet, type CompanionBond } from '../../world/companion-choice.ts';
 import { companionId, friendPair } from '../../world/decode-stored-bond.ts';
+import type { GroundPoint } from '../../world/fjord-world.ts';
 import { favouriteExchange, type FavouriteExchange } from '../../world/trick-preference.ts';
 import type { usePlayCompanion } from '../session/use-play-companion.ts';
 import { useAmbientWildlife } from '../settings/device-settings.tsx';
@@ -91,8 +92,8 @@ export function useIntroductions(scene: FjordScene, state: ReturnType<typeof use
         const shy = met.guest.personality === 'Shy' || met.resident.personality === 'Shy';
         invite({ ...met, exchange: met.exchange?.trick.name, toy, shy });
     });
-    function canPlay(friend: CompanionBond) {
-        return play?.friends.includes(friend) && play.solo.current?.canIntroduce(friend.object) &&
+    function canPlay(friend: CompanionBond, place?: GroundPoint) {
+        return play?.friends.includes(friend) && play.solo.current?.canIntroduce(friend.object, place) &&
             !document.querySelector('dialog[open]');
     }
     const check = useEffectEvent(() => {
@@ -122,7 +123,13 @@ export function useIntroductions(scene: FjordScene, state: ReturnType<typeof use
             return;
         }
         const timer = window.setInterval(() => {
-            const resident = candidates.find(canPlay);
+            const resident = candidates.find((friend) => {
+                const { outing } = friend;
+                if (!outing) {
+                    return canPlay(friend);
+                }
+                return !outing.paused && !('post' in outing) && canPlay(friend, outing);
+            });
             if (resident) {
                 met.current.add(resident.object);
                 show({ guest, resident, visitor, first: false, automatic: true });

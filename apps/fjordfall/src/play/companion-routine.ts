@@ -1,10 +1,16 @@
+import type { Terrain } from '../terrain/landscapes.ts';
 import { groundLevel } from '../terrain/voxel-world.ts';
+import type { CompanionPersonality } from '../world/companion-choice.ts';
 import type { GroundPoint } from '../world/fjord-world.ts';
+import { outingMood } from './favourite-corner.ts';
 import { step } from './participant.ts';
 import type { PlayObject } from './play-object.ts';
 import type { SimulationState } from './session/simulation-state.ts';
+import type { CompanionMovement } from './travelling-companion.ts';
 
 export interface RoutineStop extends GroundPoint {
+    readonly movement?: CompanionMovement;
+    readonly personality?: CompanionPersonality;
     readonly post?: string;
 }
 
@@ -37,7 +43,8 @@ export function setRoutines(
         }
         else if (
             body.routine?.place.x !== place.x || body.routine.place.z !== place.z ||
-            body.routine.place.post !== place.post
+            body.routine.place.movement !== place.movement || body.routine.place.post !== place.post ||
+            body.routine.place.personality !== place.personality
         ) {
             body.routine = new CompanionRoutine(body.item, place);
         }
@@ -84,8 +91,25 @@ export class CompanionRoutine {
         this.index = 1;
     }
 
-    destination(position: GroundPoint) {
+    watchingSunset = false;
+
+    destination(position: GroundPoint, terrain?: Terrain, tick = 0) {
+        this.watchingSunset = false;
         if (this.paused) {
+            return;
+        }
+        const mood = outingMood(terrain, this.place, tick * step);
+        if (mood === 'Sunset') {
+            this.watchingSunset = true;
+            return;
+        }
+        if (mood === 'Shelter') {
+            const home = this.stops[this.stops.length - 1];
+            this.index = 0;
+            this.rest = 0;
+            if (Math.hypot(home.x - position.x, home.z - position.z) > .00001) {
+                return home;
+            }
             return;
         }
         if (this.rest > 0) {
@@ -102,6 +126,9 @@ export class CompanionRoutine {
         if (this.index === 0) {
             if (!this.place.post) {
                 this.startLap(position);
+                if (this.place.personality) {
+                    this.rest = Math.round(2 / step);
+                }
                 return;
             }
             this.delivery = 'Delivered';

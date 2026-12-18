@@ -1,6 +1,7 @@
 import { Waves } from 'lucide-react';
 import { useState } from 'react';
 
+import { chooseCorner } from '../../play/favourite-corner.ts';
 import { Thumbnail } from '../../rules/target-picker.tsx';
 import { savedWorldName } from '../../terrain/favourites/world-favourites.ts';
 import { LandscapePreview } from '../../terrain/landscape-preview.tsx';
@@ -178,7 +179,7 @@ function walkStatus({ outing, travelling }: CompanionBond) {
     if (outing?.paused) {
         return 'Walks are paused.';
     }
-    return travelling ? 'Walks start when you send this friend home.' : 'Favourite place';
+    return travelling ? 'Walks start when you send this friend home.' : 'Favourite place · Friends greet here';
 }
 
 function Walks({ state }: Pick<FriendListProps, 'state'>) {
@@ -187,6 +188,16 @@ function Walks({ state }: Pick<FriendListProps, 'state'>) {
     const { outing, ...without } = bond;
     const post = outing && 'post' in outing ? outing.post : undefined;
     const [message, report] = useState('');
+    const movement = bond.movement ?? 'Ground';
+    function suggest() {
+        const corner = state.drawing && chooseCorner(state.world, state.drawing, movement);
+        if (!corner) {
+            report(movement === 'Swim' ? 'No water nearby.' : 'No clear space nearby.');
+            return;
+        }
+        report('');
+        void studio.companion.choose({ ...bond, travelling: false, outing: { ...corner, paused: false } });
+    }
     function playHere() {
         const point = solo.current?.walkingView();
         if (!point) {
@@ -204,6 +215,9 @@ function Walks({ state }: Pick<FriendListProps, 'state'>) {
                     <>
                         <button disabled={busy || !onFoot} onClick={playHere}>Play here</button>
                         <small>{onFoot ? 'Walk from home to where I stand, play and return.' : groundHint}</small>
+                        <button disabled={busy || !onFoot} onClick={suggest}>
+                            {movement === 'Swim' ? 'Find water' : movement === 'Fly' ? 'Find a perch' : 'Rest nearby'}
+                        </button>
                         <PostRoute state={state} />
                     </>
                 )
@@ -220,6 +234,7 @@ function Walks({ state }: Pick<FriendListProps, 'state'>) {
                         >
                             {outing.paused ? 'Resume' : 'Pause'} {post ? 'deliveries' : 'walks'}
                         </button>
+                        {!post && <button disabled={busy || !onFoot} onClick={playHere}>Move here</button>}
                         <button disabled={busy} onClick={() => void studio.companion.choose(without)}>
                             {post ? 'End route' : 'Forget place'}
                         </button>

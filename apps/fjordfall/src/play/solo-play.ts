@@ -218,10 +218,13 @@ export class SoloPlay {
     setCompanion(choice: SoloPlay.SetCompanionInput) {
         return setCompanion(this.session, choice);
     }
-    canIntroduce(id: string) {
+    canIntroduce(id: string, place?: GroundPoint) {
         const { companion, byId, game } = this.session;
         const resident = byId.get(id);
         if (game || !companion?.travelling || companion.waiting || !resident || resident === companion.body) {
+            return false;
+        }
+        if (place && Math.hypot(resident.box.x - place.x, resident.box.z - place.z) > 1.5) {
             return false;
         }
         const { body } = companion;

@@ -1,0 +1,53 @@
+import { expect, it } from 'vitest';
+import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { CompanionRoutine } from '../../../../apps/fjordfall/src/play/companion-routine.ts';
+import { chooseCorner, outingMood } from '../../../../apps/fjordfall/src/play/favourite-corner.ts';
+import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
+import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+
+const terrain = { ...createTerrain('Blank world', 256, 1), edits: { '4,0,0': 'Wood', '0,0,4': 'Water' } as const };
+const world = { ...createWorld('lake'), sketch: createTrout(), terrain };
+const home = createObject(world, 'bird', { x: 0.5, z: .5 });
+const bond = { personality: 'Curious' as const };
+it('looks for the highest perch, water or a nearby dry resting place', () => {
+    expect(chooseCorner(world, home, 'Fly')).toEqual({ x: 4.5, z: .5 });
+    expect(chooseCorner(world, home, 'Swim')).toEqual({ x: .5, z: 4.5 });
+    const corner = chooseCorner(world, home, 'Ground')!;
+    expect(Math.hypot(corner.x - home.x, corner.z - home.z)).toBeLessThan(4);
+    expect(chooseCorner({ ...world, terrain: createTerrain('Blank world', 256, 1) }, home, 'Swim')).toBeUndefined();
+});
+it('rests at home in rain, except for the brave and couriers, and watches sunsets', () => {
+    const rain = { ...terrain, weather: 'Rain' as const };
+    expect(outingMood(rain, bond, 0)).toBe('Shelter');
+    expect(outingMood(rain, { ...bond, personality: 'Brave' }, 0)).toBeUndefined();
+    expect(outingMood(rain, { ...bond, post: 'friend' }, 0)).toBeUndefined();
+    expect(outingMood({ ...terrain, dayCycleMinutes: 2 }, bond, 30)).toBe('Sunset');
+    expect(outingMood(terrain, bond, 30)).toBeUndefined();
+});
+
+it('breaks off a walk at sunset, seeks home in rain and goes out again when clear', () => {
+    const place = { x: 6, z: 0, ...bond };
+    const routine = new CompanionRoutine(home, place);
+    const rain = { ...terrain, weather: 'Rain' as const };
+    expect(routine.destination(home, { ...terrain, dayCycleMinutes: 2 }, 1800)).toBeUndefined();
+    expect(routine.watchingSunset).toBe(true);
+    expect(routine.destination(place, rain)).toBe(home);
+    expect(routine.destination(home, rain)).toBeUndefined();
+    expect(routine.destination(home, terrain)).toBe(place);
+});
+
+it.each(['Swim', 'Fly', 'Ground'] as const)('visits the suggested %s corner, then goes home when forgotten', (movement) => {
+    const local = { ...world, objects: [home] };
+    const play = new SoloPlay(local);
+    play.setCompanion({ home, here: true, travelling: false });
+    const place = chooseCorner(local, home, movement)!;
+    play.setRoutines(new Map([[home.id, { ...place, ...bond, movement }]]));
+    function frame() {
+        return play.advance(1 / 60, idleInput).poses.find((p) => p.id === home.id)!;
+    }
+    const trace = Array.from({ length: 270 }, frame);
+    expect(trace.some((p) => Math.hypot(p.x - place.x, p.z - place.z) < .1)).toBe(true);
+    play.setRoutines(new Map());
+    expect(frame()).toMatchObject({ x: home.x, z: home.z });
+});

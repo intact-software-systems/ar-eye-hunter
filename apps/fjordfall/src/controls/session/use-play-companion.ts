@@ -154,7 +154,11 @@ function useRoutines({ studio, solo, reset }: CompanionSession, allowed: boolean
                 }
             }
             else {
-                places.set(friend.object, friend.outing);
+                places.set(friend.object, {
+                    ...friend.outing,
+                    movement: friend.movement ?? 'Ground',
+                    personality: friend.personality ?? 'Curious'
+                });
             }
         }
         solo.current.setRoutines(places, paused);

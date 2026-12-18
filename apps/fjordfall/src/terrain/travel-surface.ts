@@ -58,7 +58,7 @@ export function surfaceAllows(driver: PlayObject, box: Footprint, space: PlaySpa
         : !onGround(box);
     const enabled = driver.item.abilities?.enabled;
     if (water) {
-        return driver.material === 'Wood' || enabled?.includes('Float');
+        return driver.routine?.place.movement === 'Swim' || driver.material === 'Wood' || enabled?.includes('Float');
     }
     return !enabled || enabled.includes('Drive') || !enabled.some((name) => name === 'Fly' || name === 'Float');
 }

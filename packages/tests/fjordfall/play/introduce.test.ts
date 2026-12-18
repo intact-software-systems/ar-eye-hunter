@@ -55,3 +55,12 @@ it('keeps a solid wall between the two friends and a swimmer waiting on dry land
     expect(dry.waitingForWater).toBe(true);
     expect(dry.canIntroduce(resident.id)).toBe(false);
 });
+
+it('keeps an automatic meeting near the chosen corner, moving and forgetting the spot independently', () => {
+    const play = new SoloPlay({ ...world, objects: [resident, guest] });
+    play.setCompanion({ home: guest, travelling: true, here: true, entry: 'meeting', resting: [restingCompanion(resident)] });
+    expect(play.canIntroduce(resident.id)).toBe(true);
+    expect(play.canIntroduce(resident.id, { x: resident.x + 5, z: resident.z })).toBe(false);
+    expect(play.canIntroduce(resident.id, resident)).toBe(true);
+    expect(play.canIntroduce(resident.id)).toBe(true);
+});

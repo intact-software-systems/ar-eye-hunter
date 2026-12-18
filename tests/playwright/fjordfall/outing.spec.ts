@@ -57,3 +57,14 @@ test('return to the explorer before marking a walking place in free flight', asy
     }
     await expect(button(page, 'Play here')).toBeEnabled();
 });
+
+test('suggest a nearby resting spot then move the meeting place', async ({ page }) => {
+    await meet(page, 'Pebble');
+    await button(page, 'My friends').click();
+    await button(page, 'Rest nearby').click({ timeout: 2500 });
+    await expect(button(page, 'Pause walks')).toBeEnabled();
+    await button(page, 'Move here').click();
+    await expect(button(page, 'Forget place')).toBeEnabled();
+    await button(page, 'Forget place').click();
+    await expect(button(page, 'Rest nearby')).toBeEnabled();
+});
