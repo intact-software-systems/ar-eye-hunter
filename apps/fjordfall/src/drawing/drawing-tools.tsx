@@ -8,6 +8,8 @@ import {
     Eraser,
     Minus,
     PaintBucket,
+    PanelLeftClose,
+    PanelLeftOpen,
     Pencil,
     Square,
     WandSparkles
@@ -407,8 +409,9 @@ function DrawingActions(
 
 function DrawingToolbar({ studio }: { readonly studio: Studio; }) {
     const tool = studio.snapshot().drawTool;
+    const [folded, fold] = useState(false);
     return (
-        <nav className="tools">
+        <nav className="tools" data-folded={folded}>
             {tools.map((value) => {
                 const Icon = icons[value];
                 return (
@@ -418,6 +421,15 @@ function DrawingToolbar({ studio }: { readonly studio: Studio; }) {
                     </button>
                 );
             })}
+            <button
+                className="fold-tools"
+                aria-expanded={!folded}
+                aria-label={folded ? 'Show drawing tools' : 'Hide drawing tools'}
+                onClick={() => fold(!folded)}
+            >
+                {folded ? <PanelLeftOpen /> : <PanelLeftClose />}
+                {folded ? 'Tools' : 'Hide'}
+            </button>
         </nav>
     );
 }

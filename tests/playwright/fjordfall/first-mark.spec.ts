@@ -77,3 +77,23 @@ test('a first mark needs no setup and comes back with the corner dot offline', a
     expected[0] = first.grid[36 * 64 + 32];
     expect((await worldFile(page)).world.sketch.grid).toEqual(expected);
 });
+
+test('fold the tool rail for a wider short landscape board and reopen on the same brush', async ({ page }) => {
+    await page.setViewportSize({ width: 480, height: 320 });
+    await page.goto('/#studio');
+    await button(page, 'Draw mine').click();
+    await button(page, 'Brush').click();
+    const board = page.getByLabel('Drawing canvas');
+    const size = async () => {
+        const box = (await board.boundingBox())!;
+        return Math.min(box.height, box.width);
+    };
+    const original = await size();
+    await button(page, 'Hide drawing tools').click({ timeout: 1800 });
+    expect(await size()).toBeGreaterThan(original + 30);
+    await mark(page, 63, 63);
+    await button(page, 'Show drawing tools').click();
+    await expect(button(page, 'Brush')).toHaveAttribute('aria-pressed', 'true');
+    expect(await size()).toBeCloseTo(original, 0);
+    await expect(button(page, 'Undo')).toBeEnabled();
+});

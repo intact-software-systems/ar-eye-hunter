@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 
 import { GRID_SIZE } from '../../drawing/extrusion.ts';
 import type { Studio } from '../../world/studio.ts';
@@ -107,19 +107,22 @@ interface FooterProps {
 }
 
 function SelectionFooter({ method, layer, error, changed, overwrites, apply, close }: FooterProps) {
+    const hint = useId();
     return (
         <div className="selection-footer">
-            <small role="status">
+            <small role="status" id={hint}>
                 {layer && <strong>{layer} ·</strong>}
                 {error || (overwrites
                     ? 'Paint to replace · ' + overwrites
+                    : !changed
+                    ? 'Move, copy or erase to apply a change.'
                     : method === 'Part'
                     ? 'Tap connected paint or use arrows and Enter.'
                     : 'Drag or use Shift + arrows.')}
             </small>
             <div className="selection-controls">
                 <button onClick={close}>Cancel</button>
-                <button className="primary" disabled={!!error || !changed} onClick={apply}>
+                <button className="primary" aria-describedby={hint} disabled={!!error || !changed} onClick={apply}>
                     {overwrites ? 'Replace paint' : 'Apply selection'}
                 </button>
             </div>

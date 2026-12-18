@@ -30,6 +30,7 @@ dialog.pattern-studio[open] {
 @media(max-width:650px) and (orientation:portrait){
     dialog.pattern-studio[open] { grid-template-columns:minmax(0,1fr); grid-template-rows: 43% minmax(0,1fr) auto; height:95dvh; padding:8px; gap:5px; }
     .pattern-preview, .pattern-settings { gap: 5px; }
+    .pattern-preview > svg { min-height: 72px; }
 }
 @media(max-height: 480px) and (orientation:landscape) {
     dialog.pattern-studio[open] { padding: 5px; gap: 4px; }

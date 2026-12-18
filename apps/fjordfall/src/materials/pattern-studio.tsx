@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 
 import { palette } from '../drawing/palette.ts';
 import { sides } from '../layers/block-projections.ts';
+import { inkBounds } from '../layers/selection/drawing-selection.ts';
 import { ViewOptions } from '../layers/view-options.tsx';
 import type { Studio } from '../world/studio.ts';
 import { PatternLibrary } from './pattern-library.tsx';
@@ -200,11 +201,12 @@ function PatternCanvas({ target, preview, selection, point }: {
     readonly point: (index: number) => void;
 }) {
     const { width, height } = target;
+    const bounds = target.blocks ? { left: 0, top: 0, width, height } : inkBounds(target.inks);
     return (
         <svg
             aria-label="Pattern preview"
             tabIndex={0}
-            viewBox={'-1 -1 ' + (width + 2) + ' ' + (height + 2)}
+            viewBox={[bounds.left - 1, bounds.top - 1, bounds.width + 2, bounds.height + 2].join(' ')}
             onKeyDown={(e) => {
                 const dx = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft'),
                     dy = Number(e.key === 'ArrowDown') - Number(e.key === 'ArrowUp');
@@ -217,8 +219,8 @@ function PatternCanvas({ target, preview, selection, point }: {
                     point(target.inks.findIndex(Boolean));
                     return;
                 }
-                const col = Math.max(0, Math.min(width - 1, i % width + dx)),
-                    row = Math.max(0, Math.min(height - 1, Math.floor(i / width) + dy));
+                const col = Math.max(bounds.left, Math.min(bounds.left + bounds.width - 1, i % width + dx)),
+                    row = Math.max(bounds.top, Math.min(bounds.top + bounds.height - 1, Math.floor(i / width) + dy));
                 point(row * width + col);
             }}
         >

@@ -34,6 +34,9 @@ test('rotate and resize a triangular copy without duplicating a mark outside the
     await button(page, 'Drawing options').click();
     await button(page, 'Select area').click();
     await picture(page, 'selection');
+    await expect(button(page, 'Apply selection')).toHaveAccessibleDescription(/move, copy or erase/i, {
+        timeout: 1300
+    });
     await button(page, 'Lasso').press('Enter');
     const preview = page.getByLabel('Selection preview');
     const bounds = (await preview.boundingBox())!;
@@ -200,4 +203,26 @@ test('moving a zoomed preview leaves the same drawing cell under the centre', as
     const grid = (await worldFile(page)).world.sketch.grid;
     expect(grid.filter(Boolean)).toEqual([6]);
     expect(grid[28 * 64 + 6]).toBe(6);
+});
+
+test('fit pattern preview to a small patch of ink on a phone', async ({ page }) => {
+    await button(page, 'Draw mine').click();
+    await mark(page, 22, 22);
+    await mark(page, 27, 24);
+    await button(page, 'Drawing options').click();
+    await button(page, 'Pixel patterns').click();
+    const preview = page.getByLabel('Pattern preview');
+    await expect(preview).toBeVisible();
+    const first = (await preview.locator('rect').first().boundingBox())!;
+    expect(first.width).toBeGreaterThan(10);
+    await picture(page, 'magnified-pattern');
+    await expect(page.locator('.pattern-preview [role=status]')).toBeInViewport({ ratio: 1, timeout: 1500 });
+    await page.getByLabel('Pattern scope').selectOption('One');
+    for (let step = 0; step < 6; step++) {
+        await preview.press('ArrowLeft');
+    }
+    const cursor = preview.locator('rect[stroke]');
+    expect(Number(await cursor.getAttribute('x'))).toBeGreaterThanOrEqual(
+        Number(await preview.locator('rect').first().getAttribute('x'))
+    );
 });
