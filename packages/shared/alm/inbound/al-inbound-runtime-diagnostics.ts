@@ -113,6 +113,7 @@ export interface ALInboundQueueTiming {
     readonly msgId: string;
     /** Time since the current attempt became due. Zero for admission. */
     readonly queueAgeMs: number;
+    /** When the copy may last be handed on: its lifetime, though a session keeps its row one claim longer. */
     readonly expiresAtMs: number;
 }
 
@@ -144,7 +145,7 @@ export function recordALInboundQueueTiming(
         msgId,
         traceId,
         queueAgeMs: Math.max(0, (input.nowMs ?? input.clock.nowMs()) - effect.retryAtMs),
-        expiresAtMs: effect.expireAtTimestamp
+        expiresAtMs: effect.deliverableUntilMs
     });
 }
 

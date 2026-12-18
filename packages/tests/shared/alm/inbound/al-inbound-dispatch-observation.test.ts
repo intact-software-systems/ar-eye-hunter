@@ -381,7 +381,8 @@ it.each<OrderedDispatchScenario>([
 it('identifies a claimed, expired local copy before any port receives it', async () => {
     const fixture = createDispatchFixture({ returned: 'completed', canDispatch: true, sinkThrows: true, observeSignalQueue: true });
     const { effect, observed } = createObservedDispatch((plan) => plan);
-    await expect(fixture.delivery.deliver({ ...effect, expireAtTimestamp: 100 }, observed, { recovered: false })).rejects.toThrow(
+    const expired = { ...effect, expireAtTimestamp: 100, deliverableUntilMs: 100 };
+    await expect(fixture.delivery.deliver(expired, observed, { recovered: false })).rejects.toThrow(
         'Inbound work expired before delivery'
     );
     expect(fixture.events.filter((event) => event.kind === 'queue-timing')).toMatchObject([
@@ -389,6 +390,16 @@ it('identifies a claimed, expired local copy before any port receives it', async
         { stage: 'expired', msgId: 'signal', traceId: 'trace-signal', queueAgeMs: 100, expiresAtMs: 100 }
     ]);
     expect(fixture.calls).toEqual([]);
+});
+
+// The review's M2: a session keeps its delivery row a claim past the copy's lifetime; the timing names the lifetime.
+it('reports when the copy expires, not when a session\'s longer kept row ends', async () => {
+    const fixture = createDispatchFixture({ returned: 'completed', canDispatch: true, sinkThrows: false, observeSignalQueue: true });
+    const { effect, observed } = createObservedDispatch((plan) => ({ ...plan, dropReasonCode: 'not-yet-in-sync' }));
+    const kept = { ...effect, expireAtTimestamp: effect.deliverableUntilMs + 10_000 };
+    expect(await fixture.delivery.deliver(kept, observed, { recovered: false })).toBe('retry');
+    expect(fixture.events.flatMap((event) => event.kind === 'queue-timing' ? [[event.stage, event.expiresAtMs]] : []))
+        .toEqual([['dequeued', effect.deliverableUntilMs], ['plan-retry', effect.deliverableUntilMs]]);
 });
 
 it('records a plan retry before any port call', async () => {
