@@ -37,7 +37,7 @@ import type { Studio } from '../world/studio.ts';
 import { useHomeViews } from './home-view.tsx';
 import { LagoonDemo } from './lagoon-demo.tsx';
 import { LagoonLife } from './lagoon-life.tsx';
-import lagoon from './lagoon.webp';
+import lagoon from './lagoon.avif';
 import { MyIsland } from './my-island.tsx';
 import { Continue, RecentProjects } from './project-cards.tsx';
 import './home-screen.css';
@@ -80,7 +80,14 @@ export function HomeScreen({ studio, audio, enter }: HomeProps) {
     }
     return (
         <main className="home-screen">
-            <img className="home-landscape" src={lagoon} alt="Fjordfall lagoon" />
+            <img
+                className="home-landscape"
+                src={lagoon}
+                alt="Fjordfall lagoon"
+                onError={(event) => {
+                    event.currentTarget.hidden = true;
+                }}
+            />
             <LagoonLife
                 still={studio.graphics.level === 0}
                 explore={explore}

@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { setTimeout } from 'node:timers/promises';
 import { gzipSync } from 'node:zlib';
 
-import { button } from './studio-controls.ts';
+import { button, drawBoot, worldFile } from './studio-controls.ts';
 
 // Browser routing disables the HTTP cache. Count actual response bodies at the server instead.
 async function startDownloadServer(origin: string, worker: 'install' | 'stall') {
@@ -79,6 +79,7 @@ test(
             });
             info.annotations.push({ type: 'Cold visit', description: bytes + ' gzip response bytes' });
             expect(assets).toEqual([...new Set(assets)]);
+            expect(bytes, 'complete offline installation').toBeLessThan(2_000_000);
             await context.setOffline(true);
             await page.reload();
             await expect(lagoon).toHaveJSProperty('naturalWidth', 1672);
@@ -101,4 +102,31 @@ test('open online even when the offline worker never responds', async ({ page, b
     finally {
         close();
     }
+});
+
+test('create, answer, play and return home offline after closing the installer', async ({ page, context }) => {
+    await page.goto('/');
+    await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+    });
+    await page.close();
+    await context.setOffline(true);
+    const game = await context.newPage();
+    await game.emulateMedia({ reducedMotion: 'reduce' });
+    await game.goto('/');
+    await expect(game.getByAltText('Fjordfall lagoon')).toHaveJSProperty('naturalWidth', 1672);
+    await button(game, 'Start drawing').click();
+    await button(game, 'Draw mine').click();
+    await drawBoot(game);
+    await button(game, 'Wake up').click();
+    await game.keyboard.press('ArrowRight');
+    await expect(game.getByText('Facing right')).toBeVisible();
+    await button(game, 'Play now').click();
+    await button(game, 'Walk now').click();
+    await expect(button(game, 'Exit Creation 1')).toBeVisible();
+    await button(game, 'Edit world').click();
+    await button(game, 'Worlds').click();
+    await button(game, 'Home').click();
+    await button(game, 'Continue').click();
+    expect((await worldFile(game)).world.objects).toHaveLength(1);
 });

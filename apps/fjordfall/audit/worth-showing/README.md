@@ -237,3 +237,66 @@ images, literal markup and the omitted private caption, then returns
 to the original story. A separate two-tab check refuses a removed
 page from a stale selection. On a short landscape screen the chooser
 scrolls vertically.
+
+## 5A · First visit and return
+
+[Anonymous field sheet and physical device checks](field-trial.md)
+
+No observed player sessions are available. First reply, unaided return,
+voluntary replay and recognition remain unknown. The 30-second scripted
+path exercises the interface. It does not measure how long a beginner
+needs to find the controls. No participant recording or analytics were added.
+
+## 5B · What broke in the automated walks
+
+| Priority | Reproduced problem | Change and repeat check |
+| --- | --- | --- |
+| Lost choice | A failed album read could silently clear the selected portrait. | Retain the unresolved reference and retry. An unavailable editor blocks saving. Both failure paths passed Chromium and WebKit. |
+| Blocked play | Small friends jammed at a branch, while a large follower or flyer could never qualify for the shell. | Test the detour with two widths and use the actual following distance. Return offline with a taught friend. |
+| Unclear feedback | At contact on foot the obstacle can fall below the camera. | Give a brief route hint, then check the walker can go around. |
+
+These are reproducible software problems. Which pause matters most to
+players and whether a fix helps a fresh group remain open.
+
+### Cold installation
+
+[Original crop](lagoon-before.png) · [AVIF crop](lagoon-after.png)
+
+On macOS arm64 with Node 26.15.0, run the following on the production
+preview at d5da31e31f with the new budget assertion, then after changing
+the home image. Each run starts a new local gzip server. It counts actual
+response bodies through service worker activation, including the worker,
+HTML and the cached offline set. Headers and browser storage overhead are
+outside this measure.
+
+```sh
+npm -w fjordfall run test:browser -- first-visit.spec.ts -g measure --repeat-each=2 --workers=1 --reporter=json --project=desktop
+```
+
+| Gzip response bytes | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Lagoon | 569,159 | 296,822 | −272,337 |
+| JavaScript including worker | 1,184,580 | 1,184,596 | +16 |
+| Models | 451,445 | 451,445 | 0 |
+| CSS | 36,211 | 36,211 | 0 |
+| HTML | 1,830 | 1,828 | −2 |
+| **Total, 26 responses** | **2,243,225** | **1,970,902** | **−272,323** |
+
+Both repetitions agreed in each build. No asset body repeated. The
+2,000,000-byte test failed before the change and passed after it.
+The budget has 29,098 bytes left. No essential download moved to a
+later screen.
+
+The original 1672 × 941 WebP is available from the preceding commit.
+The home screen uses the same artwork encoded with Sharp at AVIF
+quality 65 and effort 6, the highest quality tried among 45, 50, 55,
+60 and 65. Review of the same 440 × 350 region at (640, 275) found
+slightly softer distant foliage and reflections. The mountain edges
+and palette remain recognisable. Older browsers that cannot decode
+AVIF retain the solid home background and controls. Check decoding
+cost on physical phones before claiming a startup time improvement.
+
+On emulated iPhone WebKit, close the installer tab, disconnect, reopen,
+draw a boot, wake it, press the right arrow, walk, go Home and Continue.
+The world still contained one creation. A separate test exercised the
+online fallback with a stalled offline installer.
