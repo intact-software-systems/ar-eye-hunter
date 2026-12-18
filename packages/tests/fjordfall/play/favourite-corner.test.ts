@@ -51,3 +51,12 @@ it.each(['Swim', 'Fly', 'Ground'] as const)('visits the suggested %s corner, the
     play.setRoutines(new Map());
     expect(frame()).toMatchObject({ x: home.x, z: home.z });
 });
+
+it('matches showers and midnight sun on the sixty-tick sky clock', () => {
+    const weather = { ...terrain, weather: 'Showers' as const };
+    expect(outingMood(weather, bond, 5)).toBe('Shelter');
+    expect(outingMood(weather, bond, 6)).toBeUndefined();
+    expect(outingMood(weather, bond, 24)).toBe('Shelter');
+    expect(outingMood({ ...terrain, dayCycleMinutes: 2, season: 'Summer' }, bond, 30)).toBeUndefined();
+    expect(outingMood({ ...terrain, dayCycleMinutes: 2, night: true }, bond, 90)).toBe('Sunset');
+});

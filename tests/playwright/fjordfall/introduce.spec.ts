@@ -82,3 +82,27 @@ test('two friends offer a quiet game after their greeting', async ({ page }) => 
     await button(page, 'My companion').click();
     await expect(button(page, 'Send home')).toBeEnabled();
 });
+
+test('quiet keeps a manual greeting and the companion controls available', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Settings').click();
+    const wildlife = page.getByRole('combobox', { name: 'Ambient wildlife' });
+    await wildlife.selectOption('Off');
+    await expect(wildlife).toBeEnabled();
+    await button(page, 'Close').click();
+    await button(page, 'Start drawing').click();
+    await meet(page, 'Pebble');
+    await prepareSecondFriend(page);
+    for (const name of ['Meet companion', 'My companion', 'My friends', 'Come along', 'My friends', 'Introduce']) {
+        await button(page, name).click();
+    }
+    const greeting = page.getByRole('status').filter({ hasText: 'First meeting' });
+    await expect(greeting).toBeVisible();
+    await expect(greeting).toBeHidden({ timeout: 17000 });
+    await expect(button(page, 'Join in')).toHaveCount(0);
+    await button(page, 'My companion').click();
+    await expect(button(page, 'Send home')).toBeEnabled();
+    await button(page, 'My friends').click();
+    await button(page, 'Greet again').click();
+    await expect(page.getByRole('status').filter({ hasText: 'Friends again' })).toBeVisible();
+});

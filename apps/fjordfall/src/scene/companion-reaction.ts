@@ -18,6 +18,7 @@ export function companionReaction(personality: CompanionPersonality, occasion: E
 }
 
 export interface CompanionGesture {
+    readonly focus?: string;
     readonly id: string;
     readonly start: number;
     readonly exchange?: FavouriteExchange;
@@ -30,7 +31,24 @@ const replyStart = 60;
 const togetherStart = replyStart + reactionTicks;
 export const meetingTicks = togetherStart + reactionTicks;
 
-function perform(exchange: FavouriteExchange, elapsed: number, still: boolean, weight: number) {
+export function meetingFocus(meeting: CompanionGesture, actor: string, tick: number) {
+    const { id, answer, focus, start } = meeting;
+    if (!answer || (actor !== id && actor !== answer.id)) {
+        return;
+    }
+    if (focus && tick - start < replyStart) {
+        return focus;
+    }
+    return actor === id ? answer.id : id;
+}
+
+interface ReactionFrame {
+    readonly tick: number;
+    readonly still?: boolean;
+    readonly weight?: number;
+}
+
+function perform(exchange: FavouriteExchange, elapsed: number, { still, weight = 1 }: ReactionFrame) {
     const { moves } = exchange.trick;
     const index = still ? .5 : elapsed / togetherStart * moves.length;
     const move = moves[Math.floor(index)];
@@ -50,7 +68,8 @@ function perform(exchange: FavouriteExchange, elapsed: number, still: boolean, w
     };
 }
 
-export function reactionAtTick(gesture: CompanionGesture, id: string, tick: number, still = false, weight = 1) {
+export function reactionAtTick(gesture: CompanionGesture, id: string, frame: ReactionFrame) {
+    const { tick, still } = frame;
     const { answer, exchange } = gesture;
     const elapsed = tick - gesture.start;
     if (elapsed < 0 || elapsed >= meetingTicks || (id !== gesture.id && id !== answer?.id)) {
@@ -61,7 +80,7 @@ export function reactionAtTick(gesture: CompanionGesture, id: string, tick: numb
     if (exchange) {
         const performing = id === (exchange.resident ? answer?.id : gesture.id);
         if (elapsed < togetherStart) {
-            return performing ? perform(exchange, elapsed, still, weight) : undefined;
+            return performing ? perform(exchange, elapsed, frame) : undefined;
         }
         return performing ? undefined : response(reaction, still ? .32 : (elapsed - togetherStart) / reactionTicks);
     }

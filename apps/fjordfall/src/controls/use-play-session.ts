@@ -28,6 +28,7 @@ import type { ReturnToPlay } from './return-to-play.ts';
 import { idleDisplay } from './session/start-rendering.ts';
 import { startSession } from './session/start-session.ts';
 import { usePlayCompanion } from './session/use-play-companion.ts';
+import { useAmbientWildlife } from './settings/device-settings.tsx';
 import type { SoundBank } from './sound-bank.ts';
 
 export interface SessionProps {
@@ -158,7 +159,8 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
     });
     const friend = companion && 'bond' in companion ? companion : undefined;
     const visitor = friend?.visitor;
-    const curious = onFoot && !quiet && friend?.bond.travelling && !friend.adventure && !friend.waiting &&
+    const ambient = useAmbientWildlife();
+    const curious = ambient && onFoot && !quiet && friend?.bond.travelling && !friend.adventure && !friend.waiting &&
         (friend.bond.personality ?? 'Curious') === 'Curious';
     useEffect(() => {
         if (visitor && curious && friend) {

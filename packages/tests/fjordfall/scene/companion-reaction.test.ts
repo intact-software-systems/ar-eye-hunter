@@ -12,10 +12,10 @@ it('lets a companion recognise home, a neighbour and a new adventure', () => {
 
 it('ends a gesture on the simulation clock and leaves other drawings alone', () => {
     const gesture = { id: 'friend', start: 100, reaction: 'Bounce' } as const;
-    expect(reactionAtTick(gesture, 'other', 130)).toBeUndefined();
-    expect(reactionAtTick(gesture, 'friend', 99)).toBeUndefined();
-    expect(reactionAtTick(gesture, 'friend', 130)?.lift).toBeGreaterThan(0);
-    expect(reactionAtTick(gesture, 'friend', 220)).toBeUndefined();
+    expect(reactionAtTick(gesture, 'other', { tick: 130 })).toBeUndefined();
+    expect(reactionAtTick(gesture, 'friend', { tick: 99 })).toBeUndefined();
+    expect(reactionAtTick(gesture, 'friend', { tick: 130 })?.lift).toBeGreaterThan(0);
+    expect(reactionAtTick(gesture, 'friend', { tick: 220 })).toBeUndefined();
 });
 
 it('describes where the companion actually is, even if a neighbour is close', () => {
@@ -34,16 +34,16 @@ it('lets one friend offer a hop and a shy friend answer a moment later, then rep
         reaction: 'Bounce',
         answer: { id: 'local', reaction: 'Peek', together: 'Proud' }
     } as const;
-    expect(reactionAtTick(gesture, 'guest', 130)?.lift).toBeGreaterThan(0);
-    expect(reactionAtTick(gesture, 'local', 130)).toBeUndefined();
-    expect(reactionAtTick(gesture, 'local', 190)?.tilt).toBeGreaterThan(0);
-    expect(reactionAtTick(gesture, 'guest', 310)?.nod).toBeLessThan(0);
-    expect(reactionAtTick(gesture, 'local', 310)).toEqual(reactionAtTick(gesture, 'guest', 310));
-    expect(reactionAtTick(gesture, 'other', 310)).toBeUndefined();
+    expect(reactionAtTick(gesture, 'guest', { tick: 130 })?.lift).toBeGreaterThan(0);
+    expect(reactionAtTick(gesture, 'local', { tick: 130 })).toBeUndefined();
+    expect(reactionAtTick(gesture, 'local', { tick: 190 })?.tilt).toBeGreaterThan(0);
+    expect(reactionAtTick(gesture, 'guest', { tick: 310 })?.nod).toBeLessThan(0);
+    expect(reactionAtTick(gesture, 'local', { tick: 310 })).toEqual(reactionAtTick(gesture, 'guest', { tick: 310 }));
+    expect(reactionAtTick(gesture, 'other', { tick: 310 })).toBeUndefined();
     const end = gesture.start + meetingTicks;
     expect(end).toBe(400);
     for (const id of ['guest', 'local']) {
-        expect(reactionAtTick(gesture, id, end - 1)).toBeDefined();
-        expect(reactionAtTick(gesture, id, end)).toBeUndefined();
+        expect(reactionAtTick(gesture, id, { tick: end - 1 })).toBeDefined();
+        expect(reactionAtTick(gesture, id, { tick: end })).toBeUndefined();
     }
 });

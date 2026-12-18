@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { meetingTicks, reactionAtTick } from '../../../../apps/fjordfall/src/scene/companion-reaction.ts';
+import { meetingFocus, meetingTicks, reactionAtTick } from '../../../../apps/fjordfall/src/scene/companion-reaction.ts';
 import type { CompanionBond } from '../../../../apps/fjordfall/src/world/companion-choice.ts';
 import { favouriteExchange } from '../../../../apps/fjordfall/src/world/trick-preference.ts';
 
@@ -27,21 +27,36 @@ it('plays the actual moves in order, then gives the resident a turn', () => {
         answer: { id: '1', reaction: 'Peek' as const, together: 'Bounce' as const },
         exchange: { resident: false, trick: guest.tricks![0] }
     };
-    expect(reactionAtTick(meeting, 'visitor', 55)?.lift).toBeGreaterThan(0);
-    expect(reactionAtTick(meeting, 'visitor', 145)?.turn).toBeCloseTo(Math.PI);
-    expect(reactionAtTick(meeting, '1', 145)).toBeUndefined();
-    expect(reactionAtTick(meeting, 'visitor', 245)).toBeUndefined();
-    expect(reactionAtTick(meeting, '1', 245)).toBeDefined();
-    expect(reactionAtTick(meeting, '1', 10 + meetingTicks)).toBeUndefined();
+    expect(reactionAtTick(meeting, 'visitor', { tick: 55 })?.lift).toBeGreaterThan(0);
+    expect(reactionAtTick(meeting, 'visitor', { tick: 145 })?.turn).toBeCloseTo(Math.PI);
+    expect(reactionAtTick(meeting, '1', { tick: 145 })).toBeUndefined();
+    expect(reactionAtTick(meeting, 'visitor', { tick: 245 })).toBeUndefined();
+    expect(reactionAtTick(meeting, '1', { tick: 245 })).toBeDefined();
+    expect(reactionAtTick(meeting, '1', { tick: 10 + meetingTicks })).toBeUndefined();
 });
 
 it('prepares a hop before leaving the ground and lands with weight before the answer', () => {
     const gesture = { id: 'pot', start: 10, reaction: 'Look' as const, exchange: { resident: false, trick: { name: 'Lift', moves: ['Hop' as const] } } };
-    const at = (time: number, weight: number) => reactionAtTick(gesture, 'pot', 10 + time, false, weight)!;
+    const at = (time: number, weight: number) => reactionAtTick(gesture, 'pot', { tick: 10 + time, weight })!;
     expect(at(12, 1).lift).toBe(0);
     expect(at(12, 1).nod).toBeGreaterThan(0);
     expect(at(90, 2.4).lift).toBeLessThan(at(90, .8).lift);
     expect(at(160, 2.4).lift).toBe(0);
     expect(at(160, 2.4).nod).toBeGreaterThan(at(160, .8).nod);
     expect(at(179, 1).nod).toBe(0);
+});
+
+it('shares a glance at a confirmed drawing before turning back to the other performer', () => {
+    const meeting = {
+        id: 'bird',
+        start: 100,
+        reaction: 'Look' as const,
+        answer: { id: 'pot', reaction: 'Peek' as const, together: 'Bounce' as const },
+        focus: 'stage'
+    };
+    expect(meetingFocus(meeting, 'bird', 101)).toBe('stage');
+    expect(meetingFocus(meeting, 'pot', 101)).toBe('stage');
+    expect(meetingFocus(meeting, 'bird', 210)).toBe('pot');
+    expect(meetingFocus(meeting, 'pot', 210)).toBe('bird');
+    expect(meetingFocus(meeting, 'other', 101)).toBeUndefined();
 });

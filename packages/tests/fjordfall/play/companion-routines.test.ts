@@ -129,3 +129,18 @@ it('uses the terrain height at each step and on returning home', () => {
     expect(walk.some((pose) => pose.x === place.x && pose.y === 1)).toBe(true);
     expect(walk.at(-1)).toMatchObject({ x: home.x, z: home.z, y: 0 });
 });
+
+it('keeps play away from a home under decoration and pauses for precise work without forgetting the walk', () => {
+    const play = new SoloPlay({ ...world, objects: [home] });
+    play.setCompanion({ home, here: true, travelling: false });
+    play.setRoutines(route);
+    play.decorateHome(place);
+    const moving = trace(play, 3);
+    const nearest = moving.at(-1)!;
+    expect(nearest.x).toBeGreaterThan(home.x);
+    expect(nearest.x).toBeLessThan(place.x - 1.5);
+    play.decorateHome('Precise');
+    expect(trace(play, 1).every((p) => p.x === nearest.x)).toBe(true);
+    play.decorateHome(undefined);
+    expect(trace(play, 2).some((p) => p.x === place.x)).toBe(true);
+});

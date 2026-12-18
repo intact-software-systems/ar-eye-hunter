@@ -65,7 +65,12 @@ export function PlaybackBar(controls: PlaybackControls) {
                 )}
                 {session.companion && (rate !== 0 || session.companion.forgetFailed) && (
                     <DrawingInvitation studio={studio} input={input} remember={session.remember}>
-                        <CompanionMenu canvas={props.canvas} scene={props.scene} state={session.companion} />
+                        <CompanionMenu
+                            idea={hud.shore?.id}
+                            canvas={props.canvas}
+                            scene={props.scene}
+                            state={session.companion}
+                        />
                     </DrawingInvitation>
                 )}
                 {canAdjust && session.resident && rate !== 0 && (

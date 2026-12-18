@@ -91,11 +91,13 @@ export class CompanionRoutine {
         this.index = 1;
     }
 
+    decoration?: GroundPoint | 'Precise';
     watchingSunset = false;
 
     destination(position: GroundPoint, terrain?: Terrain, tick = 0) {
         this.watchingSunset = false;
-        if (this.paused) {
+        const home = this.decoration;
+        if (this.paused || home === 'Precise' || (home && Math.hypot(home.x - position.x, home.z - position.z) < 2)) {
             return;
         }
         const mood = outingMood(terrain, this.place, tick * step);

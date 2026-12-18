@@ -36,3 +36,13 @@ and a different world cannot summon a missing actor. A blocked patch
 also drops the stage guide. Review checked the world and ID guards.
 All eight exchange and drawing cases passed across touch Chromium and
 phone WebKit, including cancelling the placement and hopping the next one.
+
+## One invitation at a time
+
+A new test required the pair to glance at the confirmed creation before
+looking back at each other. The greeting now carries the first-hop target.
+The pair can replay the favourite without a second drawing prompt.
+The two reaction files passed eight checks. The **Quick build** drawing
+round trip also passed in WebKit at 320 × 568 and 568 × 320. The tests
+scroll each primary control into view, check both dimensions against 44
+CSS pixels, verify unobstructed input and return via Escape.

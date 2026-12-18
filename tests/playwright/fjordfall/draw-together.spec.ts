@@ -66,3 +66,28 @@ test('only a confirmed drawing gets a first hop on return', async ({ page }) => 
     await expect(page.getByText('Hop! 1')).toBeVisible();
     await button(page, 'Dismiss hop').click();
 });
+
+for (const [width, height] of [[320, 568], [568, 320]]) {
+    test('draw ahead and return with the keyboard at ' + width + ' × ' + height, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        await page.goto('/#studio');
+        for (const label of ['Enter world', 'Quick build', 'Ideas here', 'Draw here']) {
+            await button(page, label).click({ timeout: 9000 });
+        }
+        const sheet = page.getByRole('dialog', { name: 'Draw together' });
+        await expect(sheet).toBeVisible();
+        await page.getByLabel('New drawing blocks').click();
+        for (const name of ['Guide', 'Preview here', 'Cancel']) {
+            const target = button(page, name);
+            await target.scrollIntoViewIfNeeded();
+            const box = await target.boundingBox();
+            expect(box?.height).toBeGreaterThanOrEqual(44);
+            expect(box?.width).toBeGreaterThanOrEqual(44);
+            await target.click({ trial: true, timeout: 4000 });
+        }
+        await page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(0);
+        await button(page, 'Quick build').click();
+        await expect(button(page, 'Ideas here')).toBeVisible();
+    });
+}

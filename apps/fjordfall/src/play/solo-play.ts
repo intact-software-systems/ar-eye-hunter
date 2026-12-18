@@ -211,6 +211,13 @@ export class SoloPlay {
             return companion.source;
         }
     }
+    decorateHome(home: GroundPoint | 'Precise' | undefined) {
+        for (const body of this.session.objects) {
+            if (body.routine) {
+                body.routine.decoration = home;
+            }
+        }
+    }
     // Call after setCompanion with local drawing IDs. Paused friends stay put, omitted friends return home.
     setRoutines(places: ReadonlyMap<string, RoutineStop>, paused: ReadonlySet<string> = new Set()) {
         setRoutines(this.session, places, paused);

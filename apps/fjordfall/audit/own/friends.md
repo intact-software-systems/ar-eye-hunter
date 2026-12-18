@@ -57,3 +57,23 @@ The five focused files passed 28 tests. WebKit initially found no **Rest
 nearby** button. All three phone walking journeys then passed, including
 moving the spot and reloading a paused walk offline. These are browser
 simulations. Actual phones and unaided interpretation remain open.
+
+## Let me build · 1F
+
+A failing simulation called for a way to stop a walker near a home under
+decoration. Now routines stop within two metres of that home. Selecting an
+exact porch decoration pauses the remaining routines too. Moving focus
+back to paint or roof releases the wider pause. Closing the builder clears
+only this temporary hold. A player's explicit walk pause still applies.
+
+The sky clock in play is the simulation tick divided by 60. Added coverage
+for showers ending at six seconds and restarting at 24, the summer midnight
+sun and worlds that begin at night. Thirty focused simulation tests passed.
+Eight WebKit journeys passed across home decoration, ambient wildlife and
+the offline exchange, including declining the stage prompt with **No thanks**.
+The invitation also closes when the explorer moves two metres from the
+invitation point. After a successful placement the pair can watch the new
+creation before repeating their exchange without asking for another stage.
+
+One further WebKit journey confirmed that disabling ambient wildlife hides
+the invitation while manual **Greet again** and **Send home** stay available.

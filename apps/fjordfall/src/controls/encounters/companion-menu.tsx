@@ -86,6 +86,7 @@ function useCareNavigation({ state, canvas, scene }: CompanionMenuProps) {
 }
 
 interface CompanionMenuProps {
+    readonly idea?: string;
     readonly canvas: HTMLCanvasElement;
     readonly scene: FjordScene;
     readonly state: NonNullable<ReturnType<typeof usePlayCompanion>>;
@@ -96,7 +97,17 @@ const conflictMessage = 'Friends changed in another tab. This change was not sav
 export function CompanionMenu(props: CompanionMenuProps) {
     const { state } = props;
     const { paw, showCare, dialog, panel, choose, back } = useCareNavigation(props);
-    const { meeting, introduce, game, stop } = useIntroductions(props.scene, state);
+    const { meeting, introduce, game, stop } = useIntroductions(props.scene, state, props.idea);
+    const decorating = panel === 'home' && !state.forgetFailed && state.here ? state.drawing : undefined;
+    const solo = state.forgetFailed ? undefined : state.solo;
+    useLayoutEffect(() => {
+        if (!decorating) {
+            return;
+        }
+        const play = solo?.current;
+        play?.decorateHome(decorating);
+        return () => play?.decorateHome(undefined);
+    }, [decorating, solo]);
     if (state.forgetFailed) {
         if (state.conflict) {
             return <div role="alert" className="forget-failed">{conflictMessage}</div>;
@@ -128,6 +139,11 @@ export function CompanionMenu(props: CompanionMenuProps) {
                 aria-label="My companion"
                 ref={dialog}
                 className="companion-menu"
+                onFocusCapture={(event) => {
+                    if (decorating) {
+                        solo?.current?.decorateHome(event.target instanceof HTMLSelectElement ? 'Precise' : decorating);
+                    }
+                }}
                 onKeyDown={(event) => event.stopPropagation()}
                 onCancel={(event) => {
                     if (panel && !event.defaultPrevented) {

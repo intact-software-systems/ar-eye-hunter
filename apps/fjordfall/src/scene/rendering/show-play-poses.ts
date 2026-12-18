@@ -1,7 +1,7 @@
 import { physicsFor } from '../../play/physics/material-physics.ts';
 import type { PlayFrame } from '../../play/solo-play.ts';
 import { firstPersonRadius } from '../camera/camera-fit.ts';
-import { meetingTicks, reactionAtTick } from '../companion-reaction.ts';
+import { meetingFocus, meetingTicks, reactionAtTick } from '../companion-reaction.ts';
 
 import type { SceneStage } from './scene-stage.ts';
 export function showPlayPoses(stage: SceneStage, frame: PlayFrame, focus: string | undefined) {
@@ -70,15 +70,16 @@ function showGreetings(stage: SceneStage, tick: number) {
         }
         const mesh = actor.root;
         const exchange = meeting?.exchange && (id === meeting.id || id === meeting.answer?.id);
-        if (exchange && meeting.answer && actor.face) {
-            const partner = stage.objects.get(id === meeting.id ? meeting.answer.id : meeting.id);
+        const focus = meeting && (exchange || meeting.focus) && meetingFocus(meeting, id, tick);
+        if (focus && actor.face) {
+            const partner = stage.objects.get(focus);
             if (partner?.root.visible) {
                 actor.face.glance(partner.root.position, tick, still);
             }
         }
-        const gesture =
-            (meeting && reactionAtTick(meeting, id, tick, still, exchange ? physicsFor(actor.item).weight : 1)) ??
-                (!exchange && !still && greeting && reactionAtTick(greeting, id, tick));
+        const gesture = (meeting &&
+            reactionAtTick(meeting, id, { tick, still, weight: exchange ? physicsFor(actor.item).weight : 1 })) ??
+            (!exchange && !still && greeting && reactionAtTick(greeting, id, { tick }));
         if (gesture) {
             mesh.position.y += gesture.lift;
             mesh.rotation.y += gesture.turn;

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { Thumbnail } from '../../rules/target-picker.tsx';
 import type { CompanionBond } from '../../world/companion-choice.ts';
-import type { WorldObject } from '../../world/fjord-world.ts';
+import type { GroundPoint, WorldObject } from '../../world/fjord-world.ts';
 import type { usePlayCompanion } from '../session/use-play-companion.ts';
 import { DrawTogether } from './draw-together.tsx';
 import { PassTogether, type Recipient } from './pass-together.tsx';
@@ -10,6 +10,7 @@ import './neighbour-game.css';
 
 export interface NeighbourPlay {
     readonly exchange?: string;
+    readonly origin?: GroundPoint;
     readonly guest: CompanionBond;
     readonly resident: CompanionBond;
     readonly visitor: string;
