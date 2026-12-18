@@ -27,6 +27,10 @@ it('steers the confirmed side first without mirroring a boot or changing its pla
         const frame = play.advance(1 / 60, { ...idleInput, move: 1 }, control);
         const pose = frame.poses[0];
         const forward = new Vector3(1, 0, 0).applyAxisAngle(new Vector3(0, 1, 0), turns * Math.PI / 2);
+        const sight = new Vector3(pose.x - frame.camera.x, 0, pose.z - frame.camera.z).normalize();
+        // Keep the route ahead and at least half of the drawing's horizontal silhouette in view.
+        expect(sight.dot(forward)).toBeGreaterThan(.7);
+        expect(sight.cross(forward).length()).toBeGreaterThan(.5);
         expect(new Vector3(pose.x - water.x, 0, pose.z - water.z).dot(forward)).toBeCloseTo(2 / 60);
         const material = new MeshLambertMaterial();
         const creation = new CreationMesh(item, material);

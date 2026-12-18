@@ -7,7 +7,6 @@ export interface SwimmerView {
     readonly id: string;
     readonly mode: 'Follow' | 'Become';
     readonly landmark?: GroundPoint;
-    readonly angle?: 'Three-quarter';
 }
 
 export interface Steering {
@@ -44,7 +43,8 @@ export function swimmerFrame(frame: PlayFrame, view: ReturnType<typeof swimmerCo
         return frame;
     }
     let yaw = view.mode === 'Follow' ? 0 : fish.yaw + Math.PI / 2;
-    if (view.angle === 'Three-quarter') {
+    // Free steering needs both the painted side and the water ahead. Guided routes frame their own target.
+    if (view.mode === 'Become' && !view.landmark) {
         yaw -= Math.PI / 5;
     }
     if (view.landmark) {
