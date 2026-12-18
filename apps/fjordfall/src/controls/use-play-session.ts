@@ -160,14 +160,19 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
     const friend = companion && 'bond' in companion ? companion : undefined;
     const visitor = friend?.visitor;
     const ambient = useAmbientWildlife();
-    const curious = ambient && onFoot && !quiet && friend?.bond.travelling && !friend.adventure && !friend.waiting &&
-        (friend.bond.personality ?? 'Curious') === 'Curious';
+    const curious = ambient && onFoot && !quiet && friend?.bond.travelling && !friend.adventure && !friend.waiting;
     useEffect(() => {
         if (visitor && curious && friend) {
             const neighbours = friend.friends.filter((peer) =>
                 peer.world === friend.world.id && !peer.outing && haveMet(peer, friend.bond)
             );
-            return scene.noticeInventions(visitor, neighbours.map((peer) => peer.object));
+            const personality = friend.bond.personality ?? 'Curious';
+            const play = solo.current;
+            return scene.noticeInventions(visitor, {
+                neighbours: neighbours.map((peer) => peer.object),
+                personality,
+                inspect: (target) => play?.inspectInvention(target, personality)
+            });
         }
     }, [scene, visitor, curious, reset, friend?.friends, friend?.bond, friend?.world]);
     function goHome() {

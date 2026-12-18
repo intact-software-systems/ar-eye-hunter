@@ -9,7 +9,7 @@ import { computeFootprint } from '../../world/geometry/footprint.ts';
 import { supported } from '../../world/geometry/placement-bounds.ts';
 import { CabinVisit } from '../cabin-visit.ts';
 import { cabinScale, createCompanionHouse } from '../companion-house.ts';
-import { InventionInterest } from '../companion-interest.ts';
+import { InventionInterest, type Attention } from '../companion-interest.ts';
 import { type CompanionGesture } from '../companion-reaction.ts';
 import { disposeTree } from '../dispose-tree.ts';
 import { LandscapeBlocks } from '../landscape/landscape-blocks.ts';
@@ -25,8 +25,13 @@ export function greetCompanion(stage: SceneStage, id: string, reaction: Companio
     };
 }
 
-export function noticeInventions(stage: SceneStage, id: string, neighbours: readonly string[]) {
-    const interest = new InventionInterest(id, neighbours);
+export function noticeInventions(
+    stage: SceneStage,
+    id: string,
+    options: Attention & { neighbours: readonly string[]; }
+) {
+    const interest = new InventionInterest(id, options.neighbours);
+    interest.attention = options;
     stage.interest = interest;
     stage.scene.add(interest);
     return () => {
@@ -34,6 +39,7 @@ export function noticeInventions(stage: SceneStage, id: string, neighbours: read
             stage.interest = undefined;
             stage.renderer.domElement.removeAttribute('aria-description');
         }
+        options.inspect();
         interest.removeFromParent();
         if (!stage.disposed) {
             disposeTree(interest);

@@ -188,3 +188,20 @@ it('lets a familiar neighbour join a glance without starting the invention', () 
         dispose();
     }
 });
+it('offers a moving part once to the walker, then cancels on interruption', () => {
+    const { interest, frame, view, dispose } = scene();
+    const events: (string | undefined)[] = [];
+    try {
+        interest.attention = { personality: 'Playful', inspect: (id) => events.push(id) };
+        const moving = { ...frame, poses: frame.poses.map((pose) => ({ ...pose, animations: [{ id: 'wing', start: 0 }] })) };
+        for (const tick of [0, 60, 80]) {
+            interest.draw({ ...moving, tick }, view);
+        }
+        expect(events).toEqual(['plane']);
+        interest.draw({ ...moving, tick: 85 }, { ...view, busy: true });
+        expect(events).toEqual(['plane', undefined]);
+    }
+    finally {
+        dispose();
+    }
+});

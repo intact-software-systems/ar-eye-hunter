@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Attention } from './companion-interest.ts';
 
 import { ThreeRigidModels } from '../../../../packages/game-assets/three/three-rigid-models.ts';
 
@@ -251,8 +252,8 @@ export class FjordScene {
     greetCompanion(id: string, reaction: CompanionGesture['reaction']) {
         return greetCompanion(this.stage, id, reaction);
     }
-    noticeInventions(id: string, neighbours: readonly string[]) {
-        return noticeInventions(this.stage, id, neighbours);
+    noticeInventions(id: string, options: Attention & { neighbours: readonly string[]; }) {
+        return noticeInventions(this.stage, id, options);
     }
     neighbourToy(pair: Neighbours) {
         return neighbourToy(this.stage, pair);

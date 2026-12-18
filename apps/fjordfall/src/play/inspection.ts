@@ -1,0 +1,91 @@
+import { terrainCell } from '../terrain/voxel-world.ts';
+import type { CompanionPersonality } from '../world/companion-choice.ts';
+import { onGround, type Footprint } from '../world/geometry/footprint.ts';
+import type { PlaySpace } from './physics/play-space.ts';
+import { canAdvance } from './physics/travel-clearance.ts';
+import type { PlayObject } from './play-object.ts';
+
+interface Viewing {
+    readonly personality: CompanionPersonality;
+    readonly tick: number;
+}
+export interface Inspection {
+    readonly target: PlayObject;
+    readonly start: number;
+    readonly stop: Footprint;
+    readonly origin: Footprint;
+}
+function radius(box: Footprint) {
+    return Math.hypot(box.width, box.depth) / 2;
+}
+export function beginInspection(actor: PlayObject, toy: PlayObject, view: Viewing): Inspection | undefined {
+    if (view.personality === 'Shy' || actor === toy || actor.heldBy || actor.carrier || toy.broken) {
+        return;
+    }
+    const { box } = actor;
+    const dx = toy.box.x - box.x, dz = toy.box.z - box.z;
+    const distance = Math.hypot(dx, dz);
+    const clearance = radius(box) + radius(toy.box) * 2 + (view.personality === 'Brave' ? .45 : .85);
+    if (distance <= clearance || distance > 6) {
+        return;
+    }
+    const amount = Math.min(1.45, distance - clearance) / distance;
+    return {
+        target: toy,
+        start: view.tick,
+        origin: toy.box,
+        stop: { ...box, x: box.x + amount * dx, z: box.z + amount * dz }
+    };
+}
+
+function clear(point: Footprint, actor: PlayObject, space: PlaySpace) {
+    if (
+        space.terrain &&
+        terrainCell(space.terrain, { x: Math.floor(point.x), z: Math.floor(point.z), y: actor.floor - 1 }) === 'Water'
+    ) {
+        return false;
+    }
+    if (!space.terrain && !onGround(point)) {
+        return false;
+    }
+    for (const other of space.objects) {
+        const distance = Math.hypot(other.box.x - point.x, other.box.z - point.z);
+        if (distance < radius(point) + radius(other.box) + .12) {
+            return false;
+        }
+        if (other.item.rules.some((rule) => rule.trigger === 'Proximity' && distance <= rule.radius)) {
+            return false;
+        }
+    }
+    return canAdvance(point, actor, space);
+}
+
+export function inspectStep(actor: PlayObject, space: PlaySpace, tick: number) {
+    const visit = actor.inspection;
+    if (!visit) {
+        return;
+    }
+    const { target, origin, start, stop } = visit;
+    const age = tick - start;
+    if (
+        actor.heldBy || actor.carrier || target.broken || origin.x !== target.box.x || origin.z !== target.box.z ||
+        age > 150
+    ) {
+        actor.inspection = undefined;
+        return;
+    }
+    if (age < 22) {
+        return;
+    }
+    const area = { ...space, floor: actor.floor, objects: space.objects.filter((other) => other !== actor) };
+    const { x, z } = actor.box;
+    const count = Math.ceil(Math.hypot(stop.x - x, stop.z - z) / .09);
+    for (let i = 1; i <= count; i++) {
+        const point = { ...stop, x: x + (stop.x - x) * i / count, z: z + (stop.z - z) * i / count };
+        if (!clear(point, actor, area)) {
+            actor.inspection = undefined;
+            return;
+        }
+    }
+    return stop;
+}

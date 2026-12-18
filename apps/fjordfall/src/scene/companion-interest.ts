@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { CompanionPersonality } from '../world/companion-choice.ts';
 
 import type { PlayFrame } from '../play/solo-play.ts';
 import { creationFit } from './creations/creation-fit.ts';
@@ -25,9 +26,19 @@ interface Pause {
     peer?: string;
 }
 
-// Let the friend finish walking naturally. A glance changes only its displayed pose.
+export interface Attention {
+    readonly personality: CompanionPersonality;
+    readonly inspect: (target?: string) => void;
+}
 export class InventionInterest extends EffectMarks {
+    attention?: Attention;
     description?: string;
+    private stop() {
+        if (this.pause && this.seen.has(this.pause.id)) {
+            this.attention?.inspect();
+        }
+        this.pause = undefined;
+    }
     private readonly friend: string;
     private readonly neighbours: readonly string[];
     private readonly seen = new Set<string>();
@@ -45,13 +56,13 @@ export class InventionInterest extends EffectMarks {
         this.description = undefined;
         const friend = view.objects.get(this.friend);
         if (!friend?.root.visible || view.busy || frame.game || frame.occupied || frame.prompt || frame.message) {
-            this.pause = undefined;
+            this.stop();
             return;
         }
         const origin = friend.root.position;
         const candidate = this.nearest(frame, origin, view);
         if (!candidate) {
-            this.pause = undefined;
+            this.stop();
             return;
         }
         const { toy, to } = candidate;
@@ -60,9 +71,9 @@ export class InventionInterest extends EffectMarks {
         const pause = this.pause;
         if (
             !pause || pause.id !== toy.item.id || tick < pause.start || moved(camera, pause.camera) ||
-            origin.distanceTo(pause.friend) > .02 || target.distanceTo(pause.toy) > .02
+            (!this.seen.has(pause.id) && origin.distanceTo(pause.friend) > .02) || target.distanceTo(pause.toy) > .02
         ) {
-            this.pause = undefined;
+            this.stop();
             if (!this.seen.has(toy.item.id)) {
                 this.pause = {
                     camera,
@@ -86,7 +97,7 @@ export class InventionInterest extends EffectMarks {
         if (tick >= pause.checkAt) {
             // Check both ends only after settling. Recheck for passing obstacles twice a second.
             if (!visible(toy, view) || !visible(friend, view)) {
-                this.pause = undefined;
+                this.stop();
                 return;
             }
             pause.checkAt = tick + 30;
@@ -96,15 +107,24 @@ export class InventionInterest extends EffectMarks {
                     pin(peer, view.camera) && visible(peer, view);
             });
         }
-        this.seen.add(toy.item.id);
+        if (!this.seen.has(toy.item.id)) {
+            this.seen.add(toy.item.id);
+            this.attention?.inspect(toy.item.id);
+        }
         this.visible = true;
         this.description = 'Your companion noticed ' + toy.item.name;
         if (friend.face) {
             friend.face.glance(centre(toy), tick, view.reduced);
         }
+        if (view.reduced && this.attention) {
+            friend.root.rotation.z -= Math.sign(to.x - from.x) * .18;
+        }
         if (!view.reduced) {
             const weight = Math.min(1, elapsed / 18, (180 - elapsed) / 18);
-            friend.root.rotation.z -= Math.sign(to.x - from.x) * weight * .29;
+            const sway = this.attention?.personality === 'Playful' ? Math.sin(elapsed * .14) : 1;
+            friend.root.rotation.z -= Math.sign(to.x - from.x) * weight * .29 * sway;
+            friend.root.rotation.x += .12 * Math.sin(Math.min(elapsed / 22, 1) * Math.PI);
+            friend.root.position.y += .012 * weight * Math.sin(elapsed * .08);
         }
         this.count = 0;
         point(this, { from, to: to.clone(), camera: view.camera });
@@ -125,7 +145,7 @@ export class InventionInterest extends EffectMarks {
         let nearest: { toy: CreationMesh; to: THREE.Vector3; } | undefined;
         for (const pose of frame.poses) {
             const lookingElsewhere = focus && focus !== this.friend && focus !== pose.id;
-            if (pose.id === this.friend || pose.animations.length || lookingElsewhere) {
+            if (pose.id === this.friend || (!this.attention && pose.animations.length) || lookingElsewhere) {
                 continue;
             }
             const entry = objects.get(pose.id);

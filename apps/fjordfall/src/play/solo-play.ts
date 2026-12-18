@@ -6,6 +6,7 @@ import type { GameStatus } from '../games/game-definition.ts';
 import type { HostPermissions } from '../multiplayer/host-permissions.ts';
 import type { sounds } from '../rules/rule-actions.ts';
 import { hasShellBank, shellBank } from '../terrain/shell-bank.ts';
+import type { CompanionPersonality } from '../world/companion-choice.ts';
 import type {
     FjordWorld,
     GroundPoint,
@@ -15,6 +16,7 @@ import type { WorldPortal } from '../world/storage/workspace-slot.ts';
 import { setRoutines, type CompanionRoutine, type RoutineStop } from './companion-routine.ts';
 import { explorerActivity } from './explorer-activity.ts';
 import type { ExplorerGesture, GesturePose } from './explorer-gesture.ts';
+import { beginInspection } from './inspection.ts';
 import { nearestVisible } from './nearest-interaction.ts';
 import { defaultWalkingPitch, Participant } from './participant.ts';
 import type { CartPose } from './physics/cart.ts';
@@ -269,7 +271,22 @@ export class SoloPlay {
     visitCreation(id: string, aspect: number) {
         startAtCreation(this.session, { id, aspect, visit: true });
     }
+    inspectInvention(target: string | undefined, personality: CompanionPersonality) {
+        const { companion, byId, tick } = this.session;
+        if (companion?.travelling && companion.movement === 'Ground' && !companion.waiting) {
+            const toy = target ? byId.get(target) : undefined;
+            companion.body.inspection = toy ? beginInspection(companion.body, toy, { tick, personality }) : undefined;
+        }
+    }
     advance(elapsedSeconds: number, input: PlayInput, view?: SwimmerView | 'Fly') {
+        const friend = this.session.companion?.body;
+        if (
+            friend?.inspection &&
+            (view || input.move || input.turn || input.lookX || input.lookY || input.strafe || input.interact ||
+                input.honk || input.lights)
+        ) {
+            friend.inspection = undefined;
+        }
         const frame = advanceSolo(this.session, { elapsedSeconds, input, view });
         // A blocked chase camera omits the walking avatar to avoid clipping through it.
         if (
