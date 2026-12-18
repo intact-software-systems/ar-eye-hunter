@@ -505,7 +505,7 @@ every session the page opens. The event's `data` is the event itself:
 - `durationMs`: how long that phase took, on every kind but `commit-phases`, `effect-drain-started`,
   `control-admission`, `relay-forward-not-enqueued`, `receipt-confirmation`, `congestion`, the three `rtc-*` kinds, `track-index-end`, `message-end-stored`, `held-send-expired`, `resumed-send-outcome`, `resumed-send-refused` and the two
   `publication-*` kinds, which are outcomes, not phases: `commit-phases` splits its own into the two halves
-  below, and `control-admission` is a verdict, not a phase. On
+  below, and `control-admission` is a verdict that states its own cost after its trace (below). On
   `readiness-probe` it is not a phase of a commit at all but what that owner's
   storage read cost
 - `origin`: which call path asked for the commit — `send` for a caller's own
@@ -530,8 +530,8 @@ every session the page opens. The event's `data` is the event itself:
   batch-scoped kinds (`effect-drain-started`, `effect-drain`, `readiness-probe`,
   `rtc-handoff-refusal` and `rtc-queued-bytes-high-water`) carry neither, nor does
   `message-end-stored`, which the end states from its msgId alone.
-  Because the pair is appended after every other field, a wait that matches
-  earlier fields in their emitted order still matches; match the trace itself
+  Because the pair is appended after every other field (only `control-admission` states its cost after it), a wait
+  that matches earlier fields in their emitted order still matches; match the trace itself
   with a `payloadFields` entry on `data.traceId`, not a `contains` across it:
 
   ```json
@@ -564,8 +564,8 @@ every session the page opens. The event's `data` is the event itself:
   `startedAtMs`. It has no `selectionDurationMs` or `queueWaitMs`: the outbound
   owner reserves straight from the queue, so it reads no page and sees no row's
   due time. Then `claims`, one `{ payloadKind, effectId, expedited, run,
-  durationMs }` for each run of a claim whose row's work decoded, in the order
-  the runs settled. `effectId` is the claimed row's effect. `expedited` is true
+  durationMs, outcome, retryReason, thrownMessage, commitConflicts }` for each run of a claim whose row's work
+  decoded, in the order the runs settled, a run that threw among them. `effectId` is the claimed row's effect. `expedited` is true
   for a row `expedite()` claimed ahead of the batch's remaining claims (a parked
   control's replay), and `run` counts that claim's runs in the batch from 1: a
   replay the batch runs again appears once per run, up to three times, with
@@ -584,6 +584,29 @@ every session the page opens. The event's `data` is the event itself:
   `startedAtMs`, between `run` and `durationMs`: when the batch began awaiting
   that run, so a run's wait behind the claims before it is its `startedAtMs`
   less the drain's own
+- after `durationMs` each claim entry states what the run answered and why it did not complete. `outcome` is the
+  work loop's status for it: `completed`, `completed-with-succession`, `retained` (a send its carrier queued),
+  `retry`, `not-ready` or `non-retryable`, and for a run that threw, the status the loop makes of the throw (`retry`,
+  or `non-retryable` for a corrupt row or a refusal). `retryReason` says why a `retry` or `not-ready` run did not
+  complete, and is `none` for every other outcome: `conflict` (it threw `RetryableConflictError`: a commit of it lost
+  a fence), `storage-unavailable` (its store failed), `awaiting-authority` (its planner threw not-ready: authority is
+  not established yet), `not-ready` (it answered `not-ready`: a send its carrier could not take, whose
+  `attempt-settled` settlement under the attempt id `effectId` names the carrier's reason, or a held row: a dequeued
+  row's hold, an admission an end waits for), `retry` (it answered `retry`: a send its carrier failed, or a parked
+  control whose replay parked again) or `error` (it threw anything else). `thrownMessage` is the thrown error's
+  message, `none` for a run that threw nothing; a `conflict` run's message names the commit that lost (`Outbound
+  repair follow-up hint commit conflict`, `Outbound ack timeout commit conflict`, `Outbound first-hop wait commit
+  conflict`, `Outbound message end commit conflict`, `Outbound not-yet-in-sync retry commit conflict`, ...).
+  `commitConflicts` lists the conditional writes of the lane's store that lost while the run ran, each
+  `{ write, fence, count }`, and is empty when none did. `write` is `bundle` (a `commitBundle`: dispatch, repair, the
+  repair-hint follow-up, the ACK window, the first-hop wait, a message end, a receipt or an ordering report),
+  `control-admission` (a peer control's admission, which retries in the call) or `retry-schedule` (a not-yet-in-sync
+  retry schedule). `fence` is the fence that decided the loss: `sender-version` (the sender's version row),
+  `message-version` (the message's own version, and for a control its owner too), `pending-admission` (a retained
+  admission that changed), `observed-work` (a work row the write observed that moved), `guarded-row` (a guarded or
+  identity row), `shared-write` (two bundles of one group writing one row) or `backend` (a conflict the backend
+  raised itself). The counts are a window over the store: a dequeue group's runs overlap, so a loss in that window is
+  counted in each of them
 - after `claims` the outbound `effect-drain` states `expeditedCount`, the rows
   `expedite()` named that joined the batch after its selection (they count in
   `claimedCount` too), then `end`: `drained` for a batch that ran its claims
@@ -591,7 +614,11 @@ every session the page opens. The event's `data` is the event itself:
   `not-ready`), or `failed` for one whose release flush, or a claim group's
   start, threw. Only a `drained` batch reports the store's first-batch recovery
   and the server's dequeue timing; the counts of the other two describe no rows
-  they settled. The inbound lanes relay drained batches only and state no start:
+  they settled. Last, `commitConflicts` states every lost write of the lane's store since the store was built, in the
+  claim entries' `{ write, fence, count }` shape and the order each pair first lost: the only count of the losses no
+  claim ran, such as a direct admission's retry schedule that lost its sender fence, whose throw its carrier discards.
+  Two drains of a lane differ by the losses between them. The inbound lanes relay drained batches only and state no
+  start:
 
   ```json
   {
@@ -614,7 +641,11 @@ every session the page opens. The event's `data` is the event itself:
         "expedited": false,
         "run": 1,
         "startedAtMs": 1700000000006,
-        "durationMs": 18100
+        "durationMs": 18100,
+        "outcome": "completed",
+        "retryReason": "none",
+        "thrownMessage": "none",
+        "commitConflicts": []
       },
       {
         "payloadKind": "admit-control",
@@ -622,7 +653,13 @@ every session the page opens. The event's `data` is the event itself:
         "expedited": true,
         "run": 1,
         "startedAtMs": 1700000018106,
-        "durationMs": 60
+        "durationMs": 60,
+        "outcome": "retry",
+        "retryReason": "retry",
+        "thrownMessage": "none",
+        "commitConflicts": [
+          { "write": "control-admission", "fence": "message-version", "count": 3 }
+        ]
       },
       {
         "payloadKind": "send-prepared",
@@ -630,11 +667,16 @@ every session the page opens. The event's `data` is the event itself:
         "expedited": false,
         "run": 1,
         "startedAtMs": 1700000018166,
-        "durationMs": 40
+        "durationMs": 40,
+        "outcome": "completed",
+        "retryReason": "none",
+        "thrownMessage": "none",
+        "commitConflicts": []
       }
     ],
     "expeditedCount": 1,
-    "end": "drained"
+    "end": "drained",
+    "commitConflicts": [{ "write": "control-admission", "fence": "message-version", "count": 6 }]
   }
   ```
 - `commit-phases` also carries `msgId` and `typeId`, so one message -- an RTC
@@ -789,8 +831,15 @@ every session the page opens. The event's `data` is the event itself:
   the replay is, from 1, the same `run` its claim's `effect-drain` entry states.
   So a parked control's verdicts read `direct` with `pending-control`, then
   `expedited` with `run` 1, 2 and 3 while its replays in the running batch
-  conflict, and `replay` with `run` 1 once a later batch claims its row:
-  `{"kind":"control-admission","msgId":"repair-1","typeId":"al.control.repair.v3","targetMsgId":"msg-1","outcome":"committed","reason":"none","repairGapRequestNumber":2,"repairFromPeerId":"peer-c","admission":"expedited","run":1,"traceId":"trace-1","corrId":"repair-1"}`. The event describes a received control
+  conflict, and `replay` with `run` 1 once a later batch claims its row. After
+  the trace pair every event states what its admission cost: `durationMs`, from
+  the admission's start to its verdict (the repair-authority read, every
+  in-call attempt and any parking; a committed NACK's retry schedule runs after
+  it and is not in it), and, present exactly when `admission` is `direct`,
+  `turnWaitMs`, how long the control waited from its arrival at its lane for the
+  running batch's turn (`runInTurn`) before the admission started; a replay ran
+  in a claim, which its `effect-drain` entry times:
+  `{"kind":"control-admission","msgId":"repair-1","typeId":"al.control.repair.v3","targetMsgId":"msg-1","outcome":"committed","reason":"none","repairGapRequestNumber":2,"repairFromPeerId":"peer-c","admission":"expedited","run":1,"traceId":"trace-1","corrId":"repair-1","durationMs":40}`. The event describes a received control
   decision and rides the page's batched diagnostics. Its presence does not
   guarantee a matching `admission-outcome`
 - A WS server receipt (`al.control.receipt.v1`) is decided by the origin's
@@ -804,15 +853,15 @@ every session the page opens. The event's `data` is the event itself:
   message the origin never sent reads `AL receipt names no retained outbound
   message of its origin`. It also carries the receipt's `phase` (`admitted`,
   `complete` or `timed-out`) straight after `reason`, followed only by
-  `admission` (and a replay's `run`) and the trailing `traceId` and `corrId`
-  every message-scoped kind ends with. No other
+  `admission` (and a replay's `run`), the `traceId` and `corrId` every
+  message-scoped kind carries, and the admission's cost. No other
   control has a phase, so the field is absent from every other
   `control-admission` event; it is optional only for that reason. Because the
   phase adds nothing before `reason` and follows it directly, a wait that
   matches `typeId`, `targetMsgId` and `outcome` in their emitted order still
   matches a receipt, and one that appends `"reason":"none","phase":"complete"`
   matches only the committed terminal receipt:
-  `{"kind":"control-admission","msgId":"receipt-1","typeId":"al.control.receipt.v1","targetMsgId":"msg-1","outcome":"committed","reason":"none","phase":"complete","admission":"direct","traceId":"trace-1","corrId":"receipt-1"}`. When its arrival also produces a captured inbound
+  `{"kind":"control-admission","msgId":"receipt-1","typeId":"al.control.receipt.v1","targetMsgId":"msg-1","outcome":"committed","reason":"none","phase":"complete","admission":"direct","traceId":"trace-1","corrId":"receipt-1","durationMs":3,"turnWaitMs":0}`. When its arrival also produces a captured inbound
   `admission-outcome`, that event carries the same `typeId`, carrier `ws` and
   `not-handled`/`control`, joined by `msgId`; a committed receipt is also
   the acknowledgement settlement on the send's handle (`messages.receipts`

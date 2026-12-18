@@ -273,10 +273,15 @@ describe('group formation metrics recorder', () => {
                 expedited: false,
                 run: 1,
                 startedAtMs: 1,
-                durationMs: 2
+                durationMs: 2,
+                outcome: 'completed',
+                retryReason: 'none',
+                thrownMessage: 'none',
+                commitConflicts: []
             }],
             expeditedCount: 0,
-            end: 'drained'
+            end: 'drained',
+            commitConflicts: []
         } as const;
         recorder.outboundWork(drain);
         // A batch disposal or a failure ended counts no rows as settled.

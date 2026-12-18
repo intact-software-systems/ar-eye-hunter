@@ -41,6 +41,7 @@ import type {
     ALOutboundPreparedMessageDecoder
 } from './admission/al-outbound-admission-store.ts';
 import type { ALOutboundCapturedPolicy } from './admission/al-outbound-admission-validation.ts';
+import type { ALOutboundCommitConflictCount } from './admission/al-outbound-commit-conflicts.ts';
 import type { ALAccountViewAuthority } from './admission/al-outbound-scope-authority.ts';
 import type { ALSessionInvalidationAuthority } from './admission/al-session-invalidation-authority.ts';
 import { admitALOutboundOrderedTrackRate } from './admission/sequencing/admit-al-outbound-ordered-track-rate.ts';
@@ -472,6 +473,13 @@ export type ALOutboundRuntimeDiagnosticsEvent =
             admission: 'direct' | 'expedited' | 'replay';
             /** Which run of its claim the replay is, from 1; present exactly when the admission is not direct. */
             run?: number;
+            /** What the admission cost: from its start, after any turn it waited for, to its verdict. */
+            durationMs: number;
+            /**
+             * How long a direct admission waited from the control's arrival at its lane for the running batch's turn;
+             * present exactly when the admission is direct. A replay ran in a claim, not a turn.
+             */
+            turnWaitMs?: number;
         }>
         /** The control's own trace and correlation; a receipt and an ACK carry the trace of the message they answer. */
         & ALMessageTrace
@@ -502,6 +510,12 @@ export type ALOutboundRuntimeDiagnosticsEvent =
         expeditedCount: number;
         /** How the batch ended: only a `drained` batch reports its storage recovery and its dequeue timing. */
         end: ALWorkBatchEndKind;
+        /**
+         * Every write of the lane's store that lost since the store was built, by write and fence: the conflicts its
+         * commits return as `conflict`, its control admissions retry in the call and its retry schedules throw, which no
+         * other event counts. Two drains' counts differ by the losses between them.
+         */
+        commitConflicts: readonly ALOutboundCommitConflictCount[];
     }>
     | Readonly<{
         /** A drain whose selection is reserved, before its first claim runs; its `effect-drain` states the same `startedAtMs`. */

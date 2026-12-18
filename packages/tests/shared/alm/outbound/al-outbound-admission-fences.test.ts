@@ -111,6 +111,7 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
         expect(await fixture.store.commitBundle(stale)).toBe('conflict');
 
         expect(await fixture.readAdmissionState()).toBe(before);
+        expect(fixture.store.getCommitConflictCounts()).toEqual([{ write: 'bundle', fence: 'sender-version', count: 1 }]);
     });
 
     it('names the sender version and the version of its message as the fences of a commit that read a shared row', async () => {
@@ -208,6 +209,9 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
         expect(await fixture.store.commitBundle(bundle)).toBe('conflict');
 
         expect(await fixture.readAdmissionState()).toBe(before);
+        expect(fixture.store.getCommitConflictCounts()).toEqual([
+            { write: 'bundle', fence: 'pending-admission', count: 1 }
+        ]);
     });
 
     it('aborts a moved control owner without a write or a revision bump, and refuses the control on its next attempt', async () => {
@@ -231,6 +235,9 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
         });
 
         expect(await fixture.readAdmissionState()).toBe(before);
+        expect(fixture.store.getCommitConflictCounts()).toEqual([
+            { write: 'control-admission', fence: 'message-version', count: 1 }
+        ]);
     });
 
     it.each(['control', 'send'] as const)(
@@ -285,7 +292,7 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
                 confirmedRecipientPeerIds: ['peer-1']
             }
         });
-        expect(await receipts.admit(receipt)).toEqual({ kind: 'committed' });
+        expect(await receipts.admit(receipt, Date.now())).toEqual({ kind: 'committed' });
 
         expect(siblingsLanded).toBe(1);
         expect((await fixture.store.readReceiptState(toFenceReceipt(message)))?.ackedPeerIds).toEqual(['peer-1']);
@@ -476,6 +483,9 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
             .toEqual({ status: 'conflict' });
 
         expect(await fixture.readAdmissionState()).toBe(before);
+        expect(fixture.store.getCommitConflictCounts()).toEqual([
+            { write: 'retry-schedule', fence: 'sender-version', count: 1 }
+        ]);
     });
 
     it('aborts a retry schedule whose effect moved without a write or a revision bump', async () => {
@@ -496,6 +506,9 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
         expect(await control.scheduleNotYetInSyncRetry(schedule)).toEqual({ status: 'conflict' });
 
         expect(await fixture.readAdmissionState()).toBe(before);
+        expect(fixture.store.getCommitConflictCounts()).toEqual([
+            { write: 'retry-schedule', fence: 'observed-work', count: 1 }
+        ]);
     });
 
     it('a repair dispatch decided before the message ended conflicts, and decided again it is refused', async () => {

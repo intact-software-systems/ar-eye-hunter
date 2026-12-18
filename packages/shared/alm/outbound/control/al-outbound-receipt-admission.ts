@@ -29,7 +29,10 @@ import {
 } from './compute-al-outbound-receipt-admission.ts';
 import type { ALOutboundControlAdmissionResult } from './read-al-outbound-recipient-proof.ts';
 import { toALOutboundReceiptConfirmationDiagnostic } from './to-al-outbound-receipt-confirmation-diagnostic.ts';
-import { writeALOutboundControlAdmissionDiagnostic } from './write-al-outbound-control-admission-diagnostic.ts';
+import {
+    writeALOutboundControlAdmissionDiagnostic,
+    type ALOutboundControlAdmissionPass
+} from './write-al-outbound-control-admission-diagnostic.ts';
 import { toALOutboundEndedTimeoutEffectIds } from './write-al-outbound-work-completions.ts';
 
 export interface ALOutboundReceiptAdmissionDependencies<TPrepared> {
@@ -56,26 +59,32 @@ export class ALOutboundReceiptAdmission<TPrepared> {
         this.dependencies = dependencies;
     }
 
-    /** The receipt control message itself, so its verdict is stated under the id of that control. */
-    async admit(control: ALMessage): Promise<ALOutboundControlAdmissionResult> {
-        return await this.admitStated(control, undefined);
+    /**
+     * The receipt control message itself, so its verdict is stated under the id of that control, and when it reached
+     * its lane, so the wait for its turn is stated too.
+     */
+    async admit(control: ALMessage, arrivedAtMs: number): Promise<ALOutboundControlAdmissionResult> {
+        return await this.admitStated(control, { kind: 'arrival', arrivedAtMs });
     }
 
     /** Admits a receipt and states its verdict with how it ran: on arrival, or in a work claim's run. */
     private async admitStated(
         control: ALMessage,
-        claimRun: ALWorkClaimRun | undefined
+        pass: ALOutboundControlAdmissionPass
     ): Promise<ALOutboundControlAdmissionResult> {
         const decoded = decodeALControlMessage(control).right;
         if (decoded?.type !== 'receipt') {
             return { kind: 'not-handled' };
         }
+        const startedAtMs = this.dependencies.clock.nowMs();
         const admitted = await this.admitReceipt(control, decoded.payload);
         writeALOutboundControlAdmissionDiagnostic(this.dependencies.diagnostics, {
             control,
             parsed: decoded,
             admitted,
-            claimRun
+            pass,
+            startedAtMs,
+            settledAtMs: this.dependencies.clock.nowMs()
         });
         return admitted;
     }
@@ -102,7 +111,7 @@ export class ALOutboundReceiptAdmission<TPrepared> {
         if (payload.expiresAtMs <= this.dependencies.clock.nowMs()) {
             return { status: 'completed' };
         }
-        const admitted = await this.admitStated(payload.msg, claimRun);
+        const admitted = await this.admitStated(payload.msg, { kind: 'replay', claimRun });
         return { status: admitted.kind === 'pending-control' ? 'retry' : 'completed' };
     }
 

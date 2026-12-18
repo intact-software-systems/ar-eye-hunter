@@ -200,7 +200,12 @@ it.each(['memory', 'indexeddb'] as const)(
         }
 
         const verdict = { kind: 'control-admission', typeId: AL_CONTROL_ACK_TYPE_ID, targetMsgId: message.id.msgId };
-        const trace = { admission: 'direct', traceId: 'trace-outbound-commit-phase-diagnostics' };
+        const trace = {
+            admission: 'direct',
+            traceId: 'trace-outbound-commit-phase-diagnostics',
+            durationMs: expect.any(Number),
+            turnWaitMs: expect.any(Number)
+        };
         expect(controlAdmissionsOf(diagnostics)).toEqual([
             { ...verdict, msgId: 'control-peer-1', outcome: 'committed', reason: 'none', ...trace, corrId: 'control-peer-1' },
             {
@@ -212,10 +217,10 @@ it.each(['memory', 'indexeddb'] as const)(
                 corrId: 'control-peer-2'
             }
         ]);
-        // Only a receipt has a phase: an ACK's verdict states none (R-S3a-9) and ends with its trace.
+        // Only a receipt has a phase: an ACK's verdict states none (R-S3a-9) and ends with its trace and its cost.
         for (const admission of controlAdmissionsOf(diagnostics)) {
             expect(admission).not.toHaveProperty('phase');
-            expect(Object.keys(admission).slice(-2)).toEqual(['traceId', 'corrId']);
+            expect(Object.keys(admission).slice(-4)).toEqual(['traceId', 'corrId', 'durationMs', 'turnWaitMs']);
         }
         await runtime.dispose();
     }
@@ -303,7 +308,7 @@ it('states an outbound drain\'s start before its first claim, and hands only dra
     expect(drains.at(-2)).toMatchObject({ kind: 'effect-drain-started', lane: 'durable', claimedCount: 1 });
     const aborted = drains.at(-1)!;
     expect(aborted).toMatchObject({ kind: 'effect-drain', lane: 'durable', claimedCount: 1, end: 'aborted' });
-    expect(Object.keys(aborted).slice(-3)).toEqual(['claims', 'expeditedCount', 'end']);
+    expect(Object.keys(aborted).slice(-4)).toEqual(['claims', 'expeditedCount', 'end', 'commitConflicts']);
     const drainedCount = drains.filter((event) => event.kind === 'effect-drain' && event.end === 'drained').length;
     expect(drainedCount).toBeGreaterThan(0);
     expect(firstBatches).toHaveLength(drainedCount);
@@ -348,7 +353,11 @@ it('states each claim of an outbound drain with the effect its row held and what
                     expedited: false,
                     run: 1,
                     startedAtMs: drainStartedAtMs,
-                    durationMs: 7
+                    durationMs: 7,
+                    outcome: 'completed',
+                    retryReason: 'none',
+                    thrownMessage: 'none',
+                    commitConflicts: []
                 },
                 {
                     payloadKind: 'send-prepared',
@@ -356,7 +365,11 @@ it('states each claim of an outbound drain with the effect its row held and what
                     expedited: false,
                     run: 1,
                     startedAtMs: drainStartedAtMs + 7,
-                    durationMs: 30
+                    durationMs: 30,
+                    outcome: 'completed',
+                    retryReason: 'none',
+                    thrownMessage: 'none',
+                    commitConflicts: []
                 }
             ]
         }))

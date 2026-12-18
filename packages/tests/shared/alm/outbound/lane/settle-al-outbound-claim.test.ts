@@ -1,13 +1,38 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
+import type { ALOutboundCommitConflictCount } from '@shared/alm/outbound/admission/al-outbound-commit-conflicts.ts';
 import { settleALOutboundClaim } from '@shared/alm/outbound/lane/settle-al-outbound-claim.ts';
+import { ALStorageUnavailableError } from '@shared/alm/storage/al-storage-unavailable.ts';
+import type { ALWorkAttemptResult } from '@shared/alm/work/al-work-loop.ts';
+import { NonRetryableException } from '@shared/queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
+import { NotReadyException } from '@shared/queuebox/resource-inbox/not-ready-exception.ts';
 import { toResourceEntryWithKey } from '@shared/queuebox/ResourceEntry.ts';
+import { RetryableConflictError } from '@shared/resilience/try-with-policy.ts';
 
 const CLAIM = {
     entry: toResourceEntryWithKey({ topicId: 'AL_OUTBOUND', resourceId: 'ns', contextId: 'effect' }, 'AL_OUTBOUND', {}),
     attempts: 1,
     leaseUntilMs: 30_000
 };
+
+async function settle(
+    attempt: Promise<ALWorkAttemptResult>,
+    timed: boolean,
+    readNowMs: () => number = () => 1_000,
+    readCommitConflicts: () => readonly ALOutboundCommitConflictCount[] = () => []
+) {
+    return await settleALOutboundClaim({
+        attempt,
+        observed: { evidence: undefined, work: { effectId: 'effect-1', payloadKind: 'send-prepared' }, heldSend: undefined },
+        claim: CLAIM,
+        claimRun: { expedited: true, run: 2 },
+        batchIndex: 0,
+        capture: undefined,
+        readNowMs,
+        timed,
+        readCommitConflicts
+    });
+}
 
 it.each([
     { timed: false, clockReadCount: 0, runs: [] },
@@ -20,7 +45,11 @@ it.each([
             expedited: true,
             run: 2,
             startedAtMs: 1_006,
-            durationMs: 6
+            durationMs: 6,
+            outcome: 'completed',
+            retryReason: 'none',
+            thrownMessage: 'none',
+            commitConflicts: []
         }]
     }
 ])('reads the clock $clockReadCount times for a claim whose timing is wanted: $timed', async ({ timed, clockReadCount, runs }) => {
@@ -31,17 +60,95 @@ it.each([
         return clockReads.at(-1)!;
     };
 
-    const settled = await settleALOutboundClaim({
-        attempt: Promise.resolve({ status: 'completed' }),
-        observed: { evidence: undefined, work: { effectId: 'effect-1', payloadKind: 'send-prepared' }, heldSend: undefined },
-        claim: CLAIM,
-        claimRun: { expedited: true, run: 2 },
-        batchIndex: 0,
-        capture: undefined,
-        readNowMs,
-        timed
+    const settled = await settle(Promise.resolve({ status: 'completed' }), timed, readNowMs);
+
+    expect(settled).toEqual({ kind: 'answered', outcome: { status: 'completed' }, runs });
+    expect(clockReads).toHaveLength(clockReadCount);
+});
+
+describe('the reason a claim run states for not completing', () => {
+    it.each(
+        [
+            { answer: { status: 'retry' }, outcome: 'retry', retryReason: 'retry' },
+            { answer: { status: 'not-ready', readyAtMs: 2_000 }, outcome: 'not-ready', retryReason: 'not-ready' },
+            { answer: { status: 'non-retryable' }, outcome: 'non-retryable', retryReason: 'none' }
+        ] as const
+    )('states $retryReason for a claim that answered $outcome', async ({ answer, outcome, retryReason }) => {
+        const settled = await settle(Promise.resolve(answer), true);
+
+        expect(settled).toMatchObject({ kind: 'answered', outcome: answer });
+        expect(settled.runs).toMatchObject([{ outcome, retryReason, thrownMessage: 'none' }]);
     });
 
-    expect(settled).toEqual({ outcome: { status: 'completed' }, runs });
-    expect(clockReads).toHaveLength(clockReadCount);
+    it('states a planner still waiting for authority apart from a claim that answered not-ready', async () => {
+        const settled = await settle(Promise.reject(new NotReadyException(25, 'Authority is not ready')), true);
+
+        expect(settled).toMatchObject({ kind: 'answered', outcome: { status: 'not-ready', readyAtMs: 1_025 } });
+        expect(settled.runs).toMatchObject([{
+            outcome: 'not-ready',
+            retryReason: 'awaiting-authority',
+            thrownMessage: 'Authority is not ready'
+        }]);
+    });
+
+    it.each([
+        {
+            error: new RetryableConflictError('Outbound repair follow-up hint commit conflict'),
+            outcome: 'retry',
+            retryReason: 'conflict'
+        },
+        {
+            error: new ALStorageUnavailableError({ cause: 'quota', detail: 'full' }),
+            outcome: 'retry',
+            retryReason: 'storage-unavailable'
+        },
+        { error: new Error('carrier read failed'), outcome: 'retry', retryReason: 'error' },
+        { error: new NonRetryableException('no canonical message'), outcome: 'non-retryable', retryReason: 'none' }
+    ])(
+        'states a run that threw $error.name as the $outcome the work loop makes of it, with its message',
+        async ({ error, outcome, retryReason }) => {
+            const settled = await settle(Promise.reject(error), true);
+
+            expect(settled).toMatchObject({ kind: 'threw', error });
+            expect(settled.runs).toMatchObject([{ outcome, retryReason, thrownMessage: error.message }]);
+        }
+    );
+
+    it('hands back what a claim threw without a run when no timing is wanted', async () => {
+        const error = new RetryableConflictError('Outbound ack timeout commit conflict');
+
+        expect(await settle(Promise.reject(error), false)).toEqual({ kind: 'threw', error, runs: [] });
+    });
+});
+
+describe('the lost writes a claim run states', () => {
+    it('states the writes its store lost while the run ran, by write and fence', async () => {
+        const readings: (readonly ALOutboundCommitConflictCount[])[] = [
+            [{ write: 'bundle', fence: 'message-version', count: 2 }],
+            [
+                { write: 'bundle', fence: 'message-version', count: 2 },
+                { write: 'bundle', fence: 'sender-version', count: 1 },
+                { write: 'retry-schedule', fence: 'sender-version', count: 1 }
+            ]
+        ];
+        const error = new RetryableConflictError('Outbound repair follow-up hint commit conflict');
+
+        const settled = await settle(Promise.reject(error), true, () => 1_000, () => readings.shift()!);
+
+        expect(settled.runs).toMatchObject([{
+            retryReason: 'conflict',
+            commitConflicts: [
+                { write: 'bundle', fence: 'sender-version', count: 1 },
+                { write: 'retry-schedule', fence: 'sender-version', count: 1 }
+            ]
+        }]);
+    });
+
+    it('reads no lost writes for a claim whose timing is not wanted', async () => {
+        const settled = await settle(Promise.resolve({ status: 'completed' }), false, () => 1_000, () => {
+            throw new Error('An untimed claim reads no lost writes');
+        });
+
+        expect(settled.runs).toEqual([]);
+    });
 });

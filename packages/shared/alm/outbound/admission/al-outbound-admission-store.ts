@@ -95,6 +95,12 @@ import {
     type ALOutboundCanonicalFactWrite
 } from './al-outbound-canonical-fact-writes.ts';
 import type { ALOutboundCapturedPolicyTiming } from './al-outbound-captured-policy-timing.ts';
+import {
+    ALOutboundCommitConflictTally,
+    ALOutboundFenceConflictError,
+    resolveALOutboundCommitFence,
+    type ALOutboundCommitConflictCount
+} from './al-outbound-commit-conflicts.ts';
 import { ALOutboundDecisionReadSession } from './al-outbound-decision-read-session.ts';
 import { readALOutboundSendGuards, type ALOutboundSendGuards } from './read-al-outbound-send-guards.ts';
 import type {
@@ -524,6 +530,12 @@ export interface ALOutboundAdmissionStore<TPrepared> extends ALReadyable {
     /** Admission-store read round trips issued so far, so a commit can report its own read cost. */
     readonly getReadOperationCount: () => number;
 
+    /**
+     * The conditional writes of this store pair, and of the control admission it builds, that lost so far, by write and
+     * fence, so a run or a drain can state the conflicts its commits hid behind `conflict`.
+     */
+    readonly getCommitConflictCounts: () => readonly ALOutboundCommitConflictCount[];
+
     readonly readRepairMessage: (
         msgId: string,
         planner: ALOutboundRepairPlanner<TPrepared>
@@ -683,6 +695,7 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
     private readonly mutations: ALOutboundAdmissionMutations;
     private readonly decodePrepared: ALOutboundPreparedMessageDecoder<TPrepared>;
     private readonly capturedPolicyTiming: ALOutboundCapturedPolicyTiming | undefined;
+    private readonly commitConflicts = new ALOutboundCommitConflictTally();
 
     constructor(input: ALOutboundPairAdmissionStoreInput<TPrepared>) {
         this.namespace = input.namespace;
@@ -745,8 +758,13 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
             mutations: this.mutations,
             namespace: this.namespace,
             retention: this.retention,
-            durability: this.durability
+            durability: this.durability,
+            commitConflicts: this.commitConflicts
         });
+    }
+
+    getCommitConflictCounts(): readonly ALOutboundCommitConflictCount[] {
+        return this.commitConflicts.getCounts();
     }
 
     getReadOperationCount(): number {
@@ -1018,6 +1036,7 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
             return 'expired';
         }
         if (hasSharedALOutboundGroupWrite(candidates)) {
+            this.commitConflicts.record('bundle', 'shared-write');
             return 'conflict';
         }
         return await this.writeCommit(candidates, nowMs);
@@ -1120,6 +1139,7 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
                 return 'expired';
             }
             if (error instanceof ALAdmissionBackendConflictError) {
+                this.commitConflicts.record('bundle', resolveALOutboundCommitFence(error));
                 return 'conflict';
             }
             throw error;
@@ -1150,7 +1170,7 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
             Promise.all(candidates.map((candidate) => this.readBundleFenceError(tx, candidate)))
         ]);
         if (fencesSender && current?.version !== expectedVersion) {
-            throw new ALAdmissionBackendConflictError('Outbound sender version changed');
+            throw new ALOutboundFenceConflictError('sender-version', 'Outbound sender version changed');
         }
         const failed = bundleFences.find((error) => error !== undefined);
         if (failed !== undefined) {
@@ -1174,21 +1194,21 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
                 this.mutations.readMessageIdentityConflict(tx, bundle.mutations)
             ]);
         if (messageVersion?.version !== bundle.message.expectedVersion) {
-            return new ALAdmissionBackendConflictError('Outbound message version changed');
+            return new ALOutboundFenceConflictError('message-version', 'Outbound message version changed');
         }
         if (bundle.pendingAdmission && (!pending || !hasSameResourceEntryValue(pending, bundle.pendingAdmission))) {
-            return new ALAdmissionBackendConflictError('Outbound pending admission changed');
+            return new ALOutboundFenceConflictError('pending-admission', 'Outbound pending admission changed');
         }
         const issues = [...effectIssues, ...endedSendIssues];
         if (issues.length > 0) {
-            return new ALAdmissionBackendConflictError(issues.map((issue) => issue.message).join('; '));
+            return new ALOutboundFenceConflictError('observed-work', issues.map((issue) => issue.message).join('; '));
         }
         const fenced = guardConflict ?? identityConflict;
         if (fenced === undefined) {
             return undefined;
         }
         return fenced.kind === 'conflict'
-            ? new ALAdmissionBackendConflictError(fenced.message)
+            ? new ALOutboundFenceConflictError('guarded-row', fenced.message)
             : new ALAdmissionCorruptionError(fenced.key, new TypeError(fenced.message));
     }
 
