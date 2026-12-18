@@ -204,8 +204,9 @@ describe('a session whose page refuses a copy at its delivery and loses that com
 });
 
 describe('a session whose page cannot finish delivering a copy', () => {
-    // The ruling: the page cannot tell why a delivery ended for good, so each such end is told with one reason, true of
-    // all: the delivery could not be finished, and the app may have received the copy. The conversation goes on.
+    // Ruled 2026-12-18, asked what follows when the app's handler fails for good on message 2: "Deliver 3, tell skip
+    // (Recommended)". The page cannot tell why a delivery ended for good, so each such end is told with one reason, true
+    // of all: the delivery could not be finished, and the app may have received the copy.
     const attempts = DEFAULT_RESOURCE_INBOX_RETRY_POLICY.maxAttempts;
 
     it.each(STORAGES)('on %s, tells a copy whose handler refuses it for good unfinished, then delivers 3', async (storage) => {

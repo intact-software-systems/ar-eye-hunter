@@ -329,7 +329,10 @@ delivers the copies after it. The reason is `held-message-expired` for a copy wh
 for a copy whose stored rows the page's retention ended before its lifetime, and `delivery-unfinished` for a copy whose
 delivery row ended `FAILED` or `NON_RETRYABLE`, told by the delivery after it. With no delivery after it, such a copy is
 told when its slot ends, as any copy whose slot ended (limits page). In the example, a session delivers 1, tells 2
-`held-message-expired`, and delivers 3 and 4.
+`held-message-expired`, and delivers 3 and 4. A sequence is told once: every step that adds a notice to the record
+stores it through `toALSessionNoticesAdded`, which adds nothing for a sequence a stored notice already holds, whatever
+either reason, and keeps the notices apart as the record's decoder reads them. A copy whose end comes after a notice that
+already holds it, such as the start a conversation tells once a capped store evicted its record, is told by that notice.
 
 A session's copy that the app still holds a second before its slot ends (`AL_SESSION_DELIVERY_LEASE_MARGIN_MS`), under
 a claim whose 10 s lease ends after that slot, is kept until the lease ends, and no later
