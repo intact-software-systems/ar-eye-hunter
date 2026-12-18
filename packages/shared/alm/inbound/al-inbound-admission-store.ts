@@ -541,7 +541,7 @@ export interface ALInboundAdmissionStore extends ALReadyable, ALSessionConversat
     commitDeliveryCompletion(completion: ALInboundDeliveryCompletion): Promise<'committed' | 'conflict'>;
 
     /** Keeps a session's copy as long as the claim that hands it to the app (`computeALSessionDeliveryLeaseMutations`). */
-    commitDeliveryLease(lease: ALSessionDeliveryLease): Promise<'committed' | 'conflict'>;
+    commitDeliveryLease(lease: ALSessionDeliveryLease): Promise<'committed' | 'gone' | 'conflict'>;
 
     commitBundle(
         bundle: ALInboundCommitBundle
@@ -912,20 +912,16 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
     }
 
     /** It names no deadline: the lease it keeps the copy for may outlast the copy's own. */
-    async commitDeliveryLease(lease: ALSessionDeliveryLease): Promise<'committed' | 'conflict'> {
-        const written = await this.writeUnlessConflicted(
-            (transaction) => this.writeDeliveryLease(transaction, lease),
-            null
-        );
-        return written === 'conflict' ? 'conflict' : 'committed';
+    async commitDeliveryLease(lease: ALSessionDeliveryLease): Promise<'committed' | 'gone' | 'conflict'> {
+        return await this.writeUnlessConflicted((transaction) => this.writeDeliveryLease(transaction, lease), null);
     }
 
     private async writeDeliveryLease(
         transaction: ALAdmissionWorkWriteContext,
         lease: ALSessionDeliveryLease
-    ): Promise<void> {
+    ): Promise<'committed' | 'gone'> {
         const slot = await this.readBufferedMessage(transaction, lease.trackKey, lease.seq);
-        const mutations = computeALSessionDeliveryLeaseMutations(lease, {
+        const write = computeALSessionDeliveryLeaseMutations(lease, {
             slot,
             progress: (await this.readDeliveryProgress(transaction, lease.trackKey))?.value,
             record: await transaction.read(this.toOrderingKey(lease.trackKey), decodeALInboundOrderingSnapshot),
@@ -935,9 +931,13 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
             ownerExpiryBasis: { durability: this.durability, nowMs: this.nowMs(), retention: this.retention },
             orderingTrackTtlMs: this.orderingTrackTtlMs
         });
-        for (const mutation of mutations) {
+        if (write.kind === 'gone') {
+            return 'gone';
+        }
+        for (const mutation of write.mutations) {
             await this.applyMutation(transaction, mutation);
         }
+        return 'committed';
     }
 
     commitBundle(bundle: ALInboundCommitBundle): Promise<'committed' | 'conflict' | 'expired'> {

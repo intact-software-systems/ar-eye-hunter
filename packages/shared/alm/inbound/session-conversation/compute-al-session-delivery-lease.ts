@@ -39,26 +39,35 @@ export interface ALSessionDeliveryLeaseStored {
 }
 
 /**
+ * What the lease's write does: nothing, where the claimed row no longer owns the copy's slot, which has ended or passed
+ * to another row, so the copy must not be handed to the app; else the mutations that keep the copy.
+ */
+export type ALSessionDeliveryLeaseWrite =
+    | Readonly<{ kind: 'gone'; }>
+    | Readonly<{ kind: 'kept'; mutations: readonly ALInboundAdmissionMutation[]; }>;
+
+/**
  * The ruling on D3: a claim that hands a session's copy to its app keeps the copy until the claim's lease ends, where the
  * copy's slot would end before it, and never later. The slot, owned by the claimed row until then, the copy's envelope
  * and owner row, the track's progress, and the record's statement of until when the copy can be delivered all last as
- * long; the claimed row is not written. Nothing, where the slot lasts as long already or another row owns it.
+ * long; the claimed row is not written. Nothing, where the slot lasts as long already; `gone`, where it has ended or
+ * another row owns it.
  */
 export function computeALSessionDeliveryLeaseMutations(
     lease: ALSessionDeliveryLease,
     stored: ALSessionDeliveryLeaseStored
-): readonly ALInboundAdmissionMutation[] {
+): ALSessionDeliveryLeaseWrite {
     const { slot, progress, record } = stored;
-    if (
-        slot?.delivery === undefined || slot.delivery.effectId !== lease.effectId ||
-        slot.delivery.untilMs >= lease.untilMs || progress === undefined || !isALSessionConversation(record)
-    ) {
-        return [];
+    if (slot?.delivery === undefined || slot.delivery.effectId !== lease.effectId) {
+        return { kind: 'gone' };
+    }
+    if (slot.delivery.untilMs >= lease.untilMs || progress === undefined || !isALSessionConversation(record)) {
+        return { kind: 'kept', mutations: [] };
     }
     const kept = toALInboundDeliveryOwnerMutation(slot, lease.effectId, lease.untilMs);
     const envelopeUntilMs = Math.max(slot.ownerRetainUntilMs, lease.untilMs);
     const { msgId, senderId } = slot.msg.id;
-    return toALSessionDeliverableRestated([
+    const mutations = toALSessionDeliverableRestated([
         { kind: 'set-ordering', trackKey: lease.trackKey, snapshot: record },
         kept,
         {
@@ -82,4 +91,5 @@ export function computeALSessionDeliveryLeaseMutations(
             slots: [kept]
         })
     ]);
+    return { kind: 'kept', mutations };
 }

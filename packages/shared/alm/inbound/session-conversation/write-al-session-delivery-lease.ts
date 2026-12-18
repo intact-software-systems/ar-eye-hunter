@@ -41,9 +41,10 @@ export function resolveALSessionClaimLease(input: ResolveALSessionClaimLeaseInpu
 
 /**
  * Keeps a session's copy as long as its claim's lease (`computeALSessionDeliveryLeaseMutations`): `kept` once the copy
- * lasts the claim, `retry` when the write is lost each time it is tried.
+ * lasts the claim; `retry` where the claimed row no longer owns the copy's slot, so the copy is handed to no one and the
+ * delivery decides again, or where the write is lost each time it is tried.
  */
-export async function keepALSessionCopyForClaim(
+export async function writeALSessionDeliveryLease(
     admissionStore: Pick<ALInboundAdmissionStore, 'commitDeliveryLease'>,
     lease: ALSessionDeliveryLease
 ): Promise<'kept' | 'retry'> {
@@ -51,5 +52,5 @@ export async function keepALSessionCopyForClaim(
         attempt: () => admissionStore.commitDeliveryLease(lease),
         isLostWrite: (attempt) => attempt === 'conflict'
     });
-    return written === 'conflict' ? 'retry' : 'kept';
+    return written === 'committed' ? 'kept' : 'retry';
 }

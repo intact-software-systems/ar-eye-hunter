@@ -32,9 +32,9 @@ import {
 import { isAuthorizedStoredWsClientDelivery, toALDeliveryCarrier } from './al-inbound-source-validation.ts';
 import type { ALPersistedInboundEffect } from './al-inbound-work-entry.ts';
 import {
-    keepALSessionCopyForClaim,
-    resolveALSessionClaimLease
-} from './session-conversation/keep-al-session-copy-for-claim.ts';
+    resolveALSessionClaimLease,
+    writeALSessionDeliveryLease
+} from './session-conversation/write-al-session-delivery-lease.ts';
 
 /** The stored surface one eligibility read decided on, so the delivery that follows reads none of it again. */
 export interface ALInboundDeliveryObservation {
@@ -73,7 +73,10 @@ const AL_INBOUND_NOT_DELIVERED_REASONS: Readonly<
 };
 
 /** The rows whose dispatch decisions are recorded: those that hand a message to the app. */
-const AL_INBOUND_DISPATCHING_KINDS: ReadonlySet<string> = new Set(['dispatch-local', 'release-buffered']);
+const AL_INBOUND_DISPATCHING_KINDS: ReadonlySet<ALPersistedInboundEffect['payload']['kind']> = new Set([
+    'dispatch-local',
+    'release-buffered'
+]);
 
 const NOT_READY: ALInboundDeliveryReadiness = { ready: false, observed: undefined };
 const READY_WITHOUT_OBSERVATION: ALInboundDeliveryReadiness = { ready: true, observed: undefined };
@@ -385,7 +388,7 @@ export class ALInboundAdmittedDelivery {
                 rowExpiresAtMs: effect.expireAtTimestamp
             }
         });
-        if (lease !== undefined && await keepALSessionCopyForClaim(this.admissionStore, lease) === 'retry') {
+        if (lease !== undefined && await writeALSessionDeliveryLease(this.admissionStore, lease) === 'retry') {
             this.recordDispatchDecision(effect, msg, 'ordering-retry');
             return 'retry';
         }
