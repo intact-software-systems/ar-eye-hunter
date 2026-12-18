@@ -77,7 +77,6 @@
     .rotate-hint:not([role=status]) { display: none; }
 }
 
-.guide .more-starters { margin: 0 auto; background: transparent; border: none; color: var(--soft); }
 .starter-picker[open] { width: min(96vw, 440px); gap: 8px; max-height: 95dvh; }
 .starter-picker > * { flex-shrink: 0; }
 .starter-picker > svg {
@@ -130,26 +129,59 @@
     gap: 8px;
 }
 .board .ink-area { container-type: size; }
-@container (width < 300px) or (height < 256px) {
-    .ink-area .guide {
-        width: min(100%, 280px);
-        transform: translate(-50%, -50%);
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 6px;
-    }
-    .ink-area .guide :is(strong, span) { display: none; }
-    .ink-area .fish-start { display: contents; }
-    .ink-area .guide button {
-        margin: 0;
-        padding: 0 3px;
-        font-size: 13px;
-        line-height: 1.1;
-        min-width: 0;
-        white-space: normal;
-    }
+
+/* Reserve only the space the starters cannot borrow from the square paper's margins. */
+.drawing-board:has(+ .guide) {
+    --tray: 52px;
+    --reserve: clamp(0px, 2 * var(--tray) - 100cqh + 100cqw, var(--tray));
+    height: calc(100% - var(--reserve));
 }
-@container (height < 94px) {
-    .ink-area .guide { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.guide {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(100%, 460px);
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    text-align: center;
+    color: var(--soft);
+}
+.guide .fish-start { display: contents; }
+.guide :is(strong, span) { display: none; }
+.guide button {
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 3px;
+    font-size: 13px;
+    line-height: 1.1;
+    white-space: normal;
+    color: var(--mint);
+}
+@container (224px <= width < 242px) {
+    .guide button { font-size: 12px; padding-inline: 1px; }
+}
+@container (width < 224px) and (height > 148px) {
+    .drawing-board:has(+ .guide) { --tray: 100px; }
+    .guide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (width > 550px) and (height >= 188px) and (aspect-ratio >= 3/2) {
+    .drawing-board:has(+ .guide) {
+        height: 100%;
+        width: calc(100% - clamp(0px, 324px - 100cqw + 100cqh, 162px));
+    }
+    .guide {
+        inset: 50% 0 auto auto;
+        transform: translateY(-50%);
+        width: 154px;
+        grid-template-columns: 1fr;
+    }
+    @container (height > 390px) {
+        .guide :is(strong, span) { display: block; }
+        .guide strong { font-size: 20px; color: var(--ui-text, #eef5fa); }
+        .guide span { margin-bottom: 8px; }
+    }
 }
 @media (orientation: portrait) {
     .board:has(.live-drawing:not([data-dock])) {

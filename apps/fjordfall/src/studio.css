@@ -245,39 +245,6 @@ canvas {
     border-color: var(--mint);
 }
 
-.guide {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    /* Keep the centre of the canvas free for the first stroke. */
-    transform: translate(-50%, -56px);
-    display: grid;
-    text-align: center;
-    gap: 6px;
-    pointer-events: none;
-    width: max-content;
-    color: var(--soft);
-}
-
-.guide strong {
-    font-size: clamp(20px,3vw,32px);
-    color: var(--ui-text, #eef5fa);
-    letter-spacing: -.8px;
-}
-
-.guide button {
-    pointer-events: auto;
-    color: var(--mint);
-    margin: 12px auto 0;
-}
-
-.fish-start {
-    display: flex;
-    gap: 6px;
-}
-.fish-start button {
-    padding-inline: 8px;
-}
 @media(max-width: 400px), (max-height: 560px) and (orientation: landscape) {
     .drawing-actions .hide-guide {
         width: 52px;
@@ -809,9 +776,6 @@ kbd {
     .tools {
         grid-row: 1/3;
     }
-    .guide { width: 100%; font-size: 13px; gap: 4px; }
-    .fish-start { gap: 4px; justify-content: center; }
-    .fish-start button { padding: 0 4px; line-height: 1.1; margin-top: 8px; }
 
     .build {
         display: grid;
