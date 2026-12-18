@@ -4702,3 +4702,61 @@ The third question and its options, word for word as put to the maintainer on 20
 >      so each route is counted exactly and keeps its copy through any failures. Approves the stored
 >      identity change described above. Needs code, tests and a review round.
 > - Answer: "State it as a limit (Recommended)".
+
+### D1110
+
+- Date: 2026-12-18
+- Status: In force
+- Other entries: amends D671, D673.
+- Question: Item 23's remaining part, and C2-b: how do the queue stores order RESERVED rows by lease
+  end, so that ALM's readiness scan no longer advertises a lapsed lease behind a page of live ones
+  up to one lease late (D673); and what does the reclaim of a browser store need so that a real
+  browser does not refuse it?
+- Options: not recorded; none was put to the maintainer. The fix was queued by the ruling of
+  2026-12-02 on queue claims and lease recovery, word for word: "Queue the fix (Recommended)", whose
+  option put "the lease-end index after C2's reclaim" (readiness plan, item 23).
+- Decision: decided by the implementer within #1197.
+  - **A `due` page of RESERVED rows reads them by reservation start, on every store.** An owner's
+    leases are one length, so start order is lease-end order. Memory places a reserved row at its
+    start in its work index (`toResourceEntryDueEpochNanoseconds`). IndexedDB reads the new index
+    `by-type-status-start-key` (`typeId`, `status`, `reservationStartEpochMs`, `keyString`), over a
+    field only a reserved row carries; the index bumps the ALM schema id to
+    `rallar-alm-2026-12-lease-order`, so #1146's reclaim empties a database of the older schema at a
+    page's first open. PostgreSQL orders by `start_ts, expire_ts, ri_row_id`, the order of the
+    existing `resource_inbox_reserved_timeout_ix`, so no migration. The page keeps no bound of
+    expired rows, as no page of a status other than NEW and RETRY does
+    (`resource-inbox-claim-order.ts`).
+  - **ALM's readiness scan reads all three statuses, NEW, RETRY and RESERVED, in due order**
+    (`read-al-work-ready-at.ts`), where D671 read RESERVED by key. A lapsed lease behind a page of
+    live reservations is advertised at once, except behind a page made only of rows whose own sweep
+    is closed (the finalization sweep for a row that has spent its attempts, the timeout sweep for
+    one with attempts left): those are read but never advertised, so such a page still hides a
+    lapsed lease whose sweep is open, as key order did, until the closed window opens (up to one
+    lease; `docs/rallar-alm-limits.md`). The timeout sweeps are unchanged: each already reached
+    such a lease (#1046).
+  - **The opener's schema reads finish their transactions before the reclaim closes the handle.**
+    `readIndexedDbSchemaIssues` and `readStoredSchemaRow` resolve once their transactions have
+    completed. WebKit, and Chromium under load, report `blocked` for a connection closed with a
+    transaction still in flight, so the opener's own first handle refused its reclaim; Firefox
+    reports none and waits for the transaction. Since those reads queue behind another page's
+    closing write on the stores they read, such a write delays the reclaim instead of refusing it
+    on a database with the current store names (upgrade rule).
+- Reason, as the plan states it: the late advertisement was pinned as behaviour in
+  `outbound-work-readiness-reserved.test.ts`, and the lease-end index waited for the reclaim because
+  on IndexedDB it is a schema change. The blocked reclaim was found red by the two-page spec: WebKit
+  refused every only-page reclaim, and Chromium 9 of 120 under load.
+- Code and tests: `packages/shared/queuebox/indexed-db-queue-box-store.ts`,
+  `packages/shared/queuebox/read-indexed-db-due-entries.ts`,
+  `packages/shared/queuebox/indexed-db-queue-box-entry-codec.ts`,
+  `packages/shared/queuebox/resource-inbox/resource-inbox-claim-order.ts`,
+  `packages/shared-server/queuebox/postgres/p-sql-resource-inbox-reservation-repository.ts`,
+  `packages/shared/alm/work/read-al-work-ready-at.ts`, `packages/shared/alm/work/al-work-queue-port.ts`,
+  `packages/shared/alm/open-indexed-db-admission-database.ts`,
+  `packages/shared/persistence/open-indexed-db.ts`,
+  `packages/tests/shared/queuebox/queue-due-order-contract.ts`,
+  `packages/tests/shared/alm/outbound-work-readiness-reserved.test.ts`,
+  `packages/tests/shared-server/integration/postgres/list-predicate-array-parameters.test.ts`,
+  `packages/tests/shared/persistence/validated-open-transaction-completion.test.ts`,
+  `packages/tests/shared-web/al-runtime/browser-al-storage-reset.test.ts`,
+  `tests/playwright/rallar-black-box/browser-al-schema-reclaim-two-tabs.spec.ts`
+- Source: #1197 (its body, "Changes" and "Acceptance"); readiness plan, item 23.

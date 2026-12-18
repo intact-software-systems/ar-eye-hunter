@@ -751,7 +751,7 @@ peer that owns no children never asks: the retry of a recipient the origin
 already counted is the origin's decision from its receipt (see the outbound
 README for the origin's `no-route` verdict when it owns no child).
 
-The schema identity is `AL_ADMISSION_SCHEMA_ID = 'rallar-alm-2026-10-roster-fence'`. An
+The schema identity is `AL_ADMISSION_SCHEMA_ID = 'rallar-alm-2026-12-lease-order'`. An
 existing browser database at a different schema identity is refused without deletion or
 rewriting, as described under
 ["Selection, failure, and cleanup"](#selection-failure-and-cleanup) below.

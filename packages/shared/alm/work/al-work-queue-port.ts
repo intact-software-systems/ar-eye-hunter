@@ -53,19 +53,17 @@ export interface ReadALWorkPageInput {
     readonly cursor: ResourceInboxWorkPage.Cursor | null;
 }
 
-/** One status of a readiness scan: a scan always starts at the beginning, so it carries no cursor. */
+/**
+ * One status of a readiness scan, read in due order (`ResourceInboxWorkPage.Order`): each work type's earliest rows of
+ * the status. A scan always starts at the beginning, so it carries no cursor.
+ */
 export interface ReadALWorkPageScanInput {
     readonly status: EntityStatus;
     readonly maxToRead: number;
-    /** `due` reads each work type's earliest rows of the status; `key` reads whole pages in work-type order. */
-    readonly order: ResourceInboxWorkPage.Order;
 }
 
 export interface ALWorkPageScan {
-    /**
-     * Rows of this status, each work type's in the order the scan named: at most `maxToRead` per work type for a `due`
-     * scan, at most `maxToRead` in all for a `key` scan.
-     */
+    /** Rows of this status, each work type's in due order: at most `maxToRead` per work type. */
     readonly entries: readonly ResourceEntry[];
     /** The queue holds more rows of this status than the scan returned. */
     readonly hasMoreEntries: boolean;
@@ -396,11 +394,10 @@ function toReleaseDisposition(
 }
 
 /**
- * Reads every status of a scan across every type in `workTypes` from one repository call, each type's page in the
- * order the scan names. A `due` status keeps every type's page whole: a scan may rate one type's rows later than
- * their own next time, so a cut across types would let that type's rows take another type's due rows' places. A
- * `key` status keeps whole per-type pages in type order, cut at the cap. Either way it reports whether the queue
- * held more rows than the scan returned, which a page that stopped at its bound of expired rows says it did.
+ * Reads every status of a scan across every type in `workTypes` from one repository call, each type's page in due
+ * order. It keeps every type's page whole: a scan may rate one type's rows later than their own next time, so a cut
+ * across types would let that type's rows take another type's due rows' places. It reports whether the queue held
+ * more rows than the scan returned, which a page that stopped at its bound of expired rows says it did.
  */
 async function readMergedALWorkPageScans(
     queue: QueueBoxResourceEntryRepository,
@@ -414,7 +411,7 @@ async function readMergedALWorkPageScans(
                 typeId,
                 status: input.status,
                 maxToRead: input.maxToRead,
-                order: input.order,
+                order: 'due',
                 cursor: null
             }))
         )
@@ -427,18 +424,12 @@ async function readMergedALWorkPageScans(
                 page.expiredBoundDueTs === null ? [] : [[types[typeIndex], page.expiredBoundDueTs] as const]
             )
         );
-        return input.order === 'due'
-            ? {
-                entries,
-                hasMoreEntries: expiredBoundDueTsByType.size > 0 ||
-                    typePages.some((page) => page.entries.length >= input.maxToRead),
-                expiredBoundDueTsByType
-            }
-            : {
-                entries: entries.slice(0, input.maxToRead),
-                hasMoreEntries: entries.length >= input.maxToRead,
-                expiredBoundDueTsByType
-            };
+        return {
+            entries,
+            hasMoreEntries: expiredBoundDueTsByType.size > 0 ||
+                typePages.some((page) => page.entries.length >= input.maxToRead),
+            expiredBoundDueTsByType
+        };
     });
 }
 

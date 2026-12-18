@@ -36,9 +36,9 @@ function toHeldSendRow(effectId: string, startMs: number, nowMs: number): Resour
 
 /**
  * More than a page of held sends, as retained claims leave them under a transport hold: the row whose key sorts last
- * was reserved first and its lease has ended; every other row was reserved later and its lease runs on.
+ * was reserved first, at `firstStartMs`; every other row was reserved later and its lease runs on.
  */
-function toHeldSendRows(nowMs: number): { rows: ResourceEntry[]; leaseEnded: ResourceEntry; } {
+function toHeldSendRows(nowMs: number, firstStartMs: number): { rows: ResourceEntry[]; first: ResourceEntry; } {
     const effectIds = Array.from({ length: AL_OUTBOUND_WORK_PAGE_SIZE + 1 }, (_, index) => `send:held-${index}`)
         .sort((left, right) =>
             toKeyAsString(toALOutboundWorkKey(NAMESPACE, left)).localeCompare(
@@ -46,34 +46,38 @@ function toHeldSendRows(nowMs: number): { rows: ResourceEntry[]; leaseEnded: Res
             )
         );
     const rows = effectIds.map((effectId, index) =>
-        toHeldSendRow(
-            effectId,
-            index === AL_OUTBOUND_WORK_PAGE_SIZE
-                ? nowMs - AL_OUTBOUND_WORK_LEASE_MS - 1_000
-                : nowMs - LATER_BATCH_AGE_MS,
-            nowMs
-        )
+        toHeldSendRow(effectId, index === AL_OUTBOUND_WORK_PAGE_SIZE ? firstStartMs : nowMs - LATER_BATCH_AGE_MS, nowMs)
     );
-    return { rows, leaseEnded: rows[AL_OUTBOUND_WORK_PAGE_SIZE] };
+    return { rows, first: rows[AL_OUTBOUND_WORK_PAGE_SIZE] };
 }
 
 describe.each(OUTBOUND_WORK_STORES)('reserved outbound work beyond one page on the %s store', (_store, createStore) => {
-    it('answers the earliest lease end the key-ordered page shows, within one lease of the probe, though a lease behind the page has ended', async () => {
-        // A pinned gap (plans/backlog.md, RESERVED rows): no store orders reserved rows by lease end, so the scan reads
-        // them in key order and a lease that ended behind a full page is advertised at the earliest lease end the page
-        // holds. A lease-end order is expected to turn this red.
+    async function readReadyAt(nowMs: number, firstStartMs: number): Promise<{ readyAtMs: number | undefined; first: ResourceEntry; }> {
         const port = createOutboundWorkPort(createStore(), new Set([toALOutboundWorkType(NAMESPACE)]));
-        const nowMs = Date.now();
-        const { rows, leaseEnded } = toHeldSendRows(nowMs);
+        const { rows, first } = toHeldSendRows(nowMs, firstStartMs);
         for (const row of rows) {
             await port.retainIfAbsent(row);
         }
+        return { readyAtMs: await readALOutboundWorkReadyAt(port, nowMs, EVERY_GATE_OPEN), first };
+    }
 
-        const readyAtMs = await readALOutboundWorkReadyAt(port, nowMs, EVERY_GATE_OPEN);
+    it('answers now for a lease that ended behind a full page of later reservations', async () => {
+        // The scan reads reserved rows by reservation start, so the row reserved first leads the page wherever its key
+        // sorts. A page in key order held only the later reservations and answered their lease end, up to a lease late.
+        const nowMs = Date.now();
 
-        const leaseEndedAtMs = Number(leaseEnded.dequeueAudit.startTs?.epochMilliseconds) + AL_OUTBOUND_WORK_LEASE_MS;
-        expect(leaseEndedAtMs).toBeLessThan(nowMs);
-        expect(readyAtMs).toBe(nowMs - LATER_BATCH_AGE_MS + AL_OUTBOUND_WORK_LEASE_MS);
-        expect(readyAtMs).toBeLessThanOrEqual(nowMs + AL_OUTBOUND_WORK_LEASE_MS);
+        const { readyAtMs, first } = await readReadyAt(nowMs, nowMs - AL_OUTBOUND_WORK_LEASE_MS - 1_000);
+
+        expect(Number(first.dequeueAudit.startTs?.epochMilliseconds) + AL_OUTBOUND_WORK_LEASE_MS).toBeLessThan(nowMs);
+        expect(readyAtMs).toBe(nowMs);
+    });
+
+    it('answers the earliest lease end though its row sorts behind a full page of later reservations', async () => {
+        const nowMs = Date.now();
+        const firstStartMs = nowMs - AL_OUTBOUND_WORK_LEASE_MS + 1_000;
+
+        const { readyAtMs } = await readReadyAt(nowMs, firstStartMs);
+
+        expect(readyAtMs).toBe(firstStartMs + AL_OUTBOUND_WORK_LEASE_MS);
     });
 });

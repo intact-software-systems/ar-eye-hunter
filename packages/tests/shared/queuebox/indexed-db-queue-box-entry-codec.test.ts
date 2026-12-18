@@ -119,6 +119,24 @@ describe('IndexedDB queue entry codec', () => {
             .toThrow(new TypeError('IndexedDB queue fairness timestamp differs from its next timestamp'));
     });
 
+    it('indexes a reserved row at its reservation start, at its creation instant when it has none, and no other row', () => {
+        const started: ResourceEntry = {
+            ...createUndatedEntry(EntityStatus.RESERVED),
+            dequeueAudit: { startTs: Temporal.Instant.from('2026-09-30T12:00:01.500900Z'), attempts: 1 }
+        };
+
+        expect(
+            [started, createUndatedEntry(EntityStatus.RESERVED), createRetryEntry()].map((entry) => encodeStoredResourceEntry(entry, 0).reservationStartEpochMs)
+        ).toEqual([Date.parse('2026-09-30T12:00:01.500Z'), Date.parse('2026-09-30T12:00:00.123Z'), undefined]);
+    });
+
+    it('rejects a reserved row stored without its reservation start index time', () => {
+        const { reservationStartEpochMs: _derived, ...unindexed } = encodeStoredResourceEntry(createUndatedEntry(EntityStatus.RESERVED), 0);
+
+        expect(() => decodeStoredResourceEntryValue(unindexed))
+            .toThrow(new TypeError('IndexedDB queue reservation start (ms) differs from its dequeue audit'));
+    });
+
     it('rejects a row whose timestamp string does not parse', () => {
         const stored = encodeStoredResourceEntry(createRetryEntry(), 0);
 

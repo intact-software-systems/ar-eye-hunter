@@ -141,6 +141,13 @@ describe('Postgres list predicates', () => {
                 reservationInput: RESERVATION,
                 contextClaim: undefined
             });
+            await reservations.readWorkPage({
+                typeId: EnqueuedType.APP_INBOX,
+                status: EntityStatus.RESERVED,
+                maxToRead: 16,
+                order: 'due',
+                cursor: null
+            });
 
             expect(plans.map(toIndexNames)).toEqual([
                 ['resource_inbox_due_ix', 'resource_inbox_ix', 'resource_inbox_reserved_timeout_ix'],
@@ -148,11 +155,13 @@ describe('Postgres list predicates', () => {
                 ['resource_inbox_reserved_timeout_ix'],
                 ['resource_inbox_reserved_timeout_ix'],
                 ['resource_inbox_ix'],
-                ['resource_inbox_due_ix', 'ri_pk']
+                ['resource_inbox_due_ix', 'ri_pk'],
+                ['resource_inbox_reserved_timeout_ix']
             ]);
             for (const plan of plans) {
                 expect(plan).not.toContain('Seq Scan on resource_inbox');
             }
+            expect(plans.at(-1)).not.toMatch(/\bSort\b/u);
         });
     });
 
