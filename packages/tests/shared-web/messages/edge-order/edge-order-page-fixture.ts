@@ -101,9 +101,10 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
         sent[carrier].push(message);
         return await Promise.resolve(toQueuedMessageAdmission(message));
     };
+    const serverTime = createDefaultBrowserServerClockFixture(() => Date.now());
     const context = createDefaultApiMiddlewareTestDouble({
         session: { sessionId: input.sessionId },
-        serverTime: createDefaultBrowserServerClockFixture(() => Date.now()),
+        serverTime,
         middleware: {
             rtcRxStreamer: { enqueueOutboxIfAbsent: admit('rtc') },
             webSocketQueueBox: { enqueueOutboxIfAbsent: admit('ws') },
@@ -234,7 +235,7 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
                 traceId: message.id.traceId
             }),
         detach: () => controller.subscriptions.dropHeldEdgeOrderMessages(),
-        endClock: async () => await context.serverTime.close()
+        endClock: async () => await serverTime.close()
     };
 }
 
