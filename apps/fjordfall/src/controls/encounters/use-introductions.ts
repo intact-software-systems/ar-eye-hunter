@@ -29,6 +29,7 @@ export function sharedGreeting(a: CompanionBond, b: CompanionBond) {
 export type Visit = 'Dance' | 'Ride' | 'Party';
 interface Meeting {
     readonly activity?: Visit;
+    readonly ride?: GroundPoint & { land(): boolean; };
     readonly guest: CompanionBond;
     readonly resident: CompanionBond;
     readonly visitor: string;
@@ -54,7 +55,7 @@ function useGreeting({ scene, meeting, idea }: GreetingScene, finish: (met: Meet
             id: visitor,
             focus: idea,
             exchange: meeting.exchange,
-            ride: meeting.activity === 'Ride',
+            ride: meeting.ride,
             reaction: companionReaction(guest.personality ?? 'Curious', 'Visit'),
             answer: {
                 id: resident.object,
@@ -98,6 +99,7 @@ export function useIntroductions(scene: FjordScene, state: ReturnType<typeof use
     }, [meeting, play?.solo]);
     useGreeting({ scene, meeting, idea }, (met) => {
         show(undefined);
+        met.ride?.land();
         if (met.activity || !lively || !play || (met.automatic && guest !== met.guest) || !canPlay(met.resident)) {
             return;
         }
@@ -198,6 +200,10 @@ export function useIntroductions(scene: FjordScene, state: ReturnType<typeof use
         ) {
             return false;
         }
+        const ride = activity === 'Ride' ? play.solo.current.offerLift(resident.object) : undefined;
+        if (activity === 'Ride' && !ride) {
+            return false;
+        }
         met.current.add(resident.object);
         stop();
         const first = !haveMet(guest, resident);
@@ -206,6 +212,7 @@ export function useIntroductions(scene: FjordScene, state: ReturnType<typeof use
             resident,
             visitor,
             first,
+            ride,
             activity,
             exchange: activity === 'Dance' || activity === 'Party'
                 ? { resident: true, trick: pairDance(guest, resident), duet: true }

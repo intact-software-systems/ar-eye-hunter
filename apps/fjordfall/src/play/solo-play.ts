@@ -16,7 +16,7 @@ import type { WorldPortal } from '../world/storage/workspace-slot.ts';
 import { setRoutines, type CompanionRoutine, type RoutineStop } from './companion-routine.ts';
 import { explorerActivity } from './explorer-activity.ts';
 import type { ExplorerGesture, GesturePose } from './explorer-gesture.ts';
-import { beginInspection, greetingStep } from './inspection.ts';
+import { beginInspection, clearHop, greetingStep } from './inspection.ts';
 import { nearestVisible } from './nearest-interaction.ts';
 import { defaultWalkingPitch, Participant } from './participant.ts';
 import type { CartPose } from './physics/cart.ts';
@@ -270,6 +270,40 @@ export class SoloPlay {
     }
     visitCreation(id: string, aspect: number) {
         startAtCreation(this.session, { id, aspect, visit: true });
+    }
+    offerLift(id: string) {
+        const { companion, byId, restingOriginals } = this.session;
+        const peer = byId.get(id);
+        if (
+            !peer || !companion || companion.movement === 'Swim' || !restingOriginals.has(peer) ||
+            peer.routine || !this.canIntroduce(id)
+        ) {
+            return;
+        }
+        const origin = peer.box;
+        const space = this.session.space();
+        for (const [dx, dz] of [[2, 0], [-2, 0], [0, -2], [0, 2]]) {
+            const stop = { ...origin, x: origin.x + dx, z: origin.z + dz };
+            if (!clearHop(peer, stop, space, companion.body)) {
+                continue;
+            }
+            peer.inspection = undefined;
+            return {
+                x: stop.x,
+                z: stop.z,
+                land: () => {
+                    if (
+                        this.session.companion !== companion || byId.get(id) !== peer || peer.routine ||
+                        peer.box.x !== origin.x || peer.box.z !== origin.z || !this.canIntroduce(id) ||
+                        !clearHop(peer, stop, this.session.space(), companion.body)
+                    ) {
+                        return false;
+                    }
+                    peer.box = stop;
+                    return true;
+                }
+            };
+        }
     }
     greetNeighbour(id: string, visitor: CompanionPersonality, host: CompanionPersonality) {
         const { byId, companion, tick } = this.session;

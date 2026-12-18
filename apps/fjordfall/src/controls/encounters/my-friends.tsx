@@ -115,6 +115,7 @@ interface IntroductionProps {
 }
 
 function Introduction({ state, friend, meet }: IntroductionProps) {
+    const [offer, ask] = useState(false);
     const [away, update] = useState(false);
     const known = haveMet(state.bond, friend);
     const here = friend.world === state.world.id;
@@ -135,12 +136,27 @@ function Introduction({ state, friend, meet }: IntroductionProps) {
                                 Dance together
                             </button>
                             {state.bond.movement !== 'Swim' && (!friend.movement || friend.movement === 'Ground') && (
-                                <button
-                                    disabled={state.busy || state.waiting}
-                                    onClick={() => update(!meet('Ride'))}
-                                >
-                                    {state.bond.movement === 'Fly' ? 'Offer a ride' : 'Borrow wings for a ride'}
-                                </button>
+                                offer
+                                    ? (
+                                        <>
+                                            <small>Fly your friend to a clear spot nearby?</small>
+                                            <button onClick={() => ask(false)}>No thanks</button>
+                                            <button
+                                                disabled={state.busy || state.waiting}
+                                                onClick={() => update(!meet('Ride'))}
+                                            >
+                                                Fly together
+                                            </button>
+                                        </>
+                                    )
+                                    : (
+                                        <button
+                                            disabled={state.busy || state.waiting}
+                                            onClick={() => ask(true)}
+                                        >
+                                            {state.bond.movement === 'Fly' ? 'Offer a ride' : 'Borrow wings for a ride'}
+                                        </button>
+                                    )
                             )}
                             {friend.house && (
                                 <button
@@ -153,7 +169,13 @@ function Introduction({ state, friend, meet }: IntroductionProps) {
                             <DanceLesson state={state} friend={friend} />
                         </>
                     )}
-                    {away && <small role="status">Bring both friends close together with a clear view.</small>}
+                    {away && (
+                        <small role="status">
+                            {offer
+                                ? 'Try a resting friend with room to land.'
+                                : 'Bring both friends close together with a clear view.'}
+                        </small>
+                    )}
                 </>
             )}
         </>

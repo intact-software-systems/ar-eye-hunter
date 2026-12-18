@@ -51,6 +51,9 @@ test('a visitor borrows wings for a short ride at the decorated house', async ({
         await button(page, label).click({ timeout: 5500 });
     }
     await button(page, 'Borrow wings for a ride').click({ timeout: 2000 });
+    await button(page, 'No thanks').click({ timeout: 2000 });
+    await button(page, 'Borrow wings for a ride').click();
+    await button(page, 'Fly together').click();
     await button(page, 'Land now').click();
     await button(page, 'My companion').click();
     await button(page, 'My friends').click();

@@ -64,3 +64,30 @@ it('keeps an automatic meeting near the chosen corner, moving and forgetting the
     expect(play.canIntroduce(resident.id, resident)).toBe(true);
     expect(play.canIntroduce(resident.id)).toBe(true);
 });
+
+it('a flyer ferries a resting walker to clear ground only on arrival', () => {
+    const host = createObject(world, 'host', { x: 0, z: -4 });
+    const play = new SoloPlay({ ...world, objects: [host] });
+    const traveller = { home: guest, travelling: true, here: false, resting: [restingCompanion(host)] };
+    play.setCompanion({ ...traveller, movement: 'Fly' });
+    const pose = () => play.advance(0, idleInput).poses.find((pose) => pose.id === host.id)!;
+    const flight = play.offerLift(host.id)!;
+    expect(pose()).toMatchObject({ x: host.x, z: host.z });
+    expect(flight.land()).toBe(true);
+    expect(pose()).toMatchObject({ x: flight.x, z: flight.z });
+    expect(Math.hypot(host.x - flight.x, host.z - flight.z)).toBeGreaterThan(1);
+    expect(flight.land()).toBe(false);
+});
+
+it('cancels a landing when its resident is removed during the ride', () => {
+    const play = new SoloPlay({ ...world, objects: [guest, resident] });
+    const traveller = { home: guest, travelling: true, here: true, entry: 'meeting' } as const;
+    play.setCompanion({ ...traveller, resting: [restingCompanion(resident)] });
+    const flight = play.offerLift(resident.id)!;
+    play.setCompanion(traveller);
+    expect(flight.land()).toBe(false);
+    expect(play.advance(0, idleInput).poses.find((pose) => pose.id === resident.id)).toMatchObject({
+        x: resident.x,
+        z: resident.z
+    });
+});

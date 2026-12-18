@@ -1,4 +1,5 @@
 import type { CompanionPersonality } from '../world/companion-choice.ts';
+import type { GroundPoint } from '../world/fjord-world.ts';
 import type { FavouriteExchange } from '../world/trick-preference.ts';
 import { computeLifePose, type LifeReaction } from './life-performance.ts';
 
@@ -18,7 +19,7 @@ export function companionReaction(personality: CompanionPersonality, occasion: E
 }
 
 export interface CompanionGesture {
-    readonly ride?: boolean;
+    readonly ride?: GroundPoint;
     readonly focus?: string;
     readonly id: string;
     readonly start: number;

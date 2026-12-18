@@ -66,7 +66,15 @@ function showGreetings(stage: SceneStage, tick: number) {
             const mount = Math.min(1, 4 * t, 4 * (1 - t));
             const seat = walker.root.position;
             const bird = flyer.root.position;
+            const glide = Math.max(0, Math.min(1, (t - .25) * 2));
+            const landing = meeting.ride;
+            const x = seat.x + (landing.x - seat.x) * glide;
+            const z = seat.z + (landing.z - seat.z) * glide;
+            bird.x += (x - bird.x) * mount;
+            bird.z += (z - bird.z) * mount;
             bird.y += rise * .65;
+            seat.x = x;
+            seat.z = z;
             seat.x += (bird.x - seat.x) * mount;
             seat.z += (bird.z - seat.z) * mount;
             seat.y += (bird.y + flyer.bodyHeight - seat.y) * mount + .36 * Math.sin(Math.PI * mount);

@@ -1,4 +1,4 @@
-import { terrainCell } from '../terrain/voxel-world.ts';
+import { groundLevel, terrainCell } from '../terrain/voxel-world.ts';
 import type { CompanionPersonality } from '../world/companion-choice.ts';
 import { onGround, type Footprint } from '../world/geometry/footprint.ts';
 import type { PlaySpace } from './physics/play-space.ts';
@@ -114,4 +114,25 @@ export function greetingStep(actor: PlayObject, peer: PlayObject, view: Viewing)
         greeting: true,
         stop: { ...box, x: box.x + amount * dx / distance, z: box.z + amount * dz / distance }
     };
+}
+
+// Keep the starting pad reserved until touchdown. Recheck the entire short hop
+// so a new wall, trigger or another arriving visitor can cancel it safely.
+export function clearHop(actor: PlayObject, stop: Footprint, space: PlaySpace, flyer: PlayObject) {
+    const area = {
+        ...space,
+        floor: actor.floor,
+        objects: space.objects.filter((other) => other !== actor && other !== flyer)
+    };
+    const { x, z } = actor.box;
+    for (let i = 1; i <= 16; i++) {
+        const point = { ...stop, x: x + (stop.x - x) * i / 16, z: z + (stop.z - z) * i / 16 };
+        if (
+            !clear(point, actor, area) ||
+            (space.terrain && groundLevel(space.terrain, point) !== actor.floor)
+        ) {
+            return false;
+        }
+    }
+    return true;
 }

@@ -58,3 +58,20 @@ visit. Quiet keeps the manual invitation. No visits build up while away.
 WebKit first missed the ride action. Two phone journeys then passed
 including manual landing, dance interruption and ending a porch party.
 The focused group of 122 tests and app type check passed.
+
+### 2E follow-up · Fly together
+
+Review showed the greeting lifted the passenger in place. The first two
+new simulation checks lacked a landing and the browser lacked a decline
+action. **No thanks** now dismisses the offer. **Fly together** checks
+a two-metre hop to a nearby clear pad. The animation carries the walker
+over and the simulation moves that resident on touchdown for the rest
+of this visit. The original spot stays reserved until then. **Land now**,
+losing sight, switching friends or finding the destination blocked leaves
+the original position intact. No cargo, home or lesson moves. The offer
+requires an idle resident and skips walkers on errands or meeting routes.
+
+Six introduction checks and two WebKit phone visits passed including
+decline, re-offer, interruption and party. Review confirmed a house alone
+does not occupy the walker. A flat clear hop is required. This is still
+a maker invitation, with borrowed wings available for walking visitors.
