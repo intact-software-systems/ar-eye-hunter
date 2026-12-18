@@ -1,23 +1,19 @@
 import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from '../../../../../shared/api/api-json-value.ts';
 import { isNonnegativeInteger } from '../../../browser/diagnostic-recording/routine-diagnostic-values.ts';
 import { computeDurationSummary, type DurationSummary } from '../../mixed-rtc/timing/compute-duration-summary.ts';
-import { decodeRtcPoolObservation } from '../decode-rtc-pool-observation.ts';
-import { decodeEventLoopLagSample } from '../decode-rtc-timing.ts';
+import { computeConcurrentWork, type ConcurrentWork, type ReplicaJournals } from './compute-concurrent-work.ts';
 
-interface PressureWindow {
+interface PressureWindow extends ReplicaJournals {
     readonly marker: ApiJsonValue;
     readonly events: readonly ApiJsonValue[];
-    readonly firstCleanupAtEpochMs: number | null;
     readonly treatment: { readonly mode: 'delay'; readonly delayMs: number; } | {
         readonly mode: 'load';
         readonly limit: number;
         readonly concurrency: number;
     };
-    readonly timings: readonly ApiJsonObject[];
-    readonly pool: readonly ApiJsonValue[];
 }
 
-interface FormationPressure {
+interface FormationPressure extends ConcurrentWork {
     readonly mode: 'delay' | 'load';
     readonly firstStartAfterOpeningMs: number | null;
     readonly lastReleaseAfterFirstStartMs: number | null;
@@ -29,8 +25,6 @@ interface FormationPressure {
     readonly unfinished: number;
     readonly heldMs: DurationSummary | null;
     readonly handlerMs: DurationSummary | null;
-    readonly eventLoopMaxLagMs: DurationSummary;
-    readonly transactionWaitMs: DurationSummary;
 }
 
 interface FormationMarker {
@@ -49,31 +43,6 @@ function readMarker(marker: ApiJsonValue): FormationMarker | null {
         throw new Error('Invalid formation activation');
     }
     return { openingAtEpochMs: marker.openingAtEpochMs, armedAtEpochMs: marker.armedAtEpochMs };
-}
-
-// These are concurrent observations on this replica, not a join to individual requests.
-function concurrentWork(
-    input: PressureWindow,
-    first: number | null
-): Pick<FormationPressure, 'transactionWaitMs' | 'eventLoopMaxLagMs'> {
-    const end = input.firstCleanupAtEpochMs;
-    const waits: number[] = [];
-    const lag: number[] = [];
-    if (first !== null && end !== null) {
-        for (const row of input.pool) {
-            const lease = decodeRtcPoolObservation(row);
-            if (lease?.kind === 'transaction' && lease.at >= first && lease.at < end) {
-                waits.push(lease.ms);
-            }
-        }
-        for (const row of input.timings) {
-            const sample = decodeEventLoopLagSample(row);
-            if (sample && sample.atEpochMs - sample.durationMs >= first && sample.atEpochMs < end) {
-                lag.push(sample.details.maxLagMs);
-            }
-        }
-    }
-    return { transactionWaitMs: computeDurationSummary(waits), eventLoopMaxLagMs: computeDurationSummary(lag) };
 }
 
 function checkTreatment(event: ApiJsonObject, treatment: PressureWindow['treatment']): void {
@@ -157,6 +126,6 @@ export function computeFormationPressure(input: PressureWindow): FormationPressu
         verified: durations.length,
         heldMs: treatment.mode === 'delay' ? summary : null,
         handlerMs: treatment.mode === 'load' ? summary : null,
-        ...concurrentWork(input, first)
+        ...computeConcurrentWork(input, first)
     };
 }
