@@ -2486,10 +2486,10 @@ so a message whose deadline passes behind a slow listener is still
 judged on the same timeline, as neither its start nor its run time needs that
 clock. The application can so be handed a message past its deadline by at most
 the time the stream's release timers ran late, plus the page's own sorting work
-at the decision, as long as the connect's clock
-keeps pace with the page's own from the turn's decision on. A refresh that steps
-the connect's clock forward meanwhile adds that step; a step back never does. An
-application that must not act on a message past its deadline compares
+at the decision, as long as the connect's clock keeps pace with the page's own
+from the turn's decision on. A refresh that steps the connect's clock forward
+meanwhile adds that step; a step back never does. An application that must not
+act on a message past its deadline compares
 `message.raw.constraints.expiresAtMs` with its own clock in its listener.
 
 What remains. Run time and waits are measured on the page's own clock, so page
