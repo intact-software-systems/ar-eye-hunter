@@ -1222,3 +1222,69 @@ test('a stale terrain preview cannot overwrite another builder’s weather', asy
     await leave(visitor);
     await leave(page);
 });
+
+test('a private show introduces just one chosen drawing without sharing the project', async ({ page, peer, baseURL }) => {
+    const host = await startPlayer(page);
+    const guest = await startPlayer(await peer.newPage({ baseURL }));
+    await button(page, 'Try the trout').click();
+    await place(page);
+    await expect(button(page, 'Saved')).toBeVisible();
+    const original = await exported(page);
+    await button(page, 'Worlds').click();
+    await button(page, 'Together').click();
+    await button(page, 'Put on a show').click();
+    await expect(button(page, 'Preview stage')).toBeDisabled();
+    await page.getByRole('button', { name: /Creation 1 ·/ }).first().click();
+    await button(page, 'Preview stage').click();
+    await expect(page.getByLabel('Invitation preset')).toHaveValue('View only');
+    await expect(page.getByLabel('Include my drawing canvas')).toHaveCount(0);
+    await page.getByLabel('Invitation preset').selectOption('Play together');
+    await page.getByLabel('Create account').check();
+    await page.getByLabel('Username').fill(host.username);
+    await page.getByLabel('Password').fill(host.password);
+    await button(page, 'Host show').click();
+    await button(page, 'Host · 1').click();
+    const code = await page.getByLabel('Room code').inputValue();
+    await page.keyboard.press('Escape');
+    await together(guest, code);
+    const shared = await exported(guest.page);
+    expect(shared.objects.map((item) => item.name)).toEqual(['Star']);
+    expect(shared.sketch.grid.some(Boolean)).toBe(false);
+    await button(page, 'Enter world').click();
+    await button(guest.page, 'Interact with Star').click();
+    await button(page, 'Edit world').click();
+    await leave(guest.page);
+    await leave(page);
+    expect(await exported(page)).toEqual(original);
+});
+
+test('a visiting racer can win the course while both players see the same finish', async ({ page, peer, baseURL }) => {
+    const host = await startPlayer(page);
+    const visitor = await peer.newPage({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true });
+    const guest = await startPlayer(visitor);
+    await button(page, 'Build').click();
+    await button(page, 'Games').click();
+    await button(page, 'Race').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await together(guest, await share(host, 'Play together'));
+    await button(page, 'Enter world').click();
+    await expect(visitor.getByText(/Pass the blue gates/)).toBeVisible();
+    await visitor.keyboard.down('w');
+    try {
+        // Bound each leg separately. A slow renderer may also skip an intermediate scoreboard frame.
+        await expect(visitor.getByText(/^[123] \/ 3 ·/)).toBeVisible({ timeout: 20000 });
+        await expect(visitor.getByText(/^[23] \/ 3 ·/)).toBeVisible({ timeout: 20000 });
+        await expect(visitor.getByText(/^3 \/ 3 · \d+s · Place 1$/)).toBeVisible({ timeout: 20000 });
+        await expect(page.getByText(/^0 \/ 3 · \d+s · Place 2$/)).toBeVisible();
+        const finish = page.getByText(/ won$/);
+        await expect(finish).toBeVisible();
+        await expect(visitor.getByText(await finish.innerText(), { exact: true })).toBeVisible();
+    }
+    finally {
+        await visitor.keyboard.up('w');
+    }
+    await button(page, 'Edit world').click();
+    await expect(button(visitor, 'Guest · 1')).toBeVisible();
+    await leave(visitor);
+    await leave(page);
+});

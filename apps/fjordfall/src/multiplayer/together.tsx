@@ -10,7 +10,10 @@ import {
 
 import { PanelStep, usePanelStep } from '../controls/actions/panel-step.tsx';
 import { createSketch } from '../drawing/extrusion.ts';
+import { Thumbnail } from '../rules/target-picker.tsx';
+import type { FjordWorld } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
+import { ChoosePerformers } from './choose-performers.tsx';
 import type { Login } from './connect-room.ts';
 import { invitations, type Invitation } from './host-permissions.ts';
 import { RoomSession } from './room-session.ts';
@@ -21,7 +24,7 @@ interface TogetherProps {
     readonly expanded?: boolean;
 }
 
-type Intent = 'Host' | 'Join';
+type Intent = 'Host' | 'Join' | 'Show';
 
 interface RoomSetupProps {
     readonly studio: Studio;
@@ -61,6 +64,7 @@ export function Together({ studio, expanded }: TogetherProps) {
 }
 
 function RoomSetup({ studio, cancel }: RoomSetupProps) {
+    const [stage, prepare] = useState<FjordWorld>();
     const [intent, choose] = useState<Intent>();
     const [previous, remember] = useState<Intent>();
     const [code, setCode] = useState('');
@@ -73,25 +77,33 @@ function RoomSetup({ studio, cancel }: RoomSetupProps) {
                 <span>Share a copy of your current world.</span>
                 <button autoFocus={previous === 'Join'} onClick={() => choose('Join')}>Join</button>
                 <span>Enter a friend’s room code.</span>
+                <button autoFocus={previous === 'Show'} onClick={() => choose('Show')}>Put on a show</button>
+                <span>Invite friends to make your drawings dance.</span>
                 <button onClick={cancel}>Cancel</button>
             </div>
         );
     }
 
     function back() {
+        if (stage) {
+            prepare(undefined);
+            return;
+        }
+        setInvitation('View only');
         remember(intent);
         choose(undefined);
     }
 
-    const room = intent === 'Host'
+    const room = intent !== 'Join'
         ? { roomId: '', capacity: Number(capacity), invitation }
         : { roomId: code.trim() };
 
-    return (
-        <RoomForm {...{ studio, cancel, back, intent, room }}>
-            {intent === 'Host'
+    const form = (
+        <RoomForm {...{ studio, cancel, back, intent, room, stage }}>
+            {intent !== 'Join'
                 ? (
                     <HostSettings
+                        stage={stage}
                         world={studio.snapshot().world.name}
                         {...{ invitation, setInvitation, capacity, setCapacity }}
                     />
@@ -108,16 +120,20 @@ function RoomSetup({ studio, cancel }: RoomSetupProps) {
                 )}
         </RoomForm>
     );
+    return intent === 'Show'
+        ? <ChoosePerformers studio={studio} back={back} next={prepare} preview={stage && form} />
+        : form;
 }
 
 interface RoomFormProps extends RoomSetupProps {
     readonly back: () => void;
+    readonly stage?: FjordWorld;
     readonly intent: Intent;
     readonly room: Pick<Login, 'roomId' | 'capacity' | 'invitation'>;
     readonly children: ReactNode;
 }
 
-function RoomForm({ studio, intent, room, back, cancel, children }: RoomFormProps) {
+function RoomForm({ studio, intent, room, back, cancel, children, stage }: RoomFormProps) {
     const form = useRoomForm(back);
     const missingCode = intent === 'Join' && !room.roomId;
     function connect(event: FormEvent<HTMLFormElement>) {
@@ -134,7 +150,7 @@ function RoomForm({ studio, intent, room, back, cancel, children }: RoomFormProp
         };
         const privateCanvas = intent === 'Host' && !account.has('includeCanvas');
         void studio.join((world) =>
-            RoomSession.open(login, privateCanvas ? { ...world, sketch: createSketch() } : world)
+            RoomSession.open(login, stage ?? (privateCanvas ? { ...world, sketch: createSketch() } : world))
         );
     }
 
@@ -148,7 +164,7 @@ function RoomForm({ studio, intent, room, back, cancel, children }: RoomFormProp
                 <button type="button" onClick={back}>Back</button>
                 <button type="button" onClick={cancel}>Cancel</button>
                 <button className="primary" disabled={missingCode}>
-                    {intent === 'Host' ? 'Share copy' : 'Join room'}
+                    {stage ? 'Host show' : intent === 'Host' ? 'Share copy' : 'Join room'}
                 </button>
             </div>
         </form>
@@ -191,6 +207,7 @@ function AccountFields() {
 }
 
 interface HostSettingsProps {
+    readonly stage?: FjordWorld;
     readonly world: string;
     readonly invitation: Invitation;
     readonly setInvitation: (invitation: Invitation) => void;
@@ -198,14 +215,33 @@ interface HostSettingsProps {
     readonly setCapacity: (capacity: string) => void;
 }
 
-function HostSettings({ world, invitation, setInvitation, capacity, setCapacity }: HostSettingsProps) {
+function HostSettings({ stage, world, invitation, setInvitation, capacity, setCapacity }: HostSettingsProps) {
     const { role, hint } = invitations[invitation];
     return (
         <>
-            <span>
-                Share <strong>{world}</strong>{' '}
-                and its placed creations. The original stays on this device. Only give friends the code.
-            </span>
+            {stage
+                ? (
+                    <>
+                        <div className="performers preview">
+                            {stage.objects.map((item) => (
+                                <span key={item.id}>
+                                    <Thumbnail fit item={item} />
+                                    {item.name}
+                                </span>
+                            ))}
+                        </div>
+                        <small>
+                            Only these miniatures go on stage. Choose Play together for a duet. In Play, interact to
+                            dance and sing.
+                        </small>
+                    </>
+                )
+                : (
+                    <span>
+                        Share <strong>{world}</strong>{' '}
+                        and its placed creations. The original stays on this device. Only give friends the code.
+                    </span>
+                )}
             <label>
                 Invitation preset<select
                     autoFocus
@@ -222,12 +258,17 @@ function HostSettings({ world, invitation, setInvitation, capacity, setCapacity 
             </label>
             <small aria-live="polite">New friends start as {role}. {hint}</small>
             <small>Guests can save an editable copy, even with View only.</small>
-            <label>
-                Include my drawing canvas<input type="checkbox" name="includeCanvas" />
-            </label>
-            <small>
-                Leave unchecked for a blank shared canvas. Personal portals, stories and companion memories stay here.
-            </small>
+            {!stage && (
+                <>
+                    <label>
+                        Include my drawing canvas<input type="checkbox" name="includeCanvas" />
+                    </label>
+                    <small>
+                        Leave unchecked for a blank shared canvas. Personal portals, stories and companion memories stay
+                        here.
+                    </small>
+                </>
+            )}
             <label>
                 Room capacity<input
                     type="number"

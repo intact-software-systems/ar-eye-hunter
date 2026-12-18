@@ -6,6 +6,11 @@ import {
 } from 'vitest';
 
 import { SoundBank } from '../../../../apps/fjordfall/src/controls/sound-bank.ts';
+import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { HostPermissions } from '../../../../apps/fjordfall/src/multiplayer/host-permissions.ts';
+import { showStage } from '../../../../apps/fjordfall/src/multiplayer/show-stage.ts';
+import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -169,6 +174,25 @@ it('never starts an audition that was dismissed while audio resumed', async () =
     expect(await pending).toBe(false);
     expect(notes).toHaveLength(0);
     audio.dispose();
+});
+
+it('plays both stage performers when two players interact together', () => {
+    const drawing = createObject({ ...createWorld('show'), sketch: createTrout() }, 'fish', { x: 0, z: 0 });
+    const play = new SoloPlay(showStage(drawing, drawing));
+    const access = new HostPermissions('host', 2, () => 'visitor', 'Play together');
+    play.access = access;
+    access.admit('guest', false);
+    const input = { ...idleInput, interact: true };
+    const frames = play.advanceRoom(1 / 60, new Map([['host', input], ['guest', input]]));
+    for (const frame of frames.values()) {
+        const { audio, notes } = open();
+        audio.unlock();
+        for (const sound of frame.sounds) {
+            audio.play(sound);
+        }
+        expect(notes.map((note) => note.frequency.value).sort((a, b) => a - b)).toEqual([262, 330, 392, 660]);
+        audio.dispose();
+    }
 });
 
 it('skips a whole tune when fewer than three voices are available', () => {

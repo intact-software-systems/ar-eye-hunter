@@ -1,13 +1,9 @@
-import { computeSize, computeVolume, GRID_SIZE } from '../drawing/extrusion.ts';
-import { visibleSurface } from '../drawing/sculpt/block-stroke.ts';
 import { createWorkshop } from '../library/village/create-workshop.ts';
 import { createVillageDrawing, extrude } from '../library/village/village-drawing.ts';
-import { moveFacePaint } from '../materials/face-paint.ts';
-import { sampleDrawing } from '../parts/assembly/invention.ts';
-import { joinPaint } from '../parts/assembly/join-paint.ts';
 import { createTerrain, type Terrain, type TerrainMaterial } from '../terrain/landscapes.ts';
 import { protectedCell } from '../terrain/voxel-world.ts';
 import { createObject, createWorld, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
+import { miniatureCopy } from '../world/miniature-copy.ts';
 
 export function exhibitId(index: number) {
     return 'exhibit-' + index;
@@ -35,42 +31,9 @@ function island(): Terrain {
     };
 }
 
-function miniature(base: WorldObject, source: WorldObject) {
-    const volume = computeVolume(source.sketch);
-    const width = volume.maxX - volume.minX + 1;
-    const height = volume.maxRow - volume.minRow + 1;
-    const span = Math.max(width, height);
-    // At minimum object scale, 24 blocks fit across the phone view from spawn.
-    if (span > 24) {
-        const divisor = span > 48 ? 4 : 2;
-        const margin = (length: number) => Math.floor((GRID_SIZE - Math.ceil(length / divisor)) / 2);
-        return joinPaint(
-            { base, donor: source },
-            sampleDrawing(source, divisor),
-            margin(width) + margin(height) * GRID_SIZE
-        );
-    }
-    const { cells } = visibleSurface(volume, source.parts ?? []);
-    if (cells === volume.cells && !Object.keys(source.sketch.overrides).length) {
-        return source.sketch;
-    }
-    // The island can be shared. Rebuild only visible blocks so resetting an
-    // override or increasing depth cannot recover hidden artwork.
-    const overrides: Record<number, number> = {};
-    cells.forEach((ink, block) => {
-        if (ink) {
-            overrides[block] = ink;
-        }
-    });
-    return moveFacePaint({ ...source.sketch, grid: base.sketch.grid, overrides }, cells, (i) => i);
-}
-
 function exhibit(world: FjordWorld, source: WorldObject, index: number) {
     const point = { x: [0, -4, 4][index], z: 7.2 };
     const base = createObject(world, exhibitId(index), point);
-    const sketch = miniature(base, source);
-    const { width, height, depth } = computeSize(computeVolume(sketch));
-    const scale = Math.min(2, Math.max(.5, 1.05 / Math.max(width, height, depth)));
     const stand = extrude([
         '22222222222222222222',
         '1BBBBBBBBBBBBBBBBBB1',
@@ -82,10 +45,8 @@ function exhibit(world: FjordWorld, source: WorldObject, index: number) {
     return [
         { ...createObject({ ...world, sketch: stand }, 'stand-' + index, point), name: 'Display stand' },
         {
-            ...base,
-            sketch: structuredClone(sketch),
+            ...miniatureCopy(base, source).item,
             name: source.name,
-            scale,
             height: .6
         }
     ];

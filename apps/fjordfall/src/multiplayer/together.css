@@ -82,3 +82,21 @@ dialog[open]:has(.room-setup, .room-choice) {
         line-height: 16px;
     }
 }
+
+.performers {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    overflow: auto;
+}
+.performers :is(button, span) {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    text-align: center;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    min-width: 0;
+}
+.performers svg { width: 100%; height: 72px; }
+.performers button[aria-pressed=true] { box-shadow: inset 0 0 0 3px var(--accent, #47ebbf); }

@@ -1649,6 +1649,25 @@ Reduced motion keeps the ripples still.
 
 [Desktop sunlight](first-play/desktop-sunlit-reef.png) · [Phone sunlight](first-play/phone-sunlit-reef.png)
 
+## Come and Visit
+
+In **Worlds → Together**, choose **Put on a show**. [Pick one or two drawings](first-play/show-performers.png).
+Check the [stage copies](first-play/show-preview.png) before you connect.
+These are small, simplified versions. Faces become painted marks where
+they fit. Private names, mounts, world links, behaviours, canvas and
+companion memories stay behind. **Back** lets you change the cast.
+
+Start with **View only** for an audience or choose **Play together** for
+a duet. Choose **Host show** and share the room code privately. Wait for
+your friend before **Enter world**. Interact with **Star** for a dance
+and a tune. **Moon** answers with a swing and a chime. Guests can save
+a copy of the stage in any role.
+
+For a race, choose **Build → Games → Race** in a spare world and use
+**Together → Host → Play together**. Pass both gates before the finish.
+Try [building a gate with a friend](#build-a-gate-with-a-friend) to work
+towards one shared goal. Choose **Build together** to edit a room together.
+
 ## Play together
 
 1. In two terminals at the repo root, run `npm --workspace fjordfall run start:rallar`
