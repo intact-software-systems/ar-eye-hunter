@@ -1,17 +1,27 @@
-import { defaults } from '../abilities/ability.ts';
+import { defaults, setAbility } from '../abilities/ability.ts';
 import { createTrout } from '../drawing/create-trout.ts';
+import { createShellFactory } from '../library/village/create-shell-factory.ts';
 import { createObject, createWorld, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
 import { miniatureCopy } from '../world/miniature-copy.ts';
+import { instantiate } from './templates.ts';
 
 export const festivalTrout: WorldObject = {
     ...createObject(createWorld('sample'), 'trout', { x: 0, z: 0 }),
     name: 'Trout',
     sketch: createTrout()
 };
-export const events = ['Creature Show', 'Great Flying Parade'] as const;
+export const events = [
+    'Creature Show',
+    'Great Flying Parade',
+    'Impossible Race',
+    'Delivery Challenge',
+    'Wonderful Machine'
+] as const;
 export interface Festival {
     readonly event: typeof events[number];
     readonly width: number;
+    readonly offset?: number;
+    readonly power?: 'Drive' | 'Fly' | 'Auto';
     readonly art: readonly WorldObject[];
 }
 
@@ -36,12 +46,45 @@ function parade(item: WorldObject, width: number, index: number): WorldObject {
     };
 }
 
-export function festivalWorld({ id, event, width, art }: Festival & { readonly id: string; }): FjordWorld {
+export function festivalWorld(
+    { id, event, width, art, offset = 0, power = 'Drive' }: Festival & { readonly id: string; }
+): FjordWorld {
     const world = { ...createWorld(id), name: event };
-    const objects = art.map((source, index) => {
+    if (event === 'Wonderful Machine') {
+        const factory = createShellFactory(world);
+        if (typeof factory !== 'string') {
+            return factory;
+        }
+        // A fixed empty cove should always have free land for a demonstration.
+        throw new Error(factory);
+    }
+    const course = event === 'Impossible Race' || event === 'Delivery Challenge';
+    const objects = (course ? art.slice(0, 1) : art).map((source, index) => {
         const base = createObject(world, 'exhibit-' + index, { x: (index - (art.length - 1) / 2) * 2, z: 5 });
         const { item } = miniatureCopy({ ...base, name: source.name }, source);
         return event === 'Great Flying Parade' ? parade(item, width, index) : item;
     });
+    if (course) {
+        const delivery = event === 'Delivery Challenge';
+        const track = instantiate(world, delivery ? 'Delivery' : 'Race');
+        const markers = track.objects.map((item, i) => ({
+            ...item,
+            z: item.z - 3,
+            x: (delivery ? [0, 0, offset] : [offset, -offset, 0])[i]
+        }));
+        const base = { ...objects[0], id: 'ride', x: 0, z: 7, height: power === 'Fly' ? .25 : 0, speed: 6 };
+        const ride: WorldObject = power === 'Auto'
+            ? {
+                ...base,
+                abilities: {
+                    ...defaults,
+                    enabled: ['Move'],
+                    rideable: true,
+                    route: markers.map(({ x, z }) => ({ x, z }))
+                }
+            }
+            : setAbility(base, power, true);
+        return { ...track, objects: [ride, ...markers], game: { ...track.game!, seconds: 0, quest: true } };
+    }
     return { ...world, objects };
 }

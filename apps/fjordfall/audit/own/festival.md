@@ -9,3 +9,9 @@ Queue Hop, Spin and Wiggle in any order, undo the last move or stop mid-show. Th
 ![Rehearsal on a 390 × 844 WebKit viewport](rehearsal.png)
 
 The first browser test could not find the festival. The first geometry check lacked a parade generator. The resulting flight route validated without copying a private version reference. Independent review prompted distinct saved world labels and one active rendering canvas even for a cast of three. A second WebKit test measured a 23 px selector. The corrected selector reaches 44 px. The WebKit journey stopped Spin, launched the parade offline and read the chosen width back from the exported world.
+
+## Impossible Race, Delivery Challenge and Wonderful Machine
+
+Choose Drive, Fly or Auto, then place the gates left, straight or right. The first drawing carries the player along a practice course. Auto uses the same checkpoints as a rideable Move path. Watch the objective prompts to spot a missed parcel or gate. Edit the layout in the new world. Restart for a fresh parcel. Wonderful Machine opens a separate shell factory with the existing size sensor, signal trace and delivery cart. Link the feeder, inspect a stop, send the cart or reset. This demonstration uses the factory kit, independent of your cast.
+
+The initial simulation caught a flyer stuck at ground level. Starting a quarter metre up let both flight and road finish both straight courses. A new test failed for unassisted delivery before the rideable route was added. The turn now works on idle input. Six focused tests and app typecheck passed. Four WebKit journeys covered offline rehearsal, both Fly launches, custom gates, and linking the factory until Send cart became available. Review moved storage errors outside the cast picker so the machine can report them too.

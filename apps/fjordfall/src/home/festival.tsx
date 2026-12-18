@@ -25,12 +25,16 @@ export function FestivalHall({ studio, enter, pending, setPending }: Props) {
     const [art, choose] = useState<readonly WorldObject[]>([]);
     const [issue, report] = useState('');
     const cast = art.length ? art : [festivalTrout];
+    const machine = event === 'Wonderful Machine';
+    const course = event === 'Impossible Race' || event === 'Delivery Challenge';
+    const [power, ride] = useState<'Drive' | 'Fly' | 'Auto'>('Drive');
+    const [offset, aim] = useState(0);
     const parade = event === 'Great Flying Parade';
     async function open() {
         if (studio.room || pending || !canSwitchWorld(view) || studio.snapshot() !== view) {
             return;
         }
-        const world = festivalWorld({ event, width, art: cast, id: studio.nextId() });
+        const world = festivalWorld({ event, width, power, offset, art: cast, id: studio.nextId() });
         const [error] = validateWorld(world);
         if (error) {
             report(error);
@@ -39,7 +43,7 @@ export function FestivalHall({ studio, enter, pending, setPending }: Props) {
         setPending(true);
         await studio.files.switchWorld({ ...world, name: projectName(event, view.worlds) });
         if (studio.snapshot().world.id === world.id) {
-            studio.mode('Play');
+            studio.mode('Play', course ? 'ride' : undefined);
             enter();
         }
         else {
@@ -57,7 +61,36 @@ export function FestivalHall({ studio, enter, pending, setPending }: Props) {
             >
                 {events.map((name) => <option key={name} value={name}>{name} ▾</option>)}
             </select>
-            {parade
+            {machine
+                ? (
+                    <p>
+                        Link the feeder, follow the size sensor and send the loaded cart. Reset in Play to try again.
+                        Edit world to rearrange the machines.
+                    </p>
+                )
+                : course
+                ? (
+                    <>
+                        <small>First drawing rides. Practice has no clock. Stay low to touch each gate.</small>
+                        <div className="row">
+                            <select
+                                aria-label="Travel by"
+                                value={power}
+                                onChange={(e) => ride(e.target.value as typeof power)}
+                            >
+                                <option>Drive</option>
+                                <option>Fly</option>
+                                <option>Auto</option>
+                            </select>
+                            <select aria-label="Course direction" value={offset} onChange={(e) => aim(+e.target.value)}>
+                                <option value="-1">Left</option>
+                                <option value="0">Straight</option>
+                                <option value="1">Right</option>
+                            </select>
+                        </div>
+                    </>
+                )
+                : parade
                 ? (
                     <label>
                         Flight width · {width} m<input
@@ -72,10 +105,25 @@ export function FestivalHall({ studio, enter, pending, setPending }: Props) {
                 )
                 : <Show cast={cast} />}
             <button className="primary" disabled={pending || !canSwitchWorld(view)} onClick={() => void open()}>
-                {parade ? 'Watch parade' : 'Keep exhibits'}
+                {machine ? 'Start machine' : course ? 'Start practice' : parade ? 'Watch parade' : 'Keep exhibits'}
             </button>
-            <small>Opens a new world with display copies. Your drawings stay at home.</small>
             {issue && <p role="alert">{issue}</p>}
+            {!machine && <PerformerPicker studio={studio} art={art} choose={choose} />}
+        </div>
+    );
+}
+
+interface PickerProps {
+    readonly studio: Studio;
+    readonly art: readonly WorldObject[];
+    readonly choose: (art: readonly WorldObject[]) => void;
+}
+function PerformerPicker({ studio, art, choose }: PickerProps) {
+    const view = studio.snapshot();
+    return (
+        <>
+            <small>Opens a new world with display copies. Your drawings stay at home.</small>
+
             <strong>
                 {art.length
                     ? art.map((item) => item.name).join(' · ')
@@ -105,10 +153,9 @@ export function FestivalHall({ studio, enter, pending, setPending }: Props) {
                     </details>
                 )
             )}
-        </div>
+        </>
     );
 }
-
 function Show({ cast }: { readonly cast: readonly WorldObject[]; }) {
     const [acts, arrange] = useState<readonly TrickMove[]>([]);
     const { move, progress, cue, playMoves, replaying, step } = useTrickPlayback();

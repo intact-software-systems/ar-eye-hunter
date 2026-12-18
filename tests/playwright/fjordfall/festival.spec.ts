@@ -25,3 +25,26 @@ test('rehearse a trick and watch the parade in its own offline world', async ({ 
     const { world } = await worldFile(page);
     expect(world.objects[0].abilities?.route.some((point) => point.x === 5)).toBe(true);
 });
+for (const name of ['Impossible Race', 'Delivery Challenge', 'Wonderful Machine']) {
+    test('launch ' + name + ' from the festival', async ({ page }) => {
+        await page.goto('/');
+        for (const action of ['Start drawing', 'Home screen', 'Choose world', 'Festival of Inventions']) {
+            await button(page, action).click();
+        }
+        await page.getByLabel('Festival event').selectOption(name);
+        if (name === 'Wonderful Machine') {
+            await button(page, 'Start machine').click();
+            await button(page, 'Link factory').click();
+            await expect(button(page, 'Send cart')).toBeVisible({ timeout: 20000 });
+            return;
+        }
+        await page.getByLabel('Travel by').selectOption('Fly');
+        await page.getByLabel('Course direction').selectOption('Left');
+        await button(page, 'Start practice').click();
+        await expect(button(page, 'Exit Trout')).toBeVisible();
+        await button(page, 'Edit world').click();
+        const { world } = await worldFile(page);
+        expect(world.game?.seconds).toBe(0);
+        expect(world.objects.some((o) => o.x === -1)).toBe(true);
+    });
+}

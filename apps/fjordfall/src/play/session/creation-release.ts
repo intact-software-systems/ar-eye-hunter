@@ -56,7 +56,7 @@ export function startAtCreation(session: SimulationState, { id, aspect = 1, meet
             player.pitch = 0;
         }
     }
-    if (body.item.abilities?.enabled.some(controlsMotion)) {
+    if (body.item.abilities?.enabled.some(controlsMotion) || (session.game && body.item.abilities?.rideable)) {
         player.enter(body, session.space(), session.tick);
     }
     session.players.set('solo', player);
