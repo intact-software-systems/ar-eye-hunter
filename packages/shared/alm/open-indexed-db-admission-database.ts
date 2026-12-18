@@ -1,5 +1,5 @@
 import { LatestRepository } from '../cache/LatestRepository.ts';
-import { readIndexedDbRequest } from '../persistence/indexed-db-request.ts';
+import { readIndexedDbRequest, readIndexedDbTransaction } from '../persistence/indexed-db-request.ts';
 import {
     openIndexedDbWithValidatedStores,
     type IndexedDbStoreDefinition,
@@ -371,11 +371,17 @@ async function readFoundAdmissionSchemaOrClose(
     }
 }
 
-/** A read that failed is a storage failure, never a mismatch: nothing is deleted on it. */
+/**
+ * A read that failed is a storage failure, never a mismatch: nothing is deleted on it. It resolves once its
+ * transaction has completed, so the reclaim may close this handle and open the next version at once
+ * (`readIndexedDbSchemaIssues`).
+ */
 async function readStoredSchemaRow(db: IDBDatabase, storeName: string): Promise<IDBRequest['result']> {
     try {
-        return await readIndexedDbRequest(
-            db.transaction(storeName, 'readonly').objectStore(storeName).get(AL_ADMISSION_SCHEMA_KEY)
+        const transaction = db.transaction(storeName, 'readonly');
+        return await readIndexedDbTransaction(
+            transaction,
+            () => readIndexedDbRequest(transaction.objectStore(storeName).get(AL_ADMISSION_SCHEMA_KEY))
         );
     }
     catch (error) {

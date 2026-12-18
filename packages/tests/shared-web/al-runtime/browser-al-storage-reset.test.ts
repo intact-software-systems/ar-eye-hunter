@@ -3,6 +3,7 @@ import {
     describe,
     expect,
     it,
+    onTestFinished,
     vi
 } from 'vitest';
 
@@ -19,6 +20,7 @@ import { ALStorageConnectOpenings } from '@shared/alm/storage/al-storage-connect
 import { ALStorageUnavailableError } from '@shared/alm/storage/al-storage-unavailable.ts';
 import { readIndexedDbRequest } from '@shared/persistence/indexed-db-request.ts';
 
+import { startWebKitClosingConnectionBlocks } from '../../shared/persistence/webkit-closing-connection-blocks.ts';
 import { importAdmissionOpenerOfAnotherDocument, openAdmissionDatabaseInAnotherDocument } from './open-admission-database-in-another-document.ts';
 
 const STORE_NAME = 'entries';
@@ -212,6 +214,30 @@ describe('browser ALM observed storage lifecycle', () => {
             deletedRecords: 1
         }]);
         expect(await readSchemaId(reclaimed.db)).toBe(AL_ADMISSION_SCHEMA_ID);
+        reclaimed.db.close();
+    });
+
+    // The opener closes its first handle before its reclaim opens the next version; WebKit reported that handle as
+    // blocking the reclaim when its schema reads were still finishing.
+    it('reclaims at the only page\'s first open where a connection closing with a transaction in flight blocks a version change', async () => {
+        const events: ALStorageResetEvent[] = [];
+        const input = createDefaultAdmissionStorageInput(`al-only-page-reclaim-${crypto.randomUUID()}`, events);
+        (await openAdmissionDatabaseInAnotherDocument({ ...input, schemaId: 'older-schema' })).close();
+        startWebKitClosingConnectionBlocks();
+        onTestFinished(() => {
+            vi.restoreAllMocks();
+        });
+
+        const reclaimed = await openIndexedDbAdmissionStorage(input);
+
+        expect(reclaimed.opening).toEqual({ kind: 'reset', reason: 'schema-mismatch' });
+        expect(events).toEqual([{
+            dbName: input.dbName,
+            schemaId: AL_ADMISSION_SCHEMA_ID,
+            reason: 'schema-mismatch',
+            foundSchemaId: 'older-schema',
+            deletedRecords: 1
+        }]);
         reclaimed.db.close();
     });
 

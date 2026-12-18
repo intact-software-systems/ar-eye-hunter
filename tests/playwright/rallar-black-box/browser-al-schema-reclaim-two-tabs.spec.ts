@@ -118,8 +118,8 @@ test.describe('ALM schema reclaim across two pages of one origin', () => {
             .toMatchObject(toSchemaMismatchReset(dbName, null, 4));
     });
 
-    // The three cases below assert Chromium's answers. WebKit also reports `blocked` for a connection that is closing
-    // with a transaction in flight; Firefox does not, and runs the upgrade once that transaction ends.
+    // Chromium and WebKit report `blocked` for a connection that is closing with a transaction in flight; Firefox
+    // does not, and runs the upgrade once that transaction ends. This case asserts Chromium's answer.
     test('a version bump is blocked by a connection closing with a write in flight', async ({ page }) => {
         const [closing, bumping] = await openTwoPages(page);
         const dbName = `playwright-alm-closing-raw-${crypto.randomUUID()}`;
@@ -136,40 +136,23 @@ test.describe('ALM schema reclaim across two pages of one origin', () => {
         expect(bump.upgradeneededAt).toBeGreaterThanOrEqual(write.completedAt);
     });
 
-    test('the reclaim is refused while a closing connection finishes a work-store write', async ({ page }) => {
-        const [oldBuild, currentBuild] = await openTwoPages(page);
-        const dbName = `playwright-alm-closing-work-${crypto.randomUUID()}`;
-        await callFixture(oldBuild, 'openOldBuildAdmissionDatabase', dbName, { admission: 2, work: 0 });
+    // The opener's schema reads wait for their transactions, one on each store, so they queue behind the closing write
+    // and the reclaim's version bump meets no closing connection, whichever store that write is on.
+    for (const store of ['admission', 'work'] as const) {
+        test(`the reclaim waits behind a closing connection that writes the ${store} store`, async ({ page }) => {
+            const [oldBuild, currentBuild] = await openTwoPages(page);
+            const dbName = `playwright-alm-closing-${store}-${crypto.randomUUID()}`;
+            await callFixture(oldBuild, 'openOldBuildAdmissionDatabase', dbName, { admission: 2, work: 0 });
 
-        await callFixture(oldBuild, 'startClosingWithWriteInFlight', dbName, 'work', CLOSING_WRITE_BUSY_MS);
-        const refused = await callFixture(currentBuild, 'openCurrentBuildAdmissionDatabase', dbName);
-        const write = await callFixture(oldBuild, 'readClosingWrite', dbName);
+            await callFixture(oldBuild, 'startClosingWithWriteInFlight', dbName, store, CLOSING_WRITE_BUSY_MS);
+            const reclaimed = await callFixture(currentBuild, 'openCurrentBuildAdmissionDatabase', dbName);
+            const write = await callFixture(oldBuild, 'readClosingWrite', dbName);
 
-        expect(refused).toMatchObject({
-            ok: false,
-            errorName: 'ALStorageUnavailableError',
-            cause: 'open-failed',
-            resets: []
+            expect(reclaimed).toMatchObject(
+                toSchemaMismatchReset(dbName, OLD_BUILD_SCHEMA_ID, 1 + 2 + write.committedPuts)
+            );
+            expect(reclaimed.startedAt).toBeLessThan(write.completedAt);
+            expect(reclaimed.answeredAt).toBeGreaterThanOrEqual(write.completedAt);
         });
-        expect(refused.startedAt).toBeLessThan(write.completedAt);
-        expect(refused.answeredAt).toBeLessThan(write.completedAt);
-        expect(await callFixture(currentBuild, 'openCurrentBuildAdmissionDatabase', dbName))
-            .toMatchObject(toSchemaMismatchReset(dbName, OLD_BUILD_SCHEMA_ID, 1 + 2 + write.committedPuts));
-    });
-
-    test('the reclaim waits behind a closing connection that writes the admission store', async ({ page }) => {
-        const [oldBuild, currentBuild] = await openTwoPages(page);
-        const dbName = `playwright-alm-closing-admission-${crypto.randomUUID()}`;
-        await callFixture(oldBuild, 'openOldBuildAdmissionDatabase', dbName, { admission: 2, work: 0 });
-
-        await callFixture(oldBuild, 'startClosingWithWriteInFlight', dbName, 'admission', CLOSING_WRITE_BUSY_MS);
-        const reclaimed = await callFixture(currentBuild, 'openCurrentBuildAdmissionDatabase', dbName);
-        const write = await callFixture(oldBuild, 'readClosingWrite', dbName);
-
-        expect(reclaimed).toMatchObject(
-            toSchemaMismatchReset(dbName, OLD_BUILD_SCHEMA_ID, 1 + 2 + write.committedPuts)
-        );
-        expect(reclaimed.startedAt).toBeLessThan(write.completedAt);
-        expect(reclaimed.answeredAt).toBeGreaterThanOrEqual(write.completedAt);
-    });
+    }
 });

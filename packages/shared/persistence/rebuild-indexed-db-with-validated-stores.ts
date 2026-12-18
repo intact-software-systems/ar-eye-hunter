@@ -35,7 +35,7 @@ export async function rebuildIndexedDbWithValidatedStores<InitialRecord extends 
     );
     return {
         db: opened.db,
-        schemaIssues: readIndexedDbSchemaIssues(opened.db, stores),
+        schemaIssues: await readIndexedDbSchemaIssues(opened.db, stores),
         deletedRecords: opened.upgrade
     };
 }
