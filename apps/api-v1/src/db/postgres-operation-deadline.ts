@@ -1,6 +1,6 @@
 import { PostgresDeadlineError } from '@shared-server/postgres/postgres-deadline-error.ts';
 
-import type { PostgresSqlClientSource, PostgresTransactionSqlSource } from './postgres-sql-adapter.ts';
+import type { PostgresSqlClientSource, PostgresSqlSource, PostgresTransactionSqlSource } from './postgres-sql-adapter.ts';
 
 /**
  * One budget from pool admission through COMMIT. Even a single statement needs a transaction
@@ -18,24 +18,54 @@ export class PostgresOperationDeadline {
         this.expiresAt = performance.now() + timeoutMs;
     }
 
-    async run<T>(
+    /** The driver's batch has a single Sync, so both statements share one implicit transaction.
+     * Keep the connection reserved until settlement even when the caller has already timed out. */
+    runStatement<T>(
+        client: PostgresSqlClientSource,
+        execute: (connection: PostgresSqlSource) => PromiseLike<T>
+    ): Promise<T> {
+        return this.withDeadline(async () => {
+            const connection = await client.reserve();
+            try {
+                const milliseconds = this.statementTimeoutMs();
+                const setting = connection`select set_config('statement_timeout', ${String(milliseconds)}, true)`;
+                const pending = execute(connection);
+                this.remainingMs();
+                // Once sent, the statement can commit before the reply reaches us.
+                this.committing = true;
+                const [, result] = await connection.batch([setting, pending]);
+                return result;
+            }
+            finally {
+                connection.release();
+            }
+        });
+    }
+
+    run<T>(
         client: PostgresSqlClientSource,
         write: (transaction: PostgresTransactionSqlSource) => Promise<T>
     ): Promise<T> {
+        return this.withDeadline(async (expiry) => {
+            const result = await client.begin(async (transaction) => {
+                this.remainingMs();
+                const value = await Promise.race([write(transaction), expiry]);
+                this.remainingMs();
+                this.committing = true;
+                return { value };
+            });
+            return result.value;
+        });
+    }
+
+    private async withDeadline<T>(start: (expiry: Promise<never>) => Promise<T>): Promise<T> {
         const expiry = Promise.withResolvers<never>();
         const timer = setTimeout(() => {
             this.expired = true;
             expiry.reject(new PostgresDeadlineError(this.committing ? 'unknown' : 'aborted'));
         }, this.timeoutMs);
         try {
-            const operation = client.begin(async (transaction) => {
-                this.remainingMs();
-                const value = await Promise.race([write(transaction), expiry.promise]);
-                this.remainingMs();
-                this.committing = true;
-                return { value };
-            });
-            return (await Promise.race([operation, expiry.promise])).value;
+            return await Promise.race([start(expiry.promise), expiry.promise]);
         }
         catch (error) {
             if (error instanceof Error && 'code' in error) {
@@ -55,10 +85,7 @@ export class PostgresOperationDeadline {
         transaction: PostgresTransactionSqlSource,
         statement: (connection: PostgresTransactionSqlSource) => PromiseLike<T>
     ): Promise<T> {
-        const remaining = this.remainingMs();
-        // Leave time for the server's error and rollback. Correctness does not depend on this allowance.
-        const allowance = Math.min(250, this.timeoutMs / 10);
-        const milliseconds = Math.max(1, Math.floor(remaining - allowance));
+        const milliseconds = this.statementTimeoutMs();
         // SELECT set_config would acquire a snapshot before SET TRANSACTION ISOLATION LEVEL.
         // SET cannot bind parameters. Only the clamped integer computed above enters the text.
         // Start the lazy driver query before a planned statement starts its own pipeline.
@@ -67,6 +94,12 @@ export class PostgresOperationDeadline {
         ));
         const [, result] = await Promise.all([setting, statement(transaction)]);
         return result;
+    }
+
+    private statementTimeoutMs(): number {
+        // Leave time for the server's error and rollback. Correctness does not depend on this allowance.
+        const allowance = Math.min(250, this.timeoutMs / 10);
+        return Math.max(1, Math.floor(this.remainingMs() - allowance));
     }
 
     private remainingMs(): number {

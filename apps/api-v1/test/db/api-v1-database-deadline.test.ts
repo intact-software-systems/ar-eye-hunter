@@ -27,6 +27,8 @@ test.skipIf(process.env['RALLAR_POSTGRES_INTEGRATION'] !== '1')(
         try {
             const statement = PSqlFragment.of`select current_setting('statement_timeout') as budget`
                 .toPlannedPerExecution().toStatement();
+            const [single] = await sql<{ budget: string; }[]>(...statement);
+            assert.match(single.budget, /^\d+ms$/u);
             const [planned] = await sql.begin(async (transaction) => transaction<{ budget: string; }[]>(...statement));
             assert.match(planned.budget, /^\d+ms$/u);
             await sql`create temporary table deadline_probe(id int)`;

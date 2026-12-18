@@ -77,7 +77,7 @@ test('Postgres SQL client counts every statement of its root and transaction han
     assert.equal(sql.getExecutorCounters().statements, 3);
     assert.ok(sql.getExecutorCounters().executorWaitMs >= 0);
     assert.deepEqual(fake.calls.map((call) => [call.handle, call.text, call.values]), [
-        ['transaction', 'select ? as one', [1]],
+        ['root', 'select ? as one', [1]],
         ['transaction', 'update rows set value = ?', [2]],
         ['savepoint', 'insert into rows values (?)', [3]]
     ]);
@@ -86,7 +86,7 @@ test('Postgres SQL client counts every statement of its root and transaction han
     await sql.notify('channel', 'payload');
     await sql.listen('channel', () => undefined);
     await sql.end();
-    assert.deepEqual(fake.calls.at(-1), { handle: 'transaction', text: 'select pg_notify(?, ?)', values: ['channel', 'payload'] });
+    assert.deepEqual(fake.calls.at(-1), { handle: 'root', text: 'select pg_notify(?, ?)', values: ['channel', 'payload'] });
     assert.deepEqual(fake.events, ['listen:channel', 'end']);
 });
 
@@ -112,9 +112,9 @@ test('a counter scope over the Postgres client credits only its own statements, 
     assert.equal(other.getExecutorCounters?.()?.statements, 1);
     assert.equal(sql.getExecutorCounters().statements, 5);
     assert.deepEqual(fake.calls.map((call) => [call.handle, call.text, call.values]), [
-        ['transaction', 'select ? as one', [1]],
-        ['transaction', 'select ? as two', [2]],
-        ['transaction', 'select ? as three', [3]],
+        ['root', 'select ? as one', [1]],
+        ['root', 'select ? as two', [2]],
+        ['root', 'select ? as three', [3]],
         ['transaction', 'update rows set value = ?', [4]],
         ['savepoint', 'insert into rows values (?)', [5]]
     ]);
@@ -157,8 +157,8 @@ test('at the root a statement planned per execution is sent unprepared as its po
     await sql(...statement.toStatement());
 
     assert.deepEqual(fake.calls.map((call) => [call.handle, call.text, call.values, call.options]), [
-        ['transaction', 'select * from rows where id = $1 and name = $2', [7, 'seven'], { prepare: false }],
-        ['transaction', 'select * from rows where id = ? and name = ?', [7, 'seven'], undefined]
+        ['root', 'select * from rows where id = $1 and name = $2', [7, 'seven'], { prepare: false }],
+        ['root', 'select * from rows where id = ? and name = ?', [7, 'seven'], undefined]
     ]);
     assert.equal(sql.getExecutorCounters().statements, 2);
     assert.deepEqual(census.takeShapes().map(({ shape, count }) => [shape, count]), [
@@ -210,6 +210,10 @@ function createFakePostgresClient(): FakePostgresClient {
     const client = Object.assign(
         createFakeHandle('root', calls),
         {
+            reserve: async () => Object.assign(createFakeHandle('root', calls), {
+                batch: <T>(queries: [PromiseLike<unknown>, PromiseLike<T>]) => Promise.all(queries),
+                release: () => undefined
+            }),
             begin: async <T>(write: (transaction: PostgresTransactionSqlSource) => Promise<T>): Promise<T> => {
                 const result = await write(createFakeTransactionHandle('transaction', calls));
                 return Array.isArray(result) ? (await Promise.all(result)) as T : result;
@@ -246,6 +250,9 @@ function createFakeHandle(handle: RecordedCall['handle'], calls: RecordedCall[])
             return { helper: stringsOrValues };
         }
         const text = (stringsOrValues as TemplateStringsArray).join('?');
+        if (text.startsWith("select set_config('statement_timeout'")) {
+            return Promise.resolve([] as Result);
+        }
         calls.push({ handle, text, values });
         return Promise.resolve((text === 'select ? as one' ? [{ one: 1 }] : [{ answered: text }]) as Result);
     }

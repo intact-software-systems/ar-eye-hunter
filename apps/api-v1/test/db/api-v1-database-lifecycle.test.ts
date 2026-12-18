@@ -37,6 +37,7 @@ test('PostgreSQL client adapter counts the statements of a complete current clie
         /required API-v1 capabilities/u
     );
     const withoutUnsafe = {
+        reserve: () => Promise.resolve(),
         begin: () => Promise.resolve(),
         notify: () => Promise.resolve(),
         listen: () => Promise.resolve(),
@@ -309,6 +310,10 @@ function fakePGliteResource(events: string[]): ApiV1PGliteResource {
 
 function fakePostgresClient(max: number, events: string[]): ApiV1PostgresClient {
     return Object.assign(fakeDatabase(), {
+        reserve: async () => Object.assign(fakeDatabase(), {
+            batch: (queries: readonly PromiseLike<unknown>[]) => Promise.all(queries),
+            release: () => undefined
+        }),
         notify: (channel: string, payload: string) => {
             events.push(`postgres:notify:${channel}:${payload}`);
             return Promise.resolve();

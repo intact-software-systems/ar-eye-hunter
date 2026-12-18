@@ -381,6 +381,7 @@ export function toApiV1PostgresClient(
     if (
         typeof client !== 'function' ||
         !hasCallableProperty(client, 'begin') ||
+        !hasCallableProperty(client, 'reserve') ||
         !hasCallableProperty(client, 'notify') ||
         !hasCallableProperty(client, 'listen') ||
         !hasCallableProperty(client, 'end') ||

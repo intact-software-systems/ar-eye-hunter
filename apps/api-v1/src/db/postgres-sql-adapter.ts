@@ -27,7 +27,13 @@ export interface PostgresTransactionSqlSource extends PostgresSqlSource {
     savepoint<T>(write: (transaction: PostgresTransactionSqlSource) => Promise<T>): Promise<T>;
 }
 
+export interface PostgresReservedSqlSource extends PostgresSqlSource {
+    batch<T>(queries: [PromiseLike<unknown>, PromiseLike<T>]): Promise<[unknown, T]>;
+    release(): void;
+}
+
 export interface PostgresSqlClientSource extends PostgresSqlSource {
+    reserve(): Promise<PostgresReservedSqlSource>;
     begin<T>(write: (transaction: PostgresTransactionSqlSource) => Promise<T>): Promise<T>;
     listen(
         channel: string,
@@ -95,7 +101,7 @@ export function createPostgresSqlClient(
     }
     const sql = createCountingSql(client, recording, startUnpreparedStatement, (execute) => {
         const deadline = new PostgresOperationDeadline(operationTimeoutMs);
-        return deadline.run(client, (transaction) => deadline.execute(transaction, execute));
+        return deadline.runStatement(client, execute);
     });
     return Object.assign(sql, {
         begin,
