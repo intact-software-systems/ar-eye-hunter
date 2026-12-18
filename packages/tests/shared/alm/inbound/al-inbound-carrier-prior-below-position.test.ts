@@ -758,19 +758,22 @@ describe('a copy whose lifetime ends while it is next in order', () => {
     it.each([
         { lifetime: 'that its claim outlasts', ttlMs: 2_000 },
         { lifetime: 'that outlasts its claim', ttlMs: 60_000 }
-    ])('the WS server hands a copy $lifetime to the application three turns after its last store read', async ({ ttlMs }) => {
+    ])('the WS server hands a copy $lifetime to the application five turns after its last store read', async ({ ttlMs }) => {
         const turns = createTurnCounter();
-        const stores = createInboundTestStores({
+        const { backend, stores } = createInboundTestBackendStores({
             namespace: `carrier-prior-below-position-turns-${ttlMs}`,
             storage: 'memory',
             observer: createPassThroughIndexedDbOperationObserver()
         });
+        const [readWithin, write] = [backend.readWithin.bind(backend), backend.write.bind(backend)];
+        vi.spyOn(backend, 'readWithin').mockImplementation((read) => restartsTurns(readWithin(read), turns));
+        vi.spyOn(backend, 'write').mockImplementation((mutate, ...rest) => restartsTurns(write(mutate, ...rest), turns));
         const handed: number[] = [];
         const fixture = createInboundTestRuntime({
             carrier: 'ws',
             orderingObserver: 'every-track',
             canDispatchMessage: () => true,
-            stores: { ...stores, admissionStore: toTurnCountingStore(stores.admissionStore, turns) },
+            stores,
             random: () => 0,
             effectWorkerId: `carrier-prior-below-position-turns-${ttlMs}`,
             gateDispatch: async () => {
@@ -780,7 +783,7 @@ describe('a copy whose lifetime ends while it is next in order', () => {
         await admitAndRun(fixture, copy(1, 0, undefined, ttlMs));
         fixture.runtime.dispose();
 
-        expect(handed).toEqual([3]);
+        expect(handed).toEqual([5]);
     });
 });
 
@@ -810,23 +813,10 @@ function createTurnCounter(): { start: () => void; stop: () => number; } {
     };
 }
 
-/** The store, starting `turns` again as each of its calls settles. */
-function toTurnCountingStore<T extends object>(store: T, turns: { start: () => void; }): T {
-    return new Proxy(store, {
-        get(target, key) {
-            const member = Reflect.get(target, key, target);
-            if (typeof member !== 'function') {
-                return member;
-            }
-            return (...args: unknown[]) => {
-                const result: unknown = member.apply(target, args);
-                if (result instanceof Promise) {
-                    void result.then(() => turns.start(), () => turns.start());
-                }
-                return result;
-            };
-        }
-    });
+/** `pending`, starting `turns` again once it settles. */
+function restartsTurns<T>(pending: Promise<T>, turns: { start: () => void; }): Promise<T> {
+    void pending.then(() => turns.start(), () => turns.start());
+    return pending;
 }
 
 /** The backend reads per copy, and lists in all, that releasing `count` stored copies past ended sequences takes. */
