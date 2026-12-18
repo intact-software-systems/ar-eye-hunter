@@ -425,7 +425,16 @@ describe('cross-carrier receipts', () => {
     });
 });
 
-async function createReceiptLoop(expectation: ReceiptLoopExpectation): Promise<ReceiptLoop> {
+/**
+ * The receivers' draw of each gap's stretch (`computeALGapRenewalStretch`): the highest, so a gap a receiver opens
+ * is given up 10.5 s after it opened, past every check a loop makes; with a low one it is given up after 7 s.
+ */
+const LATE_GIVE_UP_DRAW = 0.999;
+
+async function createReceiptLoop(
+    expectation: ReceiptLoopExpectation,
+    gapDraw: number = LATE_GIVE_UP_DRAW
+): Promise<ReceiptLoop> {
     vi.useFakeTimers();
     const clock = new ReceiptLoopClock();
     registerReceiptLoopCleanup([() => clock.close()]);
@@ -449,13 +458,18 @@ async function createReceiptLoop(expectation: ReceiptLoopExpectation): Promise<R
         onSettlement: (settlement) => registry.record(settlement)
     });
     const origin = createReceiptLoopOrigin({ ws, rtc, registry }, expectation);
-    const b = await createReceiptLoopReceiver('b', snapshot, () => undefined);
-    const c = await createReceiptLoopReceiver('c', snapshot, (message) => {
-        if (!submission.holdFinalAck || message.payload.typeId !== AL_CONTROL_ACK_TYPE_ID) {
-            return undefined;
+    const b = await createReceiptLoopReceiver({ peerId: 'b', snapshot, gapDraw, readSubmissionIneligibility: () => undefined });
+    const c = await createReceiptLoopReceiver({
+        peerId: 'c',
+        snapshot,
+        gapDraw,
+        readSubmissionIneligibility: (message) => {
+            if (!submission.holdFinalAck || message.payload.typeId !== AL_CONTROL_ACK_TYPE_ID) {
+                return undefined;
+            }
+            submission.heldFinalAcks.push(message);
+            return 'Final ACK submission held';
         }
-        submission.heldFinalAcks.push(message);
-        return 'Final ACK submission held';
     });
     onTestFinished(() => clock.cancel());
     return { clock, expectation, server, origin, receivers: { b, c }, submission };
@@ -551,11 +565,16 @@ async function createReceiptLoopPeer(
     return { ws, socket: native, engine, inboundStores, outboundStores, settlements, firstSubmission: firstSubmission.promise };
 }
 
-async function createReceiptLoopReceiver(
-    peerId: 'b' | 'c',
-    snapshot: GroupSnapshot,
-    readSubmissionIneligibility: WsQueueBoxClientService.Dependencies['readSubmissionIneligibility']
-): Promise<ReceiptLoopReceiver> {
+interface ReceiptLoopReceiverInput {
+    readonly peerId: 'b' | 'c';
+    readonly snapshot: GroupSnapshot;
+    /** What the receiver's RTC lane draws for its gaps' stretch. */
+    readonly gapDraw: number;
+    readonly readSubmissionIneligibility: WsQueueBoxClientService.Dependencies['readSubmissionIneligibility'];
+}
+
+async function createReceiptLoopReceiver(input: ReceiptLoopReceiverInput): Promise<ReceiptLoopReceiver> {
+    const { peerId, snapshot, readSubmissionIneligibility } = input;
     const peer = await createReceiptLoopPeer(peerId, () => {}, readSubmissionIneligibility);
     const delivered: string[] = [];
     const businessDelivery = Promise.withResolvers<void>();
@@ -581,6 +600,7 @@ async function createReceiptLoopReceiver(
         ...createDefaultALInboundRuntimeResources({
             selfPeerId: peerId,
             stores: peer.inboundStores,
+            random: () => input.gapDraw,
             queueEngine: peer.engine,
             toInboxEntry: (message) => QueueBoxUtilities.toResourceEntryFromMsg(message, 'rtc-inbox', Temporal.Now.instant())
         }),
