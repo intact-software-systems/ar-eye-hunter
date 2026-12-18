@@ -147,8 +147,9 @@ export class ALInboundDurableEffectStore {
         if (owedFirst) {
             return undefined;
         }
+        const untoldKey = `${this.namespace}:ordering:${delivery.trackKey}`;
         return await this.readOwedPredecessor(session, delivery) ??
-            await readALSessionUntoldBelow(session, `${this.namespace}:ordering:${delivery.trackKey}`, delivery);
+            (await readALSessionUntoldBelow(session, untoldKey, delivery) ? { kind: 'effect' } : undefined);
     }
 
     private async readOwedPredecessor(

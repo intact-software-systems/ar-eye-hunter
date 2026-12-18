@@ -13,7 +13,6 @@ import type {
     ALInboundDeliveryProgress,
     ALInboundOrderingTrackRead
 } from '../al-inbound-admission-store.ts';
-import type { ALInboundDeliveryPredecessor } from '../al-inbound-durable-effect-store.ts';
 import {
     decodeALInboundOrderingSnapshot,
     type ALInboundResolvedDeliverySnapshot
@@ -131,18 +130,18 @@ function decodeALSessionListedRow(
 }
 
 /**
- * What a session's delivery at `position.seq` waits on in its conversation's record: a notice below it, untold, or a
- * copy stored above the completed progress and below it, neither delivered nor told. The app hears of a skip in its
- * place, before the deliveries after it, though the look that tells a gone copy's skip has not stored it yet.
+ * Whether a session's delivery at `position.seq` has something below it in its conversation's record that the app has
+ * not heard of: a notice, untold, or a copy stored above the completed progress, neither delivered nor told. The app
+ * hears of a skip in its place, before the deliveries after it, though the look that tells a gone copy's skip has not
+ * stored it yet.
  */
 export async function readALSessionUntoldBelow(
     database: Pick<ALAdmissionBackend, 'read'>,
     recordKey: string,
     position: ALInboundDeliveryPosition
-): Promise<ALInboundDeliveryPredecessor | undefined> {
+): Promise<boolean> {
     const record = await database.read(recordKey, decodeALInboundOrderingSnapshot);
-    const untold = toALSessionNotices(record).some((notice) => notice.fromSeq < position.seq) ||
+    return toALSessionNotices(record).some((notice) => notice.fromSeq < position.seq) ||
         isALSessionConversation(record) &&
             record.arrived.some((each) => each.seq > position.completedThrough && each.seq < position.seq);
-    return untold ? { kind: 'effect' } : undefined;
 }
