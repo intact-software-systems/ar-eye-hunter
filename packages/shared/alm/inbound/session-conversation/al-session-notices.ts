@@ -31,21 +31,24 @@ export function toALSessionNoticesAdded(
     kept: readonly ALSessionNotice[],
     added: readonly ALSessionNotice[]
 ): readonly ALSessionNotice[] {
-    const notices = added.reduce<readonly ALSessionNotice[]>(
-        (stored, notice) => [
-            ...stored,
-            ...stored
-                .reduce<readonly ALSeqRange[]>(
-                    (left, each) => computeALSeqRangeDifference(left, { from: each.fromSeq, to: each.throughSeq }),
-                    [{ from: notice.fromSeq, to: notice.throughSeq }]
-                )
-                .map((part) => ({ ...notice, fromSeq: part.from, throughSeq: part.to }))
-        ],
-        kept
-    );
-    const sorted = [...notices].sort((left, right) => left.fromSeq - right.fromSeq);
-    assertALSessionNoticesApart(sorted);
-    return sorted;
+    const notices = [...kept];
+    for (const notice of added) {
+        for (const part of toUntoldParts(notice, notices)) {
+            notices.push({ ...notice, fromSeq: part.from, throughSeq: part.to });
+        }
+    }
+    notices.sort((left, right) => left.fromSeq - right.fromSeq);
+    assertALSessionNoticesApart(notices);
+    return notices;
+}
+
+/** The parts of `notice`'s range that no notice in `stored` holds. */
+function toUntoldParts(notice: ALSessionNotice, stored: readonly ALSessionNotice[]): readonly ALSeqRange[] {
+    let untold: readonly ALSeqRange[] = [{ from: notice.fromSeq, to: notice.throughSeq }];
+    for (const each of stored) {
+        untold = computeALSeqRangeDifference(untold, { from: each.fromSeq, to: each.throughSeq });
+    }
+    return untold;
 }
 
 function isNoticeReason(value: unknown): value is ALInboundOrderingSkipReason {
