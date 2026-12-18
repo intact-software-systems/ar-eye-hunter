@@ -726,9 +726,9 @@ sentence, or the question); its status.
 - [D668](alm/d477-d681.md#d668): Two harness reads for fault proofs, under D642. Status: In force; confirmed by D921.
 - [D669](alm/d477-d681.md#d669): Three fault proofs that hold, under D642 (part A of receipt truth). Status: In force.
 - [D670](alm/d477-d681.md#d670): Finding: an ordered receipted stream does not reliably recover from a seeded loss, on `ws` or on `rtc`; no … Status: In force; amended by D674.
-- [D671](alm/d477-d681.md#d671): The shared queue hands out work in the order it comes due, on every store (recovery under loss, part one … Status: In force; amended by D1098.
+- [D671](alm/d477-d681.md#d671): The shared queue hands out work in the order it comes due, on every store (recovery under loss, part one … Status: In force; amended by D1098, D1110.
 - [D672](alm/d477-d681.md#d672): The maintainer's rulings of 2026-11-18 not yet recorded. Status: In force.
-- [D673](alm/d477-d681.md#d673): Finding: after the due order, a stream recovers from a seeded loss over `rtc` but not reliably over `ws`; the … Status: In force.
+- [D673](alm/d477-d681.md#d673): Finding: after the due order, a stream recovers from a seeded loss over `rtc` but not reliably over `ws`; the … Status: In force; amended by D1110.
 - [D674](alm/d477-d681.md#d674): The PostgreSQL `due` page gets its own index, three queue reads move onto it, and a send that names no `ack` … Status: In force.
 - [D675](alm/d477-d681.md#d675): Finding: a lost repair frame is never sent again, and a receipted `ws` send the server never saw has no timer … Status: In force.
 - [D676](alm/d477-d681.md#d676): The maintainer's rulings of 2026-11-19 on recovery under loss, part two (D675). Status: In force; confirmed by D922.
@@ -1161,4 +1161,5 @@ sentence, or the question); its status.
 - [D1104](alm/d962-onwards.md#d1104): T6-1: what should a left member's RTC room send end as? Status: In force.
 - [D1106](alm/d962-onwards.md#d1106): At the WS server, a held copy whose stated predecessor the release already passed waits forever: how should this be handled? Status: In force.
 - [D1107](alm/d962-onwards.md#d1107): T17: one un-numbered `retransmit` repair request is charged twice when its hint runs again across a layout change: where does the second charge come from, and what is the rule, and what bounds the uncharged resends? Status: In force.
-- [D1108](alm/d962-onwards.md#d1108): How do database deadlines affect the holder lease and loss detection? Status: In force.
+- [D1110](alm/d962-onwards.md#d1110): How do the queue stores order RESERVED rows by lease end, and what does the browser store's reclaim need so that a real browser does not refuse it? Status: In force.
+- [D1111](alm/d962-onwards.md#d1111): How do database deadlines affect the holder lease and loss detection? Status: In force.

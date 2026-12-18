@@ -29,6 +29,24 @@ import { EntityStatus, type ResourceEntry } from '../ResourceEntry.ts';
  * instant is when a claim first removes every row in the way. A row whose attempts are spent is read past by a claim
  * on every store without a count and is not removed; a `due` page returns it. PostgreSQL leaves expired rows out
  * inside its statements and deletes them on its own schedule: it has no such bound and names no instant.
+ *
+ * A `due` page of RESERVED rows reads them by reservation start on every store: a reservation's lease ends a lease
+ * after its start, so for an owner whose leases are all one length the page holds the leases that end first. A tie
+ * falls to the store's own order: insertion order in memory, key order in IndexedDB, which keeps the start to the
+ * millisecond, and expiry then row id in PostgreSQL. A reserved row with no reservation start falls at its creation
+ * instant in memory and in IndexedDB and after every started row in PostgreSQL. The page keeps no bound of expired
+ * rows, as a page of any status but NEW and RETRY keeps none: no claim removes them, so it reads past every one. That
+ * is a cost without a bound on every store: a page behind many expired reservations reads all of them in one call. In
+ * PostgreSQL the cost is smaller but no more bounded: `expire_ts` follows `start_ts` in the page's index, so the
+ * statement filters each expired entry inside the index without visiting its row, but it still steps over every one.
+ * It lasts until the expiry sweep deletes them.
+ *
+ * IndexedDB differs from memory and PostgreSQL in three ways (D671), none of which a caller meets today. Its fairness
+ * pass selects an undated RETRY row at its creation instant where the other stores leave it out; no writer produces
+ * one, since a RETRY release requires a delay. A due claim reads only the statuses its due index holds, so a claim
+ * naming RETRY with a non-pending status would read none of that status's undated rows; no caller names one. An
+ * undated pending row whose creation instant is ahead of the store's clock is not read until the clock reaches it,
+ * though this rule calls it due at once; only a writer whose clock runs ahead of the store's writes one.
  */
 export type ResourceInboxClaimOrder = 'creation' | 'due';
 
@@ -39,10 +57,17 @@ export function resolveResourceInboxClaimOrder(statusIds: ReadonlySet<EntityStat
     return statusIds.has(EntityStatus.RETRY) ? 'due' : 'creation';
 }
 
-/** A row's place in due order: its next time, or, when it has none, its creation instant. */
+/**
+ * A row's place in due order: its next time, or, when it has none, its creation instant. A reserved row's place is its
+ * reservation start instead, or its creation instant when it has none.
+ */
 export function toResourceEntryDueInstant(entry: ResourceEntry): Temporal.Instant {
-    return entry.dequeueAudit.nextTs ??
+    return toResourceEntryDueTs(entry) ??
         Temporal.Instant.fromEpochMilliseconds(toCreatedAtEpochMs(entry.audit.createdTs));
+}
+
+function toResourceEntryDueTs(entry: ResourceEntry): Temporal.Instant | undefined {
+    return entry.status === EntityStatus.RESERVED ? entry.dequeueAudit.startTs : entry.dequeueAudit.nextTs;
 }
 
 const NANOSECONDS_PER_MILLISECOND = 1_000_000n;
@@ -54,8 +79,9 @@ const UNREADABLE_CREATION_DUE_EPOCH_NANOSECONDS = BigInt(Number.MIN_SAFE_INTEGER
  * of it, and it is placed before every other row rather than refused.
  */
 export function toResourceEntryDueEpochNanoseconds(entry: ResourceEntry): bigint {
-    if (entry.dequeueAudit.nextTs !== undefined) {
-        return entry.dequeueAudit.nextTs.epochNanoseconds;
+    const dueTs = toResourceEntryDueTs(entry);
+    if (dueTs !== undefined) {
+        return dueTs.epochNanoseconds;
     }
     const createdAtMs = toCreatedAtEpochMs(entry.audit.createdTs);
     return Number.isInteger(createdAtMs)

@@ -30,8 +30,8 @@ import {
     computeIndexedDbQueuePut,
     type ComputedIndexedDbQueueMutation
 } from '../../../packages/shared/queuebox/indexed-db-queue-box-entry.ts';
-import { INDEXED_DB_QUEUE_FAIRNESS_INDEX_NAME } from '../../../packages/shared/queuebox/indexed-db-queue-box-store.ts';
 import { IndexedDbQueueBox } from '../../../packages/shared/queuebox/indexed-db-queue-box.ts';
+import { INDEXED_DB_QUEUE_FAIRNESS_INDEX_NAME } from '../../../packages/shared/queuebox/read-indexed-db-due-entries.ts';
 import {
     EntityStatus,
     toKeyAsString,

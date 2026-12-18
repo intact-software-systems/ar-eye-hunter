@@ -20,9 +20,22 @@ import { EntityStatus } from './ResourceEntry.ts';
  */
 const INDEXED_DB_COUNTED_READ_MAX_PAGE_SIZE = 256;
 
-interface ReadNextIndexedDbDueEntriesInput {
-    /** `by-type-status-next-key`: a row with a next time, keyed by type, status, next time and key. */
+/** `by-type-status-next-key`, the index that keeps the pending statuses in due order. */
+export const INDEXED_DB_QUEUE_FAIRNESS_INDEX_NAME = 'by-type-status-next-key';
+
+/**
+ * An index that keeps one status's rows in due order, and the row field it orders them by after type and status:
+ * `by-type-status-next-key`, a pending row keyed by type, status, due time and key; or, for RESERVED,
+ * `by-type-status-start-key`, a reserved row keyed by type, status, reservation start and key. Every row the index
+ * holds carries the field.
+ */
+export interface IndexedDbDueIndex {
     readonly index: IDBIndex;
+    readonly orderField: 'fairnessDueEpochMs' | 'reservationStartEpochMs';
+}
+
+interface ReadNextIndexedDbDueEntriesInput {
+    readonly dueIndex: IndexedDbDueIndex;
     readonly typeId: string;
     readonly status: EntityStatus;
     readonly dueAtOrBeforeEpochMs: number;
@@ -34,7 +47,6 @@ interface ReadNextIndexedDbDueEntriesInput {
 interface ReadIndexedDbDueEntriesInput {
     readonly db: IDBDatabase;
     readonly storeName: string;
-    readonly indexName: string;
     readonly typeIds: Iterable<string>;
     readonly statusIds: Iterable<EntityStatus>;
     /** The claim's clock: only a row due at or before it is read, and a row expired at it is read past. */
@@ -47,7 +59,7 @@ interface ReadIndexedDbDueEntriesInput {
 }
 
 interface IndexedDbDueCombinationRead {
-    readonly index: IDBIndex;
+    readonly dueIndex: IndexedDbDueIndex;
     readonly typeId: string;
     readonly status: EntityStatus;
 }
@@ -82,22 +94,52 @@ export interface CountedIndexedDbEntries {
     readonly boundEntry: StoredResourceEntry | null;
 }
 
-/** The rows of one type and status in due order, from the start or after a row already read. */
+/**
+ * The rows of one type and status in due order (`resource-inbox-claim-order.ts`), from the start or after a row
+ * already read.
+ */
 export async function readNextIndexedDbDueEntries(
     input: ReadNextIndexedDbDueEntriesInput
 ): Promise<StoredResourceEntry[]> {
-    const lower = input.after === undefined
-        ? [input.typeId, input.status, -Infinity]
-        : [input.typeId, input.status, input.after.fairnessDueEpochMs!, input.after.keyString];
-    const values = await readIndexedDbRequest(input.index.getAll(
+    const values = await readIndexedDbRequest(input.dueIndex.index.getAll(
         IDBKeyRange.bound(
-            lower,
+            toIndexedDbDueReadLowerBound(input),
             [input.typeId, input.status, input.dueAtOrBeforeEpochMs, '\uffff'],
             input.after !== undefined
         ),
         input.maxToRead
     ));
     return values.map(decodeStoredResourceEntryValue);
+}
+
+function toIndexedDbDueReadLowerBound(input: ReadNextIndexedDbDueEntriesInput): IDBValidKey[] {
+    if (input.after === undefined) {
+        return [input.typeId, input.status, -Infinity];
+    }
+    const { orderField } = input.dueIndex;
+    const afterOrderValue = input.after[orderField];
+    assertIndexedDbDueOrderValue(afterOrderValue, orderField);
+    return [input.typeId, input.status, afterOrderValue, input.after.keyString];
+}
+
+/** Every row a due index holds carries the index's order field, so a row read from it has one. */
+function assertIndexedDbDueOrderValue(
+    value: number | undefined,
+    orderField: IndexedDbDueIndex['orderField']
+): asserts value is number {
+    if (value === undefined) {
+        throw new Error(`A row read from a due index has no ${orderField}`);
+    }
+}
+
+/** `by-type-status-next-key`, which keeps the pending statuses in due order. */
+export function toIndexedDbPendingDueIndex(index: IDBIndex): IndexedDbDueIndex {
+    return { index, orderField: 'fairnessDueEpochMs' };
+}
+
+/** `by-type-status-start-key`, which keeps RESERVED rows in due order. */
+export function toIndexedDbReservedDueIndex(index: IDBIndex): IndexedDbDueIndex {
+    return { index, orderField: 'reservationStartEpochMs' };
 }
 
 /**
@@ -117,9 +159,11 @@ export async function readIndexedDbDueEntries(
     }
     const transaction = input.db.transaction(input.storeName, 'readonly');
     const reads = await readIndexedDbTransaction(transaction, async () => {
-        const index = transaction.objectStore(input.storeName).index(input.indexName);
+        const dueIndex = toIndexedDbPendingDueIndex(
+            transaction.objectStore(input.storeName).index(INDEXED_DB_QUEUE_FAIRNESS_INDEX_NAME)
+        );
         return await Promise.all(
-            combinations.map((combination) => readIndexedDbDueCombination({ index, ...combination }, input))
+            combinations.map((combination) => readIndexedDbDueCombination({ dueIndex, ...combination }, input))
         );
     });
     return toDueOrderedEntries(reads);
@@ -200,7 +244,6 @@ function toDueOrderedEntries(reads: readonly CountedIndexedDbEntries[]): readonl
 interface ReadFairnessStoredQueueEntriesInput {
     readonly allowedTopicIds?: ReadonlySet<string>;
     readonly db: IDBDatabase;
-    readonly indexName: string;
     readonly maxToScan: number;
     readonly overdueBeforeEpochMs: number;
     readonly storeName: string;
@@ -214,10 +257,12 @@ export async function readIndexedDbFairnessEntries(
 ): Promise<ReadonlyMap<string, readonly StoredResourceEntry[]>> {
     const transaction = input.db.transaction(input.storeName, 'readonly');
     return await readIndexedDbTransaction(transaction, async () => {
-        const index = transaction.objectStore(input.storeName).index(input.indexName);
+        const dueIndex = toIndexedDbPendingDueIndex(
+            transaction.objectStore(input.storeName).index(INDEXED_DB_QUEUE_FAIRNESS_INDEX_NAME)
+        );
         const readNextRetry = (typeId: string, after: StoredResourceEntry | undefined) =>
             readNextIndexedDbDueEntries({
-                index,
+                dueIndex,
                 typeId,
                 status: EntityStatus.RETRY,
                 dueAtOrBeforeEpochMs: input.overdueBeforeEpochMs,

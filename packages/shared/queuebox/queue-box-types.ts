@@ -31,8 +31,9 @@ export namespace ResourceInboxWorkPage {
      * earliest live rows in due order, due yet or not, as far as its bound of expired rows (`expiredBoundDueTs`), and
      * answers `nextCursor: null`; a `due` request that carries a cursor is a programmer error and is refused. Where a
      * row without a next time falls among dated rows is the store's own (`resource-inbox-claim-order.ts`): IndexedDB
-     * places a pending one at its creation instant (`compareResourceEntriesByDue`). A status whose rows carry no next
-     * time, such as RESERVED, reads in the store's own order.
+     * places a pending one at its creation instant (`compareResourceEntriesByDue`). RESERVED reads by reservation
+     * start, the order its leases end in for an owner whose leases are one length. Any other status, whose rows carry
+     * no next time, reads in the store's own order.
      */
     export type Order = 'key' | 'due';
 
