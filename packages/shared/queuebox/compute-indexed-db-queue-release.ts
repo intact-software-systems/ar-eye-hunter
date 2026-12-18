@@ -1,7 +1,13 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { Either } from '../resilience/Either.ts';
+import { toError } from '../resilience/to-error.ts';
 import { computeResourceInboxRelease } from './compute-resource-inbox-release.ts';
-import type { StoredResourceEntry } from './indexed-db-queue-box-entry-codec.ts';
+import {
+    decodeStoredResourceEntry,
+    decodeStoredResourceEntryValue,
+    encodeStoredResourceEntry,
+    type StoredResourceEntry
+} from './indexed-db-queue-box-entry-codec.ts';
 import {
     computeIndexedDbQueuePut,
     isStoredQueueEntryExpired,
@@ -13,6 +19,7 @@ import {
     type ResourceInboxRelease
 } from './queue-box-types.ts';
 import { hasSameResourceEntryValue } from './resource-entry-observations.ts';
+import { computeResourceInboxRenewal } from './resource-inbox/compute-resource-inbox-renewal.ts';
 import {
     EntityStatus,
     toKeyAsString,
@@ -74,4 +81,36 @@ export function computeIndexedDbQueueRelease(
         mutations.push(computeIndexedDbQueuePut(stored, updated));
     }
     return Either.ofRight({ mutations, result });
+}
+
+interface ComputedIndexedDbQueueRenewal {
+    readonly entry: ResourceEntry;
+    readonly value: StoredResourceEntry;
+}
+
+/**
+ * The stored row renewed at its next revision, or null where the claim is lost: the row is gone, expired or no
+ * longer reserved as observed. A row that does not decode, or decodes under another key, is an error.
+ */
+export function computeIndexedDbQueueRenewal(
+    value: IDBRequest['result'],
+    observed: ResourceEntry,
+    renewedAt: Temporal.Instant
+): Either<Error, ComputedIndexedDbQueueRenewal | null> {
+    if (value === undefined) {
+        return Either.ofRight(null);
+    }
+    try {
+        const stored = decodeStoredResourceEntryValue(value);
+        if (stored.keyString !== toKeyAsString(observed.key)) {
+            return Either.ofLeft(new TypeError('IndexedDB queue lookup returned a row for another key'));
+        }
+        const entry = computeResourceInboxRenewal(decodeStoredResourceEntry(stored), observed, renewedAt);
+        return Either.ofRight(
+            entry === undefined ? null : { entry, value: encodeStoredResourceEntry(entry, stored.revision + 1) }
+        );
+    }
+    catch (error) {
+        return Either.ofLeft(toError(error));
+    }
 }
