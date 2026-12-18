@@ -21,7 +21,7 @@ function computeDisplay(
     let lit = false;
     let glow: string | undefined;
     for (const pose of frame.poses) {
-        if (pose.lit) {
+        if (pose.lit && colours.has(pose.id)) {
             lit = true;
             if (pose.id === frame.occupied) {
                 glow = colours.get(pose.id);
@@ -114,7 +114,12 @@ export function createDisplayReader(playback: Playback) {
     const guide = createGuideReader(playback);
     const shore = shoreInvitation(playback);
     const tide = sandbox && tideGate(world);
-    const colours = new Map(world.objects.map((item) => [item.id, item.light]));
+    // Proximity lamps can stay on throughout a walk. Reserve the status for player actions.
+    const colours = new Map(
+        world.objects.filter((item) => item.villagePart !== 'Lamp' || item.behavior?.kind !== 'React').map((
+            item
+        ) => [item.id, item.light])
+    );
     let lightUntil = 0;
     let glow: string | undefined;
     return function readDisplay (snapshot: DisplayFrame) {

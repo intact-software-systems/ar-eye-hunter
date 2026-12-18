@@ -8,15 +8,17 @@ import { residentFor } from '../terrain/residents.ts';
 import { starterTerrain } from '../terrain/starter-terrain.ts';
 import { WorldChoices } from '../terrain/world-choices.tsx';
 import { WorldDesigner } from '../terrain/world-designer.tsx';
+import { projectName, type FjordWorld } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { FestivalHall } from './festival.tsx';
 import { MyIsland } from './my-island.tsx';
+import { nordicWalk } from './nordic-walk.ts';
 
 interface WorldChooserProps {
     readonly studio: Studio;
     readonly enter: () => void;
     readonly close: () => void;
-    readonly open: (id: string) => void;
+    readonly open: (world: FjordWorld | string, meet?: boolean) => void;
     readonly create: (terrain: Terrain, meet?: boolean) => void;
     readonly locked: boolean;
 }
@@ -159,6 +161,10 @@ function PlayChoices(
 ) {
     const residents = useResidentChoice();
     const view = studio.snapshot();
+    function explore() {
+        const world = nordicWalk(studio.nextId());
+        open({ ...world, name: projectName(world.name, view.worlds) }, false);
+    }
     const design = detail === 'Design';
     return (
         <>
@@ -188,6 +194,9 @@ function PlayChoices(
                         >
                             My island
                         </button>
+                    )}
+                    {featured && !studio.room && (
+                        <button className="island-start" disabled={locked} onClick={explore}>Follow the stream</button>
                     )}
                     {featured && <FeaturedAdventures {...{ studio, enter, pending, setPending }} />}
                     {featured && !studio.room && (

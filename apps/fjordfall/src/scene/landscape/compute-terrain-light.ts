@@ -81,6 +81,14 @@ function resolvePigment(world: Terrain, { material, cell, outside, submerged }: 
     if (season === 'Winter' && top && (material === 'Sand' || material === 'Rock' || material === 'Leaves')) {
         return '#e4f6ff';
     }
+    // Carry exposed snow around the lip of a stone roof above a timber wall.
+    if (
+        season === 'Winter' && material === 'Rock' && outside.y === cell.y && cell.y > 0 &&
+        terrainCell(world, { ...cell, y: cell.y - 1 }) === 'Wood' &&
+        terrainCell(world, { ...cell, y: cell.y + 1 }) === 'Air'
+    ) {
+        return '#e4f6ff';
+    }
     if (material !== 'Grass' && material !== 'Leaves') {
         return palette[material];
     }
