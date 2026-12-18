@@ -156,6 +156,7 @@ function SurveyView({ scene, world, quality, start, loading, seconds, night }: S
 
                 <WeatherPreview weather={world.terrain.weather} seconds={seconds} night={night} />
             </PreviewCanvas>
+            <strong className="survey-caption">{world.terrain.landscape} · {world.terrain.size} m</strong>
         </div>
     );
 }

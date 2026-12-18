@@ -1,5 +1,5 @@
 .world-modes { display:flex; gap:6px; }
-.world-modes button[aria-pressed=true] { background:var(--ui-selected, #225047); color:var(--mint); border-color:#3a9581; }
+.world-modes button[aria-pressed=true] { background:var(--ui-selected, #225047); color:var(--mint); border-color:var(--mint); box-shadow:inset 0 -3px var(--mint); }
 .home-screen dialog:has(.world-designer) {
     width:min(96vw,1040px);
     height:min(94dvh,720px);
@@ -17,7 +17,7 @@
 .survey-view { position:relative; min-height:0; overflow:hidden; background:#152d40; border-radius:14px; }
 .survey-view canvas { cursor:grab; }
 .survey-view canvas:active { cursor:grabbing; }
-.generation { display:grid; align-content:start; gap:9px; min-width:0; overflow:auto; padding:4px 10px 12px 4px; }
+.generation { display:grid; align-content:start; gap:9px; min-width:0; overflow:auto; padding:4px 10px 24px 4px; scroll-padding-block-end:24px; }
 .generation label { justify-content:space-between; }
 .generation select { width:54%; }
 .generation .row label { flex:1; }
@@ -73,3 +73,23 @@
     clip-path:polygon(0 0,100% 50%,0 100%);
 }
 .star-trails::after { top:28%; left:68%; width:10%; }
+
+.survey-caption {
+    position:absolute;
+    top:8px;
+    left:8px;
+    pointer-events:none;
+    border-radius:8px;
+    padding:5px 8px;
+    color:white;
+    background:#0b1d30df;
+    font-size:14px;
+}
+.preset-library > canvas {
+    position:static;
+    width: min(100%, 28dvh, 210px);
+    height:auto;
+    align-self:center;
+    border-radius:10px;
+    pointer-events:none;
+}

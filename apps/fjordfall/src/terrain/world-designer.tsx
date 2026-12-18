@@ -10,6 +10,7 @@ import {
     WeatherChoice
 } from './authoring/terrain-choice.tsx';
 import { TerrainDetails, validSeed } from './authoring/terrain-details.tsx';
+import { LandscapePreview } from './landscape-preview.tsx';
 import {
     climates,
     createTerrain,
@@ -54,6 +55,7 @@ interface DesignControls {
 }
 
 interface TemplateProps extends DesignControls {
+    readonly terrain: Terrain;
     readonly generation: Generation;
     readonly valid: boolean;
     readonly draw: () => void;
@@ -119,6 +121,7 @@ export function WorldDesigner({ active, locked, quality, create }: DesignerProps
             {undoTemplate && <button onClick={undoTemplate}>Undo template</button>}
             <div className="row map-actions">
                 <Templates
+                    terrain={terrain}
                     design={design}
                     generation={generation}
                     valid={valid}
@@ -294,13 +297,14 @@ function ReliefControls({ design, change, generation }: DesignControls & { reado
     );
 }
 
-function Templates({ design, change, generation, valid, draw }: TemplateProps) {
+function Templates({ terrain, design, change, generation, valid, draw }: TemplateProps) {
     const { landscape, size, seed, minutes, night, weather } = design;
     return (
         <>
             <button onClick={draw}>Draw map</button>
             <PresetLibrary<TemplateFile>
                 collection="templates"
+                currentPreview={<LandscapePreview terrain={terrain} />}
                 validate={isTemplateFile}
                 readFile={readTemplateFile}
                 create={(name) => ({

@@ -62,3 +62,18 @@ test('opening a portrait reveals actions and closing it keeps keyboard focus', a
     await button(page, 'Go to save options').press('Enter');
     await expect(dialog.getByRole('heading', { name: 'Save a version' })).toBeFocused();
 });
+
+test('recognise a landscape and its history before opening a library copy', async ({ page }) => {
+    await page.goto('/');
+    for (const name of ['Choose world', 'Grasslands', 'Edit world', 'Worlds']) {
+        await button(page, name).click();
+    }
+    await page.getByText('My library', { exact: true }).click();
+    await button(page, 'Save world').click();
+    await button(page, 'Save next version').click();
+    const versions = page.getByLabel('Past version');
+    await expect.soft(versions.locator('option:checked')).toContainText('Latest', { timeout: 1400 });
+    await expect.soft(versions.locator('option').last()).toContainText('First save', { timeout: 1400 });
+    const card = page.getByRole('article').filter({ has: versions });
+    await expect(card.getByLabel('Grasslands landscape')).toBeVisible({ timeout: 1500 });
+});

@@ -23,6 +23,7 @@ dialog[open]:has(.room-setup, .room-choice) {
 }
 
 .room-setup .together {
+    grid-auto-rows: max-content;
     grid-template-columns: minmax(0, 1fr);
     padding: 4px;
     overflow: auto;
@@ -105,3 +106,12 @@ dialog[open]:has(.room-setup, .room-choice) {
 .gift-preview { overflow: auto; }
 .gift-preview svg { width: 100%; height: clamp(64px, 20dvh, 148px); }
 .gift-preview p { margin: 8px 0; }
+
+.account-choice { display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap:6px; }
+.account-choice label { border:1px solid var(--line); border-radius:10px; font-size:14px; padding:4px; gap:4px; cursor:pointer; }
+.account-choice label:has(:checked) { border-color:var(--mint); background:var(--ui-selected, #225047); }
+.account-choice input[type=radio] { flex:none; width:18px; height:18px; margin:2px; }
+
+.host-preview { display:grid; gap:4px; overflow-wrap:anywhere; }
+.host-preview > div { display:flex; align-items:center; gap:6px; }
+.host-preview [role=img] { display:grid; background:var(--ui-control,#28394a); border-radius:8px; padding:2px; }

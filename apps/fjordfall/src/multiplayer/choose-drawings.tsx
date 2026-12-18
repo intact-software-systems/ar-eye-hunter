@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 
-import { useAvailableDrawings, type DrawingChoice } from '../library/available-drawings.ts';
+import { useAvailableDrawings, type DrawingChoice, type SavedDrawing } from '../library/available-drawings.ts';
 import { drawingGift } from '../library/drawing-gift.ts';
 import { Thumbnail } from '../rules/target-picker.tsx';
 import type { FjordWorld } from '../world/fjord-world.ts';
@@ -18,6 +18,7 @@ interface DrawingProps {
 
 export function ChooseDrawings({ studio, back, next, preview, gift }: DrawingProps) {
     const drawings = useAvailableDrawings(studio);
+    const [separate, showAll] = useState(false);
     const [selected, select] = useState<DrawingChoice[]>([]);
     const [issue, explain] = useState('');
     if (preview) {
@@ -48,6 +49,8 @@ export function ChooseDrawings({ studio, back, next, preview, gift }: DrawingPro
             {issue && <p role="alert">{issue}</p>}
             <Choices
                 drawings={drawings}
+                separate={separate}
+                showAll={() => showAll(true)}
                 selected={selected}
                 gift={gift}
                 change={(items) => {
@@ -66,17 +69,38 @@ export function ChooseDrawings({ studio, back, next, preview, gift }: DrawingPro
 }
 
 interface ChoicesProps {
+    readonly separate: boolean;
+    readonly showAll: () => void;
     readonly drawings: ReturnType<typeof useAvailableDrawings>;
     readonly selected: DrawingChoice[];
     readonly gift?: boolean;
     readonly change: (items: DrawingChoice[]) => void;
 }
-function Choices({ drawings, selected, gift, change }: ChoicesProps) {
+function groupDrawings(choices: readonly SavedDrawing[]) {
+    const groups = new Map<string, SavedDrawing[]>();
+    for (const choice of choices) {
+        const { id, x, z, height, turns, libraryVersion, ...drawing } = choice.item;
+        const key = JSON.stringify(drawing);
+        const group = groups.get(key);
+        if (group) {
+            group.push(choice);
+        }
+        else {
+            groups.set(key, [choice]);
+        }
+    }
+    return [...groups.values()];
+}
+
+function Choices({ drawings, selected, gift, change, separate, showAll }: ChoicesProps) {
+    const groups = useMemo(() => groupDrawings(drawings?.choices ?? []), [drawings]);
+    const cards = separate ? drawings?.choices.map((choice) => [choice]) ?? [] : groups;
     return (
         <div className="performers">
             {!drawings ? 'Opening drawings…' : !drawings.choices.length
                 ? 'Place a drawing in your world first.'
-                : drawings.choices.map((choice, i) => {
+                : cards.map((group, i) => {
+                    const choice = group[0];
                     const chosen = selected.includes(choice);
                     return (
                         <button
@@ -94,10 +118,14 @@ function Choices({ drawings, selected, gift, change }: ChoicesProps) {
                             }}
                         >
                             <Thumbnail item={choice.item} fit />
-                            {choice.label}
+                            <small>{[...new Set(group.map((copy) => copy.source))].join(' · ')}</small>
+                            {choice.item.name}
                         </button>
                     );
                 })}
+            {drawings && !separate && groups.length < drawings.choices.length && (
+                <button onClick={showAll}>Show separate copies</button>
+            )}
         </div>
     );
 }

@@ -67,6 +67,11 @@ test('transfer stays available after saving a world and opens on the first tap',
     const panel = page.getByRole('region', { name: 'Transfer between devices' });
     await button(page, 'Cancel transfer').scrollIntoViewIfNeeded();
     await expect(button(page, 'Make pairing code')).toBeInViewport();
+    await expect.soft(button(page, 'Make reply code')).toBeHidden({ timeout: 1400 });
+    await expect(button(page, 'Send')).toHaveAttribute('aria-pressed', 'true', { timeout: 1400 });
+    await button(page, 'Receive').click();
+    await expect(page.getByLabel('Paste pairing code')).toBeVisible();
+    await expect(picker).toBeHidden();
     await expect(button(page, 'Make reply code')).toBeDisabled();
     expect(await panel.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     await picture(page, 'device-transfer');
@@ -149,6 +154,7 @@ test('closing the library discards pending codes and the entire library selectio
     await expect(page.getByLabel('Your pairing code')).toHaveCount(0);
     await button(page, 'Transfer between devices').click();
     await expect(page.getByLabel('Send a copy')).not.toHaveValue('*');
+    await button(page, 'Receive').click();
     await page.getByLabel('Paste pairing code').fill('wrong');
     await button(page, 'Make reply code').click();
     await expect(page.getByText(/Check the pairing code/)).toBeVisible();

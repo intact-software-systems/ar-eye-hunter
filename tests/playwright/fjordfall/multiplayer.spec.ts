@@ -54,7 +54,7 @@ async function together(
         await button(page, 'Back').click();
     }
     await button(page, code ? 'Join' : 'Host').click();
-    await page.getByLabel('Create account').setChecked(register);
+    await page.getByLabel(register ? 'Create account' : 'I have an account').check();
     await page.getByLabel('Username').fill(player.username);
     await page.getByLabel('Password').fill(player.password);
     const invitation = page.getByLabel('Invitation preset');
@@ -1235,7 +1235,7 @@ test('a private show introduces just one chosen drawing without sharing the proj
     await button(page, 'Together').click();
     await button(page, 'Put on a show').click();
     await expect(button(page, 'Preview stage')).toBeDisabled();
-    await page.getByRole('button', { name: /Creation 1 ·/ }).first().click();
+    await page.getByRole('dialog').getByRole('button', { name: /Fjordfall.*Creation 1/ }).click();
     await button(page, 'Preview stage').click();
     await expect(page.getByLabel('Invitation preset')).toHaveValue('View only');
     await expect(page.getByLabel('Include my drawing canvas')).toHaveCount(0);

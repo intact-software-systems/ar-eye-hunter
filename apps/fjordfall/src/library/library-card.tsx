@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 
 import { Thumbnail } from '../rules/target-picker.tsx';
+import { LandscapePreview } from '../terrain/landscape-preview.tsx';
 import { createObject } from '../world/fjord-world.ts';
 import { downloadJson } from './download-json.ts';
 import type { LibraryActions } from './library-panel.tsx';
@@ -56,7 +57,9 @@ export function Preview({ entry }: { readonly entry: LibraryVersion | WorkingDra
     return (
         <span className="library-preview">
             <span className="library-portrait" role="img" aria-label={world.name}>
-                <Thumbnail item={item} fit />
+                {world.terrain && (kind === 'World' || kind === 'Game')
+                    ? <LandscapePreview terrain={world.terrain} />
+                    : <Thumbnail item={item} fit />}
                 {kind === 'Collection' &&
                     world.objects.slice(1, 5).map((member) => <Thumbnail key={member.id} item={member} fit />)}
             </span>
@@ -71,6 +74,24 @@ export function Preview({ entry }: { readonly entry: LibraryVersion | WorkingDra
             {entry.kind !== 'Autosave' && entry.description && <span>{entry.description}</span>}
         </span>
     );
+}
+
+function versionLabel(entry: LibraryVersion, previous: LibraryVersion | undefined, latest: boolean) {
+    const { world } = entry;
+    const prior = previous?.world;
+    const delta = world.objects.length - (prior?.objects.length ?? 0);
+    const change = !prior
+        ? entry.parent ? 'Earliest available' : 'First save'
+        : world.name !== prior.name
+        ? 'Renamed'
+        : delta !== 0
+        ? (delta > 0 ? '+' : '') + delta + (Math.abs(delta) === 1 ? ' object' : ' objects')
+        : world.terrain?.landscape !== prior.terrain?.landscape
+        ? 'New landscape'
+        : world.terrain?.weather !== prior.terrain?.weather
+        ? 'Weather changed'
+        : entry.description || world.name;
+    return (latest ? 'Latest · ' : '') + change;
 }
 
 export function LibraryCard({ head, versions, actions, compact }: LibraryCardProps) {
@@ -92,7 +113,7 @@ export function LibraryCard({ head, versions, actions, compact }: LibraryCardPro
                     <select aria-label="Past version" value={entry.id} onChange={(event) => select(event.target.value)}>
                         {entries.map((version, index) => (
                             <option key={version.id} value={version.id}>
-                                {entries.length - index} · {version.world.name}
+                                {entries.length - index} · {versionLabel(version, entries[index + 1], index === 0)}
                             </option>
                         ))}
                     </select>

@@ -9,6 +9,10 @@ export interface DrawingChoice {
     readonly item: WorldObject;
 }
 
+export interface SavedDrawing extends DrawingChoice {
+    readonly source: string;
+}
+
 export function useAvailableDrawings(studio: Studio) {
     const [library, load] = useState<Awaited<ReturnType<typeof availableDrawings>>>();
     useEffect(() => {
@@ -27,13 +31,16 @@ export function useAvailableDrawings(studio: Studio) {
 
 async function availableDrawings(studio: Studio) {
     const { world, worlds } = studio.snapshot();
-    const choices: DrawingChoice[] = [];
+    const choices: SavedDrawing[] = [];
+    function add(item: WorldObject, source: string) {
+        choices.push({ item, source, label: item.name + ' · ' + source });
+    }
     function list(notice = '') {
         return { choices, notice };
     }
     for (const slot of [world, ...worlds.filter((entry) => entry.id !== world.id)]) {
         for (const item of slot.objects) {
-            choices.push({ label: item.name + ' · ' + portalLabel(slot, worlds), item });
+            add(item, portalLabel(slot, worlds));
         }
     }
     try {
@@ -46,7 +53,7 @@ async function availableDrawings(studio: Studio) {
                 continue;
             }
             for (const item of entry.world.objects) {
-                choices.push({ label: item.name + ' · ' + entry.folder, item });
+                add(item, entry.folder);
             }
         }
         const { drafts, incomplete } = await studio.files.readWorkingDrafts(result.right);
@@ -55,7 +62,7 @@ async function availableDrawings(studio: Studio) {
                 continue;
             }
             const item = draft.world.objects[0];
-            choices.push({ label: item.name + ' · Draft in ' + draft.origin, item });
+            add(item, 'Draft in ' + draft.origin);
         }
         return list(incomplete ? 'Some drafts could not be opened.' : '');
     }

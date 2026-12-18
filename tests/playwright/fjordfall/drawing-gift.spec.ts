@@ -11,7 +11,7 @@ test('download one drawing offline and edit a gift without changing its authorâ€
     await page.context().setOffline(true);
     await button(page, 'Together').click();
     await button(page, 'Make a gift').click();
-    await page.getByRole('button', { name: /Creation 1 Â·/ }).first().click();
+    await page.getByRole('dialog').getByRole('button', { name: /Fjordfall.*Creation 1/ }).click();
     await button(page, 'Preview gift').click();
     await expect(page.getByLabel('Username')).toHaveCount(0);
     await picture(page, 'gift');

@@ -19,10 +19,11 @@ interface LibraryProps<T> {
     readonly readFile: (file: File) => Promise<T | string>;
     readonly create?: ((name: string) => T) | undefined;
     readonly apply?: ((file: T) => void) | undefined;
+    readonly currentPreview?: ReactNode;
     readonly describe: (file: T) => ReactNode;
 }
 function Contents<T extends { readonly name: string; }>(
-    { collection, validate, readFile, create, apply, describe, close }: LibraryProps<T> & {
+    { collection, validate, readFile, create, apply, describe, currentPreview, close }: LibraryProps<T> & {
         close: () => void;
     }
 ) {
@@ -36,6 +37,7 @@ function Contents<T extends { readonly name: string; }>(
                 <button onClick={close}>Close</button>
             </div>
             <small>Saved on this device. Export a {kind} to use it elsewhere.</small>
+            {currentPreview}
             <PresetForm shelf={shelf} create={create} validate={validate} readFile={readFile} />
             {status && <small role="status">{status}</small>}
             {issue && <small role="alert">{issue}</small>}

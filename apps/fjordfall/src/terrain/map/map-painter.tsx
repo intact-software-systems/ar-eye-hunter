@@ -4,7 +4,7 @@ import { AREA, GRID_SIZE } from '../../drawing/extrusion.ts';
 import { MaterialSlider } from '../../materials/material-slider.tsx';
 import { type Generation, type Terrain } from '../landscapes.ts';
 import { cursorAfterKey } from './cursor-after-key.ts';
-import { colours, drawMap } from './draw-map.ts';
+import { colours, drawMap, startingRow } from './draw-map.ts';
 import type { WorldMap } from './world-map.ts';
 import './map-painter.css';
 
@@ -95,6 +95,12 @@ export function MapPainter({ active, terrain, generation, apply, cancel }: MapPr
         <>
             <div className="map-painter">
                 <div className="map-paper">
+                    <strong
+                        className="map-start"
+                        style={{ top: 'calc(50% + min(100cqw,100cqh) * ' + (startingRow(terrain) - .5) + ')' }}
+                    >
+                        Start
+                    </strong>
                     <canvas
                         width={512}
                         height={512}
@@ -171,6 +177,7 @@ export function MapPainter({ active, terrain, generation, apply, cancel }: MapPr
                             Biomes
                         </button>
                     </div>
+                    <small id="map-hint">Draw or use arrows and Space.</small>
                     <div className="map-inks">
                         {layers[layer].map((name, i) => (
                             <button
@@ -227,10 +234,7 @@ export function MapPainter({ active, terrain, generation, apply, cancel }: MapPr
                             Redo stroke
                         </button>
                     </div>
-                    <small id="map-hint">
-                        Draw or use arrows and Space. The white ring marks your starting area. Restore reveals the
-                        original landscape.
-                    </small>
+                    <small>Restore reveals the original landscape.</small>
                 </div>
             </div>
             <div className="row map-actions">

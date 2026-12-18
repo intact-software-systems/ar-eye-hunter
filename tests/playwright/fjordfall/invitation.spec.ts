@@ -32,11 +32,17 @@ test('host choices survive a trip to Join and clearing the code cannot host', as
     await capacity.fill('7');
     await expect(button(page, 'Share copy')).toBeInViewport({ ratio: 1 });
     await picture(page, 'invitation');
+    const select = (await preset.boundingBox())!;
+    const explanation = (await page.getByText(/New friends start as Spectator/).boundingBox())!;
+    expect(explanation.y).toBeGreaterThanOrEqual(select.y + select.height);
     await button(page, 'Back').click();
     await expect(host).toBeFocused();
     const join = button(page, 'Join');
     await join.click();
     const code = page.getByLabel('Room code');
+    await expect(page.getByLabel('I have an account')).toBeChecked({ timeout: 1200 });
+    await page.getByLabel('Create account').check();
+    await expect(page.getByLabel('Password')).toHaveAttribute('autocomplete', 'new-password');
     await page.getByLabel('Username').fill('visitor');
     await page.getByLabel('Password').fill('example');
     await code.fill('sample');
@@ -91,6 +97,7 @@ test('Home keeps the submit action reachable and discards account fields on Canc
     await button(page, 'Join').click();
     await expect(page.getByLabel('Password')).toHaveValue('');
     await expect(page.getByLabel('Username')).toHaveValue('');
+    await expect(page.getByLabel('I have an account')).toBeChecked();
 });
 
 function reopenOnFocus(button: HTMLButtonElement) {

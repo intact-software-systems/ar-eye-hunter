@@ -98,7 +98,7 @@ function RoomSetup({ studio, cancel }: RoomSetupProps) {
                 ? (
                     <HostSettings
                         stage={stage}
-                        world={studio.snapshot().world.name}
+                        world={studio.snapshot().world}
                         {...{ invitation, setInvitation, capacity, setCapacity }}
                     />
                 )
@@ -140,7 +140,7 @@ function RoomForm({ studio, intent, room, back, cancel, children, stage }: RoomF
             ...room,
             username: String(account.get('username')).trim(),
             password: String(account.get('password')),
-            register: account.has('register')
+            register: account.get('account') === 'new'
         };
         const privateCanvas = intent === 'Host' && !account.has('includeCanvas');
         void studio.join((world) =>
@@ -182,16 +182,39 @@ function useRoomForm(back: () => void) {
 }
 
 function AccountFields() {
+    const [create, register] = useState(false);
     return (
         <>
+            <div role="group" aria-label="Account" className="account-choice">
+                <label>
+                    <input
+                        name="account"
+                        type="radio"
+                        value="existing"
+                        checked={!create}
+                        onChange={() => register(false)}
+                    />I have an account
+                </label>
+                <label>
+                    <input
+                        name="account"
+                        type="radio"
+                        value="new"
+                        checked={create}
+                        onChange={() => register(true)}
+                    />Create account
+                </label>
+            </div>
             <label>
                 Username<input required name="username" autoComplete="username" />
             </label>
             <label>
-                Password<input required name="password" type="password" autoComplete="current-password" />
-            </label>
-            <label>
-                Create account<input type="checkbox" name="register" />
+                Password<input
+                    required
+                    name="password"
+                    type="password"
+                    autoComplete={create ? 'new-password' : 'current-password'}
+                />
             </label>
             <small>
                 Keep the host online. The host can change roles. Save a local copy before leaving to keep changes.
@@ -202,7 +225,7 @@ function AccountFields() {
 
 interface HostSettingsProps {
     readonly stage?: FjordWorld;
-    readonly world: string;
+    readonly world: FjordWorld;
     readonly invitation: Invitation;
     readonly setInvitation: (invitation: Invitation) => void;
     readonly capacity: string;
@@ -216,10 +239,23 @@ function HostSettings({ stage, world, invitation, setInvitation, capacity, setCa
             {stage
                 ? <StagePreview stage={stage} />
                 : (
-                    <span>
-                        Share <strong>{world}</strong>{' '}
-                        and its placed creations. The original stays on this device. Only give friends the code.
-                    </span>
+                    <div role="group" aria-label={'Sharing ' + world.name} className="host-preview">
+                        <strong>Share {world.name}</strong>
+                        <div>
+                            {world.objects.slice(0, 3).map((item) => (
+                                <span key={item.id} role="img" aria-label={item.name}>
+                                    <Thumbnail item={item} fit />
+                                </span>
+                            ))}
+                            {world.objects.length > 3 && <span>+{world.objects.length - 3}</span>}
+                            <small>
+                                {world.objects.length === 1
+                                    ? '1 placed creation'
+                                    : world.objects.length + ' placed creations'}
+                            </small>
+                        </div>
+                        <small>The original stays on this device. Only give friends the code.</small>
+                    </div>
                 )}
             <label>
                 Invitation preset<select

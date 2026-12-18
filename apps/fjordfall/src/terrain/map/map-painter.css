@@ -28,3 +28,26 @@
  .map-inks span {width:10px;height:10px;flex:none;}
  .map-tools {padding:0 2px;}
 }
+
+.map-paper {position:relative;}
+.map-start {
+    position:absolute;
+    left:50%;
+    transform:translate(-50%,calc(-100% - 14px));
+    pointer-events:none;
+    color:white;
+    background:#132334ec;
+    font-size:13px;
+    padding:3px 8px;
+    border-radius:7px;
+}
+.map-start::after {
+    content:"";
+    position:absolute;
+    left:calc(50% - 1px);
+    top:100%;
+    width:2px;
+    height:10px;
+    background:white;
+    box-shadow:0 0 0 1px #132334;
+}

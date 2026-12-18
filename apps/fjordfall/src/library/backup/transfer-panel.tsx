@@ -85,37 +85,53 @@ export function TransferPanel({ versions, receive, cancel, backup }: TransferPro
 }
 
 function Pairing({ versions, start }: PairingProps) {
+    const [sending, send] = useState(versions.length > 0);
     const [selection, select] = useState('');
     const [code, edit] = useState('');
     const selected = selection || versions[0]?.id;
     return (
         <>
-            {versions.length > 0 && (
-                <>
-                    <label>
-                        Send a copy<select autoFocus value={selected} onChange={(event) => select(event.target.value)}>
-                            {versions.map((version, index) => (
-                                <option key={version.id} value={version.id}>
-                                    {index + 1}. {version.folder} / {version.world.name} · {version.kind}{' '}
-                                    {version.description}
-                                </option>
-                            ))}
-                            <option value="*">Entire library with history</option>
-                        </select>
-                    </label>
-                    <button onClick={() => start({ selection: selected })}>Make pairing code</button>
-                </>
-            )}
-            <label>
-                Paste pairing code<input
-                    autoFocus={!versions.length}
-                    maxLength={24000}
-                    autoComplete="off"
-                    value={code}
-                    onChange={(event) => edit(event.target.value)}
-                />
-            </label>
-            <button disabled={!code.trim()} onClick={() => start({ code: code.trim() })}>Make reply code</button>
+            <div className="row" role="group" aria-label="Transfer direction">
+                <button aria-pressed={sending} disabled={!versions.length} onClick={() => send(true)}>Send</button>
+                <button aria-pressed={!sending} onClick={() => send(false)}>Receive</button>
+            </div>
+            {sending
+                ? (
+                    <>
+                        <label>
+                            Send a copy<select
+                                autoFocus
+                                value={selected}
+                                onChange={(event) => select(event.target.value)}
+                            >
+                                {versions.map((version, index) => (
+                                    <option key={version.id} value={version.id}>
+                                        {index + 1}. {version.folder} / {version.world.name} · {version.kind}{' '}
+                                        {version.description}
+                                    </option>
+                                ))}
+                                <option value="*">Entire library with history</option>
+                            </select>
+                        </label>
+                        <button onClick={() => start({ selection: selected })}>Make pairing code</button>
+                    </>
+                )
+                : (
+                    <>
+                        <label>
+                            Paste pairing code<input
+                                autoFocus={!versions.length}
+                                maxLength={24000}
+                                autoComplete="off"
+                                value={code}
+                                onChange={(event) => edit(event.target.value)}
+                            />
+                        </label>
+                        <button disabled={!code.trim()} onClick={() => start({ code: code.trim() })}>
+                            Make reply code
+                        </button>
+                    </>
+                )}
         </>
     );
 }

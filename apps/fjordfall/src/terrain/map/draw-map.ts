@@ -13,6 +13,9 @@ export const colours = {
     Wood: '#79482b',
     Leaves: '#306b56'
 };
+export function startingRow(world: Terrain) {
+    return .5 + 10 / world.size;
+}
 export function drawMap(ctx: CanvasRenderingContext2D, world: Terrain, cursor: number) {
     const cell = ctx.canvas.width / GRID_SIZE;
     const step = world.size / GRID_SIZE;
@@ -37,7 +40,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, world: Terrain, cursor: n
     }
     const mid = ctx.canvas.width / 2;
     ctx.beginPath();
-    ctx.arc(mid, mid + 10 / step * cell, Math.max(6, 6 / step * cell), 0, Math.PI * 2);
+    ctx.arc(mid, startingRow(world) * ctx.canvas.width, Math.max(6, 6 / step * cell), 0, Math.PI * 2);
     ctx.strokeStyle = '#172237';
     ctx.lineWidth = 6;
     ctx.stroke();

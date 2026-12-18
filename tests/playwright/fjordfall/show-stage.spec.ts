@@ -11,11 +11,16 @@ test('preview performers before connecting or sending anything', async ({ page }
     for (const action of ['Worlds', 'Together', 'Host']) {
         await button(page, action).click();
     }
+    const scope = page.getByRole('group', { name: 'Sharing Fjordfall' });
+    await expect(scope).toContainText('1 placed creation', { timeout: 1400 });
+    await expect(scope.getByRole('img', { name: 'Creation 1' })).toBeVisible();
     const invitation = page.getByLabel('Invitation preset');
     await invitation.selectOption('Build together');
     await button(page, 'Back').click();
     await button(page, 'Put on a show').click();
-    const trout = page.getByRole('button', { name: /Creation 1 ·/ }).first();
+    const trout = page.getByRole('dialog').getByRole('button', { name: /Creation 1/ });
+    await expect(trout).toHaveCount(1, { timeout: 1500 });
+    await expect(trout).toHaveAccessibleName(/^Fjordfall.*My creations.*Creation 1/);
     await trout.click();
     await picture(page, 'performers');
     await button(page, 'Preview stage').click();
@@ -24,6 +29,13 @@ test('preview performers before connecting or sending anything', async ({ page }
     await picture(page, 'stage');
     await button(page, 'Back').click();
     await expect(trout).toHaveAttribute('aria-pressed', 'true', { timeout: 3000 });
+    await button(page, 'Show separate copies').click();
+    const saved = page.getByRole('button', { name: /^My creations.*Creation 1/ });
+    await saved.click();
+    await button(page, 'Preview stage').click();
+    await expect(page.getByText('Moon', { exact: true })).toBeVisible();
+    await button(page, 'Back').click();
+    await expect(saved).toHaveAttribute('aria-pressed', 'true', { timeout: 1400 });
     await button(page, 'Preview stage').click();
     await invitation.selectOption('Play together');
     await button(page, 'Back').click();

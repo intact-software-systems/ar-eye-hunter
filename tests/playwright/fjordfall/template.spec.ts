@@ -9,11 +9,19 @@ test('save a template, transfer the painted map and use it in a fresh world', as
     await page.getByLabel('World seed').fill('84');
     await page.getByLabel('Weather').selectOption('Rain');
     await page.getByRole('combobox', { name: 'Day cycle', exact: true }).selectOption('10');
+    await expect.soft(page.getByText('Archipelago · 256 m')).toBeInViewport({ ratio: 1, timeout: 1200 });
+    const vegetation = page.getByRole('slider', { name: 'Vegetation' });
+    await vegetation.scrollIntoViewIfNeeded();
+    await expect(vegetation).toBeInViewport({ ratio: 1 });
     await button(page, 'Draw map').click();
+    await expect.soft(page.getByText('Start', { exact: true })).toBeInViewport({ ratio: 1, timeout: 1200 });
+    await expect.soft(page.getByText(/arrows and Space/)).toBeInViewport({ ratio: 1, timeout: 1200 });
     await button(page, 'Hills').click();
     await page.getByLabel('Paint world map').press('Space');
     await button(page, 'Preview in 3D').click();
     await button(page, 'My templates').click({ timeout: 2500 });
+    await expect(page.getByRole('dialog', { name: 'My templates' }).getByRole('img', { name: 'Archipelago landscape' }))
+        .toBeInViewport({ ratio: 1, timeout: 1200 });
     await page.getByLabel('Template name').fill('Quiet harbour');
     await button(page, 'Save template').click();
     await expect(button(page, 'Use Quiet harbour')).toBeInViewport();

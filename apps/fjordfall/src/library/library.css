@@ -225,3 +225,11 @@ dialog:has(.worlds-heading) {
     font-weight: 600;
     overflow-wrap: anywhere;
 }
+
+.library-portrait canvas {
+    position: static;
+    pointer-events: none;
+    width: min(100%, 118px);
+    height: auto;
+    border-radius: 8px;
+}
