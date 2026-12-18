@@ -318,8 +318,10 @@ describe('a session whose app holds a copy whose lifetime the lease does not cro
     });
 });
 
-describe('a session whose app fails a copy once and holds its retry past the copy\'s lifetime', () => {
-    // Each claim keeps the copy until its own lease ends: the retry's claim, made before the lifetime ended, as the first.
+describe('a session whose app fails a copy that a claim keeps past its lifetime', () => {
+    // Each claim keeps the copy until its own lease ends: a retry claimed before the lifetime ended, as the first. A retry
+    // due after it is claimed by no one: the copy's row ends with its lifetime, and the copy is told expired once the
+    // slot the last claim kept ends.
     it.each(STORAGES)('on %s, completes the retry the handler returns after the lifetime, then delivers 3', async (storage) => {
         const handed = { attempts: 0 };
         const hold = createHold(2);
@@ -350,5 +352,37 @@ describe('a session whose app fails a copy once and holds its retry past the cop
         await runUntil(failing.page, 9_500);
 
         expect(failing.heard).toEqual([1, 2, 2, 'handled 2', 3]);
+    });
+
+    it.each(STORAGES)('on %s, hands a copy its handler fails after its lifetime to no one again, and tells it expired', async (storage) => {
+        const handed = { attempts: 0 };
+        const hold = createHold(2);
+        const failing: NoticePage = createNoticePage(`held-fails-late-${storage}`, storage, {
+            receive: async (msg) => {
+                if (msg.ordering?.seq !== 2) {
+                    return;
+                }
+                handed.attempts += 1;
+                await hold.receive(msg, failing.heard);
+                throw new Error('The app failed on this message');
+            }
+        });
+        onTestFinished(() => hold.end(new Error('The case ended')));
+        await admit(failing.page, { seq: 1, priorSeq: 0 });
+        await runUntil(failing.page, 0);
+        setPageTime(failing.page, 3_750);
+        await admit(failing.page, { seq: 2, priorSeq: 1, ttlMs: 1_250 });
+        await admit(failing.page, { seq: 3, priorSeq: 2 });
+        await runUntil(failing.page, 3_750);
+        const leaseEndMs = await readLeaseEndMs(failing.page);
+        await runUntil(failing.page, 7_750);
+        hold.end();
+        await runTabsUntil([failing.page], leaseEndMs - 1);
+        expect(failing.heard).toEqual([1, 2, 'handled 2']);
+        await runTabsUntil([failing.page], leaseEndMs + 250);
+
+        expect(failing.heard).toEqual([1, 2, 'handled 2', 'held-message-expired 2-2', 3]);
+        expect(handed.attempts).toBe(1);
+        expect(await readEndedForGood(failing.page)).toEqual([]);
     });
 });
