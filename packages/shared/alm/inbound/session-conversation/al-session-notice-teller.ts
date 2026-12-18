@@ -60,10 +60,13 @@ export class ALSessionNoticeTeller {
         const owned = input.notices.every((notice) =>
             notice.telling?.workerId === effectWorkerId && notice.telling.untilMs > read.nowMs
         );
+        const claimUntilMs = owned
+            ? Math.min(...input.notices.map((notice) => notice.telling!.untilMs))
+            : read.nowMs + AL_SESSION_TELLING_LEASE_MS;
         if (!owned) {
             const claimed = toALSessionClaimedConversation(read.conversation!, input.notices, {
                 workerId: effectWorkerId,
-                untilMs: read.nowMs + AL_SESSION_TELLING_LEASE_MS
+                untilMs: claimUntilMs
             });
             const status = await this.commit(input.track, [{
                 kind: 'set-ordering',
@@ -76,6 +79,10 @@ export class ALSessionNoticeTeller {
             }
         }
         for (const notice of input.notices) {
+            // A lane held past its claim, a frozen tab, leaves the notice to the lane that may have claimed it since.
+            if (this.dependencies.clock.nowMs() >= claimUntilMs) {
+                return !owned;
+            }
             this.tellOnce(read.trackKey, read.conversation!, notice);
         }
         return await this.remove(read.trackKey, input.notices, look) || !owned;

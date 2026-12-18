@@ -243,8 +243,18 @@ describe('a lane held past its claim between claiming a notice and telling it', 
             onOrderingSkip: (skip) => heard.push(`second-tab ${skip.reason} ${skip.fromSeq}`)
         }, delivered);
 
-        await sendExpiringBehindLateCopy([first]);
-        await runUntil([first, holding.second], 12_000);
+        await admit(first, { seq: 3, priorSeq: 1, ttlMs: 1_000 });
+        await admit(first, { seq: 4, priorSeq: 3 });
+        vi.setSystemTime(T0 + 2_000);
+        await runInboundWorkDueNow(first);
+        await admit(first, { seq: 1, priorSeq: 0 });
+        await runInboundWorkDueNow(first);
+        // The clock only moves on from where the held lane left it.
+        for (let step = 0; step < 12; step += 1) {
+            vi.setSystemTime(Date.now() + 500);
+            await runInboundWorkDueNow(first);
+            await runInboundWorkDueNow(holding.second);
+        }
 
         expect(holding.held).toBe(true);
         expect(heard).toEqual(['second-tab held-message-expired 3']);
