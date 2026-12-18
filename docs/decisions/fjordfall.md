@@ -137,3 +137,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ133](fjordfall/fj133.md#fj133) Remember a discovery only with the friend who was there — In force
 - [FJ134](fjordfall/fj134.md#fj134) Let two friends suggest a game after greeting — In force
 - [FJ135](fjordfall/fj135.md#fj135) Join or stop a round of catch — In force
+- [FJ136](fjordfall/fj136.md#fj136) Lead the player through the island with a shell song — In force

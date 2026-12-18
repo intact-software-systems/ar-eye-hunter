@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { instantiate, templates } from '../../../../apps/fjordfall/src/games/templates.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { verticalFovDegrees } from '../../../../apps/fjordfall/src/play/visibility.ts';
+import { terrainCell } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
 import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { computeFootprint } from '../../../../apps/fjordfall/src/world/geometry/footprint.ts';
 import { readWorldFile, validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
@@ -41,6 +42,11 @@ for (const ability of ['Fly', 'Drive'] as const) {
         const { camera } = play.advance(0, { ...idleInput, aspect });
         const halfWidth = (camera.z - box.z - box.depth / 2) * Math.tan(verticalFovDegrees * Math.PI / 360) * aspect;
         expect.soft(Math.abs(camera.x - box.x) + box.width / 2).toBeLessThan(halfWidth * .94);
+        for (const edge of [-1, 1]) {
+            const x = Math.floor(box.x + edge * box.width / 2);
+            const z = Math.floor(box.z + box.depth / 2);
+            expect(terrainCell(world.terrain!, { x, y: 0, z })).toBe('Air');
+        }
         play.restoreWalk({ x: box.x, z: box.z + box.depth / 2 + 1, yaw: 0, pitch: 0, thirdPerson: false });
         const frame = play.advance(1 / 60, { ...idleInput, interact: true });
         expect(frame.occupied).toBe(vehicle.id);
@@ -56,3 +62,28 @@ for (const ability of ['Fly', 'Drive'] as const) {
         }
     });
 }
+
+it('follows the shell song through the hill and retraces it to the harbour without a ride', () => {
+    const world = instantiate(createWorld('sandbox'), 'Sandbox');
+    const play = new SoloPlay(world);
+    function walk(move: number) {
+        const notes: string[] = [];
+        const prompts = new Set<string>();
+        for (let i = 0; i < 510; i++) {
+            const frame = play.advance(1 / 60, { ...idleInput, move });
+            prompts.add(frame.prompt);
+            notes.push(...frame.sounds);
+        }
+        return { notes, prompts };
+    }
+    const outward = walk(1);
+    expect(play.walkingView()?.z).toBeCloseTo(-24);
+    expect(play.advance(0, idleInput).camera.y).toBeCloseTo(1.6);
+    expect(terrainCell(world.terrain!, { x: 0, y: 4, z: -24 })).toBe('Rock');
+    expect(outward.prompts).toContain('Interact with Singing Cove');
+    expect(outward.notes).toEqual(['Song CEG', 'Song DGA', 'Song EGA', 'Song GEC', 'Song AEG']);
+    const home = walk(-1);
+    expect(home.notes).toEqual(outward.notes.reverse());
+    expect(home.prompts).toContain('Interact with Shell Harbour');
+    expect(play.walkingView()?.z).toBeCloseTo(10);
+});

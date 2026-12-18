@@ -161,3 +161,7 @@ Visit a friend at home with another beside you. Choose **My companion → My fri
 ### Your turn
 
 When the friends suggest a game, choose **Join in**. Tap either portrait to send the toy, then wait for your friend to pass it back. Take as long as you like. **Stop** ends the round, **Call home** sends your travelling friend home, and **Stop and build** opens the builder. Greet the friends again for another round.
+
+### Find Singing Cove
+
+Choose **Build → Games → Sandbox** in a spare world. Confirming replaces its landscape and objects. Follow the shells between the parked rides to the sandstone path under the hill. They light up and play a tune. Replay either golden shell, or follow the colours back to the striped pad with sound off.
