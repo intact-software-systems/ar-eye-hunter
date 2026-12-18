@@ -1,15 +1,38 @@
+import type { LibraryVersion } from '../library/library-version.ts';
+import type { WorkingDraft } from '../library/working-drafts.ts';
 import { confirmPlacement, place } from './placement/confirm-placement.ts';
 import { preview } from './placement/preview.ts';
-import { beginCollection, beginCopy, beginPlacement, cancelPlacement, placeAt } from './placement/start-placement.ts';
+import {
+    beginCollection,
+    beginCopy,
+    beginPlacement,
+    cancelPlacement,
+    placeAt
+} from './placement/start-placement.ts';
 import { saveRelease } from './release/save-release.ts';
 import { create, mode } from './studio/creation-mode.ts';
 import { depth, resolveRevision } from './studio/drawing-revision.ts';
-import { paint, remove, reshape, sculpt, update } from './studio/edit-blocks.ts';
-import { applyChanges, cancelEdit, editCreation, saveAsNew } from './studio/edit-creation.ts';
+import {
+    paint,
+    remove,
+    reshape,
+    sculpt,
+    update
+} from './studio/edit-blocks.ts';
+import {
+    applyChanges,
+    cancelEdit,
+    editCreation,
+    saveAsNew
+} from './studio/edit-creation.ts';
 import { commit, history } from './studio/editor-history.ts';
-import { openDraftCopy } from './studio/open-draft-copy.ts';
+import { openDraftCopy, playLibraryCopy } from './studio/open-draft-copy.ts';
 import { outline } from './studio/outline-preview.ts';
-import { join, leave, saveRoomCopy } from './studio/room-participation.ts';
+import {
+    join,
+    leave,
+    saveRoomCopy
+} from './studio/room-participation.ts';
 import {
     finishTest,
     group,
@@ -21,7 +44,11 @@ import {
     ungroup
 } from './studio/selection-tools.ts';
 import { StudioSession } from './studio/studio-session.ts';
-import { linkPortal, travel, visitCompanionHome } from './studio/world-travel.ts';
+import {
+    linkPortal,
+    travel,
+    visitCompanionHome
+} from './studio/world-travel.ts';
 import type { WorldLibrary } from './world-library.ts';
 
 export namespace Studio {
@@ -148,6 +175,9 @@ export class Studio {
         this.openDraftCopy = openDraftCopy.bind(undefined, session);
         this.confirmPlacement = confirmPlacement.bind(undefined, session);
         this.place = place.bind(undefined, session);
+    }
+    playLibraryCopy(entry: LibraryVersion | WorkingDraft, links: ReadonlyMap<string, string>) {
+        return playLibraryCopy(this.session, entry, links);
     }
     testGame() {
         testGame(this.session);

@@ -68,7 +68,7 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
         <ResidentPreferences playingWorld={playingWorld}>
             {view.busy
                 ? <div className="loading">Opening Fjordfall…</div>
-                : home && !studio.room
+                : home && !studio.room && !view.testing
                 ? <HomeScreen studio={studio} audio={audio} enter={() => navigate(false)} />
                 : (
                     <MachineSelection studio={studio} view={view}>

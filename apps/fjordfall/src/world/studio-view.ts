@@ -32,8 +32,13 @@ export interface StudioView {
         readonly label?: never;
         readonly source?: never;
         readonly candidate?: never;
+        readonly libraryReturn?: never;
     } | {
         readonly kind: 'object';
+        readonly libraryReturn?: Pick<
+            StudioView,
+            'mode' | 'target' | 'multi' | 'outline' | 'revision' | 'terrainTool' | 'dragBrush' | 'notice'
+        >;
         readonly candidate?: WorldObject;
         readonly world: FjordWorld;
         readonly label: string;

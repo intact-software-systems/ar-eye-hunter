@@ -30,7 +30,13 @@ export interface LibraryActions {
     readonly studio: Studio;
     readonly close: () => void;
     readonly save: (draft: Omit<LibraryVersion, 'id'> | WorkingDraft) => Promise<void>;
-    readonly message: (notice: string) => void;
+    readonly message: (notice: string, cardId?: string) => void;
+    readonly cardNotice?: CardNotice;
+}
+
+interface CardNotice {
+    readonly cardId: string;
+    readonly text: string;
 }
 
 interface CollectionProps {
@@ -52,6 +58,7 @@ export function LibraryPanel({ studio, close, children, expanded, visible }: Lib
         studio,
         close,
         message,
+        cardNotice: typeof notice === 'string' ? undefined : notice,
         save: (draft) => change(studio.files.saveVersion(draft))
     };
     return (
@@ -72,7 +79,7 @@ export function LibraryPanel({ studio, close, children, expanded, visible }: Lib
                     <BookOpen />My library
                 </summary>
                 <fieldset disabled={busy}>
-                    {notice && <p role="alert">{notice}</p>}
+                    {typeof notice === 'string' && notice && <p role="alert">{notice}</p>}
                     <Collection versions={versions} actions={actions} ready={active && !busy} />
                     <ImportVersion importFile={(file) => change(studio.files.importVersion(file))} />
                     <LibraryBackupPanel
@@ -94,7 +101,10 @@ export function LibraryPanel({ studio, close, children, expanded, visible }: Lib
 
 function useVersions(studio: Studio, active: boolean) {
     const [versions, setVersions] = useState<LibraryVersion[]>([]);
-    const [notice, message] = useState('');
+    const [notice, setNotice] = useState<string | CardNotice>('');
+    function message(text: string, cardId?: string) {
+        setNotice(cardId ? { cardId, text } : text);
+    }
     const [loaded, setLoaded] = useState<LoadedLibrary>();
     const [saving, setSaving] = useState(false);
     const revision = studio.files.libraryRevision;
@@ -102,6 +112,7 @@ function useVersions(studio: Studio, active: boolean) {
     useEffect(() => {
         if (!active) {
             setLoaded(undefined);
+            setNotice((notice) => typeof notice === 'string' ? notice : '');
             return;
         }
         if (saving || ready) {

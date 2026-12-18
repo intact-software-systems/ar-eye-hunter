@@ -7,6 +7,7 @@ export interface SwimmerView {
     readonly id: string;
     readonly mode: 'Follow' | 'Become';
     readonly landmark?: GroundPoint;
+    readonly angle?: 'Three-quarter';
 }
 
 export interface Steering {
@@ -43,6 +44,9 @@ export function swimmerFrame(frame: PlayFrame, view: ReturnType<typeof swimmerCo
         return frame;
     }
     let yaw = view.mode === 'Follow' ? 0 : fish.yaw + Math.PI / 2;
+    if (view.angle === 'Three-quarter') {
+        yaw -= Math.PI / 5;
+    }
     if (view.landmark) {
         // Ease back to the swimmer's heading as the landmark passes behind it.
         const dx = view.landmark.x - fish.x;

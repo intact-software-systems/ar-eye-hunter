@@ -53,7 +53,10 @@ function startAtEntry(playback: Playback, entry: ReturnType<Studio['takeRelease'
     const { returnToPlay, studio, canvas, scene, audio, demo } = session;
     const { testing } = view;
     if (!released) {
-        if (testing?.label === 'World effect') {
+        if (testing?.libraryReturn && world.objects[0].swim) {
+            session.watch({ id: testing.source, mode: 'Become', angle: 'Three-quarter' });
+        }
+        else if (testing?.label === 'World effect' || testing?.libraryReturn) {
             play?.startAtCreation(testing.source, scene.aspect);
         }
         else if (play && !testing && !demo) {

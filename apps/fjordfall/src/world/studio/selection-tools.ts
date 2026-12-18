@@ -95,6 +95,10 @@ export function finishTest(session: StudioSession, keep: boolean) {
     if (!testing) {
         return;
     }
+    if (testing.libraryReturn) {
+        session.publish({ ...testing.libraryReturn, testing: undefined }, 'transient');
+        return;
+    }
     if (testing.candidate) {
         session.publish({ mode: 'Create', testing: undefined });
         if (keep && testing.candidate !== session.view.draft) {

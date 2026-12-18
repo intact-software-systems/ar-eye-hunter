@@ -170,7 +170,8 @@ export function Inspector(props: InspectorProps) {
     const [list, chooseList] = useState<ObjectIntent>('Objects');
     const { studio } = props;
     const { mode, testing, draft, pending } = studio.snapshot();
-    if (draft && (mode === 'Create' || testing?.candidate)) {
+    const editorMode = testing?.libraryReturn?.mode ?? mode;
+    if (draft && (editorMode === 'Create' || testing?.candidate)) {
         return (
             <WorkshopPanel key={draft.id} {...props} item={draft}>
                 <Properties studio={props.studio} item={draft} />

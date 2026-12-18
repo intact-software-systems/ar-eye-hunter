@@ -118,3 +118,16 @@
     justify-content: space-between;
     gap: 8px;
 }
+.library-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.library-actions button {
+    flex: 1 1 auto;
+    min-height: 48px;
+    white-space: normal;
+}
+.library-actions p {
+    flex-basis: 100%;
+}
