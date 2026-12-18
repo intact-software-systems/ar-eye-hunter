@@ -1,20 +1,25 @@
 import { isALOrderingSnapshotLive, type ALOrderingTrackSnapshot } from '../../../al-contracts/al-runtime.ts';
 import { Either } from '../../../resilience/Either.ts';
+import type { ALAdmissionBackend } from '../../al-admission-backend.ts';
 import { ALAdmissionCorruptionError, decodeALAdmissionValue } from '../../al-admission-decoder.ts';
 import type { ALAdmissionWorkBackend } from '../../al-admission-work-backend.ts';
-import { computeALInboundWaitedSeq } from '../admission/al-inbound-delivery-progress.ts';
+import {
+    computeALInboundWaitedSeq,
+    type ALInboundDeliveryPosition
+} from '../admission/al-inbound-delivery-progress.ts';
 import type {
     ALInboundAdmissionMutation,
     ALInboundCommitBundle,
     ALInboundDeliveryProgress,
     ALInboundOrderingTrackRead
 } from '../al-inbound-admission-store.ts';
+import type { ALInboundDeliveryPredecessor } from '../al-inbound-durable-effect-store.ts';
 import {
     decodeALInboundOrderingSnapshot,
     type ALInboundResolvedDeliverySnapshot
 } from '../al-inbound-ordering-validation.ts';
 import type { ALInboundDurableEffectWrite } from '../al-inbound-work-entry.ts';
-import { isALSessionConversation, type ALSessionConversation } from './al-session-conversation.ts';
+import { isALSessionConversation, toALSessionNotices, type ALSessionConversation } from './al-session-conversation.ts';
 
 /** A session's conversation as a look reads it: its record, its held copies and its delivery progress, read together. */
 export interface ALSessionConversationRead {
@@ -123,4 +128,21 @@ function decodeALSessionListedRow(
         }
         throw error;
     }
+}
+
+/**
+ * What a session's delivery at `position.seq` waits on in its conversation's record: a notice below it, untold, or a
+ * copy stored above the completed progress and below it, neither delivered nor told. The app hears of a skip in its
+ * place, before the deliveries after it, though the look that tells a gone copy's skip has not stored it yet.
+ */
+export async function readALSessionUntoldBelow(
+    database: Pick<ALAdmissionBackend, 'read'>,
+    orderingKey: string,
+    position: ALInboundDeliveryPosition
+): Promise<ALInboundDeliveryPredecessor | undefined> {
+    const record = await database.read(orderingKey, decodeALInboundOrderingSnapshot);
+    const untold = toALSessionNotices(record).some((notice) => notice.fromSeq < position.seq) ||
+        isALSessionConversation(record) &&
+            record.arrived.some((each) => each.seq > position.completedThrough && each.seq < position.seq);
+    return untold ? { kind: 'effect' } : undefined;
 }

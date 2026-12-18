@@ -38,7 +38,7 @@ import {
     toALInboundWorkKey,
     type ALInboundDurableEffectWrite
 } from './al-inbound-work-entry.ts';
-import { isALSessionUntoldBelow } from './session-conversation/al-session-conversation.ts';
+import { readALSessionUntoldBelow } from './session-conversation/al-session-conversation-read.ts';
 
 /** A delivery on its track, and which tracks the runtime reading it observes. */
 interface ALInboundOrderedDeliveryInput {
@@ -147,23 +147,8 @@ export class ALInboundDurableEffectStore {
         if (owedFirst) {
             return undefined;
         }
-        return await this.readOwedPredecessor(session, delivery) ?? await this.readUntoldBelow(session, delivery);
-    }
-
-    /**
-     * A session's delivery waits while its conversation's record holds a notice below it, untold, or a stored copy below
-     * it neither delivered nor told: the app hears of a skip in its place, before the deliveries after it, though the
-     * look that tells a gone copy's skip has not stored it yet (`isALSessionUntoldBelow`).
-     */
-    private async readUntoldBelow(
-        database: Pick<ALAdmissionBackend, 'read'>,
-        delivery: ALInboundOrderedDeliveryInput & ALInboundDeliveryPosition
-    ): Promise<ALInboundDeliveryPredecessor | undefined> {
-        const ordering = await database.read(
-            `${this.namespace}:ordering:${delivery.trackKey}`,
-            decodeALInboundOrderingSnapshot
-        );
-        return isALSessionUntoldBelow(ordering, delivery) ? { kind: 'effect' } : undefined;
+        return await this.readOwedPredecessor(session, delivery) ??
+            await readALSessionUntoldBelow(session, `${this.namespace}:ordering:${delivery.trackKey}`, delivery);
     }
 
     private async readOwedPredecessor(
@@ -312,7 +297,7 @@ export class ALInboundDurableEffectStore {
      * What a delivery waits on when the sequence it waits on, `waited.seq`, has no stored slot: that sequence while the
      * track has not reached it. Once the track passed it, no delivery will complete it: a newer message of its key
      * deleted it, or it expired. Either observer steps over it (`undefined`, D1106), a session once it told its app of
-     * it (`readUntoldBelow`); either is answered `resync-required` once the track itself is gone.
+     * it (`readALSessionUntoldBelow`); either is answered `resync-required` once the track itself is gone.
      */
     private async readOrderingPredecessor(
         database: Pick<ALAdmissionBackend, 'read'>,
