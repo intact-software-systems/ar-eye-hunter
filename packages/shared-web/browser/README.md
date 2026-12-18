@@ -482,8 +482,9 @@ Message ownership is concentrated under [`messages/`](./messages/):
     finishes a message before any listener is given the next of that stream, and another stream's turns do not
     wait for it. A message whose deadline passes while it waits behind its stream's listener is not handed over:
     its position is a `held-message-expired` gap. The receiver decides each release for the instant it planned
-    it, never before the message arrived, and judges each turn on that planned timeline: a release timer that
-    runs late gives the application what an on-time one would have, only later. What that still leaves is in the
+    it, never before the message arrived, and judges each turn on that planned timeline, with its run time
+    measured on the page's own monotonic clock: a release timer that runs late gives the application what an
+    on-time one would have, only later. What that still leaves is in the
     [API reference, Edge Order](../../../docs/rallar-api-reference.md#edge-order) ("A release timer that runs
     late"). The listener's `payload` is the application's own; `message.order` is `{ stream, position }`;
     `message.raw` is the envelope as it travelled, wrapper included.

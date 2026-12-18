@@ -2471,18 +2471,21 @@ releases is given to the listeners and gap handler in its place in the stream
 when its turn runs. Each turn of a stream's listeners and gap handler is placed
 on that planned timeline: it starts at the instant it was decided for, or where
 the stream's turn before it ended, and lasts as long as the listener or handler
-ran on the page's clock. The sorter's decision never depends on when the timer
-ran; a turn's judgement forgives the timer's lateness and counts listener run
-time as measured, so a message whose deadline passes behind a slow listener is
-still `held-message-expired`. A turn that starts once the connect's clock is
-gone is judged on the same timeline, and a run the clock cannot measure counts
-as none. The application can so be handed a message past its deadline by at
-most the time the timer ran late. An application that must not act on a
-message past its deadline compares `message.raw.constraints.expiresAtMs` with
-its own clock in its listener.
+ran on the page's own monotonic clock (`performance.now()`), whatever the
+connect's clock does meanwhile. The sorter's decision never depends on when the
+timer ran; a turn's judgement forgives the timer's lateness and counts listener
+run time as measured, so a message whose deadline passes behind a slow listener
+is still `held-message-expired`. A turn that starts once the connect's clock is
+gone is judged on the same timeline, as neither its start nor its run time
+needs that clock. The application can so be handed a message past its deadline
+by at most the time the stream's release timers ran late, as long as the
+connect's clock keeps pace with the page's own; a refresh that steps the
+connect's clock forward meanwhile adds that step. An application that must not
+act on a message past its deadline compares
+`message.raw.constraints.expiresAtMs` with its own clock in its listener.
 
-What remains. Run time is measured on the page's clock, so page work that runs
-while a stream's listener is awaiting counts as that listener's: another
+What remains. Run time is measured on the page's own clock, so page work that
+runs while a stream's listener is awaiting counts as that listener's: another
 stream's listener, or the backlog left by the long task that made the timer
 late. A message an on-time timer would have handed over can then be
 `held-message-expired`. A page that is hidden, frozen or starved past the
