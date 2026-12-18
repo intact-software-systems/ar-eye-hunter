@@ -44,7 +44,7 @@ dialog.projections[open] {
     color: var(--mint);
 }
 @media(orientation:portrait) {
-    .projection-grid { grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: repeat(3,minmax(0,1fr)); min-height: 300px; }
+    .projection-grid { grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: repeat(3,minmax(0,1fr)); min-height: 276px; }
 }
 @media(max-width: 400px) and (orientation: portrait) {
     .projections .swatches { padding-inline: 4px; }

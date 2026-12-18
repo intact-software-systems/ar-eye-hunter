@@ -104,13 +104,13 @@ function resolveChoice(
 }
 
 function resolveDepthChoice(preview: OutlinePreview, source: Drawing, action: DepthChoice): OutlineChoice | undefined {
-    if (preview.choice.profile !== 'Soft' || !canAdjustOutlineDepth(source)) {
+    if (!canAdjustOutlineDepth(source) || (action !== 'round' && preview.choice.profile !== 'Soft')) {
         return;
     }
-    const sketch = preview.model.sketch;
-    const depth = action === 'round' ? computeRoundDepth(sketch.grid) : action.depth;
-    if (!isOutlineDepth(depth) || depth === sketch.depth) {
+    const soft = preview.options[0];
+    const depth = action === 'round' ? computeRoundDepth(soft.base.grid) : action.depth;
+    if (!isOutlineDepth(depth) || (preview.choice.profile === 'Soft' && depth === soft.base.depth)) {
         return;
     }
-    return { ...preview.choice, depth };
+    return { ...preview.choice, profile: 'Soft', depth };
 }

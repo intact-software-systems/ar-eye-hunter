@@ -6,7 +6,7 @@ import {
     type RefObject
 } from 'react';
 
-import { horizontalSides } from '../../layers/block-projections.ts';
+import { horizontalSides, resolveDrawingSide } from '../../layers/block-projections.ts';
 import { ViewOptions } from '../../layers/view-options.tsx';
 import type { Studio } from '../../world/studio.ts';
 import type { FjordScene } from '../fjord-scene.ts';
@@ -149,6 +149,9 @@ export function ViewTools({ scene, studio, open, show }: Props & CameraMenu) {
     const { mode, pending, target, outline } = studio.snapshot();
     const item = target ? undefined : pending ?? outline?.model ?? studio.selection;
     useEffect(() => {
+        if (!item) {
+            return;
+        }
         function focus(event: KeyboardEvent) {
             if (
                 event.key.toLowerCase() !== 'f' || event.ctrlKey || event.metaKey || event.altKey ||
@@ -161,9 +164,7 @@ export function ViewTools({ scene, studio, open, show }: Props & CameraMenu) {
             ) {
                 return;
             }
-            if (item) {
-                scene.focus(item);
-            }
+            scene.focus(item);
         }
         window.addEventListener('keydown', focus);
         return () => window.removeEventListener('keydown', focus);
@@ -211,6 +212,8 @@ function WorkshopCamera({ scene, studio, open, show, item }: WorkshopCameraProps
     const cube = useRef<HTMLDivElement>(null);
     const view = useCameraView(scene, cube);
     const trigger = useRef<HTMLButtonElement>(null);
+    const painted = item && resolveDrawingSide(item.forward);
+    const angle = view === painted ? { label: '3D angle', view: '3D' as const } : { label: 'Painted side', view: painted };
     function replay() {
         if (item) {
             close();
@@ -230,6 +233,14 @@ function WorkshopCamera({ scene, studio, open, show, item }: WorkshopCameraProps
                 }
             }}
         >
+            {angle.view && !open && (
+                <button
+                    className="painted-side"
+                    onClick={() => scene.snap(angle.view!)}
+                >
+                    {angle.label}
+                </button>
+            )}
             <div className="camera-trigger">
                 <button title="Focus (F)" onClick={() => scene.focus(item)}>Focus</button>
                 <button ref={trigger} aria-expanded={open} aria-label="Camera" onClick={() => show(!open)}>

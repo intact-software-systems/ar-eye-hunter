@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { DepthSlider } from '../drawing/depth.tsx';
 import { GRID_SIZE } from '../drawing/extrusion.ts';
@@ -19,6 +19,8 @@ interface OutlineProps {
 export function OutlineTools({ studio, preview }: OutlineProps) {
     const { choice, blocked, repair, joined, regions, previous } = preview;
     const { draftSource } = studio.snapshot();
+    const openings = useRef<HTMLDivElement>(null);
+    const adjustable = !!draftSource && canAdjustOutlineDepth(draftSource);
     const [panel, show] = useState<'preview' | 'region' | 'back'>('preview');
     if (panel === 'region' && choice.profile === 'Soft') {
         return <RegionThickness studio={studio} preview={preview} back={() => show('back')} />;
@@ -35,16 +37,19 @@ export function OutlineTools({ studio, preview }: OutlineProps) {
                 <strong role="status">
                     {blocked ? 'Preview copy · ' + blocked : 'Preview · Drag to turn your model'}
                 </strong>
+                <AngleComparison
+                    studio={studio}
+                    preview={preview}
+                    adjustable={adjustable}
+                    open={() => openings.current?.scrollIntoView({ block: 'start' })}
+                />
                 <Profiles studio={studio} preview={preview} />
-                {choice.profile === 'Soft' && draftSource && canAdjustOutlineDepth(draftSource) && (
-                    <div className="outline-depth">
-                        <button onClick={() => studio.outline('round')}>Round depth</button>
-                        <DepthSlider
-                            label="Depth limit"
-                            current={preview.model.sketch.depth}
-                            resize={(depth) => studio.outline({ depth })}
-                        />
-                    </div>
+                {choice.profile === 'Soft' && adjustable && (
+                    <DepthSlider
+                        label="Depth limit"
+                        current={preview.model.sketch.depth}
+                        resize={(depth) => studio.outline({ depth })}
+                    />
                 )}
                 {repair && (
                     <button aria-pressed={joined} onClick={() => studio.outline('join')}>
@@ -56,7 +61,11 @@ export function OutlineTools({ studio, preview }: OutlineProps) {
                 {choice.profile === 'Hollow' && (
                     <small>The gold line marks the enlarged slice. The shell is empty inside.</small>
                 )}
-                {(regions.length > 0 || repair) && <RegionMap studio={studio} preview={preview} />}
+                {(regions.length > 0 || repair) && (
+                    <div ref={openings}>
+                        <RegionMap studio={studio} preview={preview} />
+                    </div>
+                )}
                 <div className="row">
                     {choice.profile === 'Soft' && (
                         <button autoFocus={panel === 'back'} onClick={() => show('region')}>Shape a region</button>
@@ -65,6 +74,26 @@ export function OutlineTools({ studio, preview }: OutlineProps) {
                 </div>
             </div>
         </aside>
+    );
+}
+
+interface AngleComparisonProps extends OutlineProps {
+    readonly adjustable: boolean;
+    readonly open: () => void;
+}
+
+function AngleComparison({ studio, preview, adjustable, open }: AngleComparisonProps) {
+    const selected = preview.options.find((option) => option.profile === preview.choice.profile)!;
+    const option = selected.cutawayRow === undefined ? selected : { ...selected, cutawayRow: undefined };
+    return (
+        <div role="group" aria-label="Compare angles" className="outline-angles">
+            <div>
+                <ProfileThumbnail option={option} />
+                <small>Front · Side</small>
+            </div>
+            {adjustable && <button onClick={() => studio.outline('round')}>Round depth</button>}
+            {!!preview.regions.length && <button onClick={open}>Openings</button>}
+        </div>
     );
 }
 
@@ -96,7 +125,7 @@ function RegionMap({ studio, preview }: OutlineProps) {
         <>
             {!!regions.length && (
                 <small>
-                    {blocky ? 'Choose Soft or Solid to fill a region.' : 'Tap a region to change it.'}
+                    {blocky ? 'Choose Soft or Solid to fill a region.' : 'Tap a region to open or fill it.'}
                     {nested > 0 && ' ' + nested + ' nested inside.'}
                 </small>
             )}
@@ -111,6 +140,9 @@ function RegionMap({ studio, preview }: OutlineProps) {
                         const hit = regions.find((r) => r.pixels.includes(row * GRID_SIZE + column));
                         if (hit) {
                             select(hit.id);
+                            if (!blocky) {
+                                studio.outline({ region: hit.id, fill: choice.open.includes(hit.id) });
+                            }
                         }
                     }}
                 >

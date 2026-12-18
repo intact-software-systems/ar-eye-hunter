@@ -97,3 +97,55 @@ test('compare ring shapes offline and drive a hollow ring with an open centre', 
     await page.reload();
     expect((await worldFile(page)).world.objects[0].sketch).toEqual(model.sketch);
 });
+
+test('compare two angles, try one opening and return to the unmodified drawing', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/#studio');
+    await drawRing(page);
+    const paper = (await worldFile(page)).world.sketch;
+    await button(page, 'Close').click();
+    await button(page, 'Make 3D').click();
+    const comparison = page.getByRole('group', { name: 'Compare angles' });
+    const angles = comparison.getByRole('img');
+    await expect(angles).toBeInViewport({ ratio: .99, timeout: 2000 });
+    const original = await angles.screenshot();
+    await button(page, 'Blocky').click();
+    await button(page, 'Round depth').click();
+    await expect(button(page, 'Soft')).toHaveAttribute('aria-pressed', 'true');
+    expect(original.equals(await angles.screenshot())).toBe(false);
+    await picture(page, 'round-comparison');
+    await button(page, 'Openings').click();
+    const map = page.getByLabel('Tap a region', { exact: true });
+    await expect(map).toBeInViewport({ ratio: .99 });
+    const { width, height } = (await map.boundingBox())!;
+    await map.click({ position: { x: width * .68, y: height * .5 } });
+    await expect(button(page, 'Keep open')).toHaveAttribute('aria-pressed', 'true');
+    await picture(page, 'ring-opening');
+    await button(page, 'Undo choice').click();
+    await expect(button(page, 'Fill')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Cancel preview').click();
+    await button(page, 'Shape').click();
+    await expect(page.getByRole('slider', { name: /^Depth/ })).toHaveValue('6');
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    const { world } = await worldFile(page);
+    expect(world.objects[0].sketch.grid).toEqual(paper.grid);
+});
+
+test('find the painted side again while editing without closing the tool', async ({ page }) => {
+    await page.goto('/#studio');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    for (const name of ['Try the trout', 'Make 3D', 'Camera', 'Side', 'Done']) {
+        await button(page, name).click();
+    }
+    const view = page.getByLabel('Camera view', { exact: true });
+    for (const name of ['Shape', 'Paint', 'Parts', 'Actions']) {
+        await button(page, name).click();
+        await button(page, 'Painted side').click({ timeout: 2000 });
+        await expect(view).toHaveText('Back');
+        await expect(button(page, name)).toHaveAttribute('aria-expanded', 'true');
+        await button(page, '3D angle').click();
+        await expect(view).toHaveText('3D');
+    }
+});

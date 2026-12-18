@@ -56,6 +56,15 @@
     border: 1px solid #294360;
     border-radius: 4px;
 }
+.painted-side {
+    position: absolute;
+    bottom: 4px;
+    left: 4px;
+    width: 62px;
+    padding: 2px;
+    font-size: 13px;
+    line-height: 1.1;
+}
 .camera-trigger {
     position: absolute;
     bottom: calc(100% + 4px);

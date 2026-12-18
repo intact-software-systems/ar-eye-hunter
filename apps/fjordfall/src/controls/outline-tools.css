@@ -12,14 +12,36 @@
     line-height: 1.15;
 }
 .outline-tools strong { color: var(--mint); font-size: 14px; }
-.outline-depth {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+.outline-angles {
+    display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 4px;
+}
+.outline-angles > div {
+    flex: 1.55;
+    text-align: center;
+    background: #435565;
+    color: white;
+    border-radius: 8px;
+    padding: 2px;
+    font-size: 13px;
+}
+.outline-angles canvas {
+    position: static;
+    width: 100%;
+    height: 68px;
+    object-fit: contain;
+}
+.outline-tools .outline-angles button {
+    flex: 1;
+    padding: 2px;
     font-size: 14px;
 }
-.outline-depth input[type=range] { width: 0; }
+@media (orientation: portrait) and (max-height: 700px) {
+    .studio.workshop > .workshop-panel.outline-tools { max-height: 56dvh; }
+    .outline-angles canvas { height: 52px; }
+}
+.outline-tools input[type=range] { width: 0; }
 .outline-map {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
