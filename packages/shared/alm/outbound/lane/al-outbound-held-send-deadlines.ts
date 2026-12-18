@@ -173,8 +173,14 @@ export class ALOutboundHeldSendDeadlines {
     startAttempt(workKey: string): ALOutboundHeldSendDeadlines.Attempt {
         const claim: ALOutboundHeldSendClaim = { workKey };
         this.contain(() => {
-            const watched = this.heldSends.take(workKey);
-            this.attempts.set(workKey, { claim, heldSend: watched?.value, stated: false });
+            const watched = this.heldSends.take(workKey)?.value;
+            // The older claim of the row was lost: its newer claim answers for the watched row it took, and its statement.
+            const older = watched === undefined ? this.attempts.get(workKey) : undefined;
+            this.attempts.set(workKey, {
+                claim,
+                heldSend: watched ?? older?.heldSend,
+                stated: older?.stated ?? false
+            });
         });
         return { settle: (heldSend, outcome) => this.settleAttempt(claim, heldSend, outcome) };
     }

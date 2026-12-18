@@ -4853,7 +4853,7 @@ The third question and its options, word for word as put to the maintainer on 20
     held row is (review round 3, `al-outbound-held-send-deadlines.ts`): its next claim takes it and
     settles the message, and a row no claim takes, or one already expired, is stated `expired`,
     since an expired row is never claimed again. A newer claim of a row decides it in place of an
-    older, lost one. An application callback already
+    older, lost one, and takes over the watched row and the statement the older one held. An application callback already
     running cannot be stopped; only its outcome is discarded.
   - **The hold ceiling (ruling 8).** `AL_WORK_CLAIM_HOLD_CEILING_MS` (60 s,
     `packages/shared/alm/work/al-work-claim-leases.ts`) is AppInbox's own reservation lease,

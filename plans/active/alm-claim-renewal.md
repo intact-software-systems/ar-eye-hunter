@@ -189,7 +189,9 @@ Where the build differs from the design above, or says more:
   claim took in time, was never stated `expired`
   (`packages/tests/shared/alm/outbound/lane/al-outbound-claim-renewal.test.ts`, both red before
   the fix). A newer claim of a row decides it in place of an older, lost one that settles late,
-  so the watch tracks every attempt, and no longer reads the claim's signal.
+  so the watch tracks every attempt, and no longer reads the claim's signal. The newer claim also takes
+  over the watched row the lost one took from the watch, and whether it was stated meanwhile, so it
+  states the lapse once if it ends the row silently past the deadline (review round 3).
 - **A batch that throws lets its claims lapse.** Its release drops every claim still held that it
   neither released nor retained; the row waits for its lease to end, as before renewal. Disposal
   joins the batch and the retained releases, so no renewal timer outlives it.

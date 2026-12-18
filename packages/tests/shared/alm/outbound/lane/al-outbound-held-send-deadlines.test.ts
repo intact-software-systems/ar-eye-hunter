@@ -225,6 +225,36 @@ describe('the held-send deadlines', () => {
         expect(stated).toEqual(['later']);
     });
 
+    it('a newer claim of a watched row its lost claim took answers for it: past its deadline, decoding nothing, it is stated', async () => {
+        const { deadlines, stated } = createDeadlines({ capacity: 4 });
+        const held = toHeldSend('inherited', Date.now() + 100);
+        deadlines.hold(held);
+        const lost = deadlines.startAttempt(held.workKey);
+        const newer = deadlines.startAttempt(held.workKey);
+
+        lost.settle(held, { status: 'not-ready', readyAtMs: 0 });
+        await vi.advanceTimersByTimeAsync(200);
+        const beforeNewerEnds = [...stated];
+        newer.settle(undefined, { status: 'completed' });
+
+        expect({ beforeNewerEnds, stated }).toEqual({ beforeNewerEnds: [], stated: ['inherited'] });
+    });
+
+    it('a newer claim of a watched row its lost claim took keeps the statement made while the lost claim ran', async () => {
+        const { deadlines, stated, diagnosed } = createDeadlines({ capacity: 4 });
+        const held = toHeldSend('stated-once', Date.now() + 100, 0);
+        const sibling = toHeldSend('stated-once', Date.now() + 100, 1);
+        deadlines.hold(held);
+        deadlines.hold(sibling);
+        deadlines.startAttempt(held.workKey);
+
+        await vi.advanceTimersByTimeAsync(200);
+        deadlines.startAttempt(held.workKey).settle(undefined, { status: 'retry' });
+        await vi.advanceTimersByTimeAsync(200);
+
+        expect({ stated, diagnosed }).toEqual({ stated: ['stated-once'], diagnosed: ['stated-once'] });
+    });
+
     it('a copy under an attempt when its message is stated is not watched again when that attempt ends', async () => {
         const { deadlines, stated, diagnosed } = createDeadlines({ capacity: 4 });
         const held = toHeldSend('stated', Date.now() + 100, 0);
