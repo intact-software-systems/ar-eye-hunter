@@ -32,6 +32,7 @@ import {
 } from './al-inbound-runtime-diagnostics.ts';
 import { isAuthorizedStoredWsClientDelivery, toALDeliveryCarrier } from './al-inbound-source-validation.ts';
 import type { ALPersistedInboundEffect } from './al-inbound-work-entry.ts';
+import type { ALSessionDeliveryLease } from './session-conversation/compute-al-session-delivery-lease.ts';
 
 /** The stored surface one eligibility read decided on, so the delivery that follows reads none of it again. */
 export interface ALInboundDeliveryObservation {
@@ -370,7 +371,12 @@ export class ALInboundAdmittedDelivery {
             return 'retry';
         }
         this.requireDispatchTime(entry.audit.expiryTs.epochMilliseconds, effect, observed);
-        if (!await this.isKeptForClaim(effect, observed)) {
+        const lease = this.orderedDelivery.resolveClaimLease(observed.msg, {
+            effectId: effect.effectId,
+            leaseUntilMs: effect.leaseUntilMs,
+            expiresAtMs: resolveALMessageExpireAtMs(observed.msg, observed.plan.effective)
+        });
+        if (lease !== undefined && !await this.isKeptForClaim(effect, observed.msg, lease)) {
             return 'retry';
         }
         let dispatched: void | 'completed' | 'retry';
@@ -392,15 +398,12 @@ export class ALInboundAdmittedDelivery {
     /** Whether the copy lasts the claim about to hand it to the app (`ALInboundOrderedDelivery.keepForClaim`). */
     private async isKeptForClaim(
         effect: ALPersistedInboundEffect,
-        observed: ALInboundDeliveryObservation
+        msg: ALMessage,
+        lease: ALSessionDeliveryLease
     ): Promise<boolean> {
-        const kept = await this.orderedDelivery.keepForClaim(observed.msg, {
-            effectId: effect.effectId,
-            leaseUntilMs: effect.leaseUntilMs,
-            expiresAtMs: resolveALMessageExpireAtMs(observed.msg, observed.plan.effective)
-        });
+        const kept = await this.orderedDelivery.keepForClaim(lease);
         if (kept === 'retry') {
-            this.recordDispatchDecision(effect, observed.msg, 'ordering-retry');
+            this.recordDispatchDecision(effect, msg, 'ordering-retry');
         }
         return kept === 'kept';
     }

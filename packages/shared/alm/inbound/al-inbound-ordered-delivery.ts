@@ -39,6 +39,7 @@ import { resolveALInboundSignFailurePolicy } from './receipt-proof/is-al-inbound
 import { signALInboundReceiptControls } from './receipt-proof/sign-al-inbound-receipt-controls.ts';
 import { toALInboundDroppedSkipReason } from './session-conversation/al-inbound-ordering-skip.ts';
 import type { ALInboundConversationLook } from './session-conversation/al-session-conversation-look.ts';
+import type { ALSessionDeliveryLease } from './session-conversation/compute-al-session-delivery-lease.ts';
 import type { ALSessionDropped } from './session-conversation/compute-al-session-telling.ts';
 import { tellALInboundUnfinishedPredecessor } from './session-conversation/tell-al-inbound-unfinished-predecessor.ts';
 
@@ -503,11 +504,10 @@ export class ALInboundOrderedDelivery {
     }
 
     /**
-     * Keeps a session's copy as long as the claim about to hand it to the app, where the claim's lease ends after the
-     * lifetime the copy names (`computeALSessionDeliveryLeaseMutations`): `kept` once the copy lasts the claim, `retry` when the
-     * write is lost each time it is tried.
+     * The lease a session's copy must last, where the claim about to hand it to the app ends after the lifetime the copy
+     * names; `undefined` for any other copy and on the WS server, which hand it on as they did, with no further turn.
      */
-    async keepForClaim(msg: ALMessage, claim: ALInboundOrderedDelivery.Claim): Promise<'kept' | 'retry'> {
+    resolveClaimLease(msg: ALMessage, claim: ALInboundOrderedDelivery.Claim): ALSessionDeliveryLease | undefined {
         const trackKey = toALOrderingTrackKey(msg);
         const seq = msg.ordering?.seq;
         if (
@@ -515,9 +515,16 @@ export class ALInboundOrderedDelivery {
             claim.leaseUntilMs === undefined || claim.expiresAtMs === undefined ||
             claim.leaseUntilMs <= claim.expiresAtMs
         ) {
-            return 'kept';
+            return undefined;
         }
-        const lease = { trackKey, seq, effectId: claim.effectId, untilMs: claim.leaseUntilMs };
+        return { trackKey, seq, effectId: claim.effectId, untilMs: claim.leaseUntilMs };
+    }
+
+    /**
+     * Keeps a session's copy as long as its claim's lease (`computeALSessionDeliveryLeaseMutations`): `kept` once the copy
+     * lasts the claim, `retry` when the write is lost each time it is tried.
+     */
+    async keepForClaim(lease: ALSessionDeliveryLease): Promise<'kept' | 'retry'> {
         const written = await retryALInboundLostWrite({
             attempt: () => this.dependencies.admissionStore.commitDeliveryLease(lease),
             isLostWrite: (attempt) => attempt === 'conflict'
