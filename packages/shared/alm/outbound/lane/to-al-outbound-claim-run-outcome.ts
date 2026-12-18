@@ -25,6 +25,12 @@ export interface ALOutboundClaimRunOutcome {
     readonly retryReason: ALOutboundClaimRetryReason;
     /** The thrown error's message, which names the commit a conflict lost, or `none` for a run that threw nothing. */
     readonly thrownMessage: string;
+    /**
+     * When a `not-ready` answer asks to run again: a carrier's retry (capped at the message's expiry), an open breaker's
+     * backoff, a deferred retained admission's or a planner's authority delay, a message end's held admission; `null`
+     * for every other outcome. A dequeue hold answers `retained`, so the lease or release that ends it is not here.
+     */
+    readonly readyAtMs: number | null;
 }
 
 /** A run that answered; a planner's not-ready, which the settlement turned into an answer, keeps its thrown message. */
@@ -32,11 +38,17 @@ export function toALOutboundAnsweredClaimRunOutcome(
     result: ALWorkAttemptResult,
     awaitingAuthority: Error | undefined
 ): ALOutboundClaimRunOutcome {
+    const readyAtMs = result.status === 'not-ready' ? result.readyAtMs : null;
     if (awaitingAuthority !== undefined) {
-        return { outcome: result.status, retryReason: 'awaiting-authority', thrownMessage: awaitingAuthority.message };
+        return {
+            outcome: result.status,
+            retryReason: 'awaiting-authority',
+            thrownMessage: awaitingAuthority.message,
+            readyAtMs
+        };
     }
     const retryReason = result.status === 'retry' || result.status === 'not-ready' ? result.status : 'none';
-    return { outcome: result.status, retryReason, thrownMessage: 'none' };
+    return { outcome: result.status, retryReason, thrownMessage: 'none', readyAtMs };
 }
 
 /** A run that threw, as the work loop releases it (`toALWorkFailureOutcome`). */
@@ -45,7 +57,8 @@ export function toALOutboundThrownClaimRunOutcome(error: Error): ALOutboundClaim
     return {
         outcome: status,
         retryReason: status === 'retry' ? toThrownRetryReason(error) : 'none',
-        thrownMessage: error.message
+        thrownMessage: error.message,
+        readyAtMs: null
     };
 }
 

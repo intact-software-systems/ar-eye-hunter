@@ -49,7 +49,8 @@ it.each([
             outcome: 'completed',
             retryReason: 'none',
             thrownMessage: 'none',
-            commitConflicts: []
+            commitConflicts: [],
+            readyAtMs: null
         }]
     }
 ])('reads the clock $clockReadCount times for a claim whose timing is wanted: $timed', async ({ timed, clockReadCount, runs }) => {
@@ -69,15 +70,22 @@ it.each([
 describe('the reason a claim run states for not completing', () => {
     it.each(
         [
-            { answer: { status: 'retry' }, outcome: 'retry', retryReason: 'retry' },
-            { answer: { status: 'not-ready', readyAtMs: 2_000 }, outcome: 'not-ready', retryReason: 'not-ready' },
-            { answer: { status: 'non-retryable' }, outcome: 'non-retryable', retryReason: 'none' }
+            { answer: { status: 'retry' }, outcome: 'retry', retryReason: 'retry', readyAtMs: null },
+            {
+                answer: { status: 'not-ready', readyAtMs: 2_000 },
+                outcome: 'not-ready',
+                retryReason: 'not-ready',
+                readyAtMs: 2_000
+            },
+            { answer: { status: 'non-retryable' }, outcome: 'non-retryable', retryReason: 'none', readyAtMs: null }
         ] as const
-    )('states $retryReason for a claim that answered $outcome', async ({ answer, outcome, retryReason }) => {
+    )('states $retryReason for a claim that answered $outcome', async ({ answer, outcome, retryReason, readyAtMs }) => {
         const settled = await settle(Promise.resolve(answer), true);
 
         expect(settled).toMatchObject({ kind: 'answered', result: answer });
-        expect(settled.runs).toMatchObject([{ outcome, retryReason, thrownMessage: 'none' }]);
+        expect(settled.runs).toMatchObject([{ outcome, retryReason, thrownMessage: 'none', readyAtMs }]);
+        // A drain's claims are matched as serialized text, so the field appended last stays last.
+        expect(Object.keys(settled.runs[0]!).at(-1)).toBe('readyAtMs');
     });
 
     it('states a planner still waiting for authority apart from a claim that answered not-ready', async () => {
@@ -87,7 +95,8 @@ describe('the reason a claim run states for not completing', () => {
         expect(settled.runs).toMatchObject([{
             outcome: 'not-ready',
             retryReason: 'awaiting-authority',
-            thrownMessage: 'Authority is not ready'
+            thrownMessage: 'Authority is not ready',
+            readyAtMs: 1_025
         }]);
     });
 
@@ -110,7 +119,7 @@ describe('the reason a claim run states for not completing', () => {
             const settled = await settle(Promise.reject(error), true);
 
             expect(settled).toMatchObject({ kind: 'threw', error });
-            expect(settled.runs).toMatchObject([{ outcome, retryReason, thrownMessage: error.message }]);
+            expect(settled.runs).toMatchObject([{ outcome, retryReason, thrownMessage: error.message, readyAtMs: null }]);
         }
     );
 

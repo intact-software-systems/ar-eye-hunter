@@ -277,7 +277,8 @@ describe('group formation metrics recorder', () => {
                 outcome: 'completed',
                 retryReason: 'none',
                 thrownMessage: 'none',
-                commitConflicts: []
+                commitConflicts: [],
+                readyAtMs: null
             }],
             expeditedCount: 0,
             end: 'drained',

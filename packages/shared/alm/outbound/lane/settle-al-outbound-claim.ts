@@ -206,17 +206,20 @@ function toALOutboundClaimRuns<TPrepared>(
     if (work === undefined) {
         return [];
     }
+    // `readyAtMs` was appended after `commitConflicts`, and a drain's claims are matched as serialized text.
+    const { readyAtMs, ...answer } = runOutcome;
     try {
         return [{
             ...work,
             ...settlement.claimRun,
             startedAtMs: started.startedAtMs,
             durationMs: Math.max(0, settlement.readNowMs() - started.startedAtMs),
-            ...runOutcome,
+            ...answer,
             commitConflicts: computeALOutboundCommitConflictDelta(
                 started.conflictsBefore,
                 settlement.readCommitConflicts()
-            )
+            ),
+            readyAtMs
         }];
     }
     catch {

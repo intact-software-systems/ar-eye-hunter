@@ -357,7 +357,8 @@ it('states each claim of an outbound drain with the effect its row held and what
                     outcome: 'completed',
                     retryReason: 'none',
                     thrownMessage: 'none',
-                    commitConflicts: []
+                    commitConflicts: [],
+                    readyAtMs: null
                 },
                 {
                     payloadKind: 'send-prepared',
@@ -369,7 +370,8 @@ it('states each claim of an outbound drain with the effect its row held and what
                     outcome: 'completed',
                     retryReason: 'none',
                     thrownMessage: 'none',
-                    commitConflicts: []
+                    commitConflicts: [],
+                    readyAtMs: null
                 }
             ]
         }))
