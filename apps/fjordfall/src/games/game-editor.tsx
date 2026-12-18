@@ -7,6 +7,7 @@ import type { Studio } from '../world/studio.ts';
 import { Adventures } from './adventures.tsx';
 import type { GameDefinition } from './game-definition.ts';
 import { ObjectiveEditor } from './objective-editor.tsx';
+import { makeShellRace } from './playground.ts';
 import { QuestEditor } from './quest-editor.tsx';
 import { instantiate, templates } from './templates.ts';
 
@@ -25,6 +26,7 @@ export function GameEditor(
     { studio, close }: { readonly studio: Studio; readonly close: () => void; }
 ) {
     const { world } = studio.snapshot();
+    const race = makeShellRace(world);
     const templatesStart = useRef<HTMLButtonElement>(null);
     const [course, replaceCourse] = useState(0);
     function choose(name: typeof templates[number]) {
@@ -58,6 +60,12 @@ export function GameEditor(
                 <Adventures studio={studio} />
                 <button onClick={close}>Done</button>
             </div>
+            {race && (
+                <>
+                    <button className="primary" onClick={() => studio.commit(race)}>Make shell race</button>
+                    <small>Race on this island with your drawings. Free play removes the race.</small>
+                </>
+            )}
             <p>
                 {world.game
                     ? 'Choose a template to replace this course.'

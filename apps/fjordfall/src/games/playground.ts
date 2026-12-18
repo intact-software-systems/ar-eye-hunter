@@ -4,6 +4,7 @@ import { starterVariation } from '../layers/editable-starters.ts';
 import { SELF, type ObjectRule } from '../rules/object-rule.ts';
 import { song } from '../rules/tunes.ts';
 import { baseLevel, createTerrain, type TerrainMaterial } from '../terrain/landscapes.ts';
+import { SPAWN } from '../world/cove.ts';
 import { createObject, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
 import { beneathTide } from './beneath-tide.ts';
 import { puffinSpires } from './puffin-spires.ts';
@@ -41,15 +42,39 @@ function singingCove() {
     return { ...island, edits };
 }
 
+const stops = [
+    { z: 6, name: 'Shell Harbour', sound: song(['C', 'E', 'G']) },
+    { z: 0, name: 'Coral shell', sound: song(['D', 'G', 'A']) },
+    { z: -5, name: 'Dawn shell', sound: song(['E', 'G', 'A']) },
+    { z: -10, name: 'Echo shell', sound: song(['G', 'E', 'C']) },
+    { z: -15, name: 'Singing Cove', sound: song(['A', 'E', 'G']) }
+].map((stop, index) => ({ ...stop, id: 'shell-' + index }));
+
+export function makeShellRace(world: FjordWorld): FjordWorld | undefined {
+    if (world.game || !stops.every((stop) => world.objects.some((item) => item.id === stop.id))) {
+        return;
+    }
+    return {
+        ...world,
+        game: {
+            quest: true,
+            goal: 0,
+            seconds: 60,
+            teams: false,
+            spawn: SPAWN,
+            instructions: 'Reach all five singing shells in order before time runs out.',
+            objectives: stops.map(({ id }, index) => ({
+                object: id,
+                kind: index === stops.length - 1 ? 'Finish' : 'Checkpoint',
+                points: 1,
+                item: ''
+            }))
+        }
+    };
+}
+
 function shellTrail(world: FjordWorld) {
-    const stops = [
-        { z: 6, name: 'Shell Harbour', sound: song(['C', 'E', 'G']) },
-        { z: 0, name: 'Coral shell', sound: song(['D', 'G', 'A']) },
-        { z: -5, name: 'Dawn shell', sound: song(['E', 'G', 'A']) },
-        { z: -10, name: 'Echo shell', sound: song(['G', 'E', 'C']) },
-        { z: -15, name: 'Singing Cove', sound: song(['A', 'E', 'G']) }
-    ];
-    return stops.map(({ z, name, sound }, index): WorldObject => {
+    return stops.map(({ id, z, name, sound }, index): WorldObject => {
         const actions = [
             { kind: 'Play sound', target: SELF, sound },
             { kind: 'Flash lights', target: SELF }
@@ -62,7 +87,7 @@ function shellTrail(world: FjordWorld) {
         const rows = ['  W WWW W', ' WYWYWYWYW', 'WYYWYWYWYYW', ' WYWWYWWYW', '  WYYWYYW', '   WYWWY', '    WWW'];
         const shell = starter(endpoint ? rows : rows.map((row) => row.replaceAll('Y', 'R')));
         return {
-            ...createObject(world, 'shell-' + index, { x: index % 2 ? -.65 : .65, z }),
+            ...createObject(world, id, { x: index % 2 ? -.65 : .65, z }),
             name,
             solid: false,
             sketch: { ...shell, depth: 3 },

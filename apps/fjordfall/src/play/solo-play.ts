@@ -227,6 +227,9 @@ export class SoloPlay {
         }
         return frame;
     }
+    get intermission() {
+        return this.session.game?.intermission;
+    }
     get trialSuccess() {
         return this.session.trial?.success;
     }

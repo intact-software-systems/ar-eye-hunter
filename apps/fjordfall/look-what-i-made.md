@@ -211,3 +211,7 @@ In a free world choose **Build → Landmarks → Village → Add shell factory**
 ### Show your drawing where to go
 
 Place a drawing, then choose **Animate → Draw path**. Drag on the ground to show it a route. **Step** shows one stop at a time. **Run path** repeats the lesson and **Stop** pauses it. Drag one number to correct a turn. Choose **Move when → When I’m close**, then **Save path**. In play, walk into the four-metre ring to set it moving. It waits if you leave the circle. Open **Draw path** again to change one stop.
+
+### Invite someone to race
+
+In the Sandbox world with all five shells, open **Build → Games → Make shell race**. You can rename or move shells, change the time limit and edit the order of the checkpoints. Choose **Test game**. Follow the named shells to the finish before time runs out. **Play again** starts a fresh run on the same device. **Edit world** returns to your course. **Free play** removes the game rules and keeps the island and drawings.

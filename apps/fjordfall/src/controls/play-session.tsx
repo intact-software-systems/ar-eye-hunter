@@ -190,6 +190,9 @@ function PlayReadouts(controls: PlayControls) {
                         {hud.underwater && <div>{hud.flightHeight}</div>}
                         <strong>{hud.game.result || hud.game.instruction}</strong>
                         <div>{standingLabel(hud.game)}</div>
+                        {hud.canReplay && (
+                            <button className="primary" onClick={replay}>Play again</button>
+                        )}
                         <details>
                             <summary>Leaderboard</summary>
                             {hud.game.scores.map((score) => <div key={score.name}>{score.name} · {score.points}</div>)}

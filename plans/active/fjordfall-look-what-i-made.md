@@ -14,6 +14,31 @@ Use the boot throughout development to see whether the five initiatives
 work together. Always try a second, very different drawing. A solution
 that only works for the boot misses the point.
 
+## Play the five initiatives in PR #1181
+
+The [player guide](../../apps/fjordfall/look-what-i-made.md) walks through all
+30 slices. The [Fjordfall decisions](../../docs/decisions/fjordfall.md)
+record the choices behind them, from FJ118 through FJ147.
+
+| Start here | Try this | What to watch |
+| --- | --- | --- |
+| [The first five minutes](../../apps/fjordfall/look-what-i-made.md#the-first-five-minutes) | Draw a boot, wake it, step ashore, invite it along and return offline. | Can a new player find the boot again and keep a private postcard? |
+| [Extraordinary creations](../../apps/fjordfall/look-what-i-made.md#extraordinary-creations) | Give a trout a sharp fin, textured side and an eye of its own. | Does it still look like the drawing when it turns? |
+| [Truly living companions](../../apps/fjordfall/look-what-i-made.md#truly-living-companions) | Repeat a trick, revisit a shared discovery and play pass with two friends. | Can the player recognise the memory and choose when to stop? |
+| [A world worth exploring](../../apps/fjordfall/look-what-i-made.md#a-world-worth-exploring) | In a spare world, try Sandbox. Use the boot as a switch and return to the open gate. | Can the player find the cave, follow the island signals home and reverse the change? |
+| [The ultimate building toy](../../apps/fjordfall/look-what-i-made.md#the-ultimate-building-toy) | Fit a hinge, tune a loaded cart, thread a pulley, run the factory, teach a route and turn the shell walk into a race. | Can a friend take a second turn without coaching? |
+
+The cart carries a miniature of its drawing. The factory is an editable
+example with a size sensor and a returning pair of shells. Route teaching
+uses a finger or pointer on the landscape. The race uses the existing five
+shells and supports taking turns on one device. These are separate ways to
+play. Players can go straight from the shell walk to making a race.
+
+Automated checks establish that these paths work in the tested scenarios.
+The five-minute target, independent discovery, drawing ownership and the
+ease of passing the game to a friend still need observation. Sustained
+phone performance and touch precision also need physical-device trials.
+
 ## Recommended order
 
 | Initiative | What the player should feel | Why it comes here |

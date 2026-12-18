@@ -38,6 +38,7 @@ export interface SessionProps {
 }
 
 export interface Display {
+    canReplay?: boolean;
     tide?: GateAction;
     pulley?: PulleyControl;
     factory?: FactoryControl;

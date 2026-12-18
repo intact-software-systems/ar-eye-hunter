@@ -113,6 +113,7 @@ export function createDisplayReader(playback: Playback) {
     return function readDisplay (snapshot: DisplayFrame) {
         const { frame, now, focus } = snapshot;
         const display = computeDisplay(snapshot, world, colours);
+        display.canReplay = !!frame.game?.result && !!play && !play.intermission && !demo;
         display.transformation = sandbox?.transformation;
         display.invitedTo = sandbox?.invitation.invitedTo;
         display.companionGuide = guide(frame);
