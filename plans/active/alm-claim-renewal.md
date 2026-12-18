@@ -2,8 +2,10 @@
 
 Readiness plan item 41 (R28). A handler or a batch that holds a work claim past the 10 s lease has
 its row run again, and its own outcome is dropped. Ruled on 2026-12-18: renewing claims is its own
-pull request. #1197 carried the evidence and this design; nothing of it is built. The maintainer
-ruled on all seven of its questions on 2026-12-18 (see "Rulings"); a separate pull request builds it.
+pull request. #1197 carried the evidence and this design. The maintainer ruled on all seven of its
+questions on 2026-12-18 (see "Rulings"). #1203 builds it; its decision record is
+[D1112](../../docs/decisions/alm/d962-onwards.md#d1112), and "As built in #1203" below says where the
+build differs from the design.
 
 **Evidence.** `packages/tests/shared/alm/work/al-work-claim-renewal.test.ts` is kept on branch
 `claude/alm-claim-renewal-evidence` (commit `6d1f39f6d3`). It runs two real `ALWorkLoop`s over one
@@ -84,8 +86,7 @@ evidence test above is the proof that one loses its claim. The paths that can ge
   - The claim's release is skipped on purpose, not refused.
   - The claim's `AbortSignal` aborts the work that takes one (the outbound dequeue wait, the RTC
     send).
-  - `work-batch` diagnostics count it. That builds on the retry and not-ready reason that slice B
-    (#1199) adds to the claim diagnostic in `al-work-loop.ts`.
+  - It is counted as `lostClaimCount` (see "As built in #1203").
   - An application callback cannot be stopped; only its outcome is discarded.
 - **Deadlines that come from the lease stay at the first lease end.** These are the outbound hold
   and the RTC send expiry; without this, a held send would never end. Renewal covers only the gap
@@ -94,17 +95,24 @@ evidence test above is the proof that one loses its claim. The paths that can ge
   their own guards. Application dispatch, carrier sends and `writeEndedReceipt` are not fenced:
   renewal makes a second run rare, not impossible. A crash still redelivers. No fencing token is
   proposed.
-- **The browser's claim-row rule from #1195.** Ruled on #1195 on 2026-12-18. Asked "How should a
-  second tab learn that a message is being held?", the maintainer answered "Keep the claim row
-  (Recommended)". In the browser only, a claimed incoming message's queue row stays until its 10 s
-  claim ends, even past the message's lifetime. It is set in the write the claim already makes. A
-  second tab waits on the live claim, and a claim that ends with no completion is told
-  delivery-unfinished. #1195 builds it in the inbound reservation (`al-work-queue-port.ts` around
-  :208, `al-inbound-work-entry.ts`), value only, browser only.
-  - The consequence for renewal: in the browser the claimed row's expiry becomes the later of the
-    lifetime and the claim's lease end. So a renewal must move that expiry with the lease.
-    Otherwise a renewed claim's row disappears at the first lease end, and the second tab skips
-    the held message again.
+- **#1195's claim-row rule, as it now stands.** #1195 (`origin/claude/alm-ordered-delivery`) keeps a
+  browser session's copy while a claim hands it to the app: the copy's slot, envelope, owner row,
+  track progress and record last until the claim's FIRST lease end, and no later
+  (`startALSessionDeliveryLease`, `computeALSessionDeliveryLeaseMutations`; ruled on #1195,
+  2026-12-18, "Wait up to the claim (Recommended)"). It does not write the claimed queue row. A copy
+  whose kept slot ends with no completion is told `delivery-unfinished` and the copy after it is
+  delivered.
+  - The consequence for renewal: a renewed browser claim can outlive the retention #1195 gave its
+    copy, so a handler slower than its first lease still has its copy told `delivery-unfinished`.
+    The limits page states it (D1112).
+  - The #1195 session's proposal, not a maintainer ruling: a renewal that would carry the claim past
+    the copy's current retention also moves that copy's retention, in the renewal's own step. That
+    is two writes in two stores: the work row in the queue store (the renewal), and the slot,
+    envelope, owner and progress rows in the admission store.
+  - The seam where that step would go: the renewal round in `ALWorkClaimLeases`
+    (`packages/shared/alm/work/al-work-claim-leases.ts`, `renew`), after the queue's answer from
+    `renewAll` and before the renewed leases are taken into the live set. No hook exists there yet,
+    on purpose: the step is not ruled, and a hook with no caller would be unused code.
   - A check is owed once both exist. Whichever of #1195 and #1197 merges second tests #1197's
     lease-end ordering of RESERVED rows and that rule together on the merged tree.
 - **Batches.** `committed()` and `claimCommitted()` are unchanged. A renewed row is ready later than
@@ -141,6 +149,25 @@ evidence test above is the proof that one loses its claim. The paths that can ge
 
 **Recommendation.** Renewal as designed above, with the start time stamped by the store. Releasing
 each claim as it ends is the fallback if the doctrine answer is no.
+
+## As built in #1203
+
+Where the build differs from the design above, or says more:
+
+- **The port carries `leaseMs`.** `ALWorkQueuePort.leaseMs` is what the renewed lease end
+  (`renewALWorkLeases`) and the renewal's due time are computed from.
+- **The live-claim owner** is `ALWorkClaimLeases` (`packages/shared/alm/work/al-work-claim-leases.ts`),
+  one per `ALWorkLoop`. Its signal is read through `ALWorkLoop.getClaimSignal`.
+- **The count** is `lostClaimCount`, in the `work-batch` diagnostic and in the outbound
+  `effect-drain`; it is read once a batch has released. The inbound `effect-drain` does not carry
+  it: that event is built in #1195's file `packages/shared/alm/inbound/lane/al-inbound-store-lane.ts`, which
+  this pull request does not touch.
+- **A claim found lost before its turn is not run.** The check before each claim renews if due, and
+  a claim that renewal lost is skipped and releases nothing.
+- **Releases wait for a renewal in flight.** `ALWorkClaimLeases.takeReleases` waits for a running
+  renewal, then names each released row as last renewed.
+- **A failed renewal** (the store did not answer) is reported as a batch failure and tried again a
+  tenth of the lease later.
 
 ## Rulings of 2026-12-18
 

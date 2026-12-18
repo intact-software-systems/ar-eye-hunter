@@ -4760,3 +4760,137 @@ The third question and its options, word for word as put to the maintainer on 20
   `packages/tests/shared-web/al-runtime/browser-al-storage-reset.test.ts`,
   `tests/playwright/rallar-black-box/browser-al-schema-reclaim-two-tabs.spec.ts`
 - Source: #1197 (its body, "Changes" and "Acceptance"); readiness plan, item 23.
+
+### D1112
+
+- Date: 2026-12-18
+- Status: In force
+- Question: Readiness plan item 41 (R28): a handler or a batch that holds a work claim past the
+  10 s lease has its row run again, and its own outcome is dropped. How should the ALM work loop
+  keep the claims it still holds? Seven questions were put, one at a time; each, with its options
+  and answer, is quoted word for word below.
+- Evidence: `packages/tests/shared/alm/work/al-work-claim-renewal.test.ts` runs two real
+  `ALWorkLoop`s over one in-memory or IndexedDB queue, and the first handler outlives the lease. On
+  `main` four of its five cases fail on both stores: the second loop sweeps the row and runs it
+  again (`['first:w-long', 'second:w-long']`); the first loop's `completed` release is refused
+  (`ResourceInboxLostReservationError`) and `releaseALWorkClaims` drops it without a word; the row
+  ends `RETRY` with attempts 2, so work that is already done runs a third time. No hosted run has
+  shown one handler over 10 s. The paths that can get there: a batch holds every claim until its one
+  release flush (`packages/shared/alm/work/al-work-loop.ts#ALWorkLoop.flushReleases`), and D786
+  states that a page of its own 16 claims at about 0.6 s a claim still passes the lease; waits with
+  no deadline inside a claim (the server's inbound dispatch, PostgreSQL statements with no
+  `statement_timeout`, the browser's app consumer, `writeEndedReceipt`); and outbound claims
+  retained after their batch, which run until the lease ends by design.
+- Options: as asked, below.
+- Decision: the seven answers, built in #1203.
+  - **The store operation.** `QueueBoxResourceEntryRepository.renewReservations(observed)`
+    (`packages/shared/queuebox/queue-box-types.ts`) on all three stores: each observed row still
+    RESERVED exactly as observed, and live, gets its `dequeueAudit.startTs` set to the store's own
+    clock, the one its reservations stamp and its lease sweep compares against; nothing else in the
+    row moves, and the answer holds the renewed rows. A row left out is a claim lost to a sweep, a
+    release, its expiry or its removal. Memory and IndexedDB share the pure compute
+    (`packages/shared/queuebox/resource-inbox/compute-resource-inbox-renewal.ts#computeResourceInboxRenewal`,
+    which uses the release's observed-entry comparison `hasSameResourceEntryValue`;
+    `packages/shared/queuebox/in-memory-queue-box.ts#InMemoryQueueBox.renewReservations`,
+    `packages/shared/queuebox/indexed-db-queue-box.ts#IndexedDbQueueBox.renewReservations` through
+    `packages/shared/queuebox/write-computed-indexed-db-queue-mutations.ts#writeIndexedDbQueueRenewals`
+    and `packages/shared/queuebox/compute-indexed-db-queue-release.ts#computeIndexedDbQueueRenewal`).
+    PostgreSQL renews them all in one autocommit statement,
+    `update resource_inbox set start_ts = now() at time zone 'UTC' ... returning`, guarded by the
+    observed-row predicate and `ri_status = RESERVED`
+    (`packages/shared-server/queuebox/postgres/replace-observed-resource-inbox-entry.ts#renewObservedResourceInboxReservations`,
+    through `packages/shared-server/queuebox/postgres/p-sql-queue-box.ts#PSqlQueueBox.renewReservations`).
+  - **The port.** `ALWorkQueuePort.renewAll(leases)` renews every lease in one queue write and
+    answers each renewed lease by queue key; the port now carries its `leaseMs`, which the renewed
+    lease end and the renewal's due time are computed from
+    (`packages/shared/alm/work/al-work-queue-port.ts#renewALWorkLeases`). A renewal only moves a
+    reserved row's lease end later, so it owes no `ALWorkLoop.committed()`.
+  - **The live-claim owner.** `packages/shared/alm/work/al-work-claim-leases.ts#ALWorkClaimLeases`,
+    one per `ALWorkLoop`, holds every claim from its reservation until its release is handed to the
+    queue: selected, expedited, successor and finalization claims, and a claim retained after its
+    batch. Every lane gets it with no lane code: inbound, outbound and receipt-record, browser and
+    server.
+  - **Cadence.** One timer at half the lease after the oldest live claim's current start, and a
+    check before each claim of a batch (`ALWorkLoop.runClaimedWork` calls
+    `ALWorkClaimLeases.renewIfDue`), which costs no statement when nothing is due: a batch that awaits
+    one long handler after another may not yield to the timer in time. A renewal the store does not
+    answer is reported as a batch failure and tried again a tenth of the lease later.
+  - **What a claim keeps.** A claim keeps the entry it was claimed with and its first lease end, so
+    `leaseUntilMs` and every deadline taken from it (the outbound hold and the RTC send expiry) stay
+    at the first lease end. Only its release names the renewed snapshot, so the release still passes
+    its guard; `ALWorkClaimLeases.takeReleases` waits for a renewal in flight before it hands the
+    releases on.
+  - **A lost claim.** Its release is skipped on purpose, not refused; its signal aborts
+    (`ALWorkLoop.getClaimSignal`, which the outbound dequeue wait and the prepared RTC send take,
+    `packages/shared/alm/outbound/lane/al-outbound-dequeued-admission.ts`,
+    `packages/shared/alm/outbound/lane/al-outbound-store-lane.ts`); and it is counted as
+    `lostClaimCount` in the `work-batch` diagnostic (`ALWorkBatchDiagnostics`) and in the outbound
+    `effect-drain` (`packages/shared/alm/outbound/lane/to-al-outbound-work-diagnostic.ts`). A claim
+    found lost before its turn in a batch is not run. An application callback already running cannot
+    be stopped; only its outcome is discarded.
+  - **The registry.** Ruling 1's write is recorded in the `rows` of the three stores' entries of
+    `docs/app-inbox-direct-write-registry.md`, with the question and answer; no store's review
+    changes, and `alm-receipt-record` stays `under-review`. The browser and in-memory stores' write
+    is class `browser-or-memory`, outside the rule, which is a server rule.
+- The questions as they were put:
+  1. The doctrine question was asked in this form: "This writes outside AppInbox. It departs from
+     the rule 'AppInbox is mandatory for every incoming database mutation'. Rows: start_ts on the
+     resource_inbox rows of alm-inbound-admission, alm-outbound-admission and alm-receipt-record,
+     set only if the row is still reserved as observed. Path: ALWorkLoop -> renewAll ->
+     renewReservations; a batch can start from committed() on an incoming WS path. What AppInbox
+     would cost instead: not measured. May the ALM work loop renew its own claims by this write?"
+     - Options: "Approve the write (Recommended)" (approve it in the registry entries that already
+       record these stores' claims and releases; alm-receipt-record stays under review), "Route
+       through AppInbox", "No new write".
+     - Answer: "Approve the write (Recommended)".
+  2. The mechanism. Options: "Renew at half the lease (Recommended)", "Per-claim release", "Longer
+     lease", "Attempt deadline". Answer: "Renew at half the lease (Recommended)".
+  3. The clock for the renewed start. Options: "The store's own clock (Recommended)", "The caller's
+     clock". Answer: "The store's own clock (Recommended)".
+  4. A lost renewal. Options: "Skip, abort, count (Recommended)", "Skip and count only". Answer:
+     "Skip, abort, count (Recommended)".
+  5. Deadlines taken from the lease. Options: "First lease end (Recommended)", "Follow the renewed
+     lease". Answer: "First lease end (Recommended)".
+  6. Fencing. Options: "No token; state the limit (Recommended)", "Fencing token". Answer: "No
+     token; state the limit (Recommended)".
+  7. Scope. Options: "Browser and server (Recommended)", "Server only". Answer: "Browser and server
+     (Recommended)".
+- Limits (`docs/rallar-alm-limits.md`, "Delivery and repeats"): renewal makes a second run rare,
+  not impossible. A crash, a missed renewal (a throttled or frozen browser page, an event loop
+  blocked past the lease) or a renewal that loses to a sweep still redelivers; application dispatch,
+  carrier sends and `writeEndedReceipt` are not fenced. A hung handler now holds its row for as
+  long as its process lives, since nothing bounds the renewals and `ALWorkLoop.dispose` does not
+  stop them. Losses found after the loop's last batch are not stated.
+- Alternatives rejected:
+  - A longer lease, 60 s like AppInbox: crash recovery becomes about six times slower, and the
+    outbound holds tied to the lease grow with it.
+  - A lease per work type: the same tradeoff, per lane.
+  - An attempt deadline (D270, `runWithClaimableDeadline`): it cannot stop an application callback,
+    and it does not bound a batch's accumulated time.
+  - Release each claim as it ends (D786's untried fix): it needs no new kind of write and removes
+    the measured batch case, but it costs up to 16 release statements a batch, and it does nothing
+    for one slow handler. It was the fallback had the doctrine answer been no.
+  - A fencing token on domain writes: it stops stale writes, but not a second delivery to the
+    application.
+- Code and tests: `packages/shared/alm/work/al-work-claim-leases.ts`,
+  `packages/shared/alm/work/al-work-loop.ts`, `packages/shared/alm/work/al-work-queue-port.ts`,
+  `packages/shared/alm/work/al-work-batch-report.ts`, `packages/shared/queuebox/queue-box-types.ts`,
+  `packages/shared/queuebox/resource-inbox/compute-resource-inbox-renewal.ts`,
+  `packages/shared/queuebox/in-memory-queue-box.ts`, `packages/shared/queuebox/indexed-db-queue-box.ts`,
+  `packages/shared/queuebox/write-computed-indexed-db-queue-mutations.ts`,
+  `packages/shared/queuebox/compute-indexed-db-queue-release.ts`,
+  `packages/shared-server/queuebox/postgres/p-sql-queue-box.ts`,
+  `packages/shared-server/queuebox/postgres/p-sql-resource-inbox-reservation-repository.ts`,
+  `packages/shared-server/queuebox/postgres/replace-observed-resource-inbox-entry.ts`,
+  `packages/shared/alm/outbound/lane/al-outbound-dequeued-admission.ts`,
+  `packages/shared/alm/outbound/lane/al-outbound-store-lane.ts`,
+  `packages/tests/shared/alm/work/al-work-claim-renewal.test.ts`,
+  `packages/tests/shared/alm/work/al-work-claim-leases.test.ts`,
+  `packages/tests/shared/alm/work/al-work-queue-port.test.ts`,
+  `packages/tests/shared/alm/outbound/lane/al-outbound-claim-renewal.test.ts`,
+  `packages/tests/shared/queuebox/queue-reservation-renewal-contract.ts`,
+  `packages/tests/shared/queuebox/queue-reservation-renewal.test.ts`,
+  `packages/tests/shared-server/queuebox/p-sql-queue-box-renewal.test.ts`,
+  `packages/tests/shared-server/integration/postgres/queuebox-reservation-renewal.test.ts`
+- Source: the design `plans/active/alm-claim-renewal.md` (#1197) and its "Rulings of 2026-12-18";
+  #1203; readiness plan, item 41 (R28).

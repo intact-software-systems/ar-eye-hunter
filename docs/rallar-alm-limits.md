@@ -100,6 +100,10 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: Every carrier and durability.
   - Removed by: Nothing planned.
   - Source: [Developer guide](rallar-alm-guide.md#delivery-is-at-least-once); [inbound README](../packages/shared/alm/inbound/README.md) ("No retried copy is delivered locally twice"); `AL_INBOUND_HAND_ON_BATCH_AGE_MS` in [`al-inbound-work-entry.ts`](../packages/shared/alm/inbound/al-inbound-work-entry.ts); [receipt record README](../packages/shared/alm/receipt-record/README.md#stated-limits). Ruled 2026-11-27: the application contract is at-least-once, documented, with idempotent handlers. [R8, decision 7]
+- **Open: added by #1203.** A work loop renews every claim it still holds at half its 10 s lease, which makes a second run of a claimed row rare, not impossible. A crash, a missed renewal (a throttled or frozen browser page, an event loop blocked past the lease) or a renewal that loses to a sweep still redelivers. Application dispatch, carrier sends and the receipt record's `writeEndedReceipt` are not fenced, and a lost claim's application callback cannot be stopped: only its outcome is discarded. A hung handler now holds its row for as long as its process or page lives, where before its lease lapsed after 10 s: nothing bounds the renewals, and disposing the loop does not stop them. A claim lost after the loop's last batch is counted nowhere, since `lostClaimCount` is stated only at a batch's end. Until #1195's retention step lands, a renewed browser claim can outlive its session copy's retention, which #1195 keeps only to the claim's first lease end, so the copy of a handler slower than its first lease is still told `delivery-unfinished` and the copy after it delivered.
+  - Applies to: Every carrier and durability; the inbound, outbound and receipt-record work owners, on every queue store, browser and server.
+  - Removed by: Nothing planned; no fencing token is built (ruling 6). The browser retention step is #1195's proposal, not yet ruled.
+  - Source: [D1112](decisions/alm/d962-onwards.md#d1112); `ALWorkClaimLeases` in [`al-work-claim-leases.ts`](../packages/shared/alm/work/al-work-claim-leases.ts); `lostClaimCount` in [`al-work-loop.ts`](../packages/shared/alm/work/al-work-loop.ts). Ruled 2026-12-18: "No token; state the limit (Recommended)". [item 41, R28]
 - **Stated; not ruled.** A work owner's readiness scan can advertise a lapsed lease up to one lease late, while one of a lease-limited owner's two sweeps is closed (for one lease after it last ran short): when a work type's first reserved page is made only of rows whose own sweep is closed (the finalization sweep for rows that have spent their attempts, the timeout sweep for rows with attempts left), the scan reads those rows but advertises none, so a lapsed lease behind them whose sweep is open is not advertised either. It ends when the closed window opens and those rows are advertised again. Ordering reserved rows by reservation start (#1197) left it as key order did.
   - Applies to: Every carrier; the outbound and receipt-record work owners, on every queue store.
   - Removed by: Nothing planned; no test shows it red yet, and no change is made without one.
@@ -776,6 +780,8 @@ Each line names the open pull request and the entries on this page it changes. N
 
 - #1185: a browser session moves past a passed sequence with no stored slot, as the WS server does,
   and states the skip ([Delivery and repeats](#delivery-and-repeats), [R26]).
+- #1203: a work loop renews the claims it holds, and the second run that stays possible is stated
+  ([Delivery and repeats](#delivery-and-repeats), item 41, R28).
 
 Merged and changing no entry here: #999, the `message-end-stored` outbound diagnostic (D790),
 which the `durable-takeover` owner waits on after its cancel, #998 (lane recipes wait on

@@ -844,7 +844,7 @@ Each item has an id for later reference, its source, and a class:
 | R21 | A unicast outside a room does not reach an addressee on another server           | #974, 2026-11-29, #985, #990, #997    | Closed  |
 | R22 | A room unicast of 8,000 bytes or more reached nobody; its sender read `admitted` | #968, #974, 2026-11-29, #984          | Closed  |
 | R26 | The WS server held a copy whose carrier prior its release passed, for good       | 2026-12-11, D1106, #1176              | Closed  |
-| R28 | A claim held past its 10 s lease runs again, and its outcome is dropped          | #1197, 2026-12-18                     | Should  |
+| R28 | A claim held past its 10 s lease runs again, and its outcome is dropped          | #1197, 2026-12-18, #1203              | Should  |
 
 R1 was "ordered receipted room sends do not keep up at +5 ms of database latency" until #885. Its
 row is restated on what the runs on #885's tree show: five slow tracks keep up there, one fast
@@ -1381,7 +1381,7 @@ Notes on the rows that need them:
   overlapping handlers (ruled 2026-12-16) are limits entries under Delivery and repeats.
 - **R28.** [Reproduced: red unit tests, 2026-12-18.] Nothing renews a work claim while its handler
   or its batch runs, so one held past the 10 s lease is swept and run again, and its own release is
-  dropped. Queue item 41.
+  dropped. Queue item 41. In progress in #1203 (D1112).
 
 ### 5.2 Security and trust
 
@@ -4201,7 +4201,8 @@ and added one row to the matrix.
     `claude/alm-claim-renewal-evidence` (`6d1f39f6d3`), red on `main` in 4 of its 5 cases on memory
     and on IndexedDB. The design, a renewal of every live claim owned by `ALWorkLoop`, is in
     `plans/active/alm-claim-renewal.md`. Ruled on 2026-12-18: building it is its own pull request. Ruled on 2026-12-18: all seven
-    questions as recommended, the first "Approve the write (Recommended)". Unblocked by: nothing. Meets:
+    questions as recommended, the first "Approve the write (Recommended)". In progress: #1203 builds it
+    ([D1112](../../docs/decisions/alm/d962-onwards.md#d1112)). Unblocked by: nothing. Meets:
     `packages/shared/alm/work/` and the three queue stores.
 
 ### Notes for the maintainer, not queued
