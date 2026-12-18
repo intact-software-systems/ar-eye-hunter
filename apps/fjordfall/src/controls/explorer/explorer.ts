@@ -1,3 +1,5 @@
+import { isWear, type Wearable, type WearSlot } from './wearable.ts';
+
 export const explorerOptions = {
     body: ['Classic', 'Small', 'Tall'],
     face: ['Smile', 'Freckles', 'Robot', 'Fox'],
@@ -9,9 +11,11 @@ export const explorerOptions = {
     movement: ['Stride', 'Bounce', 'Glide']
 } as const;
 
-export type Explorer = {
-    readonly [Field in keyof typeof explorerOptions]: typeof explorerOptions[Field][number];
-};
+export type Explorer =
+    & {
+        readonly [Field in keyof typeof explorerOptions]: typeof explorerOptions[Field][number];
+    }
+    & { readonly wear?: Partial<Record<WearSlot, Wearable>>; };
 
 export const explorerLooks = {
     Summit: {
@@ -59,12 +63,13 @@ export const explorerLooks = {
 export const defaultExplorer: Explorer = explorerLooks.Summit;
 
 function isExplorer(value: unknown): value is Explorer {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    if (!value || typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) {
         return false;
     }
     const fields = Object.entries(explorerOptions);
     const saved = value as Record<string, unknown>;
-    return Object.keys(saved).length === fields.length &&
+    const worn = Object.hasOwn(saved, 'wear');
+    return Object.keys(saved).length === fields.length + Number(worn) && (!worn || isWear(saved.wear)) &&
         fields.every(([field, options]) =>
             Object.hasOwn(saved, field) && options.some((name) => name === saved[field])
         );

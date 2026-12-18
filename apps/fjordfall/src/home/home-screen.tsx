@@ -203,7 +203,7 @@ function HomePanel({ panel, studio, enter, close, open, create, locked }: HomePa
                 )}
                 {panel === 'My library' && <LibraryPanel studio={studio} close={enter} expanded>{null}</LibraryPanel>}
                 {panel === 'Play together' && <Together studio={studio} expanded />}
-                {panel === 'My explorer' && <ExplorerEditor close={() => dialog.current?.close()} />}
+                {panel === 'My explorer' && <ExplorerEditor studio={studio} close={() => dialog.current?.close()} />}
                 {panel === 'Settings' && <DeviceSettings studio={studio} />}
             </div>
         </dialog>

@@ -235,3 +235,23 @@ forward. Tap **Camera** for a view from the driver's seat.
 | Driving | Flying |
 | --- | --- |
 | ![My fox driving an orange boot](first-play/fox-driver.png) | ![Flying the same boot through the bridge](first-play/fox-pilot.png) |
+
+## Wear a drawing
+
+Draw a boot with one bright buckle. Choose **Make 3D**. From **Worlds**
+go **Home**, then open **Me → Wear**. Your current draft is first in the
+list. Try **Helmet** and look for the buckle above your eyes. Try
+**Wings** to see the same boot twice, flapping on your back.
+
+You can also make a badge, a mask with the **Face** option, boots,
+a cape or a backpack. The cape and backpack use the same space. A check
+mark shows what you have on. Choose a checked item and tap **Remove**
+to take it off. Use **Looks** to change your explorer underneath.
+
+**Keep explorer** saves the outfit on this device. Each piece uses a
+small colour copy. Details can merge at this size. Edit the original
+whenever you want and try it on again to update the outfit.
+
+| One boot on a helmet | Two boots for wings |
+| --- | --- |
+| ![The buckle sits above the explorer's eyes](first-play/boot-helmet.png) | ![Two mirrored boots flap on the explorer's back](first-play/boot-wings.png) |

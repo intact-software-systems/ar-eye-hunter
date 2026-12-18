@@ -99,3 +99,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ95](fjordfall/fj95.md#fj95) Let a drawing fly with its own multicolour wings — In force
 - [FJ96](fjordfall/fj96.md#fj96) Let the first drawing borrow editable kit parts — In force
 - [FJ97](fjordfall/fj97.md#fj97) Keep my explorer on this device across worlds — In force
+- [FJ98](fjordfall/fj98.md#fj98) Fit a copy of my drawing to my explorer — In force

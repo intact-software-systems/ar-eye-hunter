@@ -5,6 +5,7 @@ import type { ExplorerActivity } from '../../play/explorer-activity.ts';
 import type { GesturePose } from '../../play/explorer-gesture.ts';
 import { eyeHeight } from '../../play/visibility.ts';
 import { LandscapeBlocks } from '../landscape/landscape-blocks.ts';
+import { dressExplorer } from './explorer-clothing.ts';
 import { createExplorerHead } from './explorer-head.ts';
 import { gold, ice, ink, leather, wool } from './explorer-palette.ts';
 
@@ -33,6 +34,7 @@ export class ExplorerModel extends THREE.Group {
     private readonly gaze: THREE.InstancedMesh;
     private readonly arms: THREE.InstancedMesh[] = [];
     private readonly legs: ReturnType<typeof trousers>[] = [];
+    private readonly clothing?: ReturnType<typeof dressExplorer>;
     private readonly hip: number;
     private readonly movement: Explorer['movement'];
 
@@ -46,12 +48,15 @@ export class ExplorerModel extends THREE.Group {
         this.add(figure);
         figure.add(this.torso);
         const coat = coats[design.coat];
-        const jacket = parka(design.gear, coat, hip);
+        const { wear, gear } = design;
+        const covered = wear?.Cape || wear?.Backpack;
+        const jacket = parka(covered && (gear === 'Pack' || gear === 'Tank') ? 'None' : gear, coat, hip);
         jacket.scale.x = width;
         this.scarf.name = 'Scarf';
         this.scarf.position.set(-5.8 * width, 30, 5.5);
         this.torso.add(jacket, this.scarf);
-        const { head: headMesh, gaze } = createExplorerHead(design, coat);
+        this.scarf.visible = !covered;
+        const { head: headMesh, gaze } = createExplorerHead(wear?.Helmet ? { ...design, hair: 'Bare' } : design, coat);
         this.head = headMesh;
         this.gaze = gaze;
         headMesh.position.y = 40;
@@ -68,6 +73,13 @@ export class ExplorerModel extends THREE.Group {
             this.legs.push(leg);
             figure.add(leg.thigh);
         }
+        if (wear) {
+            this.clothing = dressExplorer(wear, {
+                head: this.head,
+                torso: this.torso,
+                boots: this.legs.map((leg) => leg.boot)
+            });
+        }
         this.pose(0, { walking: false, reduced: true });
     }
 
@@ -83,6 +95,7 @@ export class ExplorerModel extends THREE.Group {
     ) {
         const { walking, reduced, context, gesture } = options;
         const time = reduced ? 0 : seconds;
+        this.clothing?.(time);
         const action = sampleGesture(gesture, reduced);
         const wind = context?.breeze ?? 0;
         this.scarf.rotation.set(-.72 - Math.abs(wind) * .45, 0, wind * (.9 + .15 * Math.sin(time * 5)));

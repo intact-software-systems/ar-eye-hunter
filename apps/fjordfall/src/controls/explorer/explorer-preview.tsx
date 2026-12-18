@@ -29,6 +29,15 @@ export function ExplorerPreview(props: Preview) {
     return failed ? <p>Preview unavailable</p> : <canvas ref={canvas} aria-label="Explorer preview" />;
 }
 
+function fitPreview(camera: THREE.OrthographicCamera, ratio: number, design: Explorer) {
+    const halfWidth = design.wear?.Wings ? 1.25 : .85;
+    camera.top = Math.max(1.35, halfWidth / ratio);
+    camera.bottom = -camera.top;
+    camera.right = camera.top * ratio;
+    camera.left = -camera.right;
+    camera.updateProjectionMatrix();
+}
+
 function startPreview(canvas: HTMLCanvasElement, latest: { readonly current: Preview; }) {
     const scene = new THREE.Scene();
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 12);
@@ -45,17 +54,15 @@ function startPreview(canvas: HTMLCanvasElement, latest: { readonly current: Pre
     const size = new THREE.Vector2();
     function paint(now: number) {
         const { clientWidth: width, clientHeight: height } = canvas;
-        renderer.getSize(size);
-        if (width && height && (size.x !== width || size.y !== height)) {
-            const ratio = width / height;
-            camera.top = Math.max(1.35, .85 / ratio);
-            camera.bottom = -camera.top;
-            camera.right = camera.top * ratio;
-            camera.left = -camera.right;
-            camera.updateProjectionMatrix();
-            renderer.setSize(width, height, false);
-        }
         const next = latest.current;
+        renderer.getSize(size);
+        const resized = size.x !== width || size.y !== height;
+        if (width && height && (resized || design !== next.design)) {
+            fitPreview(camera, width / height, next.design);
+            if (resized) {
+                renderer.setSize(width, height, false);
+            }
+        }
         if (!model || design !== next.design) {
             if (model) {
                 scene.remove(model);

@@ -1,6 +1,5 @@
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Puzzle } from 'lucide-react';
 import {
-    useEffect,
     useLayoutEffect,
     useMemo,
     useRef,
@@ -8,14 +7,14 @@ import {
 } from 'react';
 
 import { ModelPreview } from '../../controls/trick-stage.tsx';
+import { useAvailableDrawings, type DrawingChoice } from '../../library/available-drawings.ts';
 import type { RuleFocus } from '../../rules/rule-editor.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import type { Studio } from '../../world/studio.ts';
 import { createClip, sampleAnimation } from '../animation.ts';
 import { focusTool } from '../selection-draft.ts';
-import { availableDrawings, type DrawingChoice } from './available-drawings.ts';
 import { assemble, sides, type Assembly } from './invention.ts';
-import { fitKitPart, type KitChoice } from './workshop-kit.ts';
+import { fitKitPart, workshopKit, type KitChoice } from './workshop-kit.ts';
 import './combine.css';
 
 export function Combine({ studio, item }: RuleFocus) {
@@ -33,19 +32,9 @@ export function Combine({ studio, item }: RuleFocus) {
 function InventionWorkshop({ studio, item, close }: RuleFocus & { readonly close: () => void; }) {
     const dialog = useRef<HTMLDialogElement>(null);
     const [base] = useState(item);
-    const [library, load] = useState<Awaited<ReturnType<typeof availableDrawings>>>();
+    const library = useAvailableDrawings(studio);
+    const [kit] = useState(() => workshopKit(studio.snapshot().world));
     useLayoutEffect(() => dialog.current?.showModal(), []);
-    useEffect(() => {
-        let current = true;
-        void availableDrawings(studio).then((result) => {
-            if (current) {
-                load(result);
-            }
-        });
-        return () => {
-            current = false;
-        };
-    }, [studio]);
     return (
         <dialog ref={dialog} className="invention" aria-label="Combine drawings" onCancel={close}>
             <div className="row">
@@ -54,7 +43,7 @@ function InventionWorkshop({ studio, item, close }: RuleFocus & { readonly close
             </div>
             {!library
                 ? <p>Finding your drawings…</p>
-                : <AssemblyEditor studio={studio} base={base} choices={library.choices} close={close} />}
+                : <AssemblyEditor studio={studio} base={base} choices={[...library.choices, ...kit]} close={close} />}
             {library?.notice && <small role="alert">{library.notice}</small>}
         </dialog>
     );
