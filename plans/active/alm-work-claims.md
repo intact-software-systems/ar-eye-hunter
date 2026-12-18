@@ -40,10 +40,10 @@ left.
   still in flight, so WebKit reported `blocked` for that handle and refused every reclaim, and
   Chromium did so under load (9 of 120). Both readers now wait for their transactions to complete:
   `readIndexedDbSchemaIssues` in `packages/shared/persistence/open-indexed-db.ts` and
-  `readStoredSchemaRow` in `packages/shared/alm/open-indexed-db-admission-database.ts`. The two-page
-  spec passes on Chromium (48 of 48 under load), WebKit and Firefox. The only difference left is
-  Firefox: it reports no `blocked` for a connection that is closing with a write in flight. It
-  waits for the write instead.
+  `readStoredSchemaRow` in `packages/shared/alm/open-indexed-db-admission-database.ts`. CI runs the
+  two-page spec on Chromium (48 of 48 under load). Run by hand, WebKit passes every case and
+  Firefox every case but the Chromium pin: Firefox reports no `blocked` for a connection that is
+  closing with a write in flight, and waits for the write instead. Recorded as D1110.
 - **The lease-end index.** A `due` page of RESERVED rows reads by reservation start on every store.
   The lease is the same length for every row of an owner, so start order is lease-end order.
   IndexedDB gains the index `by-type-status-start-key`, so the ALM schema id is now
