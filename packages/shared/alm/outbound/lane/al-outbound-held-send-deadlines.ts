@@ -4,6 +4,7 @@ import { toKeyAsString } from '../../../queuebox/ResourceEntry.ts';
 import { createDefaultBackgroundTimers, type Timers } from '../../../resilience/timers.ts';
 import { BoundedDueSchedule } from '../../../resilience/timing/bounded-due-schedule.ts';
 import { scheduleAtDeadline } from '../../../resilience/timing/schedule-at-deadline.ts';
+import { isALWorkClaimLost } from '../../work/al-work-claim-leases.ts';
 import type { ALWorkAttemptResult } from '../../work/al-work-loop.ts';
 import type { ALOutboundEffectSnapshot } from '../admission/al-outbound-admission-store.ts';
 import {
@@ -88,6 +89,16 @@ export namespace ALOutboundHeldSendDeadlines {
 
     /** `full`: the bound refused the hold, which is then not watched. */
     export type HoldResult = 'held' | 'full' | 'disposed';
+
+    /** One claim's attempt of a work row, from its start until it settles. */
+    export interface Attempt {
+        /**
+         * Ends the attempt, thrown or answered: message work it released `not-ready` or for a retry is watched to its
+         * deadline. A claim that decoded no work answers for the watched row it took. A retained attempt is followed
+         * to its answer; one that rejects is recovered by the work loop later, so its row is watched as a retry.
+         */
+        settle(heldSend: ALOutboundHeldSend | undefined, outcome: ALWorkAttemptResult): void;
+    }
 }
 
 /** A pass that found nothing due: the clock's reading and the delay armed after it. */
@@ -96,8 +107,15 @@ interface ALOutboundHeldSendIdlePass {
     readonly delayMs: number;
 }
 
+/** The claim an attempt runs under: its work row, and the signal that aborts once the work loop loses it. */
+interface ALOutboundHeldSendClaim {
+    readonly workKey: string;
+    readonly claimSignal: AbortSignal;
+}
+
 /** A watched row under an attempt; `stated` once its message's lapse was stated while the attempt ran. */
 interface ALOutboundHeldSendAttempt {
+    readonly claim: ALOutboundHeldSendClaim;
     readonly heldSend: ALOutboundHeldSend;
     stated: boolean;
 }
@@ -114,7 +132,7 @@ interface ALOutboundHeldSendAttempt {
 export class ALOutboundHeldSendDeadlines {
     private readonly input: ALOutboundHeldSendDeadlines.Input;
     private readonly heldSends: BoundedDueSchedule<ALOutboundHeldSend>;
-    /** Watched rows under an attempt, by work key; every claim's settle, thrown or answered, removes its own. */
+    /** Watched rows under an attempt, by work key; every claim's settle, thrown or answered, removes its own only. */
     private readonly attempts = new Map<string, ALOutboundHeldSendAttempt>();
     private cancelTimer: (() => void) | undefined;
     /** The last pass, when it found nothing due. */
@@ -143,23 +161,19 @@ export class ALOutboundHeldSendDeadlines {
         return scheduled === 'scheduled' ? 'held' : 'full';
     }
 
-    /** A claim took the work row again: while its attempt runs, the attempt decides the row's fate. */
-    startAttempt(workKey: string): void {
+    /**
+     * A claim took the work row again: while its attempt runs, the attempt decides the row's fate, unless the claim is
+     * lost (`claimSignal`, `isALWorkClaimLost`): the row's owner then decides it, and the attempt watches nothing.
+     */
+    startAttempt(workKey: string, claimSignal: AbortSignal): ALOutboundHeldSendDeadlines.Attempt {
+        const claim: ALOutboundHeldSendClaim = { workKey, claimSignal };
         this.contain(() => {
             const watched = this.heldSends.take(workKey);
             if (watched !== undefined) {
-                this.attempts.set(workKey, { heldSend: watched.value, stated: false });
+                this.attempts.set(workKey, { claim, heldSend: watched.value, stated: false });
             }
         });
-    }
-
-    /**
-     * Ends a claim's attempt, thrown or answered: message work it released `not-ready` or for a retry is watched to its
-     * deadline. A claim that decoded no work answers for the watched row it took. A retained attempt is followed to its
-     * answer; one that rejects is recovered by the work loop later, so its row is watched as a retry.
-     */
-    settleAttempt(workKey: string, heldSend: ALOutboundHeldSend | undefined, outcome: ALWorkAttemptResult): void {
-        this.contain(() => this.endAttempt(workKey, heldSend, outcome));
+        return { settle: (heldSend, outcome) => this.settleAttempt(claim, heldSend, outcome) };
     }
 
     /** An `expired` the lane states itself, on a claim of a watched row, gets the diagnostic its lapse is owed. */
@@ -181,18 +195,33 @@ export class ALOutboundHeldSendDeadlines {
         this.attempts.clear();
     }
 
-    private endAttempt(workKey: string, heldSend: ALOutboundHeldSend | undefined, outcome: ALWorkAttemptResult): void {
+    private settleAttempt(
+        claim: ALOutboundHeldSendClaim,
+        heldSend: ALOutboundHeldSend | undefined,
+        outcome: ALWorkAttemptResult
+    ): void {
+        this.contain(() => this.endAttempt(claim, heldSend, outcome));
+    }
+
+    private endAttempt(
+        claim: ALOutboundHeldSendClaim,
+        heldSend: ALOutboundHeldSend | undefined,
+        outcome: ALWorkAttemptResult
+    ): void {
         if (outcome.status === 'retained') {
             outcome.settled.then(
-                (settled) => this.settleAttempt(workKey, heldSend, settled),
-                () => this.settleAttempt(workKey, heldSend, { status: 'retry' })
+                (settled) => this.settleAttempt(claim, heldSend, settled),
+                () => this.settleAttempt(claim, heldSend, { status: 'retry' })
             );
             return;
         }
-        const attempt = this.attempts.get(workKey);
-        this.attempts.delete(workKey);
-        const watched = heldSend ?? attempt?.heldSend;
-        if (watched === undefined || attempt?.stated === true) {
+        const attempt = this.attempts.get(claim.workKey);
+        const own = attempt?.claim === claim ? attempt : undefined;
+        if (own !== undefined) {
+            this.attempts.delete(claim.workKey);
+        }
+        const watched = heldSend ?? own?.heldSend;
+        if (watched === undefined || own?.stated === true || isALWorkClaimLost(claim.claimSignal)) {
             return;
         }
         if (outcome.status === 'not-ready' || outcome.status === 'retry') {

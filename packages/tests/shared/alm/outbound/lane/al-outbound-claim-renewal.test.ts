@@ -154,9 +154,32 @@ describe('an outbound claim its work loop renews', () => {
             });
         }
     );
+
+    it('watches no deadline for a prepared send its lost claim aborted: the row\'s owner settles the message', async () => {
+        const lost = await startLostPreparedSend('send-lost-watch', 'in-carrier');
+
+        await vi.advanceTimersByTimeAsync(TTL_MS + 1_000);
+
+        expect(lost.settlements.map((settlement) => settlement.kind)).toEqual(['attempt-started', 'attempt-settled']);
+    });
+
+    it('watches no deadline for a dequeued row whose hold its lost claim ended', async () => {
+        const settlements: ALDeliverySettlement[] = [];
+        const held = await startHeldDequeue('held-lost-watch', (settlement) => settlements.push(settlement));
+        const taken = await held.outbox.getItem(held.entry.key);
+        await held.outbox.releaseEntries([{ entry: taken!, disposition: { status: EntityStatus.COMPLETED, delayMs: null } }]);
+
+        await vi.advanceTimersByTimeAsync(TTL_MS + 1_000);
+
+        // The hold's one `not-ready` is stated as it starts, before the claim is lost.
+        expect(settlements.map((settlement) => settlement.kind)).toEqual(['attempt-settled']);
+    });
 });
 
-async function startHeldDequeue(text: string): Promise<HeldDequeue> {
+async function startHeldDequeue(
+    text: string,
+    settlements: (settlement: ALDeliverySettlement) => void = () => undefined
+): Promise<HeldDequeue> {
     const outbox = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(Date.now()));
     const renewedAtMs: number[] = [];
     let authorityReads = 0;
@@ -168,6 +191,7 @@ async function startHeldDequeue(text: string): Promise<HeldDequeue> {
     const runtime = createDefaultOutboundTestRuntime({
         outbox,
         stores: createDefaultOutboundTestStores(outbox),
+        settlements,
         dequeue: { types: new Set([DEQUEUE_TYPE]), resilience: createDefaultALOutboundDequeueResilience() },
         readDequeuedAdmissionAuthority: async () => {
             authorityReads += 1;

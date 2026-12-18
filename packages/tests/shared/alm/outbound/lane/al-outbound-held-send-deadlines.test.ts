@@ -12,6 +12,8 @@ import {
     ALOutboundHeldSendDeadlines,
     type ALOutboundHeldSend
 } from '@shared/alm/outbound/lane/al-outbound-held-send-deadlines.ts';
+import { ALWorkClaimLeases } from '@shared/alm/work/al-work-claim-leases.ts';
+import type { ALWorkOutcome } from '@shared/alm/work/al-work-queue-port.ts';
 import { createDefaultTimers, type Timers } from '@shared/resilience/timers.ts';
 
 function toHeldSend(msgId: string, deadlineAtMs: number, copy = 0): ALOutboundHeldSend {
@@ -47,6 +49,20 @@ function createDeadlines(input: CreateDeadlinesInput) {
         writeDiagnostic: (heldSend) => diagnosed.push(heldSend.msgId)
     });
     return { deadlines, stated, diagnosed };
+}
+
+/** The signal of a claim its work loop still holds: it never aborts. */
+const HELD_CLAIM = new AbortController().signal;
+
+/** The signal of a claim its work loop lost: a loop answers it for a row it holds no claim on. */
+function toLostClaimSignal(): AbortSignal {
+    const leases = new ALWorkClaimLeases({
+        port: { leaseMs: 1_000, renewAll: async () => new Map() },
+        clock: { nowMs: () => Date.now() },
+        timers: { schedule: () => () => undefined },
+        reportFailure: () => undefined
+    });
+    return leases.getSignal({ topicId: 'lost', resourceId: 'lost', contextId: 'lost' });
 }
 
 function toExpiredFact(msgId: string): ALOutboundSettlementFact {
@@ -101,7 +117,7 @@ describe('the held-send deadlines', () => {
         const { deadlines, stated, diagnosed } = createDeadlines({ capacity: 4 });
         const held = toHeldSend('in-flight', Date.now() + 100);
         deadlines.hold(held);
-        deadlines.startAttempt(held.workKey);
+        const heldAttempt = deadlines.startAttempt(held.workKey, HELD_CLAIM);
 
         await vi.advanceTimersByTimeAsync(200);
         expect(stated).toEqual([]);
@@ -109,7 +125,7 @@ describe('the held-send deadlines', () => {
 
         deadlines.recordSettlement(toExpiredFact('in-flight'));
         deadlines.recordSettlement(toExpiredFact('in-flight'));
-        deadlines.settleAttempt(held.workKey, held, { status: 'completed' });
+        heldAttempt.settle(held, { status: 'completed' });
         await vi.advanceTimersByTimeAsync(200);
 
         expect(stated).toEqual([]);
@@ -120,8 +136,8 @@ describe('the held-send deadlines', () => {
         const { deadlines, stated, diagnosed } = createDeadlines({ capacity: 4 });
         const held = toHeldSend('sent', Date.now() + 100);
         deadlines.hold(held);
-        deadlines.startAttempt(held.workKey);
-        deadlines.settleAttempt(held.workKey, held, { status: 'completed' });
+        const heldAttempt = deadlines.startAttempt(held.workKey, HELD_CLAIM);
+        heldAttempt.settle(held, { status: 'completed' });
 
         await vi.advanceTimersByTimeAsync(200);
         deadlines.recordSettlement(toExpiredFact('sent'));
@@ -139,7 +155,7 @@ describe('the held-send deadlines', () => {
         const { deadlines, stated, diagnosed } = createDeadlines({ capacity: 4 });
         const released = toHeldSend('released', Date.now() + 100);
 
-        deadlines.settleAttempt(released.workKey, released, outcome);
+        deadlines.startAttempt(released.workKey, HELD_CLAIM).settle(released, outcome);
         await vi.advanceTimersByTimeAsync(200);
 
         expect(stated).toEqual(['released']);
@@ -150,7 +166,7 @@ describe('the held-send deadlines', () => {
         const { deadlines, stated } = createDeadlines({ capacity: 4 });
         const retained = toHeldSend('retained', Date.now() + 100);
 
-        deadlines.settleAttempt(retained.workKey, retained, {
+        deadlines.startAttempt(retained.workKey, HELD_CLAIM).settle(retained, {
             status: 'retained',
             settled: Promise.resolve({ status: 'not-ready', readyAtMs: 0 })
         });
@@ -159,17 +175,55 @@ describe('the held-send deadlines', () => {
         expect(stated).toEqual(['retained']);
     });
 
+    it.each(
+        [
+            ['not-ready', { status: 'not-ready', readyAtMs: 0 }],
+            ['for a retry', { status: 'retry' }]
+        ] as const
+    )('a row whose lost claim released it %s is not watched: its owner decides it', async (_status, outcome) => {
+        const { deadlines, stated, diagnosed } = createDeadlines({ capacity: 4 });
+        const watched = toHeldSend('watched', Date.now() + 100);
+        const released = toHeldSend('released', Date.now() + 100);
+        deadlines.hold(watched);
+
+        deadlines.startAttempt(watched.workKey, toLostClaimSignal()).settle(watched, outcome);
+        deadlines.startAttempt(released.workKey, toLostClaimSignal()).settle(released, outcome);
+        await vi.advanceTimersByTimeAsync(200);
+
+        expect({ stated, diagnosed }).toEqual({ stated: [], diagnosed: [] });
+    });
+
+    it('a lost claim\'s retained attempt that answers late leaves the watch of a later attempt of its row in place', async () => {
+        const { deadlines, stated } = createDeadlines({ capacity: 4 });
+        const held = toHeldSend('later', Date.now() + 100);
+        const lostAnswer = Promise.withResolvers<ALWorkOutcome>();
+        deadlines.hold(held);
+        deadlines.startAttempt(held.workKey, toLostClaimSignal()).settle(held, {
+            status: 'retained',
+            settled: lostAnswer.promise
+        });
+        deadlines.startAttempt(held.workKey, HELD_CLAIM).settle(held, { status: 'retry' });
+        const later = deadlines.startAttempt(held.workKey, HELD_CLAIM);
+
+        lostAnswer.resolve({ status: 'not-ready', readyAtMs: 0 });
+        await vi.advanceTimersByTimeAsync(0);
+        later.settle(undefined, { status: 'retry' });
+        await vi.advanceTimersByTimeAsync(200);
+
+        expect(stated).toEqual(['later']);
+    });
+
     it('a copy under an attempt when its message is stated is not watched again when that attempt ends', async () => {
         const { deadlines, stated, diagnosed } = createDeadlines({ capacity: 4 });
         const held = toHeldSend('stated', Date.now() + 100, 0);
         const inFlight = toHeldSend('stated', Date.now() + 100, 1);
         deadlines.hold(held);
         deadlines.hold(inFlight);
-        deadlines.startAttempt(inFlight.workKey);
+        const inFlightAttempt = deadlines.startAttempt(inFlight.workKey, HELD_CLAIM);
 
         await vi.advanceTimersByTimeAsync(200);
         deadlines.recordSettlement(toExpiredFact('stated'));
-        deadlines.settleAttempt(inFlight.workKey, inFlight, { status: 'not-ready', readyAtMs: 0 });
+        inFlightAttempt.settle(inFlight, { status: 'not-ready', readyAtMs: 0 });
         await vi.advanceTimersByTimeAsync(200);
 
         expect(stated).toEqual(['stated']);
@@ -209,7 +263,7 @@ describe('the held-send deadlines', () => {
         });
         const retained = toHeldSend('retained-throws', Date.now() + 100);
 
-        deadlines.settleAttempt(retained.workKey, retained, {
+        deadlines.startAttempt(retained.workKey, HELD_CLAIM).settle(retained, {
             status: 'retained',
             settled: Promise.resolve({ status: 'not-ready', readyAtMs: 0 })
         });
@@ -232,7 +286,7 @@ describe('the held-send deadlines', () => {
         });
         const released = toHeldSend('settle-throws', Date.now() + 100);
 
-        deadlines.settleAttempt(released.workKey, released, { status: 'retry' });
+        deadlines.startAttempt(released.workKey, HELD_CLAIM).settle(released, { status: 'retry' });
 
         expect(logged).toEqual([['AL outbound held-send deadline watch failed', new Error('clock closed')]]);
     });
@@ -241,9 +295,9 @@ describe('the held-send deadlines', () => {
         const { deadlines, stated, diagnosed } = createDeadlines({ capacity: 4 });
         const held = toHeldSend('thrown', Date.now() + 100);
         deadlines.hold(held);
-        deadlines.startAttempt(held.workKey);
+        const heldAttempt = deadlines.startAttempt(held.workKey, HELD_CLAIM);
 
-        deadlines.settleAttempt(held.workKey, undefined, { status: 'retry' });
+        heldAttempt.settle(undefined, { status: 'retry' });
         await vi.advanceTimersByTimeAsync(200);
 
         expect(stated).toEqual(['thrown']);
@@ -254,10 +308,8 @@ describe('the held-send deadlines', () => {
         const { deadlines, stated, diagnosed } = createDeadlines({ capacity: 4 });
         const held = toHeldSend('retried', Date.now() + 100);
         deadlines.hold(held);
-        deadlines.startAttempt(held.workKey);
-        deadlines.settleAttempt(held.workKey, undefined, { status: 'retry' });
-        deadlines.startAttempt(held.workKey);
-        deadlines.settleAttempt(held.workKey, held, { status: 'completed' });
+        deadlines.startAttempt(held.workKey, HELD_CLAIM).settle(undefined, { status: 'retry' });
+        deadlines.startAttempt(held.workKey, HELD_CLAIM).settle(held, { status: 'completed' });
 
         await vi.advanceTimersByTimeAsync(200);
         deadlines.recordSettlement(toExpiredFact('retried'));
@@ -270,7 +322,7 @@ describe('the held-send deadlines', () => {
         const { deadlines, stated, diagnosed } = createDeadlines({ capacity: 4 });
         const retained = toHeldSend('rejected', Date.now() + 100);
 
-        deadlines.settleAttempt(retained.workKey, retained, {
+        deadlines.startAttempt(retained.workKey, HELD_CLAIM).settle(retained, {
             status: 'retained',
             settled: Promise.reject(new Error('commit failed'))
         });
@@ -286,12 +338,12 @@ describe('the held-send deadlines', () => {
         const early = toHeldSend('early', Date.now() + 1_000);
         deadlines.hold(lapsed);
         deadlines.hold(early);
-        deadlines.startAttempt(lapsed.workKey);
-        deadlines.startAttempt(early.workKey);
+        const lapsedAttempt = deadlines.startAttempt(lapsed.workKey, HELD_CLAIM);
+        const earlyAttempt = deadlines.startAttempt(early.workKey, HELD_CLAIM);
         await vi.advanceTimersByTimeAsync(200);
 
-        deadlines.settleAttempt(lapsed.workKey, undefined, { status: 'completed' });
-        deadlines.settleAttempt(early.workKey, undefined, { status: 'completed' });
+        lapsedAttempt.settle(undefined, { status: 'completed' });
+        earlyAttempt.settle(undefined, { status: 'completed' });
         await vi.advanceTimersByTimeAsync(2_000);
 
         expect(stated).toEqual(['lapsed']);
@@ -302,7 +354,7 @@ describe('the held-send deadlines', () => {
         const { deadlines, stated, diagnosed } = createDeadlines({ capacity: 4 });
         const held = toHeldSend('admission-expired', Date.now() + 100);
         deadlines.hold(held);
-        deadlines.startAttempt(held.workKey);
+        const heldAttempt = deadlines.startAttempt(held.workKey, HELD_CLAIM);
         await vi.advanceTimersByTimeAsync(200);
 
         deadlines.recordSettlement({
@@ -312,7 +364,7 @@ describe('the held-send deadlines', () => {
             verdict: { kind: 'expired', detail: 'The message deadline passed before its admission committed.' },
             trackedReceiptAlgo: 'none'
         });
-        deadlines.settleAttempt(held.workKey, held, { status: 'completed' });
+        heldAttempt.settle(held, { status: 'completed' });
 
         expect(stated).toEqual([]);
         expect(diagnosed).toEqual(['admission-expired']);
@@ -378,7 +430,7 @@ describe('the held-send deadlines', () => {
         deadlines.hold(toHeldSend('released', Date.now() + 100));
         deadlines.hold(toHeldSend('ended', Date.now() + 100));
 
-        deadlines.startAttempt('work-released-0');
+        deadlines.startAttempt('work-released-0', HELD_CLAIM);
         await vi.advanceTimersByTimeAsync(200);
 
         expect(stated).toEqual([]);

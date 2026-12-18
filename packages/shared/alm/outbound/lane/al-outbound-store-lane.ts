@@ -549,30 +549,27 @@ export class ALOutboundStoreLane<TPrepared> {
 
     /**
      * A watched row stays watched through its claim's attempt; a row released held or for a retry is watched anew,
-     * including one whose attempt threw, which the work loop releases as a retry.
+     * including one whose attempt threw, which the work loop releases as a retry. A claim the work loop lost watches
+     * nothing: its release is discarded, and the row's owner decides the row's fate.
      */
     private async settleOutboundClaim(settlement: ALOutboundClaimAttemptSettlement): Promise<ALWorkAttemptResult> {
         const { heldSendDeadlines } = this.input;
-        const workKey = toKeyAsString(settlement.claim.entry.key);
-        heldSendDeadlines?.startAttempt(workKey);
+        const { key } = settlement.claim.entry;
+        const heldAttempt = heldSendDeadlines?.startAttempt(toKeyAsString(key), this.work.getClaimSignal(key));
         try {
             const settled = await settleALOutboundClaim({
                 ...settlement,
-                claimRun: this.work.getClaimRun(settlement.claim.entry.key),
+                claimRun: this.work.getClaimRun(key),
                 capture: this.input.runtime.receiptWorkCapture,
                 readNowMs: () => this.input.runtime.workClock.nowMs(),
                 timed: this.input.runtime.diagnostics !== undefined
             });
             this.claimRuns.push(...settled.runs);
-            heldSendDeadlines?.settleAttempt(workKey, settlement.observed.heldSend, settled.outcome);
+            heldAttempt?.settle(settlement.observed.heldSend, settled.outcome);
             return settled.outcome;
         }
         catch (error) {
-            heldSendDeadlines?.settleAttempt(
-                workKey,
-                settlement.observed.heldSend,
-                toALWorkFailureOutcome(toError(error))
-            );
+            heldAttempt?.settle(settlement.observed.heldSend, toALWorkFailureOutcome(toError(error)));
             throw error;
         }
     }
