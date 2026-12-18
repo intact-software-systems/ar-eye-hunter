@@ -119,6 +119,11 @@ export function toIndexedDbPendingDueIndex(index: IDBIndex): IndexedDbDueIndex {
     return { index, orderField: 'fairnessDueEpochMs' };
 }
 
+/** `by-type-status-start-key`, which keeps RESERVED rows in due order. */
+export function toIndexedDbReservedDueIndex(index: IDBIndex): IndexedDbDueIndex {
+    return { index, orderField: 'reservationStartEpochMs' };
+}
+
 /**
  * A due claim's candidates: at most `maxToReadPerCombination` counted rows of each type and status, due at or before
  * `now`, from one readonly transaction, merged in due order. Only due rows are read, so none hides another. Each type

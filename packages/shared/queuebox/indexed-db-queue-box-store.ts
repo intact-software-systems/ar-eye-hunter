@@ -16,6 +16,7 @@ import {
     readCountedIndexedDbEntries,
     readNextIndexedDbDueEntries,
     toIndexedDbPendingDueIndex,
+    toIndexedDbReservedDueIndex,
     type IndexedDbDueIndex
 } from './read-indexed-db-due-entries.ts';
 import { isResourceInboxTopicSelected } from './resource-inbox/is-resource-inbox-topic-selected.ts';
@@ -233,9 +234,7 @@ function resolveStoredQueueDueIndex(
     if (NEW_AND_RETRY_STATUSES.has(status)) {
         return toIndexedDbPendingDueIndex(indexes.due);
     }
-    return status === EntityStatus.RESERVED
-        ? { index: indexes.reservationStart, orderField: 'reservationStartEpochMs' }
-        : undefined;
+    return status === EntityStatus.RESERVED ? toIndexedDbReservedDueIndex(indexes.reservationStart) : undefined;
 }
 
 async function readStoredQueueKeyPage(
