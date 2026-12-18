@@ -4,8 +4,10 @@ import { join } from 'node:path';
 import { installFormationPressure, readFormationPressure } from './formation-pressure.ts';
 import { installHeartbeatObservation } from './heartbeat/observe-heartbeats.ts';
 import { observeApiSockets } from './observe-api-sockets.ts';
+import { observeTopologyHealth } from './observe-topology-health.ts';
 import { enableQueueObservation, installQueueObservation } from './postgres-wait-queue.ts';
 import { readLivenessCapture } from './read-liveness-capture.ts';
+import { createRenewalHold } from './renewal-hold.ts';
 import { successfulEnqueueTime } from './successful-enqueue-time.ts';
 
 export async function replayRtcSchedulingDelay(
@@ -38,11 +40,7 @@ export async function replayRtcSchedulingDelay(
     const { sql } = await connectDisposablePostgres('rtc-scheduling-delay');
     await sql.end();
     if (capture) {
-        // Resolve the same adapter instance that the API copies into its Bun.serve options.
-        const api = new URL('../../../api-v1/package.json', import.meta.url);
-        const { websocket } = await import(import.meta.resolve('hono/bun', api.href));
-        observeApiSockets(directory, websocket);
-
+        await installLivenessObservation(directory, storage);
         installHeartbeatObservation(directory, heartbeatDelay?.wait.bind(heartbeatDelay));
     }
     if (dispatchMode) {
@@ -63,6 +61,21 @@ export async function replayRtcSchedulingDelay(
         return;
     }
     replayFirstEnqueue(directory, mode);
+}
+
+async function installLivenessObservation(directory: string, storage: string): Promise<void> {
+    // Resolve the same adapter instance that the API copies into its Bun.serve options.
+    const api = new URL('../../../api-v1/package.json', import.meta.url);
+    const { websocket } = await import(import.meta.resolve('hono/bun', api.href));
+    observeApiSockets(directory, websocket);
+    const { PSqlRtcTopologyDeliveryRepository } = await import(
+        '../../../../packages/shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-delivery-repository.ts'
+    );
+    observeTopologyHealth(
+        directory,
+        PSqlRtcTopologyDeliveryRepository.prototype,
+        createRenewalHold(directory, storage)
+    );
 }
 
 function replayFirstEnqueue(directory: string, mode: 'control' | 'stall'): void {
