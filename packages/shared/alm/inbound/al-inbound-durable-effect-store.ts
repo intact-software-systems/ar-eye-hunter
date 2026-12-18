@@ -119,38 +119,35 @@ export class ALInboundDurableEffectStore {
     /**
      * What the delivery at `delivery.seq` waits on when no slot follows the completed progress; `undefined` for nothing.
      * The WS server asks first for a delivery still owed below it, which the lowest slots above the progress answer in a
-     * few reads; the sequence its own slot waits on can lie far below it. A session asks last for a skip untold below it.
+     * few reads; the sequence its own slot waits on can lie far below it.
      */
     private async readOwnPredecessor(
         session: ALAdmissionReadSession,
         delivery: ALInboundOrderedDeliveryInput & ALInboundDeliveryPosition
     ): Promise<ALInboundDeliveryPredecessor | undefined> {
-        if (delivery.observer === 'every-track') {
-            return await this.readOwedPredecessor(session, delivery) ??
-                await this.readWaitedPredecessor(session, delivery);
+        const owedFirst = delivery.observer === 'every-track';
+        const owed = owedFirst ? await this.readOwedPredecessor(session, delivery) : undefined;
+        if (owed !== undefined) {
+            return owed;
         }
-        return await this.readWaitedPredecessor(session, delivery) ??
-            await this.readOwedPredecessor(session, delivery) ??
-            await this.readUntoldBelow(session, delivery);
-    }
-
-    /** What the sequence the delivery's own slot waits on, `seq - 1` without one, waits on while not yet completed. */
-    private async readWaitedPredecessor(
-        session: ALAdmissionReadSession,
-        delivery: ALInboundOrderedDeliveryInput & ALInboundDeliveryPosition
-    ): Promise<ALInboundDeliveryPredecessor | undefined> {
         const own = await this.readSlot(session, delivery.trackKey, delivery.seq);
         const predecessorSeq = own === undefined
             ? delivery.seq - 1
             : computeALInboundWaitedSeq(own.plan.orderingRuntime, delivery.seq);
-        if (predecessorSeq <= delivery.completedThrough) {
+        if (predecessorSeq > delivery.completedThrough) {
+            const waitedSlot = { ...delivery, seq: predecessorSeq };
+            const predecessor = await this.readReachingSlotMessage(session, waitedSlot);
+            const waited = predecessor === undefined
+                ? await this.readOrderingPredecessor(session, waitedSlot)
+                : await this.readDeliveryPredecessor(session, predecessor);
+            if (waited !== undefined) {
+                return waited;
+            }
+        }
+        if (owedFirst) {
             return undefined;
         }
-        const waitedSlot = { ...delivery, seq: predecessorSeq };
-        const predecessor = await this.readReachingSlotMessage(session, waitedSlot);
-        return predecessor === undefined
-            ? await this.readOrderingPredecessor(session, waitedSlot)
-            : await this.readDeliveryPredecessor(session, predecessor);
+        return await this.readOwedPredecessor(session, delivery) ?? await this.readUntoldBelow(session, delivery);
     }
 
     /**
