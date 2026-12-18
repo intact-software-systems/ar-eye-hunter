@@ -6,6 +6,7 @@ import {
 import { writeFile } from 'node:fs/promises';
 
 import {
+    advanceFrames,
     button,
     changePlaySpeed,
     picture
@@ -90,10 +91,4 @@ async function readWakePhoto(page: Page, name: string): Promise<WakePhoto> {
     await writeFile(test.info().outputPath(name + '.png'), Buffer.from(photo.png.split(',')[1], 'base64'));
     await button(page, 'Back to freeze').click();
     return photo;
-}
-
-async function advanceFrames(page: Page, count: number) {
-    for (let i = 0; i < count; i++) {
-        await page.clock.fastForward(75);
-    }
 }

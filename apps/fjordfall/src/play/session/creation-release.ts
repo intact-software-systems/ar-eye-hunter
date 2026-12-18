@@ -8,9 +8,10 @@ import { moveCompanion } from './move-companion.ts';
 import { setCompanion } from './set-companion.ts';
 import type { SimulationState } from './simulation-state.ts';
 
-export function startAtCreation(session: SimulationState, { id, aspect = 1, meeting }: {
+export function startAtCreation(session: SimulationState, { id, aspect = 1, meeting, visit }: {
     id: string;
     aspect?: number;
+    visit?: boolean;
     meeting?: { readonly travelling: boolean; readonly movement?: CompanionMovement; };
 }) {
     if (meeting && !session.players.size) {
@@ -27,7 +28,7 @@ export function startAtCreation(session: SimulationState, { id, aspect = 1, meet
         session.players.set('solo', session.crossing.trialPlayer(body, session.space()));
         return;
     }
-    if (body.item.swim && !meeting) {
+    if (body.item.swim && !meeting && !visit) {
         if (!session.access && !session.game && !session.previewId) {
             session.releasedSwimmer = body;
         }
@@ -35,7 +36,9 @@ export function startAtCreation(session: SimulationState, { id, aspect = 1, meet
     }
     const { x, z, width, depth } = body.box;
     const radius = Math.hypot(width, depth) / 2;
-    const fit = radius / (Math.max(.25, aspect) * Math.tan(verticalFovDegrees * Math.PI / 360) * .9);
+    // Frame a second of swimming without tracking the fish or losing a fast drawing in the distance.
+    const drift = visit && body.item.swim ? Math.min(body.item.speed, radius) : 0;
+    const fit = (radius + drift) / (Math.max(.25, aspect) * Math.tan(verticalFovDegrees * Math.PI / 360) * .9);
     const distance = Math.max(4, fit + radius, body.bounds.height * 1.4);
     const space = session.space();
     let spawn = resolveSpawn(space, { x, z: z + distance });

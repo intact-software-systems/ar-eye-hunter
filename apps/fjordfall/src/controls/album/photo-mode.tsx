@@ -23,6 +23,7 @@ import './photo-mode.css';
 interface PhotoModeProps {
     readonly scene: FjordScene;
     readonly canvas: HTMLCanvasElement;
+    readonly fromMenu?: boolean;
 }
 
 interface PhotoCapture extends PhotoModeProps {
@@ -50,6 +51,15 @@ interface FramingControlsProps {
 
 const focalPlanes = ['Near', 'Medium', 'Far'] as const;
 
+function capturePhoto({ canvas, scene }: PhotoModeProps) {
+    const copy = createPhotoCanvas(canvas);
+    const context = copy.getContext('2d');
+    if (context && copy.width && copy.height) {
+        scene.drawPhoto(context);
+        return copy;
+    }
+}
+
 export function PhotoMode(props: PhotoModeProps) {
     const trigger = useRef<HTMLButtonElement>(null);
     const dialog = useRef<HTMLDialogElement>(null);
@@ -61,32 +71,30 @@ export function PhotoMode(props: PhotoModeProps) {
 
     function open() {
         sign(false);
-        report('');
-        const copy = createPhotoCanvas(props.canvas);
-        const context = copy.getContext('2d');
-        if (context && copy.width && copy.height) {
-            props.scene.drawPhoto(context);
-            setOriginal(copy);
-        }
-        else {
-            report('Cannot capture the scene. Resume play and try again.');
-        }
+        const copy = capturePhoto(props);
+        setOriginal(copy);
+        report(copy ? '' : 'Cannot capture the scene. Resume play and try again.');
         dialog.current?.showModal();
     }
     return (
         <>
-            <button ref={trigger} onClick={open}>Photo mode</button>
+            <button ref={trigger} onClick={open} aria-haspopup="dialog">
+                {props.fromMenu ? 'Take a postcard' : 'Photo mode'}
+            </button>
             <dialog
                 ref={dialog}
                 aria-label="Photo mode"
                 className="photo-mode"
+                onCancel={(event) => event.stopPropagation()}
                 onClose={() => {
                     setOriginal(undefined);
                     trigger.current?.focus();
                 }}
             >
                 <div className="row photo-header">
-                    <button onClick={() => dialog.current?.close()}>Back to freeze</button>
+                    <button onClick={() => dialog.current?.close()}>
+                        {props.fromMenu ? 'Back to menu' : 'Back to freeze'}
+                    </button>
                     {source && badge
                         ? (
                             <button className="badge-stamp" aria-pressed={signed} onClick={() => sign(!signed)}>
@@ -116,10 +124,12 @@ function PhotoEditor(props: PhotoEditorProps) {
     const [focus, setFocus] = useState<PhotoFocus>();
     const [frame, adjust] = useState(centered);
     const warning = usePhotoPreview({ ...props, preview, frame, focus, offset });
+    const album = <PhotoAlbum preview={preview} disabled={props.disabled} />;
 
     return (
         <>
             <canvas aria-label="Photo preview" ref={preview} />
+            {props.fromMenu && album}
             <PhotoWeather
                 terrain={props.scene.photoWeather}
                 seconds={offset}
@@ -151,7 +161,7 @@ function PhotoEditor(props: PhotoEditorProps) {
                     <option value="Far">Far · 60 m</option>
                 </select>
             </label>
-            <PhotoAlbum preview={preview} disabled={props.disabled} />
+            {!props.fromMenu && album}
         </>
     );
 }

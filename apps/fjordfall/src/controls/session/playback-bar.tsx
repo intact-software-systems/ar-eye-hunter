@@ -13,6 +13,7 @@ import { explorerGestures } from '../../play/explorer-gesture.ts';
 import { bridgeReach } from '../../play/rainbow-bridge.ts';
 import { useResidentChoice } from '../../terrain/resident-choice.tsx';
 import { PlayControls, TrialInstructions } from '../actions/session-bar.tsx';
+import { PhotoMode } from '../album/photo-mode.tsx';
 import { shotLabels, TripShots } from '../album/trip-shots.tsx';
 import { CompanionMenu } from '../encounters/companion-menu.tsx';
 import { InviteResident } from '../encounters/invite-resident.tsx';
@@ -134,6 +135,7 @@ function PlayOptions(controls: PlayOptionsProps) {
                 <Mute />
                 <button onClick={close}>Close</button>
             </div>
+            {rate !== 0 && <PhotoMode canvas={props.canvas} scene={props.scene} fromMenu />}
             {rate !== 0 && occupied && !occupied.abilities?.rideable && (
                 <>
                     {!session.hud.prompt.startsWith('Exit ') && (

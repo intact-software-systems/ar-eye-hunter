@@ -25,6 +25,14 @@ export async function drawInQuickWorld(page: Page, landscape: string) {
 export async function picture(page: Page, name: string) {
     await page.screenshot({ path: test.info().outputPath(name + '.png') });
 }
+
+export async function advanceFrames(page: Page, count: number) {
+    // Keep each frame within the fixed-step clock's catch-up limit.
+    for (let frame = 0; frame < count; frame++) {
+        await page.clock.fastForward(75);
+    }
+}
+
 export async function place(page: Page) {
     await button(page, 'Make 3D').click();
     await button(page, 'Place in world').click();
@@ -49,7 +57,7 @@ export function loseGraphicsContext(node: HTMLCanvasElement) {
 
 export async function hasDrawingAndWater({ bytes, drawing, minimumWater = .2 }: {
     readonly bytes: string;
-    readonly drawing: 'boot' | 'trout';
+    readonly drawing: 'boot' | 'trout' | 'whole trout';
     readonly minimumWater?: number;
 }) {
     const image = new Image();
@@ -64,6 +72,15 @@ export async function hasDrawingAndWater({ bytes, drawing, minimumWater = .2 }: 
     for (let i = 0; i < pixels.length; i += 4) {
         const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
         if (r > 165 && r > g + 48 && g > b + 12) {
+            if (drawing === 'whole trout') {
+                const pixel = i / 4;
+                const x = pixel % w;
+                const y = Math.floor(pixel / w);
+                // A rounded canvas edge can hide the outer pixel of a clipped fish.
+                if (x < .02 * w || x >= .98 * w || y < .02 * h || y >= .98 * h) {
+                    return false;
+                }
+            }
             orange++;
         }
         if (r > 135 && r > g + 28 && g > b + 50) {
@@ -77,9 +94,9 @@ export async function hasDrawingAndWater({ bytes, drawing, minimumWater = .2 }: 
         }
     }
     const area = w * h;
-    const visible = drawing === 'trout'
-        ? orange > area * .003
-        : gold > area * .01 && red > area * .0001;
+    const visible = drawing === 'boot'
+        ? gold > area * .01 && red > area * .0001
+        : orange > area * .003;
     return visible && turquoise > area * minimumWater;
 }
 

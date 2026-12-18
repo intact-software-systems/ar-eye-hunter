@@ -124,3 +124,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ120](fjordfall/fj120.md#fj120) Land a copy on the open bank with matching paper — In force
 - [FJ121](fjordfall/fj121.md#fj121) Invite a hop beside the landed drawing — In force
 - [FJ122](fjordfall/fj122.md#fj122) Make friends with the landed drawing and honour quiet islands — In force
+- [FJ123](fjordfall/fj123.md#fj123) Revisit one creation and save a private postcard — In force

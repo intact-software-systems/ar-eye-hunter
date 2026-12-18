@@ -7,6 +7,7 @@ import {
 import type { GroundPoint } from '../../../apps/fjordfall/src/world/fjord-world.ts';
 
 import {
+    advanceFrames,
     button,
     picture,
     worldFile
@@ -23,13 +24,6 @@ async function releaseTrout(page: Page) {
     await button(page, 'Release fish').click();
     await expect(button(page, 'Follow fish')).toBeVisible();
     await advanceFrames(page, 1);
-}
-
-async function advanceFrames(page: Page, count: number) {
-    // Keep each frame within the fixed-step clock's catch-up limit.
-    for (let frame = 0; frame < count; frame++) {
-        await page.clock.fastForward(75);
-    }
 }
 
 async function guideToFish(page: Page) {

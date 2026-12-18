@@ -72,20 +72,28 @@ function Properties({ studio, item }: RuleFocus) {
     );
 }
 function ObjectPanel(focus: RuleFocus & { readonly audio: SoundBank; readonly intent: BuildIntent; }) {
-    const { studio } = focus;
-    const { target, partTool } = studio.snapshot();
+    const { studio, item, audio } = focus;
+    const { target, partTool, world, editing, mode } = studio.snapshot();
+    const locked = !!target || !!partTool?.gesture;
     const [tabName, openTab] = useState(focus.intent === 'Machines' ? 'Animate' : 'Abilities');
     function tab(name: string) {
         studio.tool('Orbit');
         openTab(name);
     }
+    function visit() {
+        audio.unlock();
+        studio.mode('Play', { visit: item.id, action: 'Visit' });
+    }
     return (
         <>
             <div className="row selection-title">
-                <strong>{focus.item.name}</strong>
-                <button onClick={() => studio.select('')} disabled={!!target || !!partTool?.gesture}>
+                <strong>{item.name}</strong>
+                <button onClick={() => studio.select('')} disabled={locked}>
                     Deselect
                 </button>
+                {!studio.room && !world.game && !editing && mode === 'Build' && (
+                    <button aria-label="Visit creation" disabled={locked} onClick={visit}>Visit</button>
+                )}
             </div>
             <Reconnect studio={studio} item={focus.item} />
             <div className="row object-tabs">

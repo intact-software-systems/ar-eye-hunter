@@ -197,6 +197,9 @@ export class SoloPlay {
     ) {
         startAtCreation(this.session, { id, aspect, meeting });
     }
+    visitCreation(id: string, aspect: number) {
+        startAtCreation(this.session, { id, aspect, visit: true });
+    }
     advance(elapsedSeconds: number, input: PlayInput, view?: SwimmerView | 'Fly') {
         const frame = advanceSolo(this.session, { elapsedSeconds, input, view });
         // A blocked chase camera omits the walking avatar to avoid clipping through it.

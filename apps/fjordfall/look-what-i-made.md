@@ -55,3 +55,15 @@ that drawing to travel. **Stay here** makes the island its home and
 lets it rest there. Use **My companion → Send home** or **Come along**
 to change your mind. Another companion goes home and stays in My friends.
 Choose **Back** or dismiss the invitation to leave the drawing as it is.
+
+### Show what you made
+
+After an offline restart, choose **Continue**. In Build, select your
+drawing and choose **Visit** beside its name. **Edit world** takes you
+back to the tools.
+
+While playing solo choose **Play menu → Take a postcard**. Check the
+preview and choose **Save to album** to keep it in this browser.
+Anyone using this browser profile can see **My Fjordfall Album**.
+Closing the preview saves nothing. **Save PNG** downloads a picture
+to your device. Neither action uploads your work.
