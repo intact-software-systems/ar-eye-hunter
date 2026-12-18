@@ -31,10 +31,10 @@ function raisedPaint(grid: readonly number[]) {
     return raised;
 }
 
-export function computeToyForms(source: Sketch, frontOnly: boolean) {
+export function computeToyForms(source: Sketch, frontOnly: boolean, flatPaint = false) {
     const { grid } = source;
     const { widths, diameter } = computeRoundSections(grid);
-    const raised = raisedPaint(grid);
+    const raised = flatPaint ? new Map<number, number>() : raisedPaint(grid);
     const depth = Math.min(MAX_DEPTH, Math.max(3, Math.round(diameter) + (raised.size ? 2 : 0)));
     function form(plush: boolean) {
         const body = { ...source, depth, overrides: {} };
@@ -47,7 +47,10 @@ export function computeToyForms(source: Sketch, frontOnly: boolean) {
             }
             // Scale full lobes to the available depth. Keep thin strokes connected at the centre.
             const fraction = widths[pixel] / diameter;
-            const width = Math.max(2, (plush ? Math.sqrt(fraction) : fraction) * bodyDepth);
+            const width = Math.max(
+                2,
+                (plush ? Math.sqrt(fraction) : flatPaint ? fraction ** 1.45 : fraction) * bodyDepth
+            );
             const trim = Math.max(0, Math.round((depth - width) / 2) - (raised.has(pixel) ? 1 : 0));
             const surround = raised.get(pixel);
             if (frontOnly && surround) {

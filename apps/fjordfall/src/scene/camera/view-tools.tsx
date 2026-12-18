@@ -258,13 +258,18 @@ function WorkshopCamera({ scene, studio, open, show, item }: WorkshopCameraProps
             }}
         >
             {polish && !open && !studio.room && tool === 'Orbit' && hint !== 'showing' && (
-                <button
-                    aria-label="Polish 3D"
-                    className="polish-shape"
-                    onClick={() => studio.outline('polish')}
-                >
-                    ✦ Polish 3D
-                </button>
+                <>
+                    <button
+                        className="polish-shape"
+                        style={{ bottom: 52 }}
+                        onClick={() => studio.outline('try shapes')}
+                    >
+                        Try shapes
+                    </button>
+                    <button aria-label="Polish 3D" className="polish-shape" onClick={() => studio.outline('polish')}>
+                        ✦ Polish 3D
+                    </button>
+                </>
             )}
             {angle.view && !open && (
                 <button

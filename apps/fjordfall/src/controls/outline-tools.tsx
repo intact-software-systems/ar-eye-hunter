@@ -56,6 +56,9 @@ export function OutlineTools({ studio, preview }: OutlineProps) {
                     adjustable={adjustable}
                     open={() => openings.current?.scrollIntoView({ block: 'start' })}
                 />
+                {adjustable && canPolishPreview(preview) && (
+                    <button onClick={() => studio.outline('try shapes')}>Try shapes</button>
+                )}
                 <Profiles studio={studio} preview={preview} />
                 {choice.profile === 'Soft' && adjustable && (
                     <DepthSlider
@@ -248,16 +251,21 @@ interface ToyProps extends OutlineProps {
 
 function ToyChoices({ studio, preview, polish }: ToyProps) {
     const { variants, shape, after } = polish;
+    const labels = polish.flatPaint ? { Sculpt: 'Tapered', Plush: 'Round', Blocky: 'My original' } : undefined;
     const before = after.sketch !== preview.model.sketch;
     return (
         <aside className="inspector workshop-panel outline-tools" aria-label="Polish preview">
             <div className="outline-profiles toy-choices">
                 {(['Sculpt', 'Plush', 'Blocky'] as const).map((name) => {
                     const base = variants[name].sketch;
+                    const label = labels?.[name] ?? name;
+                    if (!polish.choices.includes(name)) {
+                        return null;
+                    }
                     return (
                         <button
                             key={name}
-                            aria-label={name}
+                            aria-label={label}
                             aria-pressed={!before && shape === name}
                             onClick={() => studio.outline(name)}
                         >
@@ -269,21 +277,25 @@ function ToyChoices({ studio, preview, polish }: ToyProps) {
                                     cutawayRow: undefined
                                 }}
                             />
-                            {name}
+                            {label}
                         </button>
                     );
                 })}
             </div>
-            <div className="row">
-                <button
-                    disabled={!polish.canProject || before || shape === 'Blocky'}
-                    aria-pressed={shape !== 'Blocky' && polish.front}
-                    onClick={() => studio.outline('front')}
-                >
-                    Front only
-                </button>
-                <button onClick={() => studio.outline('compare')}>{before ? 'Show polished' : 'Show original'}</button>
-            </div>
+            {!labels && (
+                <div className="row">
+                    <button
+                        disabled={!polish.canProject || before || shape === 'Blocky'}
+                        aria-pressed={shape !== 'Blocky' && polish.front}
+                        onClick={() => studio.outline('front')}
+                    >
+                        Front only
+                    </button>
+                    <button onClick={() => studio.outline('compare')}>
+                        {before ? 'Show polished' : 'Show original'}
+                    </button>
+                </div>
+            )}
             <div className="row">
                 <button onClick={() => studio.outline('cancel')}>Cancel preview</button>
                 <button className="primary" disabled={before} onClick={() => studio.outline('accept')}>

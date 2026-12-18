@@ -580,3 +580,29 @@ it('projects face markings on the painted front only and keeps a reversible two-
     expect(studio.snapshot().outline!.model).toEqual(symmetric);
     await studio.dispose();
 });
+
+it('tries a tapered wing without treating a painted spot as a bump', async () => {
+    const studio = await openStudio();
+    const grid = drawing.grid.map((_, i) => {
+        const x = i % 64, y = Math.floor(i / 64);
+        if (x >= 10 && x < 30 && y >= 10 && y < 30) {
+            return x === 18 && y === 20 ? 8 : 3;
+        }
+        return x >= 30 && x <= 52 && y >= 16 && y < 24 ? 5 : 0;
+    });
+    studio.paint({ ...drawing, grid });
+    studio.create();
+    const before = studio.selection;
+    studio.outline('try shapes');
+    const preview = studio.snapshot().outline!;
+    expect(preview?.model.sketch.grid).toEqual(grid);
+    function width(x: number) {
+        return computeVolume(studio.snapshot().outline!.model.sketch).cells.filter((ink, i) => ink && i % AREA === 20 * 64 + x).length;
+    }
+    expect(width(18)).toBe(width(19));
+    const wing = width(40);
+    studio.outline('Plush');
+    expect(width(40)).toBeGreaterThan(wing);
+    studio.outline('cancel');
+    expect(studio.selection).toEqual(before);
+});

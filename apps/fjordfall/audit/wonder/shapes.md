@@ -1,0 +1,46 @@
+# One drawing, many possibilities
+
+From **Make 3D** choose **Try shapes**. If the workshop offers to
+fill openings, decide what to leave open first. Turn the model, then
+compare **Tapered**, **Round** and **My original** from that angle.
+Choose **Use shape** for one edit. Cancel returns to the prior state.
+Use Polish 3D when you want raised paint. Both paths respect its existing
+protections on hand edits.
+
+## Twelve phone comparisons
+
+Each row is one [drawing recipe](sketches.ts), replayed with the normal
+pencil, brush, shapes and fill at 390 × 844 in WebKit. Each group shows
+front, angled and side views with reduced motion. The original, default
+Polish and a manually selected Plush treatment give three baselines.
+The last is one reproducible manual choice. Only makers can judge which
+result they prefer. The second sheet shows Tapered and Round.
+
+[Three baselines](raw.jpg) · [Two new interpretations](taper.jpg)
+
+| Drawing | Drawing actions | Look for |
+| --- | ---: | --- |
+| Dragon | 10 | A high crooked wing narrows above the body |
+| Elephant | 27 | The trunk and two legs stay separate |
+| Octopus | 17 | Thin tips below a soft head |
+| Bird | 22 | The slender diagonal feather and beak retain their marks |
+| Fish | 12 | A tapered tail and flat eye paint |
+| Flower | 29 | A stem thinner than the flower head |
+| Submarine | 14 | A detached bubble and a narrow periscope |
+| Car | 18 | The wheel paint stays part of the body |
+| Castle | 8 | Original keeps the straight masonry |
+| Chair | 13 | Original keeps square corners and an open leg gap |
+| Mushroom | 14 | Spots stay on the surface |
+| Imaginary creature | 14 | One asymmetric eye and an isolated mark |
+
+Actions count tool and ink changes, strokes and fills. The 12 baseline
+runs took 1.3 minutes, the 12 comparison runs 1.2 minutes including
+camera changes and capture. These are automation times.
+
+A new selection test first found no alternative body. It now compares
+wing thickness, equal depth at the painted spot and cancellation.
+All 21 outline tests passed. The phone journey first lacked Try shapes,
+then compared the same trout offline and undid the edit. Review led to
+checking the entire restored drawing and omitting duplicate profiles
+before selection. The volume uses local cross sections, so a side view
+can still hide one leg behind another. No anatomy is inferred.

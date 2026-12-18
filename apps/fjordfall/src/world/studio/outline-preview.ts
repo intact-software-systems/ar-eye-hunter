@@ -23,6 +23,7 @@ import type { StudioSession } from './studio-session.ts';
 
 export type ToyShape = 'Sculpt' | 'Plush' | 'Blocky';
 interface ToyChoice {
+    readonly flatPaint: boolean;
     readonly previous: OutlinePreview | undefined;
     readonly front: boolean;
     readonly shape: ToyShape;
@@ -32,6 +33,7 @@ export interface OutlinePreview {
     readonly polish?: ToyChoice & {
         readonly after: WorldObject;
         readonly canProject: boolean;
+        readonly choices: readonly ToyShape[];
         readonly variants: Readonly<Record<ToyShape, WorldObject>>;
     };
     readonly options: readonly OutlineOption[];
@@ -71,6 +73,7 @@ type PreviewAction =
     | 'try-round'
     | 'cancel'
     | 'accept'
+    | 'try shapes'
     | 'polish'
     | 'compare'
     | 'front';
@@ -87,19 +90,27 @@ function toToy(draft: WorldObject, sketch: Sketch, style: 'Plush' | 'Clay'): Wor
 }
 
 function polishPreview(draft: WorldObject, source: Drawing, choice: ToyChoice): OutlinePreview {
-    const { previous, front, shape } = choice;
+    const { previous, front } = choice;
     const base = previous?.model.sketch ?? bakedSketch(source);
     const { surface, ...block } = draft;
-    const { sculpt, plush, canProject } = computeToyForms(base, front);
+    const { sculpt, plush, canProject } = computeToyForms(base, front, choice.flatPaint);
     const variants = {
         Sculpt: toToy(draft, sculpt, 'Clay'),
         Plush: toToy(draft, plush, 'Plush'),
-        Blocky: { ...block, sketch: { ...base, overrides: {} } }
+        Blocky: choice.flatPaint ? previous?.model ?? draft : { ...block, sketch: { ...base, overrides: {} } }
     };
+    const choices: ToyShape[] = ['Blocky'];
+    for (const name of ['Sculpt', 'Plush'] as const) {
+        const candidate = variants[name].sketch;
+        if (!choice.flatPaint || !choices.some((key) => jsonEquals(candidate, variants[key].sketch))) {
+            choices.push(name);
+        }
+    }
+    const shape = choices.includes(choice.shape) ? choice.shape : 'Blocky';
     const after = variants[shape];
     return {
         model: after,
-        polish: { after, previous, front, shape, variants, canProject },
+        polish: { choices, flatPaint: choice.flatPaint, after, previous, front, shape, variants, canProject },
         choice: previous?.choice ?? { profile: 'Soft', open: [], ink: 1 },
         options: [],
         regions: [],
@@ -127,10 +138,15 @@ export function outline(session: StudioSession, action: PreviewAction) {
     if (session.room || !draft || !draftSource || mode !== 'Create' || busy || revision || session.archiving) {
         return;
     }
-    if (action === 'polish') {
+    if (action === 'polish' || action === 'try shapes') {
         if ((!preview || canPolishPreview(preview)) && canTryRoundBody(draft, draftSource)) {
             session.publish({
-                outline: polishPreview(draft, draftSource, { previous: preview, front: false, shape: 'Sculpt' }),
+                outline: polishPreview(draft, draftSource, {
+                    flatPaint: action === 'try shapes',
+                    previous: preview,
+                    front: false,
+                    shape: 'Sculpt'
+                }),
                 notice: '',
                 tool: 'Orbit',
                 partTool: undefined
