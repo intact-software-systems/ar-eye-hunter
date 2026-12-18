@@ -410,6 +410,62 @@ describe('a session whose page cannot finish delivering a copy', () => {
     });
 });
 
+describe('a session whose page cannot finish delivering a copy that nothing follows yet', () => {
+    // The stated limit of D1: only the delivery after a copy reads that its row ended for good. With none, the copy is
+    // told as its slot's end decides, by its lifetime, or lost once the page no longer keeps it.
+    function createRefusingPage(name: string, storage: InboundTestStorage, retention?: ALRuntimeStoreRetentionConfig): NoticePage {
+        return createNoticePage(name, storage, {
+            ...(retention === undefined ? {} : { retention }),
+            receive: async (msg) => {
+                if (msg.ordering?.seq === 2) {
+                    throw new NonRetryableException('The app cannot take this message');
+                }
+            }
+        });
+    }
+
+    it.each(STORAGES)('on %s, tells a copy with a lifetime expired at its lifetime\'s end', async (storage) => {
+        const notices = createRefusingPage(`notices-unfinished-alone-lifetime-${storage}`, storage);
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await runUntil(notices.page, 0);
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: 10_000 });
+        await runUntil(notices.page, 9_750);
+        expect(notices.heard).toEqual([1, 2]);
+        await runUntil(notices.page, 10_250);
+
+        expect(notices.heard).toEqual([1, 2, 'held-message-expired 2-2']);
+    });
+
+    it.each(STORAGES)('on %s, tells a copy with no lifetime unfinished when the copy after it arrives', async (storage) => {
+        const notices = createRefusingPage(`notices-unfinished-alone-then-next-${storage}`, storage);
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await runUntil(notices.page, 0);
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: null });
+        await runUntil(notices.page, 30_000, 1_000);
+        expect(notices.heard).toEqual([1, 2]);
+        await admit(notices.page, { seq: 3, priorSeq: 2, ttlMs: null });
+        await runUntil(notices.page, 31_000);
+
+        expect(notices.heard).toEqual([1, 2, 'delivery-unfinished 2-2', 3]);
+    });
+
+    it.each(STORAGES)('on %s, tells a copy with no lifetime lost at its slot\'s end when nothing follows', async (storage) => {
+        // The page keeps a delivery 5 s, its slot as long.
+        const notices = createRefusingPage(`notices-unfinished-alone-lost-${storage}`, storage, {
+            durableEffectTtlMs: 5_000,
+            bufferedMessageTtlMs: 20_000
+        });
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await runUntil(notices.page, 0);
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: null });
+        await runUntil(notices.page, 4_750);
+        expect(notices.heard).toEqual([1, 2]);
+        await runUntil(notices.page, 6_000);
+
+        expect(notices.heard).toEqual([1, 2, 'held-message-lost 2-2']);
+    });
+});
+
 describe('a session whose refused copy completes after its record\'s last write ended', () => {
     // The page keeps a record 1 s after its last write, at 0; 2's refused completion loses every attempt before 5 s. The
     // record names 2 and 3 until their slots end, so the completion still finds it and stores 2's notice there.
