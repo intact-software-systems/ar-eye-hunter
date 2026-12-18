@@ -1,13 +1,20 @@
 import { inkBounds } from '../layers/selection/drawing-selection.ts';
 import { AREA, GRID_SIZE } from './extrusion.ts';
 
+export interface DrawingMix {
+    readonly top: string;
+    readonly sides: string;
+    readonly feet: string;
+}
+
 export interface DrawingIdea {
+    readonly mix: DrawingMix;
     readonly name: string;
     readonly grid: readonly number[];
 }
 
 interface Decoration {
-    readonly name: string;
+    readonly mix: DrawingMix;
     readonly top?: readonly string[];
     readonly bottom?: readonly string[];
     readonly left?: readonly string[];
@@ -32,9 +39,14 @@ const inks: Readonly<Record<string, number>> = {
     N: 14
 };
 
-const decorations: readonly Decoration[] = [
+interface GalleryIdea extends Decoration {
+    readonly name: string;
+}
+
+const gallery: readonly GalleryIdea[] = [
     {
         name: 'Dragon',
+        mix: { top: 'Dragon head', sides: 'Dragon wings', feet: 'Dragon feet' },
         top: [
             ' Y       Y',
             ' YY  L  YY',
@@ -63,6 +75,7 @@ const decorations: readonly Decoration[] = [
     },
     {
         name: 'Moon bat',
+        mix: { top: 'Bat ears', sides: 'Bat wings', feet: 'None' },
         top: [
             'N       N',
             'NVN   NVN',
@@ -75,14 +88,15 @@ const decorations: readonly Decoration[] = [
             '  NNN',
             ' NBBNN',
             'NBVVBVN',
-            'NVVVNVBNN',
-            'NVVNVVVNN',
+            'NVVVNVBBB',
+            'NVVNVVVVV',
             'NNNNNBNNN',
             'N   NN  N'
         ]
     },
     {
         name: 'Hermit crab',
+        mix: { top: 'None', sides: 'Crab claws', feet: 'Crab legs' },
         left: [
             ' RR  R',
             'ROO ROR',
@@ -101,6 +115,7 @@ const decorations: readonly Decoration[] = [
     },
     {
         name: 'Bunny',
+        mix: { top: 'Bunny ears', sides: 'None', feet: 'Bunny paws' },
         top: [
             ' WW     WW',
             'WWRW   WRWW',
@@ -119,6 +134,7 @@ const decorations: readonly Decoration[] = [
     },
     {
         name: 'Space beetle',
+        mix: { top: 'Antennae', sides: 'Space fins', feet: 'Space legs' },
         top: [
             ' MM     MM',
             ' MM     MM',
@@ -145,6 +161,7 @@ const decorations: readonly Decoration[] = [
     },
     {
         name: 'Submarine',
+        mix: { top: 'Periscope', sides: 'Propeller and lamp', feet: 'None' },
         top: [
             '    NNNNN',
             '    NYYNS',
@@ -172,6 +189,7 @@ const decorations: readonly Decoration[] = [
     },
     {
         name: 'Rally car',
+        mix: { top: 'Race roof', sides: 'None', feet: 'Wheels' },
         top: [
             '    RRRRRR',
             '   RWSSRWSR',
@@ -190,6 +208,7 @@ const decorations: readonly Decoration[] = [
     },
     {
         name: 'Tree house',
+        mix: { top: 'Chimney', sides: 'None', feet: 'Tree trunk' },
         top: [
             '       Y  NN',
             '      RRR NT',
@@ -210,6 +229,7 @@ const decorations: readonly Decoration[] = [
     },
     {
         name: 'Hot air balloon',
+        mix: { top: 'None', sides: 'None', feet: 'Basket' },
         bottom: [
             'YYYYOOOOOYYYY',
             ' RYRYRYRYRYR',
@@ -224,6 +244,7 @@ const decorations: readonly Decoration[] = [
     },
     {
         name: 'Clockwork bot',
+        mix: { top: 'Wind-up key', sides: 'Robot arms', feet: 'Robot boots' },
         top: [
             '   YY YY',
             '  YWWYWWY',
@@ -249,37 +270,170 @@ const decorations: readonly Decoration[] = [
     }
 ];
 
-export function computeDrawingIdeas(grid: readonly number[]): readonly DrawingIdea[] {
-    if (grid.length !== AREA || !grid.some(Boolean)) {
-        return [];
+const decorations: readonly Decoration[] = [
+    ...gallery,
+    {
+        mix: { top: 'Coral antlers', sides: 'Flippers', feet: 'Rain boots' },
+        top: [
+            ' O         O',
+            ' O  Y   Y  O',
+            ' RO O   O OR',
+            '  ROO   OOR',
+            '   ROO OOR',
+            '    RRRRR',
+            '     RRR'
+        ],
+        left: [
+            '    BB',
+            '  BBSSB',
+            ' BSSMMB',
+            'BSMMSBB',
+            'BSMBB',
+            'BBB'
+        ],
+        bottom: [
+            '  BBBBBBBBB',
+            '  YYY   YYY',
+            ' OYYO   OYYO',
+            'OYYYO   OYYYO',
+            'NNNNN   NNNNN'
+        ]
+    },
+    {
+        mix: { top: 'Moon crown', sides: 'Star sails', feet: 'Rollers' },
+        top: [
+            '    YY',
+            '   YW',
+            '   YW',
+            'Y  YY  Y  Y',
+            'YY  YYYY YY',
+            ' YYYYYYYYY',
+            '  YBYVYBY'
+        ],
+        left: [
+            '   V',
+            '  VYV',
+            ' VYYYV',
+            'VYYWYYVV',
+            ' VYYYV',
+            '  VYV',
+            '   V'
+        ],
+        bottom: [
+            'NNNNNNNNNNN',
+            ' VVVVVVVVV',
+            '  Y  Y  Y',
+            ' YWY Y YWY',
+            '  Y  Y  Y'
+        ]
+    },
+    {
+        mix: { top: 'Sprout', sides: 'Petal fins', feet: 'Curled roots' },
+        top: [
+            'LLL',
+            'LMLL    LLL',
+            ' LLGL  LMLL',
+            '  GGG GLGG',
+            '    GGG',
+            '     G'
+        ],
+        left: [
+            ' VVV',
+            'VRWRV',
+            ' VVRRV',
+            'VVVRYGG',
+            'VRWRRV',
+            ' VVVV'
+        ],
+        bottom: [
+            '  GGGGGGGGG',
+            '   TTT TTT',
+            ' TT W   W TT',
+            'TT TT   TT TT',
+            ' TTT     TTT'
+        ]
     }
-    const bounds = inkBounds(grid);
-    const scale = Math.min(3, Math.max(1, Math.round(Math.min(bounds.width, bounds.height) / 10)));
-    const edges = computeAnchors(grid, bounds);
+];
+
+function choices(slot: keyof DrawingMix) {
+    return ['None', ...decorations.map(({ mix }) => mix[slot]).filter((name) => name !== 'None')];
+}
+
+export const drawingParts: Readonly<Record<keyof DrawingMix, readonly string[]>> = {
+    top: choices('top'),
+    sides: choices('sides'),
+    feet: choices('feet')
+};
+
+export function computeDrawingIdeas(grid: readonly number[]): readonly DrawingIdea[] {
     const ideas: DrawingIdea[] = [];
-    for (const decoration of decorations) {
-        for (let size = scale; size > 0; size--) {
-            const canvas = [...grid];
-            const fits = edges.every(({ edge, anchor }) => {
-                const rows = decoration[edge] ?? (edge === 'right' ? decoration.left : undefined);
-                return !rows ||
-                    addMotif(canvas, rows, { edge, anchor, size, mirror: edge === 'right' && !decoration.right });
-            });
-            if (fits) {
-                ideas.push({ name: decoration.name, grid: canvas });
-                break;
-            }
+    for (const { mix, name } of gallery) {
+        const idea = computeDrawingMix(grid, mix);
+        if (idea) {
+            ideas.push({ ...idea, name });
         }
     }
     return ideas;
 }
 
+export function computeDrawingMix(grid: readonly number[], mix: DrawingMix): DrawingIdea | undefined {
+    if (grid.length !== AREA || !grid.some(Boolean)) {
+        return;
+    }
+    const bounds = inkBounds(grid);
+    const scale = Math.min(3, Math.max(1, Math.round(Math.min(bounds.width, bounds.height) / 10)));
+    const edges = computeAnchors(grid, bounds, scale);
+    let canvas = grid;
+    let decorated = false;
+    for (const slot of ['top', 'sides', 'feet'] as const) {
+        if (mix[slot] === 'None') {
+            continue;
+        }
+        const part = decorations.find((item) => item.mix[slot] === mix[slot]);
+        if (!part) {
+            return;
+        }
+        const anchors = slot === 'sides' ? [edges.left, edges.right] : [slot === 'feet' ? edges.bottom : edges.top];
+        const fitted = fitPart(canvas, part, { anchors, scale });
+        if (!fitted) {
+            return;
+        }
+        canvas = fitted;
+        decorated = true;
+    }
+    return decorated ? { name: 'My creature', grid: canvas, mix } : undefined;
+}
+
+interface PartFit {
+    readonly anchors: readonly Anchor[];
+    readonly scale: number;
+}
+
+function fitPart(canvas: readonly number[], part: Decoration, { anchors, scale }: PartFit) {
+    for (let size = scale; size > 0; size--) {
+        const trial = [...canvas];
+        const fits = anchors.every(({ edge, anchor, stem }) => {
+            const rows = part[edge] ?? part.left;
+            return rows && addMotif(trial, rows, { edge, anchor, stem, size, mirror: edge === 'right' && !part.right });
+        });
+        if (fits) {
+            return trial;
+        }
+    }
+    return undefined;
+}
+
 interface Anchor {
     readonly edge: Edge;
     readonly anchor: number;
+    readonly stem: number;
 }
 
-function computeAnchors(grid: readonly number[], bounds: ReturnType<typeof inkBounds>): readonly Anchor[] {
+function computeAnchors(
+    grid: readonly number[],
+    bounds: ReturnType<typeof inkBounds>,
+    scale: number
+): Record<Edge, Anchor> {
     const { left, top, width, height } = bounds;
     const right = left + width - 1;
     const bottom = top + height - 1;
@@ -287,12 +441,26 @@ function computeAnchors(grid: readonly number[], bounds: ReturnType<typeof inkBo
     const rows = Array.from({ length: height }, (_, i) => top + i);
     columns.sort((a, b) => Math.abs(a * 2 - left - right) - Math.abs(b * 2 - left - right));
     rows.sort((a, b) => Math.abs(a * 2 - top - bottom) - Math.abs(b * 2 - top - bottom));
-    return [
-        { edge: 'top', anchor: top * GRID_SIZE + columns.find((x) => grid[top * GRID_SIZE + x])! },
-        { edge: 'bottom', anchor: bottom * GRID_SIZE + columns.find((x) => grid[bottom * GRID_SIZE + x])! },
-        { edge: 'left', anchor: rows.find((y) => grid[y * GRID_SIZE + left])! * GRID_SIZE + left },
-        { edge: 'right', anchor: rows.find((y) => grid[y * GRID_SIZE + right])! * GRID_SIZE + right }
-    ];
+    const leftY = rows.find((y) => grid[y * GRID_SIZE + left])!;
+    const rightY = rows.find((y) => grid[y * GRID_SIZE + right])!;
+    // Keep space for the tallest pair of wings even before it is chosen.
+    const wingHeight = Math.max(...decorations.map((part) => part.left?.length ?? 0)) * scale;
+    const above = Math.floor(wingHeight / 2);
+    const below = wingHeight - above - 1;
+    return {
+        top: {
+            edge: 'top',
+            stem: Math.max(0, top + above - Math.min(leftY, rightY)),
+            anchor: top * GRID_SIZE + columns.find((x) => grid[top * GRID_SIZE + x])!
+        },
+        bottom: {
+            edge: 'bottom',
+            stem: Math.max(0, Math.max(leftY, rightY) + below - bottom),
+            anchor: bottom * GRID_SIZE + columns.find((x) => grid[bottom * GRID_SIZE + x])!
+        },
+        left: { edge: 'left', stem: 0, anchor: leftY * GRID_SIZE + left },
+        right: { edge: 'right', stem: 0, anchor: rightY * GRID_SIZE + right }
+    };
 }
 
 interface Placement extends Anchor {
@@ -301,14 +469,18 @@ interface Placement extends Anchor {
 }
 
 function addMotif(canvas: number[], rows: readonly string[], placement: Placement): boolean {
-    const { edge, anchor, size, mirror } = placement;
+    const { edge, anchor, stem, size, mirror } = placement;
     const width = Math.max(...rows.map((row) => row.length)) * size;
     const height = rows.length * size;
     const left = anchor % GRID_SIZE + (edge === 'left' ? -width : edge === 'right' ? 1 : -Math.floor(width / 2));
     const top = Math.floor(anchor / GRID_SIZE) +
-        (edge === 'top' ? -height : edge === 'bottom' ? 1 : -Math.floor(height / 2));
+        (edge === 'top' ? -height - stem : edge === 'bottom' ? 1 + stem : -Math.floor(height / 2));
     if (left < 0 || top < 0 || left + width > GRID_SIZE || top + height > GRID_SIZE) {
         return false;
+    }
+    const step = edge === 'top' ? -GRID_SIZE : GRID_SIZE;
+    for (let p = 1; p <= stem; p++) {
+        canvas[anchor + p * step] = canvas[anchor];
     }
     for (let y = 0; y < height; y++) {
         const row = rows[Math.floor(y / size)];

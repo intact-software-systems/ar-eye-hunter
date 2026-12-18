@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 
 import { layerLimit } from '../layers/drawing-layers.ts';
@@ -7,7 +7,13 @@ import { addStarter } from '../layers/editable-starters.ts';
 import { inkBounds } from '../layers/selection/drawing-selection.ts';
 import type { FjordWorld } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
-import { computeDrawingIdeas, type DrawingIdea } from './compute-drawing-ideas.ts';
+import {
+    computeDrawingIdeas,
+    computeDrawingMix,
+    drawingParts,
+    type DrawingIdea,
+    type DrawingMix
+} from './compute-drawing-ideas.ts';
 import { createSketch, type Sketch } from './extrusion.ts';
 import './drawing-ideas.css';
 
@@ -21,12 +27,14 @@ export function DrawingIdeas({ studio, finish }: DrawingIdeasProps) {
     const [base] = useState(studio.snapshot().world);
     const drawing = base.sketch;
     const [ideas] = useState(() => computeDrawingIdeas(drawing.grid));
-    const [choice, choose] = useState(ideas[0]);
+    const [selected, choose] = useState<DrawingIdea | undefined>(ideas[0]);
+    const [mix, change] = useState<DrawingMix>();
+    const choice = mix ? computeDrawingMix(drawing.grid, mix) : selected;
     const [error, warn] = useState('');
     useLayoutEffect(() => panel.current?.showModal(), []);
 
     function keep() {
-        if (resolveIdeaObstacle(studio, base, choice)) {
+        if (!choice || resolveIdeaObstacle(studio, base)) {
             return;
         }
         const id = studio.nextId();
@@ -43,34 +51,94 @@ export function DrawingIdeas({ studio, finish }: DrawingIdeasProps) {
         }
     }
 
-    const reason = resolveIdeaObstacle(studio, base, choice);
+    const reason = resolveIdeaObstacle(studio, base) || (!choice && (mix
+        ? 'Pick a part that fits, or try a different combination.'
+        : 'No whole idea fits. Mix parts or draw a smaller shape near the middle.'));
     return (
         <dialog className="drawing-ideas" aria-label="Make it magical" ref={panel} onClose={() => finish()}>
-            <strong>Make it magical</strong>
-            {choice && <IdeaPicture drawing={{ ...drawing, grid: choice.grid }} />}
-            <div role="group" aria-label="Drawing ideas" className="idea-list">
-                {ideas.map((idea) => (
-                    <button
-                        key={idea.name}
-                        aria-pressed={idea === choice}
-                        onClick={() => choose(idea)}
-                    >
-                        <IdeaPicture drawing={{ ...drawing, grid: idea.grid }} />
-                        {idea.name}
-                        {idea === choice && <Check aria-hidden size={16} />}
-                    </button>
-                ))}
-            </div>
+            <strong>{mix ? 'Mix parts' : 'Make it magical'}</strong>
+            <IdeaPicture drawing={choice ? { ...drawing, grid: choice.grid } : drawing} />
+            {mix
+                ? <PartChoices mix={mix} change={change} />
+                : <Gallery drawing={drawing} ideas={ideas} selected={selected} choose={choose} />}
             <small role="status">{reason || error || 'Your drawing stays underneath on its own layer.'}</small>
             <div className="selection-controls">
                 <button onClick={() => finish()}>Cancel</button>
+                <button
+                    onClick={() =>
+                        change(mix ? undefined : selected?.mix ?? { top: 'None', sides: 'None', feet: 'None' })}
+                >
+                    {mix ? 'Ideas' : 'Mix parts'}
+                </button>
                 <button className="primary" disabled={!!reason} onClick={keep}>Keep idea</button>
             </div>
         </dialog>
     );
 }
 
-function resolveIdeaObstacle(studio: Studio, base: FjordWorld, choice: DrawingIdea | undefined) {
+interface PartChoicesProps {
+    readonly mix: DrawingMix;
+    readonly change: (mix: DrawingMix) => void;
+}
+
+function PartChoices({ mix, change }: PartChoicesProps) {
+    return (
+        <div className="idea-parts">
+            {(['top', 'sides', 'feet'] as const).map((slot) => {
+                const names = drawingParts[slot];
+                const label = { top: 'Top', sides: 'Sides', feet: 'Feet' }[slot];
+                const index = names.indexOf(mix[slot]);
+                function select(name: string) {
+                    change({ ...mix, [slot]: name });
+                }
+                return (
+                    <div key={slot}>
+                        <strong>{label}</strong>
+                        <button
+                            aria-label={'Previous ' + slot}
+                            onClick={() => select(names[(index + names.length - 1) % names.length])}
+                        >
+                            <ChevronLeft />
+                        </button>
+                        <select aria-label={label} value={mix[slot]} onChange={(event) => select(event.target.value)}>
+                            {names.map((name) => <option key={name}>{name}</option>)}
+                        </select>
+                        <button aria-label={'Next ' + slot} onClick={() => select(names[(index + 1) % names.length])}>
+                            <ChevronRight />
+                        </button>
+                    </div>
+                );
+            })}
+        </div>
+    );
+}
+
+interface GalleryProps {
+    readonly drawing: Sketch;
+    readonly ideas: readonly DrawingIdea[];
+    readonly selected: DrawingIdea | undefined;
+    readonly choose: (idea: DrawingIdea) => void;
+}
+
+function Gallery({ drawing, ideas, selected, choose }: GalleryProps) {
+    return (
+        <div role="group" aria-label="Drawing ideas" className="idea-list">
+            {ideas.map((idea) => (
+                <button
+                    key={idea.name}
+                    aria-pressed={idea === selected}
+                    onClick={() => choose(idea)}
+                >
+                    <IdeaPicture drawing={{ ...drawing, grid: idea.grid }} />
+                    {idea.name}
+                    {idea === selected && <Check aria-hidden size={16} />}
+                </button>
+            ))}
+        </div>
+    );
+}
+
+function resolveIdeaObstacle(studio: Studio, base: FjordWorld) {
     const world = studio.snapshot().world;
     const drawing = base.sketch;
     if (world.id !== base.id || world.sketch !== drawing || studio.selection || studio.room) {
@@ -82,7 +150,7 @@ function resolveIdeaObstacle(studio: Studio, base: FjordWorld, choice: DrawingId
     if ((!drawing.layers && Object.keys(drawing.overrides).length) || drawing.faceInks || drawing.faceFinishes) {
         return 'Keep your 3D edits. Try the wand on a new drawing.';
     }
-    return choice ? '' : 'Leave more room around your drawing. Try a smaller shape near the middle.';
+    return '';
 }
 
 function IdeaPicture({ drawing }: { readonly drawing: Sketch; }) {

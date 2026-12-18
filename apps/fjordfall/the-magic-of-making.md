@@ -35,3 +35,18 @@ Try this before attaching moving parts or sculpting. Separate layers can
 round together when they are visible, unlocked, equally deep and have no
 offset or overlapping marks. For a hollow cup, choose **Preview shape**
 to decide which openings to fill. Your paper drawing remains editable.
+
+## Mix a creature
+
+Draw a box, choose the wand, then **Mix parts**. Set **Top** to Coral
+antlers, **Sides** to Bat wings and **Feet** to Rain boots. Tap the arrows
+to try a different part or choose **None** to remove it. Switch back to
+**Ideas** to start again from a preset. **Keep idea** adds all three
+parts together. One undo takes you back to the box.
+
+A drawing can reach both the top and bottom edges and still have room for
+arms. Even when no whole idea fits, open **Mix parts** and try just the sides.
+
+| An antlered box | Arms on a tall line |
+| --- | --- |
+| ![Coral antlers and purple wings](first-play/ideas-mixed.png) | ![Robot arms without a full preset](first-play/ideas-tall.png) |

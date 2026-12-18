@@ -61,3 +61,14 @@ dialog.drawing-ideas[open] {
     .idea-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .idea-list svg:first-child { width: 35%; }
 }
+
+.idea-parts { display: grid; gap: 6px; overflow: auto; }
+.idea-parts > div {
+    display: grid;
+    grid-template-columns: 42px 44px minmax(0, 1fr) 44px;
+    align-items: center;
+    gap: 4px;
+}
+.idea-parts strong { text-align: left; font-size: 14px; color: var(--soft); }
+.idea-parts select { width: 100%; padding-inline: 4px; font-size: 14px; }
+.idea-parts button { padding: 0; color: var(--mint); }
