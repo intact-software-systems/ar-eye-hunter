@@ -39,6 +39,7 @@ import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { OutlineTools } from './outline-tools.tsx';
 import { DrawInSpace } from './profiles/draw-in-space.tsx';
+import { FamilyPicker } from './profiles/family-picker.tsx';
 import { ProfileEditor } from './profiles/profile-editor.tsx';
 import { Reshape } from './reshape.tsx';
 import { PinnedTools } from './settings/pinned-tools.tsx';
@@ -218,6 +219,7 @@ function WorkshopTools({ studio, item, audio, active, children, choose }: ToolsP
                         {!studio.room && (
                             <>
                                 <button onClick={() => studio.outline('open')}>Preview shape</button>
+                                <FamilyPicker {...focus} />
                                 <ProfileEditor {...focus} />
                                 <DrawInSpace {...focus} />
                             </>

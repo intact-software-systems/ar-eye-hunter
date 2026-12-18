@@ -1,0 +1,25 @@
+dialog.family-picker[open] {
+    display:grid;
+    width:min(96vw,640px);
+    max-width:96vw;
+    height:min(94dvh,680px);
+    max-height:94dvh;
+    padding:10px;
+    gap:6px;
+    grid-template-rows:auto minmax(100px,1fr) auto auto auto;
+    color:inherit;
+}
+.family-picker .profile-row > * { flex:1; min-width:0; }
+.family-picker select {font:inherit;border-radius:10px;padding:6px;}
+.family-picker label {display:flex;gap:10px;align-items:center;}
+.family-picker input {flex:1;min-height:44px;}
+.family-views {display:grid;gap:5px;grid-template-columns:1fr 1fr;}
+.family-views > div {position:relative;overflow:hidden;background:#13263a;border-radius:10px;}
+@media (orientation:portrait) {
+    .family-views {grid-template-columns:1fr;grid-template-rows:2fr 3fr;}
+}
+@media (max-height:440px) {
+    dialog.family-picker[open] {grid-template-columns:1fr 46%;grid-template-rows:auto 1fr auto auto;}
+    .family-views {grid-row:1/5;grid-column:1;}
+    .family-picker button {padding:3px;}
+}
