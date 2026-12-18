@@ -1,4 +1,4 @@
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_INBOUND_WORK_LEASE_MS } from '@shared/alm/inbound/al-inbound-work-entry.ts';
@@ -353,6 +353,35 @@ describe('a session whose app holds a copy whose lifetime the lease does not cro
 
         expect(notices.heard).toEqual([1, 2, 'handled 2', 3]);
         expect(leases).toEqual([]);
+    });
+});
+
+describe('a session whose claim on a copy is written once the copy\'s slot has ended', () => {
+    // The clock reaches 2's lifetime, 5 s, between the claim's check of its time and the write that keeps the copy: the
+    // slot is gone when the write reads it, so the copy is not handed to the app, and is told expired.
+    it.each(STORAGES)('on %s, hands the copy to no one and tells it expired', async (storage) => {
+        const reached = { slotEnd: false };
+        const notices = createNoticePage(`held-slot-ended-${storage}`, storage, {
+            overrides: {
+                commitDeliveryLease: async (commit, lease) => {
+                    if (!reached.slotEnd) {
+                        reached.slotEnd = true;
+                        vi.setSystemTime(T0 + 5_000);
+                    }
+                    return await commit(lease);
+                }
+            }
+        });
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await runUntil(notices.page, 0);
+        setPageTime(notices.page, 3_750);
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: 1_250 });
+        await admit(notices.page, { seq: 3, priorSeq: 2 });
+        await runInboundWorkDueNow(notices.page);
+        expect(reached.slotEnd).toBe(true);
+        await runUntil(notices.page, 7_000);
+
+        expect(notices.heard).toEqual([1, 'held-message-expired 2-2', 3]);
     });
 });
 
