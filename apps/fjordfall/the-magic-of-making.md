@@ -270,3 +270,18 @@ or fly a real vehicle, use its own controls.
 | My drawing | Be myself |
 | --- | --- |
 | ![Walking as a boot in Grasslands](first-play/become-boot.png) | ![My fox returns in the same spot](first-play/be-myself.png) |
+
+## Made by me
+
+If two drawings have the same name, look at the little picture beside
+**Drawing** when you try one on or become it. Wear one as a **Badge**
+and choose **Keep explorer**.
+
+Freeze play and open **Photo mode**. Try **Add my badge** and check the
+bottom right of your picture. Tap again to take it off. Choose **Save to
+album** to keep this version on your device. You can download its PNG
+offline, even after changing your outfit. The next photo starts unsigned.
+
+| Add my boot | Open my saved picture offline |
+| --- | --- |
+| ![A boot badge on the photo preview](first-play/signed-postcard.png) | ![Downloaded landscape with my golden boot](first-play/offline-postcard.png) |

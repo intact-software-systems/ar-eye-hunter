@@ -23,6 +23,10 @@ test('become my boot in another world and return to my fox', async ({ page }) =>
     await picture(page, 'menu');
     await button(page, 'Become a drawing').click();
     const drawing = await selectBootDraft(page);
+    const thumbnail = page.locator('label').filter({ has: drawing }).locator('svg');
+    await expect(thumbnail).toBeInViewport({ ratio: .99 });
+    const inks = await thumbnail.locator('path').evaluateAll((paths) => paths.map((path) => path.getAttribute('fill')));
+    expect(inks).toEqual(expect.arrayContaining(['#ffad3c', '#cc4144', '#455366']));
     await picture(page, 'choose-boot');
     const become = button(page, 'Become');
     // Give the drawing and its source world the full row to keep similar drafts distinct.

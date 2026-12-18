@@ -7,7 +7,10 @@ import {
 
 import type { PhotoFocus } from '../../scene/camera/render-focused-photo.ts';
 import type { FjordScene } from '../../scene/fjord-scene.ts';
+import type { Wearable } from '../explorer/wearable.ts';
 import { PhotoWeather } from '../photo-weather.tsx';
+import { useExplorer } from '../settings/device-settings.tsx';
+import { drawBadge } from './draw-badge.ts';
 import { PhotoAlbum } from './photo-album.tsx';
 import {
     centered,
@@ -25,6 +28,7 @@ interface PhotoModeProps {
 interface PhotoCapture extends PhotoModeProps {
     readonly source: HTMLCanvasElement;
     readonly report: (message: string) => void;
+    readonly badge: Wearable | undefined;
 }
 
 interface PhotoEditorProps extends PhotoCapture {
@@ -51,8 +55,12 @@ export function PhotoMode(props: PhotoModeProps) {
     const dialog = useRef<HTMLDialogElement>(null);
     const [source, setOriginal] = useState<HTMLCanvasElement>();
     const [error, report] = useState('');
+    const { explorer } = useExplorer();
+    const badge = explorer.wear?.Badge;
+    const [signed, sign] = useState(false);
 
     function open() {
+        sign(false);
         report('');
         const copy = createPhotoCanvas(props.canvas);
         const context = copy.getContext('2d');
@@ -77,12 +85,26 @@ export function PhotoMode(props: PhotoModeProps) {
                     trigger.current?.focus();
                 }}
             >
-                <div className="row">
+                <div className="row photo-header">
                     <button onClick={() => dialog.current?.close()}>Back to freeze</button>
-                    <strong>Photo mode</strong>
+                    {source && badge
+                        ? (
+                            <button className="badge-stamp" aria-pressed={signed} onClick={() => sign(!signed)}>
+                                Add my badge
+                            </button>
+                        )
+                        : <strong>Photo mode</strong>}
                 </div>
                 {error && <p role="alert">{error}</p>}
-                {source && <PhotoEditor {...props} source={source} report={report} disabled={!!error} />}
+                {source && (
+                    <PhotoEditor
+                        {...props}
+                        source={source}
+                        report={report}
+                        disabled={!!error}
+                        badge={signed ? badge : undefined}
+                    />
+                )}
             </dialog>
         </>
     );
@@ -182,7 +204,7 @@ function FramingControls({ frame, source, adjust }: FramingControlsProps) {
     );
 }
 
-function usePhotoPreview({ source, scene, canvas, report, preview, frame, offset, focus }: PhotoPreview) {
+function usePhotoPreview({ source, scene, canvas, report, preview, frame, offset, focus, badge }: PhotoPreview) {
     const processed = useRef<HTMLCanvasElement | null>(null);
     const buffer = useRef<HTMLCanvasElement | null>(null);
     const [warning, warn] = useState('');
@@ -227,8 +249,12 @@ function usePhotoPreview({ source, scene, canvas, report, preview, frame, offset
             report('Cannot preview this photo. Close photo mode and try again.');
             return;
         }
+        context.clearRect(0, 0, width, height);
         context.drawImage(processed.current ?? source, x, y, width, height, 0, 0, width, height);
-    }, [frame, source, focus, offset, scene, canvas, report, preview]);
+        if (badge) {
+            drawBadge(context, badge);
+        }
+    }, [frame, source, focus, offset, scene, canvas, report, preview, badge]);
     return warning;
 }
 

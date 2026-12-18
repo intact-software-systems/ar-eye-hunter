@@ -1,7 +1,8 @@
 import { Check } from 'lucide-react';
 import { useState } from 'react';
 
-import { AREA, computeVolume } from '../drawing/extrusion.ts';
+import { AREA, computeVolume, resolveFaceInk } from '../drawing/extrusion.ts';
+import { visibleSurface } from '../drawing/sculpt/block-stroke.ts';
 import { inkBounds } from '../layers/selection/drawing-selection.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { SELF } from './object-rule.ts';
@@ -78,17 +79,11 @@ interface ThumbnailProps {
 export function Thumbnail({ item, fit }: ThumbnailProps) {
     const { palette } = item.sketch;
     const grid = new Uint8Array(AREA);
-    const { cells } = computeVolume(item.sketch);
-    for (const part of item.parts ?? []) {
-        if (part.hidden) {
-            for (const block of part.blocks) {
-                cells[block] = 0;
-            }
-        }
-    }
-    for (let i = 0; i < cells.length; i++) {
-        if (cells[i]) {
-            grid[i % AREA] = cells[i];
+    const visible = visibleSurface(computeVolume(item.sketch), item.parts ?? []);
+    // Later blocks cover earlier ones when viewed from the drawing's +Z side.
+    for (let i = 0; i < visible.cells.length; i++) {
+        if (visible.cells[i]) {
+            grid[i % AREA] = resolveFaceInk(visible, i, 5);
         }
     }
     const paths = new Map<number, string>();

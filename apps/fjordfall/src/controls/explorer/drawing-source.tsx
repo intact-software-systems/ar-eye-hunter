@@ -1,7 +1,9 @@
 import { useState } from 'react';
 
 import { useAvailableDrawings, type DrawingChoice } from '../../library/available-drawings.ts';
+import { Thumbnail } from '../../rules/target-picker.tsx';
 import type { Studio } from '../../world/studio.ts';
+import './drawing-source.css';
 
 export function useDrawingSource(studio: Studio) {
     const library = useAvailableDrawings(studio);
@@ -39,7 +41,10 @@ export function DrawingSource({ choices, index, select }: Source) {
     }
     return (
         <label className="full">
-            Drawing
+            <span className="drawing-source">
+                Drawing
+                <Thumbnail fit item={choices[index].item} />
+            </span>
             <select value={index} onChange={(event) => select(Number(event.target.value))}>
                 {choices.map(({ label }, i) => <option key={i} value={i}>{label}</option>)}
             </select>

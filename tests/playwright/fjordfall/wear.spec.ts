@@ -12,7 +12,10 @@ test('try wearing my boot drawing and keep it on my explorer offline', async ({ 
     await open.click();
     const wear = button(page, 'Wear');
     await wear.click();
-    await selectBootDraft(page);
+    const drawing = await selectBootDraft(page);
+    const thumbnail = page.locator('label').filter({ has: drawing }).locator('svg');
+    await expect(thumbnail).toBeInViewport({ ratio: .99 });
+    expect((await thumbnail.boundingBox())!.width).toBeGreaterThanOrEqual(32);
     const slot = page.getByRole('combobox', { name: 'Wear as' });
     const remove = button(page, 'Remove');
     const preview = page.getByLabel('Explorer preview');
