@@ -333,13 +333,14 @@ export async function runInboundWorkDueNow(
     let settledRounds = 0;
     let dueLooks: string | undefined;
     for (let round = 0; round < 100 && settledRounds < 2; round += 1) {
-        await fixture.queueEngine.runOnce();
+        const claimed = await fixture.queueEngine.runOnce();
         await yieldToStorage();
         const dueAtMs = await readInboundTestWorkDueAtMs(fixture.stores.workQueue);
         const looks = fixture.orderingObserver === 'addressed'
             ? await readInboundTestDueLooks(fixture.stores.admissionStore, [fixture.carrier])
             : undefined;
-        const quiet = (dueAtMs === undefined || dueAtMs > Date.now()) && (looks === undefined || looks === dueLooks);
+        const waiting = !claimed || dueAtMs === undefined || dueAtMs > Date.now();
+        const quiet = waiting && (looks === undefined || looks === dueLooks);
         dueLooks = looks;
         settledRounds = quiet ? settledRounds + 1 : 0;
     }

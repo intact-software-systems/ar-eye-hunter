@@ -176,7 +176,7 @@ describe('a conversation whose notice cannot be told', () => {
         failing.bad = false;
         await runUntil([lane], 6_000);
         expect(heard.filter((each) => each.startsWith('bad'))).toEqual(['bad 1', 'bad held-message-expired 3', 'bad 4']);
-    }, 30_000);
+    });
 });
 
 describe('a tab that closes after it told a skip, before it stored that it did', () => {
@@ -210,5 +210,5 @@ describe('a tab that closes after it told a skip, before it stored that it did',
         await runUntil([second], 7_000);
         expect(heard).toEqual(['first-tab held-message-expired 3', 'second-tab held-message-expired 3']);
         expect(delivered).toEqual([1, 4]);
-    }, 30_000);
+    });
 });
