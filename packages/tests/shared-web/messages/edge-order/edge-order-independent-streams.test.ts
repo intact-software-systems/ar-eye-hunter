@@ -96,6 +96,23 @@ async function runForMs(ms: number): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/**
+ * How deep after a listener returns the page work it does not await can start and still run before the stream's next
+ * turn: to 10 it runs inside the listener's turn, from 11 to 16 between the two turns; deeper, the next turn has
+ * started.
+ */
+const PAGE_WORK_DEPTHS = Array.from({ length: 17 }, (_, depth) => depth);
+
+/** Page work a listener starts and does not await: `depth` microtasks later, it runs `ms` on the page's clock. */
+function startPageWorkLater(depth: number, ms: number): void {
+    void (async () => {
+        for (let hop = 0; hop < depth; hop += 1) {
+            await Promise.resolve();
+        }
+        vi.setSystemTime(Date.now() + ms);
+    })();
+}
+
 function toGap(fromPosition: number, reason: string): ReturnType<typeof expect.objectContaining> {
     return expect.objectContaining({ kind: 'edge-order-gap', fromPosition, toPosition: fromPosition, reason });
 }
@@ -344,6 +361,79 @@ describe('edge order: hand-over, one stream at a time', () => {
         expect(movesOf(bob)).toEqual([1]);
         expect(readEdgeOrderDrops(bob.page)).toEqual([toGap(2, 'held-message-expired')]);
     });
+
+    it.each(PAGE_WORK_DEPTHS)(
+        'counts page work that runs between a stream\'s turns: it starts %i microtasks after the listener returns',
+        async (depth) => {
+            const bob = createReceiver('bob-session', (move) => {
+                if (move.n === 1) {
+                    startPageWorkLater(depth, 3_000);
+                }
+            });
+            const alice = createEdgeOrderPage({ sessionId: 'alice-session' });
+            const channel = alice.messages.room<EdgeOrderTestMove>(EDGE_ORDER_TEST_MOVES);
+            await channel.sendWs({ n: 1 });
+            await channel.sendWs({ n: 2 }, { ttlMs: 2_000 });
+
+            // Both arrive at 1 000 000, and no timer is involved: 2's turn comes 3 s on, past its deadline.
+            await Promise.all([bob.page.deliver('ws', alice.sent.ws[0]), bob.page.deliver('ws', alice.sent.ws[1])]);
+            await settleTurns();
+
+            expect(movesOf(bob)).toEqual([1]);
+            expect(readEdgeOrderDrops(bob.page)).toEqual([toGap(2, 'held-message-expired')]);
+        }
+    );
+
+    it('hands over a message that waited behind nothing after the server clock stepped back while the stream was idle', async () => {
+        const bob = createReceiver('bob-session');
+        const alice = createEdgeOrderPage({ sessionId: 'alice-session' });
+        const channel = alice.messages.room<EdgeOrderTestMove>(EDGE_ORDER_TEST_MOVES);
+        await channel.sendWs({ n: 1 });
+        await bob.page.deliver('ws', alice.sent.ws[0]);
+
+        // 1's listener ended at 1 000 000; a refresh then steps both pages' server clocks back 50 ms.
+        bob.page.stepServerClock(-50);
+        alice.stepServerClock(-50);
+        await channel.sendWs({ n: 2 }, { ttlMs: 30 });
+        await bob.page.deliver('ws', alice.sent.ws[1]);
+
+        expect(alice.sent.ws[1].constraints?.expiresAtMs).toBe(999_980);
+        expect(movesOf(bob)).toEqual([1, 2]);
+        expect(readEdgeOrderDrops(bob.page)).toEqual([]);
+    });
+
+    it.each(PAGE_WORK_DEPTHS)(
+        'judges a turn decided after a step back by the stepped clock, wherever the page work before it lands: %i microtasks deep',
+        async (depth) => {
+            const release = Promise.withResolvers<void>();
+            const bob = createReceiver('bob-session', async (move) => {
+                if (move.n === 1) {
+                    await release.promise;
+                    startPageWorkLater(depth, 300);
+                }
+            });
+            const alice = createEdgeOrderPage({ sessionId: 'alice-session' });
+            const channel = alice.messages.room<EdgeOrderTestMove>(EDGE_ORDER_TEST_MOVES);
+            await channel.sendWs({ n: 1 });
+            const deliveredFirst = bob.page.deliver('ws', alice.sent.ws[0]);
+            await settleTurns();
+
+            // While 1's listener runs, both server clocks step back 1 s; 2 lives 500 ms and arrives at 999 000.
+            bob.page.stepServerClock(-1_000);
+            alice.stepServerClock(-1_000);
+            await channel.sendWs({ n: 2 }, { ttlMs: 500 });
+            const deliveredSecond = bob.page.deliver('ws', alice.sent.ws[1]);
+            await settleTurns();
+            // 1's listener ends 10 ms on, then the page works 300 ms: 2's turn starts at 999 310 on the stepped clock.
+            vi.setSystemTime(Date.now() + 10);
+            release.resolve();
+            await Promise.all([deliveredFirst, deliveredSecond]);
+            await settleTurns();
+
+            expect(movesOf(bob)).toEqual([1, 2]);
+            expect(readEdgeOrderDrops(bob.page)).toEqual([]);
+        }
+    );
 
     it('hands over a message whose release wake ran past its deadline, as the wake on time would have', async () => {
         const bob = createReceiver('bob-session');

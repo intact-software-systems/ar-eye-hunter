@@ -1,5 +1,9 @@
 import { isEdgeOrderExpiredAt } from '@shared-web/browser/messages/edge-order/compute-edge-order-stream-step.ts';
 import {
+    computeEdgeOrderTurnStart,
+    type EdgeOrderTurnEnd
+} from '@shared-web/browser/messages/edge-order/compute-edge-order-turn-start.ts';
+import {
     toEdgeOrderStreamKey,
     type EdgeOrderStreamOrigin
 } from '@shared-web/browser/messages/edge-order/edge-order-received-stream.ts';
@@ -27,6 +31,14 @@ import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 
 type EdgeOrderCarrier = Extract<RallarMessageTransport, 'rtc' | 'ws'>;
+
+/** A turn waiting in its stream: the instant it was decided for, and when it was queued on the page's own clock. */
+interface QueuedEdgeOrderTurn {
+    readonly key: string;
+    readonly decidedAtMs: number;
+    readonly queuedAtMonotonicMs: number;
+    readonly queuedAtMs: number | undefined;
+}
 
 /** An arrival that was not handed over at once: held for its turn, or dropped. */
 interface UnhandedEdgeOrderArrival {
@@ -106,18 +118,19 @@ export class EdgeOrderArrivals {
      */
     private readonly streamRuns = new KeyedSerialRuns<string>();
     /**
-     * Per stream, the instant its turns have run to on the timeline the sorter decided them for. It outlasts an idle
-     * stream, as a release timer that runs late can decide a turn for an instant the turn before it still ran at. It
-     * keeps the streams whose turns ended most recently, as many as `maxStreams` and `maxEvictedStreams` together,
-     * whatever streams the sorter follows or keeps a record of; a stream past that starts a new timeline.
+     * Per stream, where its last turn ended, on the timeline the sorter decided it for and on the page's own clock.
+     * It outlasts an idle stream, as a release timer that runs late can decide a turn for an instant the turn before
+     * it still ran at. It keeps the streams whose turns ended most recently, as many as `maxStreams` and
+     * `maxEvictedStreams` together, whatever streams the sorter follows or keeps a record of; a stream past that
+     * starts a new timeline.
      */
-    private readonly turnsRunTo: LatestRepository<string, number>;
+    private readonly turnEnds: LatestRepository<string, EdgeOrderTurnEnd>;
     /** The runs of positions given up since the page loaded, whatever the reason. */
     private gaps = 0;
 
     constructor(dependencies: EdgeOrderArrivals.Dependencies) {
         this.dependencies = dependencies;
-        this.turnsRunTo = new LatestRepository({
+        this.turnEnds = new LatestRepository({
             maxEntries: dependencies.limits.maxStreams + dependencies.limits.maxEvictedStreams
         });
         this.receiver = new EdgeOrderReceiver(dependencies.limits, {
@@ -260,29 +273,37 @@ export class EdgeOrderArrivals {
         turn: (startAtMs: number) => Promise<void>
     ): void {
         const key = toEdgeOrderStreamKey(origin);
-        void this.streamRuns.run(key, async () => await this.runTimedTurn(key, decidedAtMs, turn)).catch((error) => {
+        const queuedAtMonotonicMs = this.dependencies.nowMonotonicMs();
+        const queuedAtMs = this.readNowMs();
+        void this.streamRuns.run(key, async () => {
+            await this.runTimedTurn({ key, decidedAtMs, queuedAtMonotonicMs, queuedAtMs }, turn);
+        }).catch((error) => {
             console.error('Error in a Rallar edge-order hand-over', error);
         });
     }
 
     /**
-     * Places the turn on the stream's timeline of decisions: it starts at the instant it was decided for, or where
-     * the turn before it ended, whichever is later, and lasts as long as its listener or gap handler ran on the
-     * page's own clock. A release timer that runs late so costs no turn its lateness, and a slow turn still delays
-     * the next. Neither needs the connect's clock, so a turn is judged the same once that clock is gone.
+     * Places the turn on the stream's timeline of decisions, as `computeEdgeOrderTurnStart` states, and records where
+     * it ended: its start plus the time its listener or gap handler ran on the page's own clock.
      */
     private async runTimedTurn(
-        key: string,
-        decidedAtMs: number,
+        queued: QueuedEdgeOrderTurn,
         turn: (startAtMs: number) => Promise<void>
     ): Promise<void> {
-        const startAtMs = Math.max(decidedAtMs, this.turnsRunTo.take(key) ?? decidedAtMs);
-        const startedAtMs = this.dependencies.nowMonotonicMs();
+        const startsAtMonotonicMs = this.dependencies.nowMonotonicMs();
+        const startAtMs = computeEdgeOrderTurnStart({
+            decidedAtMs: queued.decidedAtMs,
+            previousTurn: this.turnEnds.take(queued.key),
+            queuedAtMonotonicMs: queued.queuedAtMonotonicMs,
+            startsAtMonotonicMs,
+            queuedAtMs: queued.queuedAtMs
+        });
         try {
             await turn(startAtMs);
         }
         finally {
-            this.turnsRunTo.set(key, startAtMs + this.dependencies.nowMonotonicMs() - startedAtMs);
+            const atMonotonicMs = this.dependencies.nowMonotonicMs();
+            this.turnEnds.set(queued.key, { atMs: startAtMs + atMonotonicMs - startsAtMonotonicMs, atMonotonicMs });
         }
     }
 
