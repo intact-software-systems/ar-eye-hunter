@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react';
+
+import { GRID_SIZE } from '../extrusion.ts';
 import { BoardGesture, type BoardProps } from './board-gesture.ts';
-import { type View } from './board-view.ts';
+import type { DrawingView } from './board-view.ts';
 
 export function DrawingBoard({ studio, tool, guide, layer, options, feed }: BoardProps) {
     const board = useRef<HTMLCanvasElement>(null);
-    const view = useRef<View>({ x: 0, y: 0, zoom: 1 });
+    const view = useRef<DrawingView>({ x: 0, y: 0, zoom: 1, cursor: GRID_SIZE / 2 * (GRID_SIZE + 1) });
     const { selected, world, ink } = studio.snapshot();
     useEffect(
         () => new BoardGesture(board.current!, view.current, { studio, tool, guide, layer, options, feed }).bind(),
@@ -39,7 +41,8 @@ export function DrawingBoard({ studio, tool, guide, layer, options, feed }: Boar
             ref={board}
             className="drawing-board"
             aria-label="Drawing canvas"
-            tabIndex={marking ? 0 : -1}
+            aria-describedby={room ? undefined : 'paper-keys'}
+            tabIndex={room && !marking ? -1 : 0}
             onKeyDown={(event) => {
                 if (!room || !marking) {
                     return;

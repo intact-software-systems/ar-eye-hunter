@@ -129,6 +129,22 @@
     gap: 8px;
 }
 .board .ink-area { container-type: size; }
+.paper-keys { display: none; }
+.paper-keys:has(+ .drawing-board:focus-visible:not([data-cursor-near-top])) {
+    display: block;
+    position: absolute;
+    z-index: 1;
+    top: 4px;
+    left: 50%;
+    transform: translateX(-50%);
+    pointer-events: none;
+    background: #102532;
+    color: white;
+    border-radius: 8px;
+    padding: 4px 8px;
+    font-size: 12px;
+    white-space: nowrap;
+}
 
 /* Reserve only the space the starters cannot borrow from the square paper's margins. */
 .drawing-board:has(+ .guide) {

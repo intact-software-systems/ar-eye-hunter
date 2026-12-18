@@ -10,15 +10,17 @@ import {
     drawPointer,
     midpoint,
     renderBoard,
+    revealCursor,
     toBoardContact,
     zoomAt,
     type Contact,
-    type View
+    type DrawingView
 } from './board-view.ts';
 
 import { drawOnLayer, type Drawing } from '../../layers/drawing-layers.ts';
 import type { DrawingOptions } from '../../layers/drawing-options.tsx';
 import { mergeWorld } from '../../multiplayer/publication/merge-world.ts';
+import { cursorAfterKey } from '../../terrain/map/cursor-after-key.ts';
 import { replaceObject, type FjordWorld } from '../../world/fjord-world.ts';
 import type { Studio } from '../../world/studio.ts';
 import { GRID_SIZE, type Sketch } from '../extrusion.ts';
@@ -36,7 +38,7 @@ export interface BoardProps {
 export class BoardGesture {
     private readonly feed: RefObject<DrawingFeed>;
     private readonly canvas: HTMLCanvasElement;
-    private readonly view: View;
+    private readonly view: DrawingView;
     private readonly options: DrawingOptions;
     private readonly layer: string;
     private readonly guide?: Sketch;
@@ -50,7 +52,11 @@ export class BoardGesture {
     private markerPointer?: number;
     private base: FjordWorld | undefined;
 
-    constructor(canvas: HTMLCanvasElement, view: View, { studio, tool, guide, layer, options, feed }: BoardProps) {
+    constructor(
+        canvas: HTMLCanvasElement,
+        view: DrawingView,
+        { studio, tool, guide, layer, options, feed }: BoardProps
+    ) {
         this.options = options;
         this.feed = feed;
         this.canvas = canvas;
@@ -67,6 +73,11 @@ export class BoardGesture {
         this.feed.current.busy = () => this.contacts.size > 0 || this.markerPointer !== undefined;
         const controller = new AbortController();
         const { signal } = controller;
+        if (!this.studio.room) {
+            this.canvas.addEventListener('keydown', this.key, { signal });
+            this.canvas.addEventListener('focus', this.redraw, { signal });
+            this.canvas.addEventListener('blur', this.redraw, { signal });
+        }
         this.canvas.addEventListener('pointerdown', this.start, { signal });
         this.canvas.addEventListener('pointermove', this.move, { signal });
         this.canvas.addEventListener('pointerleave', this.hidePointer, { signal });
@@ -91,6 +102,44 @@ export class BoardGesture {
 
     private readonly hidePointer = () => this.pointers?.point(this.object, -1);
 
+    private readonly key = (event: KeyboardEvent) => {
+        if (event.altKey || event.isComposing || this.contacts.size) {
+            return;
+        }
+        if (event.ctrlKey || event.metaKey) {
+            if (event.key.toLowerCase() === 'z' && !this.studio.snapshot().pending) {
+                event.preventDefault();
+                this.studio.history(event.shiftKey);
+            }
+            return;
+        }
+        const next = cursorAfterKey(this.view.cursor, event.key);
+        if (next !== undefined) {
+            this.view.cursor = next;
+        }
+        else if (event.key === ' ' || event.key === 'Enter') {
+            if (!event.repeat && this.writable()) {
+                this.path = new StrokePath(this.view.cursor);
+                this.commit(this.studio.snapshot().world);
+                this.path = undefined;
+            }
+        }
+        else {
+            return;
+        }
+        event.preventDefault();
+        this.redraw();
+    };
+
+    private writable() {
+        const active = this.studio.snapshot().world.sketch.layers?.find((layer) => layer.id === this.layer);
+        if (this.object || !active || (!active.locked && active.visible)) {
+            return true;
+        }
+        this.studio.message(active.locked ? 'Unlock this layer before drawing.' : 'Show this layer before drawing.');
+        return false;
+    }
+
     private readonly start = (event: PointerEvent) => {
         if (this.penPointer !== undefined) {
             return;
@@ -111,13 +160,7 @@ export class BoardGesture {
         }
         this.contacts.set(event.pointerId, toBoardContact(this.canvas, event));
         this.path = undefined;
-        const active = this.studio.snapshot().world.sketch.layers?.find((l) => l.id === this.layer);
-        if (!this.object && active && (active.locked || !active.visible)) {
-            this.studio.message(
-                active.locked ? 'Unlock this layer before drawing.' : 'Show this layer before drawing.'
-            );
-        }
-        else if (this.contacts.size === 1 && index >= 0) {
+        if (this.contacts.size === 1 && index >= 0 && this.writable()) {
             const varyWidth = this.penPointer !== undefined && this.options.pressure &&
                 (this.tool === 'Brush' || this.tool === 'Eraser');
             this.path = new StrokePath(index, varyWidth ? event.pressure : undefined);
@@ -217,8 +260,12 @@ export class BoardGesture {
         const visible = this.base ? this.preview(sketch) : sketch;
         this.feed.current.latest = visible;
         this.feed.current.render?.(visible);
+        const cursor = !this.studio.room && this.canvas.matches(':focus-visible') ? this.view.cursor : undefined;
+        if (cursor !== undefined && !this.contacts.size) {
+            revealCursor(this.canvas, this.view);
+        }
         const { pen, step } = renderBoard(this.canvas, { ...this.view, options: this.options }, visible);
-        drawHints({ pen, step, guide: this.guide, visible, studio: this.studio });
+        drawHints({ pen, step, guide: this.guide, visible, studio: this.studio, cursor });
         for (const pointer of this.pointers?.visible(this.object) ?? []) {
             const x = (pointer.cell % GRID_SIZE + 0.5) * step;
             const y = (Math.floor(pointer.cell / GRID_SIZE) + 0.5) * step;

@@ -84,6 +84,7 @@ const defaultDrawingOptions: DrawingOptions = {
     width: 0,
     symmetry: 'Off',
     grid: true,
+    lightPaper: false,
     live: false,
     pressure: false,
     steady: false,
@@ -325,6 +326,9 @@ function DrawingSurface(
     return (
         <div className="board">
             <div className="ink-area">
+                {!studio.room && (
+                    <span className="paper-keys" id="paper-keys">Arrows to move · Space to draw</span>
+                )}
                 <DrawingBoard
                     feed={feed}
                     key={world + ':' + frame}

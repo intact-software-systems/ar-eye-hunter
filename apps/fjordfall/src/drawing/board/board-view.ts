@@ -8,6 +8,24 @@ export interface View {
     y: number;
     zoom: number;
 }
+export interface DrawingView extends View {
+    cursor: number;
+}
+
+export function revealCursor(canvas: HTMLCanvasElement, view: DrawingView) {
+    const { x, y, step } = transform(canvas, view);
+    const size = Math.min(canvas.clientWidth, canvas.clientHeight);
+    if (!size) {
+        return;
+    }
+    const column = x + (view.cursor % GRID_SIZE + .5) * step;
+    const row = y + (Math.floor(view.cursor / GRID_SIZE) + .5) * step;
+    const padding = view.zoom === 1 ? step / 2 : Math.min(size / 2, Math.max(14, step * .7 + 3));
+    view.x += (Math.max(padding, Math.min(canvas.clientWidth - padding, column)) - column) / size;
+    view.y += (Math.max(padding, Math.min(canvas.clientHeight - padding, row)) - row) / size;
+    canvas.toggleAttribute('data-cursor-near-top', row < 32 + padding);
+}
+
 export interface Contact {
     x: number;
     y: number;
@@ -41,7 +59,7 @@ export function renderBoard(canvas: HTMLCanvasElement, view: View & { options: D
     pen.resetTransform();
     pen.clearRect(0, 0, canvas.width, canvas.height);
     pen.setTransform(scale, 0, 0, scale, x * scale, y * scale);
-    pen.fillStyle = '#172330';
+    pen.fillStyle = view.options.lightPaper ? '#f6f0de' : '#172330';
     pen.fillRect(0, 0, step * GRID_SIZE, step * GRID_SIZE);
     sketch.grid.forEach((ink, index) => {
         if (!ink) {
@@ -53,7 +71,8 @@ export function renderBoard(canvas: HTMLCanvasElement, view: View & { options: D
     const { grid, symmetry } = view.options;
     if (grid) {
         for (let i = 0; i <= GRID_SIZE; i++) {
-            pen.fillStyle = i % 8 === 0 ? '#92b4d34a' : '#92b4d31a';
+            const colour = view.options.lightPaper ? '#344960' : '#92b4d3';
+            pen.fillStyle = colour + (i % 8 === 0 ? '4a' : '1a');
             pen.fillRect(i * step, 0, 1, step * GRID_SIZE);
             pen.fillRect(0, i * step, step * GRID_SIZE, 1);
         }
@@ -119,6 +138,7 @@ export function drawPointer(pen: CanvasRenderingContext2D, point: Contact, colou
 }
 
 interface BoardHints {
+    readonly cursor: number | undefined;
     readonly pen: CanvasRenderingContext2D;
     readonly step: number;
     readonly guide?: Sketch;
@@ -126,7 +146,7 @@ interface BoardHints {
     readonly studio: Studio;
 }
 
-export function drawHints({ pen, step, guide, visible, studio }: BoardHints) {
+export function drawHints({ pen, step, guide, visible, studio, cursor }: BoardHints) {
     if (guide) {
         pen.save();
         pen.fillStyle = '#5cecc35c';
@@ -138,7 +158,7 @@ export function drawHints({ pen, step, guide, visible, studio }: BoardHints) {
         pen.restore();
     }
     const signals = studio.room?.signals;
-    const marker = signals?.marking ? signals.markerCell : signals?.latest?.cell;
+    const marker = signals?.marking ? signals.markerCell : cursor ?? signals?.latest?.cell;
     if (marker !== undefined && marker >= 0) {
         const x = (marker % GRID_SIZE + .5) * step, y = (Math.floor(marker / GRID_SIZE) + .5) * step;
         pen.save();
@@ -150,6 +170,11 @@ export function drawHints({ pen, step, guide, visible, studio }: BoardHints) {
         pen.strokeStyle = '#ffca4c';
         pen.lineWidth = 3;
         pen.stroke();
+        if (cursor !== undefined) {
+            pen.lineWidth = 1;
+            pen.strokeStyle = '#fff';
+            pen.strokeRect(x - step / 2, y - step / 2, step, step);
+        }
         pen.restore();
     }
 }

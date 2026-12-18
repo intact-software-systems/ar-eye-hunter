@@ -11,6 +11,7 @@ export interface DrawingOptions {
     readonly width: number;
     readonly symmetry: typeof symmetries[number];
     readonly grid: boolean;
+    readonly lightPaper: boolean;
     readonly live: boolean;
     readonly steady: boolean;
     readonly taper: boolean;
@@ -270,6 +271,13 @@ function BoardOptions({ options, change }: DrawingSettings) {
                     type="checkbox"
                     checked={options.live}
                     onChange={(e) => change({ ...options, live: e.target.checked })}
+                />
+            </label>
+            <label>
+                Light paper<input
+                    type="checkbox"
+                    checked={options.lightPaper}
+                    onChange={(event) => change({ ...options, lightPaper: event.target.checked })}
                 />
             </label>
             <label>
