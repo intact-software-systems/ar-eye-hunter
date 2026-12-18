@@ -1,3 +1,4 @@
+import { requestStorageLock } from '@shared-web/browser/data/request-storage-lock.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { Either } from '@shared/resilience/Either.ts';
@@ -29,7 +30,7 @@ const maximumCaption = 100;
 
 export async function deviceAlbum(change?: AlbumChange): Promise<Either<string, readonly Postcard[]>> {
     try {
-        return await navigator.locks.request('fjordfall-album', () => readAndUpdateAlbum(change));
+        return await requestStorageLock('fjordfall-album', () => readAndUpdateAlbum(change));
     }
     catch {
         return Either.ofLeft('Cannot access this album. Check browser storage and available space.');

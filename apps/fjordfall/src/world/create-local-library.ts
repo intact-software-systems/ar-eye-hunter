@@ -1,3 +1,4 @@
+import { requestStorageLock } from '@shared-web/browser/data/request-storage-lock.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 
 import type { WorkspaceSlot } from './storage/workspace-slot.ts';
@@ -13,7 +14,7 @@ export function createLocalLibrary() {
     return new WorldLibrary({
         nextId: () => crypto.randomUUID(),
         now: Date.now,
-        exclusive: (operation) => navigator.locks.request('fjordfall-worlds', operation),
+        exclusive: (operation) => requestStorageLock('fjordfall-worlds', operation),
         openWorkspaces: async () => {
             await setup;
             return rallar.data.open<WorkspaceSlot>('workspaces', {
