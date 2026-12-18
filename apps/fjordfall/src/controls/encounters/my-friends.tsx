@@ -59,6 +59,11 @@ function FriendCard({ state, friend, back, close, introduce }: FriendListProps &
             {drawing && <Thumbnail fit item={drawing} />}
             <div>
                 <strong>{drawing?.name ?? 'Drawing unavailable'}</strong>
+                {home && (
+                    <b>
+                        {home.id === world.id ? 'Lives here' : current && state.visitor ? 'Visiting' : 'Other world'}
+                    </b>
+                )}
                 <span>
                     {friend.personality ?? 'Curious'} · {home ? portalLabel(home, worlds) : 'Home unavailable'}
                 </span>

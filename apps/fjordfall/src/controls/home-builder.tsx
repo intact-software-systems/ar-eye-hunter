@@ -19,6 +19,7 @@ interface HomeBuilderProps {
 
 const cabin: CompanionHouse = { roof: 'Gable', paint: 'Berry', left: 'Empty', right: 'Empty' };
 const colours = { Berry: '#fa8075', Lagoon: '#55d6ce', Honey: '#ffcb60' };
+const sides = ['left', 'right'] as const;
 
 interface HomeDesignProps {
     readonly design: CompanionHouse;
@@ -28,7 +29,7 @@ interface HomeDesignProps {
 function Porch({ design, change }: HomeDesignProps) {
     return (
         <div className="home-porch">
-            {(['left', 'right'] as const).map((side) => (
+            {sides.map((side) => (
                 <label key={side}>
                     {side === 'left' ? 'Left side' : 'Right side'}
                     <select
@@ -67,6 +68,20 @@ export function HomeBuilder({ drawing, choice, bond, busy, back }: HomeBuilderPr
             </div>
             <div className="home-preview">
                 <HomePreview drawing={drawing} design={design} />
+                {sides.map((side) => {
+                    const next = decorations[(decorations.indexOf(design[side]) + 1) % decorations.length];
+                    return (
+                        <button
+                            key={side}
+                            aria-label={'Decorate ' + side}
+                            aria-description={design[side] + '. Next ' + next}
+                            title={'Next ' + next}
+                            onClick={() => change({ ...design, [side]: next })}
+                        >
+                            {design[side] === 'Empty' ? '＋' : '↻'}
+                        </button>
+                    );
+                })}
             </div>
             <HomeOptions design={design} change={change} travelling={bond.travelling} />
             <div className="companion-tools">

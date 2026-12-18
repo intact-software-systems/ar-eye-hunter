@@ -36,6 +36,8 @@ test('invite my boot, send it home and call it back without duplicating it', asy
     await expect(page.getByRole('dialog')).toContainText('At home');
     await button(page, 'Come along').click();
     await expect(button(page, 'Send home')).toBeVisible();
+    await expect(button(page, 'Forget companion')).toBeHidden({ timeout: 1200 });
+    await button(page, 'Manage').click();
     await button(page, 'Forget companion').click();
     await button(page, 'Confirm forget companion').click();
     await button(page, 'Edit world').click();

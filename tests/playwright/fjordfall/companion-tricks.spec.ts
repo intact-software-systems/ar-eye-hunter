@@ -70,7 +70,9 @@ test('teach a sequence, recall it after a rest and erase it on this device', asy
     await openTricks(page);
     await expect(button(page, 'Teach trick')).toBeDisabled();
     await page.getByLabel('Trick name').pressSequentially('Ripple');
-    for (const name of ['Hop', 'Spin', 'Undo', 'Wiggle', 'Hop']) {
+    await button(page, 'Try Hop then Spin').click();
+    await expect(page.getByText('Hop · Spin', { exact: true })).toBeVisible();
+    for (const name of ['Undo', 'Wiggle', 'Hop']) {
         await button(page, name).click();
     }
     await expect(page.getByText('Hop · Wiggle · Hop')).toBeVisible();

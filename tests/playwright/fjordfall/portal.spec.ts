@@ -6,6 +6,7 @@ import {
     picture,
     place
 } from './studio-controls.ts';
+import { visibleTrout } from './visible-trout.ts';
 
 test('connect a creation to a saved island, travel from Play and return', async ({ page }) => {
     await page.goto('/');
@@ -28,6 +29,7 @@ test('connect a creation to a saved island, travel from Play and return', async 
     const travel = button(page, 'Travel to Archipelago');
     await expect(travel).toBeInViewport({ ratio: .98 });
     await picture(page, 'portal-travel');
+    await expect.poll(() => visibleTrout(page)).toBe(1);
     await button(page, 'Map').click();
     await button(page, 'Mark here').click();
     await page.getByLabel('Pin name').fill('Private cove');

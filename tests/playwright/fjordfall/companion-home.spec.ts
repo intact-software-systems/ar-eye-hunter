@@ -36,6 +36,11 @@ test('build a home for my boot, send it home and remember the roof after reload'
     await expect(page.getByLabel('Home preview')).toBeVisible();
     await button(page, 'Round').click();
     await button(page, 'Lagoon').click();
+    await button(page, 'Decorate left').click();
+    await expect(page.getByLabel('Left side')).toHaveValue('Flowers');
+    await button(page, 'Decorate right').press('Enter');
+    await expect(page.getByLabel('Right side')).toHaveValue('Flowers');
+    await page.getByLabel('Right side').selectOption('Lantern');
     await picture(page, 'build');
     await button(page, 'Save home').click();
     await expect(button(page, 'Home')).toBeEnabled();
@@ -49,6 +54,7 @@ test('build a home for my boot, send it home and remember the roof after reload'
     }
     await expect(button(page, 'Round')).toHaveAttribute('aria-pressed', 'true');
     await expect(button(page, 'Lagoon')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByLabel('Right side')).toHaveValue('Lantern');
     await button(page, 'Flat').click();
     await button(page, 'Back').click();
     await button(page, 'Home').click();

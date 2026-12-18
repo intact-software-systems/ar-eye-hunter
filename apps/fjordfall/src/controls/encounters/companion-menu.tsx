@@ -43,6 +43,7 @@ function useCareNavigation({ state, canvas, scene }: CompanionMenuProps) {
     const visitor = state.forgetFailed ? undefined : state.visitor;
     const showCare = useCallback(() => {
         paw.current?.focus();
+        dialog.current?.querySelector('details[open]')?.removeAttribute('open');
         dialog.current?.showModal();
         dialog.current?.scrollTo(0, 0);
     }, []);
@@ -64,12 +65,15 @@ function useCareNavigation({ state, canvas, scene }: CompanionMenuProps) {
         if (!node?.open) {
             return;
         }
-        node.scrollTop = panel ? 0 : scroll.current;
         if (!panel && previous.current) {
-            node.querySelector<HTMLButtonElement>('[data-care="' + previous.current + '"]')?.focus({
-                preventScroll: true
-            });
+            const trigger = node.querySelector<HTMLButtonElement>('[data-care="' + previous.current + '"]');
+            const group = trigger?.closest('details');
+            if (group) {
+                group.open = true;
+            }
+            trigger?.focus({ preventScroll: true });
         }
+        node.scrollTop = panel ? 0 : scroll.current;
         previous.current = panel;
     }, [panel]);
     function choose(tool: CareTool) {
@@ -263,9 +267,22 @@ function CompanionProfile({ state, close, open }: ProfileProps) {
                 )
                 : <p role="status">Home drawing unavailable. Restore it or choose another companion.</p>}
             <SaveNotice state={state} />
-            <button disabled={busy} data-care="forget" className="forget-companion" onClick={() => open('forget')}>
-                Forget companion
-            </button>
+            <details className="manage-companion">
+                <summary
+                    role="button"
+                    aria-disabled={busy}
+                    onClick={(event) => {
+                        if (busy) {
+                            event.preventDefault();
+                        }
+                    }}
+                >
+                    Manage
+                </summary>
+                <button disabled={busy} data-care="forget" className="forget-companion" onClick={() => open('forget')}>
+                    Forget companion
+                </button>
+            </details>
         </>
     );
 }

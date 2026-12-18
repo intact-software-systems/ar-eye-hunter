@@ -13,6 +13,7 @@ interface FrameStep {
     readonly frame: PlayFrame | undefined;
     readonly presented: PlayFrame | undefined;
     readonly travel: boolean;
+    readonly manual: boolean;
 }
 
 function advanceFrame(playback: Playback, seconds: number, driving: boolean): FrameStep {
@@ -32,7 +33,9 @@ function advanceFrame(playback: Playback, seconds: number, driving: boolean): Fr
     const presented = frame && playback.filming && motion
         ? playback.filming.tripFrame({ frame, view, sample, elapsed: seconds, reduced: motion.matches, cancel })
         : frame;
-    return { frame, presented, travel };
+    const manual = cancel ||
+        !!(sample.move || sample.strafe || sample.turn || sample.lookX || sample.lookY || sample.camera);
+    return { frame, presented, travel, manual };
 }
 
 export function sceneOptions(
@@ -54,11 +57,14 @@ export function startRendering(playback: Playback, launch: string | undefined) {
     const { session, view, play, sandbox } = playback;
     const { studio, scene, input, publish, audio, demo } = session;
     const displayFor = createDisplayReader(playback);
-    const visit = play && !demo && !view.testing ? createAdventureMemory(playback.world, play, studio.companion) : undefined;
+    const visit = play && !demo && !view.testing
+        ? createAdventureMemory(playback.world, play, studio.companion)
+        : undefined;
     const soundscape = play ? createSoundscape(audio, fantasyDestination(playback.world.game)) : undefined;
     let then = performance.now();
     let driving = false;
     let lastFrame: PlayFrame | undefined;
+    let atEntry = !!sandbox && view.portals.length > 0;
     const publishChanges = createPublisher(publish);
     function render(now: number) {
         const seconds = Math.max(0, (now - then) / 1000);
@@ -71,7 +77,7 @@ export function startRendering(playback: Playback, launch: string | undefined) {
         }
 
         pollPlayerInput(input, seconds, !play && !!studio.room?.access.paused);
-        const { frame, presented, travel } = advanceFrame(playback, elapsed, driving);
+        const { frame, presented, travel, manual } = advanceFrame(playback, elapsed, driving);
         handle = requestAnimationFrame(render);
         if (!frame || !presented) {
             publishChanges({ ...idleDisplay, message: 'Waiting for host…' });
@@ -84,7 +90,9 @@ export function startRendering(playback: Playback, launch: string | undefined) {
             if (!lastFrame && launch) {
                 scene.water.release(launch);
             }
-            scene.play(presented, elapsed, sceneOptions(playback, focus));
+            const options = sceneOptions(playback, focus);
+            atEntry &&= !manual && !!options.focus && view.portals.some((link) => link.object === options.focus);
+            scene.play(presented, elapsed, atEntry ? { ...options, framePortal: true } : options);
             lastFrame = frame;
         }
         for (const sound of frame.sounds) {

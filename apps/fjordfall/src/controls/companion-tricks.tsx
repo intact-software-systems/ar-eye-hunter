@@ -412,6 +412,15 @@ function TeachTrick({ children, tricks, locked, playMoves, save }: TeachingContr
                         {taken && <small role="alert">Choose a different name.</small>}
                         <p>{draft.join(' · ') || 'Tap up to five moves in order.'}</p>
                         <MoveButtons draft={draft} locked={locked} edit={edit} />
+                        {!draft.length && (
+                            <button
+                                aria-label="Try Hop then Spin"
+                                disabled={locked}
+                                onClick={() => edit(['Hop', 'Spin'])}
+                            >
+                                Try Hop → Spin
+                            </button>
+                        )}
                     </>
                 )}
             </div>

@@ -1,4 +1,5 @@
 import type { PlayFrame } from '../../play/solo-play.ts';
+import { frameEncounter } from '../camera/frame-encounter.ts';
 import { reactionTicks } from '../companion-reaction.ts';
 import { visiblePlayers } from '../player-avatars.ts';
 
@@ -9,7 +10,7 @@ import { stream } from './stage-terrain.ts';
 export function play(
     stage: SceneStage,
     frame: PlayFrame,
-    { focus, walker, gesture, activity, pilot, form }: FjordScene.PlayOptions = {}
+    { focus, walker, gesture, activity, pilot, form, framePortal }: FjordScene.PlayOptions = {}
 ) {
     const entering = !stage.playing;
     stage.playing = true;
@@ -33,6 +34,9 @@ export function play(
     }
     stage.camera.rotation.set(pitch, yaw, frame.camera.roll ?? 0, 'YXZ');
     showPlayPoses(stage, frame, focus);
+    if (stage.meeting || framePortal) {
+        frameEncounter(stage, framePortal ? focus : undefined);
+    }
     showInterest(stage, frame, { walker, focus, gesture });
     const vehicle = frame.occupied ? stage.objects.get(frame.occupied) : undefined;
     stage.avatars.show(visiblePlayers(frame, vehicle?.deckHeight), {
@@ -98,7 +102,8 @@ function showInterest(stage: SceneStage, frame: PlayFrame, { walker, focus, gest
     const canvas = renderer.domElement;
     const previous = interest.description;
     const busy = !walker || !!gesture || !!stage.meeting || stage.nearResident ||
-        (!!greeting && frame.tick - greeting.start < reactionTicks) || !!canvas.ownerDocument.querySelector('dialog[open]');
+        (!!greeting && frame.tick - greeting.start < reactionTicks) ||
+        !!canvas.ownerDocument.querySelector('dialog[open]');
     camera.updateMatrixWorld();
     interest.draw(frame, { objects, camera, scene: stage.scene, focus, reduced: stage.reducedMotion.matches, busy });
     if (interest.description !== previous) {

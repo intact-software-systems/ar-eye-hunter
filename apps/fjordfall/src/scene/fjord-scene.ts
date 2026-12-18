@@ -66,6 +66,7 @@ export namespace FjordScene {
 
     export interface PlayOptions {
         readonly focus?: string;
+        readonly framePortal?: boolean;
         readonly walker?: GroundPoint;
         readonly gesture?: GesturePose;
         readonly form?: WorldObject;

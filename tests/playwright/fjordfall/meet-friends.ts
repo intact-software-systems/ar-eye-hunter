@@ -8,7 +8,7 @@ export async function meet(page: Page, name?: string) {
     await button(page, 'Fjordfall · 0 objects').click();
     await button(page, 'Meet companion').click();
     await button(page, 'My companion').click();
-    await expect(button(page, 'Forget companion')).toBeEnabled();
+    await expect(button(page, 'Manage')).toBeEnabled();
 }
 
 async function drawTrout(page: Page, name?: string) {

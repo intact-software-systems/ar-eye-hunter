@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { meet, prepareSecondFriend } from './meet-friends.ts';
 import { button, picture } from './studio-controls.ts';
+import { visibleTrout } from './visible-trout.ts';
 
 test('introduce two Pebbles and recognise their greeting offline', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -12,6 +13,8 @@ test('introduce two Pebbles and recognise their greeting offline', async ({ page
     }
     const menu = page.getByRole('dialog', { name: 'My companion' });
     await expect(menu.getByText('Pebble', { exact: true })).toHaveCount(2);
+    await expect(menu.getByText('Lives here')).toBeVisible();
+    await expect(menu.getByText('Visiting')).toBeVisible();
     await picture(page, 'before-introduction');
     await expect(button(page, 'Introduce')).toBeEnabled();
     await button(page, 'Introduce').click();
@@ -21,6 +24,7 @@ test('introduce two Pebbles and recognise their greeting offline', async ({ page
     await expect(greeting).toHaveText(markedGreeting);
     const label = (await greeting.innerText()).match(markedGreeting)![0];
     await picture(page, 'first-meeting');
+    await expect.poll(() => visibleTrout(page), { timeout: 2500 }).toBe(2);
     const portraits = greeting.locator('svg');
     await expect(portraits).toHaveCount(2, { timeout: 1000 });
     for (const portrait of await portraits.all()) {

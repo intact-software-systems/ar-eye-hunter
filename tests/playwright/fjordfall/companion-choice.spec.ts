@@ -75,7 +75,7 @@ async function openFriendsOffline(page: Page) {
         await button(page, name).click();
     }
     await expect(button(page, 'Personality')).toContainText('Shy');
-    await expect(button(page, 'Forget companion')).toBeEnabled();
+    await expect(button(page, 'Manage')).toBeEnabled();
     await page.evaluate(async () => {
         await navigator.serviceWorker.ready;
     });
@@ -102,12 +102,12 @@ test('switch between two Pebbles offline and forget only the active friend', asy
     await button(page, 'Tricks').click();
     await expect(page.getByLabel('Trick name')).toBeVisible();
     await expect(button(page, 'Show Splash')).toHaveCount(0);
-    for (const name of ['Back', 'Forget companion', 'Confirm forget companion']) {
+    for (const name of ['Back', 'Manage', 'Forget companion', 'Confirm forget companion']) {
         await button(page, name).click();
     }
     await button(page, 'My companion').click();
     await expect(button(page, 'Personality')).toContainText('Playful');
-    await expect(button(page, 'Forget companion')).toBeEnabled();
+    await expect(button(page, 'Manage')).toBeEnabled();
     await page.reload();
     for (const name of ['Enter world', 'My companion', 'My friends']) {
         await button(page, name).click();
@@ -127,10 +127,11 @@ test('a stale tab cannot change or forget a friend edited in another tab', async
     await button(stale, 'My companion').click();
     await expect(button(stale, 'Ground')).toHaveAttribute('aria-pressed', 'true');
     await button(page, 'Fly').click();
-    await expect(button(page, 'Forget companion')).toBeEnabled();
+    await expect(button(page, 'Manage')).toBeEnabled();
     await button(stale, 'Swim').click();
     const warning = stale.getByRole('alert').filter({ hasText: 'Friends changed in another tab' });
     await expect(warning).toContainText('Reload');
+    await button(stale, 'Manage').click();
     await button(stale, 'Forget companion').click();
     await button(stale, 'Confirm forget companion').click();
     await expect(warning).toContainText('Reload');
@@ -144,6 +145,7 @@ test('a stale tab cannot change or forget a friend edited in another tab', async
 test('retry forgetting after device storage fails and keep the choice after reload', async ({ page }) => {
     await meet(page);
     await failDatabaseOpen(page, 'fjordfall-companions', 'once');
+    await button(page, 'Manage').click();
     await button(page, 'Forget companion').click();
     await button(page, 'Confirm forget companion').click();
     const warning = page.getByRole('alert').filter({ hasText: 'Could not forget permanently' });
@@ -245,6 +247,7 @@ test('play first and leave each care tool at its trigger', async ({ page }) => {
 test('explain the loss and default to keeping a companion', async ({ page }) => {
     await meet(page);
     await button(page, 'Fly').click();
+    await button(page, 'Manage').click();
     const forget = button(page, 'Forget companion');
     for (const cancel of ['Escape', 'Enter']) {
         await forget.click();
@@ -264,6 +267,7 @@ test('explain the loss and default to keeping a companion', async ({ page }) => 
 test('a repeated tap on Forget in landscape cannot confirm removal', async ({ page }) => {
     await meet(page);
     await page.setViewportSize({ width: 480, height: 320 });
+    await button(page, 'Manage').click();
     const forget = button(page, 'Forget companion');
     await forget.scrollIntoViewIfNeeded();
     const box = await forget.boundingBox();

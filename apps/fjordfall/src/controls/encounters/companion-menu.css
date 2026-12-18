@@ -24,6 +24,8 @@ dialog.companion-menu {
 .companion-menu:has(.companion-profile) > [role=alert] button { flex: none; }
 .companion-menu .care-actions button { min-height: 48px; flex-direction: column; }
 .companion-menu .forget-companion { color: var(--ui-warning, #ffbd86); border-color: currentColor; }
+.manage-companion summary { min-height: 44px; padding: 12px 4px; cursor: pointer; }
+.manage-companion .forget-companion { width: 100%; }
 .companion-menu .companion-movement { gap: 8px; }
 .companion-menu .companion-movement button[aria-pressed=true] { background: var(--ui-selected, #163838); }
 .companion-menu .companion-movement button[aria-pressed=true]::after { content: "✓" / ""; }
@@ -42,6 +44,7 @@ dialog.companion-menu {
 .companion-tools button { flex: 1 1 0; min-width: 44px; gap: 4px; }
 .paint-chip { width: 12px; height: 12px; flex: none; border-radius: 50%; }
 .home-preview {
+    position: relative;
     height: clamp(100px, 21dvh, 240px);
     flex: none;
     border-radius: 14px;
@@ -49,6 +52,15 @@ dialog.companion-menu {
     background: linear-gradient(#275576, #a3d9dc 73%, #739b92 73%, #51776c);
 }
 .home-preview canvas { position: static; display: block; width: 100%; height: 100%; pointer-events: none; }
+.home-preview button {
+    position: absolute;
+    bottom: 4px;
+    left: 4px;
+    width: 44px;
+    height: 44px;
+    font-size: 22px;
+}
+.home-preview button:last-child { left: auto; right: 4px; }
 .home-porch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .home-porch label { display: grid; justify-content: stretch; gap: 4px; }
 .friend-stage {
