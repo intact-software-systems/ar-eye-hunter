@@ -72,3 +72,20 @@ tiny, wide and ordinary signs. Peer review prompted the uninterrupted
 walk instead of starting at each destination. Phone WebKit passed the
 two offline cabin visits and creation and export of the guest route.
 The initial navigation script had to open Worlds before Home.
+
+### A wider engine and a return visit
+
+A full-width drawing changed the cabin landing from x −8 to x −6.53.
+Checking height exposed a second problem. Landing on an edited column
+uses its highest surface. Visitors could arrive on the workshop roof
+and walk over a sign while appearing to have visited the interior on
+the map. The wider cabin now aligns the engine's right side with the
+helm and has skylights above both the engine and the landing. The
+workshop doorway also has a skylight over the landing.
+
+All 21 island and landmark checks passed including ship and shore
+exits with a full-width engine, disembarking away from the berth,
+and eye height through each sign. All three WebKit phone journeys
+passed. Both graphics levels now reload offline from Home and reopen
+the saved project before visiting the cabin. Physical devices and
+unaided wayfinding remain untested.

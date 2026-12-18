@@ -24,6 +24,9 @@ it('sails the whale past its berth', () => {
         frame = play.advance(1 / 60, { ...idleInput, move: 1, interact: i === 12 });
     }
     expect(frame.camera.z).toBeLessThan(0);
+    expect(play.walkingView()).toBeUndefined();
+    play.advance(1 / 60, { ...idleInput, interact: true });
+    expect(play.walkingView()?.z).toBeLessThan(0);
 });
 it('fits the incoming engine under the roof beside both return signs', () => {
     const world = secretIslands('repair', secretIslands('test').objects[0].sketch);
@@ -74,7 +77,7 @@ it.each(['Spring', 'Winter'] as const)('walks the garden bridges to a workshop a
         frame = play.advance(1 / 60, { ...idleInput, move: 1 });
     }
     expect(frame.camera.z).toBeLessThan(-35);
-    expect(world.terrain.edits['6,4,-36']).toBe('Rock');
+    expect(world.terrain.edits['6,4,-37']).toBe('Rock');
     for (let i = 0; i < 720 && frame.camera.z < 6; i++) {
         frame = play.advance(1 / 60, { ...idleInput, move: -1 });
     }
@@ -94,6 +97,7 @@ it('sends only the chosen sign around three stops and comes home', () => {
         for (let i = 0; i < 185 && Math.abs(frame.camera.z - goal) > 1; i++) {
             frame = play.advance(1 / 60, { ...idleInput, move: 1 });
         }
+        expect(frame.camera.y).toBeLessThan(2);
         expect(Math.abs(frame.camera.z - goal)).toBeLessThan(1);
     }
 });
@@ -111,6 +115,24 @@ it.each([1, 64])('returns from the pines with a %i cell sign', (size) => {
         for (let i = 0; i < 180 && Math.abs(frame.camera.z - goal) > 1; i++) {
             frame = play.advance(1 / 60, { ...idleInput, move: 1 });
         }
+        expect(frame.camera.y).toBeLessThan(2);
         expect(Math.abs(frame.camera.z - goal)).toBeLessThan(1);
     }
+});
+
+it.each(['ship', 'shore'])('leaves a full width engine for the %s without waiting', (destination) => {
+    const grid = Array<number>(4096).fill(3);
+    const world = secretIslands('guest', { ...secretIslands('sample').objects[0].sketch, grid });
+    expect(validateWorld(world)).toEqual([]);
+    const play = new SoloPlay(world);
+    let frame = play.advance(0, idleInput);
+    for (let i = 0; i < 130 && frame.camera.x > -5; i++) {
+        frame = play.advance(1 / 60, { ...idleInput, move: 1 });
+    }
+    expect(frame.camera.y).toBeLessThan(2);
+    expect(frame.camera.x).toBeCloseTo(-8, 1);
+    for (let i = 0; i < 185 && frame.camera.x < -5; i++) {
+        frame = play.advance(1 / 60, { ...idleInput, move: 1, strafe: destination === 'shore' && frame.camera.x < -6 ? 1 : 0 });
+    }
+    expect(frame.camera.z).toBeCloseTo(destination === 'shore' ? 9.5 : 7, 1);
 });

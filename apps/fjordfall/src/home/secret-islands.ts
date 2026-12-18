@@ -1,5 +1,5 @@
 import { defaults } from '../abilities/ability.ts';
-import type { Sketch } from '../drawing/extrusion.ts';
+import { computeSize, computeVolume, type Sketch } from '../drawing/extrusion.ts';
 import { extrude } from '../library/village/village-drawing.ts';
 import { pine } from '../terrain/archipelago-shore.ts';
 import { baseLevel, createTerrain, type TerrainMaterial } from '../terrain/landscapes.ts';
@@ -36,13 +36,16 @@ export function secretIslands(id: string, heart?: Sketch, route?: SecretRoute) {
 }
 
 function whaleCabin(world: FjordWorld, edits: Record<string, TerrainMaterial>, heart?: Sketch): WorldObject[] {
-    for (let x = -11; x <= -5; x++) {
+    // Align the right-hand exit with the helm, even for full-width drawings.
+    const engine = heart ?? wheel;
+    const engineX = -8.4 - computeSize(computeVolume(engine), .5).width / 2;
+    for (let x = -13; x <= -5; x++) {
         for (let z = -2; z <= 8; z++) {
             edits[[x, -1, z].join(',')] = 'Wood';
-            if (!(x === -9 && z === 6 || x === -8 && z === -1 || x === -6 && z === 3)) {
+            if (!((x === -9 || x === Math.floor(engineX)) && z === 6 || x === -8 && z === -1 || x === -6 && z === -1)) {
                 edits[[x, 4, z].join(',')] = 'Wood';
             }
-            if (x === -11 || x === -5 || z === -2 || z === 8) {
+            if (x === -13 || x === -5 || z === -2 || z === 8) {
                 for (let y = 0; y < 4; y++) {
                     if (y !== 1 || z !== 4) {
                         edits[[x, y, z].join(',')] = 'Wood';
@@ -60,9 +63,9 @@ function whaleCabin(world: FjordWorld, edits: Record<string, TerrainMaterial>, h
             abilities: { ...defaults, enabled: ['Drive', 'Float', 'Teleport'], destination: 'heart' }
         },
         {
-            ...createObject(world, 'heart', { x: -8.5, z: 6 }),
+            ...createObject(world, 'heart', { x: engineX, z: 6 }),
             name: 'Engine heart',
-            sketch: heart ?? wheel,
+            sketch: engine,
             scale: .5,
             solid: false
         },
@@ -74,7 +77,7 @@ function whaleCabin(world: FjordWorld, edits: Record<string, TerrainMaterial>, h
             abilities: { ...defaults, enabled: ['Teleport'], destination: 'whale' }
         },
         {
-            ...createObject(world, 'exit', { x: -6, z: 3 }),
+            ...createObject(world, 'exit', { x: -6, z: -.5 }),
             name: 'Return to shore',
             sketch: wheel,
             scale: 2,
@@ -186,6 +189,7 @@ function workshopTrail(world: FjordWorld, edits: Record<string, TerrainMaterial>
         sketch: wheel
     }, { ...createObject(world, 'entry', { x: 5.75, z: -35.5 }), name: 'Workshop door', solid: false, sketch: wheel }];
     delete edits['5,4,-36'];
+    delete edits['6,4,-36'];
     delete edits['6,4,-42'];
     function clue(x: number, z: number, destination: string, name: string) {
         signs.push({
