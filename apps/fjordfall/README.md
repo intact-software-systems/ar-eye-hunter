@@ -74,7 +74,9 @@ offline. Its **Cold visit** attachment lists each transfer.
 
 Choose **Create** (Start drawing on your first visit, Draw new when returning)
 to open a canvas. Tap a recent project or **Continue** to resume.
-**Worlds → Home** brings you back. You can also open [the editor directly](http://localhost:5181/#studio).
+Tap **Home** in the upper left of Draw, Create, Build or Play to return to the opening screen.
+In a shared room, you can save a copy or cancel before leaving. **Worlds → Home** also works in a solo editor.
+You can open [the editor directly](http://localhost:5181/#studio).
 
 Choose **Play** (Choose world) for adventures, saved worlds and new landscapes.
 **My worlds** filters the list to your saves. **Quick world** brings landscapes

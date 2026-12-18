@@ -120,7 +120,7 @@ function Workspace({ studio, audio, view, returnToPlay, challengeState, home }: 
                 )}
                 {view.mode === 'Draw'
                     ? <DrawingTools studio={studio} />
-                    : <Stage returnToPlay={returnToPlay} studio={studio} view={view} audio={audio} />}
+                    : <Stage home={home} returnToPlay={returnToPlay} studio={studio} view={view} audio={audio} />}
                 {(view.mode === 'Build' || view.mode === 'Create' || view.testing) && (
                     <Inspector
                         key={view.world.id}

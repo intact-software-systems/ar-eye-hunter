@@ -11,7 +11,7 @@ import {
     type Ability
 } from '../../abilities/ability.ts';
 import { withTravelPart } from '../../abilities/travel-design.ts';
-import { GuestDeparture } from '../../multiplayer/room-copy-actions.tsx';
+import { RoomDeparture } from '../../multiplayer/room-copy-actions.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import type { Studio } from '../../world/studio.ts';
 import type { PlayerInput } from '../input/player-input.ts';
@@ -174,7 +174,7 @@ export function PlayControls({ studio, reset, input }: PlayControlsProps) {
         return (
             <>
                 {studio.room.access.paused && <strong role="status">Paused by host</strong>}
-                <GuestDeparture studio={studio} room={studio.room} input={input} />
+                <RoomDeparture studio={studio} room={studio.room} input={input} />
             </>
         );
     }

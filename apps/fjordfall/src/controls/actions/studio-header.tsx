@@ -15,6 +15,7 @@ import { QuickMessages } from '../../multiplayer/quick-messages.tsx';
 import type { Studio } from '../../world/studio.ts';
 import { ObjectCommands } from '../build/object-commands.tsx';
 import type { SoundBank } from '../sound-bank.ts';
+import { HomeButton } from './home-button.tsx';
 
 interface StudioHeaderProps {
     readonly resume: boolean;
@@ -46,6 +47,7 @@ export function StudioHeader({ studio, audio, challengeState, home, resume }: St
     return (
         <header onSubmitCapture={() => audio.unlock()}>
             <div className="studio-bar">
+                <HomeButton studio={studio} home={home} />
                 <LibraryMenu home={home} studio={studio} menu={menu} />
                 <History studio={studio} />
                 {workshop && <ObjectCommands studio={studio} item={workshop} />}

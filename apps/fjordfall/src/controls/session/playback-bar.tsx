@@ -12,6 +12,7 @@ import { QuickMessages } from '../../multiplayer/quick-messages.tsx';
 import { explorerGestures } from '../../play/explorer-gesture.ts';
 import { bridgeReach } from '../../play/rainbow-bridge.ts';
 import { useResidentChoice } from '../../terrain/resident-choice.tsx';
+import { HomeButton } from '../actions/home-button.tsx';
 import { PlayControls, TrialInstructions } from '../actions/session-bar.tsx';
 import { PhotoMode } from '../album/photo-mode.tsx';
 import { shotLabels, TripShots } from '../album/trip-shots.tsx';
@@ -39,6 +40,7 @@ export function PlaybackBar(controls: PlaybackControls) {
     return (
         <>
             <div className="hud top">
+                {props.home && <HomeButton studio={studio} home={props.home} input={input} />}
                 {canAdjust && <PlayMenu {...controls} />}
                 {props.backHome
                     ? <button onClick={props.backHome}>Back home</button>

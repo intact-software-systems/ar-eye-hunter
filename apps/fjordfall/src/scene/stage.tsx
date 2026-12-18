@@ -4,6 +4,7 @@ import {
     type RefObject
 } from 'react';
 
+import { HomeButton } from '../controls/actions/home-button.tsx';
 import { PlayControls } from '../controls/actions/session-bar.tsx';
 import { bindBuildGestures } from '../controls/build/bind-build-gestures.ts';
 import { localSculpt } from '../controls/build/build-selection.ts';
@@ -24,12 +25,13 @@ import { useStageScene } from './use-stage-scene.ts';
 interface StageProps {
     readonly onLantern?: (lit: boolean) => void;
     readonly returnToPlay?: ReturnToPlay;
+    readonly home?: () => void;
     readonly backHome?: () => void;
     readonly studio: Studio;
     readonly view: StudioView;
     readonly audio: SoundBank;
 }
-export function Stage({ studio, view, audio, backHome, returnToPlay, onLantern }: StageProps) {
+export function Stage({ studio, view, audio, home, backHome, returnToPlay, onLantern }: StageProps) {
     const surface = useStageScene(studio, view, onLantern);
     const { canvas, scene, issue, generation, retry, overlay, from, to, draft, world } = surface;
     const { mode } = view;
@@ -68,10 +70,14 @@ export function Stage({ studio, view, audio, backHome, returnToPlay, onLantern }
                     <text>{to.name}</text>
                 </svg>
             )}
+            {issue && mode === 'Play' && home && (
+                <div className="hud top"><HomeButton studio={studio} home={home} /></div>
+            )}
             {issue && <GraphicsFailure studio={studio} issue={issue} retry={retry} backHome={backHome} />}
             {scene && mode === 'Play' && canvas.current && (
                 <PlaySession
                     returnToPlay={returnToPlay}
+                    home={home}
                     demo={backHome ? view : undefined}
                     backHome={backHome}
                     key={view.testing ? 'private' : studio.room?.round}

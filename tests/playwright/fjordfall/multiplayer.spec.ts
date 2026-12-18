@@ -1289,3 +1289,22 @@ test('a visiting racer can win the course while both players see the same finish
     await leave(visitor);
     await leave(page);
 });
+
+test('Home lets a host cancel in Edit or confirm leaving from Play', async ({ page }) => {
+    const host = await startPlayer(page);
+    await button(page, 'Try the trout').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await share(host);
+    const departure = page.getByRole('dialog', { name: 'Leave room?' });
+    await button(page, 'Home screen').click();
+    await departure.getByRole('button', { name: 'Cancel' }).click();
+    await expect(button(page, 'Host · 1')).toBeVisible();
+    await button(page, 'Enter world').click();
+    await expect(button(page, 'Edit world')).toBeVisible();
+    await button(page, 'Home screen').click();
+    await expect(departure.getByRole('button', { name: 'Save local copy' })).toBeVisible();
+    await departure.getByRole('button', { name: 'Leave room' }).click();
+    await expect(button(page, 'Continue')).toBeVisible();
+    await button(page, 'Continue').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+});

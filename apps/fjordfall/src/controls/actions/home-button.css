@@ -1,0 +1,42 @@
+.studio .studio-bar > button.go-home,
+.play .hud.top > button.go-home {
+    flex: 0 0 44px;
+    height: 44px;
+    flex-direction: column;
+    padding: 0;
+    gap: 1px;
+    font-size: 12px;
+    line-height: 1;
+    font-weight: 700;
+    touch-action: manipulation;
+}
+
+@media (orientation: landscape) and (max-width: 528px) {
+    .studio .studio-bar {
+        padding-left: 0;
+        gap: 0;
+    }
+    .studio .studio-bar .save {
+        flex-basis: 52px;
+        font-size: 12px;
+    }
+}
+
+@media (orientation: landscape) and (min-width: 480px) and (max-width: 528px) {
+    .studio.build:has(.selection-actions) .studio-bar { padding-right: 196px; }
+    .studio.build:has(.selection-actions) .view-tools {
+        left: calc(100dvw - env(safe-area-inset-left) - env(safe-area-inset-right) - 196px);
+        width: 196px;
+        gap: 2px;
+    }
+}
+
+@media (orientation: landscape) and (max-width: 443px) {
+    .studio.workshop .studio-bar { padding-right: 0; }
+    .studio.workshop .camera-trigger {
+        inset: 4px 4px auto auto;
+        width: auto;
+        padding: 0;
+    }
+    .studio.workshop .camera-trigger > button { flex: none; font-size: 13px; }
+}

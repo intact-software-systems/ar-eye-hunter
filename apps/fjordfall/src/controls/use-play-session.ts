@@ -30,6 +30,7 @@ import type { SoundBank } from './sound-bank.ts';
 export interface SessionProps {
     readonly returnToPlay?: ReturnToPlay;
     readonly demo?: StudioView;
+    readonly home?: () => void;
     readonly backHome?: () => void;
     readonly scene: FjordScene;
     readonly canvas: HTMLCanvasElement;
