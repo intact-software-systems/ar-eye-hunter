@@ -12,6 +12,7 @@ import { RateLimiter } from '../resilience/rate-limiter.ts';
 import { computeIndexedDbFairnessReservation } from './compute-indexed-db-fairness-reservation.ts';
 import { computeIndexedDbQueueRelease } from './compute-indexed-db-queue-release.ts';
 import { toValidatedResourceInboxReleases } from './compute-resource-inbox-release.ts';
+import { toValidatedResourceInboxRenewals } from './compute-resource-inbox-renewal.ts';
 import { hasAdvertisedDequeueWork, type DequeueController } from './dequeue/dequeue-controller.ts';
 import {
     decodeStoredResourceEntry,
@@ -84,6 +85,7 @@ import {
 } from './ResourceEntry.ts';
 import { DEFAULT_RESOURCE_INBOX_RETRY_POLICY } from './ResourceInboxRetryPolicy.ts';
 import { writeComputedIndexedDbQueueMutations } from './write-computed-indexed-db-queue-mutations.ts';
+import { writeIndexedDbQueueRenewals } from './write-indexed-db-queue-renewals.ts';
 
 export { IndexedDbQueueWriteConflictError } from './indexed-db-queue-write-conflict-error.ts';
 
@@ -385,6 +387,30 @@ export class IndexedDbQueueBox implements QueueBoxResourceEntryRepository {
                 throw computed.left;
             }
             return await this.#write(db, computed.right);
+        }
+        finally {
+            operation.release();
+        }
+    }
+
+    async renewReservations(observed: readonly ResourceEntry[]): Promise<Map<Key, ResourceEntry>> {
+        const validated = toValidatedResourceInboxRenewals(observed);
+        if (validated.length === 0) {
+            return new Map<Key, ResourceEntry>();
+        }
+        const operation = this.#connection.beginOperation();
+        try {
+            const decision = this.#observer.observe({ owner: 'al-work', kind: 'work-write' });
+            if (decision instanceof Promise) {
+                await decision;
+            }
+            const db = await operation.open();
+            return await writeIndexedDbQueueRenewals({
+                db,
+                storeName: this.#storeName,
+                observed: validated,
+                renewedAt: this.#now()
+            });
         }
         finally {
             operation.release();

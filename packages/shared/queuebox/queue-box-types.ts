@@ -469,6 +469,13 @@ export interface QueueBoxResourceEntryRepository
     readWorkPage(request: ResourceInboxWorkPage.Request): Promise<ResourceInboxWorkPage>;
 
     /**
+     * Sets the reservation start of every observed row still RESERVED exactly as observed, and live, to the store's
+     * own clock, the one its reservations stamp and its lease sweep compares against; nothing else in the row moves.
+     * Answers the renewed rows: a row left out is a claim lost to a sweep, a release, its expiry or its removal.
+     */
+    renewReservations(observed: readonly ResourceEntry[]): Promise<Map<Key, ResourceEntry>>;
+
+    /**
      * One storage read per queue naming the lanes a reservation could claim from now: NEW rows, due
      * RETRY rows, overdue RETRY rows (FAIRNESS), reservations past their lease and stale exhausted
      * reservations, the last two advertised at most once per their check's window.

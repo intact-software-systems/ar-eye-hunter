@@ -9,13 +9,14 @@ import {
     toTypeSymbols
 } from './direct-write-sites.mjs';
 
-/** The queue API's row writes, claims and releases; AppInbox, its workers and the ALM stores all go through them. */
+/** The queue API's row writes, claims, renewals and releases: AppInbox, its workers and the ALM stores use them. */
 const QUEUE_WRITE_METHODS = new Set([
     'deleteExpired',
     'enqueue',
     'enqueueIfAbsent',
     'releaseEntries',
     'removeItem',
+    'renewReservations',
     'replaceIfObserved',
     'reserveEntries',
     'reserveOverdueRetryEntries',

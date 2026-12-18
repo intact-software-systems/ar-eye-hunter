@@ -5,6 +5,7 @@ import {
     computeResourceInboxReleaseSchedule,
     toValidatedResourceInboxReleases
 } from '@shared/queuebox/compute-resource-inbox-release.ts';
+import { toValidatedResourceInboxRenewals } from '@shared/queuebox/compute-resource-inbox-renewal.ts';
 import { hasAdvertisedDequeueWork, type DequeueController } from '@shared/queuebox/dequeue/dequeue-controller.ts';
 import {
     isIdempotentHandlerFinalizedRelease,
@@ -459,6 +460,14 @@ export class PSqlQueueBox implements QueueBoxResourceEntryRepository {
             entries,
             timing: { startedAtMs, statementEndedAtMs, endedAtMs: timing.readMonotonicMs(), fallbackCount, members }
         };
+    }
+
+    /** One autocommit statement on the database's clock; this instance's clock takes no part. */
+    async renewReservations(observed: readonly ResourceEntry[]): Promise<Map<Key, ResourceEntry>> {
+        const renewed = await this.resourceInbox.reservations.renewReserved(
+            toValidatedResourceInboxRenewals(observed).map(computeResourceInboxObservation)
+        );
+        return new Map(renewed.map((entry) => [entry.key, entry]));
     }
 
     async enqueue(resourceEntry: ResourceEntry): Promise<ResourceEntry | undefined> {

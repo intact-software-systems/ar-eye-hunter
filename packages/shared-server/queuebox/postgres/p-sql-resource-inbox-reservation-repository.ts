@@ -35,6 +35,8 @@ import {
 } from './read-resource-inbox-work-presences.ts';
 import {
     releaseObservedResourceInboxEntries,
+    renewObservedResourceInboxReservations,
+    type ResourceInboxObservation,
     type ResourceInboxObservedRelease
 } from './replace-observed-resource-inbox-entry.ts';
 import { requeueObservedResourceInboxDeliveryFailure } from './requeue-observed-resource-inbox-delivery-failure.ts';
@@ -393,6 +395,15 @@ export class PSqlResourceInboxReservationRepository {
                 ? released.get(release.expectedRowId) ?? null
                 : null
         );
+    }
+
+    /** The renewed rows, in one statement; a row still reserved as observed is renewed, every other is left out. */
+    async renewReserved(observations: readonly ResourceInboxObservation[]): Promise<readonly ResourceEntry[]> {
+        if (observations.length === 0) {
+            return [];
+        }
+        const rows = await renewObservedResourceInboxReservations(this.sql, observations);
+        return rows.map(toDomain);
     }
 
     async requeueObservedDeliveryFailure(

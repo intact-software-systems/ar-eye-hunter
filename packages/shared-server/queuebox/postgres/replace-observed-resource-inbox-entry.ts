@@ -1,4 +1,5 @@
 import type { ResourceInboxReleaseSchedule } from '@shared/queuebox/compute-resource-inbox-release.ts';
+import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 
 import { PSqlFragment } from '../../postgres/p-sql-fragment.ts';
 import type { PSqlSql } from '../../postgres/p-sql-sql.ts';
@@ -143,6 +144,26 @@ export async function releaseObservedResourceInboxEntries(
             as observed(${OBSERVED_RECORDSET_COLUMNS}, status text, attempts bigint, "retryDelayMs" bigint,
                         "dueCappedAtExpiry" boolean)
         where ${OBSERVED_ROW_PREDICATE}
+        returning resource_inbox.*
+    `.toPlannedPerExecution();
+    return await sql<ResourceInboxRow[]>(...statement.toStatement());
+}
+
+/**
+ * Every renewal in one statement: each row still reserved as observed gets a reservation start on the database's
+ * clock, the clock its reservations stamp and its lease sweep compares against; a row missing from the answer moved.
+ */
+export async function renewObservedResourceInboxReservations(
+    sql: PSqlSql,
+    observations: readonly ResourceInboxObservation[]
+): Promise<readonly ResourceInboxRow[]> {
+    const statement = PSqlFragment.of`
+        update resource_inbox
+        set start_ts = now() at time zone 'UTC'
+        from jsonb_to_recordset(${observations.map(toObservedColumns)}::jsonb)
+            as observed(${OBSERVED_RECORDSET_COLUMNS})
+        where ${OBSERVED_ROW_PREDICATE}
+          and resource_inbox.ri_status = ${EntityStatus.RESERVED}
         returning resource_inbox.*
     `.toPlannedPerExecution();
     return await sql<ResourceInboxRow[]>(...statement.toStatement());

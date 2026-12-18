@@ -17,6 +17,7 @@ import {
     computeResourceInboxRelease,
     toValidatedResourceInboxReleases
 } from './compute-resource-inbox-release.ts';
+import { computeResourceInboxRenewal, toValidatedResourceInboxRenewals } from './compute-resource-inbox-renewal.ts';
 import { hasAdvertisedDequeueWork, type DequeueController } from './dequeue/dequeue-controller.ts';
 import {
     readInMemoryQueueDueClaimEntries,
@@ -343,6 +344,24 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
 
         this.applyEntries(replacements).publish();
         return released;
+    }
+
+    async renewReservations(observed: readonly ResourceEntry[]): Promise<Map<Key, ResourceEntry>> {
+        const renewedAt = this.now();
+        const renewed = new Map<Key, ResourceEntry>();
+        const replacements: (readonly [string, ResourceEntry])[] = [];
+        for (const entry of toValidatedResourceInboxRenewals(observed)) {
+            const key = toKeyAsString(entry.key);
+            const updated = computeResourceInboxRenewal(this.data.get(key), entry, renewedAt);
+            if (updated !== undefined) {
+                replacements.push([key, updated]);
+                renewed.set(toResourceEntryKey(key), toResourceEntrySnapshot(updated));
+            }
+        }
+        if (replacements.length > 0) {
+            this.applyEntries(replacements).publish();
+        }
+        return renewed;
     }
 
     /** The live row a release may write, or the lost reservation the whole batch rolls back on. */
