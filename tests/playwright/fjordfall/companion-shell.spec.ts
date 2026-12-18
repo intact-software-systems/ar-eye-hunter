@@ -92,9 +92,14 @@ test('a walk with my drawing earns one shell for its home and keeps its tricks o
     });
     await context.setOffline(true);
     await page.reload();
-    for (const name of ['Enter world', 'My companion']) {
-        await button(page, name).click();
-    }
+    await button(page, 'Enter world').click();
+    await page.clock.pauseAt(new Date(start.getTime() + 360000));
+    await advanceFrames(page, 2);
+    const map = page.getByRole('dialog', { name: 'Exploration map' });
+    await button(page, 'Map').click();
+    await expect(map).toContainText('You · 0, 10 ·');
+    await button(page, 'Back').click();
+    await button(page, 'My companion').click();
     const stage = page.getByLabel('Welcome home');
     await expect(stage).toHaveCount(0);
     await welcome.click();
@@ -102,9 +107,16 @@ test('a walk with my drawing earns one shell for its home and keeps its tricks o
     await expect(page.getByText('Celebrate · Skip')).toBeVisible();
     await picture(page, 'still');
     await button(page, 'Skip').click();
+    // The first keydown must reach play without a refocus, another tap or a timer.
+    await page.keyboard.down('w');
+    await advanceFrames(page, 10);
+    await page.keyboard.up('w');
     await expect(page.getByRole('dialog')).toHaveCount(0);
+    await button(page, 'Map').click();
+    await expect(map).toContainText('You · 0, 7 ·');
+    await picture(page, 'walk-after-skip');
+    await button(page, 'Back').click();
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await page.clock.pauseAt(new Date(start.getTime() + 360000));
     await button(page, 'My companion').click();
     await welcome.click();
     await advanceFrames(page, 16);

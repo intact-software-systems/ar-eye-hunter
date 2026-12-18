@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 import { button, picture, worldFile } from './studio-controls.ts';
 
@@ -69,4 +70,64 @@ test('short path from a first stroke to a deliberate reply', async ({ page }) =>
     });
     await picture(page, 'short-path');
     expect(replied - first).toBeLessThan(30_000);
+});
+
+test('closing offline between archive and arrival leaves one drawing after retry', async ({ page, context }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const paper = (await worldFile(page)).world;
+    await button(page, 'Close').click();
+    await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+    });
+    await context.setOffline(true);
+    for (const action of ['Wake up', 'Swing', 'Play now']) {
+        await button(page, action).click();
+    }
+    await expect(button(page, 'Walk now')).toBeEnabled();
+    await page.evaluate(() => {
+        const open = IDBFactory.prototype.open;
+        let library = false;
+        IDBFactory.prototype.open = function (name, version) {
+            const request = open.call(this, name, version);
+            if (name === 'fjordfall-library') {
+                library = true;
+            }
+            if (library && name === 'fjordfall') {
+                request.addEventListener('success', (event) => {
+                    event.stopImmediatePropagation();
+                    document.title = 'World write held';
+                });
+            }
+            return request;
+        };
+    });
+    await button(page, 'Walk now').click();
+    await expect(page).toHaveTitle('World write held');
+    await expect(page.getByText('Saving copy…', { exact: true })).toBeVisible();
+    await page.close();
+    const retry = await context.newPage();
+    await retry.goto('/#studio');
+    const reopened = (await worldFile(retry)).world;
+    expect(reopened).toEqual(paper);
+    await retry.getByText('My library', { exact: true }).click();
+    await expect(button(retry, 'Edit a copy')).toHaveCount(1);
+    const file = retry.waitForEvent('download');
+    await button(retry, 'Export library file').click();
+    const archived = JSON.parse(await readFile(await (await file).path(), 'utf8'));
+    expect(archived.world.sketch).toEqual(paper.sketch);
+    await retry.getByText('My library', { exact: true }).click();
+    await button(retry, 'Close').click();
+    for (const action of ['Wake up', 'Swing', 'Play now', 'Walk now', 'Edit world']) {
+        await button(retry, action).click();
+    }
+    const placed = (await worldFile(retry)).world;
+    expect(placed.objects).toHaveLength(1);
+    expect(placed.objects[0].libraryVersion).toBe(archived.id);
+    expect(placed.objects[0].id).not.toBe(archived.world.objects[0].id);
+    expect(placed.objects[0].parts?.[0].id).not.toBe(archived.world.objects[0].parts[0].id);
+    await retry.getByText('My library', { exact: true }).click();
+    await expect(retry.getByRole('heading', { name: 'My creations' })).toBeVisible();
+    await expect(button(retry, 'Edit a copy')).toHaveCount(1, { timeout: 2000 });
 });

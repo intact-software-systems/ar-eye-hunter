@@ -20,11 +20,22 @@ function destination(offer: MoveOffer) {
     return offer.reason + (fresh ? 'New ' : '') + offer.world.name + size;
 }
 
+// A retry must recognise a draft archived just before the tab closed.
+// Only the library source is stable. Launch and swim allocate fresh placement IDs.
+export function wakeSource(preview: WorldObject, id: string): WorldObject {
+    const used = new Set(preview.parts?.map((part) => part.id));
+    let whole = 'wake';
+    for (let index = 1; used.has(whole); index++) {
+        whole = 'wake-' + index;
+    }
+    const parts = preview.parts?.map((part) => part.whole && !part.id ? { ...part, id: whole } : part);
+    return { ...preview, id, parts };
+}
+
 export function WakeArrival({ studio, preview, pose, close, back }: ArrivalProps) {
     const [choices] = useState(() => {
-        const parts = preview.parts?.map((part) => part.whole ? { ...part, id: studio.nextId() } : part);
-        const source = { ...preview, id: studio.nextId(), parts };
-        const { draft } = studio.snapshot();
+        const { world, draft } = studio.snapshot();
+        const source = wakeSource(preview, draft?.id ?? world.id);
         const { offers, origin, swimIssue } = proposeMoves({ studio, source });
         return { source, draft, origin, swimIssue, moves: offers.filter(({ move }) => move !== 'Step ashore') };
     });

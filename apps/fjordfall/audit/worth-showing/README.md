@@ -369,3 +369,34 @@ Chromium JavaScript heap samples after forced collection at 0, 2, 4 and
 The short sequence cannot establish a leak or account for GPU memory.
 A separate browser check held a world write, forced a storage failure,
 retried and reloaded the saved name. Physical interruption remains open.
+
+### Walking immediately after Skip
+
+[Position after the first input](walk-after-skip.png) · [Browser exercise](../../../../tests/playwright/fjordfall/companion-shell.spec.ts)
+
+Closing a dialog alone cannot prove the next key reaches play. After
+reopening offline at (0, 10), freeze the test clock, skip the still
+welcome and press W before the next tick. Ten 75 ms steps later the map
+shows (0, 7). The negative control swallowed the first keydown and stayed
+at (0, 10). The regular walk passed in desktop and touch Chromium and
+emulated iPhone WebKit. No focus repair or second tap was needed.
+
+### Closing the tab during a save
+
+The previous retry exercise kept the app running. A separate
+[offline test](../../../../tests/playwright/fjordfall/wake-arrival.spec.ts)
+now stops the world database from returning its open result after the
+archive write. Close the tab during Saving copy and reopen offline.
+The exported world is unchanged. An editable draft is already in
+My creations. Before the fix, choosing Swing and Walk again produced
+two library drafts for one placement.
+
+The retry now links the fresh placement to the exact version exported
+before retry. The player retains one editable draft even if they stop
+there. Different paper or movement can create a different archive.
+Existing duplicates from earlier builds remain untouched. See [FJ156](../../../../docs/decisions/fjordfall/fj156.md).
+
+Chromium and WebKit both measured **1,971,057 gzip bytes** after the
+retry fix. This leaves 28,943 bytes under the full offline target.
+The interruption is a real tab close with a controlled storage pause.
+Physical power loss and OS eviction remain untested.
