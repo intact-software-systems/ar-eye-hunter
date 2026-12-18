@@ -1,7 +1,6 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import type { ALMessageHandlingPlan, ALStoreDurability } from '../../al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '../../al-contracts/al-runtime.ts';
-import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { toALMessageTraceOrNull } from '../../al-contracts/trace/to-al-message-trace.ts';
 import { NonRetryableException } from '../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
@@ -383,7 +382,7 @@ export class ALInboundAdmittedDelivery {
             claim: {
                 effectId: effect.effectId,
                 leaseUntilMs: effect.leaseUntilMs,
-                expiresAtMs: resolveALMessageExpireAtMs(msg, plan.effective)
+                rowExpiresAtMs: effect.expireAtTimestamp
             }
         });
         if (lease !== undefined && await keepALSessionCopyForClaim(this.admissionStore, lease) === 'retry') {

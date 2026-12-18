@@ -5,12 +5,14 @@ import { retryALInboundLostWrite } from '../admission/retry-al-inbound-lost-writ
 import type { ALInboundAdmissionStore } from '../al-inbound-admission-store.ts';
 import type { ALSessionDeliveryLease } from './compute-al-session-delivery-lease.ts';
 
-/** The claim about to hand a message to the app: its row, when its lease ends, and when the message expires. */
+/**
+ * The claim about to hand a message to the app: its row, when its lease ends, and when the row ends, and with it the
+ * slot the row owns: at the message's lifetime, or at the page's retention for a message that names none.
+ */
 export interface ALSessionClaim {
     readonly effectId: string;
     readonly leaseUntilMs: number | undefined;
-    /** `undefined` for a message that names no lifetime. */
-    readonly expiresAtMs: number | undefined;
+    readonly rowExpiresAtMs: number;
 }
 
 export interface ResolveALSessionClaimLeaseInput {
@@ -20,8 +22,9 @@ export interface ResolveALSessionClaimLeaseInput {
 }
 
 /**
- * The lease a session's copy must last, where the claim about to hand it to the app ends after the lifetime the copy
- * names; `undefined` for any other copy and on the WS server, which hand it on as they did, with no further turn.
+ * The lease a session's copy must last, where the claim about to hand it to the app ends after the row it claims, and so
+ * after the copy's slot; `undefined` for any other copy and on the WS server, which hand it on as they did, with no
+ * further turn.
  */
 export function resolveALSessionClaimLease(input: ResolveALSessionClaimLeaseInput): ALSessionDeliveryLease | undefined {
     const { msg, claim } = input;
@@ -29,8 +32,7 @@ export function resolveALSessionClaimLease(input: ResolveALSessionClaimLeaseInpu
     const seq = msg.ordering?.seq;
     if (
         input.orderingObserver !== 'addressed' || trackKey === undefined || seq === undefined ||
-        claim.leaseUntilMs === undefined || claim.expiresAtMs === undefined ||
-        claim.leaseUntilMs <= claim.expiresAtMs
+        claim.leaseUntilMs === undefined || claim.leaseUntilMs <= claim.rowExpiresAtMs
     ) {
         return undefined;
     }
