@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 
 import { button } from './studio-controls.ts';
 
-export async function enterAsFox(page: Page, landscape: 'Grasslands' | 'Fjordfall') {
+export async function saveVioletFox(page: Page) {
     await page.goto('/');
     await button(page, 'My explorer').click();
     await button(page, 'Fox').click();
@@ -10,6 +10,10 @@ export async function enterAsFox(page: Page, landscape: 'Grasslands' | 'Fjordfal
     await button(page, 'Keep explorer').click();
     await expect(page.getByText('Explorer saved on this device.')).toBeVisible();
     await button(page, 'Done').click();
+}
+
+export async function enterAsFox(page: Page, landscape: 'Grasslands' | 'Fjordfall') {
+    await saveVioletFox(page);
     await button(page, 'Choose world').click();
     await button(page, landscape).click();
     await expect(button(page, 'Camera')).toBeVisible();
@@ -21,8 +25,8 @@ interface CoatSample {
     readonly overWater: boolean;
 }
 
-export function measureCoat(page: Page) {
-    return page.evaluate(() => {
+export function measureCoat(page: Page, view: 'Walker' | 'Pilot' = 'Walker') {
+    return page.evaluate((view) => {
         const source = document.querySelector('canvas')!;
         const capture = document.createElement('canvas');
         capture.width = 180;
@@ -31,7 +35,7 @@ export function measureCoat(page: Page) {
         return new Promise<CoatSample>((resolve) =>
             requestAnimationFrame(() => {
                 context.drawImage(source, 0, 0, 180, 240);
-                const pixels = context.getImageData(55, 90, 70, 140).data;
+                const pixels = context.getImageData(55, view === 'Pilot' ? 40 : 90, 70, 140).data;
                 let violet = 0, rows = 0;
                 for (let i = 0; i < pixels.length; i += 4) {
                     const [r, g, b] = pixels.subarray(i, i + 3);
@@ -52,5 +56,5 @@ export function measureCoat(page: Page) {
                 resolve({ violet, row: rows / violet, overWater: water > 24 * 20 * .75 });
             })
         );
-    });
+    }, view);
 }

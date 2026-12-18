@@ -8,7 +8,7 @@ import { stream } from './stage-terrain.ts';
 export function play(
     stage: SceneStage,
     frame: PlayFrame,
-    { focus, walker, gesture, activity }: FjordScene.PlayOptions = {}
+    { focus, walker, gesture, activity, pilot }: FjordScene.PlayOptions = {}
 ) {
     const entering = !stage.playing;
     stage.playing = true;
@@ -18,18 +18,6 @@ export function play(
     stage.playTime = frame.tick / 60;
     stage.scene.fog = stage.daylight.fog;
     stage.selection.visible = false;
-    stage.avatars.show(
-        visiblePlayers(frame, frame.occupied ? stage.objects.get(frame.occupied)?.deckHeight : undefined),
-        {
-            seconds: stage.playTime,
-            reduced: stage.reducedMotion.matches,
-            activity,
-            gesture,
-            snow: stage.terrain?.weather === 'Snow',
-            outdoors: !!stage.terrain,
-            shelter: stage.weather.shelter
-        }
-    );
     stage.water.play(frame, stage.graphics.level, stage.reducedMotion.matches);
     const { x, y, z, yaw, pitch } = frame.camera;
     stage.camera.position.set(x, y, z);
@@ -43,6 +31,21 @@ export function play(
     }
     stage.camera.rotation.set(pitch, yaw, frame.camera.roll ?? 0, 'YXZ');
     showPlayPoses(stage, frame, focus);
+    const vehicle = frame.occupied ? stage.objects.get(frame.occupied) : undefined;
+    stage.avatars.show(
+        visiblePlayers(frame, vehicle?.deckHeight),
+        {
+            seconds: stage.playTime,
+            reduced: stage.reducedMotion.matches,
+            vehicle,
+            pilot,
+            activity,
+            gesture,
+            snow: stage.terrain?.weather === 'Snow',
+            outdoors: !!stage.terrain,
+            shelter: stage.weather.shelter
+        }
+    );
     stage.smoke.play(frame.tick, frame.camera, {
         workshop: stage.destination === 'The Forgotten Valley' && frame.poses.some((pose) =>
                 pose.id === 'workshop' && pose.lit

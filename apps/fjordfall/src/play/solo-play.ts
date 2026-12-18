@@ -277,6 +277,18 @@ export class SoloPlay {
         this.performance = { name, start: this.session.completedTicks + this.session.tick };
     }
 
+    get pilot() {
+        const player = this.session.players.get('solo');
+        const vehicle = player?.driver;
+        if (
+            !player?.thirdPerson || !vehicle || this.session.access || this.session.previewId ||
+            vehicle.item.abilities?.rideable || vehicle.load ||
+            !vehicle.item.abilities?.enabled.some((a) => a === 'Drive' || a === 'Fly')
+        ) {
+            return;
+        }
+        return vehicle.flying ? 'Fly' as const : 'Drive' as const;
+    }
     get explorerActivity() {
         return explorerActivity(this.session);
     }

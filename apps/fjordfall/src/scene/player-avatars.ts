@@ -5,8 +5,10 @@ import type { ExplorerActivity } from '../play/explorer-activity.ts';
 import type { GesturePose } from '../play/explorer-gesture.ts';
 import type { PlayFrame } from '../play/solo-play.ts';
 import { eyeHeight } from '../play/visibility.ts';
+import type { CreationMesh } from './creations/creation-mesh.ts';
 import { ExplorerModel } from './explorer/explorer-model.ts';
 import { ExplorerStride } from './explorer/explorer-stride.ts';
+import { SeatedPilot } from './explorer/seated-pilot.ts';
 import { LandscapeBlocks } from './landscape/landscape-blocks.ts';
 import { breeze } from './landscape/meadow/meadow-wind.ts';
 import type { WeatherShelter } from './landscape/weather-shelter.ts';
@@ -37,6 +39,8 @@ export function visiblePlayers(frame: PlayFrame, deckHeight: number | undefined)
 interface Presentation {
     readonly seconds: number;
     readonly reduced: boolean;
+    readonly pilot?: 'Drive' | 'Fly';
+    readonly vehicle?: CreationMesh;
     readonly activity?: ExplorerActivity;
     readonly snow?: boolean;
     readonly outdoors?: boolean;
@@ -72,8 +76,14 @@ export class PlayerAvatars extends THREE.Group {
     }
 
     show(players: PlayFrame['players'], view?: Presentation) {
+        const vehicle = view?.pilot && view.vehicle?.root.visible ? view.vehicle : undefined;
+        let pilot: SeatedPilot | undefined;
         for (let index = this.children.length - 1; index >= 0; index--) {
             const avatar = this.children[index];
+            if (avatar instanceof SeatedPilot && avatar.vehicle === vehicle) {
+                pilot = avatar;
+                continue;
+            }
             if (
                 !players.some((player) => player.id === avatar.name) ||
                 isLocal(avatar.name, view) !== (avatar instanceof ExplorerModel)
@@ -81,6 +91,13 @@ export class PlayerAvatars extends THREE.Group {
                 this.remove(avatar);
                 this.release(avatar);
             }
+        }
+        if (vehicle && view) {
+            if (!pilot) {
+                pilot = new SeatedPilot(this.design, vehicle);
+                this.add(pilot);
+            }
+            pilot.sit(view.seconds, view.reduced, view.pilot === 'Fly');
         }
         for (const player of players) {
             let avatar = this.children.find((child) => child.name === player.id);

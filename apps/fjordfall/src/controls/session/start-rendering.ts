@@ -42,6 +42,7 @@ export function sceneOptions(
     return {
         focus: filming && filming.tripCamera.shot !== 'Steady' ? undefined : focus,
         walker: sandbox ? walker : undefined,
+        pilot: play?.pilot,
         activity: !walker || walker.thirdPerson ? play?.explorerActivity : undefined,
         gesture: walker?.thirdPerson ? play?.gesturePose : undefined
     };

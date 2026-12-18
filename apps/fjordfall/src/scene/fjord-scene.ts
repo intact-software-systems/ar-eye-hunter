@@ -64,6 +64,7 @@ export namespace FjordScene {
         readonly focus?: string;
         readonly walker?: GroundPoint;
         readonly gesture?: GesturePose;
+        readonly pilot?: 'Drive' | 'Fly';
         readonly activity?: ExplorerActivity;
     }
 }

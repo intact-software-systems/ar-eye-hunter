@@ -4,6 +4,7 @@ import {
     type Page
 } from '@playwright/test';
 
+import { measureCoat, saveVioletFox } from './explorer-controls.ts';
 import {
     button,
     drawBoot,
@@ -19,8 +20,8 @@ async function choose(page: Page, ...names: string[]) {
     }
 }
 
-test('drive a winged boot, lift off and keep its colours offline and on another device', async ({ page, browser, context, baseURL }) => {
-    await page.goto('/');
+test('pilot a winged boot as my fox and keep its colours offline and on another device', async ({ page, browser, context, baseURL }) => {
+    await saveVioletFox(page);
     await choose(page, 'Start drawing', 'Draw mine');
     await drawBoot(page);
     await choose(page, 'Make 3D');
@@ -31,12 +32,19 @@ test('drive a winged boot, lift off and keep its colours offline and on another 
     await picture(page, 'road-boot');
     await choose(page, 'Choose world', 'Fjordfall · 0 objects', 'Start driving');
     await expect(button(page, 'Exit Creation 1')).toBeVisible();
+    const coat = async () => (await measureCoat(page, 'Pilot')).violet;
     await page.keyboard.down('w');
     await expect(page.getByText(/^[1-9][0-9]* km\/h$/)).toBeVisible();
+    await expect.poll(coat, { timeout: 2500 }).toBeGreaterThan(3);
     await picture(page, 'on-road');
     await page.keyboard.press('r', { delay: 900 });
     await page.keyboard.up('w');
+    await expect(button(page, 'Land')).toBeVisible();
+    await expect.poll(coat).toBeGreaterThan(3);
     await picture(page, 'airborne');
+    await choose(page, 'Camera');
+    await expect.poll(coat).toBe(0);
+    await picture(page, 'pilot-view');
     await choose(page, 'Exit Creation 1');
     await expect(page.getByText('Land before getting out.', { exact: true })).toBeVisible();
     await choose(page, 'Edit world');

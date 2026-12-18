@@ -224,3 +224,14 @@ Your explorer glances at a companion in sight. The scarf catches the
 breeze outdoors. In snow, try stepping under a roof.
 
 ![A fox swimming in a violet coat](first-play/explorer-swim.png)
+
+## Take the wheel
+
+Draw something you would love to travel in. Choose **Bring to life**,
+give it wings and wheels and start driving in a solo world. Look for
+your explorer sitting on the drawing. Take flight to see them lean
+forward. Tap **Camera** for a view from the driver's seat.
+
+| Driving | Flying |
+| --- | --- |
+| ![My fox driving an orange boot](first-play/fox-driver.png) | ![Flying the same boot through the bridge](first-play/fox-pilot.png) |
