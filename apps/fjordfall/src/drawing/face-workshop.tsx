@@ -15,6 +15,7 @@ import { PreviewCanvas } from '../scene/preview-canvas.tsx';
 import type { FaceDesign, WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { isExposedFace } from './block-mount.ts';
+import { faceDetails } from './face-details.ts';
 import { MountPicker } from './mount-picker.tsx';
 import './face-workshop.css';
 
@@ -89,7 +90,7 @@ export function EditFace(props: FaceProps) {
 function useFaceSession({ studio, source, close, borrow }: SessionProps) {
     const [original] = useState(source);
     function resolveInitialDesign(face: FaceDesign) {
-        return borrow ? { ...face, ...pipEyes } : face;
+        return borrow ? { version: 1 as const, face: face.face, ...pipEyes } : face;
     }
     const [design, change] = useState(() => {
         const suggested = suggestFace(original);
@@ -238,6 +239,19 @@ interface FaceAppearanceProps {
 }
 
 function FaceAppearance({ design, change }: FaceAppearanceProps) {
+    const [details, show] = useState(false);
+    if (details) {
+        return (
+            <>
+                <button onClick={() => show(false)}>Back to eyes</button>
+                <div className="face-details">
+                    <DetailChoice name="brows" label="Brows" design={design} change={change} />
+                    <DetailChoice name="nose" label="Nose" design={design} change={change} />
+                    <DetailChoice name="mouth" label="Mouth" design={design} change={change} />
+                </div>
+            </>
+        );
+    }
     return (
         <>
             <div className="row">
@@ -261,6 +275,7 @@ function FaceAppearance({ design, change }: FaceAppearanceProps) {
                         {personality}
                     </button>
                 ))}
+                <button onClick={() => show(true)}>Details</button>
             </div>
             <small>
                 {design.style === 'Lid'
@@ -275,5 +290,28 @@ function FaceAppearance({ design, change }: FaceAppearanceProps) {
                 choose={(tint) => change({ ...design, tint })}
             />
         </>
+    );
+}
+
+interface DetailProps extends FaceAppearanceProps {
+    readonly name: keyof typeof faceDetails;
+    readonly label: string;
+}
+
+function DetailChoice({ name, label, design, change }: DetailProps) {
+    const choices = faceDetails[name];
+    function choose(value: string) {
+        const { [name]: previous, ...rest } = design;
+        const selected = choices.find((choice) => choice === value);
+        change(selected ? { ...rest, [name]: selected } : rest);
+    }
+    return (
+        <label>
+            {label}
+            <select value={design[name] ?? ''} onChange={(event) => choose(event.target.value)}>
+                <option value="">None</option>
+                {choices.map((choice) => <option key={choice}>{choice}</option>)}
+            </select>
+        </label>
     );
 }

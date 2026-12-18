@@ -6,6 +6,9 @@ import { partColours } from '../../abilities/part-colours.tsx';
 import { BLOCK_SIZE } from '../../drawing/extrusion.ts';
 import type { Point } from '../../play/visibility.ts';
 import type { FaceDesign } from '../../world/fjord-world.ts';
+import { disposeTree } from '../dispose-tree.ts';
+import { EffectMarks } from '../world-effect/effect-marks.ts';
+import { drawFacialFeatures } from './draw-facial-features.ts';
 import { PebbleEye } from './pebble-eye.ts';
 
 export const pipEyes = {
@@ -22,17 +25,25 @@ interface EyePose {
     readonly shy: boolean;
 }
 export namespace FaceExpression {
-    export type Design = Pick<FaceDesign, 'style' | 'personality' | 'tint' | 'flip'>;
+    export type Design = Pick<FaceDesign, 'style' | 'personality' | 'tint' | 'flip' | 'brows' | 'nose' | 'mouth'>;
 }
 export class FaceExpression {
     readonly root = new THREE.Group();
     private readonly direction = new THREE.Vector3();
     private readonly design: FaceExpression.Design;
     private readonly eyes: PebbleEye[] = [];
+    private readonly features?: EffectMarks;
     private readonly lid?: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
 
     constructor(design: FaceExpression.Design, span: number) {
         this.design = design;
+        if (design.brows || design.nose || design.mouth) {
+            // Four brow strokes, five cheek and nose marks, four mouth marks.
+            this.features = new EffectMarks(13);
+            this.features.scale.setScalar(span);
+            drawFacialFeatures(this.features, design, { gaze: 0, greeting: 0 });
+            this.root.add(this.features);
+        }
         if (design.style === 'Lid') {
             this.lid = new THREE.Mesh(
                 new THREE.PlaneGeometry(BLOCK_SIZE * .94, BLOCK_SIZE),
@@ -91,6 +102,9 @@ export class FaceExpression {
         for (const eye of this.eyes) {
             eye.pose(x * (design.flip ? -.12 : .12), y * .12, open);
         }
+        if (this.features) {
+            drawFacialFeatures(this.features, design, { gaze: x, greeting: attention * (shy ? -.35 : 1) });
+        }
     }
 
     dispose() {
@@ -100,5 +114,8 @@ export class FaceExpression {
         }
         this.lid?.geometry.dispose();
         this.lid?.material.dispose();
+        if (this.features) {
+            disposeTree(this.features);
+        }
     }
 }

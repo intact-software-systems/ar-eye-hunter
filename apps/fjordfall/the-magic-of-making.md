@@ -63,3 +63,16 @@ back one edit at a time.
 | Selecting the left wing | Keeping the other wing straight |
 | --- | --- |
 | ![One multicolour wing selected](first-play/wing-selection.png) | ![A dragon with different wings](first-play/wing-bent.png) |
+
+## Give it a grin
+
+Fill a purple oval, then choose **Make 3D → Bring to life → Face**.
+Try **Pair → Details**. Choose Soft brows, a Button nose and a Smile.
+Watch what happens as the butterfly flies by. Try Wild brows and Fangs
+on the same oval. **None** removes just that detail. With reduced motion
+the butterfly stays put so you can see the expression at rest.
+
+**Keep face** saves the whole expression together. After placing the
+creation, use **Edit creation → Parts → Expression** to change it again.
+
+![A smiling purple pebble in the Face workshop](first-play/smiling-pebble.png)

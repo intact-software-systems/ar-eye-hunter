@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 
-// One drawing effect at a time. The longest rainbow uses 14 samples × 2 sides × 6 colours.
+// Shared scenery capacity fits the longest rainbow with 14 samples × 2 sides × 6 colours.
 export class EffectMarks extends THREE.InstancedMesh<THREE.SphereGeometry, THREE.MeshBasicMaterial> {
     private readonly stamp = new THREE.Object3D();
     private readonly color = new THREE.Color();
     readonly tilt = this.stamp.rotation;
 
-    constructor() {
-        super(new THREE.SphereGeometry(1, 8, 5), new THREE.MeshBasicMaterial(), 168);
+    constructor(capacity = 168) {
+        super(new THREE.SphereGeometry(1, 8, 5), new THREE.MeshBasicMaterial(), capacity);
         this.frustumCulled = false;
         this.raycast = () => {};
     }

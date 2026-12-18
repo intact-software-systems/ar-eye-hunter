@@ -4,6 +4,7 @@ import { abilities } from '../../abilities/ability.ts';
 import { gaits } from '../../abilities/travel-design.ts';
 import { worldEffects } from '../../abilities/world-effect.ts';
 import { AREA, MAX_DEPTH } from '../../drawing/extrusion.ts';
+import { faceDetails } from '../../drawing/face-details.ts';
 import {
     drawingStyles,
     palette,
@@ -172,6 +173,10 @@ export const worldObject = record({
         style: { enum: ['Eye', 'Pair', 'Lid'] },
         personality: { enum: ['Curious', 'Shy'] },
         ...mount
+    }, {
+        brows: { enum: faceDetails.brows },
+        nose: { enum: faceDetails.nose },
+        mouth: { enum: faceDetails.mouth }
     }),
     swim: record({
         mode: { enum: swimModes },
