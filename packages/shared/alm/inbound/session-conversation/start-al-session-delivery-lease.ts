@@ -50,8 +50,11 @@ export function resolveALSessionClaimLease(input: ResolveALSessionClaimLeaseInpu
 
 /** The lease of a claim whose copy the app now holds: stopped once the app returns it. */
 export interface ALSessionDeliveryLeaseRun {
-    /** Cancels a lease not yet written, or waits for one being written, so the completion follows it. */
-    stop(): Promise<void>;
+    /**
+     * Settles as `handing` does, once `handing` has settled and a lease not yet written is cancelled, or one being
+     * written has landed, so the completion follows it.
+     */
+    stopAfter<T>(handing: Promise<T>): Promise<T>;
 }
 
 export interface StartALSessionDeliveryLeaseInput {
@@ -64,7 +67,7 @@ export interface StartALSessionDeliveryLeaseInput {
     readonly clock: Pick<Timers, 'nowMs'>;
 }
 
-const WRITTEN: ALSessionDeliveryLeaseRun = { stop: async () => undefined };
+const WRITTEN: ALSessionDeliveryLeaseRun = { stopAfter: (handing) => handing };
 
 /**
  * Keeps a session's copy as long as the claim that hands it to the app, only while the app holds it: the lease is
@@ -98,11 +101,12 @@ export async function startALSessionDeliveryLease(
     };
     state.cancel = scheduleAtDeadline(timers, writeAtMs, run);
     return {
-        stop: async () => {
-            state.stopped = true;
-            state.cancel();
-            await state.writing;
-        }
+        stopAfter: (handing) =>
+            handing.finally(async () => {
+                state.stopped = true;
+                state.cancel();
+                await state.writing;
+            })
     };
 }
 

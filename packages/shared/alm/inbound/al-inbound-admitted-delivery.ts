@@ -395,17 +395,13 @@ export class ALInboundAdmittedDelivery {
         }
         let dispatched: void | 'completed' | 'retry';
         try {
-            dispatched = await this.dependencies.dispatchInboxEntry(entry, plan, source);
+            const handing = this.dependencies.dispatchInboxEntry(entry, plan, source);
+            // The WS server's every-track lane holds no lease, and so awaits no further turn.
+            dispatched = await (leaseRun === undefined ? handing : leaseRun.stopAfter(handing));
         }
         catch (error) {
             this.recordDispatchDecision(effect, observed.msg, 'port-threw');
             throw error;
-        }
-        finally {
-            // The WS server's every-track lane holds no lease, and so awaits no further turn.
-            if (leaseRun !== undefined) {
-                await leaseRun.stop();
-            }
         }
         if (dispatched === 'retry') {
             this.recordDispatchDecision(effect, observed.msg, 'port-retry');

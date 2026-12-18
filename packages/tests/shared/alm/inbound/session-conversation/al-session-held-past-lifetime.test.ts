@@ -691,6 +691,39 @@ describe('a session whose claim writes its lease only while the app still holds 
         expect(write.writes()).toBe(1);
     });
 
+    // The lease's first attempt waits until the handler has returned, and all three lose: the copy is no longer held, so
+    // the page does not write the lease again.
+    it.each(STORAGES)('on %s, does not write again a lease whose write loses once the handler has returned', async (storage) => {
+        const write = createHeldWrite();
+        const attempts = { made: 0 };
+        const hold = createHold(2);
+        const notices = createHoldingPage(`lease-lost-after-return-${storage}`, storage, hold, {
+            overrides: {
+                commitDeliveryLease: async (commit, lease) => {
+                    attempts.made += 1;
+                    await write.commitDeliveryLease(async () => 'conflict', lease);
+                    return 'conflict';
+                }
+            }
+        });
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await runUntil(notices.page, 0);
+        setPageTime(notices.page, 3_750);
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: 1_250 });
+        await admit(notices.page, { seq: 3, priorSeq: 2 });
+        await runUntil(notices.page, leaseDueMs - 250);
+        setPageTime(notices.page, leaseDueMs);
+        const running = runInboundWorkDueNow(notices.page);
+        await write.started;
+        hold.end();
+        write.release();
+        await running;
+        await runUntil(notices.page, 4_750);
+
+        expect(attempts.made).toBe(3);
+        expect(notices.heard).toEqual([1, 2, 'handled 2', 3]);
+    });
+
     it.each(STORAGES)('on %s, tells nothing to a second tab that looks while the lease is being written', async (storage) => {
         const write = createHeldWrite();
         const hold = createHold(2);
