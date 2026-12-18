@@ -41,16 +41,14 @@ export function ToolTrayHeader({ tray, children }: ToolTrayHeaderProps) {
     return (
         <div ref={header} className={children ? 'workshop-strip' : 'sheet'} {...drag}>
             {children}
-            {(!children || open) && (
-                <button
-                    aria-label={toggle}
-                    aria-expanded={open}
-                    onClick={open ? hide : () => show(true)}
-                >
-                    {children && <ChevronDown />}
-                    {children ? 'Hide' : toggle}
-                </button>
-            )}
+            <button
+                aria-label={toggle}
+                aria-expanded={open}
+                onClick={open ? hide : () => show(true)}
+            >
+                {children && (open ? <ChevronDown /> : <ChevronUp />)}
+                {children && open ? 'Hide' : toggle}
+            </button>
             {open && (
                 <button aria-label={resize + ' tools'} onClick={() => expand(!expanded)}>
                     {children && <Chevron />}
@@ -64,6 +62,12 @@ export function ToolTrayHeader({ tray, children }: ToolTrayHeaderProps) {
 export function observeToolTray(tray: HTMLElement) {
     const studio = tray.closest<HTMLElement>('.studio');
     const viewport = window.visualViewport;
+    function revealDisclosure(event: Event) {
+        const details = event.target;
+        if (details instanceof HTMLDetailsElement && details.matches('.workshop-tools > details[open]')) {
+            requestAnimationFrame(() => details.scrollIntoView({ block: 'start' }));
+        }
+    }
     function revealField() {
         const field = document.activeElement;
         if (tray.contains(field) && field?.matches('input,select,textarea')) {
@@ -78,9 +82,11 @@ export function observeToolTray(tray: HTMLElement) {
     }
     const resize = new ResizeObserver(revealField);
     resize.observe(tray);
+    tray.addEventListener('toggle', revealDisclosure, true);
     viewport?.addEventListener('resize', fitKeyboard);
     return () => {
         resize.disconnect();
+        tray.removeEventListener('toggle', revealDisclosure, true);
         viewport?.removeEventListener('resize', fitKeyboard);
         studio?.style.removeProperty('height');
     };

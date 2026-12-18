@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 import type { Axis } from './animation.ts';
 import { mechanismClip } from './mechanism-clip.ts';
@@ -10,10 +10,16 @@ interface MechanismToolsProps {
 }
 
 export function MechanismTools({ part, save }: MechanismToolsProps) {
+    const choices = useRef<HTMLDivElement>(null);
     const [kind, choose] = useState<'Hinge' | 'Motor'>();
     const [axis, turn] = useState<Axis>(part.axis);
     const [amount, setAmount] = useState(30);
     const [backwards, reverse] = useState(false);
+    useLayoutEffect(() => {
+        if (kind) {
+            choices.current?.scrollIntoView({ block: 'start' });
+        }
+    }, [kind]);
     if (part.hidden || part.locked) {
         return null;
     }
@@ -36,7 +42,7 @@ export function MechanismTools({ part, save }: MechanismToolsProps) {
     }
     return (
         <>
-            <div className="mechanism-tools">
+            <div className="mechanism-tools" ref={choices}>
                 <button aria-pressed={kind === 'Hinge'} onClick={() => begin('Hinge')}>Hinge</button>
                 <button aria-pressed={kind === 'Motor'} onClick={() => begin('Motor')}>Motor</button>
             </div>

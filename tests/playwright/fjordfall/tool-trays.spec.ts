@@ -121,3 +121,58 @@ function reachable(control: Locator) {
             [y + 1, y + height - 1].every((row) => element.contains(document.elementFromPoint(x + width / 2, row)));
     });
 }
+
+test('keep the rule footer and all Create categories tappable together', async ({ page }) => {
+    for (const name of ['Actions', 'Abilities', 'Advanced rules · 0', 'Add rule']) {
+        await button(page, name).click();
+    }
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 568, height: 320 }]) {
+        await page.setViewportSize(viewport);
+        for (const mode of ['Form', 'Logic blocks', 'Expand tools']) {
+            await button(page, mode).click();
+            for (const name of ['Shape', 'Paint', 'Parts', 'Actions', 'Cancel', 'Try rule', 'Save rule']) {
+                expect.soft(await reachable(button(page, name)), viewport.width + ' ' + mode + ' ' + name).toBe(true);
+            }
+        }
+        await button(page, 'Shrink tools').click();
+    }
+    await button(page, 'Cancel').click();
+    await button(page, 'Add rule').click();
+    await page.getByLabel('When').selectOption('Touch begins');
+    await page.getByLabel('Then').selectOption('Add count');
+    await button(page, 'Save rule').click();
+    await expect(button(page, 'Edit rule')).toBeVisible();
+    await button(page, 'Paint').click();
+    await expect(page.getByLabel('Object name')).toBeVisible();
+});
+
+test('keep room for the model and the shape picker on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await button(page, 'Shape').click();
+    const model = page.getByLabel('Creation workshop', { exact: true });
+    expect((await model.boundingBox())!.height).toBeGreaterThanOrEqual(370);
+    await expect(page.getByLabel('Shape preset')).toBeInViewport({ ratio: .99, timeout: 2000 });
+});
+
+test('show the first setting when opening workshop controls', async ({ page }) => {
+    await button(page, 'Actions').click();
+    await page.getByText('Autonomous behavior', { exact: true }).click();
+    await expect.soft(page.getByRole('combobox', { name: 'Behavior', exact: true })).toBeInViewport({
+        ratio: .99,
+        timeout: 1500
+    });
+    await button(page, 'Animate').click();
+    for (const name of ['Motor', 'Hinge']) {
+        await button(page, name).click();
+        await expect.soft(page.getByLabel('Turn around')).toBeInViewport({ ratio: .99, timeout: 1500 });
+        await button(page, 'Cancel').click();
+    }
+});
+
+test('show paint choices when opening Surface effects in expanded Paint', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await button(page, 'Paint').click();
+    await button(page, 'Expand tools').click();
+    await page.getByText('Surface effects', { exact: true }).click();
+    await expect(page.getByLabel('Paint to animate')).toBeInViewport({ ratio: .99, timeout: 1500 });
+});
