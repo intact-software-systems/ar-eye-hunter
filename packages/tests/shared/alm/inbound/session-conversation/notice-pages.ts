@@ -65,6 +65,8 @@ export interface NoticePageInput {
     readonly retention?: ALRuntimeStoreRetentionConfig;
     /** Absent keeps the fixture's. */
     readonly orderingTrackTtlMs?: number;
+    /** Absent opens a durable store. */
+    readonly storeDurability?: 'volatile';
     /** Absent, the app takes every copy it is handed; called once the copy is heard, so a throw fails the delivery. */
     readonly receive?: (msg: ALMessage) => Promise<void>;
     readonly verifyPublicationProof?: CreateInboundTestRuntimeInput['verifyPublicationProof'];
@@ -83,7 +85,8 @@ export function createNoticePage(name: string, storage: InboundTestStorage, inpu
                 observer: createPassThroughIndexedDbOperationObserver(),
                 dbName: `${name}-${crypto.randomUUID()}`,
                 ...(input.retention === undefined ? {} : { retention: input.retention }),
-                ...(input.orderingTrackTtlMs === undefined ? {} : { orderingTrackTtlMs: input.orderingTrackTtlMs })
+                ...(input.orderingTrackTtlMs === undefined ? {} : { orderingTrackTtlMs: input.orderingTrackTtlMs }),
+                ...(input.storeDurability === undefined ? {} : { durability: input.storeDurability })
             }),
             input.overrides ?? {}
         ),

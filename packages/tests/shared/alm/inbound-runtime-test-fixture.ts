@@ -19,6 +19,7 @@ import { computeALInboundAdmission } from '@shared/alm/inbound/admission/compute
 import type { ALOrderingObserver } from '@shared/alm/inbound/admission/resolve-al-ordering-observer-role.ts';
 import {
     createALInboundAdmissionStore,
+    createVolatileALInboundAdmissionStore,
     type ALInboundAdmissionRead,
     type ALInboundAdmissionStore,
     type ALInboundCommitBundle,
@@ -116,6 +117,8 @@ export interface CreateInboundTestStoresInput {
     readonly retention?: ALRuntimeStoreRetentionConfig;
     /** How long a track lives from its last progress; absent, a minute. */
     readonly orderingTrackTtlMs?: number;
+    /** Absent, a durable store, as the server's; `volatile`, the store a browser's volatile lane keeps. */
+    readonly durability?: 'volatile';
 }
 
 export interface InboundTestBackendStores {
@@ -139,18 +142,20 @@ export function createInboundTestBackendStores(input: CreateInboundTestStoresInp
     return {
         backend,
         stores: {
-            admissionStore: createALInboundAdmissionStore({
-                nowMs: Date.now,
-                namespace: input.namespace,
-                backend,
-                orderingTrackTtlMs: input.orderingTrackTtlMs ?? 60_000,
-                supersedenceTrackTtlMs: 60_000,
-                retention: normalizeALRuntimeStoreRetention(input.retention),
-                maxOrderingTracks: input.maxOrderingTracks,
-                reportOrderingTracks: input.reportOrderingTracks,
-                maxDeliveredMarkers: input.maxDeliveredMarkers,
-                reportDeliveredMarkers: input.reportDeliveredMarkers
-            }),
+            admissionStore: (input.durability === 'volatile'
+                ? createVolatileALInboundAdmissionStore
+                : createALInboundAdmissionStore)({
+                    nowMs: Date.now,
+                    namespace: input.namespace,
+                    backend,
+                    orderingTrackTtlMs: input.orderingTrackTtlMs ?? 60_000,
+                    supersedenceTrackTtlMs: 60_000,
+                    retention: normalizeALRuntimeStoreRetention(input.retention),
+                    maxOrderingTracks: input.maxOrderingTracks,
+                    reportOrderingTracks: input.reportOrderingTracks,
+                    maxDeliveredMarkers: input.maxDeliveredMarkers,
+                    reportDeliveredMarkers: input.reportDeliveredMarkers
+                }),
             workQueue: backend.workQueue
         }
     };

@@ -122,6 +122,43 @@ describe('a session whose app holds a copy past the copy\'s lifetime', () => {
         expect(notices.heard).toEqual([1, 2, 'handled 2', 3]);
     });
 
+    // The page keeps an owner row 1 s past its admission and a track's progress 1 s past its last write: the claim keeps
+    // both as long as the copy's slot.
+    it.each(STORAGES)('on %s, keeps rows the page keeps for less than the lease as long as the claim', async (storage) => {
+        const hold = createHold(2);
+        const notices = createHoldingPage(`held-short-rows-${storage}`, storage, hold, {
+            retention: { msgOwnerTtlMs: 1_000 },
+            orderingTrackTtlMs: 1_000
+        });
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await runUntil(notices.page, 0);
+        setPageTime(notices.page, 3_750);
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: 1_250 });
+        await admit(notices.page, { seq: 3, priorSeq: 2 });
+        await runUntil(notices.page, 7_750);
+        hold.end();
+        await runUntil(notices.page, 8_250);
+
+        expect(notices.heard).toEqual([1, 2, 'handled 2', 3]);
+    });
+
+    // A volatile store, which a browser keeps in memory alone: its owner row lasts the copy's lifetime and 30 s after it,
+    // past the lease, so the claim keeps the rest.
+    it('on a volatile store, completes the copy the handler returns after its lifetime, then delivers 3', async () => {
+        const hold = createHold(2);
+        const notices = createHoldingPage('held-volatile', 'memory', hold, { storeDurability: 'volatile' });
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await runUntil(notices.page, 0);
+        setPageTime(notices.page, 3_750);
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: 1_250 });
+        await admit(notices.page, { seq: 3, priorSeq: 2 });
+        await runUntil(notices.page, 7_750);
+        hold.end();
+        await runUntil(notices.page, 20_000, 1_000);
+
+        expect(notices.heard).toEqual([1, 2, 'handled 2', 3]);
+    });
+
     it.each(STORAGES)('on %s, tells nothing of the copy while another tab holds it, and hands 3 once it returns', async (storage) => {
         const hold = createHold(2);
         const holding = createHoldingPage(`held-two-lanes-${storage}`, storage, hold);
