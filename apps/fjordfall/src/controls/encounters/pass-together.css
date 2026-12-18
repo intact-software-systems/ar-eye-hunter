@@ -11,7 +11,8 @@
 .pass-players, .pass-actions { display: flex; gap: 4px; align-items: center; }
 .play-navigation .pass-together button { min-height: 44px; font-size: 13px; }
 .play-navigation .pass-together svg { width: 30px; height: 30px; }
-.pass-actions button { flex: 1 0 auto; }
+.pass-actions button { flex: 1 0 auto; padding-inline:4px; }
+.pass-actions { flex-wrap:wrap; }
 .pass-players [role=status] {
     flex: 1;
     min-width: 0;
@@ -43,7 +44,7 @@
 }
 @media (orientation: landscape) and (max-height: 440px) and (min-width: 540px) {
     .play-navigation .shared-greeting.pass-together {
-        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-columns: minmax(0, 1fr) 46%;
     }
     .pass-players button { flex-direction: column; gap: 0; }
     .pass-players [role=status] { white-space: normal; overflow-wrap: anywhere; }

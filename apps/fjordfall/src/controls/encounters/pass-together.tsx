@@ -10,6 +10,9 @@ interface Props {
     readonly visitor: WorldObject;
     readonly resident: WorldObject;
     readonly holder?: Recipient;
+    readonly hide: boolean;
+    readonly switchGame: () => void;
+    readonly hidingPlace: Recipient;
     readonly toy: ReactNode;
     readonly busy: boolean;
     readonly pass: (recipient: Recipient) => void;
@@ -19,17 +22,17 @@ interface Props {
 }
 
 export function PassTogether(props: Props) {
-    const { holder, toy, busy, pass, stop, home, build } = props;
+    const { holder, toy, hide, hidingPlace, busy, pass, stop, home, build } = props;
     function player(side: Recipient) {
         return (
             <button
-                aria-label={'Pass to ' + side}
+                aria-label={(hide ? 'Look by ' : 'Pass to ') + side}
                 disabled={!!holder}
-                className={side === holder ? 'primary' : undefined}
+                className={holder && side === (hide ? hidingPlace : holder) ? 'primary' : undefined}
                 onClick={() => pass(side)}
             >
                 <Thumbnail item={props[side]} fit />
-                {side === holder ? 'Got it!' : 'Pass'}
+                {hide ? holder && side === hidingPlace ? toy : 'Look' : side === holder ? 'Got it!' : 'Pass'}
             </button>
         );
     }
@@ -38,13 +41,18 @@ export function PassTogether(props: Props) {
             <div className="pass-players">
                 {player('visitor')}
                 <div role="status">
-                    <span aria-hidden data-holder={holder}>{toy}</span>
-                    {holder ? props[holder].name + ' passes back' : 'Your turn'}
+                    {!hide && <span aria-hidden data-holder={holder}>{toy}</span>}
+                    {hide
+                        ? holder ? holder === hidingPlace ? 'Found it!' : 'Over here!' : 'Who has it?'
+                        : holder
+                        ? props[holder].name + ' passes back'
+                        : 'Your turn'}
                 </div>
                 {player('resident')}
             </div>
             <div className="pass-actions">
                 <button onClick={stop}>Stop</button>
+                <button disabled={!!holder} onClick={props.switchGame}>{hide ? 'Pass' : 'Hide the toy'}</button>
                 <button disabled={busy} onClick={home}>Call home</button>
                 <button onClick={build}>Stop and build</button>
             </div>

@@ -52,3 +52,17 @@ original corner tests chose an exposed spot and ignored the lamp.
 All 112 checks in four focused files passed after changes. The phone
 WebKit game test first missed the favourite label, then saved a shared
 game and cleared it. Review checked world identity and toy removal.
+
+## Can I join? · 1E–F
+
+Keep the existing shared trick greeting and its quiet, optional invitation.
+After **Join in**, use **Hide the toy**. The same two portraits now hide
+and reveal a drawing. Try one to see who had it. A repeating three-turn
+pattern gives both friends turns without making every guess alternate.
+Switch back to **Pass** or stop at any time. A second round followed by
+**Stop** teaches the current pair's game, with the same forget controls.
+
+The phone test first found no hide button. All four WebKit introductions
+then passed, including two creatures named Pebble, guessing on either side,
+returning to their favourite game, clearing a preference and quiet mode.
+Review checked the turn pattern and immediate interruption.

@@ -28,6 +28,7 @@ interface NeighbourGameProps {
 export function NeighbourGame({ state, game, stop }: NeighbourGameProps) {
     const { shy, toy } = game;
     const { drawing, studio, bond } = state;
+    const [hide, change] = useState(game.favourite?.kind === 'Hide');
     const [rounds, count] = useState(0);
     const [turn, pass] = useState<'watching' | 'player' | Recipient>('watching');
     const resident = state.world.objects.find((item) => item.id === game.resident.object);
@@ -46,6 +47,12 @@ export function NeighbourGame({ state, game, stop }: NeighbourGameProps) {
             <PassTogether
                 visitor={drawing}
                 resident={resident}
+                hide={hide}
+                switchGame={() => {
+                    change(!hide);
+                    count(0);
+                }}
+                hidingPlace={rounds % 3 === 1 ? 'resident' : 'visitor'}
                 holder={turn === 'player' ? undefined : turn}
                 toy={token}
                 busy={state.busy}
@@ -58,7 +65,12 @@ export function NeighbourGame({ state, game, stop }: NeighbourGameProps) {
                     if (rounds >= 2 && !state.busy) {
                         void studio.companion.choose({
                             ...bond,
-                            game: { world: state.world.id, peer: resident.id, toy: toy?.id ?? null, kind: 'Pass' }
+                            game: {
+                                world: state.world.id,
+                                peer: resident.id,
+                                toy: toy?.id ?? null,
+                                kind: hide ? 'Hide' : 'Pass'
+                            }
                         });
                     }
                 }}
@@ -90,9 +102,7 @@ export function NeighbourGame({ state, game, stop }: NeighbourGameProps) {
                     ? 'A stage for the show?'
                     : shy
                     ? 'I’ll watch'
-                    : toy
-                    ? 'Pass ' + toy.name + '?'
-                    : 'Pass the star?'}
+                    : (hide ? 'Hide ' : 'Pass ') + (toy?.name ?? 'the star') + '?'}
             </span>
             {game.exchange
                 ? (

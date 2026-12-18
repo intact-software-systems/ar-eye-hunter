@@ -110,3 +110,38 @@ test('quiet keeps a manual greeting and the companion controls available', async
     await button(page, 'Greet again').click();
     await expect(page.getByRole('status').filter({ hasText: 'Friends again' })).toBeVisible();
 });
+
+test('two Pebbles hide a toy, then recognise their favourite game', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await meet(page, 'Pebble');
+    await prepareSecondFriend(page);
+    for (
+        const name of [
+            'Meet companion',
+            'My companion',
+            'My friends',
+            'Come along',
+            'My friends',
+            'Introduce',
+            'Join in'
+        ]
+    ) {
+        await button(page, name).click({ timeout: 22000 });
+    }
+    await button(page, 'Hide the toy').click({ timeout: 3200 });
+    await expect(page.getByText('Who has it?')).toBeVisible();
+    for (const side of ['visitor', 'resident']) {
+        await button(page, 'Look by ' + side).click();
+        await expect(page.getByText('Who has it?')).toBeVisible();
+    }
+    await button(page, 'Stop').click();
+    for (const name of ['My companion', 'My friends']) {
+        await button(page, name).click();
+    }
+    await expect(page.getByText('Favourite game · Hide the star')).toBeVisible();
+    await button(page, 'Greet again').click();
+    await expect(page.getByText('Hide the star?')).toBeVisible({ timeout: 15000 });
+    await button(page, 'Join in').click();
+    await expect(page.getByText('Who has it?')).toBeVisible();
+    await button(page, 'Stop').click();
+});
