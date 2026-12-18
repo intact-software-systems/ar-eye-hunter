@@ -10,6 +10,7 @@ import {
     isBond,
     maxCount
 } from './decode-stored-bond.ts';
+import type { GroundPoint } from './fjord-world.ts';
 
 export type TrickMove = 'Hop' | 'Spin' | 'Wiggle';
 
@@ -36,6 +37,10 @@ export interface CompanionAffection {
     readonly Play: number;
 }
 
+export interface CompanionOuting extends GroundPoint {
+    readonly paused: boolean;
+}
+
 export interface CompanionBond {
     readonly world: string;
     readonly object: string;
@@ -43,6 +48,7 @@ export interface CompanionBond {
     readonly movement?: CompanionMovement;
     readonly tricks?: readonly CompanionTrick[];
     readonly house?: CompanionHouse;
+    readonly outing?: CompanionOuting;
     readonly personality?: CompanionPersonality;
     readonly growing?: boolean;
     readonly affection?: CompanionAffection;

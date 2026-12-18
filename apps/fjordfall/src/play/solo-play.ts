@@ -11,6 +11,7 @@ import type {
     WorldObject
 } from '../world/fjord-world.ts';
 import type { WorldPortal } from '../world/storage/workspace-slot.ts';
+import { setRoutines } from './companion-routine.ts';
 import { explorerActivity } from './explorer-activity.ts';
 import type { ExplorerGesture, GesturePose } from './explorer-gesture.ts';
 import { nearestVisible } from './nearest-interaction.ts';
@@ -149,6 +150,10 @@ export class SoloPlay {
     }
     get companionTarget() {
         return this.session.companionTarget;
+    }
+    // Call after setCompanion with local drawing IDs. Paused friends stay put, omitted friends return home.
+    setRoutines(places: ReadonlyMap<string, GroundPoint>, paused: ReadonlySet<string> = new Set()) {
+        setRoutines(this.session, places, paused);
     }
     setCompanion(choice: SoloPlay.SetCompanionInput) {
         return setCompanion(this.session, choice);

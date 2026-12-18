@@ -171,7 +171,12 @@ function CarePanel({ state, panel, back, close, open, introduce }: CarePanelProp
     const growth = growthStage(bond);
     const display = useMemo(() => drawing && growth ? { ...drawing, growth } : drawing, [drawing, growth]);
     if (panel === 'friends') {
-        return <MyFriends introduce={introduce} state={state} close={close} back={back} />;
+        return (
+            <>
+                <SaveNotice state={state} />
+                <MyFriends introduce={introduce} state={state} close={close} back={back} />
+            </>
+        );
     }
     if (panel === 'forget') {
         return (
@@ -218,7 +223,7 @@ function CarePanel({ state, panel, back, close, open, introduce }: CarePanelProp
 }
 
 function CompanionProfile({ state, close, open }: ProfileProps) {
-    const { bond, busy, temporary, studio, home, drawing, worlds } = state;
+    const { bond, busy, studio, home, drawing, worlds } = state;
     return (
         <>
             <div className="row">
@@ -255,6 +260,18 @@ function CompanionProfile({ state, close, open }: ProfileProps) {
                     </>
                 )
                 : <p role="status">Home drawing unavailable. Restore it or choose another companion.</p>}
+            <SaveNotice state={state} />
+            <button disabled={busy} data-care="forget" className="forget-companion" onClick={() => open('forget')}>
+                Forget companion
+            </button>
+        </>
+    );
+}
+
+function SaveNotice({ state }: Pick<ProfileProps, 'state'>) {
+    const { temporary, studio, busy, bond } = state;
+    return (
+        <>
             {state.conflict ? <div role="alert">{conflictMessage}</div> : temporary && (
                 <div role="alert">
                     This choice lasts for this session only.<button
@@ -265,9 +282,6 @@ function CompanionProfile({ state, close, open }: ProfileProps) {
                     </button>
                 </div>
             )}
-            <button disabled={busy} data-care="forget" className="forget-companion" onClick={() => open('forget')}>
-                Forget companion
-            </button>
         </>
     );
 }

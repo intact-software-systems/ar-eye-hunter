@@ -1,6 +1,7 @@
 import { supportAt } from '../terrain/voxel-world.ts';
 import { destinationFor } from './autonomy.ts';
 import { step, type Participant } from './participant.ts';
+import { intersects, overlapsWalker } from './physics/collision.ts';
 import { followHoist } from './physics/hoist.ts';
 import type { PlaySpace } from './physics/play-space.ts';
 import { sweep } from './physics/sweep.ts';
@@ -90,23 +91,34 @@ function moveAutonomous(body: PlayObject, movement: Parameters<typeof destinatio
     if (options?.enabled.includes('Spin') && options.axis === 'y') {
         to = { ...to, yaw: yaw + options.spin * Math.PI * step / 180 };
     }
-    const goal = destinationFor(body, movement);
+    const goal = body.routine ? body.routine.destination(body.box) : destinationFor(body, movement);
     if (goal) {
         const range = Math.hypot(goal.x - x, goal.z - z);
         if (range <= 0.00001) {
             return;
         }
-        const fraction = Math.min(1, step * body.item.speed / range);
+        const speed = body.routine ? 1.8 : body.item.speed;
+        const fraction = Math.min(1, step * speed / range);
         to = { ...to, x: x + (goal.x - x) * fraction, z: z + (goal.z - z) * fraction };
     }
     if (to !== body.box) {
-        body.box = sweep({
+        const { box, stopped } = sweep({
             from: body.box,
             to,
             driver: body,
             space: { ...space, floor: body.floor, objects: space.objects.filter((o) => o !== body) }
-        }).box;
-        if (body.item.travelDesign && (body.item.behavior?.kind === 'Follow' || options?.enabled.includes('Follow'))) {
+        });
+        body.box = box;
+        if (stopped && body.routine) {
+            const { x, z } = body.routine.place;
+            const walker = space.walkers.find((point) =>
+                overlapsWalker(point, body.bottom, body.bounds.height) &&
+                intersects(point, to, true) && intersects(point, { ...to, x, z }, true)
+            );
+            body.routine.blocked(box, walker);
+        }
+        const following = body.item.behavior?.kind === 'Follow' || options?.enabled.includes('Follow');
+        if (body.item.travelDesign && (body.routine || following)) {
             body.groundMetres += Math.hypot(body.box.x - x, body.box.z - z);
         }
         if (space.terrain) {

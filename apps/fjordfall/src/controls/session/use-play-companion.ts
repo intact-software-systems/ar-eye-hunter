@@ -12,11 +12,12 @@ import type { SoloPlay } from '../../play/solo-play.ts';
 import { companionAppearance, restingFriends } from '../../scene/companion-homes.ts';
 import { companionEncounter, companionReaction } from '../../scene/companion-reaction.ts';
 import type { FjordScene } from '../../scene/fjord-scene.ts';
-import { growthStage, type CompanionBond } from '../../world/companion-choice.ts';
-import type { WorldObject } from '../../world/fjord-world.ts';
+import { growthStage, type CompanionBond, type CompanionChoice } from '../../world/companion-choice.ts';
+import type { GroundPoint, WorldObject } from '../../world/fjord-world.ts';
 import type { Studio } from '../../world/studio.ts';
 
 interface CompanionSession {
+    readonly onFoot: boolean;
     readonly studio: Studio;
     readonly scene: FjordScene;
     readonly solo: RefObject<SoloPlay | undefined>;
@@ -40,6 +41,7 @@ export function usePlayCompanion(session: CompanionSession) {
     const travelling = bond?.travelling;
     const preference = bond?.movement;
     const visitor = useVisitor(session, { allowed, here, drawing, bond, adventure, friends: memory.friends });
+    useRoutines(session, allowed && !adventure, memory);
     const present = !!visitor;
     const waiting = !!travelling && preference === 'Swim' && waitingForWater && !!drawing;
     const encounter = companionEncounter({
@@ -69,6 +71,7 @@ export function usePlayCompanion(session: CompanionSession) {
         adventure,
         bond,
         friends: memory.friends,
+        onFoot: session.onFoot,
         solo: session.solo,
         busy,
         temporary: memory.temporary,
@@ -80,6 +83,30 @@ export function usePlayCompanion(session: CompanionSession) {
         waiting,
         status
     };
+}
+
+function useRoutines({ studio, solo, reset }: CompanionSession, allowed: boolean, memory: CompanionChoice.Roster) {
+    const { bond } = memory;
+    const { world } = studio.snapshot();
+    useEffect(() => {
+        if (!allowed || !solo.current) {
+            return;
+        }
+        const places = new Map<string, GroundPoint>();
+        const paused = new Set<string>();
+        for (const friend of bond ? [bond, ...memory.friends] : []) {
+            if (friend.world !== world.id || friend.travelling || !friend.outing) {
+                continue;
+            }
+            if (friend.outing.paused) {
+                paused.add(friend.object);
+            }
+            else {
+                places.set(friend.object, friend.outing);
+            }
+        }
+        solo.current.setRoutines(places, paused);
+    }, [allowed, solo, world, reset, bond, memory.friends]);
 }
 
 interface Visit {
@@ -162,6 +189,9 @@ function companionStatus({ bond, busy, present, waiting }: CompanionStatus) {
         return 'Saving…';
     }
     if (!bond.travelling) {
+        if (bond.outing) {
+            return bond.outing.paused ? 'Walks paused' : 'Walks near home';
+        }
         return 'At home';
     }
     if (waiting) {

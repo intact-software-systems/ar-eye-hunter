@@ -120,8 +120,7 @@ function PlayOptions(controls: PlayOptionsProps) {
     const dialog = usePlayDialog(session.input);
     const { world } = props.studio.snapshot();
     const occupied = world.objects.find((item) => item.id === session.hud.occupied);
-    const { driving, trip } = session.hud;
-    const onFoot = rate !== 0 && !driving && !session.mode && (!trip || trip.shot === 'Steady');
+    const onFoot = rate !== 0 && session.onFoot;
     return (
         <dialog
             ref={dialog}

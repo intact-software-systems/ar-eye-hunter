@@ -522,6 +522,18 @@ Turn off **Ambient wildlife** for quiet visits with manual greetings.
 
 ![Two Pebbles share their first greeting in a landscape phone layout](first-play/first-meeting.png)
 
+### A favourite place to play
+
+In a friend's home world, walk to a clear spot near their home. Open
+**My companion → My friends → Play here**. They stop following, walk
+out from home, do a little lap, rest and head back to try again. Leave
+a clear path. If a wall gets in the way, they turn back.
+
+Choose **Pause walks** to stop them where they are. **Resume walks**
+starts them moving again. **Come along** takes priority over walks.
+Send your friend home to restart the routine. **Forget place** clears
+just this walk and returns your friend home. [See the walking controls](first-play/walks.png).
+
 ### Fly or swim with a companion
 
 Open **My companion** to change movement whenever you like. Your choice survives rest, reload and visits to other solo worlds. A drawing with wings or a swimming ability starts with that suggestion. You can give a boot wings or teach a bird to swim.

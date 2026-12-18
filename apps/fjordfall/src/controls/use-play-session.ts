@@ -80,6 +80,7 @@ export interface Playback {
 }
 
 interface PlaySessionState {
+    readonly onFoot: boolean;
     readonly mode: 'Fly' | 'Become' | 'Follow' | undefined;
     readonly watch: SessionDependencies['watch'];
     readonly become: (item: WorldObject | undefined) => boolean;
@@ -128,7 +129,9 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
             returnToPlay
         ]
     );
+    const onFoot = !hud.driving && !mode && (!hud.trip || hud.trip.shot === 'Steady');
     const companion = usePlayCompanion({
+        onFoot,
         studio,
         scene,
         solo,
@@ -138,6 +141,7 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
     });
     return {
         companion,
+        onFoot,
         mode,
         watch,
         input,

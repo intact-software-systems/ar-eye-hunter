@@ -104,3 +104,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ100](fjordfall/fj100.md#fj100) Sign a postcard with my own artwork by choice — In force
 - [FJ101](fjordfall/fj101.md#fj101) Keep each friend's memories when changing travel partners — In force
 - [FJ102](fjordfall/fj102.md#fj102) Let two friends remember one shared greeting — In force
+- [FJ103](fjordfall/fj103.md#fj103) Remember a favourite place for a walk in the home world — In force

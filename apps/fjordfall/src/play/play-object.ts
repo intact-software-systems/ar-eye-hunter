@@ -7,6 +7,7 @@ import type { ObjectPart } from '../parts/part-selection.ts';
 import { supportAt } from '../terrain/voxel-world.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { computeFootprint, type Footprint } from '../world/geometry/footprint.ts';
+import type { CompanionRoutine } from './companion-routine.ts';
 import { walkingFootprint } from './physics/collision.ts';
 import type { Grip } from './physics/gripper.ts';
 import type { Hoist } from './physics/hoist.ts';
@@ -44,6 +45,7 @@ export class PlayObject {
     hoist?: Hoist;
     delivered?: PlayObject;
     waypoint = 0;
+    routine?: CompanionRoutine;
     swimTicks = 0;
     groundMetres = 0;
     get flying() {

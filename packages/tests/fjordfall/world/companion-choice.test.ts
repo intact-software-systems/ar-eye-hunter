@@ -423,6 +423,57 @@ it('does not restore a forgotten introduction if the same drawing rejoins before
     expect(haveMet(bond!, friends[0])).toBe(false);
 });
 
+it('remembers a favourite walking place across switches, pauses it and clears it independently', async () => {
+    const store = memory();
+    const choice = new CompanionChoice(async () => store);
+    await choice.start();
+    const walker = { ...resting, house: cabin };
+    const outing = { x: -4.25, z: 3.5, paused: false };
+    await choice.choose({ ...walker, outing });
+    await choice.choose(owl);
+    await choice.dispose();
+
+    const reopened = new CompanionChoice(async () => store);
+    await reopened.start();
+    expect(reopened.snapshot().friends).toEqual([{ ...walker, outing }]);
+    await reopened.choose(fox);
+    expect(reopened.snapshot().bond).toEqual({ ...walker, travelling: true, outing });
+    const paused = { ...walker, outing: { ...outing, paused: true } };
+    await reopened.choose(paused);
+    await reopened.dispose();
+
+    const returned = new CompanionChoice(async () => store);
+    await returned.start();
+    expect(returned.snapshot().bond).toEqual(paused);
+    await returned.choose(walker);
+    expect(await store.get('companion')).toEqual({ ...walker, friends: [{ ...owl, travelling: false }] });
+});
+
+it.each([
+    null,
+    { x: 2, z: 3 },
+    { x: '3', z: 1, paused: false },
+    { x: NaN, z: 0, paused: false },
+    { x: 0, z: Infinity, paused: true },
+    { x: 0, z: -1001, paused: false },
+    { x: 2, z: 0, paused: 'true' },
+    { x: 1, z: 2, paused: false, extra: true }
+])('discards only the damaged walking place %j', async (outing) => {
+    const choice = new CompanionChoice(async () => memory({ ...owl, friends: [{ ...friend, outing }] }));
+    await choice.start();
+    expect(choice.snapshot().friends).toEqual([friend]);
+});
+
+it('rejects an invalid walking place edit without replacing the saved spot', async () => {
+    const walker = { ...resting, outing: { x: 1, z: 2, paused: false } };
+    const store = memory(walker);
+    const choice = new CompanionChoice(async () => store);
+    await choice.start();
+    await choice.choose({ ...walker, outing: { ...walker.outing, x: Infinity } });
+    expect(choice.snapshot().bond).toEqual(walker);
+    expect(await store.get('companion')).toEqual(walker);
+});
+
 it('starts legacy companions without a favourite and breaks ties in Greet, Pet, Play order', () => {
     expect(favouriteInteraction(housed)).toBeUndefined();
     expect(favouriteInteraction({ ...housed, affection: { Greet: 0, Pet: 0, Play: 0 } })).toBeUndefined();

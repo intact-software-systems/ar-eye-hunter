@@ -1,9 +1,11 @@
 import { SELF } from '../rules/object-rule.ts';
+import { sizes } from '../terrain/landscapes.ts';
 import {
     type CompanionAffection,
     type CompanionBond,
     type CompanionChoice,
     type CompanionHouse,
+    type CompanionOuting,
     type CompanionPersonality,
     type CompanionTrick,
     type HomeDecoration
@@ -61,6 +63,18 @@ function isAffection(value: unknown): value is CompanionAffection {
         'Play' in value && isCount(value.Play);
 }
 
+const worldExtent = Math.max(...sizes) / 2;
+
+function isCoordinate(value: unknown): value is number {
+    return typeof value === 'number' && Math.abs(value) <= worldExtent;
+}
+
+function isOuting(value: unknown): value is CompanionOuting {
+    return !!value && typeof value === 'object' && Object.keys(value).length === 3 &&
+        'x' in value && isCoordinate(value.x) && 'z' in value && isCoordinate(value.z) &&
+        'paused' in value && typeof value.paused === 'boolean';
+}
+
 const bondFields = [
     'world',
     'object',
@@ -68,6 +82,7 @@ const bondFields = [
     'movement',
     'tricks',
     'house',
+    'outing',
     'personality',
     'affection',
     'growing',
@@ -81,6 +96,7 @@ export function isBond(value: unknown): value is CompanionBond {
         (!('movement' in value) || value.movement === 'Ground' || value.movement === 'Fly' ||
             value.movement === 'Swim') &&
         (!('tricks' in value) || areTricks(value.tricks)) && (!('house' in value) || isHouse(value.house)) &&
+        (!('outing' in value) || isOuting(value.outing)) &&
         (!('personality' in value) || isPersonality(value.personality)) &&
         (!('growing' in value) || typeof value.growing === 'boolean') &&
         (!('met' in value) || (Array.isArray(value.met) && [...value.met].every((id) => typeof id === 'string'))) &&
@@ -106,6 +122,9 @@ function decodeBond(value: unknown): CompanionBond | undefined {
     }
     if ('house' in bond && !isHouse(bond.house)) {
         delete bond.house;
+    }
+    if ('outing' in bond && !isOuting(bond.outing)) {
+        delete bond.outing;
     }
     if ('personality' in bond && !isPersonality(bond.personality)) {
         delete bond.personality;

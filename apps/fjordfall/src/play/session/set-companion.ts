@@ -29,7 +29,11 @@ export function setCompanion(
             setResting(session, resting);
             return body.item;
         }
-        if (original) {
+        if (original && !session.companion.travelling) {
+            // Let the resting roster keep this walk if the player selects another friend.
+            session.restingOriginals.set(body, original);
+        }
+        else if (original) {
             replaceBody(session, body, original);
         }
         else if (!session.adventure) {
@@ -38,6 +42,9 @@ export function setCompanion(
         }
         session.companion = undefined;
     }
+    // Capture the resting body before the roster restores its original drawing.
+    const previous = home && here && !travelling ? session.byId.get(home.id) : undefined;
+    const promoted = previous && session.restingOriginals.has(previous) ? previous : undefined;
     if (!session.adventure) {
         setResting(session, resting);
     }
@@ -70,6 +77,9 @@ export function setCompanion(
     }
     const item = travelling ? followingCompanion(model, movement) : model;
     const [body] = createPlayObjects({ ...session.world, objects: [item] });
+    if (promoted) {
+        continueOuting(promoted, body);
+    }
     session.companion = { body, source: home, original, travelling, movement, waiting: false };
     placeCompanion(session, session.companion, entry);
     return item;
@@ -84,20 +94,44 @@ function replaceBody(session: SimulationState, previous: PlayObject, next: PlayO
     session.byId.set(next.item.id, next);
 }
 
+function continueOuting(previous: PlayObject, body: PlayObject) {
+    // Keep the new collision footprint when the drawing changes size to fit a cabin.
+    const { x, z } = previous.box;
+    body.box = { ...body.box, x, z };
+    body.floor = previous.floor;
+    body.routine = previous.routine;
+    body.groundMetres = previous.groundMetres;
+}
+
 function setResting(session: SimulationState, resting: readonly WorldObject[]) {
     const { restingOriginals, byId } = session;
+    const pending = new Map(resting.map((item) => [item.id, item]));
+    const resized = new Map<string, PlayObject>();
     for (const [body, original] of restingOriginals) {
+        // Rebuilding the roster must not send an unrelated friend home mid-walk.
+        const next = pending.get(body.item.id);
+        if (next && next.scale === body.item.scale) {
+            pending.delete(next.id);
+            continue;
+        }
+        if (next) {
+            resized.set(next.id, body);
+        }
         replaceBody(session, body, original);
+        restingOriginals.delete(body);
     }
-    restingOriginals.clear();
-    if (!resting.length) {
+    if (!pending.size) {
         return;
     }
     const occupied = session.space().occupied;
-    for (const body of createPlayObjects({ ...session.world, objects: resting })) {
+    for (const body of createPlayObjects({ ...session.world, objects: [...pending.values()] })) {
         const original = byId.get(body.item.id);
         if (!available(original, occupied)) {
             continue;
+        }
+        const previous = resized.get(body.item.id);
+        if (previous) {
+            continueOuting(previous, body);
         }
         restingOriginals.set(body, original);
         replaceBody(session, original, body);

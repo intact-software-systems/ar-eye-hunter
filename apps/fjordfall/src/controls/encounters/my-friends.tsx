@@ -83,6 +83,7 @@ function FriendCard({ state, friend, back, close, introduce }: FriendListProps &
                             {drawing ? 'Come along' : 'Select friend'}
                         </button>
                     )}
+                {current && state.here && drawing && !state.adventure && <Walks state={state} />}
             </div>
         </section>
     );
@@ -109,6 +110,60 @@ function Introduction({ state, friend, meet }: IntroductionProps) {
                     {away && <small role="status">Bring both friends close together with a clear view.</small>}
                 </>
             )}
+        </>
+    );
+}
+
+function walkStatus({ outing, travelling }: CompanionBond) {
+    if (outing?.paused) {
+        return 'Walks are paused.';
+    }
+    return travelling ? 'Walks start when you send this friend home.' : 'Favourite place';
+}
+
+function Walks({ state }: Pick<FriendListProps, 'state'>) {
+    const groundHint = 'Stand on the ground where you want to play.';
+    const { studio, busy, bond, solo, onFoot } = state;
+    const { outing, ...without } = bond;
+    const [message, report] = useState('');
+    function playHere() {
+        const point = solo.current?.walkingView();
+        if (!point) {
+            report(groundHint);
+            return;
+        }
+        report('');
+        const { x, z } = point;
+        void studio.companion.choose({ ...bond, travelling: false, outing: { x, z, paused: false } });
+    }
+    return (
+        <>
+            {!outing
+                ? (
+                    <>
+                        <button disabled={busy || !onFoot} onClick={playHere}>Play here</button>
+                        <small>{onFoot ? 'Walk from home to where I stand, play and return.' : groundHint}</small>
+                    </>
+                )
+                : (
+                    <>
+                        <small>{walkStatus(bond)}</small>
+                        <button
+                            disabled={busy}
+                            onClick={() =>
+                                void studio.companion.choose({
+                                    ...bond,
+                                    outing: { ...outing, paused: !outing.paused }
+                                })}
+                        >
+                            {outing.paused ? 'Resume walks' : 'Pause walks'}
+                        </button>
+                        <button disabled={busy} onClick={() => void studio.companion.choose(without)}>
+                            Forget place
+                        </button>
+                    </>
+                )}
+            {message && <span role="status">{message}</span>}
         </>
     );
 }
