@@ -6,6 +6,7 @@ import { song } from '../rules/tunes.ts';
 import { baseLevel, createTerrain, type TerrainMaterial } from '../terrain/landscapes.ts';
 import { createObject, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
 import { beneathTide } from './beneath-tide.ts';
+import { puffinSpires } from './puffin-spires.ts';
 import { rainGarden } from './rain-garden.ts';
 import { withTideGate } from './tide-gate.ts';
 
@@ -114,5 +115,5 @@ export function playground(world: FjordWorld): FjordWorld {
             ...shellTrail(world)
         ]
     });
-    return withTideGate(rainGarden(cove));
+    return puffinSpires(withTideGate(rainGarden(cove)));
 }

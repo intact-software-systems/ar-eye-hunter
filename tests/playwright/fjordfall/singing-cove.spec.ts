@@ -115,3 +115,26 @@ test('a boot lifts the tide gate and reset leaves my switch intact', async ({ pa
     expect(world.objects.find((item) => item.id === 'tide-gate')?.height ?? 0).toBe(0);
     expect(world.objects.some((item) => item.name === 'Sunbird')).toBe(true);
 });
+
+test('cross from the harbour to Puffin Spires and follow the lights back', async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto('/#studio');
+    await enterSandbox(page);
+    await lookRight(page, 393);
+    await picture(page, 'distant');
+    const harbour = button(page, 'Interact with Harbour light');
+    const spires = button(page, 'Interact with Puffin Spires');
+    await page.keyboard.down('w');
+    await expect(harbour).toBeVisible();
+    await page.keyboard.up('w');
+    await harbour.click();
+    await picture(page, 'east');
+    await page.keyboard.down('w');
+    await expect(spires).toBeVisible({ timeout: 30000 });
+    await page.keyboard.up('w');
+    await spires.click();
+    await picture(page, 'island');
+    await page.keyboard.down('s');
+    await expect(harbour).toBeVisible({ timeout: 30000 });
+    await page.keyboard.up('s');
+});

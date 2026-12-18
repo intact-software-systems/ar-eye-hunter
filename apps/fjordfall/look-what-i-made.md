@@ -181,3 +181,7 @@ In daylight, follow the rabbit’s tracks at the cave entrance. Watch where the 
 ### Lift the tide gate
 
 In Sandbox walk diagonally right from Shell Harbour to the gate. Choose **Make a switch**, pick your drawing and **Connect drawing**. Resume play and interact with the switch to raise the gate. **Keep open** saves the opening for your next visit. **Reset gate** lowers it and keeps your switch, original drawing and other builds.
+
+### Find Puffin Spires
+
+Look right from Shell Harbour. Line up the two striped arches and follow the flashing Harbour light across the water. Look for the puffin on the snow. Try the Cliff glider from the wooden shelf or build there. Signal from Puffin Spires to light the way home.

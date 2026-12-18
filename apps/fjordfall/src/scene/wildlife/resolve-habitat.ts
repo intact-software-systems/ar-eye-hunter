@@ -93,12 +93,15 @@ function resolveLedge(terrain: Terrain, camera: PlayFrame['camera']): Habitat | 
             const spot = computeSpot(camera, ahead, ahead * offset);
             const x = Math.floor(spot.x), z = Math.floor(spot.z);
             const y = groundLevel(terrain, { x, z });
-            if (y < camera.y + 1.3 || terrainCell(terrain, { x, z, y: y - 1 }) === 'Water') {
+            const surface = terrainCell(terrain, { x, z, y: y - 1 });
+            if (y < camera.y + 1.3 || surface === 'Water') {
                 continue;
             }
             const below = computeSpot(camera, ahead - 1, ahead * offset);
             const perch = { x: x + .5, z: z + .5, y };
-            if (groundLevel(terrain, below) < y && clearArea(terrain, perch, { radius: puffinRadius })) {
+            // Snow-capped ledges can be built. The bird still needs clear air through its whole approach.
+            const clearance = { radius: puffinRadius, flightFloor: surface === 'Snow' ? y : undefined };
+            if (groundLevel(terrain, below) < y && clearArea(terrain, perch, clearance)) {
                 return { ...perch, kind: 'Puffin', yaw: camera.yaw, radius: puffinRadius };
             }
         }
@@ -118,12 +121,14 @@ function resolveWater(terrain: Terrain, camera: PlayFrame['camera'], distant: bo
 function clearArea(
     terrain: Terrain,
     center: GroundPoint,
-    { radius, waterDepth = 0 }: { radius: number; waterDepth?: number; }
+    { radius, waterDepth = 0, flightFloor }: { radius: number; waterDepth?: number; flightFloor?: number; }
 ) {
     for (let x = Math.floor(center.x - radius); x < center.x + radius; x++) {
         for (let z = Math.floor(center.z - radius); z < center.z + radius; z++) {
             if (
-                columnEdits(terrain, x, z).length ||
+                (flightFloor === undefined
+                    ? columnEdits(terrain, x, z).length
+                    : groundLevel(terrain, { x, z }) > flightFloor) ||
                 (waterDepth && terrainCell(terrain, { x, y: -waterDepth, z }) !== 'Water')
             ) {
                 return false;
