@@ -7,6 +7,7 @@ import type {
     RallarBlackBoxTestRecord,
     RallarBlackBoxTestSendObservation
 } from '../rallar-black-box-test-contracts.ts';
+import { decodeRtcPeerSendStatus, isRtcPeerSendFailure } from '../runtime/decode-rtc-peer-send-status.ts';
 import type { RtcSendExpectation } from '../schema/decode-rtc-send-observe.ts';
 
 import type { CommandWithId } from './browser-command-contracts.ts';
@@ -55,18 +56,6 @@ const RTC_SEND_FAILED_DELIVERY_STATES: readonly ALDeliveryState[] = [
     'superseded'
 ];
 
-const RTC_PEER_RESULT_STATUSES: readonly RtcDataChannelSendResult['status'][] = [
-    'sent',
-    'queued',
-    'dropped',
-    'replaced',
-    'closed',
-    'cancelled',
-    'expired'
-];
-
-const RTC_PEER_SEND_FAILED_STATUSES: readonly RtcDataChannelSendResult['status'][] = ['closed', 'dropped'];
-
 /** A messages.rtc result must carry a known delivery state and a lane result a known status for every peer. */
 export function decodeRtcSendResult(value: unknown): Either<RallarBlackBoxTestError, RtcSendResult> {
     if (!isBlackBoxCommandRecord(value)) {
@@ -103,7 +92,7 @@ export function toRtcSendFailure(result: RtcSendResult): RallarBlackBoxTestError
         };
     }
     const failedResults = result.peerResults
-        .filter((peer) => RTC_PEER_SEND_FAILED_STATUSES.includes(peer.status))
+        .filter((peer) => isRtcPeerSendFailure(peer.status))
         .map((peer) => peer.entry);
     return failedResults.length === 0 ? undefined : {
         code: 'RALLAR_BB_RTC_PEER_SEND_FAILED',
@@ -196,8 +185,8 @@ function decodeRtcSendPeerResult(entry: unknown): readonly RtcSendPeerResult[] {
     if (!isBlackBoxCommandRecord(entry) || !isBlackBoxCommandRecord(entry.result)) {
         return [];
     }
-    const resultStatus = entry.result.status;
-    const status = RTC_PEER_RESULT_STATUSES.find((candidate) => candidate === resultStatus);
+    const { status: resultStatus } = entry.result;
+    const status = typeof resultStatus === 'string' ? decodeRtcPeerSendStatus(resultStatus) : undefined;
     return status === undefined ? [] : [{ entry, status }];
 }
 

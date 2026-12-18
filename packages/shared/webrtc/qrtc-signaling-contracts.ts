@@ -1,4 +1,5 @@
 import { ALMessage } from '../al-contracts/al-contract.ts';
+import type { RtcSignalingDiagnostics } from './rtc-signaling-diagnostics.ts';
 
 export const QRtcSignalingType = {
     Offer: 'Offer',
@@ -69,6 +70,8 @@ export interface QRtcSignalingTransportCallbacks {
 }
 
 export interface QRtcSignalingTransportInput {
+    /** Absent when the connection does not capture signaling. */
+    readonly signalingDiagnostics?: RtcSignalingDiagnostics;
     readonly callbacks: QRtcSignalingTransportCallbacks;
     readonly sessionId: string;
     readonly token: string;

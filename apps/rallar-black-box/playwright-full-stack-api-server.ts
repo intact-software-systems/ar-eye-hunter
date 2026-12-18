@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { isApiJsonObject } from '../../packages/shared/api/api-json-value.ts';
 
 import {
     readFullStackRtcIceFixtureRequests,
@@ -151,7 +152,7 @@ export function createFullStackApiV1WebServer(
     const apiBaseUrl = normalizeBaseUrl(input.apiBaseUrl);
     const spaBaseUrl = normalizeBaseUrl(input.spaBaseUrl);
 
-    const apiInvocation = toFullStackApiInvocation(input.timingCaptureDirectory, mode, input.appInboxPhaseTiming);
+    const apiInvocation = toFullStackApiInvocation(input);
     const iceRequests = mode === 'memory'
         ? readFullStackRtcIceFixtureRequests({
             environment: input.environment,
@@ -180,7 +181,7 @@ export function assertFullStackApiConfigEvidence(
     value: unknown,
     expectedApiBaseUrl: string
 ): void {
-    if (!isRecord(value)) {
+    if (!isApiJsonObject(value)) {
         throw new Error('Configured API configuration must be a JSON object.');
     }
     const apiBaseUrl = normalizeBaseUrl(expectedApiBaseUrl);
@@ -196,7 +197,7 @@ export function assertFullStackApiConfigEvidence(
         );
     }
     if (
-        !isRecord(value.endpoints) ||
+        !isApiJsonObject(value.endpoints) ||
         typeof value.endpoints.createWs !== 'string' ||
         value.endpoints.createWs.trim().length === 0
     ) {
@@ -217,7 +218,7 @@ export function assertFullStackReadinessHttpEvidence(
 }
 
 export function assertFullStackControlHealthEvidence(value: unknown): void {
-    if (!isRecord(value)) {
+    if (!isApiJsonObject(value)) {
         throw new Error('Configured control health must be a JSON object.');
     }
     if (value.ok !== true) {
@@ -343,23 +344,21 @@ function createPostgresApiCommand(apiBaseUrl: string, spaBaseUrl: string, apiInv
     } ${apiInvocation} run apps/api-v1/src/main.ts`;
 }
 
-function toFullStackApiInvocation(
-    directory: string | undefined,
-    mode: FullStackApiServerMode,
-    appInboxPhaseTiming: boolean
-): string {
+function toFullStackApiInvocation(input: FullStackApiV1WebServerInput): string {
+    const { timingCaptureDirectory: directory, appInboxPhaseTiming } = input;
     if (directory === undefined) {
         return 'bun --no-env-file';
     }
-    if (mode !== 'memory' || !path.isAbsolute(directory)) {
-        throw new Error('Setup timing capture requires the local memory API and an absolute recorder directory.');
+    if ((input.mode !== 'memory' && !input.requireFreshPostgres) || !path.isAbsolute(directory)) {
+        throw new Error('Setup timing capture requires a fresh local API and an absolute recorder directory.');
     }
     const quotedDirectory = toShellValue(directory);
-    return `RALLAR_TIMING_LOGS=true RALLAR_APP_INBOX_PHASE_TIMING=${appInboxPhaseTiming} node --import tsx apps/rallar-black-box/scripts/run-full-stack-api-with-timing.ts ${quotedDirectory} -- bun --no-env-file`;
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-    return value !== null && typeof value === 'object' && !Array.isArray(value);
+    const capturePool = input.mode === 'postgres' && input.environment.RALLAR_BLACK_BOX_SIGNALING_SCHEDULE;
+    const recorder =
+        `RALLAR_TIMING_LOGS=true RALLAR_APP_INBOX_PHASE_TIMING=${appInboxPhaseTiming} node --import tsx apps/rallar-black-box/scripts/run-full-stack-api-with-timing.ts ${quotedDirectory} -- bun --no-env-file`;
+    return capturePool
+        ? `RALLAR_BLACK_BOX_POOL_DIR=${quotedDirectory} ${recorder} --preload=./apps/rallar-black-box/scripts/postgres-observation/observe-postgres-pool.ts`
+        : recorder;
 }
 
 function normalizeBaseUrl(value: string): string {

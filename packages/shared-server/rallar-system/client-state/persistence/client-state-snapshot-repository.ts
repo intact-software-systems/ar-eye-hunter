@@ -14,13 +14,16 @@ import {
     resolveRuntimeStateReadBatchLiveValues,
     type RuntimeStateReadBatchLiveSelection
 } from '../../../runtime-state/read-batch/resolve-runtime-state-read-batch-live-values.ts';
-import type { RuntimeStateReadBatchSelector } from '../../../runtime-state/read-batch/runtime-state-read-batch.ts';
+import type {
+    RuntimeStateReadBatchSelection,
+    RuntimeStateReadBatchSelector
+} from '../../../runtime-state/read-batch/runtime-state-read-batch.ts';
 import { toRuntimeStateReadBatchSelectedKey } from '../../../runtime-state/read-batch/to-runtime-state-read-batch-selected-key.ts';
 import type { RuntimeStateEntryRead, RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
 import type { RuntimeStateEntry, RuntimeStateRepositoryLike } from '../../../runtime-state/runtime-state-repository.ts';
 import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import type { ClientStateEventStore } from '../../state-events/client-state-event-store.ts';
-import { readStableStateSnapshot, StateSnapshotReadConflictError } from '../../state-events/state-snapshot-read.ts';
+import { StateSnapshotReadConflictError } from '../../state-events/state-snapshot-read-conflict-error.ts';
 import {
     toPrincipalAudienceSessions,
     type PrincipalAudienceSessions
@@ -47,12 +50,10 @@ import {
 import { clientStateScopeStorageKeyPrefix } from './client-state-scope-storage-key.ts';
 import { clientStateSessionStorageKey } from './client-state-session-storage-key.ts';
 
-type LiveSelection = RuntimeStateReadBatchLiveSelection<JsonWireValue>;
-
 interface PrincipalChildSelections {
-    readonly principal: LiveSelection;
-    readonly instances: LiveSelection;
-    readonly sessions: LiveSelection;
+    readonly principal: ClientPrincipalSnapshotRead['principal'];
+    readonly instances: RuntimeStateReadBatchLiveSelection<JsonWireValue>;
+    readonly sessions: RuntimeStateReadBatchLiveSelection<JsonWireValue>;
 }
 
 export class ClientStateSnapshotRepository extends ClientStateRepositoryReads {
@@ -116,11 +117,7 @@ export class ClientStateSnapshotRepository extends ClientStateRepositoryReads {
     /** A mutation's principal snapshot, instance, session and receipt, with the companion rows, from one statement. */
     async readMutationState(input: ClientMutationStateBatchInput): Promise<ClientMutationStateBatch> {
         const { principalRef, requestId } = input;
-        const selectors = [
-            this.toPrincipalSelector(principalRef, 'principal'),
-            this.toChildSelector(principalRef, CLIENT_STATE_INSTANCES_NAMESPACE, 'instances'),
-            this.toChildSelector(principalRef, CLIENT_STATE_SESSIONS_NAMESPACE, 'sessions')
-        ];
+        const selectors = this.toSnapshotSelectors(principalRef);
         if (requestId !== null) {
             selectors.push({
                 selectorId: 'idempotency',
@@ -135,7 +132,13 @@ export class ClientStateSnapshotRepository extends ClientStateRepositoryReads {
             idempotency: requestId === null
                 ? undefined
                 : this.toIdempotencyRead(selections[3], principalRef, requestId),
-            principalSnapshot: this.toPrincipalSnapshotRead(principalRef, { principal, instances, sessions }),
+            principalSnapshot: principal.entries[0]
+                ? this.toPrincipalSnapshotRead(principalRef, {
+                    principal: this.findPrincipalEntryValue(principal.entries[0], principalRef),
+                    instances,
+                    sessions
+                })
+                : undefined,
             instance: input.instanceRef ? this.toInstanceRead(instances, input.instanceRef) : undefined,
             session: input.sessionRef ? this.toSessionRead(sessions, input.sessionRef) : NO_ENTRY_READ,
             companions: selections.slice(selectors.length)
@@ -178,30 +181,18 @@ export class ClientStateSnapshotRepository extends ClientStateRepositoryReads {
     async readPrincipalSnapshot(
         ref: ClientPrincipalRef
     ): Promise<ClientPrincipalSnapshotRead | undefined> {
-        const principalKey = clientStatePrincipalStorageKey(ref);
-        return await readStableStateSnapshot({
-            snapshotKey: principalKey,
-            readAggregate: async () => await this.findPrincipalEntry(ref),
-            readChildren: async () => {
-                const [instances, sessions] = await Promise.all([
-                    this.listClientInstanceEntries(this.childKeyPrefix(principalKey), ref),
-                    this.listClientSessionEntries(this.childKeyPrefix(principalKey), ref)
-                ]);
-                return [
-                    instances.map((entry) => entry.value),
-                    toActiveClientSessions(sessions.map((entry) => entry.value))
-                ] as const;
-            },
-            assemble: (stored, instances, activeSessions) => ({
-                principal: stored,
-                snapshot: assembleClientStateSnapshot({
-                    principal: stored.value,
-                    instances,
-                    activeSessions,
-                    stateRevision: stored.entry.revision + 1
-                })
-            })
-        });
+        // One statement pins all rows to the same database snapshot. As in a point read, an
+        // absent principal ends the lookup before any orphaned child values are decoded.
+        const selectors = this.toSnapshotSelectors(ref);
+        const [aggregate, ...children] = await this.repository.readRuntimeStateBatch(selectors);
+        const [entry] = aggregate.entries;
+        const stored = entry && await toLiveClientStateEntryValue(entry);
+        if (!stored) {
+            return undefined;
+        }
+        const principal = this.findPrincipalEntryValue(stored, ref);
+        const [instances, sessions] = await this.resolveLiveSelections(selectors.slice(1), children);
+        return this.toPrincipalSnapshotRead(ref, { principal, instances, sessions });
     }
 
     /** Client-state rows decode as client-state; a companion row of another feature keeps the store's own rule. */
@@ -216,10 +207,17 @@ export class ClientStateSnapshotRepository extends ClientStateRepositoryReads {
 
     private async readLiveSelections(
         selectors: readonly RuntimeStateReadBatchSelector[]
-    ): Promise<readonly LiveSelection[]> {
+    ): Promise<readonly RuntimeStateReadBatchLiveSelection<JsonWireValue>[]> {
+        return this.resolveLiveSelections(selectors, await this.repository.readRuntimeStateBatch(selectors));
+    }
+
+    private async resolveLiveSelections(
+        selectors: readonly RuntimeStateReadBatchSelector[],
+        selections: readonly RuntimeStateReadBatchSelection[]
+    ): Promise<readonly RuntimeStateReadBatchLiveSelection<JsonWireValue>[]> {
         const resolved = await resolveRuntimeStateReadBatchLiveValues(
             selectors,
-            await this.repository.readRuntimeStateBatch(selectors),
+            selections,
             async (namespace, entry) => await this.toLiveJsonEntryValue(namespace, entry)
         );
         if (resolved.status === 'changed') {
@@ -228,13 +226,17 @@ export class ClientStateSnapshotRepository extends ClientStateRepositoryReads {
         return resolved.selections;
     }
 
-    private toPrincipalSelector(ref: ClientPrincipalRef, selectorId: string): RuntimeStateReadBatchSelector {
-        return {
-            selectorId,
-            kind: 'key',
-            namespace: CLIENT_STATE_PRINCIPALS_NAMESPACE,
-            key: clientStatePrincipalStorageKey(ref)
-        };
+    private toSnapshotSelectors(ref: ClientPrincipalRef): RuntimeStateReadBatchSelector[] {
+        return [
+            {
+                selectorId: 'principal',
+                kind: 'key',
+                namespace: CLIENT_STATE_PRINCIPALS_NAMESPACE,
+                key: clientStatePrincipalStorageKey(ref)
+            },
+            this.toChildSelector(ref, CLIENT_STATE_INSTANCES_NAMESPACE, 'instances'),
+            this.toChildSelector(ref, CLIENT_STATE_SESSIONS_NAMESPACE, 'sessions')
+        ];
     }
 
     private toChildSelector(
@@ -263,12 +265,8 @@ export class ClientStateSnapshotRepository extends ClientStateRepositoryReads {
     private toPrincipalSnapshotRead(
         ref: ClientPrincipalRef,
         selections: PrincipalChildSelections
-    ): ClientPrincipalSnapshotRead | undefined {
-        const [stored] = selections.principal.entries;
-        if (!stored) {
-            return undefined;
-        }
-        const principal = this.findPrincipalEntryValue(stored, ref);
+    ): ClientPrincipalSnapshotRead {
+        const { principal } = selections;
         const instances = selections.instances.entries.map((entry) => this.toInstanceEntry(entry, ref).value);
         const sessions = selections.sessions.entries.map((entry) => this.toSessionEntry(entry, ref).value);
         return {
@@ -283,7 +281,7 @@ export class ClientStateSnapshotRepository extends ClientStateRepositoryReads {
     }
 
     private toIdempotencyRead(
-        selection: LiveSelection,
+        selection: RuntimeStateReadBatchLiveSelection<JsonWireValue>,
         ref: ClientPrincipalRef,
         requestId: string
     ): RuntimeStateEntryValue<ClientMutationIdempotencyRecord> | undefined {
@@ -292,7 +290,7 @@ export class ClientStateSnapshotRepository extends ClientStateRepositoryReads {
     }
 
     private toInstanceRead(
-        instances: LiveSelection,
+        instances: RuntimeStateReadBatchLiveSelection<JsonWireValue>,
         ref: ClientInstanceRef
     ): RuntimeStateEntryValue<ClientInstance> | undefined {
         const key = clientStateInstanceStorageKey(ref);
@@ -300,7 +298,10 @@ export class ClientStateSnapshotRepository extends ClientStateRepositoryReads {
         return stored ? this.toInstanceEntry(stored, ref) : undefined;
     }
 
-    private toSessionRead(sessions: LiveSelection, ref: ClientSessionRef): RuntimeStateEntryRead<ClientSession> {
+    private toSessionRead(
+        sessions: RuntimeStateReadBatchLiveSelection<JsonWireValue>,
+        ref: ClientSessionRef
+    ): RuntimeStateEntryRead<ClientSession> {
         const key = clientStateSessionStorageKey(ref);
         const stored = sessions.entries.find((entry) => entry.entry.key === key);
         return {

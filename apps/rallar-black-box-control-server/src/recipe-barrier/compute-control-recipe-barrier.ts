@@ -19,6 +19,11 @@ import type {
     ControlRecipeBarrierState,
     ControlRunState
 } from '../control-service-state.ts';
+import {
+    collectFinishedStartCommands,
+    computeControlRecipeBarrierResolution,
+    type BarrierResolutionRead
+} from './compute-control-recipe-barrier-resolution.ts';
 
 export interface ControlRecipeBarrierArrivalRead {
     readonly run: ControlRunState;
@@ -27,10 +32,8 @@ export interface ControlRecipeBarrierArrivalRead {
     readonly nowEpochMs: number;
 }
 
-export interface ControlRecipeBarrierDeliveryRead {
-    readonly run: ControlRunState;
+export interface ControlRecipeBarrierDeliveryRead extends BarrierResolutionRead {
     readonly agent: ControlAgentState;
-    readonly nowEpochMs: number;
 }
 
 export interface ControlRecipeBarrierDelivery {
@@ -65,6 +68,7 @@ export function computeControlRecipeBarrierArrival(
     const arrived = {
         ...barrier,
         arrivedAgentIds: [...barrier.arrivedAgentIds, agentId],
+        layouts: barrier.layouts && arrival.layout ? [...barrier.layouts, arrival.layout] : barrier.layouts,
         lastArrivedAtEpochMs: read.nowEpochMs
     };
     if (barrier.resolution === undefined || issue === undefined) {
@@ -78,8 +82,10 @@ export function computeControlRecipeBarrierDelivery(
     read: ControlRecipeBarrierDeliveryRead
 ): ControlRecipeBarrierDelivery {
     const resolved: ControlRecipeBarrierState[] = [];
-    const delivered = [...read.run.barriers.values()].map((barrier) => {
-        const resolution = computeControlRecipeBarrierResolution(barrier, read);
+    const barriers = [...read.run.barriers.values()];
+    const finishedStartCommands = collectFinishedStartCommands(barriers);
+    const delivered = barriers.map((barrier) => {
+        const resolution = computeControlRecipeBarrierResolution(barrier, read, finishedStartCommands);
         if (resolution === barrier.resolution) {
             return toDeliveredBarrier(barrier, read.agent);
         }
@@ -116,31 +122,6 @@ export function recordControlRecipeBarrierResolutionTiming(
     });
 }
 
-function computeControlRecipeBarrierResolution(
-    barrier: ControlRecipeBarrierState,
-    read: Pick<ControlRecipeBarrierDeliveryRead, 'run' | 'nowEpochMs'>
-): ControlBarrierResolution | undefined {
-    if (barrier.resolution !== undefined) {
-        return barrier.resolution;
-    }
-    const arrived = new Set(barrier.arrivedAgentIds);
-    const missing = barrier.participants.filter((participant) => !arrived.has(participant.agentId));
-    if (barrier.issue === undefined && missing.length === 0) {
-        return { outcome: 'released', arrivedAgentIds: barrier.arrivedAgentIds };
-    }
-    const reason = barrier.issue ??
-        (missing.some((participant) => read.run.results.get(participant.startCommandId)?.ok === false)
-            ? 'participant-failed'
-            : undefined) ??
-        (read.nowEpochMs >= barrier.openedAtEpochMs + barrier.timeoutMs ? 'timed-out' : undefined);
-    return reason === undefined ? undefined : {
-        outcome: 'failed',
-        reason,
-        arrivedAgentIds: barrier.arrivedAgentIds,
-        missingAgentIds: missing.map((participant) => participant.agentId)
-    };
-}
-
 function toOpenedBarrier(
     arrival: RallarBlackBoxBarrierArrival,
     read: ControlRecipeBarrierArrivalRead
@@ -151,11 +132,13 @@ function toOpenedBarrier(
     );
     return {
         barrierId: arrival.barrierId,
+        terminal: arrival.terminal === true,
         timeoutMs: arrival.timeoutMs,
         authoredParticipants: toAuthoredParticipants(arrival.participants),
         participants: participants.right ?? [],
         openedAtEpochMs: read.nowEpochMs,
         arrivedAgentIds: [],
+        layouts: arrival.layout === undefined ? undefined : [],
         lastArrivedAtEpochMs: read.nowEpochMs,
         issue: participants.left,
         resolution: undefined,
@@ -170,7 +153,8 @@ function resolveArrivalIssue(
     agentId: string
 ): ControlBarrierFailureReason | undefined {
     if (
-        barrier.timeoutMs !== arrival.timeoutMs ||
+        barrier.terminal !== (arrival.terminal === true) || barrier.timeoutMs !== arrival.timeoutMs ||
+        (barrier.layouts === undefined) !== (arrival.layout === undefined) ||
         barrier.authoredParticipants !== toAuthoredParticipants(arrival.participants)
     ) {
         return 'conflicting-arrival';

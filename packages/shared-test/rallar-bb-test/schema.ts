@@ -691,6 +691,7 @@ const COMMAND_SCHEMAS: Readonly<Record<RallarBlackBoxTestCommandKind, JsonSchema
     },
     barrier: strictCommandSchema('barrier', {
         barrierId: stringSchema,
+        runOnFailure: booleanSchema,
         timeoutMs: { type: 'integer', minimum: 1 },
         participants: { type: 'array', minItems: 1, items: stringSchema }
     }),

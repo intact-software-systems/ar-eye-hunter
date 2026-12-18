@@ -2,7 +2,10 @@ import type { ControlDistributedRunSnapshot } from '../control-snapshots.ts';
 import type { DistributedRunFailureAnalysis } from '../distributed-artifact-analysis.ts';
 import type { DistributedFailureExplanation } from '../distributed-run-analysis/distributed-failure-explanation-contracts.ts';
 import type { DistributedRunAnalysisReport } from '../distributed-run-analysis/distributed-run-analysis-report.ts';
-import { toDistributedFailureExplanation } from '../distributed-run-analysis/to-distributed-failure-explanation.ts';
+import {
+    RTC_NO_PEERS_CODE,
+    toDistributedFailureExplanation
+} from '../distributed-run-analysis/to-distributed-failure-explanation.ts';
 import {
     resolveFirstDistributedFailure,
     toDistributedRunRecordedFailures
@@ -127,6 +130,9 @@ function computeFailedResultFailure(
         return undefined;
     }
     const message = failedResult.failureMessage ?? failedResult.message ?? 'Command result failed';
+    if (failedResult.failureCode === RTC_NO_PEERS_CODE) {
+        return toRtcSendFailure(failedResult, message, 'results.jsonl');
+    }
     const category = resolveFailureCategory(failedResult.failureCode, message);
     const minimalFix = resolveMinimalFixArea({
         category,
@@ -147,13 +153,34 @@ function computeFailedResultFailure(
     };
 }
 
+function toRtcSendFailure(
+    record: DistributedRunResultEvidence | DistributedRunBundledFailure,
+    message: string,
+    evidenceFile: string
+): DistributedRunFailureAnalysis {
+    const failure: DistributedRunFailureRow = {
+        kind: 'command',
+        key: record.commandId ?? RTC_NO_PEERS_CODE,
+        commandId: record.commandId,
+        agentId: record.agentId,
+        code: RTC_NO_PEERS_CODE,
+        message
+    };
+    return toExplanationFailure(toDistributedFailureExplanation(failure), failure, evidenceFile);
+}
+
 function computeReportActionFailure(
     spaReport: DistributedRunAnalysisReport
 ): DistributedRunFailureAnalysis | undefined {
     const action = spaReport.nextActions[0];
-    return action
-        ? toExplanationFailure(action, spaReport.firstFailure, resolveEvidenceFileForAction(action.category))
-        : undefined;
+    if (!action) {
+        return undefined;
+    }
+    const failure = spaReport.firstFailure;
+    const evidenceFile = failure?.code === RTC_NO_PEERS_CODE
+        ? failure.kind === 'command' ? 'control-run.json' : 'distributed-run.json'
+        : resolveEvidenceFileForAction(action.category);
+    return toExplanationFailure(action, failure, evidenceFile);
 }
 
 /** The first failure distributed-run.json records, explained the way the report explains it. */
@@ -198,13 +225,17 @@ function computeBundledFailure(
         return undefined;
     }
     const message = bundledFailure.errorMessage ?? bundledFailure.message ?? 'Failure bundle entry';
+    if (bundledFailure.code === RTC_NO_PEERS_CODE) {
+        return toRtcSendFailure(bundledFailure, message, 'failures.json');
+    }
+    const category = resolveFailureCategory(bundledFailure.code, message);
     const minimalFix = resolveMinimalFixArea({
-        category: resolveFailureCategory(bundledFailure.code, message),
+        category,
         transport: undefined,
         text: message
     });
     return {
-        category: resolveFailureCategory(bundledFailure.code, message),
+        category,
         title: message,
         likelyCause: message,
         nextAction: 'Open failures.json and the matching control-run command evidence.',

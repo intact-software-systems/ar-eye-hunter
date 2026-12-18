@@ -86,7 +86,7 @@ export function bindDistributedAlmReloadCommands(
     }
     const sender = reloads.find((entry) => entry.selection?.role === 'sender');
     const receiver = reloads.find((entry) => entry.selection?.role === 'receiver');
-    const rootBudgetMs = toDistributedReloadRootBudgetMs(distributedRun);
+    const rootBudgetMs = resolveDistributedRootBudgetMs(distributedRun);
     if (
         reloads.length !== 2 || !sender || !receiver ||
         !sender.command.commandId || !receiver.command.commandId || rootBudgetMs === undefined
@@ -201,7 +201,7 @@ export function toDistributedBarrierTimeoutMs(distributedRun: ControlDistributed
  * wait, so a reload root bound to the terminal timeout less the ack and barrier ends with that much of the wait left
  * over; absent when the manifest names no terminal timeout that leaves the roots any time.
  */
-function toDistributedReloadRootBudgetMs(distributedRun: ControlDistributedRunState): number | undefined {
+export function resolveDistributedRootBudgetMs(distributedRun: ControlDistributedRunState): number | undefined {
     const { manifest } = distributedRun;
     const terminalTimeoutSeconds = manifest.metadata?.recommendedTerminalTimeoutSeconds;
     if (typeof terminalTimeoutSeconds !== 'number') {

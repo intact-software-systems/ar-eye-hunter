@@ -773,3 +773,16 @@ function toPredeclaredSelectionManifest(baselineId: string): ApiJsonObject {
         repeatLink: null
     };
 }
+
+it('captures timing for a fresh PostgreSQL replica without allowing an existing server to supply evidence', () => {
+    const server = createDefaultFullStackApiV1WebServer({
+        mode: 'postgres',
+        requireFreshPostgres: true,
+        timingCaptureDirectory: '/tmp/rtc-replica-a',
+        environment: {}
+    });
+    expect(server.reuseExistingServer).toBe(false);
+    expect(server.command).toContain('RALLAR_SQL_BACKEND=postgres');
+    expect(server.command).toContain('RALLAR_TIMING_LOGS=true');
+    expect(server.gracefulShutdown?.signal).toBe('SIGTERM');
+});

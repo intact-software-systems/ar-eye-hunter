@@ -1,19 +1,32 @@
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import {
-    computeDistributedRunArtifactAnalysis,
+    computeParsedRunAnalysis,
     type DistributedRunArtifactAnalysis,
-    type DistributedRunArtifactFiles,
     type DistributedRunArtifactRejection
 } from '@shared-test/rallar-bb-test/distributed-artifact-analysis.ts';
+import { computeRtcSignalingTrace } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-signaling-trace.ts';
+
+import {
+    distributedArtifactPipelineJsonlRows,
+    parseLooseArtifactStreams,
+    type ParsedDistributedArtifactPipeline
+} from '@shared-test/rallar-bb-test/distributed-artifact-pipeline.ts';
 import type { Either } from '@shared/resilience/Either.ts';
+
+import { toSafeApiTimingRecord } from './to-safe-api-timing-record.ts';
 
 export interface WriteDistributedRunArtifactAnalysisInput {
     readonly artifactDir: string;
     readonly outDir: string;
     readonly generatedAtEpochMs: number;
+    /** Absent for a browser-only recording. */
+    readonly apiJournal?: string;
+    /** Per-agent volatile queue observations from this disposable PostgreSQL fleet only. */
+    readonly browserClaimsDir?: string;
 }
 
 async function main(): Promise<void> {
@@ -26,6 +39,8 @@ async function main(): Promise<void> {
     }
     const analyzed = await writeDistributedRunArtifactAnalysis({
         artifactDir,
+        apiJournal: args['api-journal'],
+        browserClaimsDir: args['browser-claims-dir'],
         outDir: args['out-dir'] ?? join(artifactDir, 'analysis'),
         generatedAtEpochMs: Date.now()
     });
@@ -38,15 +53,50 @@ async function main(): Promise<void> {
 export async function writeDistributedRunArtifactAnalysis(
     input: WriteDistributedRunArtifactAnalysisInput
 ): Promise<Either<DistributedRunArtifactRejection, DistributedRunArtifactAnalysis>> {
-    const files = await readArtifactFiles(input.artifactDir);
-    const analyzed = computeDistributedRunArtifactAnalysis({
-        files,
-        generatedAtEpochMs: input.generatedAtEpochMs
-    });
+    const { parsed, hasRtc } = await readArtifactFiles(input.artifactDir);
+    const analyzed = computeParsedRunAnalysis(parsed, input.generatedAtEpochMs);
     if (analyzed.right !== undefined) {
         await writeAnalysisFiles(input.outDir, analyzed.right);
+        const path = join(input.outDir, 'rtc-signaling.json');
+        if (analyzed.right.variant === 'distributed-run' && hasRtc) {
+            const journal = input.apiJournal ? await readFile(input.apiJournal, 'utf8') : '';
+            const trace = computeRtcSignalingTrace({
+                runId: analyzed.right.analysis.controlRunId,
+                browserClaims: input.browserClaimsDir ? await readBrowserClaims(input.browserClaimsDir) : undefined,
+                events: distributedArtifactPipelineJsonlRows(parsed, 'events.jsonl'),
+                timings: toApiTimings(journal)
+            });
+            await writeFile(path, JSON.stringify(trace) + '\n');
+        }
+        else {
+            await rm(path, { force: true });
+        }
     }
     return analyzed;
+}
+
+async function readBrowserClaims(directory: string): Promise<Map<string, string>> {
+    const journals = new Map<string, string>();
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+        const match = /^browser-claims-(.+)\.jsonl$/.exec(entry.name);
+        if (match && entry.isFile()) {
+            journals.set(match[1], await readFile(join(directory, entry.name), 'utf8'));
+        }
+    }
+    return journals;
+}
+
+function* toApiTimings(journal: string) {
+    for (const line of journal.split('\n')) {
+        const start = line.indexOf('{');
+        if (start < 0) {
+            continue;
+        }
+        const timing = toSafeApiTimingRecord(line.slice(start));
+        if (timing) {
+            yield timing;
+        }
+    }
 }
 
 async function writeAnalysisFiles(outDir: string, artifactAnalysis: DistributedRunArtifactAnalysis): Promise<void> {
@@ -62,17 +112,39 @@ async function writeAnalysisFiles(outDir: string, artifactAnalysis: DistributedR
     }
 }
 
-async function readArtifactFiles(artifactDir: string): Promise<DistributedRunArtifactFiles> {
-    const entries = await readdir(artifactDir, { withFileTypes: true });
-    const files: Record<string, string> = {};
-    await Promise.all(
-        entries
-            .filter((entry) => entry.isFile())
-            .map(async (entry) => {
-                files[entry.name] = await readFile(join(artifactDir, entry.name), 'utf8');
-            })
-    );
-    return files;
+interface LooseArtifacts {
+    readonly parsed: ParsedDistributedArtifactPipeline;
+    readonly hasRtc: boolean;
+}
+
+async function readArtifactFiles(artifactDir: string): Promise<LooseArtifacts> {
+    const entries = (await readdir(artifactDir, { withFileTypes: true })).filter((entry) => entry.isFile());
+    const files: Record<string, string> = Object.create(null);
+    const journals = new Map<string, AsyncIterable<string>>();
+    let hasRtc = false;
+    async function* chunks(path: string, events: boolean): AsyncGenerator<string> {
+        const marker = 'rallar.browser.rtc.';
+        let tail = '';
+        for await (const chunk of createReadStream(path, { encoding: 'utf8' })) {
+            if (events && !hasRtc) {
+                const text = tail + chunk;
+                hasRtc = text.includes(marker);
+                tail = text.slice(1 - marker.length);
+            }
+            yield chunk;
+        }
+    }
+    for (const { name } of entries) {
+        const path = join(artifactDir, name);
+        if (name.endsWith('.jsonl')) {
+            journals.set(name, chunks(path, name === 'events.jsonl'));
+        }
+        else {
+            files[name] = await readFile(path, 'utf8');
+        }
+    }
+    const parsed = await parseLooseArtifactStreams(files, journals);
+    return { parsed, hasRtc };
 }
 
 function toCommandLineOptions(args: readonly string[]): Record<string, string | undefined> {

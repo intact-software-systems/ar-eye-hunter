@@ -6,8 +6,7 @@ import {
     computeHeldRtcIceCandidates,
     flushRtcIceCandidateQueue,
     resolveRtcHeldIceCandidateRelease,
-    resolveRtcIceCandidateAdmission,
-    type FlushRtcIceCandidateQueueObservation
+    resolveRtcIceCandidateAdmission
 } from './flush-rtc-ice-candidate-queue.ts';
 import { toQRtcSignalingAdmission, type QRtcSignalingAdmission } from './qrtc-signaling-admission.ts';
 import {
@@ -18,31 +17,13 @@ import {
     QRtcSignalingSender,
     QRtcSignalingType
 } from './qrtc-signaling-contracts.ts';
-import {
-    attachRtcNativeListener,
-    createRtcNativeBinding,
-    detachRtcNativeListeners,
-    readRtcNativeChannelSnapshot,
-    readRtcNativeSnapshot,
-    toRtcRetiredNativeSnapshot,
-    toRtcUnavailableNativeState,
-    type RtcNativeChannelSnapshotInput,
-    type RtcNativeListener
-} from './rtc-native-observation-boundary.ts';
-import { toRtcCandidateApplication } from './rtc-native-observation-rows.ts';
+
+import { captureNativeErrorFacts } from './native/rtc-native-errors.ts';
+import { RtcNativePeerObservation } from './native/rtc-native-peer-observation.ts';
+import type { RtcNativeListener } from './rtc-native-observation-boundary.ts';
 import type { RtcNativeObservationScope } from './rtc-native-observation-scope.ts';
+import { readRtcNativeErrorFacts } from './rtc-native-observation-values.ts';
 import {
-    readRtcCandidateFragments,
-    readRtcNativeErrorFacts,
-    readRtcNativeEventError,
-    readRtcTransportAttachmentGap,
-    readRtcTransportChain,
-    readRtcTypedErrorUnavailableReason,
-    toRtcNativeErrorIsTyped,
-    toRtcUnavailable
-} from './rtc-native-observation-values.ts';
-import {
-    recordRtcNativeObservation,
     recordRtcSignalingObservation,
     type RtcSignalingDiagnostics
 } from './rtc-signaling-diagnostics.ts';
@@ -78,12 +59,6 @@ export interface QRtcMediaPolicy {
     readonly preferredAudioCodecs?: readonly string[]; // e.g. ['audio/opus']
 }
 
-const GENERATION_REFUSAL_BY_SIGNAL_TYPE = {
-    Offer: 'offer-superseded',
-    Answer: 'answer-superseded',
-    IceCandidate: 'ice-superseded'
-} as const satisfies Record<QRtcSignalingType, RtcSignalingDiagnostics.GenerationRefusal>;
-
 type QRtcPeerConnectionDiagnosticCounters = {
     -readonly [
         Key in Exclude<
@@ -92,6 +67,12 @@ type QRtcPeerConnectionDiagnosticCounters = {
         >
     ]: QRtcPeerConnection.Diagnostics[Key];
 };
+
+const GENERATION_REFUSAL_BY_SIGNAL_TYPE = {
+    Offer: 'offer-superseded',
+    Answer: 'answer-superseded',
+    IceCandidate: 'ice-superseded'
+} as const satisfies Record<QRtcSignalingType, RtcSignalingDiagnostics.GenerationRefusal>;
 
 export namespace QRtcPeerConnection {
     export interface NativeObservationBatch {
@@ -158,6 +139,8 @@ export namespace QRtcPeerConnection {
     }
 
     export interface StateCallbacks {
+        /** One local answer was created for an offer from a newer remote connection. */
+        onReplacementOfferAnswered?: () => void;
         onConnected?: () => Promise<void>;
         onDisconnected?: () => Promise<void>;
         onFailed?: () => Promise<void>;
@@ -254,7 +237,7 @@ export namespace QRtcPeerConnection {
     }
 }
 
-export class QRtcPeerConnection {
+export class QRtcPeerConnection extends RtcNativePeerObservation {
     private readonly MAX_RECONNECT_ATTEMPTS: number = 5;
     private readonly RECONNECT_BASE_DELAY_MS: number = 2_000;
     private readonly MAX_RECONNECT_DELAY_MS: number = 32_000;
@@ -271,11 +254,6 @@ export class QRtcPeerConnection {
      */
     private highestAppliedRemoteGeneration: number | undefined;
 
-    private nativeObservation: QRtcPeerConnection.NativeBinding | undefined;
-    private nativeObservationBatch: QRtcPeerConnection.NativeObservationBatch | undefined;
-    private nativeOperationOrdinal = 0;
-    private nativeUnavailableReason: RtcSignalingDiagnostics.ErrorUnavailableReason = 'no-native-object';
-
     private readonly configuration: RTCConfiguration;
     public status: QRtcPeerConnection.Status;
 
@@ -287,13 +265,14 @@ export class QRtcPeerConnection {
 
     public readonly signaler: QRtcSignalingSender;
     public readonly input: QRtcPeerConnection.InputDto;
-    private readonly dependencies: QRtcPeerConnection.Dependencies;
+    protected readonly dependencies: QRtcPeerConnection.Dependencies;
 
     constructor(
         signaler: QRtcSignalingSender,
         input: QRtcPeerConnection.InputDto,
         dependencies: QRtcPeerConnection.Dependencies
     ) {
+        super();
         this.signaler = signaler;
         this.input = input;
         this.dependencies = dependencies;
@@ -463,532 +442,21 @@ export class QRtcPeerConnection {
         this.startNativeObservation(pc);
     }
 
-    beginNativeObservationBatch(): QRtcPeerConnection.NativeObservationBatch {
-        const batch: QRtcPeerConnection.NativeObservationBatch = {
-            observations: [],
-            parent: this.nativeObservationBatch,
-            binding: undefined,
-            kind: 'synchronous',
-            closed: false
-        };
-        this.nativeObservationBatch = batch;
-        return batch;
-    }
-
-    endNativeObservationBatch(batch: QRtcPeerConnection.NativeObservationBatch): void {
-        if (batch.closed) {
-            return;
-        }
-        batch.closed = true;
-        if (this.nativeObservationBatch === batch) {
-            this.nativeObservationBatch = batch.parent;
-        }
-        for (const capture of batch.observations.splice(0)) {
-            this.publishNativeObservation(capture.row, batch.parent, capture.binding);
-        }
-    }
-
-    private createNativeOperationBatch(): QRtcPeerConnection.NativeObservationBatch {
-        return {
-            observations: [],
-            parent: this.nativeObservationBatch,
-            binding: this.nativeObservation,
-            kind: 'operation',
-            closed: false
-        };
-    }
-
-    private captureNativeInvocation<T>(batch: QRtcPeerConnection.NativeObservationBatch, invoke: () => T): T {
-        const previous = this.nativeObservationBatch;
-        this.nativeObservationBatch = batch;
-        try {
-            return invoke();
-        }
-        finally {
-            this.nativeObservationBatch = previous;
-        }
-    }
-
-    getNativeObservationScope(): RtcNativeObservationScope | undefined {
-        const capability = this.dependencies.signalingDiagnostics?.nativeObservation;
-        return capability?.status === 'available' ? capability.scope : undefined;
-    }
-
-    getNativeIdentity(): RtcSignalingDiagnostics.NativeIdentity {
-        return this.nativeObservation?.identity ??
-            Object.freeze({
-                peerConnectionId: toRtcUnavailable(
-                    this.getNativeUnavailableReason()
-                ),
-                channelId: toRtcUnavailable('not-applicable')
-            });
-    }
-
-    private getNativeUnavailableReason(): RtcSignalingDiagnostics.ErrorUnavailableReason {
-        const capability = this.dependencies.signalingDiagnostics?.nativeObservation;
-        if (!capability) {
-            return 'disabled';
-        }
-        if (capability.status === 'unavailable') {
-            return capability.reason;
-        }
-        return capability.scope.getActive() ? this.nativeUnavailableReason : 'scope-disposed';
-    }
-
-    readNativeSnapshot(): RtcSignalingDiagnostics.NativeSnapshot {
-        return this.captureNativeSnapshot(this.nativeObservation);
-    }
-
-    readNativeChannelSnapshot(input: RtcNativeChannelSnapshotInput): RtcSignalingDiagnostics.NativeSnapshot {
-        const parent = input.observation.binding.parent;
-        const previousCapture = parent.capturing;
-        if (previousCapture || parent.retired) {
-            return readRtcNativeChannelSnapshot({ ...input, readFailed: true });
-        }
-        parent.capturing = true;
-        try {
-            const snapshot = readRtcNativeChannelSnapshot(input);
-            return parent.retired
-                ? Object.freeze({ ...snapshot, state: toRtcUnavailableNativeState('read-failed') })
-                : snapshot;
-        }
-        finally {
-            parent.capturing = previousCapture;
-        }
-    }
-
-    disposeNativeObservations(): void {
-        const binding = this.nativeObservation;
-        if (binding) {
-            this.detachNativeObservation(binding);
-        }
-        const batch = this.nativeObservationBatch;
-        if (batch) {
-            batch.closed = true;
-            batch.observations.length = 0;
-            this.nativeObservationBatch = batch.parent;
-        }
-    }
-
-    createChannelObservationBinding(): QRtcPeerConnection.ChannelObservationBinding | undefined {
-        const parent = this.nativeObservation;
-        const scope = this.getNativeObservationScope();
-        if (!parent || parent.retired || !scope || !parent.admission.admitted) {
-            return undefined;
-        }
-        this.bindNativeTransports(parent);
-        if (parent.retired) {
-            return undefined;
-        }
-        const admission = scope.allocate('channel');
-        if (!admission.admitted) {
-            return undefined;
-        }
-        return Object.freeze({
-            parent,
-            admission,
-            identity: Object.freeze({ peerConnectionId: parent.identity.peerConnectionId, channelId: admission.id })
-        });
-    }
-
-    retainChannelNativeError(
-        binding: QRtcPeerConnection.ChannelObservationBinding,
-        error: RtcSignalingDiagnostics.NativeError
-    ): void {
-        if (binding.parent.retired) {
-            return;
-        }
-        binding.parent.errorWindowAttached = true;
-        binding.parent.firstError ??= error;
-        binding.parent.typedReadUnavailableReason = readRtcTypedErrorUnavailableReason(
-            error,
-            binding.parent.typedReadUnavailableReason
-        );
-        if (toRtcNativeErrorIsTyped(error)) {
-            binding.parent.firstTypedError ??= error;
-        }
-    }
-
-    recordChannelObservation(
-        binding: QRtcPeerConnection.ChannelObservationBinding,
-        observation: RtcSignalingDiagnostics.NativeObservation
-    ): void {
-        this.publishNativeObservation(observation, this.nativeObservationBatch, binding.parent);
-    }
-
-    private startNativeObservation(pc: RTCPeerConnection): void {
-        const scope = this.getNativeObservationScope();
-        if (!scope) {
-            return;
-        }
-        const admission = scope.allocate('pc');
-        if (!admission.admitted) {
-            this.nativeUnavailableReason = scope.getActive() ? 'admission-limit' : 'scope-disposed';
-            return;
-        }
-        const binding = createRtcNativeBinding(pc, admission);
-        this.nativeObservation = binding;
-        for (
-            const [event, trigger] of [
-                ['iceconnectionstatechange', 'ice-connection'],
-                ['icegatheringstatechange', 'ice-gathering'],
-                ['signalingstatechange', 'signaling'],
-                ['connectionstatechange', 'connection']
-            ] as const
-        ) {
-            this.attachNativeListener(binding, pc, {
-                event,
-                listener: () => this.observeNativeState(binding, trigger),
-                transport: false
-            });
-        }
-        this.attachNativeListener(binding, pc, {
-            event: 'icecandidateerror',
-            listener: (event) => this.observeNativeError(binding, event, 'ice-candidate-error'),
-            transport: false
-        });
-        this.bindNativeTransports(binding);
-        if (!binding.retired && scope.consumeOrdinary()) {
-            const native = this.captureNativeSnapshot(binding);
-            if (!binding.retired) {
-                this.publishNativeObservation(
-                    {
-                        ...this.nativeSignalIdentity(),
-                        kind: 'native-lifetime',
-                        action: 'created',
-                        native
-                    },
-                    this.nativeObservationBatch,
-                    binding
-                );
-            }
-        }
-    }
-
-    private attachNativeListener(
-        binding: QRtcPeerConnection.NativeBinding,
-        target: EventTarget,
-        input: QRtcPeerConnection.NativeListenerInput
-    ): void {
-        if (binding.retired) {
-            return;
-        }
-        const listener = { target, event: input.event, listener: input.listener };
-        const attached = attachRtcNativeListener(listener);
-        if (binding.retired) {
-            detachRtcNativeListeners([listener]);
-            return;
-        }
-        if (attached) {
-            (input.transport ? binding.transportDetach : binding.detach).push(listener);
-            binding.errorWindowAttached ||= input.event === 'error' || input.event === 'icecandidateerror';
-        }
-        else {
-            binding.listenerCoverage = 'partial';
-        }
-    }
-
-    private bindNativeTransports(binding: QRtcPeerConnection.NativeBinding): void {
-        if (binding.retired || binding.capturing) {
-            return;
-        }
-        binding.capturing = true;
-        try {
-            const chain = readRtcTransportChain(binding.pc);
-            if (binding.retired) {
-                return;
-            }
-            binding.transportReason = chain.reason;
-            if (chain.sctp === binding.sctp && chain.dtls === binding.dtls && chain.ice === binding.ice) {
-                return;
-            }
-            detachRtcNativeListeners(binding.transportDetach.splice(0));
-            if (binding.retired) {
-                return;
-            }
-            binding.sctp = chain.sctp;
-            binding.dtls = chain.dtls;
-            binding.ice = chain.ice;
-            binding.transportOrdinal++;
-            binding.attachmentGap ||= readRtcTransportAttachmentGap(chain);
-            for (
-                const [target, trigger] of [[chain.sctp, 'sctp'], [chain.dtls, 'dtls'], [
-                    chain.ice,
-                    'ice-transport'
-                ]] as const
-            ) {
-                if (target) {
-                    this.attachNativeListener(binding, target, {
-                        event: 'statechange',
-                        listener: () => this.observeNativeState(binding, trigger),
-                        transport: true
-                    });
-                }
-            }
-            if (chain.dtls) {
-                this.attachNativeListener(binding, chain.dtls, {
-                    event: 'error',
-                    listener: (event) => this.observeNativeError(binding, event, 'dtls-error'),
-                    transport: true
-                });
-            }
-        }
-        finally {
-            binding.capturing = false;
-        }
-    }
-
-    private observeNativeState(
-        binding: QRtcPeerConnection.NativeBinding,
-        trigger: RtcSignalingDiagnostics.NativeTrigger,
-        nativeBatch: QRtcPeerConnection.NativeObservationBatch | undefined = this.nativeObservationBatch
-    ): void {
-        const scope = this.getNativeObservationScope();
-        if (binding.retired || binding.capturing || !scope?.getActive()) {
-            return;
-        }
-        if (!scope.getOrdinaryAvailable()) {
-            scope.consumeOrdinary();
-            return;
-        }
-        this.bindNativeTransports(binding);
-        const native = this.captureNativeSnapshot(binding);
-        const state = JSON.stringify(native.state);
-        if (binding.retired || state === binding.lastState) {
-            return;
-        }
-        binding.lastState = state;
-        if (scope.consumeOrdinary()) {
-            this.publishNativeObservation(
-                { ...this.nativeSignalIdentity(), kind: 'native-state', trigger, native },
-                nativeBatch,
-                binding
-            );
-        }
-    }
-
-    private observeNativeError(
-        binding: QRtcPeerConnection.NativeBinding,
-        event: Event,
-        source: RtcSignalingDiagnostics.NativeError['source']
-    ): void {
-        const scope = this.getNativeObservationScope();
-        if (binding.retired || !scope?.getActive() || (binding.firstError && binding.firstTypedError)) {
-            return;
-        }
-        const previousErrorCapture = binding.errorCapturing;
-        binding.errorCapturing = true;
-        let facts: RtcSignalingDiagnostics.NativeErrorFacts;
-        try {
-            facts = readRtcNativeEventError(event);
-        }
-        finally {
-            binding.errorCapturing = previousErrorCapture;
-        }
-        const error = Object.freeze({
-            ...facts,
-            source,
-            identity: binding.identity,
-            nativeSequence: scope.nextSequence()
-        });
-        this.retainNativeError(binding, error);
-    }
-
-    private observeNativeOperationError(
-        binding: QRtcPeerConnection.NativeBinding,
-        caught: unknown,
-        source: 'description-rejection' | 'candidate-rejection',
-        nativeBatch: QRtcPeerConnection.NativeObservationBatch
-    ): void {
-        const scope = this.getNativeObservationScope();
-        if (binding.retired || !scope?.getActive() || (binding.firstError && binding.firstTypedError)) {
-            return;
-        }
-        const facts = this.readNativeErrorFacts(binding, caught);
-        this.retainNativeError(
-            binding,
-            Object.freeze({ ...facts, source, identity: binding.identity, nativeSequence: scope.nextSequence() }),
-            nativeBatch
-        );
-    }
-
-    private readNativeErrorFacts(
-        binding: QRtcPeerConnection.NativeBinding,
-        caught: unknown
-    ): RtcSignalingDiagnostics.NativeErrorFacts {
-        const previousErrorCapture = binding.errorCapturing;
-        binding.errorCapturing = true;
-        try {
-            return readRtcNativeErrorFacts(caught);
-        }
-        finally {
-            binding.errorCapturing = previousErrorCapture;
-        }
-    }
-
-    private retainNativeError(
-        binding: QRtcPeerConnection.NativeBinding,
-        error: RtcSignalingDiagnostics.NativeError,
-        nativeBatch: QRtcPeerConnection.NativeObservationBatch | undefined = this.nativeObservationBatch
-    ): void {
-        if (binding.retired) {
-            return;
-        }
-        const first = !binding.firstError;
-        const typed = !binding.firstTypedError && toRtcNativeErrorIsTyped(error);
-        binding.firstError ??= error;
-        binding.typedReadUnavailableReason = readRtcTypedErrorUnavailableReason(
-            error,
-            binding.typedReadUnavailableReason
-        );
-        if (typed) {
-            binding.firstTypedError = error;
-        }
-        if ((first || typed) && this.getNativeObservationScope()?.consumeOrdinary()) {
-            const native = this.captureNativeSnapshot(binding);
-            if (!binding.retired) {
-                this.publishNativeObservation(
-                    {
-                        ...this.nativeSignalIdentity(),
-                        kind: 'native-first-error',
-                        first: first && typed ? 'both' : first ? 'observed' : 'typed',
-                        error,
-                        native
-                    },
-                    nativeBatch,
-                    binding
-                );
-            }
-        }
-    }
-
-    private captureNativeSnapshot(
-        binding: QRtcPeerConnection.NativeBinding | undefined
-    ): RtcSignalingDiagnostics.NativeSnapshot {
-        const scope = this.getNativeObservationScope();
-        const input = {
-            binding,
-            unavailableReason: this.getNativeUnavailableReason(),
-            identity: binding?.identity ?? this.getNativeIdentity(),
-            nativeSequence: scope?.nextSequence() ?? 0,
-            capture: scope?.getCaptureStatus() ??
-                Object.freeze({
-                    scopeId: toRtcUnavailable(this.getNativeUnavailableReason()),
-                    scope: 'unavailable' as const,
-                    ordinaryRowsSuppressed: false,
-                    admissionLimited: false,
-                    payloadLimited: false
-                }),
-            readFailed: binding?.capturing ?? false
-        };
-        if (!binding || input.readFailed) {
-            return readRtcNativeSnapshot(input);
-        }
-        binding.capturing = true;
-        try {
-            const native = readRtcNativeSnapshot(input);
-            return binding.retired
-                ? Object.freeze({ ...native, state: toRtcUnavailableNativeState('read-failed') })
-                : native;
-        }
-        finally {
-            binding.capturing = false;
-        }
-    }
-
-    private captureNativeRetirement(
-        binding: QRtcPeerConnection.NativeBinding | undefined,
-        retirement: RtcSignalingDiagnostics.Retirement
-    ): RtcSignalingDiagnostics.NativeObservation | undefined {
-        if (!binding || binding.retired) {
-            return undefined;
-        }
-        const captured = this.captureNativeSnapshot(binding);
-        if (binding.retired) {
-            return undefined;
-        }
-        binding.retired = true;
-        const native = toRtcRetiredNativeSnapshot(captured);
-        this.detachNativeObservation(binding);
-        return this.getNativeObservationScope()?.consumeTerminal(binding.admission, 'final')
-            ? Object.freeze({
-                ...this.nativeSignalIdentity(),
-                kind: 'native-lifetime',
-                action: 'retiring',
-                retirement,
-                native
-            })
-            : undefined;
-    }
-
-    private detachNativeObservation(binding: QRtcPeerConnection.NativeBinding): void {
-        binding.retired = true;
-        detachRtcNativeListeners([...binding.detach.splice(0), ...binding.transportDetach.splice(0)]);
-    }
-
-    private nativeSignalIdentity(): RtcSignalingDiagnostics.SignalIdentity {
-        return {
-            localSessionId: this.input.sessionId,
-            peerSessionId: this.input.peerSessionId,
-            signalType: undefined,
-            offerId: undefined
-        };
-    }
-
-    private publishNativeObservation(
-        observation: RtcSignalingDiagnostics.NativeObservation,
-        batch: QRtcPeerConnection.NativeObservationBatch | undefined,
-        binding: QRtcPeerConnection.NativeBinding
-    ): void {
-        const belongs = batch?.kind === 'synchronous' ||
-            (binding === batch?.binding &&
-                !(observation.kind === 'native-lifetime' && observation.action === 'retiring'));
-        if (batch && !batch.closed && belongs) {
-            batch.observations.push(Object.freeze({ binding, row: Object.freeze(observation) }));
-        }
-        else if (batch?.parent) {
-            this.publishNativeObservation(observation, batch.parent, binding);
-        }
-        else {
-            recordRtcNativeObservation(this.dependencies.signalingDiagnostics, Object.freeze(observation));
-        }
-    }
-
-    private async applyLocalDescription(
+    private async applyDescription(
         pc: RTCPeerConnection,
         nativeBatch: QRtcPeerConnection.NativeObservationBatch,
-        description?: RTCLocalSessionDescriptionInit
+        apply: () => Promise<void>
     ): Promise<void> {
-        const binding = this.nativeObservation?.pc === pc ? this.nativeObservation : undefined;
+        const binding = this.nativeBindingFor(pc);
         try {
-            await this.captureNativeInvocation(nativeBatch, () => pc.setLocalDescription(description));
+            await this.captureNativeInvocation(nativeBatch, apply);
             if (binding && !binding.retired) {
                 this.observeNativeState(binding, 'transport-attached', nativeBatch);
             }
         }
         catch (caught) {
             if (binding) {
-                this.observeNativeOperationError(binding, caught, 'description-rejection', nativeBatch);
-            }
-            throw caught;
-        }
-    }
-
-    private async applyRemoteDescription(
-        pc: RTCPeerConnection,
-        description: RTCSessionDescriptionInit,
-        nativeBatch: QRtcPeerConnection.NativeObservationBatch
-    ): Promise<void> {
-        const binding = this.nativeObservation?.pc === pc ? this.nativeObservation : undefined;
-        try {
-            await this.captureNativeInvocation(nativeBatch, () => pc.setRemoteDescription(description));
-            if (binding && !binding.retired) {
-                this.observeNativeState(binding, 'transport-attached', nativeBatch);
-            }
-        }
-        catch (caught) {
-            if (binding) {
-                this.observeNativeOperationError(binding, caught, 'description-rejection', nativeBatch);
+                this.observeDescriptionRejection(binding, () => readRtcNativeErrorFacts(caught), nativeBatch);
             }
             throw caught;
         }
@@ -1006,7 +474,7 @@ export class QRtcPeerConnection {
                 return;
             }
             this.status.makingOffer = true;
-            await this.applyLocalDescription(pc, nativeBatch);
+            await this.applyDescription(pc, nativeBatch, () => pc.setLocalDescription());
             if (this.status.pc !== pc) {
                 return;
             }
@@ -1187,7 +655,7 @@ export class QRtcPeerConnection {
         const lifetime = this.signalingLifetime.signal;
         const nativeBatch = this.createNativeOperationBatch();
         const pc = this.status.pc;
-        const binding = this.nativeObservation?.pc === pc ? this.nativeObservation : undefined;
+        const binding = this.nativeBindingFor(pc);
         const capture: QRtcPeerConnection.SignalCapture = { pc, nativeIdentity: this.getNativeIdentity(), nativeBatch };
         const application = this.signalingChain
             .then(async () => {
@@ -1276,6 +744,28 @@ export class QRtcPeerConnection {
         });
     }
 
+    private observeGenerationRefusal(
+        capture: QRtcPeerConnection.NativeSignalCapture,
+        signal: QRtcSignal,
+        appliedRemoteGeneration: number
+    ): void {
+        recordRtcSignalingObservation(this.dependencies.signalingDiagnostics, {
+            kind: 'native-signal-decision',
+            disposition: GENERATION_REFUSAL_BY_SIGNAL_TYPE[signal.signalType],
+            localSessionId: this.input.sessionId,
+            peerSessionId: this.input.peerSessionId,
+            signalType: signal.signalType,
+            offerId: signal.signalType === 'IceCandidate' ? undefined : signal.offerId,
+            nativeIdentity: capture.nativeIdentity,
+            capturedPeerConnection: true,
+            currentPeerConnection: true,
+            offerMatches: undefined,
+            signalingState: capture.pc.signalingState,
+            connectionGeneration: signal.connectionGeneration,
+            appliedRemoteGeneration
+        });
+    }
+
     private async applySignal(capture: QRtcPeerConnection.NativeSignalCapture, signal: QRtcSignal): Promise<void> {
         if (signal.signalType === QRtcSignalingType.Answer) {
             await this.applyInboundAnswer(capture, signal);
@@ -1319,7 +809,7 @@ export class QRtcPeerConnection {
             void this.stateCallbacks.onClosed?.(this.input.peerSessionId, 'superseded-answer');
             return;
         }
-        await this.applyRemoteDescription(pc, signal.payload.description, capture.nativeBatch);
+        await this.applyDescription(pc, capture.nativeBatch, () => pc.setRemoteDescription(signal.payload.description));
         this.observeNativeSignal('remote-description-returned', capture, signal);
         if (!(await this.adoptAppliedRemoteGeneration(capture, signal.connectionGeneration))) {
             this.observeNativeSignal('retired-after-remote-description', capture, signal);
@@ -1343,6 +833,7 @@ export class QRtcPeerConnection {
         if (this.refuseSupersededDescription(capture, signal)) {
             return;
         }
+        const priorGeneration = this.highestAppliedRemoteGeneration;
         const collision = this.status.makingOffer || pc.signalingState !== 'stable';
         if (collision) {
             this.diagnostics.offerCollisionCount++;
@@ -1357,13 +848,21 @@ export class QRtcPeerConnection {
             this.diagnostics.politeOfferRollbackCount++;
             this.outstandingOfferId = undefined;
             await Promise.all([
-                this.applyLocalDescription(pc, capture.nativeBatch, { type: 'rollback' }),
-                this.applyRemoteDescription(pc, signal.payload.description, capture.nativeBatch)
+                this.applyDescription(pc, capture.nativeBatch, () => pc.setLocalDescription({ type: 'rollback' })),
+                this.applyDescription(
+                    pc,
+                    capture.nativeBatch,
+                    () => pc.setRemoteDescription(signal.payload.description)
+                )
             ]);
             this.observeNativeSignal('rollback-and-remote-description-returned', capture, signal);
         }
         else {
-            await this.applyRemoteDescription(pc, signal.payload.description, capture.nativeBatch);
+            await this.applyDescription(
+                pc,
+                capture.nativeBatch,
+                () => pc.setRemoteDescription(signal.payload.description)
+            );
             this.observeNativeSignal('remote-description-returned', capture, signal);
         }
         if (!(await this.adoptAppliedRemoteGeneration(capture, signal.connectionGeneration))) {
@@ -1374,7 +873,7 @@ export class QRtcPeerConnection {
             this.observeNativeSignal('retired-after-ice-flush', capture, signal);
             return;
         }
-        await this.applyLocalDescription(pc, capture.nativeBatch);
+        await this.applyDescription(pc, capture.nativeBatch, () => pc.setLocalDescription());
         this.observeNativeSignal('local-answer-description-returned', capture, signal);
         if (this.status.pc !== pc) {
             this.observeNativeSignal('retired-after-local-description', capture, signal);
@@ -1382,7 +881,11 @@ export class QRtcPeerConnection {
         }
         this.status.makingOffer = false;
         this.status.ignoreOffer = false;
-        await this.sendAnswer(pc, signal.offerId);
+        await this.sendAnswer(
+            pc,
+            signal.offerId,
+            priorGeneration !== undefined && signal.connectionGeneration > priorGeneration
+        );
     }
 
     private refuseSupersededDescription(
@@ -1424,10 +927,12 @@ export class QRtcPeerConnection {
         for (const signal of release.superseded) {
             this.observeGenerationRefusal(capture, signal, appliedRemoteGeneration);
         }
-        const binding = this.nativeObservation?.pc === pc ? this.nativeObservation : undefined;
+        const binding = this.nativeBindingFor(pc);
         const operationOrdinal = binding ? ++this.nativeOperationOrdinal : 0;
         await flushRtcIceCandidateQueue({
-            readCandidateError: binding ? (caught) => this.readNativeErrorFacts(binding, caught) : undefined,
+            readCandidateError: binding
+                ? (caught) => captureNativeErrorFacts(binding, () => readRtcNativeErrorFacts(caught))
+                : undefined,
             onCandidateObservation: binding
                 ? (observation) =>
                     this.observeCandidateApplication(
@@ -1459,38 +964,19 @@ export class QRtcPeerConnection {
         }
     }
 
-    private observeGenerationRefusal(
-        capture: QRtcPeerConnection.NativeSignalCapture,
-        signal: QRtcSignal,
-        appliedRemoteGeneration: number
-    ): void {
-        recordRtcSignalingObservation(this.dependencies.signalingDiagnostics, {
-            kind: 'native-signal-decision',
-            disposition: GENERATION_REFUSAL_BY_SIGNAL_TYPE[signal.signalType],
-            localSessionId: this.input.sessionId,
-            peerSessionId: this.input.peerSessionId,
-            signalType: signal.signalType,
-            offerId: signal.signalType === 'IceCandidate' ? undefined : signal.offerId,
-            nativeIdentity: capture.nativeIdentity,
-            capturedPeerConnection: true,
-            currentPeerConnection: true,
-            offerMatches: undefined,
-            signalingState: capture.pc.signalingState,
-            connectionGeneration: signal.connectionGeneration,
-            appliedRemoteGeneration
-        });
-    }
-
     /**
      * The answer is the inbound chain's only outbound hop, and losing it strands the offerer in
      * `have-local-offer` exactly as a lost offer does -- so it reports like one, and still rejects,
      * because the inbound chain owns the log and the counter for what it could not complete.
      */
-    private async sendAnswer(pc: RTCPeerConnection, offerId: string): Promise<void> {
+    private async sendAnswer(pc: RTCPeerConnection, offerId: string, replacedRemote: boolean): Promise<void> {
         try {
             const description = pc.localDescription;
             if (description?.type !== 'answer') {
                 throw new Error('Native RTC answer was not created');
+            }
+            if (replacedRemote) {
+                this.stateCallbacks.onReplacementOfferAnswered?.();
             }
             await this.sendSignal(pc, {
                 signalType: 'Answer',
@@ -1556,7 +1042,7 @@ export class QRtcPeerConnection {
         candidate: RTCIceCandidateInit,
         nativeBatch: QRtcPeerConnection.NativeObservationBatch
     ): Promise<void> {
-        const binding = this.nativeObservation?.pc === pc ? this.nativeObservation : undefined;
+        const binding = this.nativeBindingFor(pc);
         const operation = binding
             ? { binding, operationOrdinal: ++this.nativeOperationOrdinal, source: 'direct' as const, nativeBatch }
             : undefined;
@@ -1578,7 +1064,7 @@ export class QRtcPeerConnection {
                     candidate,
                     index: 0,
                     stage: 'rejected',
-                    error: this.readNativeErrorFacts(operation.binding, caught)
+                    error: captureNativeErrorFacts(operation.binding, () => readRtcNativeErrorFacts(caught))
                 });
             }
             throw caught;
@@ -1586,50 +1072,6 @@ export class QRtcPeerConnection {
         if (operation) {
             this.observeCandidateApplication(operation, { candidate, index: 0, stage: 'returned' });
         }
-    }
-
-    private observeCandidateApplication(
-        operation: QRtcPeerConnection.CandidateOperation,
-        observation: FlushRtcIceCandidateQueueObservation
-    ): void {
-        const scope = this.getNativeObservationScope();
-        if (scope?.getActive() && observation.stage === 'rejected') {
-            this.retainNativeError(
-                operation.binding,
-                Object.freeze({
-                    ...observation.error,
-                    source: 'candidate-rejection',
-                    identity: operation.binding.identity,
-                    nativeSequence: scope.nextSequence()
-                }),
-                operation.nativeBatch
-            );
-        }
-        if (!scope?.consumeOrdinary()) {
-            return;
-        }
-        const fragments = readRtcCandidateFragments(observation.candidate, {
-            ice: operation.binding.ice,
-            reason: operation.binding.transportReason
-        });
-        const candidate = toRtcCandidateApplication({
-            operation,
-            observation,
-            fragments,
-            currentPeerConnection: this.status.pc === operation.binding.pc,
-            nativeSequence: scope.nextSequence(),
-            capture: scope.getCaptureStatus()
-        });
-        this.publishNativeObservation(
-            {
-                ...this.nativeSignalIdentity(),
-                signalType: 'IceCandidate',
-                kind: 'native-candidate-application',
-                candidate
-            },
-            operation.nativeBatch,
-            operation.binding
-        );
     }
 
     async scheduleReconnect(): Promise<void> {

@@ -1,0 +1,436 @@
+{
+  "schemaVersion": 1,
+  "distributedRunId": "hetzner-diagnostic-rtc-messages-all-peer-75-agent-30s-5hz-tree",
+  "controlRunId": "hetzner-manifest-template-control-run",
+  "displayName": "RTC messages all-peer 75-agent 30s 5 Hz tree",
+  "group": {
+    "applicationId": "rallar-server",
+    "workspaceId": "default",
+    "groupId": "hetzner-headless-room"
+  },
+  "recipes": [
+    {
+      "recipeId": "rtc-messages-all-peer-multicast",
+      "recipe": {
+        "schemaVersion": 1,
+        "recipeId": "rtc-messages-all-peer-multicast",
+        "name": "RTC messages all-peer multicast",
+        "description": "Connect RTC messages and multicast from every peer at 5 Hz for 30s.",
+        "continueOnFailure": false,
+        "metadata": {
+          "profile": "rtc-messages-all-peer-multicast",
+          "transport": "messages.rtc",
+          "participantCount": 75,
+          "senderCount": 75,
+          "receiverCount": 75,
+          "rateHz": 5,
+          "intervalMs": 200,
+          "durationSeconds": 30,
+          "frameCount": 150,
+          "expectedInboundMessages": 11100,
+          "minExpectedInboundMessages": 9990,
+          "minReceiveRatio": 0.9,
+          "logicalFanoutMessages": 832500
+        },
+        "commands": [
+          {
+            "kind": "http.request",
+            "commandId": "rtc-messages-all-peer-ensure-group",
+            "timeoutMs": 35000,
+            "metadata": {
+              "purpose": "Ensure the backend group exists before RTC room join.",
+              "idempotent": true,
+              "group": {
+                "applicationId": "rallar-server",
+                "workspaceId": "default",
+                "groupId": "hetzner-headless-room"
+              }
+            },
+            "request": {
+              "method": "POST",
+              "path": "/api/state/apps/rallar-server/workspaces/default/groups/requests/rtc-messages-all-peer-ensure-group-{runtimeIdentity}",
+              "body": {
+                "groupId": "hetzner-headless-room",
+                "displayName": "hetzner-headless-room",
+                "kind": "room",
+                "joinMode": "open"
+              }
+            },
+            "response": {
+              "body": "json",
+              "acceptedStatusCodes": [
+                200,
+                201,
+                409
+              ]
+            }
+          },
+          {
+            "kind": "http.request",
+            "commandId": "rtc-messages-all-peer-ensure-member",
+            "timeoutMs": 35000,
+            "metadata": {
+              "purpose": "Ensure the logged-in browser client is an active group member before RTC room join.",
+              "idempotent": true,
+              "group": {
+                "applicationId": "rallar-server",
+                "workspaceId": "default",
+                "groupId": "hetzner-headless-room"
+              }
+            },
+            "request": {
+              "method": "PUT",
+              "path": "/api/state/apps/rallar-server/workspaces/default/groups/hetzner-headless-room/members/{auth.clientId}/requests/rtc-messages-all-peer-ensure-member-{runtimeIdentity}",
+              "body": {
+                "status": "active"
+              }
+            },
+            "response": {
+              "body": "json",
+              "acceptedStatusCodes": [
+                200,
+                201
+              ]
+            }
+          },
+          {
+            "kind": "rtc.connect",
+            "commandId": "rtc-messages-all-peer-connect",
+            "connection": "rtcMessagesAllPeer",
+            "actor": "{auth.clientId}",
+            "roomId": "hetzner-headless-room",
+            "applicationId": "rallar-server",
+            "workspaceId": "default",
+            "roomRef": {
+              "applicationId": "rallar-server",
+              "workspaceId": "default",
+              "groupId": "hetzner-headless-room"
+            },
+            "transport": "messages.rtc",
+            "rallar": {
+              "typeId": "black-box.group.multicast.position",
+              "topicId": "black-box.group.multicast.position",
+              "timeoutMs": 65000
+            },
+            "timeoutMs": 135000,
+            "readiness": {
+              "minReadyPeers": 1,
+              "timeoutMs": 45000,
+              "intervalMs": 100
+            },
+            "metadata": {
+              "profile": "rtc-messages-all-peer-multicast",
+              "transport": "messages.rtc",
+              "participantCount": 75,
+              "senderCount": 75,
+              "receiverCount": 75,
+              "rateHz": 5,
+              "intervalMs": 200,
+              "durationSeconds": 30,
+              "frameCount": 150,
+              "expectedInboundMessages": 11100,
+              "minExpectedInboundMessages": 9990,
+              "minReceiveRatio": 0.9,
+              "logicalFanoutMessages": 832500
+            }
+          },
+          {
+            "kind": "loop",
+            "commandId": "rtc-messages-all-peer-settle-stats-loop",
+            "count": 6,
+            "intervalMs": 1000,
+            "maxCommands": 6,
+            "metadata": {
+              "profile": "rtc-messages-all-peer-multicast",
+              "transport": "messages.rtc",
+              "participantCount": 75,
+              "senderCount": 75,
+              "receiverCount": 75,
+              "rateHz": 5,
+              "intervalMs": 200,
+              "durationSeconds": 30,
+              "frameCount": 150,
+              "logicalFanoutMessages": 832500,
+              "purpose": "post-connect-topology-settle",
+              "settleDurationMs": 5000
+            },
+            "commands": [
+              {
+                "kind": "stats",
+                "commandId": "rtc-messages-all-peer-settle-stats",
+                "metadata": {
+                  "profile": "rtc-messages-all-peer-multicast",
+                  "transport": "messages.rtc",
+                  "participantCount": 75,
+                  "senderCount": 75,
+                  "receiverCount": 75,
+                  "rateHz": 5,
+                  "intervalMs": 200,
+                  "durationSeconds": 30,
+                  "frameCount": 150,
+                  "logicalFanoutMessages": 832500
+                }
+              }
+            ]
+          },
+          {
+            "kind": "rtc.stream",
+            "commandId": "rtc-messages-all-peer-multicast-stream",
+            "connection": "rtcMessagesAllPeer",
+            "actor": "{auth.clientId}",
+            "transport": "messages.rtc",
+            "applicationId": "rallar-server",
+            "workspaceId": "default",
+            "roomId": "hetzner-headless-room",
+            "roomRef": {
+              "applicationId": "rallar-server",
+              "workspaceId": "default",
+              "groupId": "hetzner-headless-room"
+            },
+            "count": 150,
+            "intervalMs": 200,
+            "maxInFlight": 64,
+            "drainTimeoutMs": 5000,
+            "progressEveryMs": 1000,
+            "sampleEvery": 1,
+            "continueOnSendFailure": true,
+            "thresholds": {
+              "minSendSuccessRatio": 0.95,
+              "maxDroppedFrames": 8,
+              "maxP95SendDurationMs": 2500,
+              "maxP99SendDurationMs": 4000
+            },
+            "metadata": {
+              "profile": "rtc-messages-all-peer-multicast",
+              "transport": "messages.rtc",
+              "rateHz": 5,
+              "intervalMs": 200,
+              "durationSeconds": 30,
+              "frameCount": 150,
+              "participantCount": 75,
+              "senderCount": 75,
+              "receiverCount": 75,
+              "logicalFanoutMessages": 832500,
+              "receiverDelivery": {
+                "expectedInboundMessages": 11100,
+                "minExpectedInboundMessages": 9990,
+                "minReceiveRatio": 0.9
+              }
+            },
+            "send": {
+              "roomId": "hetzner-headless-room",
+              "roomRef": {
+                "applicationId": "rallar-server",
+                "workspaceId": "default",
+                "groupId": "hetzner-headless-room"
+              },
+              "deliveryMode": "multicast",
+              "typeId": "black-box.group.multicast.position",
+              "topicId": "black-box.group.multicast.position",
+              "payload": {
+                "topic": "black-box.group.multicast.position",
+                "typeId": "black-box.group.multicast.position",
+                "actor": "{auth.clientId}",
+                "seq": "{stream.index}",
+                "rateHz": 5,
+                "intervalMs": 200,
+                "durationSeconds": 30,
+                "totalFrames": 150,
+                "tMs": "{stream.elapsedMs}",
+                "position": {
+                  "frame": "{stream.iteration}",
+                  "x": "{stream.index}",
+                  "y": 0,
+                  "z": "{stream.index}",
+                  "headingDeg": "{stream.index}",
+                  "velocityMps": 4
+                }
+              }
+            }
+          },
+          {
+            "kind": "loop",
+            "commandId": "rtc-messages-all-peer-delivery-poll",
+            "count": 38,
+            "intervalMs": 5000,
+            "maxCommands": 76,
+            "until": "first-success",
+            "metadata": {
+              "profile": "rtc-messages-all-peer-multicast",
+              "transport": "messages.rtc",
+              "participantCount": 75,
+              "senderCount": 75,
+              "receiverCount": 75,
+              "rateHz": 5,
+              "intervalMs": 200,
+              "durationSeconds": 30,
+              "frameCount": 150,
+              "expectedInboundMessages": 11100,
+              "minExpectedInboundMessages": 9990,
+              "minReceiveRatio": 0.9,
+              "logicalFanoutMessages": 832500,
+              "purpose": "delivery-poll",
+              "pollWindowMs": 185000
+            },
+            "commands": [
+              {
+                "kind": "stats",
+                "commandId": "rtc-messages-all-peer-receiver-stats",
+                "metadata": {
+                  "profile": "rtc-messages-all-peer-multicast",
+                  "transport": "messages.rtc",
+                  "participantCount": 75,
+                  "senderCount": 75,
+                  "receiverCount": 75,
+                  "rateHz": 5,
+                  "intervalMs": 200,
+                  "durationSeconds": 30,
+                  "frameCount": 150,
+                  "expectedInboundMessages": 11100,
+                  "minExpectedInboundMessages": 9990,
+                  "minReceiveRatio": 0.9,
+                  "logicalFanoutMessages": 832500
+                }
+              },
+              {
+                "kind": "assert",
+                "commandId": "rtc-messages-all-peer-delivery-threshold",
+                "source": "stats.counters.messages",
+                "operator": "gte",
+                "expected": 9990,
+                "metadata": {
+                  "profile": "rtc-messages-all-peer-multicast",
+                  "transport": "messages.rtc",
+                  "participantCount": 75,
+                  "senderCount": 75,
+                  "receiverCount": 75,
+                  "rateHz": 5,
+                  "intervalMs": 200,
+                  "durationSeconds": 30,
+                  "frameCount": 150,
+                  "expectedInboundMessages": 11100,
+                  "minExpectedInboundMessages": 9990,
+                  "minReceiveRatio": 0.9,
+                  "logicalFanoutMessages": 832500,
+                  "receiverDelivery": {
+                    "expectedInboundMessages": 11100,
+                    "minExpectedInboundMessages": 9990,
+                    "minReceiveRatio": 0.9
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "loop",
+            "commandId": "rtc-messages-all-peer-relay-hold",
+            "count": 186,
+            "intervalMs": 1000,
+            "maxCommands": 186,
+            "metadata": {
+              "profile": "rtc-messages-all-peer-multicast",
+              "transport": "messages.rtc",
+              "participantCount": 75,
+              "senderCount": 75,
+              "receiverCount": 75,
+              "rateHz": 5,
+              "intervalMs": 200,
+              "durationSeconds": 30,
+              "frameCount": 150,
+              "expectedInboundMessages": 11100,
+              "minExpectedInboundMessages": 9990,
+              "minReceiveRatio": 0.9,
+              "logicalFanoutMessages": 832500,
+              "purpose": "relay-hold",
+              "relayHoldMs": 185000
+            },
+            "commands": [
+              {
+                "kind": "stats",
+                "commandId": "rtc-messages-all-peer-relay-hold-stats",
+                "metadata": {
+                  "profile": "rtc-messages-all-peer-multicast",
+                  "transport": "messages.rtc",
+                  "participantCount": 75,
+                  "senderCount": 75,
+                  "receiverCount": 75,
+                  "rateHz": 5,
+                  "intervalMs": 200,
+                  "durationSeconds": 30,
+                  "frameCount": 150,
+                  "expectedInboundMessages": 11100,
+                  "minExpectedInboundMessages": 9990,
+                  "minReceiveRatio": 0.9,
+                  "logicalFanoutMessages": 832500
+                }
+              }
+            ]
+          },
+          {
+            "kind": "stats",
+            "commandId": "rtc-messages-all-peer-final-stats",
+            "metadata": {
+              "profile": "rtc-messages-all-peer-multicast",
+              "transport": "messages.rtc",
+              "participantCount": 75,
+              "senderCount": 75,
+              "receiverCount": 75,
+              "rateHz": 5,
+              "intervalMs": 200,
+              "durationSeconds": 30,
+              "frameCount": 150,
+              "expectedInboundMessages": 11100,
+              "minExpectedInboundMessages": 9990,
+              "minReceiveRatio": 0.9,
+              "logicalFanoutMessages": 832500
+            }
+          }
+        ]
+      },
+      "profile": "rtc",
+      "variables": {}
+    }
+  ],
+  "targetPolicy": {
+    "mode": "all-online-group-members",
+    "expectedParticipantCount": 75
+  },
+  "variables": {},
+  "roleAssignments": [],
+  "ackTimeoutMs": 30000,
+  "barrier": {
+    "enabled": true,
+    "timeoutMs": 60000
+  },
+  "startMode": "manual",
+  "groupAssertions": [],
+  "metadata": {
+    "createdBy": "rallar-black-box-hetzner-manifest-catalog",
+    "rolePattern": "all-agents",
+    "manifestSuite": "hetzner-distributed",
+    "diagnostic": true,
+    "expectedFailure": false,
+    "stress": true,
+    "topologyProfile": "tree",
+    "transport": "messages.rtc",
+    "participantCount": 75,
+    "senderCount": 75,
+    "receiverCount": 75,
+    "rateHz": 5,
+    "expectedDurationSeconds": 30,
+    "rtcTopologyEnv": {
+      "RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE": "76"
+    },
+    "receiverDelivery": {
+      "expectedInboundMessages": 11100,
+      "minExpectedInboundMessages": 9990,
+      "minReceiveRatio": 0.9
+    },
+    "loadEstimate": {
+      "streamFrames": 11250,
+      "logicalFanoutMessages": 832500
+    },
+    "recommendedTerminalTimeoutSeconds": 750
+  },
+  "description": "All 75 headless peers multicast RTC messages at 5 Hz through a forced tree topology."
+}
