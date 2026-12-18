@@ -5,7 +5,9 @@ import {
 } from '../al-contracts/al-frozen-multicast-audience.ts';
 import type { ALAckAlgo } from '../al-contracts/al-policy.ts';
 import {
+    isEveryALRecipientPlaced,
     resolveALChildPeerIdsTowardRecipients,
+    toALSubtreePeerIds,
     type ALOverlayAdjacency
 } from '../al-contracts/resolve-al-owned-child-peer-ids.ts';
 import { isALLogicalReceiptMode } from '../al-contracts/validate-al-ack-support.ts';
@@ -33,6 +35,7 @@ export interface ComputeMissingRecipientRepairInput {
     readonly frozen: readonly string[];
     readonly confirmed: readonly string[];
     readonly tree: OverlayTree;
+    readonly refusedHopPeerIds: readonly string[];
     /** Absent when the origin holds no accepted layout to route by. */
     readonly adjacency: ALOverlayAdjacency | undefined;
 }
@@ -66,7 +69,9 @@ interface RtcMissingRecipientRepairInput {
 
 /**
  * The next hops a retry still owes (D25): a missing recipient that is a direct hop, and every hop whose
- * subtree has not completed, since a missing recipient may sit behind it. A completed hop never gets a copy.
+ * subtree has not completed, since a missing recipient may sit behind it. A completed hop gets a copy only for a
+ * missing recipient no owing hop reaches: its answer re-forwards the child ACKs it stored (D587). A refused hop
+ * never gets a copy, so nothing routes through it.
  * A next hop outside the frozen audience reads complete once its own terminal ACK arrives: it confirms no expected
  * recipient, but the origin admits it into the ACK history for the hop view. Until then, over an accepted layout such
  * a hop gets a copy only while its subtree holds a missing recipient; without one every retry resends to it, and the
@@ -78,9 +83,29 @@ export function computeMissingRecipientRepair(input: ComputeMissingRecipientRepa
     if (missing.size === 0) {
         return { nextHopPeerIds: [] };
     }
+    const refused = new Set(input.refusedHopPeerIds);
     const completed = new Set(input.tree.completedHopPeerIds);
-    const owing = input.tree.nextHopPeerIds.filter((peerId) => missing.has(peerId) || !completed.has(peerId));
-    return { nextHopPeerIds: resolveALChildPeerIdsTowardRecipients(owing, input.adjacency, [...missing]) };
+    const open = input.tree.nextHopPeerIds.filter((peerId) => !refused.has(peerId));
+    const owing = open.filter((peerId) => missing.has(peerId) || !completed.has(peerId));
+    const owingHops = resolveALChildPeerIdsTowardRecipients(owing, input.adjacency, [...missing]);
+    const stranded = [...missing].filter((peerId) => !isReachedThroughAny(owingHops, input.adjacency, peerId));
+    const otherOpenHops = open.filter((peerId) => !owingHops.includes(peerId));
+    return {
+        nextHopPeerIds: stranded.length === 0
+            ? owingHops
+            : [...owingHops, ...resolveALChildPeerIdsTowardRecipients(otherOpenHops, input.adjacency, stranded)]
+    };
+}
+
+/** Without an adjacency that places the recipient, any hop may reach it. */
+function isReachedThroughAny(
+    hopPeerIds: readonly string[],
+    adjacency: ALOverlayAdjacency | undefined,
+    recipientPeerId: string
+): boolean {
+    return adjacency !== undefined && isEveryALRecipientPlaced(adjacency, [recipientPeerId])
+        ? hopPeerIds.some((peerId) => toALSubtreePeerIds(peerId, adjacency).has(recipientPeerId))
+        : hopPeerIds.length > 0;
 }
 
 /**
@@ -201,15 +226,14 @@ function toMissingRecipientRepairPlan(
     const failed = new Set(
         request.failedPeerIds.filter((peerId) => input.isRepairTargetAdmitted(peerId, input.ackTracking.mode))
     );
-    // A refused hop never gets a copy, as a completed one does not: closing it also routes nothing through it.
-    const closedHopPeerIds = [...request.completedHopPeerIds, ...request.refusedPeerIds];
     const repair = computeMissingRecipientRepair({
         frozen: frozen.recipientPeerIds,
         confirmed: frozen.recipientPeerIds.filter((peerId) => !failed.has(peerId)),
         tree: {
             nextHopPeerIds: outgoing.preparedMessages.flatMap((prepared) => prepared.forwarding?.nextHopPeerIds ?? []),
-            completedHopPeerIds: closedHopPeerIds
+            completedHopPeerIds: request.completedHopPeerIds
         },
+        refusedHopPeerIds: request.refusedPeerIds,
         adjacency: input.adjacency
     });
     const copies = toRtcCopiesAddressedToAny(outgoing, new Set(repair.nextHopPeerIds));

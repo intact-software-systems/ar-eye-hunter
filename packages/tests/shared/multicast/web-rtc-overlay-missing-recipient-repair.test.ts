@@ -61,15 +61,17 @@ describe('computeMissingRecipientRepair', () => {
             frozen: ['r', 'b', 'c', 'e'],
             confirmed: ['c'],
             tree: { nextHopPeerIds: ['r', 'c', 'e'], completedHopPeerIds: ['c'] },
+            refusedHopPeerIds: [],
             adjacency: undefined
         })).toEqual({ nextHopPeerIds: ['r', 'e'] });
     });
 
-    it('never addresses a complete hop, so a leaf whose ACK counted gets no copy', () => {
+    it('addresses no complete hop while another hop still owes, so a leaf whose ACK counted gets no copy', () => {
         expect(computeMissingRecipientRepair({
             frozen: ['r', 'b', 'c'],
             confirmed: ['r', 'c'],
             tree: { nextHopPeerIds: ['r', 'c'], completedHopPeerIds: ['c'] },
+            refusedHopPeerIds: [],
             adjacency: undefined
         })).toEqual({ nextHopPeerIds: ['r'] });
     });
@@ -79,6 +81,7 @@ describe('computeMissingRecipientRepair', () => {
             frozen: ['r', 'b', 'c'],
             confirmed: ['c'],
             tree: { nextHopPeerIds: ['r', 'x'], completedHopPeerIds: [] },
+            refusedHopPeerIds: [],
             adjacency: {
                 selfPeerId: 'a',
                 nextHopsBySessionId: { a: ['r', 'x'], r: ['a', 'b'], b: ['r'], x: ['a', 'c'], c: ['x'] }
@@ -86,11 +89,30 @@ describe('computeMissingRecipientRepair', () => {
         })).toEqual({ nextHopPeerIds: ['r'] });
     });
 
+    // D587: a completed relay answers a repeated copy with the child ACKs it stored, so a recipient only its subtree
+    // holds is re-forwarded through it, while a hop that still owes another recipient keeps its copy.
+    it.each([
+        { shape: 'alone', frozen: ['x', 'r', 'c'], expected: ['r'] },
+        { shape: 'beside an open hop that owes another', frozen: ['x', 'd', 'r', 'c'], expected: ['x', 'r'] }
+    ])('addresses a complete hop whose subtree alone holds a missing recipient, $shape', ({ frozen, expected }) => {
+        expect(computeMissingRecipientRepair({
+            frozen,
+            confirmed: ['x', 'r'],
+            tree: { nextHopPeerIds: ['x', 'r'], completedHopPeerIds: ['r'] },
+            refusedHopPeerIds: [],
+            adjacency: {
+                selfPeerId: 'a',
+                nextHopsBySessionId: { a: ['x', 'r'], x: ['a', 'd'], d: ['x'], r: ['a', 'c'], c: ['r'] }
+            }
+        })).toEqual({ nextHopPeerIds: expected });
+    });
+
     it('addresses nobody once every frozen recipient is confirmed', () => {
         expect(computeMissingRecipientRepair({
             frozen: ['r', 'b'],
             confirmed: ['b', 'r'],
             tree: { nextHopPeerIds: ['r', 'x'], completedHopPeerIds: [] },
+            refusedHopPeerIds: [],
             adjacency: undefined
         })).toEqual({ nextHopPeerIds: [] });
     });
