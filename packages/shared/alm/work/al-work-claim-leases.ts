@@ -20,12 +20,17 @@ export namespace ALWorkClaimLeases {
 interface ALWorkLiveClaim {
     readonly claim: ALWorkClaim;
     lease: ALWorkLease;
+    /**
+     * Half the lease after the store's last answer reached the loop, on the loop's clock: the store stamps the lease on
+     * its own clock, which may run apart from the loop's.
+     */
+    renewAtMs: number;
     readonly lost: AbortController;
 }
 
 /**
  * Every claim a work loop holds, from its reservation until its release is handed to the queue, and their renewal: one
- * `renewAll` renews them all once the oldest is half its lease old. A claim keeps the entry it was claimed with, so
+ * `renewAll` renews them all once the store's answer for any is half a lease old on the loop's clock. A claim keeps the entry it was claimed with, so
  * `leaseUntilMs` and every deadline taken from it stay at the first lease end; only its release names the renewed row.
  * A claim the renewal finds lost leaves the set, its signal aborts, it is counted, and it owes no release.
  */
@@ -49,7 +54,7 @@ export class ALWorkClaimLeases {
             if (older !== undefined) {
                 this.lose(key, older);
             }
-            this.live.set(key, { claim, lease: claim, lost: new AbortController() });
+            this.live.set(key, { claim, lease: claim, renewAtMs: this.readRenewAtMs(), lost: new AbortController() });
         }
         this.arm();
     }
@@ -59,18 +64,17 @@ export class ALWorkClaimLeases {
         return this.live.get(toKeyAsString(key))?.lost.signal ?? AbortSignal.abort();
     }
 
-    /** Renews every live claim once any is past half its lease; joins a renewal already running. */
+    /** Renews every live claim once any is due; joins a renewal already running. */
     async renewIfDue(): Promise<void> {
         if (this.renewing !== undefined) {
             await this.renewing;
             return;
         }
-        const nowMs = this.dependencies.clock.nowMs();
-        const dueAtMs = this.readDueAtMs();
-        if (dueAtMs === undefined || nowMs < dueAtMs) {
+        const dueAtMs = this.getDueAtMs();
+        if (dueAtMs === undefined || this.dependencies.clock.nowMs() < dueAtMs) {
             return;
         }
-        this.renewing = this.renew(nowMs).finally(() => {
+        this.renewing = this.renew().finally(() => {
             this.renewing = undefined;
         });
         await this.renewing;
@@ -126,21 +130,24 @@ export class ALWorkClaimLeases {
         return live;
     }
 
-    private async renew(nowMs: number): Promise<void> {
+    private async renew(): Promise<void> {
         const held = [...this.live];
         let renewed: ReadonlyMap<string, ALWorkLease>;
         try {
             renewed = await this.dependencies.port.renewAll(held.map(([, live]) => live.lease));
         }
         catch (error) {
-            this.retryAtMs = nowMs + this.dependencies.port.leaseMs / AL_WORK_RENEWAL_RETRY_LEASE_DIVISOR;
+            const { clock, port } = this.dependencies;
+            this.retryAtMs = clock.nowMs() + port.leaseMs / AL_WORK_RENEWAL_RETRY_LEASE_DIVISOR;
             this.dependencies.reportFailure(toError(error));
             return;
         }
+        const renewAtMs = this.readRenewAtMs();
         for (const [key, live] of held) {
             const lease = renewed.get(key);
             if (lease !== undefined) {
                 live.lease = lease;
+                live.renewAtMs = renewAtMs;
             }
             else if (this.live.get(key) === live) {
                 this.lose(key, live);
@@ -154,19 +161,22 @@ export class ALWorkClaimLeases {
         live.lost.abort();
     }
 
-    /** Half the lease after the oldest live claim's current start, or the retry of a failed renewal if later. */
-    private readDueAtMs(): number | undefined {
+    /** The earliest renewal a live claim is due, or the retry of a failed renewal if later. */
+    private getDueAtMs(): number | undefined {
         if (this.live.size === 0) {
             return undefined;
         }
-        const halfLeaseMs = this.dependencies.port.leaseMs / 2;
-        const oldestLeaseUntilMs = Math.min(...[...this.live.values()].map((live) => live.lease.leaseUntilMs));
-        return Math.max(oldestLeaseUntilMs - halfLeaseMs, this.retryAtMs);
+        return Math.max(Math.min(...[...this.live.values()].map((live) => live.renewAtMs)), this.retryAtMs);
+    }
+
+    /** Half the lease from now: called as the store's answer reaches the loop. */
+    private readRenewAtMs(): number {
+        return this.dependencies.clock.nowMs() + this.dependencies.port.leaseMs / 2;
     }
 
     /** One timer, at the earliest renewal due: a batch awaiting its claims checks between them too. */
     private arm(): void {
-        const dueAtMs = this.readDueAtMs();
+        const dueAtMs = this.getDueAtMs();
         if (dueAtMs === this.armed?.dueAtMs) {
             return;
         }

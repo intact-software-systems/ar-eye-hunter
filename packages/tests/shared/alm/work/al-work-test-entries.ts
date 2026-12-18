@@ -119,7 +119,7 @@ export function fakePort(input: FakeALWorkPortInput): ALWorkQueuePort {
     };
 }
 
-/** A fake claim's lease never ends, so a loop over fake claims renews nothing. */
+/** A fake claim; the fake port answers each renewal of it as renewed. */
 export function toFakeALWorkClaim(effectId: string): ALWorkClaim {
     return { entry: newWorkEntry('AL_TEST', effectId), attempts: 0, leaseUntilMs: Number.MAX_SAFE_INTEGER };
 }

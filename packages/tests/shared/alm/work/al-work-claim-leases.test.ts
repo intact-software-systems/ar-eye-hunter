@@ -211,6 +211,22 @@ describe('the live claims of a work loop', () => {
             .toEqual({ lost: 0, signalAborted: false });
     });
 
+    it.each([-6_000, 6_000])(
+        'renews at half the lease after each answer on its own clock, with the store\'s clock %i ms off',
+        async (storeClockOffsetMs) => {
+            const leases = startClaimLeases({ answers: ['renew', 'renew', 'renew'], storeClockOffsetMs });
+            // The store stamped the reservation on its own clock, as it stamps each renewal.
+            leases.hold([toTestClaim('a', storeClockOffsetMs + LEASE_MS)]);
+
+            await leases.timers.advance(HALF_LEASE_MS - 1);
+            const beforeHalf = leases.renewals.length;
+            await leases.timers.advance(1 + HALF_LEASE_MS);
+
+            expect({ beforeHalf, renewedAtMs: leases.renewals.map((renewal) => renewal.atMs) })
+                .toEqual({ beforeHalf: 0, renewedAtMs: [HALF_LEASE_MS, LEASE_MS] });
+        }
+    );
+
     it('lets a newer claim of a row replace an older one: the older is lost once, aborts, and owes no release', async () => {
         const leases = startClaimLeases({ answers: [] });
         const older = toTestClaim('a', LEASE_MS);
