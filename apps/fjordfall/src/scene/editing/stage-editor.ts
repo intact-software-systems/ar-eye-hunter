@@ -23,6 +23,8 @@ export function edit(
     stage.smoke.reset();
     stage.worldEffect.reset();
     stage.lamps.reset();
+    stage.shoreLife?.dispose();
+    stage.shoreLife = undefined;
     stage.lastPlay = undefined;
     const { item, mode } = options;
     const floor = item && mode !== 'Create' ? stage.base(item) : 0;

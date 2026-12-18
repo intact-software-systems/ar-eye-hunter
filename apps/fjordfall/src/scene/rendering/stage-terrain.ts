@@ -36,6 +36,8 @@ export function environment(stage: SceneStage, { terrain, tool, game }: Environm
     stage.wildlife.reset();
     stage.meadow.open(terrain, game?.spawn ?? SPAWN);
     void stage.skyline.open(game?.quest ? undefined : terrain);
+    stage.shoreLife?.dispose();
+    stage.shoreLife = undefined;
     stage.lastPlay = undefined;
     stage.level = -1;
     for (const child of stage.scene.children) {

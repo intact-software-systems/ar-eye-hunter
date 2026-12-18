@@ -1,6 +1,8 @@
 import type { PlayFrame } from '../../play/solo-play.ts';
+import { hasShellBank } from '../../terrain/shell-bank.ts';
 import { frameEncounter } from '../camera/frame-encounter.ts';
 import { reactionTicks } from '../companion-reaction.ts';
+import { ShoreLife } from '../landscape/shore-life.ts';
 import { visiblePlayers } from '../player-avatars.ts';
 
 import { type FjordScene } from '../fjord-scene.ts';
@@ -10,10 +12,17 @@ import { stream } from './stage-terrain.ts';
 export function play(
     stage: SceneStage,
     frame: PlayFrame,
-    { focus, walker, gesture, activity, pilot, form, framePortal }: FjordScene.PlayOptions = {}
+    { focus, walker, gesture, activity, pilot, form, framePortal, sandbox }: FjordScene.PlayOptions = {}
 ) {
     const entering = !stage.playing;
     stage.playing = true;
+    if (
+        sandbox && (entering || !stage.lastPlay) && !stage.shoreLife &&
+        hasShellBank(stage.terrain, stage.objects.values())
+    ) {
+        stage.shoreLife = new ShoreLife();
+        stage.scene.add(stage.shoreLife);
+    }
     if (entering) {
         stage.markers.show([], stage.objects);
     }
@@ -80,6 +89,7 @@ function drawPlayEffects(stage: SceneStage, frame: PlayFrame) {
 }
 
 export function drawPlay(stage: SceneStage, frame: PlayFrame) {
+    stage.shoreLife?.draw(frame, stage.objects, !!stage.resident, stage.reducedMotion.matches);
     stage.resident?.advance(
         frame,
         {

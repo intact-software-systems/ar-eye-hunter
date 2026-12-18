@@ -46,6 +46,7 @@ export function sceneOptions(
 ) {
     const walker = play?.walkingView();
     return {
+        sandbox: !!filming,
         focus: filming && filming.tripCamera.shot !== 'Steady' ? undefined : focus,
         walker: sandbox ? walker : undefined,
         form: walker?.thirdPerson ? play?.form : undefined,

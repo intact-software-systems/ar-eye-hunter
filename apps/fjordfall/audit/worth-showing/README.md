@@ -152,3 +152,24 @@ Wake up and selecting a side took another 220 ms, measured to the
 direction label in reduced-motion WebKit. Loading and setup were
 excluded. These are automation timings. Human discovery time,
 deliberate repetition and physical tap latency remain unknown.
+
+## A shore that notices
+
+| Before | Swim | Walk with residents off | Drive |
+| --- | --- | --- | --- |
+| ![Empty bank](old-water.png) | ![Seal leads the trout](guide.png) | ![Split rock and shell](quiet.png) | ![Pebbles beside the wheels](pebbles.png) |
+
+On the starter Archipelago, steer across the water towards the cabin.
+A seal follows the first ripple towards the split rock. With residents
+off the foam still points the way. With reduced motion the clue stays
+at the bank. Near the edge a wave crosses the water before the reeds
+bend. Wheels scatter stones briefly. These 390 × 844 browser captures
+used muted sound. The route leaves steering and objectives alone.
+
+Review caught the seal overlapping the fish, flickering gold faces,
+reeds through a roof and a rock blocking the chase camera. The guide now
+starts ahead, the shell sits to one side, and the rock hides when it
+obscures a vehicle or nearby swimmer. The bank checks for clear water
+and existing structures first. Edited docks, challenges, games and
+multiplayer can all suppress the scene. Whether a player chooses to
+follow it unprompted is unknown.

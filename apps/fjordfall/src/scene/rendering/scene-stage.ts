@@ -28,6 +28,7 @@ import type { Daylight } from '../landscape/daylight.ts';
 import { FogLamps } from '../landscape/fog-lamps.ts';
 import { ChimneySmoke } from '../landscape/landmarks/chimney-smoke.ts';
 import { LandmarkSkyline } from '../landscape/landmarks/landmark-skyline.ts';
+import type { ShoreLife } from '../landscape/shore-life.ts';
 import { LandscapeEffects } from '../landscape/landscape-effects.ts';
 import { LostLighthouse } from '../landscape/lost-lighthouse.ts';
 import { alpinePack, readAlpinePack } from '../landscape/meadow/alpine-pack.ts';
@@ -64,6 +65,7 @@ function createDefaultModels() {
     });
 }
 export class SceneStage {
+    shoreLife?: ShoreLife;
     lighthouse?: LostLighthouse;
     resident?: ResidentEncounter;
     lastPlay?: PlayFrame;

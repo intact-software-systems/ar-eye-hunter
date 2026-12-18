@@ -65,6 +65,7 @@ export namespace FjordScene {
     }
 
     export interface PlayOptions {
+        readonly sandbox?: boolean;
         readonly focus?: string;
         readonly framePortal?: boolean;
         readonly walker?: GroundPoint;
