@@ -61,8 +61,8 @@ function MotionControls({ studio, item, part, tool }: MotionFocus) {
     if (part.hidden || part.locked) {
         return <p>Show and unlock this part in Parts to animate it.</p>;
     }
-    function begin(kind: 'Record' | 'Pivot') {
-        studio.partTool({ ...tool, pose: undefined, gesture: { kind } });
+    function begin(gesture: PartTool['gesture']) {
+        studio.partTool({ ...tool, pose: undefined, gesture });
     }
     return (
         <>
@@ -78,48 +78,40 @@ function MotionControls({ studio, item, part, tool }: MotionFocus) {
                 : <small>Place your creation to draw a path.</small>)}
             <small>Choose a motion or use Parts to select a tail, wing or wheel.</small>
 
-            <button onClick={() => begin('Record')}>Record movement</button>
-            {part.clip && (
-                <>
-                    <PartAbility part={part} save={save} animate />
-                    <button onClick={() => begin('Pivot')}>Pick pivot</button>
-                </>
-            )}
+            <button onClick={() => begin({ kind: 'Record' })}>Record movement</button>
+            {!part.whole && <button onClick={() => begin({ kind: 'Record', axis: part.axis })}>Teach a joint</button>}
+            {part.clip && <PartAbility part={part} save={save} animate />}
+            {(part.clip || !part.whole) && <button onClick={() => begin({ kind: 'Pivot' })}>Pick pivot</button>}
             <Timeline key={part.id} studio={studio} part={part} save={save} />
         </>
     );
 }
 
-function GestureReview(
-    { studio, item, part, tool }: MotionFocus
-) {
+function GestureReview({ studio, item, part, tool }: MotionFocus) {
     const save = (next: ObjectPart) => saveAnimation({ studio, item }, next);
-    if (tool?.gesture?.kind === 'Record') {
+    if (tool.gesture?.kind === 'Record') {
         const clip = tool.gesture.clip;
+        function keep() {
+            const ability = !part.clip && part.ability === 'Manual' ? 'Automatic' : part.ability;
+            if (clip && save({ ...part, clip, ability })) {
+                close();
+            }
+        }
         const close = () => studio.partTool({ ...tool, gesture: undefined, pose: undefined });
         return (
             <>
-                <p>Drag across the view to move left, right, up or down. Use Front for the closest match.</p>
-                {clip && <p>{clip.duration.toFixed(1)} seconds · {clip.keys.length} keys. Drag again to replace.</p>}
+                <p>
+                    {clip
+                        ? clip.duration.toFixed(1) + ' seconds · ' + clip.keys.length + ' keys. Drag again to replace.'
+                        : tool.gesture.axis
+                        ? 'Drag left or right to turn ' + part.name + '. Tap Replay recording to see it loop.'
+                        : 'Drag across the view to move left, right, up or down. Use Front for the closest match.'}
+                </p>
                 {clip && <RecordingPreview studio={studio} clip={clip} part={part} save={save} />}
-                <button
-                    disabled={!clip}
-                    onClick={() => {
-                        if (
-                            clip &&
-                            save({
-                                ...part,
-                                clip,
-                                ability: !part.clip && part.ability === 'Manual' ? 'Automatic' : part.ability
-                            })
-                        ) {
-                            close();
-                        }
-                    }}
-                >
-                    Keep recording
-                </button>
-                <button onClick={close}>Discard recording</button>
+                <div className="row">
+                    <button className="primary" disabled={!clip} onClick={keep}>Keep recording</button>
+                    <button onClick={close}>Discard recording</button>
+                </div>
             </>
         );
     }

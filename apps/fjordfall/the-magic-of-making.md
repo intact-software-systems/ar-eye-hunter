@@ -138,3 +138,17 @@ Place the creation and try **Fly → Try Fly**. Hold **Up** or R to rise.
 | My two wings | A first flap | Offline flight with a round belly |
 | --- | --- | --- |
 | ![Both full wings highlighted](first-play/dragon-pair.png) | ![Wing preview](first-play/dragon-flap.png) | ![Lift-off after reopening offline](first-play/dragon-aloft.png) |
+
+## Teach a joint
+
+Choose **Actions → Animate** and select **Left wing**. If you want to
+change where it bends, use **Pick pivot** first. Choose **Teach a joint**.
+Drag left and right across the model to turn the wing. Use **Replay
+recording** to watch your rhythm repeat. Keep it or discard it.
+The right wing keeps its own movement.
+
+Try it on a tail or a lid too. Select a part, then use **Motion and light
+→ Direction** in Parts to choose its axis. A recording on a new manual
+part starts automatically. An existing animation keeps its start setting.
+
+![An independently taught wing with replay, keep and discard](first-play/wing-dance.png)

@@ -64,7 +64,7 @@ export interface PartTool {
             readonly kind: 'Path';
             readonly points: readonly { readonly ground: GroundPoint; readonly left: number; readonly top: number; }[];
         }
-        | { readonly kind: 'Record'; readonly clip?: AnimationClip; }
+        | { readonly kind: 'Record'; readonly clip?: AnimationClip; readonly axis?: Axis; }
         | {
             readonly kind: 'Pivot';
             readonly hit?: { block: number; x: number; y: number; };

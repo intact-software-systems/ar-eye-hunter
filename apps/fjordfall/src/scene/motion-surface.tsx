@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import type { PointerEvent } from 'react';
 import { restPose, type AnimationKey } from '../parts/animation.ts';
 import type { PartTool } from '../parts/part-selection.ts';
-import { recordedClip, recordMotion } from '../parts/record-motion.ts';
+import { recordedClip, recordingLimit, recordMotion } from '../parts/record-motion.ts';
 import type { Studio } from '../world/studio.ts';
 import type { FjordScene } from './fjord-scene.ts';
 
@@ -49,6 +49,10 @@ interface Drag {
 }
 function RecordSurface({ tool, studio }: Pick<SurfaceProps, 'tool' | 'studio'>) {
     const drag = useRef<Drag | undefined>(undefined);
+    const axis = tool.gesture?.kind === 'Record' ? tool.gesture.axis : undefined;
+    function clear() {
+        studio.partTool({ ...tool, gesture: { kind: 'Record', axis }, pose: undefined });
+    }
     function begin(event: PointerEvent<HTMLDivElement>) {
         if (!event.isPrimary || event.button !== 0 || drag.current) {
             return;
@@ -61,7 +65,7 @@ function RecordSurface({ tool, studio }: Pick<SurfaceProps, 'tool' | 'studio'>) 
             start: event.timeStamp,
             keys: [{ ...restPose, time: 0 }]
         };
-        studio.partTool({ ...tool, gesture: { kind: 'Record' }, pose: undefined });
+        clear();
     }
     function sample(event: PointerEvent<HTMLDivElement>) {
         const active = drag.current;
@@ -73,22 +77,22 @@ function RecordSurface({ tool, studio }: Pick<SurfaceProps, 'tool' | 'studio'>) 
             drag.current = undefined;
         }
         const x = event.clientX - active.x, y = active.y - event.clientY;
-        if (active.keys.length === 1 && Math.hypot(x, y) < 3) {
+        if (active.keys.length === 1 && (axis ? Math.abs(x) : Math.hypot(x, y)) < 3) {
             return;
         }
         const elapsed = (event.timeStamp - active.start) / 1000;
-        active.keys = recordMotion(active.keys, { elapsed, x: x / 10, y: y / 10 });
-        const finished = end || elapsed >= 60;
+        active.keys = recordMotion(active.keys, { elapsed, x: x / 10, y: y / 10, axis });
+        const finished = end || elapsed >= recordingLimit;
         if (finished) {
             drag.current = undefined;
         }
-        const clip = finished ? recordedClip(active.keys) : undefined;
-        studio.partTool({ ...tool, pose: active.keys[active.keys.length - 1], gesture: { kind: 'Record', clip } });
+        const clip = finished ? recordedClip(active.keys, axis) : undefined;
+        studio.partTool({ ...tool, pose: active.keys.at(-1), gesture: { kind: 'Record', clip, axis } });
     }
     function cancel(event: PointerEvent<HTMLDivElement>) {
         if (drag.current?.id === event.pointerId) {
             drag.current = undefined;
-            studio.partTool({ ...tool, pose: undefined, gesture: { kind: 'Record' } });
+            clear();
         }
     }
     return (
@@ -156,6 +160,17 @@ function PathSurface({ tool, scene, studio }: SurfaceProps) {
             onPointerCancel={stop}
             onLostPointerCapture={stop}
         >
+            <RouteMarkers points={points} />
+        </div>
+    );
+}
+
+interface RouteProps {
+    readonly points: readonly { readonly left: number; readonly top: number; }[];
+}
+function RouteMarkers({ points }: RouteProps) {
+    return (
+        <>
             <svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
                 <polyline
                     points={points.map((p) => p.left + ',' + p.top).join(' ')}
@@ -174,6 +189,6 @@ function PathSurface({ tool, scene, studio }: SurfaceProps) {
                     {i + 1}
                 </span>
             ))}
-        </div>
+        </>
     );
 }
