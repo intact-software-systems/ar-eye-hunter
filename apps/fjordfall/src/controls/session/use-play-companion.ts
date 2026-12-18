@@ -161,6 +161,17 @@ function useRoutines({ studio, solo, reset }: CompanionSession, allowed: boolean
                 });
             }
         }
+        const game = bond?.game;
+        if (bond?.travelling && game?.world === world.id && game.spot) {
+            const peer = memory.friends.find((entry) => entry.world === game.world && entry.object === game.peer);
+            if (peer && !peer.outing) {
+                places.set(peer.object, {
+                    ...game.spot,
+                    personality: peer.personality,
+                    movement: peer.movement ?? 'Ground'
+                });
+            }
+        }
         solo.current.setRoutines(places, paused);
     }, [allowed, solo, world, reset, bond, memory.friends]);
 }

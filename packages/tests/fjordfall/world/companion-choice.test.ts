@@ -784,3 +784,15 @@ it('recovers a cabin with an orphan shell without discarding a learned trick', a
     await choice.start();
     expect(choice.snapshot().bond).toEqual({ ...housed, house: { ...cabin, left: 'Empty' } });
 });
+it('reunites a favourite pair at their saved spot', async () => {
+    const store = memory();
+    const first = new CompanionChoice(async () => store);
+    await first.start();
+    await first.choose(owl);
+    await first.choose(fox);
+    const game = { world: fox.world, peer: owl.object, kind: 'Hide' as const, toy: null, spot: { x: 1, z: -3 } };
+    await first.choose({ ...fox, game });
+    const again = new CompanionChoice(async () => store);
+    await again.start();
+    expect(again.snapshot().bond?.game).toEqual(game);
+});

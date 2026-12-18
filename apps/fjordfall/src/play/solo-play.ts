@@ -16,7 +16,7 @@ import type { WorldPortal } from '../world/storage/workspace-slot.ts';
 import { setRoutines, type CompanionRoutine, type RoutineStop } from './companion-routine.ts';
 import { explorerActivity } from './explorer-activity.ts';
 import type { ExplorerGesture, GesturePose } from './explorer-gesture.ts';
-import { beginInspection } from './inspection.ts';
+import { beginInspection, greetingStep } from './inspection.ts';
 import { nearestVisible } from './nearest-interaction.ts';
 import { defaultWalkingPitch, Participant } from './participant.ts';
 import type { CartPose } from './physics/cart.ts';
@@ -270,6 +270,22 @@ export class SoloPlay {
     }
     visitCreation(id: string, aspect: number) {
         startAtCreation(this.session, { id, aspect, visit: true });
+    }
+    greetNeighbour(id: string, visitor: CompanionPersonality, host: CompanionPersonality) {
+        const { byId, companion, tick } = this.session;
+        const peer = byId.get(id);
+        if (
+            !peer || !companion || peer.inspection || companion.body.inspection || companion.movement !== 'Ground' ||
+            !this.canIntroduce(id)
+        ) {
+            return;
+        }
+        const { body } = companion;
+        body.inspection = greetingStep(body, peer, { tick, personality: visitor });
+        const reply = greetingStep(peer, body, { tick, personality: host });
+        if (reply) {
+            peer.inspection = { ...reply, home: peer.box };
+        }
     }
     inspectInvention(target: string | undefined, personality: CompanionPersonality, neighbour?: string) {
         const { companion, byId, tick } = this.session;

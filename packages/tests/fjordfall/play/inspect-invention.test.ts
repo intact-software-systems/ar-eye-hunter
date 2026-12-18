@@ -44,3 +44,20 @@ it('lets an idle neighbour use a separate viewing spot, then return home', () =>
     }
     expect(next()).toBeCloseTo(peer.z);
 });
+
+it('a shy neighbour steps back as a visitor approaches, then returns', () => {
+    const peer = { ...toy, id: 'peer', x: start.x + 3.7 };
+    const play = new SoloPlay({ ...world, objects: [guest, peer] });
+    play.setCompanion({ home: guest, travelling: true, here: true, entry: 'meeting', resting: [restingCompanion(peer)] });
+    play.greetNeighbour(peer.id, 'Curious', 'Shy');
+    const run = (n: number) => {
+        for (let i = 0; i < n; i++) {
+            play.advance(1 / 60, idleInput);
+        }
+        return play.advance(0, idleInput).poses;
+    };
+    const poses = run(76);
+    expect(poses.find((p) => p.id === peer.id)!.x).toBeGreaterThan(peer.x + .1);
+    expect(poses.find((p) => p.id === guest.id)!.x).toBeGreaterThan(guest.x + .15);
+    expect(run(100).find((p) => p.id === peer.id)!.x).toBeCloseTo(peer.x);
+});

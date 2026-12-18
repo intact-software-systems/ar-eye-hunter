@@ -143,6 +143,14 @@ function FavouriteGame({ state }: Pick<FriendListProps, 'state'>) {
         item.id !== state.visitor && !(world.id === bond.world && item.id === bond.object) &&
         !state.friends.some((peer) => peer.world === world.id && item.id === peer.object) && harmless(item)
     );
+    const { spot, ...rest } = game;
+    const peer = state.friends.find((entry) => entry.world === world.id && entry.object === game.peer);
+    function meetHere() {
+        const at = state.solo.current?.walkingView();
+        if (at) {
+            void studio.companion.choose({ ...bond, game: { ...rest, spot: { x: at.x, z: at.z } } });
+        }
+    }
     const toy = toys.find((item) => item.id === game.toy);
     return (
         <>
@@ -160,6 +168,16 @@ function FavouriteGame({ state }: Pick<FriendListProps, 'state'>) {
                         <option key={item.id} value={item.id}>{item.name} · {world.objects.indexOf(item) + 1}</option>
                     ))}
                 </select>
+            )}
+            {peer && !peer.outing && (
+                <button disabled={busy || !state.onFoot} onClick={meetHere}>
+                    {spot ? 'Move meeting' : 'Meet here'}
+                </button>
+            )}
+            {spot && (
+                <button disabled={busy} onClick={() => void studio.companion.choose({ ...bond, game: rest })}>
+                    Forget meeting
+                </button>
             )}
             <button disabled={busy} onClick={() => void studio.companion.choose(without)}>Forget game</button>
         </>

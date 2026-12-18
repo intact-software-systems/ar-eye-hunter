@@ -15,6 +15,7 @@ export interface Inspection {
     readonly stop: Footprint;
     readonly origin: Footprint;
     readonly home?: Footprint;
+    readonly greeting?: boolean;
 }
 function radius(box: Footprint) {
     return Math.hypot(box.width, box.depth) / 2;
@@ -67,7 +68,7 @@ export function inspectStep(actor: PlayObject, space: PlaySpace, tick: number) {
         return;
     }
     const { target, origin, start, home } = visit;
-    const moved = target.broken || origin.x !== target.box.x || origin.z !== target.box.z;
+    const moved = target.broken || (!visit.greeting && (origin.x !== target.box.x || origin.z !== target.box.z));
     const age = tick - start;
     if (
         actor.heldBy || actor.carrier || (moved && !home) ||
@@ -91,4 +92,26 @@ export function inspectStep(actor: PlayObject, space: PlaySpace, tick: number) {
         }
     }
     return stop;
+}
+
+export function greetingStep(actor: PlayObject, peer: PlayObject, view: Viewing) {
+    const { box } = actor;
+    const dx = peer.box.x - box.x, dz = peer.box.z - box.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance < .1 || actor.routine) {
+        return;
+    }
+    const amount = view.personality === 'Shy'
+        ? -.35
+        : Math.min(.62, (distance - radius(box) - radius(peer.box) - .85) / 2);
+    if (amount === 0 || (amount < 0 && view.personality !== 'Shy')) {
+        return;
+    }
+    return {
+        target: peer,
+        origin: peer.box,
+        start: view.tick,
+        greeting: true,
+        stop: { ...box, x: box.x + amount * dx / distance, z: box.z + amount * dz / distance }
+    };
 }

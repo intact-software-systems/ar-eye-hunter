@@ -69,6 +69,7 @@ export function NeighbourGame({ state, game, stop }: NeighbourGameProps) {
                             game: {
                                 world: state.world.id,
                                 peer: resident.id,
+                                ...(game.favourite?.spot ? { spot: game.favourite.spot } : {}),
                                 toy: toy?.id ?? previous?.id ?? null,
                                 kind: hide ? 'Hide' : 'Pass'
                             }

@@ -126,7 +126,19 @@ function isOuting(value: unknown): value is CompanionOuting {
 }
 
 function validGame(game: unknown) {
-    return !!game && typeof game === 'object' && Object.keys(game).length === 4 && 'world' in game &&
+    if (!game || typeof game !== 'object') {
+        return false;
+    }
+    if ('spot' in game) {
+        const { spot } = game;
+        if (
+            !spot || typeof spot !== 'object' || Object.keys(spot).length !== 2 || !('x' in spot) || !('z' in spot) ||
+            !isCoordinate(spot.x) || !isCoordinate(spot.z)
+        ) {
+            return false;
+        }
+    }
+    return Object.keys(game).length === ('spot' in game ? 5 : 4) && 'world' in game &&
         isId(game.world) && 'peer' in game && isId(game.peer) && 'toy' in game &&
         (game.toy === null || isId(game.toy)) && 'kind' in game && (game.kind === 'Pass' || game.kind === 'Hide');
 }

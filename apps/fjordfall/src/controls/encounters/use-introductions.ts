@@ -81,6 +81,17 @@ export function useIntroductions(scene: FjordScene, state: ReturnType<typeof use
         show(undefined);
         stop();
     }, [identity, visitor, world, stop]);
+    useEffect(() => {
+        if (
+            meeting && !meeting.exchange && meeting.resident.movement !== 'Fly' && meeting.resident.movement !== 'Swim'
+        ) {
+            play?.solo.current?.greetNeighbour(
+                meeting.resident.object,
+                meeting.guest.personality ?? 'Curious',
+                meeting.resident.personality ?? 'Curious'
+            );
+        }
+    }, [meeting, play?.solo]);
     useGreeting({ scene, meeting, idea }, (met) => {
         show(undefined);
         if (!lively || !play || (met.automatic && guest !== met.guest) || !canPlay(met.resident)) {
