@@ -241,3 +241,78 @@ stays barred. The #1195 session's constraints:
 - Work 2, the lost retry schedule, failing test first. Bump the sender version between the NACK commit and the
   schedule commit, replay the identical NACK, and assert the retry is scheduled. Establish whether the window is
   reachable in production. If the test is red and the window is reachable, stop before any fix and report.
+
+## Slice 2 results
+
+### Work 1: the diagnostics, emission only
+
+Pushed at `5ae882d306`. The work spans `56973d3f6f` to `5ae882d306` and adds no new channel or topic.
+
+**The three readings:**
+
+- **Why each claim ran again.** Each `effect-drain.claims[]` entry carries:
+  - `retryReason`: one of `none`, `conflict`, `storage-unavailable`, `awaiting-authority`, `not-ready`, `retry` or
+    `error`;
+  - `thrownMessage`;
+  - `commitConflicts`, as `{write, fence, count}`;
+  - `readyAtMs`.
+- **Lost commits, by write and fence.** `ALOutboundCommitConflictTally` counts each loss once.
+  - Writes: `bundle`, `control-admission` and `retry-schedule`.
+  - Fences: `sender-version`, `message-version`, `pending-admission`, `observed-work`, `guarded-row`, `canonical-fact`,
+    `shared-write` and `backend`.
+  - It is recorded at `writeCommit`'s catch, the shared-write pre-check, `writeControlAdmission` and
+    `commitRetrySchedule`.
+  - `effect-drain.commitConflicts` carries the lane's running total.
+- **What each control admission costs.** `control-admission` now carries `durationMs`, and `turnWaitMs` when the
+  admission ran directly.
+
+**Checks:**
+
+- **Tests:** each new reading had a test that was red first. The focused sweep passed 151 of 151, and
+  `typecheck:tests` passed.
+- **Lane artifact:** a local run of the three-agent family over `rtc` at `725de620b8` passed and shows every field:
+  - 1,962 `retryReason` readings, of which 637 are `send-prepared` `not-ready`;
+  - 3,532 `commitConflicts` readings;
+  - 197 control admissions, with `durationMs` median 2 ms and maximum 36 ms.
+- **Writes and style:** `check:direct-writes` reports +0 −0 ~0, and the changed-style check passes.
+
+**Bundle budgets, raised to measured need:**
+
+| Bundle              | Before      | After       | Budget             |
+| ------------------- | ----------- | ----------- | ------------------ |
+| `browser/rallar.ts` | 359.6 KiB   | 360.47 KiB  | 359.7 to 360.5 KiB |
+| Headless agent      | 463.677 KiB | 464.790 KiB | 463.7 to 464.8 KiB |
+
+**The path shared with inbound.** `ALOutboundStoreLane.acceptControlMessage` and `acceptServerControl`
+(`lane/al-outbound-store-lane.ts`, about line 347) gain one synchronous clock read before `runInTurn`. There is no new
+turn and no new await. `al-work-loop.ts` is unchanged.
+
+**Limits:**
+
+- A dequeue hold that ends at the work lease answers `retained`, not `not-ready`.
+- A control admission's `durationMs` excludes the retry schedule.
+- A claim's conflict count is the store-wide change over the claim's run, so work running at the same time can land
+  in it.
+- If the clock read for a claim's run fails, the run record is now dropped instead of thrown.
+
+### Work 2: the lost retry schedule is real
+
+The failing test is in `packages/tests/shared/alm/al-outbound-control-admission.test.ts`, beside the existing replay
+case, because its fixtures are local to that file. It is red, and it is not committed. It fails with
+`expected [] to include 'nack-retry'`, and the outcomes are `pending-control`, then `committed`, then `duplicate`.
+
+**The window is reachable in production.** `runInTurn` orders only control admissions against a running batch's
+claims. Any of these can bump the sender version between the NACK commit and the schedule's commit:
+
+- send admissions and message ends, which never take a turn;
+- dequeue attempts beside a batch;
+- a turn that runs directly, with no batch or past its bounds;
+- two not-yet-in-sync NACKs for two messages of one sender.
+
+The live case is the RTC overlay and the WS server. WS client room sends do not schedule a retry.
+
+**Proposed fix, not made:** in `control/al-outbound-control-admission.ts`, write the retry record and its `nack-retry`
+effect in the NACK's own admission transaction, fenced by `msg-version`. That drops the separate commit and its
+sender-version check and bump. A smaller alternative is to also run the schedule when a not-yet-in-sync NACK is
+answered `duplicate`. It keeps the second commit and the sender fence the schedule does not need. Waiting on agreement
+from the #1195 session.
