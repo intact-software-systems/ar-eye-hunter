@@ -181,12 +181,6 @@ and it has no status list.
   cadence (as `paced-capacity` does) or ask for a receipt; a harness-level
   guard (refuse a `close` within the hold after an unreceipted send) would
   make the hold unnecessary.
-- Close the cancel-during-admission gap for every send (S1-ii, branch review
-  M2): `writeCapturedMessage` consults the registry's lifecycle before
-  `writeCarrierOutboxAdmission` and skips the admission of a send already
-  terminal, so a cancel that lands while the carrier is admitting the value
-  stops that admission instead of reading `cancelled` while the carrier sends.
-  Queued as item 40 of `plans/active/alm-v1-production-readiness.md` (controller ruling, 2026-12-09, not put to the maintainer: its own queue item after T1 slice 5c, shown with evidence first).
 - The publication stage's passes still run one at a time and a pass ends only
   once every due lane's `submit` settled (`al-outbound-publication-stage.ts`),
   so a submit held past a sibling lane's cadence delays that sibling's later
@@ -250,9 +244,11 @@ and it has no status list.
   `unsupported`, since no presence row can key its addressee; before Slice 8
   it was admitted. No product caller sends one; one that did degrades to WS
   under the fallback or is refused under `rtc` alone.
-- A lost forwarded hop-end (S8-i, D587; pre-existing for the relay-authored
-  NACK): a forwarded hop-end lost on the relay-to-origin hop while the relay's
-  terminal ACK arrives leaves that recipient unconfirmed until the deadline.
+- A forwarded hop-end lost behind a completed relay, narrowed by #1198 (D25,
+  D587): over a bootstrap overlay, or a layout that does not place the
+  recipient, the retry re-asks the completed relay only once no other hop
+  still owes, so while another next hop stays unconfirmed the recipient waits
+  on it, until the receipt's retry budget or deadline.
 - The flood of distinct forged statements at a relay (S8-ii, D600, D602): a
   child may send any number of distinct forged statements about a recipient,
   and each is stored, forwarded once and refused at the origin; each retried

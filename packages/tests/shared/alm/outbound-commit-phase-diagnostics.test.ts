@@ -14,11 +14,13 @@ import { IndexedDbAdmissionBackend } from '@shared/alm/indexed-db-admission-back
 import { AL_ADMISSION_SCHEMA_ID } from '@shared/alm/open-indexed-db-admission-database.ts';
 import { createALOutboundAdmissionStore } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
 import type { ALOutboundRuntimeDiagnosticsEvent, ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import { AL_OUTBOUND_COMMIT_ATTEMPTS } from '@shared/alm/outbound/control/al-outbound-control-admission.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 
 import '../../setup-browser-indexeddb.ts';
 import {
+    commitCompetingOutboundMessageCommit,
     createDefaultOutboundTestRuntime,
     createOutboundMessage,
     createVolatileOutboundTestStores,
@@ -161,9 +163,65 @@ it('charges the drain its own commit rather than leaving it on the next send', a
     await runtime.dispose();
 });
 
+it('states a drain claim whose commit lost every attempt as a conflict retry, and runs its work again', async () => {
+    const stores = createStores('memory');
+    // The send and then the drain's first replay of its retained admission lose every attempt to another commit of
+    // the message, so the replay throws its conflict; the next replay commits.
+    const commitBundle = stores.admissionStore.commitBundle.bind(stores.admissionStore);
+    let lost = 0;
+    vi.spyOn(stores.admissionStore, 'commitBundle').mockImplementation(async (bundle, observation) => {
+        if (lost < 2 * AL_OUTBOUND_COMMIT_ATTEMPTS) {
+            lost += 1;
+            await commitCompetingOutboundMessageCommit(commitBundle, bundle);
+        }
+        return await commitBundle(bundle, observation);
+    });
+    const diagnostics: ALOutboundRuntimeDiagnosticsEvent[] = [];
+    const engine = new InboxOutboxEngine();
+    const runtime = createDefaultOutboundTestRuntime({
+        stores,
+        queueEngine: engine,
+        diagnostics: (event) => diagnostics.push(event),
+        planOutgoingMessage: (msg) => ({
+            msg,
+            dropReasonCode: undefined,
+            lane: 'volatile',
+            preparedMessages: [{ kind: 'send' }]
+        }),
+        sendPreparedMessage: async () => ({ status: 'sent' as const, submissionAttempted: true })
+    });
+    const pending = await runtime.enqueueIfAbsent(createOutboundMessage('msg-thrown-claim', { ttlMs: 30_000 }));
+    expect(pending.verdict).toEqual({ kind: 'pending' });
+
+    const claimsOf = () => diagnostics.flatMap((event) => event.kind === 'effect-drain' ? event.claims : []);
+    await expect.poll(async () => {
+        await engine.runOnce();
+        return commitPhasesOf(diagnostics).filter((event) => event.origin === 'drain' && event.commitOutcome === 'committed').length;
+    }).toBe(1);
+
+    const [thrown, ...rest] = claimsOf().filter((claim) => claim.payloadKind === 'admit-message');
+    expect(thrown).toMatchObject({
+        outcome: 'retry',
+        retryReason: 'conflict',
+        thrownMessage: 'Outbound pending admission commit conflict',
+        commitConflicts: [{ write: 'bundle', fence: 'message-version', count: AL_OUTBOUND_COMMIT_ATTEMPTS }],
+        readyAtMs: null
+    });
+    // The work loop retried the claim it threw rather than dropping it: the same effect ran again and completed.
+    expect(rest.at(-1)).toMatchObject({ effectId: thrown!.effectId, outcome: 'completed', retryReason: 'none' });
+    expect(lost).toBe(2 * AL_OUTBOUND_COMMIT_ATTEMPTS);
+    await runtime.dispose();
+});
+
 it.each(['memory', 'indexeddb'] as const)(
     'records the control admission verdict every carrier discards, with a rejection\'s reason, over %s',
     async (kind) => {
+        // A still clock makes what each admission cost exact: neither waited for a turn nor ran on a moving clock.
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(1_000_000);
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
         const diagnostics: ALOutboundRuntimeDiagnosticsEvent[] = [];
         const runtime = createDefaultOutboundTestRuntime({
             stores: createStores(kind),
@@ -200,7 +258,12 @@ it.each(['memory', 'indexeddb'] as const)(
         }
 
         const verdict = { kind: 'control-admission', typeId: AL_CONTROL_ACK_TYPE_ID, targetMsgId: message.id.msgId };
-        const trace = { admission: 'direct', traceId: 'trace-outbound-commit-phase-diagnostics' };
+        const trace = {
+            admission: 'direct',
+            traceId: 'trace-outbound-commit-phase-diagnostics',
+            durationMs: 0,
+            turnWaitMs: 0
+        };
         expect(controlAdmissionsOf(diagnostics)).toEqual([
             { ...verdict, msgId: 'control-peer-1', outcome: 'committed', reason: 'none', ...trace, corrId: 'control-peer-1' },
             {
@@ -212,14 +275,78 @@ it.each(['memory', 'indexeddb'] as const)(
                 corrId: 'control-peer-2'
             }
         ]);
-        // Only a receipt has a phase: an ACK's verdict states none (R-S3a-9) and ends with its trace.
+        // Only a receipt has a phase: an ACK's verdict states none (R-S3a-9) and ends with its trace and its cost.
         for (const admission of controlAdmissionsOf(diagnostics)) {
             expect(admission).not.toHaveProperty('phase');
-            expect(Object.keys(admission).slice(-2)).toEqual(['traceId', 'corrId']);
+            expect(Object.keys(admission).slice(-4)).toEqual(['traceId', 'corrId', 'durationMs', 'turnWaitMs']);
         }
         await runtime.dispose();
     }
 );
+
+it('states the time a control waited for the running batch\'s turn apart from what admitting it cost', async () => {
+    const TURN_WAIT_MS = 40;
+    const diagnostics: ALOutboundRuntimeDiagnosticsEvent[] = [];
+    let nowMs = Date.now();
+    const sendEntered = Promise.withResolvers<void>();
+    const finishSend = Promise.withResolvers<void>();
+    onTestFinished(() => finishSend.resolve());
+    const runtime = createDefaultOutboundTestRuntime({
+        stores: createStores('memory'),
+        nowMs: () => nowMs,
+        workNowMs: () => nowMs,
+        diagnostics: (event) => diagnostics.push(event),
+        planOutgoingMessage: (msg) => ({
+            msg,
+            dropReasonCode: undefined,
+            lane: 'durable',
+            preparedMessages: [{ kind: 'send' }],
+            ackTracking: { enabled: true, timeoutMs: 60_000, maxAttempts: 3, expectedPeerIds: ['peer-1'], nextHopPeerIds: ['peer-1'], mode: 'hop' }
+        }),
+        sendPreparedMessage: async () => {
+            sendEntered.resolve();
+            await finishSend.promise;
+            return { status: 'sent' as const, submissionAttempted: true };
+        }
+    });
+    await runtime.ready();
+    const message = createOutboundMessage('msg-turn-wait');
+    await runtime.enqueueIfAbsent(message);
+    await sendEntered.promise;
+
+    // The batch's send holds the lane's turn: the control arrives, the clock moves, then the batch lets the turn go.
+    const accepted = runtime.acceptControlMessage(
+        newALAckControlMessage(
+            { v: 4, msgId: 'control-turn-wait', ts: 1, senderId: 'peer-1', traceId: 'trace-turn-wait' },
+            toTestALAckPayload({
+                ackedMsgId: message.id.msgId,
+                originPeerId: 'self',
+                logicalRecipientPeerId: 'peer-1',
+                fromPeerId: 'peer-1',
+                toPeerId: 'self',
+                status: 'accepted',
+                observedAtEpochMs: 1,
+                carrier: 'ws'
+            })
+        ),
+        'peer'
+    );
+    // The control reaches its lane, which reads its arrival, within one task while the send holds the turn; only
+    // then does the clock move. A clock moved before that read would state no wait, so this cannot pass vacuously.
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    nowMs += TURN_WAIT_MS;
+    finishSend.resolve();
+    await accepted;
+
+    expect(controlAdmissionsOf(diagnostics)).toEqual([expect.objectContaining({
+        msgId: 'control-turn-wait',
+        outcome: 'committed',
+        admission: 'direct',
+        durationMs: 0,
+        turnWaitMs: TURN_WAIT_MS
+    })]);
+    await runtime.dispose();
+});
 
 // R-S3a-15: the runner regime reads the IndexedDB lane only, so every event a lane states names the lane.
 it('names the lane on the commit, readiness and drain events each store lane states', async () => {
@@ -303,7 +430,7 @@ it('states an outbound drain\'s start before its first claim, and hands only dra
     expect(drains.at(-2)).toMatchObject({ kind: 'effect-drain-started', lane: 'durable', claimedCount: 1 });
     const aborted = drains.at(-1)!;
     expect(aborted).toMatchObject({ kind: 'effect-drain', lane: 'durable', claimedCount: 1, end: 'aborted' });
-    expect(Object.keys(aborted).slice(-3)).toEqual(['claims', 'expeditedCount', 'end']);
+    expect(Object.keys(aborted).slice(-4)).toEqual(['claims', 'expeditedCount', 'end', 'commitConflicts']);
     const drainedCount = drains.filter((event) => event.kind === 'effect-drain' && event.end === 'drained').length;
     expect(drainedCount).toBeGreaterThan(0);
     expect(firstBatches).toHaveLength(drainedCount);
@@ -348,7 +475,12 @@ it('states each claim of an outbound drain with the effect its row held and what
                     expedited: false,
                     run: 1,
                     startedAtMs: drainStartedAtMs,
-                    durationMs: 7
+                    durationMs: 7,
+                    outcome: 'completed',
+                    retryReason: 'none',
+                    thrownMessage: 'none',
+                    commitConflicts: [],
+                    readyAtMs: null
                 },
                 {
                     payloadKind: 'send-prepared',
@@ -356,7 +488,12 @@ it('states each claim of an outbound drain with the effect its row held and what
                     expedited: false,
                     run: 1,
                     startedAtMs: drainStartedAtMs + 7,
-                    durationMs: 30
+                    durationMs: 30,
+                    outcome: 'completed',
+                    retryReason: 'none',
+                    thrownMessage: 'none',
+                    commitConflicts: [],
+                    readyAtMs: null
                 }
             ]
         }))

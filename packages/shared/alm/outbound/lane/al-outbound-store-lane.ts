@@ -348,20 +348,23 @@ export class ALOutboundStoreLane<TPrepared> {
         msg: ALMessage,
         source: ALOutboundControlSource
     ): Promise<ALOutboundControlAdmissionResult> {
-        return await this.work.runInTurn(() => this.admitControlMessage(msg, source));
+        const arrivedAtMs = this.input.runtime.clock.nowMs();
+        return await this.work.runInTurn(() => this.admitControlMessage(msg, source, arrivedAtMs));
     }
 
     /** A receipt or an ordering report of the trusted server; it writes rows, never work unless its commit keeps losing. */
     async acceptServerControl(control: ALMessage): Promise<ALOutboundControlAdmissionResult> {
-        return await this.work.runInTurn(() => this.admitServerControl(control));
+        const arrivedAtMs = this.input.runtime.clock.nowMs();
+        return await this.work.runInTurn(() => this.admitServerControl(control, arrivedAtMs));
     }
 
     private async admitControlMessage(
         msg: ALMessage,
-        source: ALOutboundControlSource
+        source: ALOutboundControlSource,
+        arrivedAtMs: number
     ): Promise<ALOutboundControlAdmissionResult> {
         const admitted = await this.readiness.runStoreOperation(
-            () => this.repairAdmission.acceptControlMessage(msg, source),
+            () => this.repairAdmission.acceptControlMessage(msg, source, arrivedAtMs),
             (unavailable): ALOutboundControlAdmissionResult => ({ kind: 'storage-unavailable', ...unavailable })
         );
         // A foreign control and a rejected one write nothing, so they owe no batch.
@@ -374,9 +377,12 @@ export class ALOutboundStoreLane<TPrepared> {
         return admitted;
     }
 
-    private async admitServerControl(control: ALMessage): Promise<ALOutboundControlAdmissionResult> {
+    private async admitServerControl(
+        control: ALMessage,
+        arrivedAtMs: number
+    ): Promise<ALOutboundControlAdmissionResult> {
         const admitted = await this.readiness.runStoreOperation(
-            () => this.serverControlAdmission.admit(control),
+            () => this.serverControlAdmission.admit(control, arrivedAtMs),
             (unavailable): ALOutboundControlAdmissionResult => ({ kind: 'storage-unavailable', ...unavailable })
         );
         if (admitted.kind === 'pending-control') {
@@ -560,11 +566,15 @@ export class ALOutboundStoreLane<TPrepared> {
                 claimRun: this.work.getClaimRun(settlement.claim.entry.key),
                 capture: this.input.runtime.receiptWorkCapture,
                 readNowMs: () => this.input.runtime.workClock.nowMs(),
-                timed: this.input.runtime.diagnostics !== undefined
+                timed: this.input.runtime.diagnostics !== undefined,
+                readCommitConflicts: () => this.input.stores.admissionStore.getCommitConflictCounts()
             });
             this.claimRuns.push(...settled.runs);
-            heldSendDeadlines?.settleAttempt(workKey, settlement.observed.heldSend, settled.outcome);
-            return settled.outcome;
+            if (settled.kind === 'threw') {
+                throw settled.error;
+            }
+            heldSendDeadlines?.settleAttempt(workKey, settlement.observed.heldSend, settled.result);
+            return settled.result;
         }
         catch (error) {
             heldSendDeadlines?.settleAttempt(
@@ -750,7 +760,13 @@ export class ALOutboundStoreLane<TPrepared> {
         if (event.kind === 'work-batch' && event.end === 'drained') {
             this.recordDrainedBatch(event);
         }
-        this.input.runtime.diagnostics?.(toALOutboundWorkDiagnostic(event, this.input.lane, this.claimRuns));
+        this.input.runtime.diagnostics?.(
+            toALOutboundWorkDiagnostic(event, {
+                lane: this.input.lane,
+                claimRuns: this.claimRuns,
+                commitConflicts: this.input.stores.admissionStore.getCommitConflictCounts()
+            })
+        );
     }
 
     private recordDrainedBatch(event: ALWorkBatchDiagnostics): void {
