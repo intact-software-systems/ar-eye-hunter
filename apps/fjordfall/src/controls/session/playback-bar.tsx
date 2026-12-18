@@ -135,7 +135,19 @@ function PlayOptions(controls: PlayOptionsProps) {
                 <Mute />
                 <button onClick={close}>Close</button>
             </div>
-            {rate !== 0 && <PhotoMode canvas={props.canvas} scene={props.scene} fromMenu />}
+            {rate !== 0 && (
+                <div className="play-tools" role="group" aria-label="Camera tools">
+                    <PhotoMode canvas={props.canvas} scene={props.scene} from="menu" />
+                    {session.hud.trip?.shot === 'Steady' && (
+                        <button
+                            aria-haspopup="dialog"
+                            onClick={() => controls.show('shots')}
+                        >
+                            <Camera /> Shots
+                        </button>
+                    )}
+                </div>
+            )}
             {rate !== 0 && occupied && !occupied.abilities?.rideable && (
                 <>
                     {!session.hud.prompt.startsWith('Exit ') && (
@@ -154,6 +166,15 @@ function PlayOptions(controls: PlayOptionsProps) {
             <PlaySpeed {...controls} />
             {onFoot && <ExplorerGestures {...controls} />}
             <PlayTools {...controls} onFoot={onFoot} />
+            <button
+                className="play-reset"
+                onClick={() => {
+                    close();
+                    controls.replay();
+                }}
+            >
+                <RotateCcw /> Reset
+            </button>
         </dialog>
     );
 }
@@ -208,19 +229,11 @@ function FormButton({ session, close, show }: PlayOptionsProps) {
 }
 
 function PlayTools(controls: PlayOptionsProps & { readonly onFoot: boolean; }) {
-    const { props, session, rate, replay, close, show, onFoot } = controls;
+    const { props, onFoot } = controls;
     const residents = useResidentChoice();
     const { world } = props.studio.snapshot();
     return (
         <div className="play-tools">
-            {rate !== 0 && session.hud.trip?.shot === 'Steady' && (
-                <button
-                    aria-haspopup="dialog"
-                    onClick={() => show('shots')}
-                >
-                    <Camera /> Shots
-                </button>
-            )}
             {onFoot && <FormButton {...controls} />}
             {residents.eligible && (
                 <button
@@ -230,14 +243,6 @@ function PlayTools(controls: PlayOptionsProps & { readonly onFoot: boolean; }) {
                     {residents.visible ? 'Hide residents' : 'Show residents'}
                 </button>
             )}
-            <button
-                onClick={() => {
-                    close();
-                    replay();
-                }}
-            >
-                <RotateCcw /> Reset
-            </button>
         </div>
     );
 }

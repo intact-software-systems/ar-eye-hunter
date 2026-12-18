@@ -2,19 +2,26 @@ import { useLayoutEffect, useRef } from 'react';
 
 import type { PlayerInput } from '../input/player-input.ts';
 
-export function usePlayDialog(input: PlayerInput) {
+export function usePlayDialog(input: PlayerInput | undefined, active = true) {
     const dialog = useRef<HTMLDialogElement>(null);
     useLayoutEffect(() => {
+        if (!active) {
+            return;
+        }
         const node = dialog.current!;
         document.exitPointerLock?.();
-        input.clear();
-        input.previewing = true;
+        if (input) {
+            input.clear();
+            input.previewing = true;
+        }
         node.showModal();
         return () => {
             node.close();
-            input.clear();
-            input.previewing = false;
+            if (input) {
+                input.clear();
+                input.previewing = false;
+            }
         };
-    }, [input]);
+    }, [active, input]);
     return dialog;
 }

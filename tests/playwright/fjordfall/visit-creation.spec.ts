@@ -33,7 +33,7 @@ test('a reduced-motion visit frames the whole swimmer on a postcard', async ({ p
     await expect(button(page, 'Follow fish')).toBeVisible();
     await advanceFrames(page, 16);
     await button(page, 'Play menu').click();
-    await button(page, 'Take a postcard').click();
+    await button(page, 'Photo mode').click();
     await picture(page, 'visit-swimmer');
     await expectWholeTrout(page, 'Photo preview');
 });

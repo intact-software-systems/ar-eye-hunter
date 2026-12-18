@@ -24,6 +24,7 @@ test('become my boot in another world and return to my fox', async ({ page }) =>
     await button(page, 'Become a drawing').click();
     const drawing = await selectBootDraft(page);
     const thumbnail = page.locator('label').filter({ has: drawing }).locator('svg');
+    expect((await thumbnail.boundingBox())!.width).toBeGreaterThanOrEqual(88);
     await expect(thumbnail).toBeInViewport({ ratio: .99 });
     const inks = await thumbnail.locator('path').evaluateAll((paths) => paths.map((path) => path.getAttribute('fill')));
     expect(inks).toEqual(expect.arrayContaining(['#ffad3c', '#cc4144', '#455366']));

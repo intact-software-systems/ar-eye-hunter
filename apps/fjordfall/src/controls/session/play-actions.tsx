@@ -3,6 +3,7 @@ import type { PointerEvent } from 'react';
 import { RepeatSwimmer } from '../../swimming/repeat-swimmer.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { ActionButtons } from '../actions/action-buttons.tsx';
+import { PhotoMode } from '../album/photo-mode.tsx';
 import { QuickBuild } from '../build/quick-build.tsx';
 import type { PlayerInput } from '../input/player-input.ts';
 import { stickMotion } from '../input/touch-layout.ts';
@@ -27,6 +28,9 @@ function SwimActions(
                     >
                         {hud.jumping ? 'Landing…' : 'Feed fish'}
                     </button>
+                )}
+                {mode === 'Follow' && !props.demo && (
+                    <PhotoMode canvas={props.canvas} scene={props.scene} from={input} />
                 )}
                 {mode !== 'Become' && <button onClick={() => watch('Become')}>Become fish</button>}
                 {mode && <button onClick={() => watch()}>Return to shore</button>}

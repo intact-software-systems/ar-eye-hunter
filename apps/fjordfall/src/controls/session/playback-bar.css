@@ -7,6 +7,24 @@
     width: 100%;
 }
 
+.drawing-form .drawing-source svg {
+    width: clamp(88px, 16dvh, 132px);
+    height: clamp(88px, 16dvh, 132px);
+}
+
+.play-tools:empty {
+    display: none;
+}
+
+.play-tools > :only-child,
+.play-tools > button:first-child:nth-last-child(2):has(+ dialog) {
+    grid-column: 1 / -1;
+}
+
+.play-options .play-reset {
+    align-self: flex-end;
+}
+
 @media (max-width: 380px) {
     .play-options .play-mute {
         min-width: 48px;

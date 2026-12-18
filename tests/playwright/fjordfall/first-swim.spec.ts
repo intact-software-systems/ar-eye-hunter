@@ -45,6 +45,13 @@ test('release a swimming copy and keep the original drawing private', async ({ p
     await picture(page, 'shore');
     await button(page, 'Follow fish').click();
     await expect(button(page, 'Return to shore')).toBeVisible();
+    const photo = button(page, 'Photo mode');
+    await expect(photo).toBeInViewport({ ratio: 1, timeout: 2000 });
+    await picture(page, 'follow-controls');
+    await photo.click();
+    await expect(page.getByLabel('Photo preview')).toBeVisible();
+    await button(page, 'Resume').click();
+    await expect(photo).toBeFocused();
     await button(page, 'Become fish').click();
     await expect(button(page, 'Dive')).toBeVisible();
     await picture(page, 'become');

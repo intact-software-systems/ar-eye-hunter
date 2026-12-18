@@ -8,7 +8,9 @@ import {
 import type { PhotoFocus } from '../../scene/camera/render-focused-photo.ts';
 import type { FjordScene } from '../../scene/fjord-scene.ts';
 import type { Wearable } from '../explorer/wearable.ts';
+import type { PlayerInput } from '../input/player-input.ts';
 import { PhotoWeather } from '../photo-weather.tsx';
+import { usePlayDialog } from '../session/use-play-dialog.ts';
 import { useExplorer } from '../settings/device-settings.tsx';
 import { drawBadge } from './draw-badge.ts';
 import { PhotoAlbum } from './photo-album.tsx';
@@ -23,7 +25,7 @@ import './photo-mode.css';
 interface PhotoModeProps {
     readonly scene: FjordScene;
     readonly canvas: HTMLCanvasElement;
-    readonly fromMenu?: boolean;
+    readonly from?: 'menu' | PlayerInput;
 }
 
 interface PhotoCapture extends PhotoModeProps {
@@ -62,7 +64,8 @@ function capturePhoto({ canvas, scene }: PhotoModeProps) {
 
 export function PhotoMode(props: PhotoModeProps) {
     const trigger = useRef<HTMLButtonElement>(null);
-    const dialog = useRef<HTMLDialogElement>(null);
+    const [active, show] = useState(false);
+    const dialog = usePlayDialog(props.from === 'menu' ? undefined : props.from, active);
     const [source, setOriginal] = useState<HTMLCanvasElement>();
     const [error, report] = useState('');
     const { explorer } = useExplorer();
@@ -74,12 +77,12 @@ export function PhotoMode(props: PhotoModeProps) {
         const copy = capturePhoto(props);
         setOriginal(copy);
         report(copy ? '' : 'Cannot capture the scene. Resume play and try again.');
-        dialog.current?.showModal();
+        show(true);
     }
     return (
         <>
             <button ref={trigger} onClick={open} aria-haspopup="dialog">
-                {props.fromMenu ? 'Take a postcard' : 'Photo mode'}
+                Photo mode
             </button>
             <dialog
                 ref={dialog}
@@ -87,13 +90,14 @@ export function PhotoMode(props: PhotoModeProps) {
                 className="photo-mode"
                 onCancel={(event) => event.stopPropagation()}
                 onClose={() => {
+                    show(false);
                     setOriginal(undefined);
                     trigger.current?.focus();
                 }}
             >
                 <div className="row photo-header">
                     <button onClick={() => dialog.current?.close()}>
-                        {props.fromMenu ? 'Back to menu' : 'Back to freeze'}
+                        {props.from === 'menu' ? 'Back to menu' : props.from ? 'Resume' : 'Back to freeze'}
                     </button>
                     {source && badge
                         ? (
@@ -129,7 +133,7 @@ function PhotoEditor(props: PhotoEditorProps) {
     return (
         <>
             <canvas aria-label="Photo preview" ref={preview} />
-            {props.fromMenu && album}
+            {props.from && album}
             <PhotoWeather
                 terrain={props.scene.photoWeather}
                 seconds={offset}
@@ -161,7 +165,7 @@ function PhotoEditor(props: PhotoEditorProps) {
                     <option value="Far">Far · 60 m</option>
                 </select>
             </label>
-            {!props.fromMenu && album}
+            {!props.from && album}
         </>
     );
 }
