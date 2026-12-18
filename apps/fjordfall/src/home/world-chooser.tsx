@@ -9,6 +9,7 @@ import { starterTerrain } from '../terrain/starter-terrain.ts';
 import { WorldChoices } from '../terrain/world-choices.tsx';
 import { WorldDesigner } from '../terrain/world-designer.tsx';
 import type { Studio } from '../world/studio.ts';
+import { FestivalHall } from './festival.tsx';
 import { MyIsland } from './my-island.tsx';
 
 interface WorldChooserProps {
@@ -20,7 +21,7 @@ interface WorldChooserProps {
     readonly locked: boolean;
 }
 
-type WorldDetail = 'Design' | 'Island';
+type WorldDetail = 'Design' | 'Island' | 'Festival';
 
 function useWorldDetail(dialog: React.RefObject<HTMLDialogElement | null>) {
     const [detail, setDetail] = useState<WorldDetail>();
@@ -103,6 +104,7 @@ export function WorldChooser({ studio, enter, close, open, create, locked }: Wor
                     </button>
                 </div>
                 {detail === 'Island' && <MyIsland studio={studio} enter={enter} />}
+                {detail === 'Festival' && <FestivalHall {...{ studio, enter, pending, setPending }} />}
                 <PlayChoices
                     {...{ detail, visit, featured, studio, open, create, locked, enter, pending, setPending }}
                 />
@@ -123,7 +125,7 @@ function WorldDestinations({ studio, enter, detail, visit, featured, showFeature
         return (
             <>
                 <button className="world-return" onClick={() => history.back()}>
-                    {detail === 'Island' ? 'Back' : 'Back to worlds'}
+                    {detail !== 'Design' ? 'Back' : 'Back to worlds'}
                 </button>
                 {detail === 'Design' && <small>Close clears design</small>}
             </>
@@ -188,6 +190,14 @@ function PlayChoices(
                         </button>
                     )}
                     {featured && <FeaturedAdventures {...{ studio, enter, pending, setPending }} />}
+                    {featured && !studio.room && (
+                        <button
+                            className="island-start"
+                            onClick={(e) => visit('Festival', e.currentTarget)}
+                        >
+                            Festival of Inventions
+                        </button>
+                    )}
                 </WorldChoices>
             </div>
         </>

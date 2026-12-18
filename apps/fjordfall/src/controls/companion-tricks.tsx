@@ -31,7 +31,7 @@ interface TrickPlaybackRequest {
     readonly first: number;
 }
 
-function useTrickPlayback() {
+export function useTrickPlayback() {
     const [request, start] = useState<TrickPlaybackRequest>();
     const [step, advance] = useState(0);
     const progress = useRef(0);
@@ -50,7 +50,7 @@ function useTrickPlayback() {
     }
     const move = request?.moves[step];
     const cue = request && (step + 1) + '/' + request.moves.length + ' · ' + move;
-    return { move, progress, playMoves, cue, replaying: request?.mode === 'replay' };
+    return { step, move, progress, playMoves, cue, replaying: request?.mode === 'replay' };
 }
 
 interface TrickPlaybackEvents {

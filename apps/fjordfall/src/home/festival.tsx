@@ -1,0 +1,149 @@
+import { useState } from 'react';
+
+import { useTrickPlayback } from '../controls/companion-tricks.tsx';
+import { TrickStage } from '../controls/trick-stage.tsx';
+import { events, festivalTrout, festivalWorld, type Festival } from '../games/festival.ts';
+import { savedWorldName } from '../terrain/favourites/world-favourites.ts';
+import type { TrickMove } from '../world/companion-choice.ts';
+import { projectName, type WorldObject } from '../world/fjord-world.ts';
+import { canSwitchWorld } from '../world/studio-view.ts';
+import type { Studio } from '../world/studio.ts';
+import { validateWorld } from '../world/world-file.ts';
+import './festival.css';
+
+interface Props {
+    readonly studio: Studio;
+    readonly enter: () => void;
+    readonly pending: boolean;
+    readonly setPending: (pending: boolean) => void;
+}
+
+export function FestivalHall({ studio, enter, pending, setPending }: Props) {
+    const view = studio.snapshot();
+    const [event, select] = useState<Festival['event']>('Creature Show');
+    const [width, span] = useState(3);
+    const [art, choose] = useState<readonly WorldObject[]>([]);
+    const [issue, report] = useState('');
+    const cast = art.length ? art : [festivalTrout];
+    const parade = event === 'Great Flying Parade';
+    async function open() {
+        if (studio.room || pending || !canSwitchWorld(view) || studio.snapshot() !== view) {
+            return;
+        }
+        const world = festivalWorld({ event, width, art: cast, id: studio.nextId() });
+        const [error] = validateWorld(world);
+        if (error) {
+            report(error);
+            return;
+        }
+        setPending(true);
+        await studio.files.switchWorld({ ...world, name: projectName(event, view.worlds) });
+        if (studio.snapshot().world.id === world.id) {
+            studio.mode('Play');
+            enter();
+        }
+        else {
+            setPending(false);
+            report('Could not save the festival. Check your storage and try again.');
+        }
+    }
+    return (
+        <div className="world-choices festival">
+            <strong>Festival of Inventions</strong>
+            <select
+                aria-label="Festival event"
+                value={event}
+                onChange={(e) => select(e.target.value as Festival['event'])}
+            >
+                {events.map((name) => <option key={name} value={name}>{name} ▾</option>)}
+            </select>
+            {parade
+                ? (
+                    <label>
+                        Flight width · {width} m<input
+                            type="range"
+                            min="2"
+                            max="6"
+                            aria-label="Flight width"
+                            value={width}
+                            onChange={(e) => span(+e.target.value)}
+                        />
+                    </label>
+                )
+                : <Show cast={cast} />}
+            <button className="primary" disabled={pending || !canSwitchWorld(view)} onClick={() => void open()}>
+                {parade ? 'Watch parade' : 'Keep exhibits'}
+            </button>
+            <small>Opens a new world with display copies. Your drawings stay at home.</small>
+            {issue && <p role="alert">{issue}</p>}
+            <strong>
+                {art.length
+                    ? art.map((item) => item.name).join(' · ')
+                    : 'Try the trout or pick up to three saved drawings'}
+            </strong>
+            {view.worlds.map((world) =>
+                world.objects.length > 0 && (
+                    <details key={world.id}>
+                        <summary>{savedWorldName(view.worlds, world)}</summary>
+                        <section>
+                            {world.objects.map((item) => (
+                                <button
+                                    key={item.id}
+                                    disabled={art.length >= 3 && !art.includes(item)}
+                                    aria-pressed={art.includes(item)}
+                                    onClick={() =>
+                                        choose(
+                                            art.includes(item)
+                                                ? art.filter((i) => i !== item)
+                                                : [...art, item]
+                                        )}
+                                >
+                                    {item.name}
+                                </button>
+                            ))}
+                        </section>
+                    </details>
+                )
+            )}
+        </div>
+    );
+}
+
+function Show({ cast }: { readonly cast: readonly WorldObject[]; }) {
+    const [acts, arrange] = useState<readonly TrickMove[]>([]);
+    const { move, progress, cue, playMoves, replaying, step } = useTrickPlayback();
+    const [reduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    return (
+        <>
+            <div className="festival-stage">
+                <TrickStage
+                    drawing={cast[replaying ? step % cast.length : 0]}
+                    move={move}
+                    progress={progress}
+                    reduced={reduced}
+                />
+            </div>
+            <strong role="status">{cue || acts.join(' · ') || 'Take turns · choose tricks in order'}</strong>
+            <div className="row">
+                {(['Hop', 'Spin', 'Wiggle'] as const).map((name) => (
+                    <button
+                        key={name}
+                        disabled={acts.length === 6 || replaying}
+                        aria-label={'Add ' + name}
+                        onClick={() => arrange([...acts, name])}
+                    >
+                        {name}
+                    </button>
+                ))}
+            </div>
+            <div className="row">
+                <button disabled={!acts.length || replaying} onClick={() => arrange(acts.slice(0, -1))}>
+                    Undo trick
+                </button>
+                <button disabled={!acts.length} onClick={() => playMoves(replaying ? [] : acts)}>
+                    {replaying ? 'Stop show' : 'Perform'}
+                </button>
+            </div>
+        </>
+    );
+}
