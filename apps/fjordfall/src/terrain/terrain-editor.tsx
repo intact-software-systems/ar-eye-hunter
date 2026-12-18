@@ -230,7 +230,10 @@ function BrushControls({ studio, tool, terrain, save }: BrushProps) {
                     onChange={(e) => studio.terrainTool({ ...tool, radius: Number(e.target.value) })}
                 />
             </label>
-            <small>Tap a spot on the map, then apply the brush.</small>
+            <small>
+                Tap a spot on the map, then apply the brush. Paint a continuous Road under both ends of a walk to guide
+                friends around bends.
+            </small>
             <details
                 onToggle={({ currentTarget }) => {
                     if (currentTarget.open) {

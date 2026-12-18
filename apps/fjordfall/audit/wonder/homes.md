@@ -40,3 +40,16 @@ and return outside. Separate arch copies have independent paint. All 23
 focused tests passed. Two phone WebKit journeys passed including a
 treehouse reload. Reload already returned to the editor on this path,
 so the test now checks the saved world there directly.
+
+## 3E · The way home
+
+Use Ground tools to Paint a connected Road beneath both ends of a
+resident walk or post delivery. Keep its surface level on bridges and
+through tunnels. Both endpoints opt in. The courier follows side-adjacent
+painted cells and waits if a piece is missing. The search checks up to
+512 cells within the existing 48 m endpoint limit and retries interrupted
+routes once per second. Existing explicit Move paths keep their waypoints.
+
+A U-shaped road initially delivered straight across grass with or without
+a broken link. Now the courier visits the far bend before delivery and
+waits on a broken road. All 32 focused tests passed.

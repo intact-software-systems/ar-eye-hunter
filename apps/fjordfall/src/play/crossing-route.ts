@@ -1,6 +1,7 @@
 import { terrainCell } from '../terrain/voxel-world.ts';
 import type { GroundPoint } from '../world/fjord-world.ts';
 import { projectedRadius } from '../world/geometry/footprint.ts';
+import { markedRoad } from './marked-road.ts';
 import type { PlaySpace } from './physics/play-space.ts';
 import { canAdvance } from './physics/travel-clearance.ts';
 import type { PlayObject } from './play-object.ts';
@@ -49,6 +50,10 @@ export function crossingRoute(body: PlayObject, destination: GroundPoint, space:
             }
         }
         return true;
+    }
+    const road = markedRoad({ terrain, floor, home, destination, clear });
+    if (road !== undefined) {
+        return road;
     }
     let water = false;
     for (let i = 0; i < span; i += .5) {
