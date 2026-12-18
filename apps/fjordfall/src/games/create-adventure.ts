@@ -214,7 +214,7 @@ function createRide(source: WorldObject, power: AdventurePower, scale: number): 
     }
     const ground = power === 'Drive'
         ? withoutGait(ride)
-        : withGait(ride, power, source.travelDesign?.gait?.tint ?? 0xff514a);
+        : withGait(ride, { kind: power });
     return setAbility(ground, 'Drive', true);
 }
 

@@ -25,7 +25,7 @@ export function TravelAppearance({ name, item, change, editGround }: TravelAppea
             <PartColours
                 label="Leg colour"
                 current={gait.tint}
-                choose={(tint) => change(withGait(item, name, tint))}
+                choose={(tint) => change(withGait(item, { kind: name, tint }))}
             />
         );
     }
@@ -45,7 +45,7 @@ export function TravelAppearance({ name, item, change, editGround }: TravelAppea
                         <button
                             key={kind}
                             aria-pressed={gait?.kind === kind}
-                            onClick={() => change(withGait(item, kind, gait?.tint ?? 0xff514a))}
+                            onClick={() => change(withGait(item, { kind }))}
                         >
                             {kind}
                         </button>
@@ -56,7 +56,7 @@ export function TravelAppearance({ name, item, change, editGround }: TravelAppea
                         <PartColours
                             label="Leg colour"
                             current={gait.tint}
-                            choose={(tint) => change(withGait(item, gait.kind, tint))}
+                            choose={(tint) => change(withGait(item, { kind: gait.kind, tint }))}
                         />
                         <button onClick={() => change(withoutGait(item))}>Remove legs</button>
                     </>

@@ -88,7 +88,7 @@ function useTravelDraft({ studio, source, name, back, cancel }: TravelWorkshopPr
     function change(next: WorldObject) {
         const gait = original.travelDesign?.gait;
         if (!back && name === 'Drive' && gait && !next.travelDesign?.wheels) {
-            setModel(withGait(next, gait.kind, gait.tint));
+            setModel(withGait(next, gait));
             return;
         }
         setModel(next);

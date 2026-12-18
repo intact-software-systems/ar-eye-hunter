@@ -19,12 +19,15 @@ export function groundSpeed(item: WorldObject) {
     return gait ? Math.min(gait === 'Crawl' ? 2 : 4, item.speed) : item.speed;
 }
 
-export function withGait(
-    item: WorldObject,
-    kind: Gait,
-    tint: number,
-    painted = item.travelDesign?.gait?.painted ?? false
-): WorldObject {
+interface GaitChoice {
+    readonly kind: Gait;
+    readonly tint?: number;
+    readonly painted?: true;
+}
+
+export function withGait(item: WorldObject, choice: GaitChoice): WorldObject {
+    const current = item.travelDesign?.gait;
+    const { kind, tint = current?.tint ?? 0xff514a, painted = current?.painted } = choice;
     const wings = item.travelDesign?.wings;
     return {
         ...item,
@@ -46,7 +49,7 @@ export function withoutGait(item: WorldObject): WorldObject {
 
 export function proposeGait(world: FjordWorld, item: WorldObject, kind: Gait): WorldObject | string {
     const model = enableTravel(world, item, 'Drive');
-    return typeof model === 'string' ? model : withGait(model, kind, item.travelDesign?.gait?.tint ?? 0xff514a);
+    return typeof model === 'string' ? model : withGait(model, { kind, tint: item.travelDesign?.gait?.tint });
 }
 
 export const travelPairs = { Fly: 'wings', Drive: 'wheels' } as const;

@@ -16,7 +16,7 @@ import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const base = { ...createWorld('home'), sketch: createTrout() };
-const source = withGait(setAbility(createObject(base, 'fish', { x: 0, z: -4 }), 'Drive', true), 'Walk', 0xff1234);
+const source = withGait(setAbility(createObject(base, 'fish', { x: 0, z: -4 }), 'Drive', true), { kind: 'Walk', tint: 0xff1234 });
 const home = { ...base, objects: [source] };
 
 function walk(play: SoloPlay, ticks: number) {

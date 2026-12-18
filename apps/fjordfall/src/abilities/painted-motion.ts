@@ -47,7 +47,14 @@ function wheelPixels(grid: readonly number[], joint: number) {
 }
 
 // Wings reach outwards, walking legs downwards and crawling legs out below the shell.
-function movingPixels(grid: readonly number[], name: PaintedMotion['name'], joint: number, left: boolean) {
+interface JointSelection {
+    readonly grid: readonly number[];
+    readonly name: PaintedMotion['name'];
+    readonly joint: number;
+    readonly left: boolean;
+}
+
+function movingPixels({ grid, name, joint, left }: JointSelection) {
     if (name === 'Drive') {
         return wheelPixels(grid, joint);
     }
@@ -78,7 +85,7 @@ export function paintMotion({ item, name, ids, forward, joints }: PaintedMotion)
     const moving = new Set<number>();
     for (const [index, joint] of positions.entries()) {
         const left = index === 0;
-        const pixels = movingPixels(grid, name, joint, left);
+        const pixels = movingPixels({ grid, name, joint, left });
         if (!pixels.size) {
             return 'Pick a painted spot.';
         }
@@ -127,7 +134,7 @@ export function paintMotion({ item, name, ids, forward, joints }: PaintedMotion)
         ? withTravelPart(item, 'wings', undefined)
         : name === 'Drive'
         ? withoutGait(withTravelPart(item, 'wheels', undefined))
-        : withGait(item, name, item.travelDesign?.gait?.tint ?? 0xff514a, true);
+        : withGait(item, { kind: name, painted: true });
     const next = { ...bare, forward, parts };
     return validateParts(next)[0] ?? next;
 }
