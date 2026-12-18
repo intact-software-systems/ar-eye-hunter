@@ -30,11 +30,11 @@ import {
     type ALReplacementSupersedenceValue,
     type ALSupersedenceAcceptance
 } from '../compute-al-supersedence-observation.ts';
+import { ALInboundStoreCaps } from './admission/al-inbound-delivered-marker-index.ts';
 import {
     computeALInboundDeliveryCompletionMutations,
     type ALInboundDeliveryCompletion
 } from './admission/al-inbound-delivery-progress.ts';
-import { ALInboundStoreCaps } from './admission/al-inbound-store-caps.ts';
 import type { ALInboundDeliveredMarkersReport } from './admission/evict-al-inbound-delivered-markers-past-cap.ts';
 import type { ALInboundOrderingTracksReport } from './admission/evict-al-inbound-ordering-tracks-past-cap.ts';
 import type { ALOrderingObserver } from './admission/resolve-al-ordering-observer-role.ts';
@@ -724,7 +724,7 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         const snapshot = await database.read(this.toOrderingKey(trackKey), decodeALInboundOrderingSnapshot);
         // A live snapshot was never evicted.
         const evicted = !isALOrderingRecordLive(snapshot, this.orderingTrackTtlMs, nowMs) &&
-            await this.caps.readTrackEvicted(database, trackKey, nowMs);
+            this.caps.hasOrderingTrackCap() && await this.caps.readTrackEvicted(database, trackKey, nowMs);
         const prefix = toALInboundBufferedTrackPrefix(this.namespace, trackKey);
         const stored = await database.list(
             prefix,
