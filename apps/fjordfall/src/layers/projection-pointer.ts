@@ -17,6 +17,7 @@ export function bindProjectionPointer(
 ) {
     let drag: { id: number; commit: typeof latest.current.apply; } | undefined;
     let frame: number | undefined;
+    let hover = -1;
     function cancelPreview() {
         if (frame !== undefined) {
             cancelAnimationFrame(frame);
@@ -67,6 +68,7 @@ export function bindProjectionPointer(
             e.preventDefault();
         }
         canvas.setPointerCapture(e.pointerId);
+        hover = -1;
         cursor.current = -1;
         points.length = 0;
         drag = { id: e.pointerId, commit: latest.current.apply };
@@ -76,6 +78,19 @@ export function bindProjectionPointer(
     canvas.addEventListener('pointermove', (e) => {
         if (e.pointerId === drag?.id) {
             extend(e);
+        }
+        else if (!drag && e.isPrimary && latest.current.sample) {
+            const cell = projectionCell(canvas, view, e);
+            if (cell !== hover) {
+                hover = cell;
+                paint(hover);
+            }
+        }
+    }, { signal });
+    canvas.addEventListener('pointerleave', () => {
+        if (hover >= 0) {
+            hover = -1;
+            paint();
         }
     }, { signal });
     canvas.addEventListener('pointerup', (e) => {

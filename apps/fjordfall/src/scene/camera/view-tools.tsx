@@ -216,6 +216,13 @@ interface WorkshopCameraProps extends Props, CameraMenu {
 }
 
 function WorkshopCamera({ scene, studio, open, show, item }: WorkshopCameraProps) {
+    const [hint, setHint] = useState<'new' | 'showing' | 'seen'>('new');
+    useEffect(() => {
+        if (hint === 'showing') {
+            const timer = window.setTimeout(() => setHint('seen'), 5500);
+            return () => window.clearTimeout(timer);
+        }
+    }, [hint]);
     const cube = useRef<HTMLDivElement>(null);
     const view = useCameraView(scene, cube);
     const trigger = useRef<HTMLButtonElement>(null);
@@ -245,13 +252,29 @@ function WorkshopCamera({ scene, studio, open, show, item }: WorkshopCameraProps
             {angle.view && !open && (
                 <button
                     className="painted-side"
-                    onClick={() => scene.snap(angle.view!)}
+                    onClick={() => {
+                        setHint('seen');
+                        scene.snap(angle.view!);
+                    }}
                 >
                     {angle.label}
                 </button>
             )}
+            {hint === 'showing' && !open && painted && view === '3D' && (
+                <small role="status" className="focus-return">Tap Painted side to see your drawing again.</small>
+            )}
             <div className="camera-trigger">
-                <button title="Focus (F)" onClick={() => scene.focus(item)}>Focus</button>
+                <button
+                    title="Focus (F)"
+                    onClick={() => {
+                        scene.focus(item);
+                        if (hint === 'new' && item) {
+                            setHint('showing');
+                        }
+                    }}
+                >
+                    Focus
+                </button>
                 <button ref={trigger} aria-expanded={open} aria-label="Camera" onClick={() => show(!open)}>
                     Camera
                     <output aria-label="Camera view">{view}</output>

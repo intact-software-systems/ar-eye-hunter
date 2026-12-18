@@ -65,6 +65,17 @@
     font-size: 13px;
     line-height: 1.1;
 }
+.focus-return {
+    position: absolute;
+    bottom: 4px;
+    left: 70px;
+    max-width: min(180px, 100% - 74px);
+    padding: 6px;
+    border-radius: 10px;
+    color: var(--mint);
+    background: var(--panel);
+    pointer-events: none;
+}
 .camera-trigger {
     position: absolute;
     bottom: calc(100% + 4px);

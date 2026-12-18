@@ -7,7 +7,7 @@ import { brushTexture, directions, textures, type TextureBrush } from '../materi
 import type { WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { editProjection, projectBlocks, resolveDrawingSide, sides, type ProjectionEdit } from './block-projections.ts';
-import { ProjectionCanvas, type FaceSelection } from './projection-canvas.tsx';
+import { ProjectionCanvas, type FaceSelection, type ProjectionSample } from './projection-canvas.tsx';
 import { texturePreview } from './texture-preview.ts';
 import './projections.css';
 
@@ -59,6 +59,19 @@ function Views({ studio, item }: Props) {
     const [issue, notify] = useState('');
     const views = useMemo(() => projectBlocks(item), [item]);
     const { ink } = studio.snapshot();
+    function texture(side: typeof sides[number], points: readonly number[]) {
+        return brushTexture(item, views[side], { ...brush, points, source: studio.snapshot().draftSource });
+    }
+    function sample(side: typeof sides[number], points: readonly number[]) {
+        const point = points[points.length - 1];
+        if (action === 'Finish') {
+            return { cursor: views[side].blocks[point] >= 0 ? point : -1 };
+        }
+        const result = texture(side, points);
+        return typeof result === 'string'
+            ? { cursor: point }
+            : { cursor: -1, texture: texturePreview(result, views[side]) };
+    }
     function apply(side: typeof sides[number], points: number[]) {
         if (studio.selection !== item) {
             return;
@@ -76,10 +89,9 @@ function Views({ studio, item }: Props) {
             select({ side, view, point });
             return;
         }
-        const source = studio.snapshot().draftSource;
         const result = action === 'Texture'
-            ? brushTexture(item, views[side], { ...brush, points, source })
-            : editProjection(item, views[side], { points, action, ink, source });
+            ? texture(side, points)
+            : editProjection(item, views[side], { points, action, ink, source: studio.snapshot().draftSource });
         if (typeof result === 'string') {
             notify(result);
             return;
@@ -116,7 +128,12 @@ function Views({ studio, item }: Props) {
             <small role="status">
                 {issue || toolHints[action]}
             </small>
-            <ProjectionGrid item={item} views={views} apply={apply} />
+            <ProjectionGrid
+                item={item}
+                views={views}
+                apply={apply}
+                sample={action === 'Texture' || action === 'Finish' ? sample : undefined}
+            />
             {selection && <FaceFinish {...selection} item={item} studio={studio} dismiss={() => select(undefined)} />}
         </>
     );
@@ -215,12 +232,13 @@ function ProjectionTools({ studio, action, erase, choose, notify }: ProjectionTo
 }
 
 interface ProjectionGridProps {
+    readonly sample?: (side: typeof sides[number], points: readonly number[]) => ProjectionSample;
     readonly item: WorldObject;
     readonly views: ReturnType<typeof projectBlocks>;
     readonly apply: (side: typeof sides[number], points: number[]) => void;
 }
 
-function ProjectionGrid({ item, views, apply }: ProjectionGridProps) {
+function ProjectionGrid({ item, views, apply, sample }: ProjectionGridProps) {
     const [single, expand] = useState('');
     const drawingSide = resolveDrawingSide(item.forward);
     return (
@@ -241,6 +259,7 @@ function ProjectionGrid({ item, views, apply }: ProjectionGridProps) {
                             view={views[side]}
                             palette={item.sketch.palette}
                             texture={texturePreview(item, views[side])}
+                            sample={sample && ((points) => sample(side, points))}
                             apply={(points) => apply(side, points)}
                         />
                     </div>

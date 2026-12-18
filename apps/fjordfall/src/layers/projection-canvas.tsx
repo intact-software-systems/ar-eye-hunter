@@ -17,6 +17,7 @@ interface ProjectionProps {
     readonly palette: Sketch['palette'];
 }
 interface CanvasProps extends ProjectionProps {
+    readonly sample?: (points: readonly number[]) => ProjectionSample;
     readonly start?: number;
     readonly trace?: boolean;
     readonly preview?: (points: readonly number[] | undefined) => void;
@@ -30,11 +31,13 @@ export interface FaceSelection {
 interface FacePreviewProps extends FaceSelection {
     readonly palette: Sketch['palette'];
 }
-interface ProjectionFrame {
+export interface ProjectionSample {
     readonly texture?: ReturnType<typeof texturePreview>;
+    readonly cursor: number;
+}
+interface ProjectionFrame extends ProjectionSample {
     readonly view: BlockGrid;
     readonly palette: Sketch['palette'];
-    readonly cursor: number;
 }
 interface CanvasBinding {
     readonly start?: number;
@@ -113,7 +116,7 @@ export function FacePreview({ side, view, palette, point }: FacePreviewProps) {
 
 export interface ProjectionGesture extends CanvasBinding {
     readonly signal: AbortSignal;
-    readonly paint: () => void;
+    readonly paint: (hover?: number) => void;
     readonly points: number[];
 }
 function startCell(view: BlockGrid) {
@@ -165,11 +168,19 @@ function bind(canvas: HTMLCanvasElement, binding: CanvasBinding) {
     if (cursor.current >= view.blocks.length) {
         cursor.current = -1;
     }
-    const paint = () => paintProjection(canvas, { ...binding.latest.current, cursor: cursor.current }, points);
+    function paint(hover = -1) {
+        const props = binding.latest.current;
+        const stroke = hover >= 0 ? [hover] : points;
+        if (props.sample && stroke.length) {
+            paintProjection(canvas, { ...props, ...props.sample(stroke) }, []);
+            return;
+        }
+        paintProjection(canvas, { ...props, cursor: cursor.current }, points);
+    }
     const gesture = { ...binding, signal, points, paint };
     const dragging = bindProjectionPointer(canvas, gesture);
     bindProjectionKeys(canvas, gesture, dragging);
-    const resize = new ResizeObserver(paint);
+    const resize = new ResizeObserver(() => paint());
     resize.observe(canvas);
     paint();
     return {
