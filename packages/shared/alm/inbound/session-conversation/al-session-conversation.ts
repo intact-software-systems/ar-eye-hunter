@@ -15,7 +15,7 @@ import {
 } from '../../al-admission-value-validation.ts';
 import type { ALOrderingObserver } from '../admission/resolve-al-ordering-observer-role.ts';
 import type { ALInboundAdmissionObservations } from '../al-inbound-admission-store.ts';
-import type { ALInboundMessageReference } from '../al-inbound-canonical-message.ts';
+import { decodeALInboundMessageReference, type ALInboundMessageReference } from '../al-inbound-canonical-message.ts';
 import { computeALGapRenewalDelayMs } from '../gap-renewal/compute-al-inbound-gap-renewal.ts';
 import type { ALInboundOrderingSkipReason } from './al-inbound-ordering-skip.ts';
 import { decodeALSessionNotices } from './al-session-notices.ts';
@@ -56,8 +56,8 @@ export interface ALSessionArrived {
     /**
      * Until when the page can still deliver it: the end of its slot, restated here by every commit that writes the slot
      * and the record together (`toALSessionDeliverableRestated`); a later write of an owned slot keeps its owner's end.
-     * Its message's end until the admission that stores it writes one. After `expiresAtMs` only where a claim that handed
-     * the copy to the app kept its slot until the claim's lease ends (`computeALSessionDeliveryLeaseMutations`).
+     * Its message's end until the admission that stores it writes one. After `expiresAtMs` only where a claim that
+     * handed the copy to the app kept its slot until the claim's lease ends (`computeALSessionDeliveryLeaseMutations`).
      */
     readonly deliverableUntilMs: number;
     readonly message: ALInboundMessageReference;
@@ -190,8 +190,9 @@ export function toALSessionNotices(snapshot: ALOrderingTrackSnapshot | undefined
 }
 
 /**
- * A session look's progress move: forward, to no further than the position, never past a released copy whose delivery is still
- * owed, which completes the progress itself, and never past a notice the record keeps: what it passes was told.
+ * A session look's progress move: forward, to no further than the position, never past a released copy whose delivery
+ * is still owed, which completes the progress itself, and never past a notice the record keeps: what it passes was
+ * told.
  */
 export function isALSessionPassedProgressStep(
     completedThrough: number,
@@ -262,7 +263,7 @@ function decodeGapTerms(value: unknown): ALSessionGapTerms {
         throw new TypeError('Persisted conversation gap must hold its give-up and at most its asks, in order');
     }
     return {
-        message: decodeMessageReference(entry.message),
+        message: decodeALInboundMessageReference(entry.message),
         carrier: decodeALAdmissionCarrier(entry.carrier),
         dueAtMs,
         ask
@@ -281,17 +282,12 @@ function decodeGapAsk(value: unknown): ALSessionGapAsk {
     };
 }
 
-function decodeMessageReference(value: unknown): ALInboundMessageReference {
-    const message = decodeALAdmissionRecord(value, ['senderId', 'msgId']);
-    return { senderId: decodeALAdmissionString(message.senderId), msgId: decodeALAdmissionString(message.msgId) };
-}
-
 function decodeArrived(value: unknown): ALSessionArrived {
     const arrived = decodeALAdmissionRecord(value, ['seq', 'expiresAtMs', 'deliverableUntilMs', 'message']);
     return {
         seq: decodeALAdmissionNumber(arrived.seq),
         expiresAtMs: decodeALAdmissionNumber(arrived.expiresAtMs),
         deliverableUntilMs: decodeALAdmissionNumber(arrived.deliverableUntilMs),
-        message: decodeMessageReference(arrived.message)
+        message: decodeALInboundMessageReference(arrived.message)
     };
 }
