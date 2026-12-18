@@ -17,7 +17,7 @@ import { computeALInboundAdmission } from '@shared/alm/inbound/admission/compute
 import { createALInboundAdmissionStore, type ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import { ALInboundMessageRuntime, type ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { computeALInboundPlanningObservations } from '@shared/alm/inbound/al-inbound-planner-snapshot.ts';
-import { toALInboundWorkKey, toALInboundWorkType } from '@shared/alm/inbound/al-inbound-work-entry.ts';
+import { AL_INBOUND_WORK_LEASE_MS, toALInboundWorkKey, toALInboundWorkType } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import { readALInboundEffectFacts } from '@shared/alm/inbound/prepare-al-inbound-commit-bundle.ts';
 import { EntityStatus, NOT_COMPLETED_RETRYABLE_STATUSES } from '@shared/queuebox/ResourceEntry.ts';
@@ -125,7 +125,11 @@ describe('Postgres inbound ordered work recovery', () => {
         const refreshed = (await second.readBufferedRelease({ trackKey, seq: 1, nowMs: Date.now() }))!;
         expect(refreshed.observations).toEqual({
             ...observed.observations,
-            deliveryProgress: { trackKey, value: { completedThrough: 0, expireAtTimestamp: deadline } }
+            // A session keeps the progress as long as the delivery row it orders, one claim's lease past the deadline.
+            deliveryProgress: {
+                trackKey,
+                value: { completedThrough: 0, expireAtTimestamp: deadline + AL_INBOUND_WORK_LEASE_MS }
+            }
         });
         expect(
             await second.commitDeliveryCompletion({
@@ -142,7 +146,7 @@ describe('Postgres inbound ordered work recovery', () => {
         const remaining = (await first.readBufferedRelease({ trackKey, seq: 2, nowMs: Date.now() }))!;
         expect(remaining.observations.deliveryProgress?.value).toEqual({
             completedThrough: 1,
-            expireAtTimestamp: deadline
+            expireAtTimestamp: deadline + AL_INBOUND_WORK_LEASE_MS
         });
     });
 
