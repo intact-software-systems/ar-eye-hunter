@@ -26,11 +26,12 @@ function Preview({ card, item, world, fallback }: PreviewProps) {
 }
 
 interface ContinueProps {
+    readonly resumeAdventure?: string;
     readonly home: ReturnType<typeof useHomeViews>;
     readonly studio: Studio;
     readonly enter: () => void;
 }
-export function Continue({ home, studio, enter }: ContinueProps) {
+export function Continue({ home, studio, enter, resumeAdventure }: ContinueProps) {
     const { mode, world, pending, draft, selected, worlds } = studio.snapshot();
     const item = mode === 'Draw'
         ? createObject(world, 'preview', { x: 0, z: 0 })
@@ -38,7 +39,7 @@ export function Continue({ home, studio, enter }: ContinueProps) {
         ? draft
         : pending ?? world.objects.find((object) => object.id === selected) ?? world.objects.at(-1);
     const name = savedWorldName(worlds, world);
-    const cue = mode === 'Build' && pending ? 'Place in world' : mode;
+    const cue = resumeAdventure ?? (mode === 'Build' && pending ? 'Place in world' : mode);
     const view = home.views?.get(world.id);
     const preview = view?.landmark ?? item;
     const label = view?.landmark?.name;

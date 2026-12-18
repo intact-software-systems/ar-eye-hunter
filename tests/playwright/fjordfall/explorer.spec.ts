@@ -89,3 +89,10 @@ test('try a fox, turn it around and keep my own explorer offline', async ({ page
     await expect(face).toHaveValue('Fox');
     await expect(page.getByRole('combobox', { name: 'Coat' })).toHaveValue('Gold');
 });
+
+test('short landscape Me keeps all selectors finger sized', async ({ page }) => {
+    await page.setViewportSize({ width: 480, height: 320 });
+    await page.goto('/');
+    await button(page, 'My explorer').click();
+    await inspectExplorer(page);
+});

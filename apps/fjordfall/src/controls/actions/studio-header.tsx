@@ -32,6 +32,15 @@ export function StudioHeader({ studio, audio, challengeState, home, resume }: St
     function showWorlds() {
         const dialog = menu.current;
         dialog?.showModal();
+        if (!studio.room) {
+            const library = dialog?.querySelector<HTMLDetailsElement>('details.library');
+            if (library) {
+                library.open = true;
+                library.querySelector('summary')?.focus();
+                library.scrollIntoView({ block: 'start' });
+            }
+            return;
+        }
         const review = dialog?.querySelector<HTMLElement>('[data-workshop-review]');
         review?.focus({ preventScroll: true });
         review?.scrollIntoView({ block: 'center' });
@@ -101,7 +110,7 @@ function EnterWorld({ studio, audio, resume }: Pick<StudioHeaderProps, 'studio' 
     return (
         <button
             className={mode === 'Create' ? 'enter-world' : 'enter-world primary'}
-            aria-label={label}
+            aria-label={label === 'Enter world' ? 'Play · Enter world' : label}
             title={label}
             disabled={!!pending || room && (!room.host || room.offline || room.edits.saving)}
             onClick={() => {
@@ -110,7 +119,8 @@ function EnterWorld({ studio, audio, resume }: Pick<StudioHeaderProps, 'studio' 
             }}
         >
             <Play fill="currentColor" />
-            <span>{label}</span>
+            <span className="full-label">{label}</span>
+            <span className="short-label">{room && !room.host ? 'Host' : resume ? 'Resume' : 'Play'}</span>
         </button>
     );
 }
@@ -151,8 +161,10 @@ function SaveState({ studio, showWorlds }: { studio: Studio; showWorlds: () => v
         >
             {status === 'Retry' && <span>Failed</span>}
             <button
-                disabled={status !== 'Retry'}
-                onClick={() => void studio.files.save()}
+                disabled={status !== 'Retry' && (failed || saving || !creating || status !== 'Saved')}
+                title={detail === 'Draft saved' ? 'Open My library to save a version' : undefined}
+                aria-description={detail === 'Draft saved' ? 'Open My library to save a version' : undefined}
+                onClick={() => status === 'Retry' ? void studio.files.save() : showWorlds()}
                 aria-label={label}
             >
                 <span>{detail}</span>

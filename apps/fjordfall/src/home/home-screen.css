@@ -230,13 +230,15 @@
 }
 .home-intro .resume-row > button { padding-inline: 4px; }
 .home-portrait { object-fit: contain; background: #0a2633; }
-.home-view { overflow-wrap: anywhere; }
+.home-view { overflow-wrap: anywhere; overflow: hidden; }
+.home-view > :is(.row, button) { flex: none; }
+.home-screen .resume-row > button[aria-haspopup] { flex-direction: column; font-size: 12px; gap: 2px; padding: 2px; }
+.cover-choices { overflow: auto; display: grid; gap: 8px; grid-template-columns: minmax(0,1fr); }
+.cover-choices > p { margin: 0; }
 .home-view .view-options {
     display: grid;
     grid-template-columns: repeat(auto-fit,minmax(min(108px,100%),1fr));
     gap: 8px;
-    max-height: max(96px,26dvh);
-    overflow: auto;
     padding: 4px;
 }
 .home-view .view-options button { min-width: 0; flex-direction: column; padding: 6px; }

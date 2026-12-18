@@ -8,6 +8,8 @@ import {
 
 import type { TravelForm } from '../abilities/travel-design.ts';
 import type { WorldEffectControl } from '../abilities/world-effect.ts';
+import { adventureFor } from '../games/create-adventure.ts';
+import { challengeName } from '../games/creative/challenge.ts';
 import type { GateAction } from '../games/tide-gate.ts';
 import type { ExplorerGesture } from '../play/explorer-gesture.ts';
 import type { PulleyControl, RopeAction } from '../play/physics/pulley.ts';
@@ -90,6 +92,7 @@ export interface Playback {
 }
 
 interface PlaySessionState {
+    readonly home?: () => void;
     readonly onFoot: boolean;
     readonly mode: 'Fly' | 'Become' | 'Follow' | undefined;
     readonly watch: SessionDependencies['watch'];
@@ -161,7 +164,15 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
             return scene.noticeInventions(visitor);
         }
     }, [scene, visitor, curious, reset]);
+    function goHome() {
+        const { world, testing } = studio.snapshot();
+        if (solo.current && !studio.room && !testing && !demo && (adventureFor(world) || challengeName(world))) {
+            returnToPlay?.suspendAdventure(world, solo.current, hud.game?.progress);
+        }
+        props.home?.();
+    }
     return {
+        home: props.home && !studio.snapshot().testing ? goHome : props.home,
         companion,
         onFoot,
         mode,

@@ -129,8 +129,8 @@ export function FieldGuide({ studio, challengeState }: GuideProps) {
     }, []);
     return (
         <>
-            <button className="help-button" aria-label="Help" title="Help (?)" onClick={open}>
-                <CircleHelp />
+            <button className="help-button" aria-label="Guide" title="Guide (?)" onClick={open}>
+                <CircleHelp /><span>Guide</span>
             </button>
             <ChallengeHints studio={studio} challengeState={challengeState} />
             <dialog className="field-guide" aria-label="Field guide" ref={guide} onClose={() => setVisible(false)}>

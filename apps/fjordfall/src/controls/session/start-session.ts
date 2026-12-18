@@ -19,7 +19,10 @@ export function startSession(session: SessionDependencies) {
     const view = demo ?? studio.snapshot();
     const { testing } = view;
     const world = testing?.world ?? view.world;
-    const play = studio.room && !testing ? undefined : new SoloPlay(world, testing?.source, previewSettings(testing));
+    const resumed = !studio.room && !testing && !demo ? session.returnToPlay?.takeAdventure(world) : undefined;
+    const play = studio.room && !testing
+        ? undefined
+        : resumed ?? new SoloPlay(world, testing?.source, previewSettings(testing));
     solo.current = play;
     const soloPlay = !testing && !demo ? play : undefined;
     const sandbox = world.game ? undefined : soloPlay;
@@ -39,7 +42,9 @@ export function startSession(session: SessionDependencies) {
     const stopWatching = () => sandbox?.stopWatchingRelease();
     const shore = sandbox && typeof entry === 'object' && entry.action === 'Ashore' ? entry.visit : undefined;
     const playback = { shore, session, view, world, play, sandbox, motion, filming };
-    startAtEntry(playback, entry, stopWatching);
+    if (!resumed) {
+        startAtEntry(playback, entry, stopWatching);
+    }
     const detach = input.bind(canvas);
     const stop = startRendering(playback, launch);
     return () => {

@@ -38,6 +38,7 @@ export function LibraryMenu({ studio, menu, home }: LibraryMenuProps) {
         <>
             <button
                 aria-label="Worlds"
+                title="Worlds"
                 className="brand"
                 onClick={(event) => {
                     event.currentTarget.focus({ preventScroll: true });
@@ -45,7 +46,8 @@ export function LibraryMenu({ studio, menu, home }: LibraryMenuProps) {
                 }}
             >
                 <Mountain />
-                <span>{studio.snapshot().world.name}</span>
+                <span className="world-name">{studio.snapshot().world.name}</span>
+                <span className="short-label">Worlds</span>
                 <ChevronDown />
             </button>
             <WorldsDialog studio={studio} menu={menu} home={home} />

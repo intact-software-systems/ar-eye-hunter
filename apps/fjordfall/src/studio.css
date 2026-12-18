@@ -49,7 +49,7 @@ button, input, select, summary {
 }
 
 .workshop-tools > label select, .sculpt-settings select, .reshape-title select, .workshop-tools > .swatches select,
-.rules select, .game-objective select, .game-rounds select, .generation select, select.day-cycle {
+.explorer-choices select, .rules select, .game-objective select, .game-rounds select, .generation select, select.day-cycle {
     appearance: none;
     height: 44px;
     padding-right: 30px;
@@ -975,28 +975,28 @@ dialog input {
 .studio-bar .enter-world { flex: 0 0 148px; }
 .studio-bar .history { gap: 0; }
 .studio-bar .history button { padding: 0; }
-.studio > header nav {
+.studio > header > nav {
     justify-content: flex-start;
     gap: 4px;
 }
-.studio > header nav > button { padding-inline: 8px; }
-.studio > header nav > .try-draft { white-space: nowrap; }
-.studio > header nav > .challenge { min-height: 44px; }
-.studio > header nav > button[aria-pressed=true]::after { content: "✓" / ""; }
-.studio > header nav > button[aria-pressed] { flex: 0 0 108px; gap: 4px; }
-.studio > header nav:has(.challenge) { width: 500px; flex-wrap: wrap; }
+.studio > header > nav > button { padding-inline: 8px; }
+.studio > header > nav > .try-draft { white-space: nowrap; }
+.studio > header > nav > .challenge { min-height: 44px; }
+.studio > header > nav > button[aria-pressed=true]::after { content: "✓" / ""; }
+.studio > header > nav > button[aria-pressed] { flex: 0 0 108px; gap: 4px; }
+.studio > header > nav:has(.challenge) { width: 500px; flex-wrap: wrap; }
 .studio > header :is(button,input):focus-visible { outline-offset: -4px; }
 
 @media (max-width: 1300px), (max-height: 560px) {
-    .studio-bar .brand :is(span, svg:last-child), .studio-bar .enter-world span { display: none; }
+    .studio-bar .brand :is(.world-name, svg:last-child), .studio-bar .enter-world .full-label { display: none; }
     .studio-bar > .enter-world { flex-basis: 44px; padding: 0; }
     .studio-bar .save { flex-basis: 64px; font-size: 13px; overflow-wrap: anywhere; }
     .studio-bar .save::before { display: none; }
-    .studio > header nav > button { padding: 0 4px; font-size: 13px; gap: 0; }
-    .studio > header nav > button[aria-pressed] { flex-basis: 68px; gap: 0; }
-    .studio > header nav > button[aria-pressed] svg { display: none; }
-    .studio > header nav:has(.challenge) { width: 356px; }
-    .studio > header nav { gap: 0; }
+    .studio > header > nav > button { padding: 0 4px; font-size: 13px; gap: 0; }
+    .studio > header > nav > button[aria-pressed] { flex-basis: 68px; gap: 0; }
+    .studio > header > nav > button[aria-pressed] svg { display: none; }
+    .studio > header > nav:has(.challenge) { width: 356px; }
+    .studio > header > nav { gap: 0; }
 }
 
 @media (max-width: 900px) and (min-height: 561px) {
@@ -1015,7 +1015,7 @@ dialog input {
         grid-column: 1/-1;
         z-index: 1;
     }
-    .studio > header nav, .studio > header nav:has(.challenge) {
+    .studio > header > nav, .studio > header > nav:has(.challenge) {
         flex: none;
         width: 100%;
         order: 5;
@@ -1023,22 +1023,22 @@ dialog input {
         background: var(--panel);
         z-index: 1;
     }
-    .studio > header nav > button[aria-pressed] { flex-basis: min(21%, 100px); }
-    .studio > header nav > .challenge { order: -1; }
+    .studio > header > nav > button[aria-pressed] { flex-basis: min(21%, 100px); }
+    .studio > header > nav > .challenge { order: -1; }
     .studio:not(.play) .draft-warning { bottom: 60px; }
 }
 @media (max-width: 370px) {
     .studio-bar { padding: 0; gap: 0; }
     .studio-bar .save { flex-basis: 52px; font-size: 12px; padding: 0; }
     .studio-bar > input { font-size: 13px; padding: 0; }
-    .studio > header nav > button[aria-pressed] { flex-basis: 19%; }
+    .studio > header > nav > button[aria-pressed] { flex-basis: 19%; }
 }
 @media (max-height: 560px) and (orientation: landscape) {
     .studio-bar { padding-right: var(--camera-space); }
-    .studio > header nav > button[aria-pressed] { flex-basis: min(12%, 100px); }
+    .studio > header > nav > button[aria-pressed] { flex-basis: min(12%, 100px); }
     .studio.build { grid-template-rows: auto minmax(0, 1fr) auto; }
     .studio.build > .inspector { grid-column: 2; grid-row: 2; }
-    .studio.build > header nav { grid-row: 3; }
+    .studio.build > header > nav { grid-row: 3; }
 }
 
 @media (max-width: 700px) and (orientation: portrait), (max-height: 560px) and (orientation: landscape) {
@@ -1096,6 +1096,6 @@ dialog input {
         z-index: 2;
     }
     .build:has(.inspector.collapsed .selection-actions) .stage { grid-column: 1 / -1; }
-    .studio.build:has(.inspector.collapsed .selection-actions) > header nav { grid-column: 1; }
-    .studio.build:has(.selection-actions) > header nav > button[aria-pressed] { min-width: 60px; }
+    .studio.build:has(.inspector.collapsed .selection-actions) > header > nav { grid-column: 1; }
+    .studio.build:has(.selection-actions) > header > nav > button[aria-pressed] { min-width: 60px; }
 }

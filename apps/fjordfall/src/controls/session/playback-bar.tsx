@@ -40,7 +40,7 @@ export function PlaybackBar(controls: PlaybackControls) {
     return (
         <>
             <div className="hud top">
-                {props.home && <HomeButton studio={studio} home={props.home} input={input} />}
+                {session.home && <HomeButton studio={studio} home={session.home} input={input} />}
                 {canAdjust && <PlayMenu {...controls} />}
                 {props.backHome
                     ? <button onClick={props.backHome}>Back home</button>

@@ -50,12 +50,13 @@ interface PanelSession {
 }
 
 interface HomeProps {
+    readonly resumeAdventure?: string;
     readonly studio: Studio;
     readonly audio: SoundBank;
     readonly enter: () => void;
 }
 
-export function HomeScreen({ studio, audio, enter }: HomeProps) {
+export function HomeScreen({ studio, audio, enter, resumeAdventure }: HomeProps) {
     const [demo, setDemo] = useState(false);
     const { open, create } = useHomeWorlds(studio, enter);
     const [panel, setPanel] = useState<PanelSession>();
@@ -94,6 +95,7 @@ export function HomeScreen({ studio, audio, enter }: HomeProps) {
                 choose={() => openPanel('Choose world')}
             />
             <HomeMenu
+                resumeAdventure={resumeAdventure}
                 openPanel={openPanel}
                 studio={studio}
                 returning={returning}
@@ -266,6 +268,7 @@ function PlayChoices({ island, mode, studio, enter, pending, setPending, locked,
 }
 
 interface HomeMenuProps {
+    readonly resumeAdventure?: string;
     readonly home: ReturnType<typeof useHomeViews>;
     readonly studio: Studio;
     readonly openPanel: (panel: Panel) => void;
@@ -276,7 +279,7 @@ interface HomeMenuProps {
     readonly explore: () => void;
 }
 
-function HomeMenu({ home, studio, openPanel, returning, locked, drawNew, enter, explore }: HomeMenuProps) {
+function HomeMenu({ home, resumeAdventure, studio, openPanel, returning, locked, drawNew, enter, explore }: HomeMenuProps) {
     function launchPanel(event: MouseEvent<HTMLButtonElement>, panel: Panel) {
         // WebKit needs a focus target to return to after a tap.
         event.currentTarget.focus({ preventScroll: true });
@@ -290,7 +293,7 @@ function HomeMenu({ home, studio, openPanel, returning, locked, drawNew, enter, 
                     <path d="M4 56L44 14L64 35L91 7L120 39" fill="none" stroke="currentColor" strokeWidth="10" />
                 </svg>
                 <h1>Fjordfall</h1>
-                {returning && <Continue home={home} studio={studio} enter={enter} />}
+                {returning && <Continue home={home} resumeAdventure={resumeAdventure} studio={studio} enter={enter} />}
                 <div role="group" aria-labelledby="home-create">
                     <button
                         className={returning ? undefined : 'primary'}

@@ -276,15 +276,15 @@
 .add-parts > button svg { width:16px; }
 .travel-parts .recipe-fields { gap:6px; }
 @media (orientation: portrait) and (max-width: 700px) {
-    .studio.workshop > header nav { grid-row: 4; }
+    .studio.workshop > header > nav { grid-row: 4; }
 }
 
 /* WebKit sizes the nav from text alone, letting the name field cover Try it. */
 @media (min-width: 701px) and (min-height: 561px) {
-    .studio.workshop > header nav:has(.try-draft) { min-width: 292px; }
+    .studio.workshop > header > nav:has(.try-draft) { min-width: 292px; }
 }
 @media (min-width: 1301px) and (min-height: 561px) {
-    .studio.workshop > header nav:has(.try-draft) { min-width: 460px; }
+    .studio.workshop > header > nav:has(.try-draft) { min-width: 460px; }
 }
 
 .workshop-actions .suggested-flight {

@@ -120,7 +120,7 @@ export function HomeViewButton({ world, name, home }: ViewButtonProps) {
                     edit(true);
                 }}
             >
-                <Images />
+                <Images />Cover
             </button>
             {editing && <ViewEditor {...{ world, name, home }} close={() => edit(false)} />}
         </>
@@ -174,9 +174,33 @@ function ViewEditor({ world, name, home, close }: ViewButtonProps & { readonly c
                     <X />
                 </button>
             </div>
+            <CoverChoices {...{ name, world, cards, landmark, mark, portrait, pick, message, busy }} />
+            {home.failed && <p role="alert">Cannot open home views. Check device storage.</p>}
+            <button className="primary" disabled={!cards || busy || home.failed} onClick={apply}>
+                Use on Continue
+            </button>
+        </dialog>
+    );
+}
+
+interface CoverChoicesProps {
+    readonly world: FjordWorld;
+    readonly name: string;
+    readonly busy: boolean;
+    readonly message: string;
+    readonly cards: readonly Postcard[] | undefined;
+    readonly landmark: WorldObject | undefined;
+    readonly mark: (item: WorldObject | undefined) => void;
+    readonly portrait: Postcard | undefined;
+    readonly pick: (card: Postcard | undefined) => void;
+}
+
+function CoverChoices({ name, world, cards, landmark, mark, portrait, pick, message, busy }: CoverChoicesProps) {
+    return (
+        <div className="cover-choices" inert={busy}>
             <p>{name} · Only on this device</p>
             <strong>Landmark</strong>
-            <div className="view-options" inert={busy}>
+            <div className="view-options">
                 <button aria-pressed={!landmark} onClick={() => mark(undefined)}>Automatic</button>
                 {world.objects.map((item) => (
                     <button
@@ -191,7 +215,7 @@ function ViewEditor({ world, name, home, close }: ViewButtonProps & { readonly c
             </div>
             {!world.objects.length && <small>Place a drawing here to make it your landmark.</small>}
             <strong>Portrait</strong>
-            <div className="view-options" inert={busy}>
+            <div className="view-options">
                 <button aria-pressed={!portrait} onClick={() => pick(undefined)}>Use landmark</button>
                 {cards?.map((card, index) => (
                     <button
@@ -206,13 +230,11 @@ function ViewEditor({ world, name, home, close }: ViewButtonProps & { readonly c
                 ))}
             </div>
             {!cards?.length && !message && (
-                <small>{cards ? 'Save a postcard to choose a portrait.' : 'Opening album…'}</small>
+                <small>
+                    {cards ? 'Play → ☰ → Photo mode → Save to album to choose a postcard.' : 'Opening album…'}
+                </small>
             )}
             {message && <p role="alert">{message}</p>}
-            {home.failed && <p role="alert">Cannot open home views. Check device storage.</p>}
-            <button className="primary" disabled={!cards || busy || home.failed} onClick={apply}>
-                Use on Continue
-            </button>
-        </dialog>
+        </div>
     );
 }

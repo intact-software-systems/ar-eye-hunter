@@ -18,12 +18,36 @@ interface ResidentPlacement {
 
 export class ReturnToPlay {
     borrowedVersion?: string;
+    private adventure?: {
+        readonly world: FjordWorld;
+        readonly play: SoloPlay;
+        readonly cue: string;
+    };
     private saved?: {
         world: string;
         creation: string | undefined;
         view: WalkingView;
         bank: GroundPoint | undefined;
     };
+    // Only a round trip through Home in the same unmodified project may retain a live simulation.
+    navigateHome(world: FjordWorld) {
+        if (this.adventure?.world !== world) {
+            this.clear();
+        }
+    }
+    suspendAdventure(world: FjordWorld, play: SoloPlay, progress?: string) {
+        this.clear();
+        const stage = progress?.match(/^Quest (\d+) \/ (\d+)/);
+        this.adventure = { world, play, cue: stage ? 'Resume ' + stage[1] + '/' + stage[2] : 'Resume' };
+    }
+    adventureCue(world: FjordWorld) {
+        return this.adventure?.world === world ? this.adventure.cue : undefined;
+    }
+    takeAdventure(world: FjordWorld) {
+        const run = this.adventure;
+        this.adventure = undefined;
+        return run?.world === world ? run.play : undefined;
+    }
     remember(world: FjordWorld, creation: string | undefined, play: SoloPlay) {
         const view = play.walkingView();
         this.saved = view ? { world: world.id, creation, view, bank: play.bridgeReturnBank() } : undefined;
@@ -74,6 +98,7 @@ export class ReturnToPlay {
             (saved.creation === undefined || world.objects.some((item) => item.id === saved.creation));
     }
     clear() {
+        this.adventure = undefined;
         this.saved = undefined;
         this.borrowedVersion = undefined;
     }

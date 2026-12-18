@@ -40,3 +40,29 @@
     }
     .studio.workshop .camera-trigger > button { flex: none; font-size: 13px; }
 }
+
+.studio-bar .short-label { display: none; }
+.studio > header > nav .help-button {
+    flex: 0 0 44px;
+    flex-direction: column;
+    padding: 0;
+    gap: 1px;
+    font-size: 12px;
+}
+
+@media (max-width: 1300px), (max-height: 560px) {
+    .studio-bar > :is(.brand, .enter-world) {
+        flex: 0 0 44px;
+        height: 44px;
+        flex-direction: column;
+        gap: 1px;
+    }
+    .studio-bar .brand svg:first-child { width: 22px; height: 22px; }
+    .studio-bar .short-label {
+        display: block;
+        font-size: 12px;
+        line-height: 1;
+        font-weight: 700;
+        letter-spacing: normal;
+    }
+}

@@ -31,7 +31,7 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
     const [returnToPlay] = useState(() => new ReturnToPlay());
     const [home, setHome] = useState(() => location.hash !== '#studio');
     function navigate(showHome: boolean) {
-        returnToPlay.clear();
+        returnToPlay.navigateHome(studio.snapshot().world);
         history.replaceState(null, '', location.pathname + location.search + (showHome ? '' : '#studio'));
         setHome(showHome);
     }
@@ -69,7 +69,14 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
             {view.busy
                 ? <div className="loading">Opening Fjordfall…</div>
                 : home && !studio.room && !view.testing
-                ? <HomeScreen studio={studio} audio={audio} enter={() => navigate(false)} />
+                ? (
+                    <HomeScreen
+                        studio={studio}
+                        audio={audio}
+                        enter={() => navigate(false)}
+                        resumeAdventure={returnToPlay.adventureCue(view.world)}
+                    />
+                )
                 : (
                     <MachineSelection studio={studio} view={view}>
                         <Workspace
