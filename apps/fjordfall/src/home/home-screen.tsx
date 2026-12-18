@@ -6,6 +6,7 @@ import {
     Pencil,
     Play,
     Settings,
+    UserRound,
     Users,
     X
 } from 'lucide-react';
@@ -16,6 +17,7 @@ import {
     type MouseEvent
 } from 'react';
 
+import { ExplorerEditor } from '../controls/explorer/explorer-editor.tsx';
 import { DeviceSettings } from '../controls/settings/device-settings.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
 import { Adventures, FeaturedAdventures } from '../games/adventures.tsx';
@@ -42,7 +44,7 @@ import { LagoonLife } from './lagoon-life.tsx';
 import lagoon from './lagoon.webp';
 import './home-screen.css';
 
-type Panel = 'Choose world' | 'My library' | 'Play together' | 'Settings';
+type Panel = 'My explorer' | 'Choose world' | 'My library' | 'Play together' | 'Settings';
 
 interface PanelSession {
     readonly name: Panel;
@@ -162,6 +164,7 @@ function HomePanel({ panel, studio, enter, close, open, create, locked }: HomePa
 
     return (
         <dialog
+            className={panel === 'My explorer' ? 'explorer-window' : undefined}
             data-steps
             ref={dialog}
             aria-label={panel}
@@ -200,6 +203,7 @@ function HomePanel({ panel, studio, enter, close, open, create, locked }: HomePa
                 )}
                 {panel === 'My library' && <LibraryPanel studio={studio} close={enter} expanded>{null}</LibraryPanel>}
                 {panel === 'Play together' && <Together studio={studio} expanded />}
+                {panel === 'My explorer' && <ExplorerEditor close={() => dialog.current?.close()} />}
                 {panel === 'Settings' && <DeviceSettings studio={studio} />}
             </div>
         </dialog>
@@ -310,6 +314,11 @@ interface HomeToolsProps {
 function HomeTools({ launchPanel }: HomeToolsProps) {
     return (
         <nav className="home-tools" aria-label="Fjordfall tools">
+            <button aria-label="My explorer" onClick={(event) => launchPanel(event, 'My explorer')}>
+                <UserRound />
+                <span>My explorer</span>
+                <span className="explorer-short">Me</span>
+            </button>
             <button onClick={(event) => launchPanel(event, 'Play together')}>
                 <Users />Play together
             </button>

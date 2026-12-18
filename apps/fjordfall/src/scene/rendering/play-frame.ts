@@ -5,7 +5,11 @@ import { type FjordScene } from '../fjord-scene.ts';
 import type { SceneStage } from './scene-stage.ts';
 import { showPlayPoses } from './show-play-poses.ts';
 import { stream } from './stage-terrain.ts';
-export function play(stage: SceneStage, frame: PlayFrame, { focus, walker }: FjordScene.PlayOptions = {}) {
+export function play(
+    stage: SceneStage,
+    frame: PlayFrame,
+    { focus, walker, localOnFoot = false }: FjordScene.PlayOptions = {}
+) {
     const entering = !stage.playing;
     stage.playing = true;
     if (entering) {
@@ -15,7 +19,8 @@ export function play(stage: SceneStage, frame: PlayFrame, { focus, walker }: Fjo
     stage.scene.fog = stage.daylight.fog;
     stage.selection.visible = false;
     stage.avatars.show(
-        visiblePlayers(frame, frame.occupied ? stage.objects.get(frame.occupied)?.deckHeight : undefined)
+        visiblePlayers(frame, frame.occupied ? stage.objects.get(frame.occupied)?.deckHeight : undefined),
+        { seconds: stage.playTime, reduced: stage.reducedMotion.matches, walking: localOnFoot }
     );
     stage.water.play(frame, stage.graphics.level, stage.reducedMotion.matches);
     const { x, y, z, yaw, pitch } = frame.camera;

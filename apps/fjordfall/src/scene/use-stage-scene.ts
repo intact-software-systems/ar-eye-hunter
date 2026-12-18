@@ -6,7 +6,7 @@ import {
     type RefObject
 } from 'react';
 
-import { useAmbientWildlife } from '../controls/settings/device-settings.tsx';
+import { useAmbientWildlife, useExplorer } from '../controls/settings/device-settings.tsx';
 import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
 import { bindBuildAim, bindBuildPointers } from './editing/bind-build-pointers.ts';
@@ -86,6 +86,8 @@ export function useStageScene(
     const surface = useScene(studio, onLantern);
     const { scene } = surface;
     const wildlife = useAmbientWildlife();
+    const { explorer } = useExplorer();
+    useLayoutEffect(() => scene?.dressExplorer(explorer), [scene, explorer]);
     useLayoutEffect(() => scene?.showWildlife(wildlife), [scene, wildlife]);
     const overlay = useRef<SVGSVGElement>(null);
     const { from, to, draft, world } = useSceneContents(scene, studio, view);

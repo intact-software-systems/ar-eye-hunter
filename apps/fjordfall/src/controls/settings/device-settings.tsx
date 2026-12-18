@@ -9,6 +9,7 @@ import {
 
 import { qualities } from '../../scene/graphics-quality.ts';
 import type { Studio } from '../../world/studio.ts';
+import { defaultExplorer, type Explorer } from '../explorer/explorer.ts';
 import {
     actionSizes,
     decodeTheme,
@@ -47,6 +48,7 @@ interface DevicePreferencesProps {
 
 const DeviceContext = createContext<Settings | null>(null);
 const notices = {
+    explorer: { label: 'Explorer', failure: 'This explorer lasts for this session.' },
     sound: { label: 'Sound', failure: 'Sound settings last for this session.' },
     touch: { label: 'Touch controls', failure: 'These controls last for this session.' },
     theme: { label: 'Theme', failure: 'This theme lasts for this session.' },
@@ -60,6 +62,19 @@ export function useWorkspaceLayout() {
 
 export function useAmbientWildlife() {
     return useContext(DeviceContext)?.wildlife ?? false;
+}
+
+export function useExplorer() {
+    const settings = useContext(DeviceContext);
+    if (!settings) {
+        throw new Error('Explorer controls need device preferences.');
+    }
+    return {
+        explorer: settings.explorer,
+        busy: settings.busy,
+        notice: settings.notice,
+        keep: (value: Explorer) => settings.save({ key: 'explorer', value })
+    };
 }
 
 export function useSoundSettings() {
@@ -77,6 +92,7 @@ export function useSoundSettings() {
 function useStoredChoices(audio: SoundBank) {
     // Keep audio and ambient movement quiet until the saved choices arrive.
     const [choices, apply] = useState<DeviceChoices>({
+        explorer: defaultExplorer,
         sound: { muted: true, cues: true },
         touch: defaultLayout,
         workspace: defaultWorkspace,

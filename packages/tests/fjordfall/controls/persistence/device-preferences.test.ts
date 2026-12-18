@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { expect, it } from 'vitest';
 
+import { defaultExplorer, explorerLooks, type Explorer } from '../../../../../apps/fjordfall/src/controls/explorer/explorer.ts';
 import { readDevicePreferences, writeDevicePreference } from '../../../../../apps/fjordfall/src/controls/persistence/device-preferences.ts';
 
 it('defaults wildlife on and remembers quiet play independently of other preferences across reopen', async () => {
@@ -13,4 +14,12 @@ it('defaults wildlife on and remembers quiet play independently of other prefere
 
     await writeDevicePreference({ key: 'wildlife', value: true });
     expect(await readDevicePreferences()).toEqual({ ...initial, theme: 'Light' });
+});
+
+it('reopens a custom explorer independently of the other controls on this device', async () => {
+    const initial = await readDevicePreferences();
+    expect(initial.explorer).toEqual(defaultExplorer);
+    const value: Explorer = { ...explorerLooks.Fox, coat: 'Gold', skin: 'Peach', hair: 'Bare' };
+    await writeDevicePreference({ key: 'explorer', value });
+    expect(await readDevicePreferences()).toEqual({ ...initial, explorer: value });
 });

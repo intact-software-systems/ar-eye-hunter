@@ -181,3 +181,19 @@ tail on the right. Keep the mix as a layer or cancel to leave your drawing
 alone. A very crowded page may only have space for one part.
 
 ![My purple square with bunny ears, a fox tail and rollers](first-play/fox-tail.png)
+
+## My explorer
+
+On Home choose **My explorer** (**Me** on a phone). Try Summit, Robot,
+Diver or Fox. Give the fox a violet coat. Turn to see the back and try
+a tank or a pack. Tap **Walk** and switch between Stride, Bounce and Glide.
+With reduced motion on, Walk shows a still pose instead.
+
+**Keep explorer** saves on this device. Tap **Done**, choose Grasslands
+and tap **Camera** or press C. Take a walk. Tap Camera again for a clear
+first-person view. Try the same look in Rescue. You can change it from
+Home whenever you like. Other players still see a winter visitor.
+
+| Robot | Diver | A fox in Grasslands |
+| --- | --- | --- |
+| ![Robot with golden goggles](first-play/look-Robot.png) | ![Diver with fins](first-play/look-Diver.png) | ![Violet coat and fox ears](first-play/violet-fox.png) |

@@ -1,0 +1,75 @@
+export const explorerOptions = {
+    body: ['Classic', 'Small', 'Tall'],
+    face: ['Smile', 'Freckles', 'Robot', 'Fox'],
+    skin: ['Honey', 'Chestnut', 'Peach', 'Umber', 'Mint'],
+    hair: ['Beanie', 'Curls', 'Braid', 'Spikes', 'Bare'],
+    coat: ['Teal', 'Coral', 'Violet', 'Gold', 'Navy'],
+    gear: ['Pack', 'Goggles', 'Tank', 'None'],
+    magic: ['None', 'Horns', 'Ears', 'Fins'],
+    movement: ['Stride', 'Bounce', 'Glide']
+} as const;
+
+export type Explorer = {
+    readonly [Field in keyof typeof explorerOptions]: typeof explorerOptions[Field][number];
+};
+
+export const explorerLooks = {
+    Summit: {
+        body: 'Classic',
+        face: 'Smile',
+        skin: 'Honey',
+        hair: 'Beanie',
+        coat: 'Teal',
+        gear: 'Pack',
+        magic: 'None',
+        movement: 'Stride'
+    },
+    Robot: {
+        body: 'Tall',
+        face: 'Robot',
+        skin: 'Mint',
+        hair: 'Spikes',
+        coat: 'Violet',
+        gear: 'Goggles',
+        magic: 'Horns',
+        movement: 'Glide'
+    },
+    Fox: {
+        body: 'Small',
+        face: 'Fox',
+        skin: 'Chestnut',
+        hair: 'Curls',
+        coat: 'Coral',
+        gear: 'None',
+        magic: 'Ears',
+        movement: 'Bounce'
+    },
+    Diver: {
+        body: 'Classic',
+        face: 'Freckles',
+        skin: 'Umber',
+        hair: 'Braid',
+        coat: 'Navy',
+        gear: 'Tank',
+        magic: 'Fins',
+        movement: 'Glide'
+    }
+} as const satisfies Record<string, Explorer>;
+
+export const defaultExplorer: Explorer = explorerLooks.Summit;
+
+function isExplorer(value: unknown): value is Explorer {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        return false;
+    }
+    const fields = Object.entries(explorerOptions);
+    const saved = value as Record<string, unknown>;
+    return Object.keys(saved).length === fields.length &&
+        fields.every(([field, options]) =>
+            Object.hasOwn(saved, field) && options.some((name) => name === saved[field])
+        );
+}
+
+export function decodeExplorer(value: unknown): Explorer {
+    return isExplorer(value) ? value : defaultExplorer;
+}

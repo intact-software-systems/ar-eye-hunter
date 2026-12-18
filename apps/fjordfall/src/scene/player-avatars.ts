@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 
+import { defaultExplorer, type Explorer } from '../controls/explorer/explorer.ts';
 import type { PlayFrame } from '../play/solo-play.ts';
 import { eyeHeight } from '../play/visibility.ts';
+import { ExplorerModel } from './explorer/explorer-model.ts';
 import { LandscapeBlocks } from './landscape/landscape-blocks.ts';
 
 type ReleaseAvatar = (avatar: THREE.Object3D) => void;
@@ -27,18 +29,46 @@ export function visiblePlayers(frame: PlayFrame, deckHeight: number | undefined)
         yaw: frame.camera.yaw
     }];
 }
+interface Presentation {
+    readonly seconds: number;
+    readonly reduced: boolean;
+    readonly walking: boolean;
+}
+
+function isLocal(id: string, view?: Presentation) {
+    return id === '@local-rider' || (id === 'solo' && !!view?.walking);
+}
+
 export class PlayerAvatars extends THREE.Group {
     private readonly release: ReleaseAvatar;
+
+    private design = defaultExplorer;
+    private movingUntil = 0;
+
+    dress(design: Explorer) {
+        if (design !== this.design) {
+            this.design = design;
+            for (const avatar of [...this.children]) {
+                if (avatar instanceof ExplorerModel) {
+                    this.remove(avatar);
+                    this.release(avatar);
+                }
+            }
+        }
+    }
 
     constructor(release: ReleaseAvatar) {
         super();
         this.release = release;
     }
 
-    show(players: PlayFrame['players']) {
+    show(players: PlayFrame['players'], view?: Presentation) {
         for (let index = this.children.length - 1; index >= 0; index--) {
             const avatar = this.children[index];
-            if (!players.some((player) => player.id === avatar.name)) {
+            if (
+                !players.some((player) => player.id === avatar.name) ||
+                isLocal(avatar.name, view) !== (avatar instanceof ExplorerModel)
+            ) {
                 this.remove(avatar);
                 this.release(avatar);
             }
@@ -46,9 +76,22 @@ export class PlayerAvatars extends THREE.Group {
         for (const player of players) {
             let avatar = this.children.find((child) => child.name === player.id);
             if (!avatar) {
-                avatar = createPlayerAvatar(player.id);
+                const local = isLocal(player.id, view);
+                avatar = local ? new ExplorerModel(this.design) : createPlayerAvatar(player.id);
+                if (local) {
+                    this.movingUntil = 0;
+                }
                 avatar.name = player.id;
                 this.add(avatar);
+            }
+            else if (
+                view && avatar instanceof ExplorerModel && view.walking &&
+                Math.hypot(avatar.position.x - player.x, avatar.position.z - player.z) > .0001
+            ) {
+                this.movingUntil = view.seconds + .08;
+            }
+            if (view && avatar instanceof ExplorerModel) {
+                avatar.pose(view.seconds, view.walking && view.seconds < this.movingUntil, view.reduced);
             }
             avatar.position.set(player.x, player.y, player.z);
             avatar.rotation.y = player.yaw;

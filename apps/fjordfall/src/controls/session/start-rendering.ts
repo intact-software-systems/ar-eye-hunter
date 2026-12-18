@@ -34,6 +34,18 @@ function advanceFrame(playback: Playback, seconds: number, driving: boolean): Fr
     return { frame, presented, travel };
 }
 
+export function sceneOptions(
+    { play, sandbox, filming }: Pick<Playback, 'play' | 'sandbox' | 'filming'>,
+    focus?: string
+) {
+    const walker = play?.walkingView();
+    return {
+        focus: filming && filming.tripCamera.shot !== 'Steady' ? undefined : focus,
+        walker: sandbox ? walker : undefined,
+        localOnFoot: !!walker
+    };
+}
+
 export function startRendering(playback: Playback, launch: string | undefined) {
     const { session, view, play, sandbox } = playback;
     const { studio, scene, input, publish, audio, demo } = session;
@@ -67,10 +79,7 @@ export function startRendering(playback: Playback, launch: string | undefined) {
             if (!lastFrame && launch) {
                 scene.water.release(launch);
             }
-            scene.play(presented, elapsed, {
-                focus: playback.filming && playback.filming.tripCamera.shot !== 'Steady' ? undefined : focus,
-                walker: sandbox?.walkingView()
-            });
+            scene.play(presented, elapsed, sceneOptions(playback, focus));
             lastFrame = frame;
         }
         for (const sound of frame.sounds) {

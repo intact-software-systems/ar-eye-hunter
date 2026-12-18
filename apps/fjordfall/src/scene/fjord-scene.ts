@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 import { ThreeRigidModels } from '../../../../packages/game-assets/three/three-rigid-models.ts';
 
+import type { Explorer } from '../controls/explorer/explorer.ts';
 import type { SceneHit } from '../drawing/extrusion.ts';
 import type { BlockStroke } from '../drawing/sculpt/block-stroke.ts';
 import type { PlayFrame } from '../play/solo-play.ts';
@@ -60,6 +61,7 @@ export namespace FjordScene {
     export interface PlayOptions {
         readonly focus?: string;
         readonly walker?: GroundPoint;
+        readonly localOnFoot?: boolean;
     }
 }
 
@@ -228,18 +230,21 @@ export class FjordScene {
     placeCompanionHome(item: WorldObject, design: CompanionHouse) {
         return placeCompanionHome(this.stage, item, design);
     }
+    dressExplorer(design: Explorer) {
+        this.stage.avatars.dress(design);
+    }
     showWildlife(enabled: boolean) {
         return showWildlife(this.stage, enabled);
     }
     meetResident(world: FjordWorld | undefined, borrowedVersion?: string) {
         return meetResident(this.stage, world, borrowedVersion);
     }
-    play(frame: PlayFrame, elapsed: number, { focus, walker }: FjordScene.PlayOptions = {}) {
+    play(frame: PlayFrame, elapsed: number, options: FjordScene.PlayOptions = {}) {
         if (this.stage.disposed) {
             return;
         }
         this.stage.graphics.frame(elapsed);
-        play(this.stage, frame, { focus, walker });
+        play(this.stage, frame, options);
     }
     get photoWeather() {
         return this.stage.playing && this.stage.terrain && !cameraDepth(this.stage.terrain, this.stage.camera.position)
