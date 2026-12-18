@@ -4,8 +4,8 @@ import { writeFile } from 'node:fs/promises';
 import { button, changePlaySpeed } from './studio-controls.ts';
 import { openEditorSettings } from './worlds-controls.ts';
 
-for (const time of ['day', 'night']) {
-    test('Archipelago water at ' + time, async ({ page }) => {
+for (const [time, quality] of [['day', 'High'], ['night', 'High'], ['day', 'Ultra']]) {
+    test('Archipelago water at ' + time + ' on ' + quality, async ({ page }) => {
         const errors: string[] = [];
         page.on('console', (message) => {
             if (message.type() === 'error' && /shader|webgl/i.test(message.text())) {
@@ -15,7 +15,7 @@ for (const time of ['day', 'night']) {
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.goto('/#studio');
         await openEditorSettings(page);
-        await page.getByLabel('Graphics quality').selectOption('High');
+        await page.getByLabel('Graphics quality').selectOption(quality);
         for (const name of ['Close', 'Build', 'Landscape']) {
             await button(page, name).click();
         }
@@ -45,11 +45,50 @@ for (const time of ['day', 'night']) {
         expect(errors).toEqual([]);
         if (time === 'day') {
             expect(await preview.evaluate(readFoamContrast)).toBeGreaterThan(15);
+            const coverage = await preview.evaluate(readCrestCoverage);
+            if (quality === 'High') {
+                expect(coverage).toBeLessThan(.01);
+                return;
+            }
+            expect(coverage).toBeGreaterThan(.01);
+            await button(page, 'Back to freeze').click();
+            await button(page, 'Resume').click();
+            await page.evaluate(async () => {
+                for (let frame = 0; frame < 12; frame++) {
+                    await new Promise(requestAnimationFrame);
+                }
+            });
+            await changePlaySpeed(page, '0');
+            await button(page, 'Photo mode').click();
+            expect(await preview.evaluate(readCrestCoverage)).toBe(coverage);
         }
         else {
             expect(await preview.evaluate(readAuroraCoverage)).toBeGreaterThan(.02);
         }
     });
+}
+
+function readCrestCoverage(node: HTMLCanvasElement) {
+    const { width, height } = node;
+    // Look for narrow bright crests with darker water on both sides, away from the banks.
+    const water = node.getContext('2d')!.getImageData(
+        Math.floor(width * .3),
+        Math.floor(height * .57),
+        Math.floor(width * .4),
+        Math.floor(height * .26)
+    );
+    const offset = Math.round(height * .012);
+    let crests = 0;
+    for (let row = 0; row < water.height; row++) {
+        for (let x = offset; x < water.width - offset; x++) {
+            const green = (row * water.width + x) * 4 + 1;
+            const sides = Math.max(water.data[green - offset * 4], water.data[green + offset * 4]);
+            if (water.data[green] - sides >= 5) {
+                crests++;
+            }
+        }
+    }
+    return crests / ((water.width - offset * 2) * water.height);
 }
 
 function readFoamContrast(node: HTMLCanvasElement) {

@@ -334,6 +334,31 @@ and blue spruce to Grasslands and spring meadows. Compare the same
 [FJ82](../../docs/decisions/fjordfall/fj82.md#fj82) explains how downloaded
 art stays separate from the offline game.
 
+### Compare Ultra on the lake and in the meadow
+
+In **Settings → Graphics quality**, choose **Ultra**. Paint a lake in
+Archipelago at X 0, Z 2 with radius 6. Look between the near bank and the
+lighthouse. Short highlights cross the water in the direction of the breeze.
+They fade between 5 and 16 metres from the camera. Reduced motion holds
+the pattern still. High keeps the sky reflection and the quieter surface.
+
+In Grasslands, look between the closest pines on the left. Ultra extends
+grass from 23 to 26 metres and pines from 48 to 54 metres. This is easiest
+to see on a wide display. The same five plant batches use the terrain
+already in memory. Flower locations and building clearances stay the same.
+
+| View | Earlier Ultra | Current Ultra |
+| --- | --- | --- |
+| Painted lake, still | [Open water](first-play/ultra-lake-before.png) | [Fine crests](first-play/ultra-lake-after.png) |
+| Meadow, wide view | [Near pines](first-play/ultra-meadow-before.png) | [Far pines](first-play/ultra-meadow-after.png) |
+| Lake in motion | [Earlier clip](first-play/ultra-lake-before.webm) | [Current clip](first-play/ultra-lake-after.webm) |
+| Meadow in motion | [Earlier clip](first-play/ultra-meadow-before.webm) | [Current clip](first-play/ultra-meadow-after.webm) |
+
+The short clips show the scene alone in a 390 × 844 Chromium touch view.
+Each pair starts at the same location. Wind, wildlife and moving parts
+can be at different points in their cycles. The comparison files are
+documentation and stay outside the offline game.
+
 ### Evidence before expanding
 
 - **Start with a comparison.** Save the seed, edits, camera, time, quality,

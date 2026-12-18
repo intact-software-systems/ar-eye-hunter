@@ -29,6 +29,13 @@ if (layers > 0.) {
     if (reflections) outgoingLight = mix(outgoingLight, northernSky(ray), mirror);
     outgoingLight+=vec3(.11,.19,.16)*breezeStrength*smoothstep(.15,.93,ripples);
     outgoingLight += vec3(1.,.92,.68)*gleam;
+    if (fineRipples) {
+        float nearWater = 1. - smoothstep(5., 16., distance(cameraPosition, waterPoint));
+        float crest = sin(22.*dot(p,breeze) - 8.*drift + 1.4*ripple + swell);
+        float crossing = sin(11.*p.x + 14.*p.y - 4.*drift + ripples);
+        float flecks = smoothstep(.66, .99, crest) * smoothstep(-.25, 1., crossing + .6*swell);
+        outgoingLight += vec3(.24,.39,.42) * sky.b * nearWater * flecks;
+    }
     outgoingLight = mix(outgoingLight, vec3(.68,.96,1.)*(.14 + .86*sky.b), .78*foam);
     diffuseColor.a = .12 + .16*smoothstep(1.,7.,layers) + .44*mirror + .32*foam + .24*gleam;
 }
@@ -38,6 +45,7 @@ if (layers > 0.) {
 export class WaterSurface extends THREE.MeshLambertMaterial {
     private readonly meadow = { value: false };
     private readonly reflections = { value: false };
+    private readonly fineRipples = { value: false };
     private readonly sunGlint = { value: 0 };
 
     constructor(daylight: Daylight, base: THREE.MeshLambertMaterial) {
@@ -48,11 +56,12 @@ export class WaterSurface extends THREE.MeshLambertMaterial {
             Object.assign(shader.uniforms, sky, {
                 meadow: this.meadow,
                 reflections: this.reflections,
+                fineRipples: this.fineRipples,
                 sunGlint: this.sunGlint
             });
             shader.vertexShader = toSurfaceShader(shader.vertexShader);
             shader.fragmentShader = surface + northernSky + meadowWind + 'uniform bool meadow; ' +
-                'uniform bool reflections; uniform float sunGlint;\n' +
+                'uniform bool reflections, fineRipples; uniform float sunGlint;\n' +
                 shader.fragmentShader.replace('#include <opaque_fragment>', highlights);
         };
     }
@@ -60,6 +69,7 @@ export class WaterSurface extends THREE.MeshLambertMaterial {
     illuminate(daylight: Daylight, level: number, meadow: boolean) {
         this.meadow.value = meadow;
         this.reflections.value = level >= 2;
+        this.fineRipples.value = level === 3;
         this.sunGlint.value = daylight.atmosphere.material.uniforms.clearSky.value
             ? THREE.MathUtils.smoothstep(daylight.sun.intensity, .3, 2.8)
             : 0;
