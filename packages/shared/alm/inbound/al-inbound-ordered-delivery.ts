@@ -380,24 +380,9 @@ export class ALInboundOrderedDelivery {
     }
 
     /**
-     * A completion runs after the application was handed the message, so a write that lost reads and decides again
-     * (`retryALInboundLostWrite`) rather than send the work back to be dispatched again.
-     *
-     * Hands the work back (`retry`) when every attempt's write lost or the shutdown signal aborted it; after a dispatch,
-     * the application is then handed the message again. It also hands the work back when the delivery may not follow the
-     * progress (`computeALInboundDeliveryCompletion`): the predecessor its slot records has not completed, and the
-     * progress is not the one `readyThrough`, its readiness before the dispatch, found it ready at. A dispatch follows a
-     * readiness read, so after one the completion is placed at least where that read decided. An attempt ends in a
-     * `NonRetryableException` when the slot holds another message, when the progress row is gone, or when the slot is
-     * gone and the position has not moved past the message.
-     *
-     * Answers `completed` with the track's position: the one its write committed, or the one it read when it found the
-     * message already completed. A message on no ordering track completes with no position. An `undelivered` completion
-     * marks the message's owner row in the same write, so a later copy is not answered delivered.
-     */
-    /**
      * A session tells its app of a copy its plan drops at delivery, in its place: the delivery chain stands at it now.
      * Told before the completion commits, a page that closes before it is told again after a reload, as a delivery is.
+     * A copy on no ordering track has no place in a chain, so it tells nothing.
      */
     tellRefused(msg: ALMessage, plan: ALMessageHandlingPlan, carrier: ALDeliveryCarrier): void {
         const seq = msg.ordering?.seq;
@@ -423,6 +408,22 @@ export class ALInboundOrderedDelivery {
         });
     }
 
+    /**
+     * A completion runs after the application was handed the message, so a write that lost reads and decides again
+     * (`retryALInboundLostWrite`) rather than send the work back to be dispatched again.
+     *
+     * Hands the work back (`retry`) when every attempt's write lost or the shutdown signal aborted it; after a dispatch,
+     * the application is then handed the message again. It also hands the work back when the delivery may not follow the
+     * progress (`computeALInboundDeliveryCompletion`): the predecessor its slot records has not completed, and the
+     * progress is not the one `readyThrough`, its readiness before the dispatch, found it ready at. A dispatch follows a
+     * readiness read, so after one the completion is placed at least where that read decided. An attempt ends in a
+     * `NonRetryableException` when the slot holds another message, when the progress row is gone, or when the slot is
+     * gone and the position has not moved past the message.
+     *
+     * Answers `completed` with the track's position: the one its write committed, or the one it read when it found the
+     * message already completed. A message on no ordering track completes with no position. An `undelivered` completion
+     * marks the message's owner row in the same write, so a later copy is not answered delivered.
+     */
     async complete(
         msg: ALMessage,
         outcome: ALInboundOrderedDelivery.Outcome,
