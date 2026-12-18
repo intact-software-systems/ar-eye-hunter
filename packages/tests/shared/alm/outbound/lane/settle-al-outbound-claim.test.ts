@@ -169,6 +169,32 @@ describe('the lost writes a claim run states', () => {
         expect(settled).toEqual({ kind: 'answered', result: { status: 'completed' }, runs: [] });
     });
 
+    it('hands the work loop what a claim answered when a read for its run throws before the attempt', async () => {
+        const settled = await settle(Promise.resolve({ status: 'completed' }), true, () => {
+            throw new Error('clock unreadable');
+        });
+
+        expect(settled).toEqual({ kind: 'answered', result: { status: 'completed' }, runs: [] });
+    });
+
+    it('hands back what a claim threw when a read for its run throws after the throw', async () => {
+        let reads = 0;
+        const readCommitConflicts = (): readonly ALOutboundCommitConflictCount[] => {
+            reads += 1;
+            if (reads > 1) {
+                throw new Error('lost-write tally unreadable');
+            }
+            return [];
+        };
+        const error = new RetryableConflictError('Outbound repair follow-up hint commit conflict');
+
+        const settled = await settle(Promise.reject(error), true, () => 1_000, readCommitConflicts);
+
+        expect(settled.kind).toBe('threw');
+        expect(settled.kind === 'threw' && settled.error).toBe(error);
+        expect(settled.runs).toEqual([]);
+    });
+
     it('reads no lost writes for a claim whose timing is not wanted', async () => {
         const settled = await settle(Promise.resolve({ status: 'completed' }), false, () => 1_000, () => {
             throw new Error('An untimed claim reads no lost writes');
