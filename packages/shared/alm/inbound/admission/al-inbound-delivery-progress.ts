@@ -14,7 +14,7 @@ import type {
 } from '../al-inbound-ordering-validation.ts';
 import { isALSessionConversation } from '../session-conversation/al-session-conversation.ts';
 import { toALSessionDropped, type ALSessionDropped } from '../session-conversation/compute-al-session-telling.ts';
-import type { ALInboundIndexedMarker } from './al-inbound-delivered-marker-index.ts';
+import type { ALInboundIndexedMarker } from './al-inbound-store-caps.ts';
 import { resolveALOrderingObserverPriorSeq } from './resolve-al-ordering-observer-role.ts';
 
 /** One ordered delivery's completion: what it read, and whether the application was handed the message. */

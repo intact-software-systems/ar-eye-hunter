@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { ALInboundDeliveredMarkerIndex } from '@shared/alm/inbound/admission/al-inbound-delivered-marker-index.ts';
+import { ALInboundDeliveredMarkerIndex } from '@shared/alm/inbound/admission/al-inbound-store-caps.ts';
 
 function getOldestTracks(index: ALInboundDeliveredMarkerIndex, nowMs: number): readonly string[] {
     return [...index.getOldest(nowMs)].map((marker) => marker.trackKey);

@@ -30,7 +30,7 @@ import {
     type ALReplacementSupersedenceValue,
     type ALSupersedenceAcceptance
 } from '../compute-al-supersedence-observation.ts';
-import { ALInboundStoreCaps } from './admission/al-inbound-delivered-marker-index.ts';
+import { ALInboundStoreCaps } from './admission/al-inbound-store-caps.ts';
 import {
     computeALInboundDeliveryCompletionMutations,
     type ALInboundDeliveryCompletion

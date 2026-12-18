@@ -1323,7 +1323,7 @@ arrival reads as a gap from sequence 1 and goes to repair or resynchronization.
 its volatile memory pair alike, keeps at most `AL_INBOUND_MAX_DELIVERED_MARKERS` (256) delivered markers
 ([`evict-al-inbound-delivered-markers-past-cap.ts`](./admission/evict-al-inbound-delivered-markers-past-cap.ts)).
 The store keeps an in-memory index of its markers in the order their expiry last moved forward
-([`al-inbound-delivered-marker-index.ts`](./admission/al-inbound-delivered-marker-index.ts)), fed by every
+([`al-inbound-store-caps.ts`](./admission/al-inbound-store-caps.ts)), fed by every
 committed marker write; a track's first marker past the cap evicts the index's head, the least recently admitted
 track's marker, in one guarded write that rereads it, without reading the store's other markers. The first pass
 of a store lists its markers once so the index also holds the rows written before it existed. The index drops
