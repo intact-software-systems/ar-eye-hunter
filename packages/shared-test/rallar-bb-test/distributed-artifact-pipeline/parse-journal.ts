@@ -1,7 +1,7 @@
 import type {
     ParsedDistributedArtifactJsonlFile,
     ParsedDistributedArtifactJsonlRow
-} from './distributed-artifact-pipeline.ts';
+} from '../distributed-artifact-pipeline.ts';
 
 // A loose .jsonl file can also be one pretty-printed object. Retain its
 // original spelling until a second value rules out that interpretation.

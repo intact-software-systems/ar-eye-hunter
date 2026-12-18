@@ -5,6 +5,7 @@ import { expect, it, onTestFinished } from 'vitest';
 
 import { writeDistributedRunArtifactAnalysis } from '../../../../apps/rallar-black-box/scripts/write-distributed-run-artifact-analysis.ts';
 import { computeRtcSignalingTrace } from '../../../shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-signaling-trace.ts';
+import type { ApiJsonObject } from '../../../shared/api/api-json-value.ts';
 import { createDistributedRunSnapshot } from './distributed-artifact-files-fixture.ts';
 
 const pair = { localSessionId: 'private-a', peerSessionId: 'private-b' };
@@ -15,7 +16,7 @@ interface Source {
     readonly topic?: string;
 }
 
-function event(atEpochMs: number, data: object, { agentId = 'a', topic = 'rallar.browser.rtc.signaling_diagnostics' }: Source = {}) {
+function event(atEpochMs: number, data: ApiJsonObject, { agentId = 'a', topic = 'rallar.browser.rtc.signaling_diagnostics' }: Source = {}) {
     return {
         status: 'parsed' as const,
         lineNumber: 1,

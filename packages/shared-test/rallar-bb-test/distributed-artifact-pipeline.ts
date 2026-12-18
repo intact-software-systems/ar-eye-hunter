@@ -1,5 +1,6 @@
+import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from '../../shared/api/api-json-value.ts';
 import type { DistributedRunArtifactFiles } from './distributed-artifact-analysis.ts';
-import { DistributedArtifactJournal } from './distributed-artifact-journal.ts';
+import { DistributedArtifactJournal } from './distributed-artifact-pipeline/parse-journal.ts';
 import type { DistributedArtifactEnvelopeProjection } from './distributed-artifact-workspace-contracts.ts';
 
 export type DistributedArtifactPipelineFileStatus =
@@ -13,14 +14,14 @@ export type ParsedDistributedArtifactJsonFile = Readonly<{
     format: 'json';
     status: DistributedArtifactPipelineFileStatus;
     text?: string;
-    value?: unknown;
+    value?: ApiJsonValue;
     message?: string;
 }>;
 
 export type ParsedDistributedArtifactJsonlRow = Readonly<{
     lineNumber: number;
     status: 'parsed' | 'malformed';
-    value?: unknown;
+    value?: ApiJsonValue;
     message?: string;
 }>;
 
@@ -84,12 +85,12 @@ interface MutablePipelineTelemetry {
     jsonlRowParseCountByFile: Record<string, number>;
 }
 
-type SourceEntry = readonly [fileName: string, value: unknown];
+type SourceEntry = readonly [fileName: string, value: ApiJsonValue | undefined];
 
 type CachedJsonParse = Readonly<{
     text: string;
     status: 'parsed' | 'malformed';
-    value?: unknown;
+    value?: ApiJsonValue;
     detail?: string;
 }>;
 
@@ -101,7 +102,7 @@ type CachedJsonlParse = Readonly<{
 type EnvelopeCandidate = Readonly<{
     fileName: string;
     text: string;
-    parsed: Record<string, unknown>;
+    parsed: ApiJsonObject;
 }>;
 
 export function parseDistributedArtifactPipeline(
@@ -203,7 +204,7 @@ function parseCollection(
             options.projection !== 'literal-loose-files' &&
             selectedInputControlResponseFile !== fileName &&
             parsed?.status === 'parsed' &&
-            isRecord(parsed.value) &&
+            isApiJsonObject(parsed.value) &&
             hasOwn(parsed.value, 'files') &&
             (
                 hasOwn(parsed.value, 'artifactSchemaVersion') ||
@@ -261,7 +262,7 @@ export function distributedArtifactPipelineFile(
 export function distributedArtifactPipelineJsonValue(
     pipeline: ParsedDistributedArtifactPipeline,
     fileName: string
-): unknown | undefined {
+): ApiJsonValue | undefined {
     const file = distributedArtifactPipelineFile(pipeline, fileName);
     return file.format === 'json' && file.status === 'parsed'
         ? file.value
@@ -271,9 +272,9 @@ export function distributedArtifactPipelineJsonValue(
 export function distributedArtifactPipelineJsonRecord(
     pipeline: ParsedDistributedArtifactPipeline,
     fileName: string
-): Record<string, unknown> {
+): ApiJsonObject {
     const value = distributedArtifactPipelineJsonValue(pipeline, fileName);
-    return isRecord(value) ? value : {};
+    return isApiJsonObject(value) ? value : {};
 }
 
 export function distributedArtifactPipelineJsonlRows(
@@ -318,9 +319,9 @@ function resolveProjection(
         };
     }
 
-    const envelopeFiles = isRecord(candidate.parsed.files)
+    const envelopeFiles = isApiJsonObject(candidate.parsed.files)
         ? candidate.parsed.files
-        : nullRecord<unknown>();
+        : nullRecord<ApiJsonValue>();
     const sourceEntries = ownEntries(envelopeFiles);
     const projectedFiles = nullRecord<string>();
     const invalidFiles = nullRecord<string>();
@@ -337,7 +338,7 @@ function resolveProjection(
     }
 
     const validationFailures: string[] = [];
-    if (!isRecord(candidate.parsed.files)) {
+    if (!isApiJsonObject(candidate.parsed.files)) {
         validationFailures.push('files must be an object of artifact filename to text');
     }
     const artifactSchemaVersion = finiteInteger(candidate.parsed.artifactSchemaVersion);
@@ -409,7 +410,7 @@ function selectedControlResponseFile(
         return undefined;
     }
     const parsed = parseJsonValue(fileName, text, cache);
-    return parsed.status === 'parsed' && isRecord(parsed.value) &&
+    return parsed.status === 'parsed' && isApiJsonObject(parsed.value) &&
             typeof parsed.value.responseFile === 'string'
         ? parsed.value.responseFile
         : undefined;
@@ -484,7 +485,7 @@ function parseJsonValue(
         const parsed = {
             text,
             status: 'malformed' as const,
-            detail: errorMessage(error)
+            detail: error instanceof Error ? error.message : String(error)
         };
         setRecordValue(jsonCache, fileName, parsed);
         return parsed;
@@ -595,7 +596,7 @@ function createTelemetry(): MutablePipelineTelemetry {
     };
 }
 
-function ownEntries(record: Readonly<Record<string, unknown>>): SourceEntry[] {
+function ownEntries(record: Readonly<Record<string, ApiJsonValue | undefined>>): SourceEntry[] {
     const entries: SourceEntry[] = [];
     for (const fileName in record) {
         if (hasOwn(record, fileName)) {
@@ -632,20 +633,12 @@ function hasOwn(record: object, key: string): boolean {
     return Object.prototype.hasOwnProperty.call(record, key);
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function finiteInteger(value: unknown): number | undefined {
+function finiteInteger(value: ApiJsonValue | undefined): number | undefined {
     return typeof value === 'number' && Number.isFinite(value) && Number.isInteger(value)
         ? value
         : undefined;
 }
 
-function finiteNumber(value: unknown): number | undefined {
+function finiteNumber(value: ApiJsonValue | undefined): number | undefined {
     return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
-}
-
-function errorMessage(error: unknown): string {
-    return error instanceof Error ? error.message : String(error);
 }
