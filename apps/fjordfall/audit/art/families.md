@@ -22,3 +22,19 @@ Chromium cancelled Fish, applied Vehicle, undid it, applied it again and
 placed it. The exported object retained the paper grid and crisp panels.
 The editor checks existing paint, layers, parts and prior block edits before
 offering a rebuild. Undo the body choice before trying another family.
+
+## Spin a profile · 7C
+
+Draw a line down one side of the paper. Choose **Shape family → Spin a
+profile** and tap to move the dashed centre line. Each row takes the
+outermost mark as its radius and colour. Wide profiles compress to the
+available depth. The drawing under the new blocks stays intact. Adjust Wall,
+toggle Open rim or turn the preview before applying. The guide is temporary.
+
+The first implementation spun disconnected rings at sharp shoulders. Review
+led to a failing stepped-profile case. Adjacent rings now have to share
+support. Three unit cases cover support, clipping, gaps, wall thickness,
+a sealed base and open or closed tops. WebKit and touch Chromium placed the
+vase and exported its original 25 painted cells, opposite wall and hollow
+centre. The test reads the placed object's sketch directly because the
+world's current paper may have cleared after placement.

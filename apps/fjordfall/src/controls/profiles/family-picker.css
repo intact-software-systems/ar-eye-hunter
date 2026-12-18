@@ -23,3 +23,7 @@ dialog.family-picker[open] {
     .family-views {grid-row:1/5;grid-column:1;}
     .family-picker button {padding:3px;}
 }
+.family-views > div:first-child {container-type:size;}
+.family-views i {position:absolute;inset-block:0;border-left:2px dashed #ffc659;pointer-events:none;z-index:1;}
+.family-picker input[type=range] {min-width:0;width:60px;}
+.family-picker input[type=checkbox] {flex:none;}
