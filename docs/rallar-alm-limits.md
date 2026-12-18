@@ -91,6 +91,10 @@ Every entry states `main` as of #1011, except an entry whose source names a late
   - Applies to: Every carrier; edge-ordered room channels.
   - Removed by: Nothing planned.
   - Source: `EDGE_ORDER_RECEIVER_DEFAULT_LIMITS` in [`edge-order-receiver-limits.ts`](../packages/shared-web/browser/messages/edge-order/edge-order-receiver-limits.ts); [API reference, Edge Order](rallar-api-reference.md#edge-order) ("Gaps", "An acknowledged message can still be skipped").
+- **Open: changed by #1202.** A receiving page judges a held edge-order message's deadline when its release timer runs, not at the instant the timer was planned for. A timer that runs late, as in a hidden or throttled tab, gives up a message that could still be handed over at the planned instant: its position is a `held-message-expired` gap, and a message the receiver does release is judged again against the clock in its listener's turn. #1202 decides each release for its planned instant, so a late timer hands over what an on-time one would have, later, and the application may be handed a message past its deadline by at most the time the timer ran late. With #1202 a held message whose release was due but whose timer had not run when the connect ended is still dropped (`edge-order-held-dropped`), as every held message is then. How late a real browser runs these timers is not measured.
+  - Applies to: Every carrier; edge-ordered room channels, at a receiving page.
+  - Removed by: #1202 (open).
+  - Source: [API reference, Edge Order](rallar-api-reference.md#edge-order) ("Gaps"); "a release wake that runs late" in `edge-order-receiver.test.ts`, as on `main`. Ruled 2026-12-18, asked "On an edge-ordered channel, may the app be handed a message after its own deadline (ttl) when the only reason is that the release timer ran late?": "Yes, timer lateness only (Recommended)".
 
 The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
 
@@ -772,6 +776,8 @@ Each line names the open pull request and the entries on this page it changes. N
 
 - #1185: a browser session moves past a passed sequence with no stored slot, as the WS server does,
   and states the skip ([Delivery and repeats](#delivery-and-repeats), [R26]).
+- #1202: a receiving page decides a late edge-order release timer for its planned instant, so the
+  timer's lateness alone gives up no message ([Ordering](#ordering)).
 
 Merged and changing no entry here: #999, the `message-end-stored` outbound diagnostic (D790),
 which the `durable-takeover` owner waits on after its cancel, #998 (lane recipes wait on

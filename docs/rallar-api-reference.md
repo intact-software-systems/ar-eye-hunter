@@ -2456,10 +2456,19 @@ to no stream and is dropped as `unwrapped`.
 | `held-message-cap`      | The stream held more than 256 messages waiting                                                                                                                         |
 | `held-byte-cap`         | The stream held more than 1 MiB of messages waiting                                                                                                                    |
 | `stream-cap`            | The page followed 256 streams and a new one pushed this one out while it held messages                                                                                 |
-| `held-message-expired`  | The message arrived, but its own deadline passed while it waited for its turn, so it was not handed over                                                               |
+| `held-message-expired`  | The message arrived past its own deadline, or its deadline passed while it waited behind its stream's listeners                                                        |
 
 After any reason but `held-message-expired`, a skipped message that still
 arrives is dropped as late.
+
+**A release timer that runs late.** The page decides each release for the
+instant it planned it, not for when its timer ran. A timer that runs late, as
+in a hidden or throttled tab, or that has not run when the stream's next
+message arrives, gives the application what an on-time one would have, only
+later: a message that could still be handed over at the planned instant is
+handed over, and no message is `held-message-expired` for the timer's lateness
+alone. The application can so be handed a message past its deadline, by at
+most the time the timer ran late.
 
 **The gap wait.** `orderGapWaitMs` is the longest the page holds a message for
 an earlier one that is missing, counted from when the message was first held.
