@@ -236,7 +236,7 @@ export function computeALSessionDue(input: ComputeALSessionDueInput): ALSessionD
     });
     // A copy whose look came that the step forgets is written away: a list recomputes the look from the stored record.
     const forgotLooked = conversation.arrived.some((each) =>
-        Math.min(each.expiresAtMs, each.deliverableUntilMs) <= nowMs && !settled.arrived.includes(each)
+        each.deliverableUntilMs <= nowMs && !settled.arrived.includes(each)
     );
     const changed = asks.length > 0 || settled.notices.length > conversation.notices.length || forgotLooked;
     const next = changed ? settled : { ...settled, updatedAtMs: conversation.updatedAtMs };
@@ -296,9 +296,8 @@ function computePassedPosition(
 /**
  * When a lane of `carrier` must next look at a conversation: the lowest gap at its next ask, of this carrier, or else
  * at its give-up, since only the lowest gap may be skipped; every other gap only at its next ask of this carrier while
- * its give-up has not passed; and a stored copy the position passed when its message expires or the page can no
- * longer deliver it, whichever comes first, either of which may leave it neither delivered nor told. `undefined` for
- * none.
+ * its give-up has not passed; and a stored copy the position passed when the page can no longer deliver it, which
+ * may leave it neither delivered nor told. `undefined` for none.
  */
 export function computeALSessionLookAtMs(
     conversation: ALSessionConversation,
@@ -308,7 +307,7 @@ export function computeALSessionLookAtMs(
     const [lowest, ...higher] = conversation.gaps;
     const expiresAtMs = conversation.arrived.flatMap((each) =>
         each.seq <= conversation.lastContiguousSeq
-            ? [Math.max(Math.min(each.expiresAtMs, each.deliverableUntilMs), nowMs + 1)]
+            ? [Math.max(each.deliverableUntilMs, nowMs + 1)]
             : []
     );
     if (lowest === undefined) {
