@@ -67,7 +67,8 @@ export interface StartALSessionDeliveryLeaseInput {
     readonly clock: Pick<Timers, 'nowMs'>;
 }
 
-const WRITTEN: ALSessionDeliveryLeaseRun = { stopAfter: (handing) => handing };
+/** A claim with no lease left to write, none needed or one already written: the handing settles as it is. */
+export const AL_SESSION_DELIVERY_LEASE_NOT_RUNNING: ALSessionDeliveryLeaseRun = { stopAfter: (handing) => handing };
 
 /**
  * Keeps a session's copy as long as the claim that hands it to the app, only while the app holds it: the lease is
@@ -82,7 +83,9 @@ export async function startALSessionDeliveryLease(
     const { admissionStore, lease, timers, slotEndsAtMs, clock } = input;
     const writeAtMs = slotEndsAtMs - AL_SESSION_DELIVERY_LEASE_MARGIN_MS;
     if (writeAtMs <= clock.nowMs()) {
-        return await commitALSessionDeliveryLease(admissionStore, lease) === 'committed' ? WRITTEN : 'retry';
+        return await commitALSessionDeliveryLease(admissionStore, lease) === 'committed'
+            ? AL_SESSION_DELIVERY_LEASE_NOT_RUNNING
+            : 'retry';
     }
     const state: { stopped: boolean; cancel: () => void; writing: Promise<void> | undefined; } = {
         stopped: false,

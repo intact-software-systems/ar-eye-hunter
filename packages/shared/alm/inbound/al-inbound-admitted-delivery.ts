@@ -33,6 +33,7 @@ import { isAuthorizedStoredWsClientDelivery, toALDeliveryCarrier } from './al-in
 import type { ALPersistedInboundEffect } from './al-inbound-work-entry.ts';
 import type { ALSessionDeliveryLease } from './session-conversation/compute-al-session-delivery-lease.ts';
 import {
+    AL_SESSION_DELIVERY_LEASE_NOT_RUNNING,
     resolveALSessionClaimLease,
     startALSessionDeliveryLease
 } from './session-conversation/start-al-session-delivery-lease.ts';
@@ -382,22 +383,23 @@ export class ALInboundAdmittedDelivery {
         }
         this.requireDispatchTime(entry.audit.expiryTs.epochMilliseconds, effect, observed);
         const lease = this.resolveClaimLease(effect, msg);
-        const leaseRun = lease === undefined ? undefined : await startALSessionDeliveryLease({
-            admissionStore: this.admissionStore,
-            timers: this.dependencies.timers,
-            lease,
-            slotEndsAtMs: effect.expireAtTimestamp,
-            clock: this.dependencies.clock
-        });
+        const leaseRun = lease === undefined
+            ? AL_SESSION_DELIVERY_LEASE_NOT_RUNNING
+            : await startALSessionDeliveryLease({
+                admissionStore: this.admissionStore,
+                timers: this.dependencies.timers,
+                lease,
+                slotEndsAtMs: effect.expireAtTimestamp,
+                clock: this.dependencies.clock
+            });
         if (leaseRun === 'retry') {
             this.recordDispatchDecision(effect, msg, 'ordering-retry');
             return 'retry';
         }
         let dispatched: void | 'completed' | 'retry';
         try {
-            const handing = this.dependencies.dispatchInboxEntry(entry, plan, source);
-            // The WS server's every-track lane holds no lease, and so awaits no further turn.
-            dispatched = await (leaseRun === undefined ? handing : leaseRun.stopAfter(handing));
+            // With no lease running, as on the WS server's every-track lane, the handing is awaited with no further turn.
+            dispatched = await leaseRun.stopAfter(this.dependencies.dispatchInboxEntry(entry, plan, source));
         }
         catch (error) {
             this.recordDispatchDecision(effect, observed.msg, 'port-threw');
