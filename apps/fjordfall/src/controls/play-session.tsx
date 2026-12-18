@@ -6,6 +6,7 @@ import { paintings } from '../games/fantasy/fantasy-missions.tsx';
 import { standingLabel, type GameStatus } from '../games/game-definition.ts';
 import { KeepCrossing } from '../games/keep-crossing.tsx';
 import { KeepEnding } from '../games/outcomes/keep-ending.tsx';
+import { ReachIslands } from '../home/reach-islands.tsx';
 import { HostControls } from '../multiplayer/host-controls.tsx';
 import { RoomNote } from '../multiplayer/quick-messages.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
@@ -28,7 +29,7 @@ export interface PlayControls {
 }
 
 interface AdventureScoreProps {
-    readonly keepCrossing?: ReactNode;
+    readonly keepsake?: ReactNode;
     readonly guide?: string;
     readonly companionName?: string;
     readonly adventure: Adventure;
@@ -141,7 +142,7 @@ function QuestProgress({ game, guide, companionName, children }: {
     );
 }
 
-export function AdventureScore({ keepCrossing, adventure, game, replay, guide, companionName }: AdventureScoreProps) {
+export function AdventureScore({ keepsake, adventure, game, replay, guide, companionName }: AdventureScoreProps) {
     if (!game.result) {
         return <QuestProgress game={game} guide={guide} companionName={companionName} />;
     }
@@ -171,7 +172,7 @@ export function AdventureScore({ keepCrossing, adventure, game, replay, guide, c
                 {won && <strong>{victory[adventure]}</strong>}
                 {(!won || !Object.hasOwn(challengeVictories, adventure)) && <div>{game.result} · {game.progress}</div>}
             </div>
-            {won && (adventure === 'The Broken Bridge' || adventure === 'The Lost Lighthouse') && keepCrossing}
+            {won && keepsake}
             <button className="primary" onClick={replay}>Replay</button>
         </section>
     );
@@ -200,7 +201,12 @@ function GameScore({ controls, game, adventure }: {
         return (
             <AdventureScore
                 adventure={adventure}
-                keepCrossing={<KeepCrossing studio={studio} />}
+                keepsake={adventure === 'The Broken Bridge' || adventure === 'The Lost Lighthouse'
+                    ? <KeepCrossing studio={studio} />
+                    : (adventure === 'The Deep Blue' || adventure === 'Cloud Kingdom') && !state.testing &&
+                            !studio.room && !props.demo
+                    ? <ReachIslands studio={studio} sky={adventure === 'Cloud Kingdom'} />
+                    : null}
                 game={game}
                 replay={replay}
                 guide={hud.companionGuide}

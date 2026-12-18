@@ -14,6 +14,7 @@ import { FestivalHall } from './festival.tsx';
 import { MyIsland } from './my-island.tsx';
 import { nordicWalk } from './nordic-walk.ts';
 
+import { secretIslands } from './secret-islands.ts';
 interface WorldChooserProps {
     readonly studio: Studio;
     readonly enter: () => void;
@@ -161,8 +162,8 @@ function PlayChoices(
 ) {
     const residents = useResidentChoice();
     const view = studio.snapshot();
-    function explore() {
-        const world = nordicWalk(studio.nextId());
+    function explore(build: typeof nordicWalk | typeof secretIslands) {
+        const world = build(studio.nextId());
         open({ ...world, name: projectName(world.name, view.worlds) }, false);
     }
     const design = detail === 'Design';
@@ -196,7 +197,14 @@ function PlayChoices(
                         </button>
                     )}
                     {featured && !studio.room && (
-                        <button className="island-start" disabled={locked} onClick={explore}>Follow the stream</button>
+                        <>
+                            <button className="island-start" disabled={locked} onClick={() => explore(nordicWalk)}>
+                                Follow the stream
+                            </button>
+                            <button className="island-start" disabled={locked} onClick={() => explore(secretIslands)}>
+                                Secret islands
+                            </button>
+                        </>
                     )}
                     {featured && <FeaturedAdventures {...{ studio, enter, pending, setPending }} />}
                     {featured && !studio.room && (

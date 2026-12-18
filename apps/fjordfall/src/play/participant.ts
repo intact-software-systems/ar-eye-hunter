@@ -15,6 +15,7 @@ import type {
     PlayInput,
     TickInput
 } from './solo-play.ts';
+import { gardenPath } from './travel/garden-path.ts';
 import { participantCamera } from './travel/participant-camera.ts';
 import { updateFloor } from './travel/update-floor.ts';
 import { prompt, vehicleInteraction } from './travel/vehicle-interaction.ts';
@@ -142,7 +143,11 @@ export class Participant {
         }
         const remainingX = input.lookX * tail;
         const remainingY = input.lookY * tail;
-        this.yaw -= this.pendingLookX - remainingX;
+        const flipped = gardenPath(this, space, tick);
+        if (flipped) {
+            input = { ...input, strafe: -input.strafe, turn: -input.turn };
+        }
+        this.yaw -= (this.pendingLookX - remainingX) * (flipped ? -1 : 1);
         this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch - this.pendingLookY + remainingY));
         this.pendingLookX = remainingX;
         this.pendingLookY = remainingY;

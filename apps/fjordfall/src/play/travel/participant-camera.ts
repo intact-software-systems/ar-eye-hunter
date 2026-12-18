@@ -3,6 +3,7 @@ import {
     Quaternion,
     Vector3
 } from 'three';
+import { gardenPath } from './garden-path.ts';
 
 import { BLOCK_SIZE } from '../../drawing/extrusion.ts';
 import { samplePartPose } from '../../parts/follow-turns.ts';
@@ -41,6 +42,9 @@ function chaseDistance(player: Participant) {
 
 export function participantCamera(player: Participant, space: PlaySpace, tick: number): PlayFrame['camera'] {
     const { x, z } = player.driver?.box ?? player.pedestrian;
+    if (gardenPath(player, space)) {
+        return { x, z, y: 4 - player.eyes.y, yaw: player.yaw, pitch: -player.pitch, roll: Math.PI };
+    }
     const riding = player.driver?.item.abilities?.rideable;
     const y = player.driver && riding
         ? player.driver.deck + eyeHeight
