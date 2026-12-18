@@ -407,3 +407,12 @@ it('leaves an unmappable locked layer untouched', () => {
     pointer('pointerup', 20);
     expect(studio.sketch).toBe(item.sketch);
 });
+
+it('casts the selected drawing by its actual identity when tapping a story card target', () => {
+    const action = { kind: 'Story', slot: 0, target: '' } as const;
+    const { pointer, studio, stop } = workshop({ mode: 'Build', selected: item.id, target: { action, candidate: '' } });
+    pointer('pointerdown');
+    pointer('pointerup');
+    expect(studio.pickTarget).toHaveBeenCalledWith(action, item.id);
+    stop();
+});

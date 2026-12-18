@@ -70,3 +70,8 @@ declining a remix, leaving, rejoining after edits and the different
 rights of a viewer, designer and builder. Both originals compared equal
 after the story visit. Driving and flying to the same destination were
 tested separately in solo simulation. Unaided discovery remains open.
+
+The final map review found that tapping a drawing already selected in
+Build returned the rule editor's self reference. A pointer test failed
+with that value. Story cards now get the drawing's identity. Rule targets
+keep their existing behaviour. All 28 gesture tests passed after the fix.

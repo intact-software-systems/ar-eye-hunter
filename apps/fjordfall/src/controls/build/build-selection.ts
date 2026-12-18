@@ -90,7 +90,8 @@ function selectAtPointer(event: PointerEvent, gestures: GestureOptions, pressedI
     }
     if (view.target) {
         if (hit) {
-            studio.pickTarget(view.target.action, hit.id === view.selected ? SELF : hit.id);
+            const self = view.target.action.kind !== 'Story' && hit.id === view.selected;
+            studio.pickTarget(view.target.action, self ? SELF : hit.id);
         }
         return;
     }

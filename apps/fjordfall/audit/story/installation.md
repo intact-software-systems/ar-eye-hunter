@@ -14,3 +14,9 @@ asset bodies. The measured total was 1,947,456 bytes. That recovered
 art for the scenery pass. Measure the whole installation again after the
 gameplay changes. Asset preparation passed and all 14 focused preparation,
 face and resident checks passed.
+
+With all five initiatives and the final picker fix, WebKit and touch
+Chromium each measured **1,956,544 gzip response bytes** including the
+offline worker install. Neither found repeated response bodies. This
+leaves 43,456 bytes under the decimal 2 MB ceiling. This counts compressed
+responses. It does not predict disk use, network overhead or frame rate.
