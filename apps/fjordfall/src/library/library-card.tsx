@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { Thumbnail } from '../rules/target-picker.tsx';
 import { createObject } from '../world/fjord-world.ts';
+import { downloadJson } from './download-json.ts';
 import type { LibraryActions } from './library-panel.tsx';
 import { type LibraryVersion } from './library-version.ts';
 import { PlacementReview } from './placement/placement-review.tsx';
@@ -9,50 +10,81 @@ import { UseCopy } from './placement/use-copy.tsx';
 import { versionHistory } from './version-history.ts';
 import type { WorkingDraft } from './working-drafts.ts';
 
-export function Preview({ entry }: { entry: LibraryVersion; }) {
-    const { world, kind } = entry;
-    const item = world.objects[0] ?? createObject(world, 'preview', { x: 0, z: 0 });
+interface CardProps {
+    readonly actions: LibraryActions;
+    readonly compact: boolean;
+}
+interface LibraryCardProps extends CardProps {
+    readonly head: LibraryVersion;
+    readonly versions: LibraryVersion[];
+}
+
+function PortraitCard(
+    { entry, compact, children }: {
+        readonly entry: LibraryVersion | WorkingDraft;
+        readonly compact: boolean;
+        readonly children: ReactNode;
+    }
+) {
+    const [open, setOpen] = useState(false);
     return (
-        <div className="row">
-            <Thumbnail item={item} />
-            <strong>{world.name}</strong>
-            {kind === 'Collection' &&
-                world.objects.slice(1, 5).map((member) => <Thumbnail key={member.id} item={member} />)}
-            {entry.description && <span>{entry.description}</span>}
-            <small>
-                {kind}
-                {kind !== 'Creation' &&
-                    (world.objects.length === 1 ? ' · 1 object' : ' · ' + world.objects.length + ' objects')}
-            </small>
-        </div>
+        <article className={compact && !open ? 'folded' : ''}>
+            {compact
+                ? (
+                    <button
+                        className="library-toggle"
+                        aria-expanded={open}
+                        onClick={(event) => {
+                            const button = event.currentTarget;
+                            setOpen(!open);
+                            requestAnimationFrame(() => button.scrollIntoView({ block: open ? 'nearest' : 'start' }));
+                        }}
+                    >
+                        <Preview entry={entry} />
+                        <small>{open ? 'Hide actions' : 'Show actions'}</small>
+                    </button>
+                )
+                : <Preview entry={entry} />}
+            {(!compact || open) && children}
+        </article>
     );
 }
 
-export function LibraryCard(
-    { head, versions, actions }: { head: LibraryVersion; versions: LibraryVersion[]; actions: LibraryActions; }
-) {
+export function Preview({ entry }: { readonly entry: LibraryVersion | WorkingDraft; }) {
+    const { world, kind } = entry;
+    const item = world.objects[0] ?? createObject(world, 'preview', { x: 0, z: 0 });
+    return (
+        <span className="library-preview">
+            <span className="library-portrait" role="img" aria-label={world.name}>
+                <Thumbnail item={item} fit />
+                {kind === 'Collection' &&
+                    world.objects.slice(1, 5).map((member) => <Thumbnail key={member.id} item={member} fit />)}
+            </span>
+            <span>
+                <strong>{world.name}</strong>
+                <small>
+                    {entry.kind === 'Autosave' ? 'Autosaved · ' + entry.origin : kind}
+                    {kind !== 'Creation' && kind !== 'Autosave' &&
+                        (world.objects.length === 1 ? ' · 1 object' : ' · ' + world.objects.length + ' objects')}
+                </small>
+            </span>
+            {entry.kind !== 'Autosave' && entry.description && <span>{entry.description}</span>}
+        </span>
+    );
+}
+
+export function LibraryCard({ head, versions, actions, compact }: LibraryCardProps) {
     const [selected, select] = useState(head.id);
     const entries = versionHistory(head, versions);
     const entry = entries.find((version) => version.id === selected) ?? head;
     const { studio, save } = actions;
-    const { world, status, busy } = studio.snapshot();
-    const selection = studio.selection;
-    const locked = status !== 'Saved' || busy || !!studio.snapshot().pending || studio.snapshot().mode === 'Play';
+    const { world, status, busy, mode, pending } = studio.snapshot();
+
+    const locked = status !== 'Saved' || busy || !!pending || mode === 'Play';
     const fork = head.parent && versions.some((item) => item.parent === head.parent && item.id !== head.id);
-    const next = head.kind === 'Collection'
-        ? (selection?.group
-            ? { ...head.world, objects: world.objects.filter((object) => object.group === selection.group) }
-            : undefined)
-        : head.kind === 'Draft'
-        ? (selection && studio.snapshot().mode === 'Create' && studio.snapshot().draftSource
-            ? { ...head.world, name: selection.name, sketch: studio.snapshot().draftSource!, objects: [selection] }
-            : undefined)
-        : head.kind === 'Creation'
-        ? (selection ? { ...head.world, name: selection.name, objects: [selection] } : undefined)
-        : world;
+    const next = computeNextWorld(head, studio);
     return (
-        <article>
-            <Preview entry={entry} />
+        <PortraitCard entry={entry} compact={compact}>
             {fork && <span>Separate copy · {head.id.slice(0, 6)}</span>}
             {entries.length > 1 && (
                 <>
@@ -87,34 +119,37 @@ export function LibraryCard(
             >
                 Duplicate in library
             </button>
-            <button onClick={() => download(entry)}>Export library file</button>
-        </article>
+            <button onClick={() => downloadJson(entry.world.name + '.library.json', JSON.stringify(entry))}>
+                Export library file
+            </button>
+        </PortraitCard>
     );
 }
 
-export function WorkingDraftCard({ entry, actions }: { entry: WorkingDraft; actions: LibraryActions; }) {
-    const { studio } = actions;
-    const { mode } = studio.snapshot();
+function computeNextWorld(head: LibraryVersion, studio: LibraryActions['studio']) {
+    const { world, mode, draftSource } = studio.snapshot();
+    const selection = studio.selection;
+    return head.kind === 'Collection'
+        ? (selection?.group
+            ? { ...head.world, objects: world.objects.filter((object) => object.group === selection.group) }
+            : undefined)
+        : head.kind === 'Draft'
+        ? (selection && mode === 'Create' && draftSource
+            ? { ...head.world, name: selection.name, sketch: draftSource, objects: [selection] }
+            : undefined)
+        : head.kind === 'Creation'
+        ? (selection ? { ...head.world, name: selection.name, objects: [selection] } : undefined)
+        : world;
+}
+
+export function WorkingDraftCard({ entry, actions, compact }: CardProps & { readonly entry: WorkingDraft; }) {
+    const { mode } = actions.studio.snapshot();
     return (
-        <article>
-            <div className="row">
-                <Thumbnail item={entry.world.objects[0]} />
-                <strong>{entry.world.name}</strong>
-                <small>Autosaved · {entry.origin}</small>
-            </div>
+        <PortraitCard entry={entry} compact={compact}>
             {mode === 'Play'
                 ? <small>Return to editing to open a copy.</small>
                 : <UseCopy entry={entry} actions={actions} locked={false} />}
             <button onClick={() => void actions.save(entry)}>Keep as version</button>
-        </article>
+        </PortraitCard>
     );
-}
-
-function download(entry: LibraryVersion) {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(entry)], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = entry.world.name + '.library.json';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
