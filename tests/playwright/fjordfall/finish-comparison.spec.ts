@@ -150,3 +150,26 @@ for (const quality of ['Low', 'High']) {
         await verifySavedFinish(page, 'Carved wood');
     });
 }
+
+test('compare the original silhouette, keep a feathered region and undo both together', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await openTroutPaint(page);
+    await page.getByLabel('Paint colour').selectOption({ label: 'Orange · Paint' });
+    const original = await trout(page, 'paper');
+    await button(page, 'Crisp edges').click({ timeout: 1800 });
+    await button(page, 'Feathers').click();
+    const changed = await trout(page, 'wings');
+    expect(difference(original, changed)).toBeGreaterThan(100);
+    await button(page, 'See original').click();
+    await expect(button(page, 'Keep paint')).toBeDisabled();
+    expect(difference(original, await trout(page, 'before'))).toBeLessThan(20);
+    await button(page, 'See original').click();
+    await button(page, 'Keep paint').click();
+    await button(page, 'Undo').click();
+    await button(page, 'Magic paint').click();
+    await expect(button(page, 'Soft joins')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByLabel('Paint colour').selectOption({ label: 'Orange · Paint' });
+    await expect(button(page, 'Feathers')).toHaveAttribute('aria-pressed', 'false');
+});

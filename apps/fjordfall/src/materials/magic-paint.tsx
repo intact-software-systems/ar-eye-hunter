@@ -44,6 +44,7 @@ interface MixerProps extends RuleFocus {
     readonly close: () => void;
 }
 
+type PaintView = 'Original' | 'Compare' | 'Draft';
 function PaintMixer({ studio, item, close }: MixerProps) {
     const dialog = useRef<HTMLDialogElement>(null);
     useLayoutEffect(() => dialog.current?.showModal(), []);
@@ -53,10 +54,11 @@ function PaintMixer({ studio, item, close }: MixerProps) {
         source,
         draftSource
     ]);
+    const [mode, show] = useState<PaintView>('Draft');
     const [draft, preview] = useState(source);
     const [paused, pause] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const [issue, report] = useState('');
-    const unchanged = jsonEquals(source.surfaceEffects, draft.surfaceEffects) &&
+    const unchanged = source.surface === draft.surface && jsonEquals(source.surfaceEffects, draft.surfaceEffects) &&
         jsonEquals(source.paintProperties, draft.paintProperties);
     function dismiss() {
         dialog.current?.close();
@@ -79,16 +81,24 @@ function PaintMixer({ studio, item, close }: MixerProps) {
                 <button onClick={dismiss}>Cancel</button>
             </div>
             <PaintChoices
-                targets={targets}
-                draft={draft}
-                preview={preview}
+                {...{ targets, draft, source, mode, show, preview }}
                 level={studio.graphics.level}
                 paused={paused}
             />
             {issue && <small role="alert">{issue}</small>}
             <div className="row">
-                <button disabled={unchanged} onClick={() => preview(source)}>Start over</button>
-                <button className="primary" disabled={unchanged} onClick={keep}>Keep paint</button>
+                <button
+                    disabled={unchanged}
+                    onClick={() => {
+                        show('Draft');
+                        preview(source);
+                    }}
+                >
+                    Start over
+                </button>
+                <button className="primary" disabled={unchanged || mode === 'Original'} onClick={keep}>
+                    Keep paint
+                </button>
             </div>
         </dialog>
     );
@@ -101,6 +111,9 @@ function matches(current: SurfaceFinish, paint: SurfaceFinish) {
 }
 
 interface PaintChoicesProps {
+    readonly source: WorldObject;
+    readonly mode: PaintView;
+    readonly show: (mode: PaintView) => void;
     readonly level: number;
     readonly paused: boolean;
     readonly targets: ReturnType<typeof effectTargets>;
@@ -149,9 +162,9 @@ function previewStyle(item: WorldObject, ink: number, choice: FinishChoice) {
     return withDrawingStyle(item, ink, choice);
 }
 
-function PaintChoices({ targets, draft, preview, level, paused }: PaintChoicesProps) {
+function PaintChoices({ targets, draft, preview, level, paused, source, mode, show }: PaintChoicesProps) {
     const [index, select] = useState(0);
-    const [compare, showComparison] = useState(false);
+    const compare = mode === 'Compare';
     const target = targets[index];
     const drawing = useMemo(() =>
         compare && target && !target.protectedBy
@@ -167,7 +180,7 @@ function PaintChoices({ targets, draft, preview, level, paused }: PaintChoicesPr
     }
 
     function apply(item: WorldObject) {
-        showComparison(false);
+        show('Draft');
         preview(item);
     }
     return (
@@ -176,10 +189,10 @@ function PaintChoices({ targets, draft, preview, level, paused }: PaintChoicesPr
                 <PaintPreview
                     level={level}
                     paused={paused}
-                    drawing={drawing}
+                    drawing={mode === 'Original' ? source : drawing}
                     compare={compare && !target.protectedBy}
                     disabled={!!target.protectedBy}
-                    toggle={() => showComparison(!compare)}
+                    toggle={() => show(compare ? 'Draft' : 'Compare')}
                 />
                 <StyleButtons
                     draft={draft}
@@ -190,6 +203,7 @@ function PaintChoices({ targets, draft, preview, level, paused }: PaintChoicesPr
                 />
             </div>
             <div className="paint-options">
+                <ShapePreview mode={mode} show={show} draft={draft} apply={apply} />
                 <PaintColour targets={targets} index={index} select={select} />
                 <FinishChoices draft={draft} ink={target.ink} disabled={!!target.protectedBy} apply={apply} />
             </div>
@@ -323,5 +337,40 @@ function FinishChoices({ draft, ink, disabled, apply }: FinishChoicesProps) {
                 ))}
             </div>
         </>
+    );
+}
+
+function ShapePreview(
+    { mode, show, draft, apply }: Pick<PaintChoicesProps, 'mode' | 'show' | 'draft'> & {
+        readonly apply: (item: WorldObject) => void;
+    }
+) {
+    const before = mode === 'Original';
+    return (
+        <div className="paint-spells" role="group" aria-label="Whole shape">
+            <button
+                aria-pressed={!!before}
+                onClick={() => {
+                    show(before ? 'Draft' : 'Original');
+                }}
+            >
+                See original
+            </button>
+            <button
+                aria-pressed={!before && !draft.surface}
+                onClick={() => {
+                    const { surface, ...crisp } = draft;
+                    apply(crisp);
+                }}
+            >
+                Crisp edges
+            </button>
+            <button
+                aria-pressed={!before && !!draft.surface}
+                onClick={() => apply({ ...draft, surface: 'Smooth' })}
+            >
+                Soft joins
+            </button>
+        </div>
     );
 }
