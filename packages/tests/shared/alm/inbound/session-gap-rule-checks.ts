@@ -1,6 +1,7 @@
 import type { ALOrderingTrackSnapshot } from '@shared/al-contracts/al-runtime.ts';
 import type { ALInboundOrderingSkipReason } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
 import { AL_SESSION_LOOK_RETRY_MS } from '@shared/alm/inbound/session-conversation/al-session-look-memory.ts';
+import { AL_SESSION_TELLING_LEASE_MS } from '@shared/alm/inbound/session-conversation/compute-al-session-telling.ts';
 
 import { INBOUND_TEST_SENDER_PEER_ID } from '../inbound-runtime-test-fixture.ts';
 import type { Stage } from './session-gap-rule-staging.ts';
@@ -70,6 +71,9 @@ interface ToldEvent {
     readonly seq: number;
     readonly reason: ALInboundOrderingSkipReason;
     readonly life: number;
+    /** The tab that told it, as `CaseState.runsAtMs` keys it, and when. */
+    readonly teller: string;
+    readonly atMs: number;
 }
 
 /** What one ordered conversation showed the checks. */
@@ -127,6 +131,8 @@ export interface CaseState {
     lastLookAtMs: number;
     /** The first look of the app's current listening; absent while it does not listen. */
     listeningSinceMs: number | undefined;
+    /** By tab, each time the case ran it. */
+    readonly runsAtMs: Map<string, number[]>;
     readonly faults: Set<Fault>;
     /** The stages that took place as staged. */
     readonly fired: Set<Stage>;
@@ -169,6 +175,7 @@ export function createCaseState(startMs: number): CaseState {
         lookRetries: new Map(),
         lastLookAtMs: startMs,
         listeningSinceMs: -Infinity,
+        runsAtMs: new Map(),
         faults: new Set(),
         fired: new Set()
     };
@@ -282,7 +289,7 @@ export function recordDelivered(state: CaseState, delivery: Delivery): void {
  * Records a notice, which must name a conversation of this sender, come in its place and state a reason true of each
  * sequence; a start is judged at the end. A gap is given up no earlier than 7 s after it opened.
  */
-export function recordToldSkip(skip: ToldSkip, state: CaseState): void {
+export function recordToldSkip(skip: ToldSkip, state: CaseState, teller: string): void {
     const conversation = state.conversations.find((each) => each.orderingKey === skip.orderingKey);
     if (conversation === undefined || skip.senderId !== INBOUND_TEST_SENDER_PEER_ID) {
         state.faults.add('told-unknown-conversation');
@@ -296,14 +303,14 @@ export function recordToldSkip(skip: ToldSkip, state: CaseState): void {
         state.faults.add('notice-out-of-order');
     }
     if (isStart) {
-        conversation.told.push({ seq: skip.throughSeq, reason: 'started-here', life });
+        conversation.told.push({ seq: skip.throughSeq, reason: 'started-here', life, teller, atMs: nowMs });
         if (skip.fromSeq !== 1) {
             state.faults.add('wrong-start');
         }
         return;
     }
     for (let seq = skip.fromSeq; seq <= skip.throughSeq; seq += 1) {
-        conversation.told.push({ seq, reason: skip.reason, life });
+        conversation.told.push({ seq, reason: skip.reason, life, teller, atMs: nowMs });
         const openedAtMs = conversation.openedAtMs.get(seq);
         if (skip.reason === 'gave-up' && (openedAtMs === undefined || nowMs - openedAtMs < GIVE_UP_FLOOR_MS)) {
             state.faults.add('given-up-early');
@@ -370,7 +377,7 @@ export function toOutcomeFaults(state: CaseState, stages: ReadonlySet<Stage>): r
         if (deliveries.at(-1)?.seq !== conversation.lastSeq) {
             faults.add('stop');
         }
-        for (const fault of [...toDeliveryFaults(conversation, deliveries), ...toToldFaults(conversation, deliveries)]) {
+        for (const fault of [...toDeliveryFaults(conversation, deliveries), ...toToldFaults(conversation, deliveries, state.runsAtMs)]) {
             faults.add(fault);
         }
     }
@@ -414,7 +421,11 @@ function isOutOfOrder(deliveries: readonly Delivery[]): boolean {
  * A sequence is delivered or told once in a store life: a page that reloads with fresh stores is a new app, which knows
  * nothing the page before it was told, as `twice` counts deliveries.
  */
-function toToldFaults(conversation: Conversation, deliveries: readonly Delivery[]): readonly Fault[] {
+function toToldFaults(
+    conversation: Conversation,
+    deliveries: readonly Delivery[],
+    runsAtMs: CaseState['runsAtMs']
+): readonly Fault[] {
     const faults: Fault[] = [];
     const delivered = new Set(deliveries.map((delivery) => delivery.seq));
     const skips = conversation.told.filter((event) => event.reason !== 'started-here');
@@ -427,7 +438,9 @@ function toToldFaults(conversation: Conversation, deliveries: readonly Delivery[
     if ([...conversation.unfinishedAtDelivery].some((seq) => !skips.some((event) => event.seq === seq))) {
         faults.push('unfinished-untold');
     }
-    if (skips.some((event, index) => skips.slice(0, index).some((other) => other.seq === event.seq && other.life === event.life))) {
+    const isToldBefore = (event: ToldEvent, index: number) =>
+        skips.slice(0, index).some((other) => other.seq === event.seq && other.life === event.life && !isRetoldPastAStall(other, event, runsAtMs));
+    if (skips.some(isToldBefore)) {
         faults.push('told-twice');
     }
     const told = new Set(skips.map((event) => event.seq));
@@ -446,6 +459,17 @@ function toToldFaults(conversation: Conversation, deliveries: readonly Delivery[
         }
     }
     return faults;
+}
+
+/**
+ * The stated limit of a telling claim: a tab that runs nothing for the claim's length between telling a notice and
+ * removing it lets another tab tell it again. A notice told twice is so excused only where the case's own runs show the
+ * tab that told it first ran nothing for that long between the two tellings.
+ */
+function isRetoldPastAStall(first: ToldEvent, second: ToldEvent, runsAtMs: CaseState['runsAtMs']): boolean {
+    const runs = (runsAtMs.get(first.teller) ?? []).filter((atMs) => first.atMs < atMs && atMs < second.atMs);
+    const times = [first.atMs, ...runs, second.atMs];
+    return times.some((atMs, index) => index > 0 && atMs - times[index - 1]! >= AL_SESSION_TELLING_LEASE_MS);
 }
 
 /**

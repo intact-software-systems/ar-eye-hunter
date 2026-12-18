@@ -209,10 +209,15 @@ function createLane(run: CaseRun, lane: Lane): InboundTestRuntime {
                 state.fired.add('closed-while-telling');
             }
             if (typeof run.closeWhileTelling !== 'object' || run.closeWhileTelling.page !== lane.page) {
-                recordToldSkip(skip, state);
+                recordToldSkip(skip, state, toTeller(lane));
             }
         })
     });
+}
+
+/** A tab of the page: a lane in one life of its page. */
+function toTeller(lane: Lane): string {
+    return `${lane.carrier}-${lane.page}-${lane.pageLife}`;
 }
 
 /**
@@ -366,6 +371,8 @@ export async function settleAndLook(run: CaseRun): Promise<void> {
     let dueLooks: string | undefined;
     for (let round = 0; round < rounds && quietRounds < 2; round += 1) {
         await Promise.all(run.lanes.map(async (lane) => {
+            const runsAtMs = run.state.runsAtMs.get(toTeller(lane)) ?? [];
+            run.state.runsAtMs.set(toTeller(lane), [...runsAtMs, Date.now()]);
             await lane.fixture!.timers.advanceTo(Date.now());
             await lane.fixture!.queueEngine.runOnce();
         }));
