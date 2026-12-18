@@ -13,9 +13,10 @@ import { createSketch } from '../drawing/extrusion.ts';
 import { Thumbnail } from '../rules/target-picker.tsx';
 import type { FjordWorld } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
-import { ChoosePerformers } from './choose-performers.tsx';
+import { ChooseDrawings } from './choose-drawings.tsx';
 import type { Login } from './connect-room.ts';
 import { invitations, type Invitation } from './host-permissions.ts';
+import { MakeGift } from './make-gift.tsx';
 import { RoomSession } from './room-session.ts';
 import './together.css';
 
@@ -24,7 +25,7 @@ interface TogetherProps {
     readonly expanded?: boolean;
 }
 
-type Intent = 'Host' | 'Join' | 'Show';
+type Intent = 'Host' | 'Join' | 'Show' | 'Gift';
 
 interface RoomSetupProps {
     readonly studio: Studio;
@@ -71,17 +72,7 @@ function RoomSetup({ studio, cancel }: RoomSetupProps) {
     const [invitation, setInvitation] = useState<Invitation>('View only');
     const [capacity, setCapacity] = useState('4');
     if (!intent) {
-        return (
-            <div className="room-choice">
-                <button autoFocus={previous === 'Host'} onClick={() => choose('Host')}>Host</button>
-                <span>Share a copy of your current world.</span>
-                <button autoFocus={previous === 'Join'} onClick={() => choose('Join')}>Join</button>
-                <span>Enter a friend’s room code.</span>
-                <button autoFocus={previous === 'Show'} onClick={() => choose('Show')}>Put on a show</button>
-                <span>Invite friends to make your drawings dance.</span>
-                <button onClick={cancel}>Cancel</button>
-            </div>
-        );
+        return <RoomChoice {...{ previous, choose, cancel }} />;
     }
 
     function back() {
@@ -94,6 +85,9 @@ function RoomSetup({ studio, cancel }: RoomSetupProps) {
         choose(undefined);
     }
 
+    if (intent === 'Gift') {
+        return <MakeGift studio={studio} back={back} done={cancel} />;
+    }
     const room = intent !== 'Join'
         ? { roomId: '', capacity: Number(capacity), invitation }
         : { roomId: code.trim() };
@@ -121,7 +115,7 @@ function RoomSetup({ studio, cancel }: RoomSetupProps) {
         </RoomForm>
     );
     return intent === 'Show'
-        ? <ChoosePerformers studio={studio} back={back} next={prepare} preview={stage && form} />
+        ? <ChooseDrawings studio={studio} back={back} next={prepare} preview={stage && form} />
         : form;
 }
 
@@ -220,22 +214,7 @@ function HostSettings({ stage, world, invitation, setInvitation, capacity, setCa
     return (
         <>
             {stage
-                ? (
-                    <>
-                        <div className="performers preview">
-                            {stage.objects.map((item) => (
-                                <span key={item.id}>
-                                    <Thumbnail fit item={item} />
-                                    {item.name}
-                                </span>
-                            ))}
-                        </div>
-                        <small>
-                            Only these miniatures go on stage. Choose Play together for a duet. In Play, interact to
-                            dance and sing.
-                        </small>
-                    </>
-                )
+                ? <StagePreview stage={stage} />
                 : (
                     <span>
                         Share <strong>{world}</strong>{' '}
@@ -280,6 +259,44 @@ function HostSettings({ stage, world, invitation, setInvitation, capacity, setCa
                 />
             </label>
             <small>2–16 people, including you.</small>
+        </>
+    );
+}
+
+interface ChoiceProps {
+    readonly previous: Intent | undefined;
+    readonly choose: (intent: Intent) => void;
+    readonly cancel: RoomSetupProps['cancel'];
+}
+function RoomChoice({ previous, choose, cancel }: ChoiceProps) {
+    return (
+        <div className="room-choice">
+            <button autoFocus={previous === 'Host'} onClick={() => choose('Host')}>Host</button>
+            <span>Share a copy of your current world.</span>
+            <button autoFocus={previous === 'Join'} onClick={() => choose('Join')}>Join</button>
+            <span>Enter a friend’s room code.</span>
+            <button autoFocus={previous === 'Show'} onClick={() => choose('Show')}>Put on a show</button>
+            <span>Invite friends to make your drawings dance.</span>
+            <button autoFocus={previous === 'Gift'} onClick={() => choose('Gift')}>Make a gift</button>
+            <span>Save one drawing for a friend to edit.</span>
+            <button onClick={cancel}>Cancel</button>
+        </div>
+    );
+}
+function StagePreview({ stage }: { readonly stage: FjordWorld; }) {
+    return (
+        <>
+            <div className="performers preview">
+                {stage.objects.map((item) => (
+                    <span key={item.id}>
+                        <Thumbnail fit item={item} />
+                        {item.name}
+                    </span>
+                ))}
+            </div>
+            <small>
+                Only these miniatures go on stage. Choose Play together for a duet. In Play, interact to dance and sing.
+            </small>
         </>
     );
 }

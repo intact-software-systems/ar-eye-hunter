@@ -1,5 +1,9 @@
 # Fjordfall
 
+[The Magic of Making](the-magic-of-making.md) starts with one oval. Turn it
+into a dragon, design [your explorer](the-magic-of-making.md#my-explorer)
+and [put on a show](#come-and-visit) with a friend.
+
 [Fly King Fin](effortless-creativity.md) takes you from a blank drawing to
 a flying fish, a companion with a cabin and a working switch for a delivery belt.
 
@@ -1667,6 +1671,19 @@ For a race, choose **Build → Games → Race** in a spare world and use
 **Together → Host → Play together**. Pass both gates before the finish.
 Try [building a gate with a friend](#build-a-gate-with-a-friend) to work
 towards one shared goal. Choose **Build together** to edit a room together.
+
+### Give one drawing to a friend
+
+Choose **Worlds → Together → Make a gift**. Pick one drawing, check
+[Preview gift](first-play/drawing-gift.png), then choose **Download gift**.
+Give the file to someone you trust. They choose **Worlds → Import** and
+can edit the drawing in a new world. Neither of you needs an account.
+The file works offline. Anyone with it can keep and edit a copy.
+
+The drawing keeps its full block resolution, paint and supported decorations.
+Moving parts turn into ordinary blocks. Hidden parts, private names,
+rules, other creations and the canvas stay on your device.
+A gift grants no permission to edit the original or join a room.
 
 ## Play together
 

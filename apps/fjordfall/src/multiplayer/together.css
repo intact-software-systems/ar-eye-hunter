@@ -100,3 +100,6 @@ dialog[open]:has(.room-setup, .room-choice) {
 }
 .performers svg { width: 100%; height: 72px; }
 .performers button[aria-pressed=true] { box-shadow: inset 0 0 0 3px var(--accent, #47ebbf); }
+.gift-preview { overflow: auto; }
+.gift-preview svg { width: 100%; height: clamp(64px, 20dvh, 148px); }
+.gift-preview p { margin: 8px 0; }

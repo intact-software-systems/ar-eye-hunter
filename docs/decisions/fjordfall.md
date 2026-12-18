@@ -118,3 +118,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ114](fjordfall/fj114.md#fj114) Restore the garden by driving, sending signals or drawing a path — In force
 - [FJ115](fjordfall/fj115.md#fj115) Rescue a family by boat or air — In force
 - [FJ116](fjordfall/fj116.md#fj116) Invite a friend to perform on a separate stage — In force
+- [FJ117](fjordfall/fj117.md#fj117) Give someone one editable drawing offline — In force

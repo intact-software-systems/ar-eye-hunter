@@ -83,3 +83,20 @@ exercise the resulting creation in play. Keep personal artwork private.
 Separate browser evidence from physical-device comfort and unaided player
 observations. Review each result against the dragon and submarine story
 before selecting the next improvement.
+
+## Play the five ideas in PR #1181
+
+| Promise | Try it | Boundary |
+| --- | --- | --- |
+| Create anything | [Use the same shape twice](../../apps/fjordfall/the-magic-of-making.md). Change the silhouette with Mix parts, round the belly, bend a tail, add a smile and paint one wing. | Results depend on room around the marks. Openings can stay open. Keep, cancel and undo remain the player's choices. |
+| Become anyone | [Make an explorer](../../apps/fjordfall/the-magic-of-making.md#my-explorer). Pick a body, gesture, wear a drawing, pilot it or become it. | Becoming a drawing is a solo experience. A signature on a picture is optional. |
+| Come home | [Introduce two friends](../../apps/fjordfall/README.md#introduce-two-friends). Grow a garden, deliver a parcel, keep a bridge and put a visit in a storybook. | Relationships, outings, links and memories belong to the device. |
+| Invent a solution | [Trace a signal](../../apps/fjordfall/README.md#trace-a-signal). Teach a switch to play a recorded movement, wake a giant with a song, send a second drawing through a snowy garden or rescue a family. | The giant and the garden run in solo play. Replay starts a new attempt using the editable project. |
+| Invite a friend | [Try a duet](../../apps/fjordfall/README.md#come-and-visit), race or build a gate. Give someone a drawing they can change independently. | Rooms need a connection and accounts. Guests may save what they see. A gift works offline and includes one drawing. |
+
+The next product question is whether beginners feel ownership of the result.
+On a phone, invite a first-time player to make two things from one mark and
+choose one to take home. Watch for where they pause, which details they keep,
+whether they recognise their own creation in play and whether they know what
+a visitor will receive. Record anonymous observations only. Browser runs can
+confirm that a route works. They cannot establish that a child will find it.
