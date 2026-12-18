@@ -2681,13 +2681,13 @@ Product and receipt behaviour:
 
 | Leftover                                                                                      | Checked                                   | Outcome                                                             |
 | --------------------------------------------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------- |
-| A cancel during the carrier's admission reads `cancelled` while the carrier sends (`backlog`) | read                                      | Queued: item 40                                                     |
+| A cancel during the carrier's admission reads `cancelled` while the carrier sends (`backlog`) | read                                      | Not a bug (#1198), item 40                                          |
 | The publication stage awaits each due lane's submit in turn (`backlog`)                       | read                                      | Built in #1042; a submit held across passes: `backlog`              |
 | The WS ingress reads proxy rules statically (`backlog`)                                       | read                                      | Limit: Delivery and repeats                                         |
 | A ruling asked on the `superseded` settlement's `traceId` (`backlog`)                         | read                                      | Dropped: the stage and the durable path agree, pinned by a test     |
 | A held send frozen before it was held runs to its retry on `unknown-key` (`backlog`)          | read                                      | Built in #1047                                                      |
 | A hop-end's reason is lost when it reaches the relay first (`backlog`)                        | read                                      | Limit: Preview capabilities                                         |
-| A forwarded hop-end lost on the way leaves its recipient unconfirmed (`backlog`)              | read                                      | Queued: item 11                                                     |
+| A forwarded hop-end lost on the way leaves its recipient unconfirmed (`backlog`)              | read                                      | Fixed in #1198, item 11                                             |
 | A dequeue re-plan refused `unsupported` after a reload ends a sent message (`backlog`)        | read                                      | Built in #1042 with an open receipt; without: `backlog`             |
 | A page that cannot sign gets no RTC room send repaired through a relay (`backlog`, D728)      | read                                      | Limit: Carriers                                                     |
 | The WS server's `storage-unavailable` answer has no ingress test (`backlog`)                  | read                                      | Built in #1116                                                      |
@@ -3442,12 +3442,13 @@ and added one row to the matrix.
     questions, ruled on 2026-12-03, the refused class in the receipt row is approved and built in
     #1035; the other is a stated limit (section 8, "R10,
     2026-12-02"). Unblocked by: nothing. Joined on 2026-12-02
-    and still open on this item, not built by #1027: a forwarded hop-end lost on the way leaves its
-    recipient unconfirmed until the deadline; a first-hop attempt charged with no frame written,
-    printed meanwhile as a limit; and a buffered copy acknowledged at admission, where #869 fixed the
-    duplicate `delivered` half and a test settles the rest. The hint-dependent repair planner at the
-    default budget (D573) is answered: for numbered gap requests, #1027's two-route case puts one
-    request under one attempt identity with a changed copy and charges it once, through four numbers
+    and not built by #1027: a forwarded hop-end lost on the way, fixed in #1198 (the origin's retry
+    sends a completed relay a copy when only its subtree holds a missing recipient, and the relay
+    re-forwards the child ACKs it stored, D587); a first-hop attempt charged with no frame written,
+    printed meanwhile as a limit; and, still open on this item, a buffered copy acknowledged at
+    admission, where #869 fixed the duplicate `delivered` half and a test settles the rest. The
+    hint-dependent repair planner at the default budget (D573) is answered: for numbered gap
+    requests, #1027's two-route case puts one request under one attempt identity with a changed copy and charges it once, through four numbers
     and the fifth's `repair-exhausted`, since a number the requester's count covers is free, and a
     second case pins two members on their own budgets at the default of 4; for an un-numbered
     `retransmit` request, #1178 (T17, D1107) charges its attempt once whatever copy a hint run again
@@ -4164,7 +4165,10 @@ and added one row to the matrix.
     `main` before any fix. The backlog's
     fix (`writeCapturedMessage` reads the registry's lifecycle before `writeCarrierOutboxAdmission`
     and skips a send already terminal) is a proposal until that test exists. Unblocked by: T1 slice
-    5c. Meets: `packages/shared-web/browser/messages/`.
+    5c. Meets: `packages/shared-web/browser/messages/`. Not a bug (#1198): the carriers' send controls
+    remember a cancel that lands while the admission commits, and every claimed send effect checks it
+    before it sends (`al-outbound-send-controls.ts`, `readSettledBeforeEffect` in
+    `al-outbound-store-lane.ts`), pinned by `browser-message-cancel-during-admission.test.ts`.
 
 ### Notes for the maintainer, not queued
 
