@@ -160,11 +160,20 @@ When a page opens the database (`openIndexedDbAdmissionStorage`):
 - A schema that cannot be read keeps the database: nothing is deleted on a storage failure. An
   identity row whose read failed, and a store schema that cannot be read, fail with
   `ALStorageUnavailableError` carrying the original error as its cause. A connection that has not
-  closed when `versionchange` reaches it blocks the upgrade: one that stays open, and possibly one
-  that is closing but still finishing a transaction, which a browser may also report as blocked.
-  The open is then refused at once as `open-failed`, the abandoned upgrade is aborted when the
-  blocker closes, and the next open tries again. A failure inside the upgrade, of a count or of a
-  store's creation, aborts it: `open-failed`, and the database as it was.
+  closed when `versionchange` reaches it blocks the upgrade: one that stays open, and, in Chromium
+  and WebKit, one that is closing but still finishing a transaction. Firefox reports no `blocked`
+  for a closing connection and runs the upgrade once its transaction ends. The open is then
+  refused at once as `open-failed`, the abandoned upgrade is aborted when the blocker closes, and
+  the next open tries again. A failure inside the upgrade, of a count or of a store's creation,
+  aborts it: `open-failed`, and the database as it was.
+- The opener's own first handle does not block its reclaim. Its reads of the store schema and of
+  the identity row each wait for their transaction to complete, so that handle has none in flight
+  when the opener closes it to open the next version; before, WebKit refused every reclaim of an
+  only page as `open-failed`. A write that another page's closing connection still finishes, on
+  either store, delays the reclaim instead of refusing it, since those reads queue behind it. The
+  two-page spec
+  [`browser-al-schema-reclaim-two-tabs.spec.ts`](../tests/playwright/rallar-black-box/browser-al-schema-reclaim-two-tabs.spec.ts)
+  runs in Chromium in CI and was run by hand in Firefox and WebKit.
 - An open whose reclaim finds that another build's open reclaimed the database first, to the same
   version, is `open-failed` as well. This document has not opened the database yet, so the store's
   readiness tries again at its next call, and that open reclaims it.
@@ -212,9 +221,9 @@ signalled to an open tab, and rehearsed once against the previous build."
 
 ## State
 
-| Part                                   | State                                                  |
-| -------------------------------------- | ------------------------------------------------------ |
-| The rule                               | Written (this document)                                |
-| The signal to an open tab              | Not built; its own slice                               |
-| The reclaim of a browser store         | Built; the real-browser two-tab check is its own slice |
-| The rehearsal against a previous build | Not run                                                |
+| Part                                   | State                                               |
+| -------------------------------------- | --------------------------------------------------- |
+| The rule                               | Written (this document)                             |
+| The signal to an open tab              | Not built; its own slice                            |
+| The reclaim of a browser store         | Built; checked across two pages of one real browser |
+| The rehearsal against a previous build | Not run                                             |

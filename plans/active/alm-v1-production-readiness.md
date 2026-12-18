@@ -2039,14 +2039,14 @@ Notes on the rows that need them:
 
 ### 5.5 Compatibility, deployment and operation
 
-| Id | Item                                                                | Source                       | Class   |
-| -- | ------------------------------------------------------------------- | ---------------------------- | ------- |
-| C1 | No version or upgrade policy beyond a coordinated deploy            | D8, D722 to D759, decision 5 | Blocker |
-| C2 | A mismatched browser store is reclaimed; its two-tab check is unrun | D663, F9, PC10               | Blocker |
-| C3 | No ALM operations runbook                                           | #1001                        | Closed  |
-| C4 | Observability gaps an operator would hit                            | backlog                      | Should  |
-| C5 | Queue retries compare an application clock with the database's      | backlog                      | Should  |
-| C6 | A memory-only server loses the receipt record at a restart          | #885                         | Should  |
+| Id | Item                                                              | Source                       | Class   |
+| -- | ----------------------------------------------------------------- | ---------------------------- | ------- |
+| C1 | No version or upgrade policy beyond a coordinated deploy          | D8, D722 to D759, decision 5 | Blocker |
+| C2 | A mismatched browser store is reclaimed; checked in real browsers | D663, F9, PC10               | Blocker |
+| C3 | No ALM operations runbook                                         | #1001                        | Closed  |
+| C4 | Observability gaps an operator would hit                          | backlog                      | Should  |
+| C5 | Queue retries compare an application clock with the database's    | backlog                      | Should  |
+| C6 | A memory-only server loses the receipt record at a restart        | #885                         | Should  |
 
 - **C1.** ALM migrates nothing and keeps no compatibility window, by ruling (D8). Each wire or
   stored-shape change since has a disclosed window: an old page has every NACK refused until it
@@ -2067,10 +2067,15 @@ Notes on the rows that need them:
   states the reason, the schema id found and the number of records deleted on the `storage` port's
   `reset`; a document that opened it before refuses and keeps it, and a schema that cannot be read
   is a storage failure and keeps it (ruled 2026-12-09: "Empty it, state the count (Recommended)",
-  "Same rule both ways (Recommended)"). Left: slice C2-b, the real-browser check of a tab holding
-  the old schema while a second tab reclaims it, which `fake-indexeddb` cannot stand in for, and
-  whether a browser reports `blocked` for a connection that is closing with a transaction in
-  flight.
+  "Same rule both ways (Recommended)"). Slice C2-b, in #1197, ran the reclaim across two pages of
+  one real browser: a second page reclaims a database the first holds open under the old schema,
+  the only page reclaims one another page wrote and closed, a connection that stays open refuses
+  the reclaim until it closes, and a closing write on either store delays it. Chromium and WebKit
+  report `blocked` for a connection closing with a transaction in flight; Firefox waits. The run
+  found that the opener's own first handle, closed with its schema reads in flight, blocked its
+  reclaim: WebKit refused every only-page reclaim, Chromium 9 of 120 under load. The reads now wait
+  for their transactions; the spec passes in Chromium (48 of 48 under load), Firefox and WebKit.
+  Nothing of C2 is left.
 - **C3.** Closed by #1001: `docs/rallar-alm-operations-runbook.md` says what an operator reads
   (the admin realtime read's `almReceipts.losses`, `almInbound.losses.lostParks` and
   `wsLiveResend`, and, since #1012, the caps' counts `almCapacity.counts`), receipt-record
@@ -3390,8 +3395,9 @@ and added one row to the matrix.
    freeze, a written rule, rehearsed once. Unblocked by: nothing. Its files are not read for this
    reading.
    C2: slice C2-a builds the reclaim in the ALM opener and the generic IndexedDB opener (ruled
-   2026-12-09, C2-Q1 and C2-Q2); C2-b, the real-browser two-tab check, is next. The lease-end
-   order that waited for the reclaim is built (item 23).
+   2026-12-09, C2-Q1 and C2-Q2); C2-b, the real-browser two-page check, is done in #1197 and
+   fixed the reclaim's own handle blocking it in WebKit. The lease-end order that waited for the
+   reclaim is built (item 23).
 9. **A consumer per 1.0 mode (A4)** and the developer guide, limits page and runbook (A5, C3). The
    three documents are written (#1001): `docs/rallar-alm-guide.md`, `docs/rallar-alm-limits.md`
    and `docs/rallar-alm-operations-runbook.md`; the consumers are left.
