@@ -195,6 +195,36 @@ it('compares on a copy and preserves hidden carving, face paint and an animated 
     await studio.dispose();
 });
 
+it('keeps sharp machine corners through shape undo, reset and draft redo', async () => {
+    const studio = await openStudio();
+    const casing = drawing.grid.map((_, pixel) => pixel % 64 < 24 && pixel < 20 * 64 ? 4 : 0);
+    studio.paint({ ...drawing, grid: casing });
+    studio.create();
+    const original = structuredClone(studio.selection);
+    studio.outline('open');
+    studio.outline('round');
+    const rounded = studio.snapshot().outline!.model.sketch;
+    const corners = [0, 23, 19 * 64, 19 * 64 + 23];
+    studio.outline({ pixels: corners, thickness: 'Sharp' });
+    const squared = studio.snapshot().outline!.model.sketch;
+    const before = computeVolume(rounded).cells;
+    const after = computeVolume(squared).cells;
+    for (const corner of corners) {
+        expect(before[corner]).toBe(0);
+        expect(after[corner]).toBe(4);
+    }
+    studio.outline({ pixels: corners, thickness: 'Reset' });
+    expect(studio.snapshot().outline!.model.sketch).toEqual(rounded);
+    studio.outline('undo');
+    expect(studio.snapshot().outline!.model.sketch).toEqual(squared);
+    studio.outline('accept');
+    studio.history(false);
+    expect(studio.selection).toEqual(original);
+    studio.history(true);
+    expect(studio.sketch).toEqual(squared);
+    await studio.dispose();
+});
+
 it('thins one wing without touching other columns and commits a combined shape as one draft edit', async () => {
     const studio = await openStudio();
     let painted = drawing.grid;

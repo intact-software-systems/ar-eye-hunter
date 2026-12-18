@@ -6,6 +6,7 @@ import { motionLimit, motionPreview, motions, type QuickMotion } from '../swimmi
 import { SwimPreview } from '../swimming/swim-preview.tsx';
 import { createObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
+import { previewRoundBody } from '../world/studio/outline-preview.ts';
 import './wake-drawing.css';
 
 interface WakeDrawingProps {
@@ -13,15 +14,23 @@ interface WakeDrawingProps {
     readonly close: () => void;
 }
 
-function useWakePreview(studio: Studio) {
+function useWakeShape(studio: Studio) {
     const [base] = useState(() => studio.snapshot());
+    const [original] = useState(() =>
+        base.draft && studio.draftMatchesDrawing
+            ? base.draft
+            : createObject(base.world, 'wake-preview', { x: 0, z: 7.6 })
+    );
+    const [soft] = useState(() => previewRoundBody(original, base.world.sketch)?.model);
+    const [round, setRound] = useState(soft?.sketch.depth === 1);
+    return { base, model: round && soft ? soft : original, soft, round, setRound };
+}
+
+function useWakePreview(studio: Studio) {
+    const { base, model, soft, round, setRound } = useWakeShape(studio);
     const [motion, choose] = useState<QuickMotion>('Bob');
     const [repeat, replay] = useState(0);
     const [still, pause] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    const model = useMemo(() =>
-        base.draft && studio.draftMatchesDrawing
-            ? base.draft
-            : createObject(base.world, 'wake-preview', { x: 0, z: 7.6 }), [base, studio]);
     const quick = useMemo(() => motionPreview(model, motion), [model, motion, repeat]);
     const clip = useMemo(() => {
         const original = quick.motion.clip;
@@ -53,10 +62,23 @@ function useWakePreview(studio: Studio) {
         if (studio.snapshot().outline) {
             studio.outline('cancel');
         }
-        saveAnimation({ studio, item }, quick.motion);
+        saveAnimation({ studio, item }, quick.motion, round ? model.sketch : item.sketch);
     }
 
-    return { motion, choose, still, pause, again: () => replay(repeat + 1), blocked, keep, clip, world: quick.world };
+    return {
+        motion,
+        choose,
+        still,
+        pause,
+        again: () => replay(repeat + 1),
+        blocked,
+        keep,
+        clip,
+        world: quick.world,
+        soft,
+        round,
+        setRound
+    };
 }
 
 export function WakeDrawing({ studio, close }: WakeDrawingProps) {
@@ -88,6 +110,14 @@ export function WakeDrawing({ studio, close }: WakeDrawingProps) {
                     ))}
                 </div>
                 <div>
+                    {preview.soft && (
+                        <button
+                            aria-pressed={preview.round}
+                            onClick={() => preview.setRound(!preview.round)}
+                        >
+                            Round body
+                        </button>
+                    )}
                     <button onClick={preview.again}>Again</button>
                     <button onClick={() => preview.pause(!preview.still)}>
                         {preview.still ? 'Play preview' : 'Pause preview'}

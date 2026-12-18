@@ -57,6 +57,12 @@
     outline-offset: -3px;
 }
 .thickness-selection > div:last-child { display: grid; text-align: center; gap: 8px; }
+.thickness-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(48px, 1fr));
+    gap: 4px;
+}
+.thickness-options button { min-height: 44px; padding: 2px; font-size: 13px; }
 .outline-profiles {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -258,10 +258,37 @@ it('rounds a layered body with an open handle and preserves both walls of a holl
     expect(occupiedDepth(cells, 8 * 64 + 11)).toBe(16);
     expect(occupiedDepth(cells, 8 * 64 + 31)).toBe(2);
     expect(occupiedDepth(cells, 8 * 64 + 26)).toBe(0);
+    const grip = 8 * 64 + 31;
+    const thickness = computeThickness(soft.grid, undefined, { pixels: [grip], thickness: 'Sharp' });
+    const sharp = previewSketch(drawing, regions, { ...choice, profile: 'Soft', thickness });
+    const squared = computeVolume(sharp).cells;
+    expect(occupiedDepth(squared, grip)).toBe(16);
+    expect(squared.every((ink, index) => index % 4096 === grip ? ink === 9 : ink === cells[index])).toBe(true);
     const hollow = previewSketch(drawing, regions, { ...choice, profile: 'Hollow' });
     const seam = 12 * 4096 + 8 * 64 + 11;
     expect([...computeVolume(hollow).cells.slice(seam - 1, seam + 3)]).toEqual([0, 5, 9, 0]);
     expect(drawing).toEqual(before);
+});
+
+it('keeps a thin ear and a round belly when the feet are squared off', () => {
+    const drawing = createSketch();
+    const belly = 32 * 64 + 32;
+    const ear = 17 * 64 + 28;
+    const foot = 46 * 64 + 28;
+    const oval = computeStroke(drawing.grid, { tool: 'Ellipse', ink: 4, points: [20 * 64 + 20, 44 * 64 + 44] });
+    const body = computeStroke(oval, { tool: 'Fill', ink: 4, points: [belly] });
+    const head = computeStroke(body, { tool: 'Brush', size: 5, ink: 5, points: [ear, ear + 5 * 64] });
+    const grid = computeStroke(head, { tool: 'Brush', size: 5, ink: 9, points: [foot, foot - 4 * 64] });
+    const ears = computeThicknessSelection(grid, [], { mode: 'Pick', start: ear, end: ear });
+    const feet = computeThicknessSelection(grid, [], { mode: 'Pick', start: foot, end: foot });
+    const thin = computeThickness(grid, undefined, { pixels: ears, thickness: 'Thin' });
+    const thickness = computeThickness(grid, thin, { pixels: feet, thickness: 'Sharp' });
+    const soft = previewSketch({ ...drawing, grid }, [], { profile: 'Soft', open: [], ink: 4, depth: 16, thickness });
+    const { cells } = computeVolume(soft);
+    expect(occupiedDepth(cells, ear)).toBe(2);
+    expect(occupiedDepth(cells, belly)).toBe(16);
+    expect(occupiedDepth(cells, belly + 10)).toBeLessThan(16);
+    expect(occupiedDepth(cells, foot)).toBe(16);
 });
 
 it('refuses to stretch layers with authored depth, hidden or locked content, or overlapping paint', () => {

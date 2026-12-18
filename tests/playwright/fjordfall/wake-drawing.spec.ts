@@ -107,3 +107,30 @@ for (const mark of ['dot', 'open line', 'filled oval']) {
         expect((await worldFile(page)).world.sketch).toEqual(original);
     });
 }
+
+test('compare a dot with its block extrusion and keep the round depth for the whole motion', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await button(page, 'Start drawing').click();
+    await page.getByLabel('Drawing canvas').click();
+    await button(page, 'Wake up').click();
+    const round = button(page, 'Round body');
+    await expect(round).toHaveAttribute('aria-pressed', 'true', { timeout: 2000 });
+    await picture(page, 'one-block-dot');
+    await round.click();
+    await expect(round).toHaveAttribute('aria-pressed', 'false');
+    await picture(page, 'block-depth');
+    await round.click();
+    await button(page, 'Keep movement').click();
+    // Placement archives this drawing and opens a fresh sheet.
+    const source = (await worldFile(page)).world.sketch;
+    expect(source.depth).toBe(6);
+    await button(page, 'Close').click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const { world } = await worldFile(page);
+    const [copy] = world.objects;
+    expect(copy.sketch).toEqual({ ...source, depth: 1 });
+    expect(copy.parts?.[0].pivot).toBe(source.grid.findIndex(Boolean));
+});

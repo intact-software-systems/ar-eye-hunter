@@ -67,3 +67,17 @@ preview and choose **Save to album** to keep it in this browser.
 Anyone using this browser profile can see **My Fjordfall Album**.
 Closing the preview saves nothing. **Save PNG** downloads a picture
 to your device. Neither action uploads your work.
+
+## Extraordinary creations
+
+### Mix soft and sharp shapes
+
+Try **Round body** in **Wake up**. Tap again to compare with the block
+version. A single dot starts one block deep so it stays compact when
+it turns. Keep the shape and movement together with **Keep movement**.
+
+For more control choose **Make 3D → Shape → Preview shape → Round depth
+→ Shape a region**. Try **Thin** on wings, **Puff** on a belly and **Tube**
+on a feeler. Choose **Sharp** to keep a selected corner full depth. Leave
+the hole in a mug handle empty. **Reset** restores the suggested depth
+in the selection.

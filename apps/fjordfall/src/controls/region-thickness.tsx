@@ -120,8 +120,8 @@ interface ThicknessButtonsProps {
 
 function ThicknessButtons({ studio, choice, pixels }: ThicknessButtonsProps) {
     return (
-        <div className="row">
-            {(['Thin', 'Puff', 'Tube', 'Reset'] as const).map((thickness) => (
+        <div className="thickness-options" role="group" aria-label="Shape selected region">
+            {(['Thin', 'Puff', 'Tube', 'Sharp', 'Reset'] as const).map((thickness) => (
                 <button
                     key={thickness}
                     disabled={!pixels.length}

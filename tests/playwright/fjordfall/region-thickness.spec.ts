@@ -116,6 +116,16 @@ test('give a butterfly independent wings and antennae', async ({ page, hasTouch 
     await choose(47, 23);
     await expect(page.getByText('2 selected', { exact: true })).toBeVisible();
     await button(page, 'Thin').click();
+    await button(page, 'Clear selection').click();
+    await button(page, 'Add').click();
+    await choose(47, 23);
+    const sharp = button(page, 'Sharp');
+    await expect(sharp).toBeVisible({ timeout: 2000 });
+    await sharp.click();
+    await expect(sharp).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Undo choice').click();
+    await expect(sharp).toHaveAttribute('aria-pressed', 'false');
+    await sharp.click();
     await button(page, 'Back').click();
     await photograph(page, 'after');
 
@@ -144,7 +154,7 @@ test('give a butterfly independent wings and antennae', async ({ page, hasTouch 
     expect(column(40, 7)).toContain(14);
     expect(column(46, 22)).toEqual([5, 5]);
     expect(column(48, 22)).toEqual([5, 5]);
-    expect(column(47, 23).length).toBeGreaterThan(2);
+    expect(column(47, 23)).toEqual(Array(placed.depth).fill(5));
     await page.reload();
     expect((await worldFile(page)).world.objects[0].sketch).toEqual(placed);
 });

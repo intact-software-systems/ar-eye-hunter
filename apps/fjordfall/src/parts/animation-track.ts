@@ -23,7 +23,11 @@ export function wholeCreation(item: WorldObject): ObjectPart {
     };
 }
 
-export function saveAnimation({ studio, item }: { studio: Studio; item: WorldObject; }, next: ObjectPart) {
+export function saveAnimation(
+    { studio, item }: { studio: Studio; item: WorldObject; },
+    next: ObjectPart,
+    sketch = item.sketch
+) {
     if (studio.selection !== item) {
         return false;
     }
@@ -40,5 +44,5 @@ export function saveAnimation({ studio, item }: { studio: Studio; item: WorldObj
     const parts = next.id
         ? tracks.map((track) => track.id === next.id ? next : track)
         : [...tracks, { ...next, id: studio.nextId() }];
-    return studio.update({ ...item, parts });
+    return studio.update({ ...item, sketch, parts });
 }

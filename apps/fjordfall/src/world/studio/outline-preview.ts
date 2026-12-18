@@ -44,6 +44,12 @@ export function canTryRoundBody(item: WorldObject, drawing: Drawing) {
     return canAdjustOutlineDepth(drawing) && !protectionReason(item, drawing);
 }
 
+export function previewRoundBody(item: WorldObject, drawing: Drawing) {
+    if (canTryRoundBody(item, drawing)) {
+        return createOutlinePreview(item, drawing, { regions: computeOutlineRegions(drawing), round: true });
+    }
+}
+
 export function outline(session: StudioSession, action: OutlineEdit | 'open' | 'try-round' | 'cancel' | 'accept') {
     const { outline: preview, draft, draftSource, mode, busy, revision } = session.view;
     if (action === 'cancel') {
@@ -54,13 +60,12 @@ export function outline(session: StudioSession, action: OutlineEdit | 'open' | '
         return;
     }
     if (action === 'open' || action === 'try-round') {
-        const round = action === 'try-round';
-        if (round && !canTryRoundBody(draft, draftSource)) {
-            return;
+        const outline = action === 'try-round'
+            ? previewRoundBody(draft, draftSource)
+            : createOutlinePreview(draft, draftSource, { regions: computeOutlineRegions(draftSource), round: false });
+        if (outline) {
+            session.publish({ outline, notice: '', tool: 'Orbit', partTool: undefined });
         }
-        const regions = computeOutlineRegions(draftSource);
-        const outline = createOutlinePreview(draft, draftSource, { regions, round });
-        session.publish({ outline, notice: '', tool: 'Orbit', partTool: undefined });
         return;
     }
     if (!preview) {

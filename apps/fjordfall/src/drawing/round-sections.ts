@@ -6,7 +6,7 @@ interface RoundColumn {
 }
 
 export type ColumnThickness =
-    | { readonly kind: 'Thin' | 'Puff'; }
+    | { readonly kind: 'Thin' | 'Puff' | 'Sharp'; }
     | (RoundColumn & { readonly kind: 'Tube'; });
 
 interface RoundSections {
@@ -15,6 +15,9 @@ interface RoundSections {
 }
 
 export function computeSectionTrim(column: RoundColumn, depth: number, thickness: ColumnThickness | undefined) {
+    if (thickness?.kind === 'Sharp') {
+        return 0;
+    }
     const centre = Math.floor((depth - 1) / 2);
     if (thickness?.kind === 'Thin') {
         return centre;
