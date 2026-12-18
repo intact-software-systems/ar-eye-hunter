@@ -225,6 +225,26 @@ describe('a session whose page cannot finish delivering a copy', () => {
         expect(notices.heard).toEqual([1, 2, 'delivery-unfinished 2-2', 3]);
     });
 
+    // 3 and 4 are held when 2 arrives, so the release of 3 is what finds 2 ended for good, not a delivery of its own.
+    it.each(STORAGES)('on %s, tells a copy refused for good unfinished, then releases the held copies after it', async (storage) => {
+        const notices = createNoticePage(`notices-unfinished-released-${storage}`, storage, {
+            receive: async (msg) => {
+                if (msg.ordering?.seq === 2) {
+                    throw new NonRetryableException('The app cannot take this message');
+                }
+            }
+        });
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await runUntil(notices.page, 0);
+        await admit(notices.page, { seq: 3, priorSeq: 2 });
+        await admit(notices.page, { seq: 4, priorSeq: 3 });
+        await runUntil(notices.page, 250);
+        await admit(notices.page, { seq: 2, priorSeq: 1 });
+        await runUntil(notices.page, 3_000);
+
+        expect(notices.heard).toEqual([1, 2, 'delivery-unfinished 2-2', 3, 4]);
+    });
+
     it.each(STORAGES)('on %s, tells a copy whose handler throws on every attempt unfinished, then delivers 3', async (storage) => {
         const notices = createNoticePage(`notices-unfinished-throws-${storage}`, storage, {
             receive: async (msg) => {
