@@ -13,7 +13,10 @@ export const shotLabels = {
     Dive: 'Smooth dive',
     Companion: 'Follow companion',
     Arrival: 'Arrival',
-    Awakening: 'Awakening'
+    Awakening: 'Awakening',
+    Takeoff: 'First flight',
+    Surface: 'Surface',
+    Welcome: 'Welcome'
 };
 
 interface TripShotsProps {
@@ -31,7 +34,10 @@ const directions = {
     Dive: 'Free flight or swim with a fish',
     Companion: 'Walk with a companion',
     Arrival: 'On foot · sweep over the scene',
-    Awakening: 'On foot · reveal a creation'
+    Awakening: 'Reveal a creation or working machine',
+    Takeoff: 'Frame your flyer',
+    Surface: 'Rise from the water',
+    Welcome: 'Meet your companion'
 };
 
 export function TripShots(
@@ -70,6 +76,9 @@ export function TripShots(
                 <button onClick={close}>Close</button>
             </div>
             <div className="shot-options">
+                {trip.available.includes('Welcome') && option('Welcome')}
+                {trip.available.includes('Takeoff') && option('Takeoff')}
+                {trip.available.includes('Surface') && option('Surface')}
                 {option('Drive')}
                 {option('Bank')}
                 {option('Dive')}

@@ -8,7 +8,21 @@ import type { SwimmerView } from './swimming/swimmer-view.ts';
 import { computeChaseOffset } from './travel/compute-chase-offset.ts';
 import { verticalFovDegrees, type Point } from './visibility.ts';
 
-export type TripShot = 'Steady' | 'Drive' | 'Bank' | 'Dive' | 'Companion' | 'Arrival' | 'Awakening';
+export type TripShot =
+    | 'Steady'
+    | 'Drive'
+    | 'Bank'
+    | 'Dive'
+    | 'Companion'
+    | 'Arrival'
+    | 'Awakening'
+    | 'Takeoff'
+    | 'Surface'
+    | 'Welcome';
+
+export function isReveal(shot: TripShot) {
+    return shot === 'Arrival' || shot === 'Awakening' || shot === 'Takeoff' || shot === 'Surface' || shot === 'Welcome';
+}
 
 interface Portrait {
     readonly subject: PlayObject;
@@ -75,7 +89,7 @@ export class TripCamera {
             return frame;
         }
         this.seconds += elapsed;
-        const reveal = this.selected === 'Arrival' || this.selected === 'Awakening';
+        const reveal = isReveal(this.selected);
         if (
             reduced || !this.options.includes(this.selected) || sample.camera ||
             (reveal && (cancel || hasAction(sample) || this.seconds >= revealSeconds))
@@ -106,7 +120,7 @@ export class TripCamera {
             this.roll += (-.085 * turn - this.roll) * (1 - Math.exp(-elapsed * 6));
             return { ...frame.camera, roll: this.roll };
         }
-        if (this.selected === 'Dive' && view) {
+        if ((this.selected === 'Dive' || this.selected === 'Surface') && view) {
             return this.dive(playback, scene, view);
         }
         if (this.selected === 'Drive' && driver) {
@@ -116,13 +130,15 @@ export class TripCamera {
         if (this.selected === 'Arrival') {
             return computeArrival(playback, scene, progress);
         }
-        const subject = this.selected === 'Companion'
+        const subject = this.selected === 'Takeoff'
+            ? driver
+            : this.selected === 'Companion' || this.selected === 'Welcome'
             ? scene.companion
             : scene.objects.find((body) => body.item.id === this.awakeningId);
         if (subject && frame.poses.some((pose) => pose.id === subject.item.id)) {
             return computePortrait(playback, scene, {
                 subject,
-                reveal: this.selected === 'Awakening' ? progress : undefined
+                reveal: isReveal(this.selected) ? progress : undefined
             });
         }
     }
@@ -142,7 +158,10 @@ export class TripCamera {
         }
         const origin = computeSubjectCenter(subject);
         const distance = Math.hypot(camera.x - origin.x, camera.z - origin.z);
-        const rise = (camera.y - origin.y) * (1 - smooth(Math.min(1, this.seconds / 1.6)));
+        const progress = smooth(Math.min(1, this.seconds / 1.6));
+        const rise = this.selected === 'Surface'
+            ? (Math.max(.4, camera.y) - origin.y) * progress
+            : (camera.y - origin.y) * (1 - progress);
         return computeChase(scene, {
             subject,
             origin,
@@ -159,13 +178,13 @@ function resolveTripShots(
     { player, companion }: TripCamera.Scene
 ): readonly TripShot[] {
     if (view) {
-        return view === 'Fly' ? ['Bank', 'Dive'] : ['Dive'];
+        return view === 'Fly' ? ['Bank', 'Dive'] : ['Dive', 'Surface'];
     }
     if (!player) {
         return [];
     }
     if (!frame.occupied) {
-        return companion ? ['Arrival', 'Awakening', 'Companion'] : ['Arrival', 'Awakening'];
+        return companion ? ['Arrival', 'Awakening', 'Companion', 'Welcome'] : ['Arrival', 'Awakening'];
     }
     const driver = player.driver;
     if (!player.thirdPerson || player.mounted || !driver) {
@@ -178,6 +197,9 @@ function resolveTripShots(
     }
     if (abilities?.includes('Fly')) {
         shots.push('Bank');
+        if (driver.flying) {
+            shots.push('Takeoff');
+        }
     }
     return shots;
 }
@@ -232,7 +254,7 @@ function computeArrival({ frame: { camera }, sample }: TripCamera.Playback, scen
 
 function computePortrait(playback: TripCamera.Playback, scene: TripCamera.Scene, { subject, reveal }: Portrait) {
     const { frame, sample } = playback;
-    const { width, height, depth } = subject.bounds;
+    const { width, height, depth } = subject.travelSize ?? subject.bounds;
     const tangent = Math.tan(verticalFovDegrees * Math.PI / 360) * Math.max(.25, Math.min(1, sample.aspect));
     const radius = Math.hypot(width, height, depth) / 2;
     const distance = Math.max(2.6, radius + radius / (.85 * tangent));

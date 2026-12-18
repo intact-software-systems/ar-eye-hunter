@@ -53,7 +53,17 @@ test('bank and dive keep flight, shore and photo controls available', async ({ p
     await expect(page.getByLabel('Flight height')).toHaveText(/^(?:[7-9]|[1-9]\d+) m$/);
     await page.keyboard.up('r');
     await expect(button(page, 'Steady')).toHaveAccessibleDescription('Gentle bank');
-    await choose(page, ['Return to avatar', 'Follow fish', 'Play menu', 'Shots', 'Smooth dive']);
+    await choose(page, [
+        'Return to avatar',
+        'Follow fish',
+        'Play menu',
+        'Shots',
+        'Surface',
+        'Skip',
+        'Play menu',
+        'Shots',
+        'Smooth dive'
+    ]);
     await expect(button(page, 'Steady')).toHaveAccessibleDescription('Smooth dive');
     if (test.info().project.name === 'phone') {
         const steady = (await button(page, 'Steady').boundingBox())!;
@@ -83,7 +93,7 @@ test('skip reveals, follow a companion and return to steady with reduced motion'
     await expect(button(page, 'Skip')).toHaveAccessibleDescription('Awakening');
     await page.keyboard.press('w');
     await expect(button(page, 'Skip')).toBeHidden({ timeout: 2000 });
-    await choose(page, ['Play menu', 'Shots', 'Follow companion']);
+    await choose(page, ['Play menu', 'Shots', 'Welcome', 'Skip', 'Play menu', 'Shots', 'Follow companion']);
     await expect(button(page, 'Steady')).toHaveAccessibleDescription('Follow companion');
     if (test.info().project.name === 'phone') {
         const camera = (await button(page, 'Camera').boundingBox())!;
@@ -119,4 +129,8 @@ test('shots leave the compact vehicle camera and horn within reach', async ({ pa
             menu.y < control.y + control.height && menu.y + menu.height > control.y;
         expect(overlap, name).toBe(false);
     }
+    await choose(page, ['Play menu', 'Shots', 'First flight']);
+    await expect(button(page, 'Skip')).toHaveAccessibleDescription('First flight');
+    await page.keyboard.press('w');
+    await expect(button(page, 'Skip')).toBeHidden({ timeout: 2000 });
 });

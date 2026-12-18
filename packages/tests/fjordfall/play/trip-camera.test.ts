@@ -1,5 +1,6 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { expect, it } from 'vitest';
+import { travelParts } from '../../../../apps/fjordfall/src/abilities/travel-parts.ts';
 import { observer } from '../../../../apps/fjordfall/src/play/exploration-map.ts';
 import { visiblePlayers } from '../../../../apps/fjordfall/src/scene/player-avatars.ts';
 
@@ -80,8 +81,12 @@ it('descends gradually from the swimmer view into real water and restores the or
         camera = next;
     }
     expect(cameraDepth(terrain, camera)).toBeGreaterThan(.1);
-    play.tripCamera.select('Steady');
-    expect(play.tripFrame({ ...playback, frame, view })).toBe(frame);
+    play.tripCamera.select('Surface');
+    const underwater = play.tripFrame({ ...playback, frame, view });
+    expect(cameraDepth(terrain, underwater.camera)).toBeGreaterThan(.1);
+    expect(play.tripFrame({ ...playback, frame, view, elapsed: 1.75 }).camera.y).toBeGreaterThan(0);
+    expect(play.tripFrame({ ...playback, frame, view, sample: { ...idleInput, lift: 1 } })).toBe(frame);
+    expect(play.tripCamera.shot).toBe('Steady');
 });
 
 it('tracks the companion while the player walks, and stops when the companion leaves', () => {
@@ -218,4 +223,45 @@ it('separates the walking explorer from a resident straight down the path in por
     expect(Math.abs(explorer.x - resident.x)).toBeGreaterThan(.32);
     expect(Math.abs(explorer.x)).toBeLessThan(.5);
     expect(Math.abs(resident.x)).toBeLessThan(.5);
+});
+
+it('frames a flying drawing and a welcome only until the first control', () => {
+    const plane = setAbility(creation, 'Fly', true);
+    for (const shot of ['Takeoff', 'Welcome'] as const) {
+        const play = new SoloPlay({ ...world, objects: [plane] });
+        if (shot === 'Takeoff') {
+            play.startAtCreation(plane.id);
+            for (let tick = 0; tick < 60; tick++) {
+                play.advance(1 / 60, { ...idleInput, lift: 1 });
+            }
+        }
+        else {
+            play.setCompanion({ home: plane, travelling: true, here: true });
+        }
+        const frame = play.advance(0, idleInput);
+        play.tripCamera.select(shot);
+        const shotFrame = play.tripFrame({ ...playback, frame });
+        expect(shotFrame.camera).not.toEqual(frame.camera);
+        expect({ ...shotFrame, camera: frame.camera }).toEqual(frame);
+        expect(play.tripFrame({ ...playback, frame, cancel: true })).toBe(frame);
+        expect(play.tripCamera.shot).toBe('Steady');
+        play.tripCamera.select(shot);
+        expect(play.tripFrame({ ...playback, frame, reduced: true })).toBe(frame);
+    }
+});
+
+it('allows room in the portrait for wings outside the drawing', () => {
+    function distance(plane: WorldObject) {
+        const play = new SoloPlay({ ...world, objects: [plane] });
+        play.startAtCreation(plane.id);
+        for (let i = 0; i < 60; i++) {
+            play.advance(1 / 60, { ...idleInput, lift: 1 });
+        }
+        const frame = play.advance(0, idleInput);
+        play.tripCamera.select('Takeoff');
+        const { camera } = play.tripFrame({ ...playback, frame, sample: { ...idleInput, aspect: 390 / 844 } });
+        return Math.hypot(camera.x - plane.x, camera.z - plane.z);
+    }
+    const plain = setAbility(creation, 'Fly', true);
+    expect(distance({ ...plain, travelDesign: { version: 1, wings: travelParts.wings } })).toBeGreaterThan(distance(plain));
 });

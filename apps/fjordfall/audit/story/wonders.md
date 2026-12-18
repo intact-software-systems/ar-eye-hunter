@@ -82,3 +82,20 @@ All 51 focused travel, camera framing, swimming and foot tests passed.
 The phone WebKit dragon journey passed. Review covered marker and loaded
 geometry, the depth cap and motion settings. These checks do not cover
 every possible drawing or joint placement.
+
+## My first flight · 5E
+
+Choose **Play menu → Shots** to show what is happening now. **First
+flight** frames a flying creation in chase view, **Surface** rises beside
+a fish and **Welcome** frames a visible companion. Choose the working
+machine in **Awakening** as it runs. The player picks the moment. No
+detection of a first success, replay or automatic capture is needed.
+The same terrain and obstacle checks, reduced motion rule, **Skip** and
+2.6 second limit apply. The first control cancels a reveal.
+
+The first tests found an unchanged flight camera and no surfacing shot.
+A separate narrow phone check measured the same distance with or without
+wings. Use the fitted travel dimensions. Review also prompted an above
+water aim even when the swimmer stays deep. A bank can still limit the
+lens. Fifteen unit checks passed. All four phone WebKit journeys passed,
+including **Skip**, moving, the camera cycle and a 320 × 568 viewport.

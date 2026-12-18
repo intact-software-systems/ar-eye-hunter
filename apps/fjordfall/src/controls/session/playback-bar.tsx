@@ -6,6 +6,7 @@ import {
     VolumeX
 } from 'lucide-react';
 import { useState } from 'react';
+import { isReveal } from '../../play/trip-camera.ts';
 
 import { effectRadius, type RainbowBridgeControl } from '../../abilities/world-effect.ts';
 import { QuickMessages } from '../../multiplayer/quick-messages.tsx';
@@ -53,7 +54,7 @@ export function PlaybackBar(controls: PlaybackControls) {
                         aria-description={shotLabels[hud.trip.shot]}
                         onClick={() => session.selectShot('Steady')}
                     >
-                        {hud.trip.shot === 'Arrival' || hud.trip.shot === 'Awakening' ? 'Skip' : 'Steady'}
+                        {isReveal(hud.trip.shot) ? 'Skip' : 'Steady'}
                     </button>
                 )}
                 {studio.room && !testing && <QuickMessages room={studio.room} />}
