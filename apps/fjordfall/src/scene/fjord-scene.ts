@@ -20,7 +20,7 @@ import type {
 import { BuildCamera } from './camera/build-camera.ts';
 import { type CameraView } from './camera/camera-framing.ts';
 import { type PhotoFocus } from './camera/render-focused-photo.ts';
-import { type CompanionGesture } from './companion-reaction.ts';
+import { meetingTicks, type CompanionGesture } from './companion-reaction.ts';
 import { type BuildMarker } from './editing/build-markers.ts';
 import { displayCreations } from './editing/display-creations.ts';
 import {
@@ -232,6 +232,16 @@ export class FjordScene {
     greetCompanion(id: string, reaction: CompanionGesture['reaction']) {
         return greetCompanion(this.stage, id, reaction);
     }
+    introduceFriends(gesture: Omit<CompanionGesture, 'start'>, finish: () => void) {
+        const stage = this.stage;
+        const meeting = { ...gesture, start: stage.lastPlay?.tick ?? 0, finish };
+        stage.meeting = meeting;
+        return () => {
+            if (stage.meeting === meeting) {
+                stage.meeting = undefined;
+            }
+        };
+    }
     placeCompanionHome(item: WorldObject, design: CompanionHouse) {
         return placeCompanionHome(this.stage, item, design);
     }
@@ -249,6 +259,11 @@ export class FjordScene {
             return;
         }
         this.stage.graphics.frame(elapsed);
+        const { meeting } = this.stage;
+        if (meeting && (frame.tick < meeting.start || frame.tick >= meeting.start + meetingTicks)) {
+            this.stage.meeting = undefined;
+            meeting.finish();
+        }
         play(this.stage, frame, options);
     }
     get photoWeather() {

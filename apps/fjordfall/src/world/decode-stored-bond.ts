@@ -70,7 +70,8 @@ const bondFields = [
     'house',
     'personality',
     'affection',
-    'growing'
+    'growing',
+    'met'
 ];
 
 export function isBond(value: unknown): value is CompanionBond {
@@ -82,6 +83,7 @@ export function isBond(value: unknown): value is CompanionBond {
         (!('tricks' in value) || areTricks(value.tricks)) && (!('house' in value) || isHouse(value.house)) &&
         (!('personality' in value) || isPersonality(value.personality)) &&
         (!('growing' in value) || typeof value.growing === 'boolean') &&
+        (!('met' in value) || (Array.isArray(value.met) && [...value.met].every((id) => typeof id === 'string'))) &&
         (!('affection' in value) || isAffection(value.affection));
 }
 
@@ -91,6 +93,14 @@ function decodeBond(value: unknown): CompanionBond | undefined {
     }
     // Recover independent memories on read only. Reject malformed edits in full.
     const bond = { ...value };
+    if ('met' in bond) {
+        if (Array.isArray(bond.met)) {
+            bond.met = bond.met.filter((id) => typeof id === 'string');
+        }
+        else {
+            delete bond.met;
+        }
+    }
     if ('tricks' in bond && !areTricks(bond.tricks)) {
         delete bond.tricks;
     }
@@ -113,9 +123,38 @@ export function companionId(bond: CompanionBond) {
     return bond.world + ':' + bond.object;
 }
 
+export function friendPair(a: string, b: string) {
+    return a < b ? a + '/' + b : b + '/' + a;
+}
+
+export function cleanIntroductions({ bond, friends }: CompanionChoice.Roster): CompanionChoice.Roster {
+    if (!bond) {
+        return { bond, friends };
+    }
+    const known = new Set([bond, ...friends].map(companionId));
+    const pairs = new Set<string>();
+    function clean(entry: CompanionBond) {
+        if (!entry.met) {
+            return entry;
+        }
+        const { met, ...memories } = entry;
+        const self = companionId(entry);
+        const peers = met.filter((peer) => {
+            const pair = friendPair(self, peer);
+            if (self === peer || !known.has(peer) || pairs.has(pair)) {
+                return false;
+            }
+            pairs.add(pair);
+            return true;
+        });
+        return peers.length ? { ...memories, met: peers } : memories;
+    }
+    return { bond: clean(bond), friends: friends.map(clean) };
+}
+
 export function decodeStoredBond(value: unknown): CompanionChoice.Roster {
     if (!value || typeof value !== 'object' || !('friends' in value)) {
-        return { bond: decodeBond(value), friends: [] };
+        return cleanIntroductions({ bond: decodeBond(value), friends: [] });
     }
     const { friends: saved, ...active } = value;
     let bond = decodeBond(active);
@@ -137,5 +176,5 @@ export function decodeStoredBond(value: unknown): CompanionChoice.Roster {
             }
         }
     }
-    return { bond, friends };
+    return cleanIntroductions({ bond, friends });
 }

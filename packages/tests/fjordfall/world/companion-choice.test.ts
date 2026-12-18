@@ -4,6 +4,7 @@ import {
     CompanionChoice,
     favouriteInteraction,
     growthStage,
+    haveMet,
     interactWithCompanion,
     type CompanionBond,
     type CompanionHouse
@@ -336,6 +337,90 @@ it('recovers a resting friend if only the active identity is corrupt', async () 
     const choice = new CompanionChoice(async () => memory({ ...fox, object: 'self', friends: [friend] }));
     await choice.start();
     expect(choice.snapshot()).toMatchObject({ bond: friend, friends: [] });
+});
+
+it('remembers an introduction once across switches and reopening, independently of drawing names', async () => {
+    const store = memory({ ...owl, friends: [friend, { ...visitor, travelling: false }] });
+    const choice = new CompanionChoice(async () => store);
+    await choice.start();
+    await choice.introduce(friend);
+    expect(choice.snapshot().bond?.met).toEqual(['forest:fox']);
+    expect(haveMet(choice.snapshot().bond!, visitor)).toBe(false);
+    await choice.choose({ ...friend, travelling: true });
+    const { bond, friends } = choice.snapshot();
+    expect(haveMet(bond!, friends[0])).toBe(true);
+    const renamed = { ...bond!, name: 'Pip' };
+    expect(haveMet(friends[0], renamed)).toBe(true);
+    expect(haveMet(friends[0], { ...renamed, object: 'another' })).toBe(false);
+    await choice.introduce(friends[0]);
+    expect(choice.snapshot().bond?.met).toBeUndefined();
+    await choice.dispose();
+    const reopened = new CompanionChoice(async () => store);
+    await reopened.start();
+    expect(haveMet(reopened.snapshot().bond!, reopened.snapshot().friends[0])).toBe(true);
+    await reopened.choose(undefined);
+    expect(reopened.snapshot().bond).toEqual({ ...owl, travelling: false });
+    await reopened.choose({ ...friend, travelling: true });
+    expect(haveMet(reopened.snapshot().bond!, reopened.snapshot().friends[0])).toBe(false);
+});
+
+it('accepts only a travelling companion and a different, valid resting friend in its roster', async () => {
+    const choice = new CompanionChoice(async () => memory({ ...owl, friends: [friend] }));
+    await choice.start();
+    const before = choice.snapshot();
+    for (const invalid of [fox, { ...owl, travelling: false }, { ...visitor, travelling: false }]) {
+        await choice.introduce(invalid);
+        expect(choice.snapshot()).toBe(before);
+    }
+    await choice.choose({ ...owl, travelling: false });
+    await choice.introduce(friend);
+    expect(choice.snapshot().bond?.met).toBeUndefined();
+});
+
+it('keeps a temporary introduction until the next successful save and rejects a repeated meeting', async () => {
+    const store = memory({ ...owl, friends: [friend] });
+    let blocked = true;
+    const choice = new CompanionChoice(async () => ({
+        ...store,
+        set: async (key, value) => {
+            if (blocked) {
+                throw Error('quota');
+            }
+            await store.set(key, value);
+        }
+    }));
+    await choice.start();
+    await choice.introduce(friend);
+    const result = choice.snapshot();
+    expect(result.temporary).toBe(true);
+    expect(haveMet(result.bond!, friend)).toBe(true);
+    await choice.introduce(friend);
+    expect(choice.snapshot()).toBe(result);
+    blocked = false;
+    await choice.choose(owl);
+    const reopened = new CompanionChoice(async () => store);
+    await reopened.start();
+    expect(haveMet(reopened.snapshot().bond!, friend)).toBe(true);
+});
+
+it('repairs damaged introductions without retaining self, duplicate, reversed or missing peers', async () => {
+    const store = memory({
+        ...owl,
+        met: ['forest:fox', 'forest:fox', 'forest:owl', 3, 'missing:peer'],
+        friends: [{ ...friend, met: ['forest:owl'] }, { ...visitor, met: false }]
+    });
+    const choice = new CompanionChoice(async () => store);
+    await choice.start();
+    expect(choice.snapshot()).toMatchObject({ bond: { ...owl, met: ['forest:fox'] } });
+    expect(choice.snapshot().friends).toEqual([friend, { ...visitor, travelling: false }]);
+});
+
+it('does not restore a forgotten introduction if the same drawing rejoins before the first read', async () => {
+    const store = memory({ ...owl, met: ['forest:fox'], friends: [friend] });
+    const choice = new CompanionChoice(async () => store);
+    await Promise.all([choice.start(), choice.choose(fox), choice.choose(undefined), choice.choose(fox)]);
+    const { bond, friends } = choice.snapshot();
+    expect(haveMet(bond!, friends[0])).toBe(false);
 });
 
 it('starts legacy companions without a favourite and breaks ties in Greet, Pet, Play order', () => {

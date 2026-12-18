@@ -122,6 +122,7 @@ export class SceneStage {
     readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     partTool?: PartTool;
     greeting?: CompanionGesture;
+    meeting?: CompanionGesture & { readonly finish: () => void; };
     link?: { from: WorldObject; to: WorldObject; overlay: SVGSVGElement; };
     constructor(canvas: HTMLCanvasElement, graphics: GraphicsQuality, models = createDefaultModels()) {
         this.models = models;

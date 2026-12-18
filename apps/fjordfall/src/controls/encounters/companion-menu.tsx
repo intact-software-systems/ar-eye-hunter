@@ -17,15 +17,16 @@ import { adventureMovement } from '../../play/travelling-companion.ts';
 import { Thumbnail } from '../../rules/target-picker.tsx';
 import type { FjordScene } from '../../scene/fjord-scene.ts';
 import { growthStage, type CompanionBond } from '../../world/companion-choice.ts';
-import { companionId } from '../../world/decode-stored-bond.ts';
 import { MovementPicker } from '../../world/launch/movement-picker.tsx';
 import { portalLabel } from '../../world/studio-view.ts';
 import { CompanionTricks } from '../companion-tricks.tsx';
 import { HomeBuilder } from '../home-builder.tsx';
 import type { usePlayCompanion } from '../session/use-play-companion.ts';
 import { CompanionFriend } from './companion-friend.tsx';
+import { MyFriends } from './my-friends.tsx';
 import { registerActorTap } from './register-actor-tap.ts';
 
+import { sharedGreeting, useIntroductions } from './use-introductions.ts';
 import './companion-menu.css';
 
 type CareTool = 'friends' | 'play' | 'friend' | 'tricks' | 'home' | 'forget';
@@ -88,6 +89,7 @@ const conflictMessage = 'Friends changed in another tab. This change was not sav
 export function CompanionMenu(props: CompanionMenuProps) {
     const { state } = props;
     const { paw, showCare, dialog, panel, choose, back } = useCareNavigation(props);
+    const { meeting, introduce } = useIntroductions(props.scene, state);
     if (state.forgetFailed) {
         if (state.conflict) {
             return <div role="alert" className="forget-failed">{conflictMessage}</div>;
@@ -113,6 +115,7 @@ export function CompanionMenu(props: CompanionMenuProps) {
                 <PawPrint />
                 {state.waiting && 'Waiting for water'}
             </button>
+            {meeting && <Greeting state={state} meeting={meeting} />}
             <dialog
                 aria-label="My companion"
                 ref={dialog}
@@ -128,6 +131,7 @@ export function CompanionMenu(props: CompanionMenuProps) {
                 <CarePanel
                     state={state}
                     panel={panel}
+                    introduce={introduce}
                     close={() => dialog.current?.close()}
                     open={choose}
                     back={back}
@@ -137,17 +141,37 @@ export function CompanionMenu(props: CompanionMenuProps) {
     );
 }
 
+interface GreetingProps {
+    readonly state: ProfileProps['state'];
+    readonly meeting: NonNullable<ReturnType<typeof useIntroductions>['meeting']>;
+}
+
+function Greeting({ state, meeting }: GreetingProps) {
+    const resident = state.world.objects.find((item) => item.id === meeting.resident.object);
+    return (
+        <div role="status" className="shared-greeting">
+            {state.drawing && <Thumbnail fit item={state.drawing} />}
+            <span>
+                {meeting.first ? 'First meeting' : 'Friends again'} ·{' '}
+                <strong>{sharedGreeting(meeting.guest, meeting.resident).label}</strong>
+            </span>
+            {resident && <Thumbnail fit item={resident} />}
+        </div>
+    );
+}
+
 interface CarePanelProps extends ProfileProps {
+    readonly introduce: (friend: CompanionBond) => boolean;
     readonly panel: CareTool | undefined;
     readonly back: () => void;
 }
 
-function CarePanel({ state, panel, back, close, open }: CarePanelProps) {
+function CarePanel({ state, panel, back, close, open, introduce }: CarePanelProps) {
     const { bond, studio, drawing, busy } = state;
     const growth = growthStage(bond);
     const display = useMemo(() => drawing && growth ? { ...drawing, growth } : drawing, [drawing, growth]);
     if (panel === 'friends') {
-        return <MyFriends state={state} close={close} back={back} />;
+        return <MyFriends introduce={introduce} state={state} close={close} back={back} />;
     }
     if (panel === 'forget') {
         return (
@@ -190,63 +214,6 @@ function CarePanel({ state, panel, back, close, open }: CarePanelProps) {
             level={studio.graphics.level}
             encounter={state.encounter}
         />
-    );
-}
-
-function MyFriends({ state, back, close }: Omit<CarePanelProps, 'open' | 'panel'>) {
-    const { bond, friends, world, worlds, studio, busy } = state;
-    return (
-        <>
-            <div className="row">
-                <strong>My friends</strong>
-                <button onClick={back}>Back</button>
-            </div>
-            {[bond, ...friends].map((friend) => {
-                const home = friend.world === world.id
-                    ? world
-                    : worlds.find((slot) => slot.id === friend.world && !slot.game);
-                const drawing = home?.objects.find((item) => item.id === friend.object);
-                const current = friend === bond;
-                function select() {
-                    void studio.companion.choose({ ...friend, travelling: !!drawing });
-                    back();
-                }
-                return (
-                    <section className="companion-profile friend-card" key={companionId(friend)}>
-                        {drawing && <Thumbnail fit item={drawing} />}
-                        <div>
-                            <strong>{drawing?.name ?? 'Drawing unavailable'}</strong>
-                            <span>
-                                {friend.personality ?? 'Curious'} ·{' '}
-                                {home ? portalLabel(home, worlds) : 'Home unavailable'}
-                            </span>
-                            {current
-                                ? <span role="status">Current companion</span>
-                                : (
-                                    <button disabled={busy} onClick={select}>
-                                        {drawing ? 'Come along' : 'Select friend'}
-                                    </button>
-                                )}
-                        </div>
-                    </section>
-                );
-            })}
-            {!state.adventure && (
-                <>
-                    <button
-                        className="primary"
-                        disabled={busy}
-                        onClick={() => {
-                            close();
-                            studio.mode('Draw');
-                        }}
-                    >
-                        Make another friend
-                    </button>
-                    <small>Draw, then choose Make 3D → Bring to life → Companion.</small>
-                </>
-            )}
-        </>
     );
 }
 

@@ -21,8 +21,9 @@ export function showPlayPoses(stage: SceneStage, frame: PlayFrame, focus: string
             Math.hypot(frame.camera.x - pose.x, frame.camera.z - pose.z) > firstPersonRadius;
         mesh.position.set(pose.x, pose.y, pose.z);
         mesh.rotation.set(pose.rx, pose.yaw, pose.rz, 'YXZ');
-        if (stage.greeting && !stage.reducedMotion.matches) {
-            const gesture = reactionAtTick(stage.greeting, pose.id, frame.tick);
+        if (!stage.reducedMotion.matches) {
+            const gesture = (stage.meeting && reactionAtTick(stage.meeting, pose.id, frame.tick)) ??
+                (stage.greeting && reactionAtTick(stage.greeting, pose.id, frame.tick));
             if (gesture) {
                 mesh.position.y += gesture.lift;
                 mesh.rotation.y += gesture.turn;

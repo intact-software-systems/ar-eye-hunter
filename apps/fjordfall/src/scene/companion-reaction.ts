@@ -20,14 +20,28 @@ export interface CompanionGesture {
     readonly id: string;
     readonly start: number;
     readonly reaction: LifeReaction;
+    readonly answer?: { readonly id: string; readonly reaction: LifeReaction; readonly together: LifeReaction; };
 }
 
+const reactionTicks = 120;
+const replyStart = 60;
+const togetherStart = replyStart + reactionTicks;
+export const meetingTicks = togetherStart + reactionTicks;
+
 export function reactionAtTick(gesture: CompanionGesture, id: string, tick: number) {
-    const progress = (tick - gesture.start) / 120;
-    if (id !== gesture.id || progress < 0 || progress >= 1) {
+    const { answer } = gesture;
+    if (id !== gesture.id && id !== answer?.id) {
         return;
     }
-    const pose = computeLifePose(gesture.reaction, progress, false);
+    const elapsed = tick - gesture.start;
+    const together = answer && elapsed >= togetherStart;
+    const responding = answer && id === answer.id;
+    const progress = (elapsed - (together ? togetherStart : responding ? replyStart : 0)) / reactionTicks;
+    if (progress < 0 || progress >= 1) {
+        return;
+    }
+    const reaction = together ? answer.together : responding ? answer.reaction : gesture.reaction;
+    const pose = computeLifePose(reaction, progress, false);
     return {
         lift: Math.max(0, pose.lift) * .45,
         turn: (pose.yaw - .18) * .65,

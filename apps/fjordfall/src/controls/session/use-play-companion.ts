@@ -69,6 +69,7 @@ export function usePlayCompanion(session: CompanionSession) {
         adventure,
         bond,
         friends: memory.friends,
+        solo: session.solo,
         busy,
         temporary: memory.temporary,
         conflict,

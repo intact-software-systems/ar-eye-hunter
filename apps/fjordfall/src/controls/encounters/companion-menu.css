@@ -171,3 +171,30 @@ dialog.companion-menu {
     .trick-pages { padding-bottom: 4px; }
 }
 .companion-menu .friend-card { border-top: 1px solid #ffffff30; padding-block: 8px; }
+.play-navigation .shared-greeting {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    position: fixed;
+    top: max(68px, calc(env(safe-area-inset-top) + 60px));
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: 90vw;
+    padding: 4px 8px;
+    border-radius: 16px;
+    text-align: center;
+    color: var(--mint);
+    background: #112232ed;
+    pointer-events: none;
+}
+.shared-greeting strong { white-space: nowrap; }
+.shared-greeting svg {
+    width: clamp(32px, 11vmin, 48px);
+    height: clamp(32px, 11vmin, 48px);
+    border-radius: 10px;
+    background: #24465e;
+}
+@media (max-height: 360px) {
+    .shared-greeting svg { width: 30px; height: 30px; }
+}

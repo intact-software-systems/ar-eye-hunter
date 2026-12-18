@@ -31,6 +31,7 @@ import type { SwimmerView } from './swimming/swimmer-view.ts';
 import { exitVehicle } from './travel/vehicle-interaction.ts';
 import type { CompanionMovement } from './travelling-companion.ts';
 import { TripCamera } from './trip-camera.ts';
+import { visibleDistance } from './visible-distance.ts';
 
 export interface WalkingView extends GroundPoint {
     readonly yaw: number;
@@ -151,6 +152,28 @@ export class SoloPlay {
     }
     setCompanion(choice: SoloPlay.SetCompanionInput) {
         return setCompanion(this.session, choice);
+    }
+    canIntroduce(id: string) {
+        const { companion, byId, game } = this.session;
+        const resident = byId.get(id);
+        if (game || !companion?.travelling || companion.waiting || !resident || resident === companion.body) {
+            return false;
+        }
+        const { body } = companion;
+        const space = this.session.space();
+        if ([body, resident].some((item) => item.broken || item.heldBy || item.carrier || space.occupied.has(item))) {
+            return false;
+        }
+        // Friends face each other independently of which way the camera is pointing.
+        const player = { ...body.box, y: body.elevation + body.bounds.y };
+        // visibleDistance measures horizontal reach. Height consumes part of the same five metres.
+        const vertical = resident.elevation + resident.bounds.y - player.y;
+        const remaining = 5 ** 2 - vertical ** 2;
+        if (remaining < 0) {
+            return false;
+        }
+        const range = Math.sqrt(remaining);
+        return visibleDistance(resident, { player, range, planes: [], objects: space.objects }) <= range;
     }
     effectControl(view?: SwimmerView | 'Fly') {
         return effectControl(this.session, view);

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { companionEncounter, companionReaction, reactionAtTick } from '../../../../apps/fjordfall/src/scene/companion-reaction.ts';
+import { companionEncounter, companionReaction, meetingTicks, reactionAtTick } from '../../../../apps/fjordfall/src/scene/companion-reaction.ts';
 
 it('lets a companion recognise home, a neighbour and a new adventure', () => {
     expect(companionReaction('Brave', 'Home')).toBe('Proud');
@@ -25,4 +25,25 @@ it('describes where the companion actually is, even if a neighbour is close', ()
     expect(companionEncounter({ ...visit, present: false })).toBe('NoSpace');
     expect(companionEncounter({ ...visit, present: false, waiting: true })).toBe('Waiting');
     expect(companionEncounter({ ...visit, adventure: false })).toBe('Resident');
+});
+
+it('lets one friend offer a hop and a shy friend answer a moment later, then repeat their shared greeting', () => {
+    const gesture = {
+        id: 'guest',
+        start: 100,
+        reaction: 'Bounce',
+        answer: { id: 'local', reaction: 'Peek', together: 'Proud' }
+    } as const;
+    expect(reactionAtTick(gesture, 'guest', 130)?.lift).toBeGreaterThan(0);
+    expect(reactionAtTick(gesture, 'local', 130)).toBeUndefined();
+    expect(reactionAtTick(gesture, 'local', 190)?.tilt).toBeGreaterThan(0);
+    expect(reactionAtTick(gesture, 'guest', 310)?.nod).toBeLessThan(0);
+    expect(reactionAtTick(gesture, 'local', 310)).toEqual(reactionAtTick(gesture, 'guest', 310));
+    expect(reactionAtTick(gesture, 'other', 310)).toBeUndefined();
+    const end = gesture.start + meetingTicks;
+    expect(end).toBe(400);
+    for (const id of ['guest', 'local']) {
+        expect(reactionAtTick(gesture, id, end - 1)).toBeDefined();
+        expect(reactionAtTick(gesture, id, end)).toBeUndefined();
+    }
 });

@@ -4,6 +4,7 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 import type { CompanionMovement } from '../play/travelling-companion.ts';
 import {
+    cleanIntroductions,
     companionId,
     decodeStoredBond,
     isBond,
@@ -45,6 +46,11 @@ export interface CompanionBond {
     readonly personality?: CompanionPersonality;
     readonly growing?: boolean;
     readonly affection?: CompanionAffection;
+    readonly met?: readonly string[];
+}
+
+export function haveMet(a: CompanionBond, b: CompanionBond): boolean {
+    return !!(a.met?.includes(companionId(b)) || b.met?.includes(companionId(a)));
 }
 
 export type GrowthStage = 'Sprout' | 'Bud' | 'Bloom';
@@ -97,7 +103,7 @@ function openCompanions() {
 
 function select({ bond, friends }: CompanionChoice.Roster, next: CompanionBond | undefined): CompanionChoice.Roster {
     if (!next) {
-        return { bond: friends[0], friends: friends.slice(1) };
+        return cleanIntroductions({ bond: friends[0], friends: friends.slice(1) });
     }
     const id = companionId(next);
     if (!bond || companionId(bond) === id) {
@@ -120,21 +126,23 @@ function restore(saved: CompanionChoice.Roster, local: CompanionChoice.Roster, f
     for (const entry of [saved.bond, ...saved.friends]) {
         const id = companionId(entry);
         if (!forgotten.has(id)) {
-            unseen.set(id, entry);
+            const met = entry.met?.filter((peer) => !forgotten.has(peer));
+            unseen.set(id, met ? { ...entry, met } : entry);
         }
     }
     function merge(entry: CompanionBond) {
         const id = companionId(entry);
         const previous = unseen.get(id);
         unseen.delete(id);
-        return { ...previous, ...entry };
+        const merged = { ...previous, ...entry };
+        return previous?.met && entry.met ? { ...merged, met: [...previous.met, ...entry.met] } : merged;
     }
     const bond = local.bond && merge(local.bond);
     const friends = local.friends.map(merge);
     for (const entry of unseen.values()) {
         friends.push({ ...entry, travelling: false });
     }
-    return { bond: bond ?? friends.shift(), friends };
+    return cleanIntroductions({ bond: bond ?? friends.shift(), friends });
 }
 
 export namespace CompanionChoice {
@@ -202,6 +210,26 @@ export class CompanionChoice {
         if (this.disposed || (bond !== undefined && !isBond(bond))) {
             return;
         }
+        // Ordinary care and stale shortcuts cannot add or erase introductions.
+        if (bond) {
+            const { met, ...edit } = bond;
+            const current = this.state.bond;
+            bond = current?.met && companionId(current) === companionId(bond) ? { ...edit, met: current.met } : edit;
+        }
+        await this.save(bond);
+    }
+    async introduce(friend: CompanionBond) {
+        const { bond, friends } = this.state;
+        if (this.disposed || !bond?.travelling || !isBond(friend) || friend.travelling) {
+            return;
+        }
+        const peer = companionId(friend);
+        const resting = friends.find((entry) => companionId(entry) === peer);
+        if (resting && !haveMet(bond, resting)) {
+            await this.save({ ...bond, met: [...bond.met ?? [], peer] });
+        }
+    }
+    private async save(bond: CompanionBond | undefined) {
         // A failed removal already promoted the next friend. Retrying only saves that result.
         const retry = !bond && this.state.forgetFailed;
         const roster = retry ? this.state : select(this.state, bond);

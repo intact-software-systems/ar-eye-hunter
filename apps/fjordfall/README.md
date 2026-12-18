@@ -508,6 +508,20 @@ Open **My companion → My friends → Make another friend**. Try giving two dra
 
 [See two friends named Pebble on a small screen](first-play/my-friends.png). You can edit each saved drawing at home. Forgetting clears only the selected friend’s memories. The drawing stays at home. Choose **Forget companion** to review the loss. **Keep companion** or Escape takes you back safely. Only **Confirm forget companion** removes it. A visit adds nothing to the other world’s save or export. Leave clear ground nearby for arrivals. Companions can [guide Rescue and The Lost Lighthouse](#take-a-companion-on-an-adventure). They wait during other games, room play, demos and test previews.
 
+### Introduce two friends
+
+Visit one friend's home with another travelling beside you. If you are
+already with the friend who lives here, open **My friends** and ask the
+other one to **Come along**. Walk close and choose **Introduce** by the
+friend at home. Give them a clear view of each other.
+
+A playful friend hops. A shy one peeks. Then they share a greeting such
+as **♥ Heart peek**. Look for their mark in **My friends** even with
+motion reduced. Try **Greet again** or return with the other friend.
+Turn off **Ambient wildlife** for quiet visits with manual greetings.
+
+![Two Pebbles share their first greeting in a landscape phone layout](first-play/first-meeting.png)
+
 ### Fly or swim with a companion
 
 Open **My companion** to change movement whenever you like. Your choice survives rest, reload and visits to other solo worlds. A drawing with wings or a swimming ability starts with that suggestion. You can give a boot wings or teach a bird to swim.

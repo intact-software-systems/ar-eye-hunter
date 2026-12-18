@@ -1,0 +1,51 @@
+import { expect, test } from '@playwright/test';
+
+import { meet, prepareSecondFriend } from './meet-friends.ts';
+import { button, picture } from './studio-controls.ts';
+
+test('introduce two Pebbles and recognise their greeting offline', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await meet(page, 'Pebble');
+    await prepareSecondFriend(page);
+    for (const name of ['Meet companion', 'My companion', 'My friends', 'Come along', 'My friends']) {
+        await button(page, name).click();
+    }
+    const menu = page.getByRole('dialog', { name: 'My companion' });
+    await expect(menu.getByText('Pebble', { exact: true })).toHaveCount(2);
+    await picture(page, 'before-introduction');
+    await expect(button(page, 'Introduce')).toBeEnabled();
+    await button(page, 'Introduce').click();
+    await expect(menu).toBeHidden();
+    const greeting = page.getByRole('status').filter({ hasText: 'First meeting' });
+    const markedGreeting = /[★◆♥✿] \w+ \w+/u;
+    await expect(greeting).toHaveText(markedGreeting);
+    const label = (await greeting.innerText()).match(markedGreeting)![0];
+    await picture(page, 'first-meeting');
+    const portraits = greeting.locator('svg');
+    await expect(portraits).toHaveCount(2, { timeout: 1000 });
+    for (const portrait of await portraits.all()) {
+        await expect(portrait).toBeInViewport({ ratio: 1 });
+    }
+    for (const name of ['My companion', 'My friends']) {
+        await button(page, name).click();
+    }
+    await expect(menu).toContainText(label);
+    await button(page, 'Greet again').click();
+    await expect(menu).toBeHidden();
+    await expect(page.getByRole('status').filter({ hasText: 'Friends again' })).toContainText(label);
+    await picture(page, 'reunion');
+    await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+    });
+    await page.context().setOffline(true);
+    await page.reload();
+    for (const name of ['Enter world', 'My companion', 'My friends']) {
+        await button(page, name).click();
+    }
+    await picture(page, 'offline-greeting');
+    await expect(menu).toContainText(label);
+    await expect(button(page, 'Greet again')).toBeEnabled();
+    await button(page, 'Come along').click();
+    await button(page, 'My friends').click();
+    await expect(menu).toContainText(label);
+});
