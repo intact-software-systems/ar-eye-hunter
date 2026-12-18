@@ -1,8 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import type { PoolWait } from './observe-postgres-pool.ts';
 import { RtcPoolReservation, type RtcReservationMode } from './rtc-pool-reservation.ts';
+
+export interface PoolWait {
+    readonly waiting: number;
+    readonly leased: number;
+    readonly idle: number;
+    readonly opening: number;
+    readonly connections: number;
+}
 
 export const leaseWaits = new WeakMap<object, PoolWait>();
 

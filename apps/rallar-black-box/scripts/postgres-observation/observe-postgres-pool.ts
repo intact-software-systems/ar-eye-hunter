@@ -7,7 +7,7 @@ import { isApiJsonObject, type ApiJsonObject } from '../../../../packages/shared
 
 import { bindHeartbeatQuery } from './heartbeat/observe-heartbeats.ts';
 import { PostgresTransactionLeases } from './postgres-transaction-leases.ts';
-import { ahead, assignments, leaseWaits, transactionPicks } from './postgres-wait-queue.ts';
+import { ahead, assignments, leaseWaits, transactionPicks, type PoolWait } from './postgres-wait-queue.ts';
 import { readLivenessCapture } from './read-liveness-capture.ts';
 import {
     batchAdmissions,
@@ -17,14 +17,6 @@ import {
     reservedReads
 } from './rtc-pool-reservation.ts';
 import { bindRenewalQuery } from './topology-health/observe-topology-health.ts';
-
-export interface PoolWait {
-    readonly waiting: number;
-    readonly leased: number;
-    readonly idle: number;
-    readonly opening: number;
-    readonly connections: number;
-}
 
 interface Dispatch {
     readonly finishRenewal: ReturnType<typeof bindRenewalQuery>;
