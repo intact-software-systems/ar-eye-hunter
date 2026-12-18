@@ -213,3 +213,31 @@ shows fence conflicts on the cells' critical path.
   repair-hint follow-up, the ACK window, the first-hop wait, the message end and the retry schedule.
 - **A duration per control admission.** Emit how long each control admission takes, so the cost per control is
   measured, not inferred.
+
+## Maintainer rulings, 2026-12-18
+
+Asked one at a time, through the coordinator session.
+
+1. Question: "What should the next step be [for the two relayed gap cells]?" Answer: "Add diagnostics (Recommended)".
+   The other options were: design a change to the re-send after the release; leave the cells open in the flake ledger.
+2. Question: "What should be done with [the possible lost retry schedule]?" Answer: "Failing test first
+   (Recommended)". The other option was: record it in the backlog only.
+
+File ownership (an agreement with the #1195 session, not a maintainer ruling): this slice makes both changes on this
+branch now. The bar on `packages/shared/alm/outbound/**` is lifted for exactly this work; `packages/shared/alm/inbound/**`
+stays barred. The #1195 session's constraints:
+
+- no change to what is committed, retried or scheduled;
+- no added await on a dispatch path;
+- in `packages/shared/alm/work/al-work-loop.ts` only the emitted reason changes.
+
+## Slice 2 plan
+
+- Work 1, diagnostics, emission only, on the existing outbound diagnostic channel and shapes:
+  - a reason on each sender claim's retry or not-ready: a conflict, not-ready, or held;
+  - a conflict count for the commits that do not go through dispatch, including the swallowed sender-fence conflicts;
+  - a duration for each control admission.
+  - Each reading gets a test that asserts it is emitted, and is shown in a focused local lane artifact.
+- Work 2, the lost retry schedule, failing test first. Bump the sender version between the NACK commit and the
+  schedule commit, replay the identical NACK, and assert the retry is scheduled. Establish whether the window is
+  reachable in production. If the test is red and the window is reachable, stop before any fix and report.
