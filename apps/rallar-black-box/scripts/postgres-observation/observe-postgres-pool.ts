@@ -1,6 +1,7 @@
 import { channel, tracingChannel, type Channel, type ChannelListener } from 'node:diagnostics_channel';
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
+import { generationReads, readRtcReserve, reservedReads } from './rtc-pool-reservation.ts';
 
 import { isNonnegativeNumber } from '../../../../packages/shared-test/rallar-bb-test/browser/diagnostic-recording/routine-diagnostic-values.ts';
 import { isApiJsonObject, type ApiJsonObject } from '../../../../packages/shared/api/api-json-value.ts';
@@ -133,6 +134,8 @@ async function observePostgresPool(directory: string): Promise<void> {
         const assigned = assignments.get(trace);
         buffer += JSON.stringify({
             kind: 'query',
+            generationRead: generationReads.has(trace),
+            reserved: reservedReads.has(trace),
             atEpochMs: Date.now(),
             ahead: ahead.get(trace) ?? null,
             transactionPick: transactionPicks.get(trace) ?? null,
@@ -144,10 +147,11 @@ async function observePostgresPool(directory: string): Promise<void> {
             ...(wait ?? { waiting: null, leased: null, idle: null, opening: null, connections: null })
         }) + '\n';
     });
+    const reserve = readRtcReserve(process.env);
     const treatment = process.env.RALLAR_BLACK_BOX_SCHEDULING_DELAY;
     if (treatment !== undefined) {
         const { replayRtcSchedulingDelay } = await import('./replay-rtc-scheduling-delay.ts');
-        await replayRtcSchedulingDelay(directory, treatment);
+        await replayRtcSchedulingDelay(directory, treatment, reserve);
     }
 }
 

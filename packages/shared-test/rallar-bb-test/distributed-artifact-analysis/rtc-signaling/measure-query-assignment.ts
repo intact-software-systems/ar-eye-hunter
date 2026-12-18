@@ -1,7 +1,9 @@
+import type { RTC_SIGNALING_STAGES } from '../../../../shared/webrtc/rtc-signaling-diagnostics.ts';
 import type { QueryDispatch } from './decode-rtc-pool-observation.ts';
 import type { RtcDispatchPhases } from './decode-rtc-timing.ts';
 
 export interface Assignment {
+    readonly route: 'localShared' | 'localReserved' | 'clusterNotice' | 'unclassified';
     readonly transactionPick: QueryDispatch['transactionPick'];
     readonly ahead: QueryDispatch['ahead'];
     readonly ordinal: number;
@@ -14,6 +16,7 @@ export interface Assignment {
 }
 
 export interface Relay {
+    readonly operation: typeof RTC_SIGNALING_STAGES.relay[number];
     readonly message: string;
     readonly start: number;
     readonly key: string;
@@ -21,6 +24,18 @@ export interface Relay {
     readonly earliestCompletion: number;
     readonly preSend: number;
     readonly response: number;
+}
+
+// Only single-query relays reach this join. Confirm the operation against
+// that exact query's driver flags before attributing its wait to a treatment.
+function route(relay: Relay, row: QueryDispatch): Assignment['route'] {
+    if (relay.operation === 'local-send' && row.generationRead && row.reserved !== null) {
+        return row.reserved ? 'localReserved' : 'localShared';
+    }
+    if (relay.operation === 'cluster-notice' && row.generationRead === false && row.reserved === false) {
+        return 'clusterNotice';
+    }
+    return 'unclassified';
 }
 
 interface QueryObservations {
@@ -73,6 +88,7 @@ export function computeAssignments(
         }
         const wait = row.deferredMs === null ? undefined : row.wait;
         assignments.push({
+            route: route(relay, row),
             ordinal: dispatch.ordinal,
             ahead: row.ahead,
             transactionPick: row.transactionPick,

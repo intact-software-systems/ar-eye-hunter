@@ -3,20 +3,32 @@ import { join } from 'node:path';
 
 // Round the prior 18.846 s median up to whole seconds. The harness still reads with its real deadline.
 export const FORMATION_PRESSURE_MS = 19000;
+// The delayed control observed 12 extra GETs per browser and at most 45 browsers per API.
+const REPLAYS_PER_GET = 12;
+export const FORMATION_LOAD_LIMIT = 45 * REPLAYS_PER_GET;
+export const FORMATION_LOAD_CONCURRENCY = 120;
 
-export function readFormationPressure(env: NodeJS.ProcessEnv): boolean {
-    if (env.RALLAR_BLACK_BOX_FORMATION_PRESSURE === undefined) {
-        return false;
+interface Treatment {
+    readonly directory: string;
+    readonly storage: string;
+    readonly mode: 'delay' | 'load' | 'paired';
+}
+
+export function readFormationPressure(env: NodeJS.ProcessEnv): Treatment['mode'] | undefined {
+    const value = env.RALLAR_BLACK_BOX_FORMATION_PRESSURE;
+    if (value === undefined) {
+        return;
     }
     if (
-        env.RALLAR_BLACK_BOX_FORMATION_PRESSURE !== '1' ||
+        (value !== '1' && value !== 'load' && value !== 'paired') ||
         env.RALLAR_BLACK_BOX_SCHEDULING_DELAY !== 'dispatch-control' ||
         env.RALLAR_BLACK_BOX_GROUP_READ_REPLAY !== undefined || env.RALLAR_BLACK_BOX_WRITE_PRESSURE !== undefined ||
+        env.RALLAR_BLACK_BOX_RTC_RESERVE !== undefined ||
         env.RALLAR_BLACK_BOX_RETRY_REPLAY !== undefined || env.RALLAR_BLACK_BOX_ANSWER_DELAY !== undefined
     ) {
         throw new Error('Formation pressure requires isolated dispatch-control');
     }
-    return true;
+    return value === '1' ? 'delay' : value;
 }
 
 interface ApiOptions {
@@ -25,21 +37,23 @@ interface ApiOptions {
 
 declare const Bun: { serve(options: ApiOptions): object; };
 
-export function installFormationPressure(directory: string, storage: string): void {
+export function installFormationPressure(directory: string, storage: string, mode: Treatment['mode']): void {
     const serve = Bun.serve;
     Bun.serve = function (options) {
-        applyFormationPressure(options, directory, storage);
+        applyFormationPressure(options, { directory, storage, mode });
         return serve.call(this, options);
     };
 }
 
-// Delay after the real handler returns. The hold models observed response latency,
-// without stalling the event loop or changing PostgreSQL processing.
-export function applyFormationPressure(host: ApiOptions, directory: string, storage: string): void {
+export function applyFormationPressure(host: ApiOptions, { directory, storage, mode }: Treatment): void {
     const path = join(directory, 'formation-pressure.jsonl');
     const marker = join(storage, 'formation-pressure-start.json');
-    writeFileSync(path, '', { mode: 0o600, flag: 'wx' });
-    const original = host.fetch;
+    const loadPath = mode === 'paired' ? join(directory, 'formation-load.jsonl') : path;
+    for (const journal of new Set([path, loadPath])) {
+        writeFileSync(journal, '', { mode: 0o600, flag: 'wx' });
+    }
+    const original = host.fetch.bind(host);
+    const load = new FormationLoad(loadPath);
     let expires: number | undefined;
     let ordinal = 0;
     let pending = 0;
@@ -48,12 +62,22 @@ export function applyFormationPressure(host: ApiOptions, directory: string, stor
             /^\/api\/state\/apps\/[^/]+\/workspaces\/[^/]+\/groups\/[^/]+\/formation$/.test(
                 new URL(request.url).pathname
             ) && existsSync(marker);
-        const response = original.call(this, request, server);
+        const response = original(request, server);
         if (!selected) {
             return response;
         }
         expires ??= Date.now() + 30000;
         if (Date.now() >= expires || pending >= 512) {
+            return response;
+        }
+        if (mode !== 'delay') {
+            // Invoke the original local handler directly. No network forwarding, no
+            // recursive duplication and no dependency on the caller's cancellation.
+            const { url, headers } = request;
+            const count = mode === 'paired' ? 1 : REPLAYS_PER_GET;
+            load.enqueue(() => original(new Request(url, { headers }), server), expires, count);
+        }
+        if (mode === 'load') {
             return response;
         }
         pending++;
@@ -79,4 +103,60 @@ export function applyFormationPressure(host: ApiOptions, directory: string, stor
             pending--;
         });
     };
+}
+
+class FormationLoad {
+    private readonly path: string;
+    private readonly queue: (() => Response | Promise<Response>)[] = [];
+    private active = 0;
+    private ordinal = 0;
+
+    constructor(path: string) {
+        this.path = path;
+    }
+
+    enqueue(read: () => Response | Promise<Response>, expires: number, requested: number): void {
+        const count = Math.min(requested, FORMATION_LOAD_LIMIT - this.ordinal - this.queue.length);
+        for (let index = 0; index < count; index++) {
+            this.queue.push(read);
+        }
+        while (this.queue.length && this.active < FORMATION_LOAD_CONCURRENCY) {
+            void this.run(expires);
+        }
+    }
+
+    private async run(expires: number): Promise<void> {
+        this.active++;
+        try {
+            while (this.queue.length) {
+                if (Date.now() >= expires) {
+                    this.queue.length = 0;
+                    return;
+                }
+                const read = this.queue.shift();
+                if (!read) {
+                    return;
+                }
+                const ordinal = ++this.ordinal;
+                this.record('started', ordinal, null);
+                let status = 0;
+                try {
+                    const response = await read();
+                    await response.arrayBuffer();
+                    status = response.status;
+                }
+                catch {
+                    // Only record the failure status. Thrown errors can include sensitive URLs.
+                }
+                this.record('released', ordinal, status);
+            }
+        }
+        finally {
+            this.active--;
+        }
+    }
+
+    private record(kind: 'started' | 'released', ordinal: number, status: number | null): void {
+        appendFileSync(this.path, JSON.stringify({ kind, ordinal, atEpochMs: Date.now(), status }) + '\n');
+    }
 }

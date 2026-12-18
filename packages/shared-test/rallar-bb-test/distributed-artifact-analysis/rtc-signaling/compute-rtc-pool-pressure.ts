@@ -122,6 +122,7 @@ function recordTiming(
     // The driver uses a fractional clock, while both wall-clock observations truncate to milliseconds.
     const elapsed = Math.floor(queryPreSendMs + queryResponseMs + queryCompletionMs);
     group.push({
+        operation: timing.operation,
         key,
         message,
         start: timing.atEpochMs - timing.durationMs,

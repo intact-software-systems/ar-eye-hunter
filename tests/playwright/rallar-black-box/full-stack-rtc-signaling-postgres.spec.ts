@@ -21,8 +21,14 @@ import {
     agentsPerBrowser,
     verifyGroupReadReplay
 } from '../../../apps/rallar-black-box/scripts/postgres-observation/delay-group-reads.ts';
-import { FORMATION_PRESSURE_MS } from '../../../apps/rallar-black-box/scripts/postgres-observation/formation-pressure.ts';
+import {
+    FORMATION_LOAD_CONCURRENCY,
+    FORMATION_LOAD_LIMIT,
+    FORMATION_PRESSURE_MS,
+    readFormationPressure
+} from '../../../apps/rallar-black-box/scripts/postgres-observation/formation-pressure.ts';
 import { RTC_DISPATCH_GAPS_MS } from '../../../apps/rallar-black-box/scripts/postgres-observation/observe-rtc-dispatch.ts';
+import { readRtcReserve } from '../../../apps/rallar-black-box/scripts/postgres-observation/rtc-pool-reservation.ts';
 import { startPostgresWaitSampling } from '../../../apps/rallar-black-box/scripts/postgres-observation/start-postgres-wait-sampling.ts';
 import { successfulEnqueueTime } from '../../../apps/rallar-black-box/scripts/postgres-observation/successful-enqueue-time.ts';
 import { toSafeApiTimingRecord } from '../../../apps/rallar-black-box/scripts/to-safe-api-timing-record.ts';
@@ -31,6 +37,7 @@ import { computeRtcPoolPressure } from '../../../packages/shared-test/rallar-bb-
 import type { RtcSignalingTrace } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-signaling-trace.ts';
 import { computeRtcTeardownReport } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-teardown-report.ts';
 import { computeFormationPressure } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-formation-pressure.ts';
+import { computePublisherPool } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-publisher-pool.ts';
 import { computePublisherReplay } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-publisher-replay.ts';
 import { computeRetryFleet } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-retry-fleet.ts';
 import {
@@ -85,6 +92,8 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         readFullStackApiBaseUrl({ VITE_RALLAR_API_BASE_URL: process.env.VITE_RALLAR_API_BASE_URL_C })
     ];
     const variant = process.env.RALLAR_BLACK_BOX_SIGNALING_VARIANT ?? 'coordinated';
+    const reserve = readRtcReserve(process.env);
+    const formation = readFormationPressure(process.env);
     const answerDelay = readAnswerDelayMode();
     const replay = readRetryReplayMode(process.env);
     expect(new Set(apiUrls).size, 'Replica rotation requires three distinct API endpoints').toBe(3);
@@ -218,9 +227,18 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         );
         const pressure = pools.map((pool, index) => computeRtcPoolPressure(records[index], pool));
         await writeFile(join(storage, 'analysis', 'rtc-pool.json'), JSON.stringify(pressure, null, 2), { mode: 0o600 });
+        const publisherPools = computePublisherPool({
+            trace,
+            records,
+            pressure,
+            pools,
+            firstCleanupAtEpochMs: teardown.firstCleanupAtEpochMs
+        });
+        await writeFile(join(storage, 'analysis', 'rtc-publisher-pool.json'), JSON.stringify(publisherPools, null, 2), {
+            mode: 0o600
+        });
         const journals = new Set(await readdir(storage));
         if (process.env.RALLAR_BLACK_BOX_SCHEDULING_DELAY === 'dispatch-control') {
-            const pressureEnabled = process.env.RALLAR_BLACK_BOX_FORMATION_PRESSURE !== undefined;
             const markerFile = 'formation-pressure-start.json';
             const marker: ApiJsonValue = journals.has(markerFile)
                 ? JSON.parse(await readFile(join(storage, markerFile), 'utf8'))
@@ -233,14 +251,23 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
                 }));
                 const directory = join(storage, 'api-' + new URL(url).port);
                 const server = await readJournal(join(directory, 'socket.jsonl'));
-                const formationPressure = pressureEnabled
-                    ? computeFormationPressure({
+                const formationPressure = [];
+                const modes = formation === 'paired' ? ['delay', 'load'] as const : formation ? [formation] : [];
+                for (const mode of modes) {
+                    const journal = formation === 'paired' && mode === 'load'
+                        ? 'formation-load.jsonl'
+                        : 'formation-pressure.jsonl';
+                    formationPressure.push(computeFormationPressure({
                         marker,
-                        events: await readJournal(join(directory, 'formation-pressure.jsonl')),
+                        events: await readJournal(join(directory, journal)),
                         firstCleanupAtEpochMs: teardown.firstCleanupAtEpochMs,
-                        delayMs: FORMATION_PRESSURE_MS
-                    })
-                    : null;
+                        timings: records[index],
+                        pool: pools[index],
+                        treatment: mode === 'delay'
+                            ? { mode, delayMs: FORMATION_PRESSURE_MS }
+                            : { mode, limit: FORMATION_LOAD_LIMIT, concurrency: FORMATION_LOAD_CONCURRENCY }
+                    }));
+                }
                 return {
                     expected: agents.length,
                     formationPressure,
@@ -256,8 +283,9 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
                 mode: 0o600
             });
             for (const { expected, evidence, formationPressure } of replicas) {
-                if (formationPressure) {
-                    expect.soft(formationPressure.verified, 'No complete closing formation hold before cleanup')
+                for (const observation of formationPressure) {
+                    expect.soft(observation.failed, 'Failed formation reads').toBe(0);
+                    expect.soft(observation.verified, 'No complete closing formation exposure before cleanup')
                         .toBeGreaterThan(0);
                 }
                 expect.soft(evidence?.observedAgents, 'Missing browser socket observations').toBe(expected);
@@ -300,52 +328,67 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
                 ),
                 'Missing receiver lifetime and ALM admission'
             ).toBe(true);
-            const { assignments } = pressure[0];
             expect(
                 trace.answerReceivers.some((row) =>
                     row.inbound?.claim?.stage === 'claimed' && row.inbound.claim.firstVisitAtEpochMs !== null
                 ),
                 'Missing browser selector and claim evidence'
             ).toBe(true);
-            expect(assignments.length, 'Missing driver assignment boundaries on A').toBeGreaterThan(0);
-            const waiting = assignments.filter((row) => row.waiting !== null);
-            expect(waiting.every((row) => row.ahead !== null), 'Missing queue snapshot for waiting query').toBe(true);
-            const blocked = waiting.filter((row) => row.ahead?.head === 'transaction');
-            expect(blocked.length, 'No waits behind a transaction on A').toBeGreaterThan(0);
-            expect(blocked.every((row) => row.transactionPick !== null), 'Missing transaction eligibility').toBe(true);
             if (process.env.RALLAR_BLACK_BOX_GROUP_READ_REPLAY === '1') {
                 await verifyGroupReadReplay(storage, expectedAgents);
             }
-            for (const pool of pools.slice(1)) {
-                expect(
-                    pool.some((row) =>
-                        isApiJsonObject(row) && row.kind === 'query' &&
-                        (row.assignmentMs != null || row.ahead != null || row.transactionPick != null)
-                    )
-                )
-                    .toBe(false);
-            }
-            const counts = records.map((rows) =>
-                rows.filter((row) => row.component === 'rtc-signaling-dispatch').length
-            );
-            const dequeues = records[0].filter((row) =>
-                row.component === 'rtc-signaling-queue' && row.operation === 'dequeued'
-            );
-            expect(counts[0], 'Missing delivery timings on replica A').toBe(dequeues.length);
-            expect(counts.slice(1)).toEqual([0, 0]);
-            const traced = trace.observedQueue.filter((queue) => queue.dispatches.length);
-            expect(traced).toHaveLength(1);
-            const rows = traced[0].dispatches.toSorted((a, b) => a.ordinal - b.ordinal);
-            expect(rows.length).toBeGreaterThanOrEqual(RTC_DISPATCH_GAPS_MS.length);
-            expect(rows.length).toBe(counts[0]);
-            for (const [index, row] of rows.entries()) {
-                const target = delayMode === 'sustained' ? RTC_DISPATCH_GAPS_MS[index] ?? 0 : 0;
-                expect(row.ordinal).toBe(index + 1);
-                expect(row.requestedMs).toBe(target);
-                if (target === 0) {
-                    expect(row.heldMs).toBe(0);
+            for (const [index, replica] of publisherPools.entries()) {
+                const enabled = index === 0 || delayMode === 'dispatch-control';
+                const dequeues = records[index].filter((row) =>
+                    row.component === 'rtc-signaling-queue' && row.operation === 'dequeued'
+                );
+                expect(replica.dispatches).toBe(enabled ? dequeues.length : 0);
+                if (!enabled) {
+                    expect(
+                        pools[index].some((row) =>
+                            isApiJsonObject(row) && row.kind === 'query' &&
+                            (row.assignmentMs != null || row.ahead != null || row.transactionPick != null)
+                        )
+                    ).toBe(false);
+                    continue;
                 }
-                expect(row.resumedAtEpochMs - row.startedAtEpochMs).toBeGreaterThanOrEqual(target - 2);
+                expect(replica.publisher, 'No unique publisher for replica ' + index).not.toBeNull();
+                const queue = trace.observedQueue.find((row) => row.publisher === replica.publisher);
+                const rows = queue?.dispatches.toSorted((a, b) => a.ordinal - b.ordinal) ?? [];
+                expect(rows.length).toBe(replica.dispatches);
+                if (index === 0) {
+                    expect(rows.length).toBeGreaterThanOrEqual(RTC_DISPATCH_GAPS_MS.length);
+                }
+                const { assignments } = pressure[index];
+                expect(assignments.length, 'Missing assignment boundaries on replica ' + index).toBeGreaterThan(0);
+                const waiting = assignments.filter((row) => row.waiting !== null);
+                expect(waiting.every((row) => row.ahead !== null), 'Missing queue snapshot for waiting query').toBe(
+                    true
+                );
+                const blocked = waiting.filter((row) => row.ahead?.head === 'transaction');
+                if (index === 0 && !reserve) {
+                    expect(blocked.length, 'No waits behind a transaction on A').toBeGreaterThan(0);
+                }
+                expect(blocked.every((row) => row.transactionPick !== null), 'Missing transaction eligibility').toBe(
+                    true
+                );
+                if (delayMode === 'dispatch-control') {
+                    const route = reserve ? 'localReserved' : 'localShared';
+                    expect(
+                        replica.beforeCleanup?.byRoute[route].assignments,
+                        'Missing pre-cleanup generation assignments on replica ' + index
+                    ).toBeGreaterThan(0);
+                    expect(replica.reservedReads).toBe(reserve ? replica.generationReads : 0);
+                }
+                for (const [position, row] of rows.entries()) {
+                    const target = delayMode === 'sustained' ? RTC_DISPATCH_GAPS_MS[position] ?? 0 : 0;
+                    expect(row.ordinal).toBe(position + 1);
+                    expect(row.requestedMs).toBe(target);
+                    if (target === 0) {
+                        expect(row.heldMs).toBe(0);
+                    }
+                    expect(row.resumedAtEpochMs - row.startedAtEpochMs).toBeGreaterThanOrEqual(target - 2);
+                }
             }
         }
         else if (delayMode !== undefined) {

@@ -8,7 +8,8 @@ import { successfulEnqueueTime } from './successful-enqueue-time.ts';
 
 export async function replayRtcSchedulingDelay(
     directory: string,
-    mode: string
+    mode: string,
+    reserve: boolean
 ): Promise<void> {
     const dispatchMode = mode === 'dispatch-control' || mode === 'sustained';
     const { PORT, RALLAR_BLACK_BOX_STORAGE_DIR: storage, VITE_RALLAR_API_BASE_URL: primary } = process.env;
@@ -21,8 +22,9 @@ export async function replayRtcSchedulingDelay(
     ) {
         throw new Error('Scheduling treatment requires one isolated local PostgreSQL fleet');
     }
-    if (readFormationPressure(process.env)) {
-        installFormationPressure(directory, storage);
+    const formation = readFormationPressure(process.env);
+    if (formation) {
+        installFormationPressure(directory, storage, formation);
     }
     if (mode === 'dispatch-control') {
         // Resolve the same adapter instance that the API copies into its Bun.serve options.
@@ -30,7 +32,8 @@ export async function replayRtcSchedulingDelay(
         const { websocket } = await import(import.meta.resolve('hono/bun', api.href));
         observeApiSockets(directory, websocket);
     }
-    if (PORT !== new URL(primary).port) {
+    const isPrimary = PORT === new URL(primary).port;
+    if (!isPrimary && mode !== 'dispatch-control') {
         return;
     }
     if (dispatchMode) {
@@ -40,12 +43,15 @@ export async function replayRtcSchedulingDelay(
     const { sql } = await connectDisposablePostgres('rtc-scheduling-delay');
     await sql.end();
     if (dispatchMode) {
-        enableQueueObservation();
+        enableQueueObservation(reserve);
         const { ALInboundAdmittedDelivery } = await import(
             '../../../../packages/shared/alm/inbound/al-inbound-admitted-delivery.ts'
         );
         const { observeRtcDispatch } = await import('./observe-rtc-dispatch.ts');
         observeRtcDispatch(ALInboundAdmittedDelivery.prototype, mode, console.info);
+        if (!isPrimary) {
+            return;
+        }
         const { delayFirstAnswer, readAnswerDelayMode } = await import('./answer-delay.ts');
         const treatment = readAnswerDelayMode();
         if (treatment) {

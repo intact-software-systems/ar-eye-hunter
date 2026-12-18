@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { RtcPoolReservation } from './rtc-pool-reservation.ts';
 
 interface Job {
     readonly lease?: boolean;
@@ -88,12 +89,15 @@ export function observePick({ arrival, head, connections, opening }: PickInput):
     };
 }
 
-export function enableQueueObservation(): void {
+let reserveReads = false;
+
+export function enableQueueObservation(reserve: boolean): void {
+    reserveReads = reserve;
     enabled = true;
 }
 
 // The verified client must load the driver before we can verify its identity.
-// Only pools created afterwards on the disposable primary receive observers.
+// Only pools created afterwards on the disposable replicas receive observers.
 export function observeWaiting(waiting: Waiting): Waiting {
     if (!enabled) {
         return waiting;
@@ -140,6 +144,13 @@ export function observeWaiting(waiting: Waiting): Waiting {
     return waiting;
 }
 
+export function createRtcReservation(
+    acquire: ConstructorParameters<typeof RtcPoolReservation>[0],
+    max: number
+): RtcPoolReservation | undefined {
+    return enabled ? new RtcPoolReservation(acquire, max, reserveReads) : undefined;
+}
+
 export function recordAssignment(trace?: object): void {
     if (enabled && trace) {
         assignments.set(trace, performance.now());
@@ -176,6 +187,19 @@ export function installQueueObservation(): void {
                     }
                     source = source.replace(anchor, replacement);
                 }
+                replaceOnce(
+                    '  return pool\n',
+                    '  const rtcReserve = createRtcReservation(() => lease(\'reserve\'),options.max)\n  return pool\n'
+                );
+                replaceOnce(
+                    'const free = !lease',
+                    'if (!lease && rtcReserve?.route(q,built.text)) return\n    const free = !lease'
+                );
+                replaceOnce(
+                    '    if (ending)\n      return ending',
+                    '    void rtcReserve?.release()\n    if (ending)\n      return ending'
+                );
+                replaceOnce('  function close() {', '  function close() {\n    void rtcReserve?.release()');
                 replaceOnce('waiting = Queue()', 'waiting = observeWaiting(Queue())');
                 replaceOnce('job.q.connection = c', 'recordAssignment(job.q.trace)\n    job.q.connection = c');
                 replaceOnce('waiting.push(wait(job))\n    drain()', 'waiting.push(wait(job))\n    drain(job)');
@@ -196,7 +220,7 @@ export function installQueueObservation(): void {
         break
       }`
                 );
-                const hooks = 'import { observeWaiting, observePick, recordAssignment } from ' +
+                const hooks = 'import { createRtcReservation, observeWaiting, observePick, recordAssignment } from ' +
                     JSON.stringify(fileURLToPath(import.meta.url)) + '\n';
                 return { contents: hooks + source, loader: 'js' };
             });
