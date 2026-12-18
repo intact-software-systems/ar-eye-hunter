@@ -10,7 +10,7 @@ import type {
     ALReadyable,
     ALSeqRange
 } from '../../al-contracts/al-runtime.ts';
-import { isALOrderingSnapshotLive, toALOrderingTrackKey } from '../../al-contracts/al-runtime.ts';
+import { toALOrderingTrackKey } from '../../al-contracts/al-runtime.ts';
 import {
     PersistenceWriteExpiredError,
     requireLivePersistenceWrite
@@ -109,6 +109,10 @@ import {
     type ALSessionConversationList,
     type ALSessionConversationStore
 } from './session-conversation/al-session-conversation-read.ts';
+import {
+    computeALOrderingRecordEndMs,
+    isALOrderingRecordLive
+} from './session-conversation/al-session-conversation.ts';
 
 export interface ALInboundMessageOwner {
     readonly msgId: string;
@@ -731,7 +735,7 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         }
         const snapshot = await database.read(this.toOrderingKey(trackKey), decodeALInboundOrderingSnapshot);
         // A store without a cap evicts nothing, so it reads no row; a live snapshot was never evicted.
-        const evicted = !isALOrderingSnapshotLive(snapshot, this.orderingTrackTtlMs, nowMs) &&
+        const evicted = !isALOrderingRecordLive(snapshot, this.orderingTrackTtlMs, nowMs) &&
             this.maxOrderingTracks !== undefined &&
             await readALInboundOrderingTrackEvicted({
                 database,
@@ -849,7 +853,7 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         const snapshot = await this.backend.readWithin((session) =>
             session.read(this.toOrderingKey(trackKey), decodeALInboundOrderingSnapshot)
         );
-        return isALOrderingSnapshotLive(snapshot, this.orderingTrackTtlMs, nowMs) ? snapshot : undefined;
+        return isALOrderingRecordLive(snapshot, this.orderingTrackTtlMs, nowMs) ? snapshot : undefined;
     }
 
     private async readDeliveryProgress(
@@ -1142,7 +1146,7 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
                 return await tx.set(
                     this.toOrderingKey(mutation.trackKey),
                     mutation.snapshot,
-                    mutation.snapshot.updatedAtMs + this.orderingTrackTtlMs
+                    computeALOrderingRecordEndMs(mutation.snapshot, this.orderingTrackTtlMs)
                 );
             case 'set-supersedence-latest':
                 return await tx.set(

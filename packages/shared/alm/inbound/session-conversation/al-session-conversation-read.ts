@@ -1,4 +1,4 @@
-import { isALOrderingSnapshotLive, type ALOrderingTrackSnapshot } from '../../../al-contracts/al-runtime.ts';
+import type { ALOrderingTrackSnapshot } from '../../../al-contracts/al-runtime.ts';
 import { Either } from '../../../resilience/Either.ts';
 import type { ALAdmissionBackend } from '../../al-admission-backend.ts';
 import { ALAdmissionCorruptionError, decodeALAdmissionValue } from '../../al-admission-decoder.ts';
@@ -19,7 +19,12 @@ import {
     type ALInboundResolvedDeliverySnapshot
 } from '../al-inbound-ordering-validation.ts';
 import type { ALInboundDurableEffectWrite } from '../al-inbound-work-entry.ts';
-import { isALSessionConversation, toALSessionNotices, type ALSessionConversation } from './al-session-conversation.ts';
+import {
+    isALOrderingRecordLive,
+    isALSessionConversation,
+    toALSessionNotices,
+    type ALSessionConversation
+} from './al-session-conversation.ts';
 
 /** A session's conversation as a look reads it: its record, its held copies and its delivery progress, read together. */
 export interface ALSessionConversationRead {
@@ -75,7 +80,7 @@ export function toALSessionConversationRead(
 ): ALSessionConversationRead {
     const { observations, nowMs, orderingTrackTtlMs } = track;
     const snapshot = observations.ordering?.snapshot;
-    const live = isALOrderingSnapshotLive(snapshot, orderingTrackTtlMs, nowMs);
+    const live = isALOrderingRecordLive(snapshot, orderingTrackTtlMs, nowMs);
     return {
         trackKey,
         nowMs,
@@ -104,7 +109,7 @@ export async function readALSessionConversationListings(
     const decoded = rows.map((row) => ({ trackKey: row.key.slice(prefix.length), verdict: row.value }));
     return {
         conversations: decoded.flatMap(({ trackKey, verdict }) =>
-            isALSessionConversation(verdict.right) && isALOrderingSnapshotLive(verdict.right, orderingTrackTtlMs, nowMs)
+            isALSessionConversation(verdict.right) && isALOrderingRecordLive(verdict.right, orderingTrackTtlMs, nowMs)
                 ? [{ trackKey, conversation: verdict.right }]
                 : []
         ),

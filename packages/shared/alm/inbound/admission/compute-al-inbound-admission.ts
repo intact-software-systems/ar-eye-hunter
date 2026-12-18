@@ -2,7 +2,6 @@ import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type { ALAckStatus } from '../../../al-contracts/al-control.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../../al-contracts/al-message-resource-limits.ts';
 import type { ALMessageHandlingPlan } from '../../../al-contracts/al-policy.ts';
-import { isALOrderingSnapshotLive } from '../../../al-contracts/al-runtime.ts';
 import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { isALLogicalReceiptMode } from '../../../al-contracts/validate-al-ack-support.ts';
 import { resolveExpireAtTimestampWithFallback } from '../../ALStoreRetention.ts';
@@ -42,6 +41,7 @@ import {
     prepareALInboundCommitBundle,
     type ALInboundEffectFacts
 } from '../prepare-al-inbound-commit-bundle.ts';
+import { isALOrderingRecordLive } from '../session-conversation/al-session-conversation.ts';
 import { toALInboundArmedSessionRead } from '../session-conversation/to-al-inbound-armed-session-read.ts';
 import {
     markALPendingAckLocalReadySnapshot,
@@ -131,7 +131,7 @@ function computeALInboundMessageRead(
         retention: read.retention,
         durability: read.durability,
         supersedence: read.supersedence,
-        orderingSnapshot: isALOrderingSnapshotLive(read.orderingSnapshot, read.orderingTrackTtlMs, read.nowMs)
+        orderingSnapshot: isALOrderingRecordLive(read.orderingSnapshot, read.orderingTrackTtlMs, read.nowMs)
             ? read.orderingSnapshot
             : undefined,
         orderingAcceptance: computeALInboundOrderingAcceptance(read, true),

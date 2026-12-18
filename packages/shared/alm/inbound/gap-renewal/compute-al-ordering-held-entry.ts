@@ -1,6 +1,5 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type { ALOrderingObservation, ALOrderingTrackSnapshot, ALSeqRange } from '../../../al-contracts/al-runtime.ts';
-import { isALOrderingSnapshotLive } from '../../../al-contracts/al-runtime.ts';
 import { computeALOrderingEntry } from '../../compute-al-ordering-observation.ts';
 import { toALInboundBufferedPriorSeqs, type ALInboundBufferedCopy } from '../admission/al-inbound-delivery-progress.ts';
 import {
@@ -8,6 +7,7 @@ import {
     toALOrderingTrackStartSeq,
     type ALOrderingTrackStartInput
 } from '../admission/is-al-ordering-track-start-owed.ts';
+import { isALOrderingRecordLive } from '../session-conversation/al-session-conversation.ts';
 
 /** A gap timer's range, and the copy that revealed it with what that copy's plan says. */
 export interface ALOrderingHeldStartRangeInput {
@@ -69,7 +69,7 @@ export function isALOrderingHeldStartRange(input: ALOrderingHeldStartRangeInput)
  */
 export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInput): ALOrderingHeldEntry | undefined {
     const { trackKey } = input;
-    const snapshot = isALOrderingSnapshotLive(input.snapshot, input.trackTtlMs, input.nowMs)
+    const snapshot = isALOrderingRecordLive(input.snapshot, input.trackTtlMs, input.nowMs)
         ? input.snapshot
         : undefined;
     const passedSeq = snapshot?.bufferedSeqs.at(-1);

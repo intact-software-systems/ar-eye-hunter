@@ -7,7 +7,7 @@ import type {
     ALOrderingTrackSnapshot,
     ALSeqRange
 } from '../al-contracts/al-runtime.ts';
-import { isALOrderingSnapshotLive, toALOrderingTrackKey } from '../al-contracts/al-runtime.ts';
+import { toALOrderingTrackKey } from '../al-contracts/al-runtime.ts';
 import { isALOrderingTrackStartOwed } from './inbound/admission/is-al-ordering-track-start-owed.ts';
 import {
     computeALOrderingMissingSpan,
@@ -16,6 +16,7 @@ import {
     type ALOrderingObserver
 } from './inbound/admission/resolve-al-ordering-observer-role.ts';
 import {
+    isALOrderingRecordLive,
     isALSessionConversation,
     type ALSessionConversationName
 } from './inbound/session-conversation/al-session-conversation.ts';
@@ -154,7 +155,7 @@ function toOrderingTrack(input: ComputeALOrderingObservationInput): ALOrderingTr
     if (trackKey === undefined || seq === undefined || input.role === 'none') {
         return undefined;
     }
-    const snapshot = isALOrderingSnapshotLive(input.snapshot, input.trackTtlMs, input.nowMs)
+    const snapshot = isALOrderingRecordLive(input.snapshot, input.trackTtlMs, input.nowMs)
         ? input.snapshot
         : undefined;
     return {
