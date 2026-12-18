@@ -4,7 +4,7 @@ import { adjacentCell, AREA, computeVolume, GRID_SIZE, MAX_DEPTH } from '../../.
 import { extrude } from '../../../../apps/fjordfall/src/library/village/village-drawing.ts';
 import { sampleAnimation } from '../../../../apps/fjordfall/src/parts/animation.ts';
 import { assemble } from '../../../../apps/fjordfall/src/parts/assembly/invention.ts';
-import { fitKitPart, workshopKit, type KitChoice } from '../../../../apps/fjordfall/src/parts/assembly/workshop-kit.ts';
+import { workshopKit, type KitChoice } from '../../../../apps/fjordfall/src/parts/assembly/workshop-kit.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
@@ -14,8 +14,7 @@ const base = { ...createObject(world, 'house', { x: 0, z: 8 }), sketch: extrude(
 
 function attach(base: WorldObject, kind: KitChoice['kind']) {
     const choice = workshopKit(world, base).find((option) => option.kind === kind)!;
-    const assembled = assemble({ base, donor: choice.item, side: choice.side, divisor: choice.divisor, id: kind });
-    const result = typeof assembled === 'string' ? assembled : fitKitPart(assembled, choice);
+    const result = assemble({ base, donor: choice.item, side: choice.side, divisor: choice.divisor, id: kind, kit: choice.kind });
     if (typeof result === 'string') {
         throw Error(result);
     }
@@ -74,8 +73,6 @@ it('hinges outward and lets the player operate both the door and lamp without re
     expect(door.pivot % 64).toBe(27);
     expect(computeVolume(base.sketch).cells[door.pivot - AREA]).toBe(5);
     expect(sampleAnimation(door.clip!, 1).rotation).toEqual([0, -90, 0]);
-    const lamp = workshopKit(world, base).find((option) => option.kind === 'Lamp')!;
-    expect(fitKitPart(house, lamp)).toMatch(/new kit part/i);
     const lit = attach(house, 'Lamp');
     expect(lit.parts![0]).toEqual(door);
     expect(lit.parts![1].ability).toBe('Light up');

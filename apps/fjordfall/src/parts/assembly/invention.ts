@@ -5,6 +5,7 @@ import type { WorldObject } from '../../world/fjord-world.ts';
 import { createPart, type ObjectPart } from '../part-selection.ts';
 import { attachmentPivot, fitAttachment } from './attachment-fit.ts';
 import { joinPaint } from './join-paint.ts';
+import type { KitChoice } from './workshop-kit.ts';
 
 export const sides = ['Top', 'Bottom', 'Left', 'Right', 'Front'] as const;
 export interface Assembly {
@@ -14,7 +15,8 @@ export interface Assembly {
     readonly divisor: 1 | 2 | 4;
     readonly id: string;
     readonly offset?: readonly [number, number];
-    readonly pivot?: 'Hinge' | 'Centre';
+    readonly pivot?: 'Fixed' | 'Hinge' | 'Centre';
+    readonly kit?: KitChoice['kind'];
 }
 
 export function sampleDrawing(donor: WorldObject, divisor: number) {

@@ -31,8 +31,13 @@ test('attach a saved trout to a boot and play with the invention as one creation
     await button(page, 'Redo').click();
     await button(page, 'Combine').click();
     await page.getByLabel('Copy from').selectOption({ label: 'Creation 1 · My creations' });
+    await expect(button(page, 'Fixed')).toHaveAttribute('aria-pressed', 'true');
+    await expect(button(page, 'Test pivot')).toBeDisabled();
     await button(page, 'Quarter').click();
     await button(page, 'Bottom').click();
+    await button(page, 'Hinge').click();
+    await button(page, 'Test pivot').click();
+    await picture(page, 'saved-hinge');
     await button(page, 'Turn view').click();
     await button(page, 'Attach part').click();
     await button(page, 'Try it').click();
@@ -53,7 +58,11 @@ test('attach a saved trout to a boot and play with the invention as one creation
     expect(world.objects).toHaveLength(2);
     expect(world.objects[0].parts).toBeUndefined();
     expect(world.objects[1].parts).toHaveLength(2);
-    expect(world.objects[1].parts?.[1].name).toBe('Creation 1 (2)');
+    expect(world.objects[1].parts?.[1]).toMatchObject({
+        name: 'Creation 1 (2)',
+        ability: 'Interact',
+        clip: { name: 'Hinge', loop: false }
+    });
     expect(world.objects[1].parts?.[1].blocks.length).toBeLessThan(world.objects[1].parts![0].blocks.length);
     expect(world.objects[1].parts?.[0]).toMatchObject({ name: 'Creation 1', clip: { name: 'Spin' } });
 });

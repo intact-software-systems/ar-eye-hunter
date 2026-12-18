@@ -6,6 +6,7 @@ import { createClip, sampleAnimation } from '../../../../apps/fjordfall/src/part
 import { assemble, type Assembly } from '../../../../apps/fjordfall/src/parts/assembly/invention.ts';
 import { createPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import { focusTool } from '../../../../apps/fjordfall/src/parts/selection-draft.ts';
+import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { inspectWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
@@ -22,6 +23,30 @@ function attached(options: Partial<Assembly>) {
     }
     return item;
 }
+
+it('keeps two originals intact and makes the snapped hinge work in Play after reopening', () => {
+    const originals = structuredClone([base, wing]);
+    const fixed = attached({ pivot: 'Fixed' });
+    expect(fixed.parts![0].ability).toBe('Manual');
+    expect(fixed.parts![0].clip).toBeUndefined();
+    const hinged = attached({ pivot: 'Hinge' });
+    const saved = inspectWorld(JSON.parse(JSON.stringify({ ...world, objects: [hinged] })));
+    expect.assert(saved.world);
+    const part = saved.world.objects[0].parts![0];
+    expect(part).toMatchObject({ pivot: 2081, axis: 'y', ability: 'Interact', clip: { name: 'Hinge', loop: false } });
+    expect(Math.abs(sampleAnimation(part.clip!, 1).rotation[1])).toBe(90);
+    const play = new SoloPlay(saved.world);
+    const frame = play.advance(1 / 60, { ...idleInput, interact: true });
+    expect(frame.poses[0].animations.map((animation) => animation.id)).toEqual([part.id]);
+    expect([base, wing]).toEqual(originals);
+});
+
+it('swings a wide front copy outward from its supported edge instead of into the base', () => {
+    const support = { ...base, sketch: { ...base.sketch, overrides: { 2077: 3, 2080: 3, 2083: 3 } } };
+    const part = attached({ base: support, side: 'Front', pivot: 'Hinge' }).parts![0];
+    expect(part.pivot).toBe(AREA + 2077);
+    expect(sampleAnimation(part.clip!, 1).rotation).toEqual([0, -90, 0]);
+});
 
 it.each([1, 2, 4] as const)('keeps a rendered wing anchored after fitting at divisor %s, rescaling and reopening', (divisor) => {
     const bird = attached({ divisor });

@@ -15,7 +15,7 @@ import { createClip, sampleAnimation } from '../animation.ts';
 import { focusTool } from '../selection-draft.ts';
 import { assemble, sides, type Assembly } from './invention.ts';
 import { useJointDrag } from './joint-drag.ts';
-import { attachmentHint, fitKitPart, orientKitPart, workshopKit, type KitChoice } from './workshop-kit.ts';
+import { attachmentHint, orientKitPart, workshopKit, type KitChoice } from './workshop-kit.ts';
 import './combine.css';
 
 export function Combine({ studio, item }: RuleFocus) {
@@ -68,7 +68,7 @@ function startFit(choice: DrawingChoice | KitChoice, index: number): Fit {
         side: 'kind' in choice ? choice.side : 'Top',
         divisor: 'kind' in choice ? choice.divisor : 2,
         offset: [0, 0],
-        pivot: 'Hinge'
+        pivot: 'kind' in choice && (choice.kind === 'Wing' || choice.kind === 'Door') ? 'Hinge' : 'Fixed'
     };
 }
 
@@ -80,10 +80,7 @@ function useAssembly({ studio, base, choices, close }: AssemblyProps) {
     const choice = choices[fit.index];
     const kit = 'kind' in choice ? choice : undefined;
     const donor = useMemo(() => kit ? orientKitPart(kit, fit.side) : choice.item, [choice, kit, fit.side]);
-    const model = useMemo(() => {
-        const result = assemble({ base, donor, id, ...fit });
-        return kit && typeof result !== 'string' ? fitKitPart(result, kit) : result;
-    }, [base, donor, id, fit, kit]);
+    const model = useMemo(() => assemble({ base, donor, id, ...fit, kit: kit?.kind }), [base, donor, id, fit, kit]);
 
     function adjust(next: Partial<typeof fit>) {
         pose(false);
@@ -113,18 +110,18 @@ function useAssembly({ studio, base, choices, close }: AssemblyProps) {
     return { kit, model, donor, error, keep, fit, adjust, test, pose };
 }
 
-function usePivotPreview({ model, test, fit }: ReturnType<typeof useAssembly>) {
+function usePivotPreview({ model, test }: ReturnType<typeof useAssembly>) {
     return useMemo(() => {
         if (!test || typeof model === 'string') {
             return;
         }
         const part = model.parts!.at(-1)!;
-        const clip = part.clip ?? createClip(fit.pivot === 'Hinge' ? 'Flap' : 'Spin', part.axis, part.travel);
+        const clip = part.clip ?? createClip('Spin', part.axis, part.travel);
         return {
             ...focusTool(model.id, part),
-            pose: sampleAnimation(clip, part.clip ? 1 : fit.pivot === 'Hinge' ? 1 / 3 : 1 / 8)
+            pose: sampleAnimation(clip, part.clip ? 1 : 1 / 8)
         };
-    }, [model, test, fit.pivot]);
+    }, [model, test]);
 }
 
 function AssemblyEditor(props: AssemblyProps) {
@@ -171,7 +168,7 @@ function AssemblyEditor(props: AssemblyProps) {
             )}
             <div className="invention-options">
                 <button onClick={() => turn(yaw + Math.PI / 4)}>Turn view</button>
-                <button disabled={invalid} aria-pressed={test} onClick={() => pose(!test)}>
+                <button disabled={invalid || fit.pivot === 'Fixed'} aria-pressed={test} onClick={() => pose(!test)}>
                     Test pivot
                 </button>
                 <button className="primary" disabled={invalid} onClick={keep}>Attach part</button>
@@ -207,10 +204,11 @@ function AttachmentOptions({ kit, fit, adjust }: ReturnType<typeof useAssembly>)
                 ))}
             </div>
             <div className="invention-options" role="group" aria-label="Pivot">
-                {(['Hinge', 'Centre'] as const).map((pivot) => (
+                {(['Fixed', 'Hinge', 'Centre'] as const).map((pivot) => (
                     <button
                         key={pivot}
-                        disabled={kit?.kind === 'Door' && pivot !== 'Hinge'}
+                        disabled={kit?.kind === 'Door' && pivot !== 'Hinge' ||
+                            kit?.kind === 'Lamp' && pivot !== 'Fixed'}
                         aria-pressed={fit.pivot === pivot}
                         onClick={() => adjust({ pivot, offset: fit.offset })}
                     >

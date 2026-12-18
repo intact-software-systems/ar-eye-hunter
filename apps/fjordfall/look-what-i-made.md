@@ -185,3 +185,7 @@ In Sandbox walk diagonally right from Shell Harbour to the gate. Choose **Make a
 ### Find Puffin Spires
 
 Look right from Shell Harbour. Line up the two striped arches and follow the flashing Harbour light across the water. Look for the puffin on the snow. Try the Cliff glider from the wooden shelf or build there. Signal from Puffin Spires to light the way home.
+
+### Fit two drawings
+
+Place your first drawing, draw another and open **Parts → Combine**. Choose the saved piece, bring its edge against the drawing and try **Fixed** or **Hinge**. Drag the joint to move it. Preview the swing, attach and use Undo to try again. In play interact with the joined creation. Free placement still works in Build.
