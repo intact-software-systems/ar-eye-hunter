@@ -633,9 +633,58 @@ describe('a session whose claim writes its lease only while the app still holds 
         expect(holding.heard).toEqual([1, 2, 'handled 2', 3]);
     });
 
+    // The lease's write finds the slot gone: the page writes it once, and the copy ends with its slot.
+    it.each(STORAGES)('on %s, writes no lease again once its write finds the slot gone', async (storage) => {
+        const attempts: number[] = [];
+        const hold = createHold(2);
+        const holding = createHoldingPage(`lease-gone-${storage}`, storage, hold, {
+            overrides: {
+                commitDeliveryLease: async () => {
+                    attempts.push(Date.now() - T0);
+                    vi.setSystemTime(Date.now() + 100);
+                    return 'gone';
+                }
+            }
+        });
+        await admit(holding.page, { seq: 1, priorSeq: 0 });
+        await runUntil(holding.page, 0);
+        setPageTime(holding.page, 3_750);
+        await admit(holding.page, { seq: 2, priorSeq: 1, ttlMs: 1_250 });
+        await admit(holding.page, { seq: 3, priorSeq: 2 });
+        await runUntil(holding.page, leaseDueMs);
+        hold.end();
+        await runUntil(holding.page, 7_000);
+
+        expect(attempts).toEqual([leaseDueMs]);
+        expect(holding.heard).toEqual([1, 2, 'handled 2', 3]);
+    });
+
+    // A store that throws on the lease's write leaves the copy to end with its slot; the app's return still completes 2,
+    // which is delivered once and not recorded as a handler that threw.
+    it.each(STORAGES)('on %s, completes a copy whose lease write throws, and delivers it once', async (storage) => {
+        const hold = createHold(2);
+        const notices = createHoldingPage(`lease-throws-${storage}`, storage, hold, {
+            overrides: {
+                commitDeliveryLease: async () => {
+                    throw new Error('The store failed');
+                }
+            }
+        });
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await runUntil(notices.page, 0);
+        setPageTime(notices.page, 3_750);
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: 1_250 });
+        await admit(notices.page, { seq: 3, priorSeq: 2 });
+        await runUntil(notices.page, leaseDueMs);
+        hold.end();
+        await runUntil(notices.page, 30_000);
+
+        expect(notices.heard).toEqual([1, 2, 'handled 2', 3]);
+    });
+
     // Every attempt of the lease's write loses, each a tenth of a second on: the page begins no attempts once the slot has
     // ended, and the copy ends with its slot, as a page that cannot run then. A second tab tells 2 expired and delivers 3
-    // while the handler holds 2.
+    // while the handler holds 2. Past 20 attempts the store answers `gone`, so a page that kept writing ends the case.
     it.each(STORAGES)('on %s, stops writing a lease whose write loses once the slot ends, and leaves the copy to end with it', async (storage) => {
         const attempts: number[] = [];
         const hold = createHold(2);
@@ -644,7 +693,7 @@ describe('a session whose claim writes its lease only while the app still holds 
                 commitDeliveryLease: async () => {
                     attempts.push(Date.now() - T0);
                     vi.setSystemTime(Date.now() + 100);
-                    return 'conflict';
+                    return attempts.length > 20 ? 'gone' : 'conflict';
                 }
             }
         });
