@@ -163,7 +163,8 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL inb
             readyThrough: read.observations.deliveryProgress!.value!.completedThrough,
             observedSlot: read.snapshot,
             observedProgress: read.observations.deliveryProgress!.value!,
-            undeliveredOwner: null
+            undeliveredOwner: null,
+            refused: null
         };
         return { ...recorded, completion };
     }

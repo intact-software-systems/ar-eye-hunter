@@ -115,6 +115,20 @@ export class ALSessionLookMemory {
         }
     }
 
+    /** A completion stored a notice of `message` on the track: the record is looked at now, which tells it. */
+    rememberNotice(trackKey: string, message: ALInboundMessageReference, nowMs: number): void {
+        const look = this.looks.read(trackKey);
+        if (look === undefined || look.atMs > nowMs) {
+            this.looks.set(trackKey, {
+                atMs: nowMs,
+                message: look?.message ?? message,
+                tells: true,
+                lostCommit: look?.lostCommit ?? false,
+                waits: false
+            });
+        }
+    }
+
     /** A look that lost its commit looks again at once the first time, then after a second. */
     rememberLostCommit(trackKey: string, look: ALSessionLookMemory.Look, nowMs: number): void {
         const atMs = look.lostCommit ? nowMs + AL_SESSION_LOOK_RETRY_MS : nowMs;

@@ -10,7 +10,7 @@ import type {
     ALInboundOrderingTrackRead,
     ALInboundPlanner
 } from '../al-inbound-admission-store.ts';
-import { toALInboundMessageReference } from '../al-inbound-canonical-message.ts';
+import { toALInboundMessageReference, type ALInboundMessageReference } from '../al-inbound-canonical-message.ts';
 import { shouldRetryALInboundDelivery } from '../al-inbound-effect-intent.ts';
 import type { ALInboundMessageRuntime } from '../al-inbound-message-runtime.ts';
 import type { ALInboundResolvedDeliverySnapshot } from '../al-inbound-ordering-validation.ts';
@@ -83,6 +83,8 @@ export interface ALInboundConversationLook {
     noteCommitted(mutations: readonly ALInboundAdmissionMutation[]): void;
     /** A delivery on `trackKey` completed: a notice it held back may be told now. */
     noteDelivered(trackKey: string): void;
+    /** A completion on `trackKey` stored a notice of `message`, which the look tells. */
+    noteNotice(trackKey: string, message: ALInboundMessageReference): void;
     /**
      * The lane's selection, after which the look runs. A selection that claimed nothing selects again at once when the
      * look wrote, rather than in the batch it wakes.
@@ -99,6 +101,7 @@ const AL_INBOUND_UNLOOKED_CONVERSATIONS: ALInboundConversationLook = {
     forget: () => undefined,
     noteCommitted: () => undefined,
     noteDelivered: () => undefined,
+    noteNotice: () => undefined,
     selectAfter: (selectReady) => selectReady()
 };
 
@@ -152,6 +155,10 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
 
     noteDelivered(trackKey: string): void {
         this.memory.rememberDelivered(trackKey, this.dependencies.clock.nowMs());
+    }
+
+    noteNotice(trackKey: string, message: ALInboundMessageReference): void {
+        this.memory.rememberNotice(trackKey, message, this.dependencies.clock.nowMs());
     }
 
     async selectAfter(

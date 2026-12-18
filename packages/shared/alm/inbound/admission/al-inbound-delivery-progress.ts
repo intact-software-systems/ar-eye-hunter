@@ -1,5 +1,5 @@
 import type { ALMessageHandlingPlan } from '../../../al-contracts/al-policy.ts';
-import type { ALOrderingObservation } from '../../../al-contracts/al-runtime.ts';
+import type { ALOrderingObservation, ALOrderingTrackSnapshot } from '../../../al-contracts/al-runtime.ts';
 import { jsonEquals } from '../../../repository/state-utils.ts';
 import { Either } from '../../../resilience/Either.ts';
 import type { ALBufferedOrderedMessageSnapshot } from '../../al-runtime-state-snapshots.ts';
@@ -12,6 +12,8 @@ import type {
     ALInboundOrderedDeliverySnapshot,
     ALInboundResolvedDeliverySnapshot
 } from '../al-inbound-ordering-validation.ts';
+import { isALSessionConversation } from '../session-conversation/al-session-conversation.ts';
+import { toALSessionDropped, type ALSessionDropped } from '../session-conversation/compute-al-session-conversation.ts';
 import type { ALInboundIndexedMarker } from './al-inbound-delivered-marker-index.ts';
 import { resolveALOrderingObserverPriorSeq } from './resolve-al-ordering-observer-role.ts';
 
@@ -27,6 +29,11 @@ export interface ALInboundDeliveryCompletion {
     readonly undeliveredOwner: ALInboundUndeliveredOwnerMutation | null;
     /** The `completedThrough` the delivery's readiness found it ready at (`computeALInboundDeliveryCompletion`). */
     readonly readyThrough: number;
+    /**
+     * A session's copy its plan refused at delivery, stored as a notice in its conversation's record by the same write,
+     * so the app is told of it once, in its place, by the lane that tells notices; `null` for any other completion.
+     */
+    readonly refused: ALSessionDropped | null;
 }
 
 /**
@@ -73,6 +80,26 @@ export function computeALInboundDeliveryCompletionMutations(
         { kind: 'delete-buffered', trackKey, seq },
         ...(completion.undeliveredOwner === null ? [] : [completion.undeliveredOwner])
     ]);
+}
+
+/**
+ * A refused session copy's completion: its notice stored in its conversation's record, and the progress left where it
+ * stands, which the lane that tells the notice moves past it, so no delivery after it goes before it is told. With no
+ * record, the completion as computed.
+ */
+export function toALInboundRefusedCompletionMutations(
+    completed: readonly ALInboundAdmissionMutation[],
+    record: Readonly<{ trackKey: string; snapshot: ALOrderingTrackSnapshot | undefined; }>,
+    refused: ALSessionDropped
+): readonly ALInboundAdmissionMutation[] {
+    const { trackKey, snapshot } = record;
+    if (!isALSessionConversation(snapshot)) {
+        return completed;
+    }
+    return [
+        ...completed.filter((mutation) => mutation.kind !== 'set-delivery-progress'),
+        { kind: 'set-ordering', trackKey, snapshot: toALSessionDropped(snapshot, refused) }
+    ];
 }
 
 /** Every fact of the slot the completion's guard compares: all but the pairs held copies recorded. */

@@ -45,7 +45,8 @@ export function createInboundTestDispatch(
         workClock: { nowMs },
         effectPreparation: INBOUND_TEST_EFFECT_PREPARATION,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
-        orderingObserver: 'addressed'
+        orderingObserver: 'addressed',
+        conversationLook: { noteNotice: () => undefined }
     });
     onTestFinished(() => delivery.dispose());
     return { delivery, dispatched };

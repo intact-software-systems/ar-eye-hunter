@@ -397,25 +397,29 @@ export function toALSessionSettled(
     };
 }
 
+/** Stored copies the page will not deliver, and why: a newer copy of their key replaced them, or it refused them. */
+export interface ALSessionDropped {
+    readonly dropped: readonly Readonly<{ seq: number; message: ALInboundMessageReference; }>[];
+    readonly reason: Extract<ALInboundOrderingSkipReason, `held-message-${string}`>;
+    readonly carrier: ALDeliveryCarrier;
+}
+
 /**
- * The record after an arriving copy replaced the held copies `replaced`, whose slots it deletes: each is no longer owed,
- * and is told replaced in its place.
+ * The record after the page dropped stored copies: an arriving copy replaced held ones, whose slots it deletes, or the
+ * page refused one at its delivery, whose completion deletes its slot. Each is no longer owed, and is told in its place.
  */
-export function toALSessionReplaced(
+export function toALSessionDropped(
     conversation: ALSessionConversation,
-    input: Readonly<{
-        replaced: readonly Readonly<{ seq: number; message: ALInboundMessageReference; }>[];
-        carrier: ALDeliveryCarrier;
-    }>
+    input: ALSessionDropped
 ): ALSessionConversation {
-    const seqs = new Set(input.replaced.map((each) => each.seq));
+    const seqs = new Set(input.dropped.map((each) => each.seq));
     return {
         ...conversation,
         arrived: conversation.arrived.filter((each) => !seqs.has(each.seq)),
         notices: [
             ...conversation.notices,
-            ...input.replaced.map((each) =>
-                toNotice({ from: each.seq, to: each.seq }, 'held-message-replaced', {
+            ...input.dropped.map((each) =>
+                toNotice({ from: each.seq, to: each.seq }, input.reason, {
                     carrier: input.carrier,
                     message: each.message
                 })

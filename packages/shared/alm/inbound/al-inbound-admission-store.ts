@@ -38,6 +38,7 @@ import { ALInboundDeliveredMarkerIndex } from './admission/al-inbound-delivered-
 import {
     computeALInboundDeliveryCompletionMutations,
     toALInboundDeliveredMarkers,
+    toALInboundRefusedCompletionMutations,
     type ALInboundDeliveryCompletion
 } from './admission/al-inbound-delivery-progress.ts';
 import { readALInboundOrderingTrackEvicted } from './admission/al-inbound-evicted-ordering-tracks.ts';
@@ -913,11 +914,22 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         transaction: ALAdmissionWorkWriteContext,
         completion: ALInboundDeliveryCompletion
     ): Promise<readonly ALInboundAdmissionMutation[]> {
-        const mutations = computeALInboundDeliveryCompletionMutations(
+        const completed = computeALInboundDeliveryCompletionMutations(
             completion,
             await this.readBufferedMessage(transaction, completion.trackKey, completion.seq),
             (await this.readDeliveryProgress(transaction, completion.trackKey))?.value
         ).fold(rejectALInboundDeliveryCompletion, (computed) => computed);
+        const mutations = completion.refused === null ? completed : toALInboundRefusedCompletionMutations(
+            completed,
+            {
+                trackKey: completion.trackKey,
+                snapshot: await transaction.read(
+                    this.toOrderingKey(completion.trackKey),
+                    decodeALInboundOrderingSnapshot
+                )
+            },
+            completion.refused
+        );
         for (const mutation of mutations) {
             await this.applyMutation(transaction, mutation);
         }

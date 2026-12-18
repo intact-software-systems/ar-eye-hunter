@@ -105,7 +105,8 @@ it('answers a completion whose position another completion moved, without writin
                 readyThrough: observedProgress.completedThrough,
                 observedSlot: competing.snapshot,
                 observedProgress: { ...observedProgress, expireAtTimestamp: extendedExpiry },
-                undeliveredOwner: null
+                undeliveredOwner: null,
+                refused: null
             })
         ).toBe('committed');
         competitorProgress = await readProgress();
@@ -454,7 +455,8 @@ it('answers the position its readiness read for a release whose message complete
                 readyThrough: read.observations.deliveryProgress!.value!.completedThrough,
                 observedSlot: read.snapshot,
                 observedProgress: read.observations.deliveryProgress!.value!,
-                undeliveredOwner: null
+                undeliveredOwner: null,
+                refused: null
             })
         ).toBe('committed');
         expect(await admissionStore.commitBundle(await readInboundTestAdmission(admissionStore, third))).toBe('committed');
@@ -487,7 +489,8 @@ it('answers completed for a release whose slot another release took and complete
                 readyThrough: competing.observations.deliveryProgress!.value!.completedThrough,
                 observedSlot: competing.snapshot,
                 observedProgress: competing.observations.deliveryProgress!.value!,
-                undeliveredOwner: null
+                undeliveredOwner: null,
+                refused: null
             })
         ).toBe('committed');
         expect(await commitBundle(await readInboundTestAdmission(admissionStore, third))).toBe('committed');

@@ -1,6 +1,6 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-codec.ts';
-import type { ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
+import type { ALMessageDropReasonCode, ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
 import { toALOrderingTrackKey, type ALOrderingObservation } from '../../al-contracts/al-runtime.ts';
 import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { NonRetryableException } from '../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
@@ -36,10 +36,9 @@ import {
 } from './prepare-al-inbound-commit-bundle.ts';
 import { resolveALInboundSignFailurePolicy } from './receipt-proof/is-al-inbound-recipient-receipt.ts';
 import { signALInboundReceiptControls } from './receipt-proof/sign-al-inbound-receipt-controls.ts';
-import {
-    tellALInboundOrderingSkip,
-    toALInboundDroppedSkipReason
-} from './session-conversation/al-inbound-ordering-skip.ts';
+import { toALInboundDroppedSkipReason } from './session-conversation/al-inbound-ordering-skip.ts';
+import type { ALInboundConversationLook } from './session-conversation/al-session-conversation-look.ts';
+import type { ALSessionDropped } from './session-conversation/compute-al-session-conversation.ts';
 
 /** One completion attempt: `conflict` when its write lost, so the next attempt reads and decides again. */
 type ALInboundCompletionAttempt = ALInboundOrderedDelivery.Completion | 'conflict';
@@ -66,8 +65,16 @@ export namespace ALInboundOrderedDelivery {
     /** What a delivery answers its claim: completed, or `retry`, which hands the work back. */
     export type Completion = Completed | 'retry';
 
-    /** Whether a completed message was handed to the application, which its owner row states to a later copy. */
-    export type Outcome = 'delivered' | 'undelivered';
+    /**
+     * Whether a completed message was handed to the application, which its owner row states to a later copy; one its
+     * plan refused names why, and the carrier it came on, for the notice a session stores (`toALInboundUndelivered`).
+     */
+    export type Outcome = 'delivered' | 'undelivered' | Refused;
+
+    export interface Refused {
+        readonly refused: ALMessageDropReasonCode;
+        readonly carrier: ALDeliveryCarrier;
+    }
 
     /**
      * A delivery's readiness on its track: `ready` names the `completedThrough` it was decided at, which its completion
@@ -95,10 +102,10 @@ export namespace ALInboundOrderedDelivery {
             | 'receiptProofs'
             | 'diagnostics'
             | 'orderingObserver'
-            | 'onOrderingSkip'
-            | 'effectWorkerId'
         > {
         readonly signal: AbortSignal;
+        /** Told of a notice a completion stored, so the session's look tells it. */
+        readonly conversationLook: Pick<ALInboundConversationLook, 'noteNotice'>;
     }
 
     export interface ReleaseInput {
@@ -138,6 +145,14 @@ export function toALInboundCompleted(
     return trackKey === undefined
         ? AL_INBOUND_COMPLETED_OFF_TRACK
         : { kind: 'completed', position: { trackKey, completedThrough } };
+}
+
+/** The outcome of a message its plan hands the application nothing of: refused, when the plan names why. */
+export function toALInboundUndelivered(
+    plan: ALMessageHandlingPlan,
+    carrier: ALDeliveryCarrier
+): Exclude<ALInboundOrderedDelivery.Outcome, 'delivered'> {
+    return plan.dropReasonCode === undefined ? 'undelivered' : { refused: plan.dropReasonCode, carrier };
 }
 
 /**
@@ -203,12 +218,15 @@ export class ALInboundOrderedDelivery {
         }
         const disposition = resolveALInboundUndeliveredDisposition(plan);
         if (disposition) {
-            this.tellRefused(read.snapshot.msg, plan, toALDeliveryCarrier(read.source));
             return {
                 kind: 'undelivered',
                 msg: read.snapshot.msg,
                 disposition,
-                completion: await this.complete(read.snapshot.msg, 'undelivered', readiness.readyThrough)
+                completion: await this.complete(
+                    read.snapshot.msg,
+                    toALInboundUndelivered(plan, toALDeliveryCarrier(read.source)),
+                    readiness.readyThrough
+                )
             };
         }
         return await this.writeRelease(read, plan);
@@ -380,35 +398,6 @@ export class ALInboundOrderedDelivery {
     }
 
     /**
-     * A session tells its app of a copy its plan drops at delivery, in its place: the delivery chain stands at it now.
-     * Told before the completion commits, a page that closes before it is told again after a reload, as a delivery is.
-     * A copy on no ordering track has no place in a chain, so it tells nothing.
-     */
-    tellRefused(msg: ALMessage, plan: ALMessageHandlingPlan, carrier: ALDeliveryCarrier): void {
-        const seq = msg.ordering?.seq;
-        const orderingKey = msg.ordering?.orderingKey;
-        if (
-            plan.dropReasonCode === undefined || this.dependencies.orderingObserver !== 'addressed' ||
-            seq === undefined || orderingKey === undefined
-        ) {
-            return;
-        }
-        tellALInboundOrderingSkip({
-            orderingKey,
-            senderId: msg.id.senderId,
-            epoch: msg.ordering?.epoch ?? 0,
-            fromSeq: seq,
-            throughSeq: seq,
-            reason: toALInboundDroppedSkipReason(plan.dropReasonCode),
-            carrier
-        }, {
-            listener: this.dependencies.onOrderingSkip,
-            diagnostics: this.dependencies.diagnostics,
-            workerId: this.dependencies.effectWorkerId
-        });
-    }
-
-    /**
      * A completion runs after the application was handed the message, so a write that lost reads and decides again
      * (`retryALInboundLostWrite`) rather than send the work back to be dispatched again.
      *
@@ -422,7 +411,8 @@ export class ALInboundOrderedDelivery {
      *
      * Answers `completed` with the track's position: the one its write committed, or the one it read when it found the
      * message already completed. A message on no ordering track completes with no position. An `undelivered` completion
-     * marks the message's owner row in the same write, so a later copy is not answered delivered.
+     * marks the message's owner row in the same write, so a later copy is not answered delivered. A session's refused
+     * copy stores its notice in the same write and leaves the progress to the notice's telling, which moves it there.
      */
     async complete(
         msg: ALMessage,
@@ -476,17 +466,40 @@ export class ALInboundOrderedDelivery {
         if (completes === undefined || this.dependencies.signal.aborted) {
             return 'retry';
         }
+        const refused = this.toRefused(msg, seq, outcome);
         const status = await this.dependencies.admissionStore.commitDeliveryCompletion({
             trackKey,
             seq,
             observedSlot: read.snapshot,
             observedProgress: progress,
-            undeliveredOwner: outcome === 'undelivered'
-                ? toALInboundUndeliveredOwnerMutation(read, read.snapshot.msg, read.snapshot.plan.effective)
-                : null,
-            readyThrough
+            undeliveredOwner: outcome === 'delivered'
+                ? null
+                : toALInboundUndeliveredOwnerMutation(read, read.snapshot.msg, read.snapshot.plan.effective),
+            readyThrough,
+            refused
         });
-        return status === 'conflict' ? 'conflict' : toALInboundCompleted(trackKey, completes);
+        if (status === 'conflict') {
+            return 'conflict';
+        }
+        for (const { message } of refused?.dropped ?? []) {
+            this.dependencies.conversationLook.noteNotice(trackKey, message);
+        }
+        return toALInboundCompleted(trackKey, completes);
+    }
+
+    /**
+     * A session's copy its plan refused, which the completion stores as a notice: told in its place by the lane that
+     * tells notices, once, though the completion's write is lost and tried again.
+     */
+    private toRefused(msg: ALMessage, seq: number, outcome: ALInboundOrderedDelivery.Outcome): ALSessionDropped | null {
+        if (typeof outcome === 'string' || this.dependencies.orderingObserver !== 'addressed') {
+            return null;
+        }
+        return {
+            dropped: [{ seq, message: { senderId: msg.id.senderId, msgId: msg.id.msgId } }],
+            reason: toALInboundDroppedSkipReason(outcome.refused),
+            carrier: outcome.carrier
+        };
     }
 
     private async confirmCompletion(trackKey: string, seq: number): Promise<ALInboundOrderedDelivery.Completed> {

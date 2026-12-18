@@ -518,8 +518,8 @@ export function createInboundTestOrderedDelivery(
         receiptProofs: CARRIER_AUTHENTICATED_RECEIPT_PROOFS,
         diagnostics: undefined,
         orderingObserver: input.orderingObserver ?? 'addressed',
-        effectWorkerId: 'al-inbound:test',
-        signal: input.signal ?? new AbortController().signal
+        signal: input.signal ?? new AbortController().signal,
+        conversationLook: { noteNotice: () => undefined }
     });
 }
 

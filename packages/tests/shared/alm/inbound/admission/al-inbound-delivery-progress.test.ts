@@ -51,6 +51,7 @@ function computeAgainstStored(
             observedSlot: slot,
             observedProgress: PROGRESS,
             undeliveredOwner: null,
+            refused: null,
             readyThrough
         },
         storedSlot,

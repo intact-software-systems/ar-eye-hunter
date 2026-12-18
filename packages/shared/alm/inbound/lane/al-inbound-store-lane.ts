@@ -164,7 +164,11 @@ export class ALInboundStoreLane {
         });
         this.gapRenewal = new ALInboundGapRenewal({ ...this.dependencies, workPort, stretch: gapRenewalStretch });
         this.controlAdmission = createALInboundLaneControlAdmission(this.dependencies, workPort);
-        this.delivery = new ALInboundAdmittedDelivery({ ...this.dependencies, lane: input.lane });
+        this.delivery = new ALInboundAdmittedDelivery({
+            ...this.dependencies,
+            lane: input.lane,
+            conversationLook: this.conversationLook
+        });
         const workType = toALInboundWorkType(input.stores.admissionStore.namespace, input.runtime.carrier);
         this.storageRecovery = input.stores.createStorageRecovery?.({
             name: input.runtime.carrier,

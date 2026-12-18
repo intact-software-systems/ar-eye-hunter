@@ -94,6 +94,7 @@ function createDispatchFixture(input: DispatchFixtureInput): DispatchFixture {
         lane: 'durable',
         effectWorkerId: 'worker',
         orderingObserver: 'addressed',
+        conversationLook: { noteNotice: () => undefined },
         planIncomingMessage: input.planIncomingMessage ??
             ((msg) => planALMessageHandling(msg, { selfPeerId: 'receiver', nowMs: 100 })),
         canDispatchMessage,

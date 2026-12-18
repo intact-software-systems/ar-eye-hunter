@@ -18,7 +18,7 @@ import type { ALInboundResolvedDeliverySnapshot } from '../al-inbound-ordering-v
 import { toALDeliveryCarrier } from '../al-inbound-source-validation.ts';
 import { computeALInboundLiveIdMarkerExpiryMs } from '../lane/al-inbound-live-id-marker.ts';
 import { isALSessionConversation } from '../session-conversation/al-session-conversation.ts';
-import { toALSessionReplaced } from '../session-conversation/compute-al-session-conversation.ts';
+import { toALSessionDropped } from '../session-conversation/compute-al-session-conversation.ts';
 import {
     computeALInboundSlotExpiryMs,
     toALInboundRecordedCopyMutation
@@ -144,11 +144,12 @@ function toALInboundSnapshotPastReplaced(
     if (replaced.length === 0 || !isALSessionConversation(snapshot)) {
         return snapshot;
     }
-    return toALSessionReplaced(snapshot, {
-        replaced: replaced.map((buffered) => ({
+    return toALSessionDropped(snapshot, {
+        dropped: replaced.map((buffered) => ({
             seq: buffered.seq,
             message: { senderId: buffered.msg.id.senderId, msgId: buffered.msg.id.msgId }
         })),
+        reason: 'held-message-replaced',
         carrier: toALDeliveryCarrier(read.source)
     });
 }

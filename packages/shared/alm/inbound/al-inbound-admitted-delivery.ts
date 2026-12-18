@@ -14,7 +14,8 @@ import {
     AL_INBOUND_COMPLETED_OFF_TRACK,
     ALInboundOrderedDelivery,
     isALInboundCompletion,
-    toALInboundCompleted
+    toALInboundCompleted,
+    toALInboundUndelivered
 } from './al-inbound-ordered-delivery.ts';
 import {
     AL_INBOUND_LOCAL_DELIVERY_PLANNING,
@@ -90,9 +91,9 @@ export namespace ALInboundAdmittedDelivery {
             | 'diagnostics'
             | 'effectWorkerId'
             | 'orderingObserver'
-            | 'onOrderingSkip'
         > {
         readonly lane: ALStoreDurability;
+        readonly conversationLook: ALInboundOrderedDelivery.Dependencies['conversationLook'];
     }
 }
 
@@ -116,9 +117,8 @@ export class ALInboundAdmittedDelivery {
             receiptProofs: dependencies.receiptProofs,
             diagnostics: dependencies.diagnostics,
             orderingObserver: dependencies.orderingObserver,
-            onOrderingSkip: dependencies.onOrderingSkip,
-            effectWorkerId: dependencies.effectWorkerId,
-            signal: this.shutdown.signal
+            signal: this.shutdown.signal,
+            conversationLook: dependencies.conversationLook
         });
     }
 
@@ -354,8 +354,11 @@ export class ALInboundAdmittedDelivery {
         const undelivered = resolveALInboundUndeliveredDisposition(plan);
         if (undelivered) {
             this.recordDispatchDecision(effect, observed.msg, undelivered);
-            this.orderedDelivery.tellRefused(msg, plan, toALDeliveryCarrier(source));
-            return await this.completeDispatch(msg, 'undelivered', ordered.readyThrough);
+            return await this.completeDispatch(
+                msg,
+                toALInboundUndelivered(plan, toALDeliveryCarrier(source)),
+                ordered.readyThrough
+            );
         }
         if (this.shutdown.signal.aborted || this.dependencies.canDispatchMessage?.(msg) === false) {
             this.recordDispatchDecision(
