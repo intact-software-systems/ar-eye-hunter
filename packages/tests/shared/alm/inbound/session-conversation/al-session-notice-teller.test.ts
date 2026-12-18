@@ -261,3 +261,53 @@ describe('a lane held past its claim between claiming a notice and telling it', 
         expect(delivered).toEqual([1, 4]);
     });
 });
+
+describe('a lane held past its claim between telling a notice and removing it', () => {
+    // A stated limit: telling happens outside the store, so a lane held longer than its claim after it told a notice and
+    // before its removal commits lets the other lane claim and tell it again, as a tab that closes there does.
+    it.each(STORAGES)('on %s, tells the notice on both lanes', async (storage) => {
+        const stores = createStores(`teller-held-after-tell-${storage}`, storage);
+        const heard: string[] = [];
+        const delivered: number[] = [];
+        const holding: { second: InboundTestRuntime | undefined; held: boolean; } = { second: undefined, held: false };
+        const first = createLane({
+            stores: overrideAdmissionStore(stores, {
+                commitConversationStep: async (commit, step) => {
+                    const removes = step.mutations.some((mutation) => mutation.kind === 'set-delivery-progress');
+                    if (!holding.held && removes && heard.length > 0 && holding.second !== undefined) {
+                        holding.held = true;
+                        vi.setSystemTime(Date.now() + AL_SESSION_TELLING_LEASE_MS + 1_000);
+                        await runInboundWorkDueNow(holding.second);
+                    }
+                    return await commit(step);
+                }
+            }),
+            effectWorkerId: 'first-tab',
+            onOrderingSkip: (skip) => heard.push(`first-tab ${skip.reason} ${skip.fromSeq}`)
+        }, delivered);
+        const second = createLane({
+            stores,
+            effectWorkerId: 'second-tab',
+            onOrderingSkip: (skip) => heard.push(`second-tab ${skip.reason} ${skip.fromSeq}`)
+        }, delivered);
+        holding.second = second;
+
+        await admit(first, { seq: 3, priorSeq: 1, ttlMs: 1_000 });
+        await admit(first, { seq: 4, priorSeq: 3 });
+        vi.setSystemTime(T0 + 2_000);
+        await runInboundWorkDueNow(first);
+        await admit(first, { seq: 1, priorSeq: 0 });
+        await runInboundWorkDueNow(first);
+        for (let step = 0; step < 12; step += 1) {
+            vi.setSystemTime(Date.now() + 500);
+            await runInboundWorkDueNow(first);
+            await runInboundWorkDueNow(second);
+        }
+
+        expect(holding.held).toBe(true);
+        expect({ heard, delivered }).toEqual({
+            heard: ['first-tab held-message-expired 3', 'second-tab held-message-expired 3'],
+            delivered: [1, 4]
+        });
+    });
+});
