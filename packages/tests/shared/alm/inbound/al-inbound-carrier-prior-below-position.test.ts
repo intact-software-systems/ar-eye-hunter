@@ -750,7 +750,84 @@ describe('a copy whose lifetime ends while it is next in order', () => {
 
         expect(log.filter((event) => !event.endsWith(' 1'))).toEqual(events);
     });
+
+    // The WS server hands a copy to the application in as many turns after its last store read as it did before a
+    // session's claim could keep a copy: the lease a session's claim writes is decided without a turn, and the WS server
+    // writes none. A turn added here moves the WS server's concurrent deliveries against each other, so before changing
+    // the count, compare those deliveries before and after the change.
+    it.each([
+        { lifetime: 'that its claim outlasts', ttlMs: 2_000 },
+        { lifetime: 'that outlasts its claim', ttlMs: 60_000 }
+    ])('the WS server hands a copy $lifetime to the application three turns after its last store read', async ({ ttlMs }) => {
+        const turns = createTurnCounter();
+        const stores = createInboundTestStores({
+            namespace: `carrier-prior-below-position-turns-${ttlMs}`,
+            storage: 'memory',
+            observer: createPassThroughIndexedDbOperationObserver()
+        });
+        const handed: number[] = [];
+        const fixture = createInboundTestRuntime({
+            carrier: 'ws',
+            orderingObserver: 'every-track',
+            canDispatchMessage: () => true,
+            stores: { ...stores, admissionStore: toTurnCountingStore(stores.admissionStore, turns) },
+            random: () => 0,
+            effectWorkerId: `carrier-prior-below-position-turns-${ttlMs}`,
+            gateDispatch: async () => {
+                handed.push(turns.stop());
+            }
+        });
+        await admitAndRun(fixture, copy(1, 0, undefined, ttlMs));
+        fixture.runtime.dispose();
+
+        expect(handed).toEqual([3]);
+    });
 });
+
+/** Counts the microtask turns since it was last started, up to a thousand, until it is stopped. */
+function createTurnCounter(): { start: () => void; stop: () => number; } {
+    const state = { turns: 0, counting: false };
+    const step = (): void => {
+        if (!state.counting || state.turns >= 1_000) {
+            state.counting = false;
+            return;
+        }
+        state.turns += 1;
+        queueMicrotask(step);
+    };
+    return {
+        start: () => {
+            state.turns = 0;
+            if (!state.counting) {
+                state.counting = true;
+                queueMicrotask(step);
+            }
+        },
+        stop: () => {
+            state.counting = false;
+            return state.turns;
+        }
+    };
+}
+
+/** The store, starting `turns` again as each of its calls settles. */
+function toTurnCountingStore<T extends object>(store: T, turns: { start: () => void; }): T {
+    return new Proxy(store, {
+        get(target, key) {
+            const member = Reflect.get(target, key, target);
+            if (typeof member !== 'function') {
+                return member;
+            }
+            return (...args: unknown[]) => {
+                const result: unknown = member.apply(target, args);
+                if (result instanceof Promise) {
+                    void result.then(() => turns.start(), () => turns.start());
+                }
+                return result;
+            };
+        }
+    });
+}
 
 /** The backend reads per copy, and lists in all, that releasing `count` stored copies past ended sequences takes. */
 async function readReleaseCost(count: number): Promise<{ delivered: number; readsPerCopy: number; lists: number; }> {
