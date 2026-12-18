@@ -2,6 +2,8 @@
 
 **Visual and play audit · [PR 1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181) · game revision `002c809f30`**
 
+[See what changed after the audit, with new play captures and reproduction steps.](changes/README.md)
+
 Blueberry tells the story in three frames. The spout, eye and flipper give this whale its personality. Press Swim now and almost everything disappears. Press Follow fish and the character returns, just as the game takes over steering.
 
 | On paper | While I steer | When I follow |

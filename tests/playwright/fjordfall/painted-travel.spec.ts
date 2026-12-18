@@ -35,6 +35,9 @@ async function paintPair(page: Page, travel: 'Drive' | 'Walk') {
         await drawing.click({ position: { x: bounds.width * (column + .5) / 64, y: bounds.height * 38.5 / 64 } });
     }
     await button(page, 'Nose right').click();
+    const arrow = drawing.getByRole('img', { name: 'Travels right' });
+    await expect(arrow).toBeVisible({ timeout: 1200 });
+    expect((await arrow.boundingBox())!.x).toBeGreaterThan(bounds.x + bounds.width / 2);
     await button(page, 'Preview motion').click();
 }
 

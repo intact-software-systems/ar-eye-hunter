@@ -142,7 +142,12 @@ function useMapSelection(world: FjordWorld, navigation: Navigation, snapshot: Ma
     const state = usePins(world);
     const { here } = snapshot;
     const places = [...snapshot.places, ...state.pins];
-    const [view, zoom] = useState<MapView>('Whole world');
+    const [view, zoom] = useState<MapView>(() => {
+        // A cluster near the player can collapse into a single tap target at island scale.
+        const nearby = mapArea(world, here, true);
+        const local = places.filter((point) => !offMap(nearby, point));
+        return local.length >= 8 ? 'Nearby' : 'Whole world';
+    });
     const [selected, choose] = useState<Waypoint | undefined>(() =>
         navigation.target?.object
             ? places.find((place) => place.object === navigation.target?.object)

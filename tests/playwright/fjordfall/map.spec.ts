@@ -1,6 +1,21 @@
 import { expect, test } from '@playwright/test';
 import { button, picture } from './studio-controls.ts';
 
+test('zoom into the crowded shell trail and guide both ways', async ({ page }) => {
+    await page.goto('/#studio');
+    for (const name of ['Build', 'Games', 'Sandbox', 'Enter world']) {
+        await button(page, name).click();
+    }
+    for (const name of ['Singing Cove', 'Shell Harbour']) {
+        await button(page, 'Map').click();
+        await expect(button(page, 'Nearby')).toHaveAttribute('aria-pressed', 'true', { timeout: 1500 });
+        await page.getByLabel('Landmark').selectOption({ label: name });
+        await picture(page, name === 'Singing Cove' ? 'cove-map' : 'harbour-map');
+        await button(page, 'Guide me').click();
+        await expect(page.getByLabel('Waypoint directions')).toContainText(name);
+    }
+});
+
 test('pick a moving creation, mark the lagoon and clear the directions', async ({ page }) => {
     await page.goto('/#studio');
     for (

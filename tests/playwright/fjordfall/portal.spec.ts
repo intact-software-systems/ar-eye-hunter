@@ -25,6 +25,15 @@ test('connect a creation to a saved island, travel from Play and return', async 
         timeout: 800
     });
     await picture(page, 'portal-link');
+    const fits = await portal.evaluate((element: HTMLSelectElement) => {
+        const context = document.createElement('canvas').getContext('2d')!;
+        const style = getComputedStyle(element);
+        context.font = style.font;
+        const width = context.measureText(element.selectedOptions[0].text).width;
+        return width + parseFloat(style.paddingInlineStart) + parseFloat(style.paddingInlineEnd) + 20 <=
+            element.clientWidth;
+    });
+    expect(fits).toBe(true);
     await button(page, 'Enter world').click();
     const travel = button(page, 'Travel to Archipelago');
     await expect(travel).toBeInViewport({ ratio: .98 });

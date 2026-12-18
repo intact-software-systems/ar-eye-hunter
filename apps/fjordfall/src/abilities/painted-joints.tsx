@@ -57,6 +57,18 @@ export function PaintedJoints({ item, name, nextId, prior, preview, back }: Join
                 }}
             >
                 <DrawingPixels drawing={{ ...item.sketch, grid: surface.grid }} />
+                {(forward === 1 || forward === 3) && (
+                    <path
+                        role="img"
+                        aria-label={forward === 3 ? 'Travels right' : 'Travels left'}
+                        transform={forward === 1 ? 'translate(64 0) scale(-1 1)' : undefined}
+                        d="M48 7 H56 V4 L62 9 L56 14 V11 H48 Z"
+                        fill="#ffda86"
+                        stroke="#102532"
+                        strokeWidth={.6}
+                        pointerEvents="none"
+                    />
+                )}
                 {joints.map((pixel, i) => (
                     <circle
                         key={i}

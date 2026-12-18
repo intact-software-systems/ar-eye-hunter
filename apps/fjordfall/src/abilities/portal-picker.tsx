@@ -17,7 +17,6 @@ export function PortalPicker({ item, studio }: RuleFocus) {
             <label>
                 World portal<select
                     aria-label="World portal"
-                    style={{ maxWidth: '60%' }}
                     value={link?.world ?? ''}
                     onChange={(event) => {
                         const picker = event.currentTarget;
