@@ -56,6 +56,7 @@ sent without a receipt stays a stated limit. Edge-order streams (`docs/rallar-al
 | 2026-12-17 | A `local-inbox` page closes while it tells the app of a skip: again, or at most once?       | "Tell it again (Recommended)".                                                                                                                                                                                                                                                                               |
 | 2026-12-16 | Give up also where no repair can be asked                                                   | "Give up here too (Recommended)".                                                                                                                                                                                                                                                                            |
 | 2026-12-16 | The WS server's wait without a bound                                                        | "Design it now, own PR (Recommended)": a design, with no code approved.                                                                                                                                                                                                                                      |
+| 2026-12-18 | A page finds a stored conversation record it cannot read                                    | "Drop it and tell the app (Recommended)": the page deletes the record and the messages stored under it, tells the app once with a new reason, and the next message starts the conversation fresh. The other options were "Keep as today, state the limit" and "Drop it silently".                            |
 
 Everything else here is a proposal of this plan.
 
@@ -235,9 +236,8 @@ Slices 1 and 2 are built in the pull request that adds this plan. Each later sli
 
 ## 6. Still to be asked, each when its slice needs it
 
-0. Slice 2: what a page does with a conversation record it cannot read. Today the app hears nothing, stored messages
-   are neither delivered nor told, the next copy is refused, and the conversation restarts with no notice when the
-   record expires after about an hour. One unreadable record also stops the capped store's whole eviction pass.
+0. Answered on 2026-12-18 (section 2): a page drops a conversation record it cannot read and tells the app. To build in
+   slice 2, with the capped store's eviction pass no longer stopped by one unreadable record.
 1. Slice 3: how late may a sender learn of a normal delivery (proposal: up to 200 ms), and what does it see for a
    message the receiver skipped?
 2. Slice 4: while the sender answers, may a page wait longer than 10.5 s, up to the message's lifetime? This reopens
