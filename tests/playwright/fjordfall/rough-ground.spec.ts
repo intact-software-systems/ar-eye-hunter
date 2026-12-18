@@ -26,7 +26,15 @@ test('tune my boot cart on the same rough road and keep the springs', async ({ p
     await button(page, 'Wheels').click();
     await expect(button(page, 'Attach trailer')).toBeVisible({ timeout: 3000 });
     await button(page, 'Attach trailer').click();
-    await button(page, 'Test cart').click();
+    await picture(page, 'springs');
+    const tint = page.getByRole('group', { name: 'Wheels colour' });
+    const colours = await tint.boundingBox();
+    const springs = await button(page, 'Firm springs').boundingBox();
+    expect.soft(springs!.y - colours!.y - colours!.height).toBeLessThan(20);
+    const testCart = button(page, 'Test cart');
+    const keep = button(page, 'Keep Drive');
+    expect.soft(Math.abs((await testCart.boundingBox())!.y - (await keep.boundingBox())!.y)).toBeLessThan(4);
+    await testCart.click();
     await driveOverBump(page, /Load tipped/);
     await button(page, 'Try soft springs').click({ timeout: 3500 });
     await driveOverBump(page, /Soft springs held/);

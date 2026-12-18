@@ -137,9 +137,27 @@ export function SelectionTools({ studio, item, tool }: ColumnFocus) {
                 {(['Brush', 'Rectangle', 'Lasso', 'Orbit'] as const).map((value) => (
                     <button
                         key={value}
+                        aria-label={value}
+                        className={value === 'Brush' ? 'column-brush' : undefined}
                         aria-pressed={shape === value}
                         onClick={() => studio.partTool({ ...tool, shape: value, pose: undefined })}
                     >
+                        {value === 'Brush' && (
+                            <svg viewBox="0 0 24 24" role="img" aria-label="A column from front to back">
+                                {[12, 7, 2].map((x) => (
+                                    <rect
+                                        key={x}
+                                        x={x}
+                                        y={14 - x}
+                                        width="10"
+                                        height="10"
+                                        rx="1"
+                                        stroke="#0f2538"
+                                        fill="#ffc860"
+                                    />
+                                ))}
+                            </svg>
+                        )}
                         {value}
                     </button>
                 ))}

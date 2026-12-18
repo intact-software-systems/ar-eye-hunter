@@ -54,14 +54,24 @@ function PairDialog({ studio, item, close }: DialogProps) {
         close();
         return '';
     }
+    function dismiss() {
+        const dialog = ref.current;
+        const brush = !pairs.length &&
+            dialog?.closest('.workshop-tools')?.querySelector<HTMLButtonElement>('.column-brush');
+        dialog?.close();
+        close();
+        if (brush) {
+            brush.focus();
+        }
+    }
     return (
-        <dialog ref={ref} className="pair-dialog" aria-label="Find pairs" onCancel={close}>
+        <dialog ref={ref} className="pair-dialog" aria-label="Find pairs" onCancel={dismiss}>
             <div className="pair-header">
                 <strong>Find pairs</strong>
                 {flight === undefined && pairs.length > 1 && (
                     <button onClick={() => choose((index + 1) % pairs.length)}>Next pair</button>
                 )}
-                <button onClick={close}>Cancel</button>
+                <button onClick={dismiss}>Cancel</button>
             </div>
             {pairs.length
                 ? (
@@ -76,7 +86,7 @@ function PairDialog({ studio, item, close }: DialogProps) {
                         wings={pairs[index] === wings ? wings : undefined}
                     />
                 )
-                : <p>No matching parts found. Try selecting painted columns by hand.</p>}
+                : <p>No matching parts found. Use Brush to select a column from front to back.</p>}
         </dialog>
     );
 }

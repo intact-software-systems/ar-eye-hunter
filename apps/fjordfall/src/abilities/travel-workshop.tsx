@@ -115,6 +115,14 @@ export function TravelWorkshop(props: TravelWorkshopProps) {
     const [painting, recordPainting] = useState<PaintedMotion>();
     const kit = painting?.item;
     const { button, remember } = useLaunchReturn(launching, 'dialog');
+    function testCart() {
+        if (typeof model !== 'string') {
+            studio.tryObject(model, 'Cart');
+            if (studio.snapshot().testing) {
+                cancel();
+            }
+        }
+    }
     function chooseWorld() {
         remember();
         launch(true);
@@ -193,12 +201,14 @@ export function TravelWorkshop(props: TravelWorkshopProps) {
                                         <TravelTools {...{ original, name, model, change }} physics={!!back} />
                                     </>
                                 )}
-                            {name === 'Drive' && <CartTools {...{ studio, model, change, locked, cancel }} />}
                             {(stale || error) && (
                                 <small role="alert">{stale ? 'Drawing changed. Reopen the preview.' : error}</small>
                             )}
                             <TravelActions
                                 {...{ name, busy, locked, keep }}
+                                testCart={name === 'Drive' && model.travelDesign?.wheels?.springs
+                                    ? testCart
+                                    : undefined}
                                 worldButton={button}
                                 chooseWorld={back ? chooseWorld : undefined}
                             />
@@ -209,55 +219,8 @@ export function TravelWorkshop(props: TravelWorkshopProps) {
     );
 }
 
-interface CartToolsProps {
-    readonly cancel: () => void;
-    readonly studio: Studio;
-    readonly model: WorldObject;
-    readonly change: (item: WorldObject) => void;
-    readonly locked: boolean;
-}
-
-function CartTools({ studio, model, change, locked, cancel }: CartToolsProps) {
-    const wheels = model.travelDesign?.wheels;
-    if (!wheels) {
-        return null;
-    }
-    const { springs, ...bare } = wheels;
-    function testCart() {
-        studio.tryObject(model, 'Cart');
-        if (studio.snapshot().testing) {
-            cancel();
-        }
-    }
-    function attach(springs?: 'Firm' | 'Soft') {
-        const part = springs ? { ...bare, springs } : bare;
-        change(withTravelPart(model, 'wheels', part));
-    }
-    if (!springs) {
-        return <button onClick={() => attach('Firm')}>Attach trailer</button>;
-    }
-    return (
-        <>
-            <div className="row">
-                {(['Firm', 'Soft'] as const).map((setting) => (
-                    <button
-                        key={setting}
-                        aria-pressed={springs === setting}
-                        onClick={() => attach(setting)}
-                    >
-                        {setting} springs
-                    </button>
-                ))}
-            </div>
-            <div className="row">
-                <button onClick={() => attach()}>Detach trailer</button>
-                <button disabled={locked} onClick={testCart}>Test cart</button>
-            </div>
-        </>
-    );
-}
-
 interface TravelActionsProps {
+    readonly testCart: (() => void) | undefined;
     readonly name: TravelControl | Gait;
     readonly busy: boolean;
     readonly locked: boolean;
@@ -266,18 +229,20 @@ interface TravelActionsProps {
     readonly chooseWorld: (() => void) | undefined;
 }
 
-function TravelActions({ name, busy, locked, keep, chooseWorld, worldButton }: TravelActionsProps) {
+function TravelActions({ name, busy, locked, keep, chooseWorld, worldButton, testCart }: TravelActionsProps) {
     const save = (
         <button className={chooseWorld ? undefined : 'primary'} disabled={locked} aria-busy={busy} onClick={keep}>
             <Save aria-hidden="true" />
             {chooseWorld ? 'Keep for later' : 'Keep ' + name}
         </button>
     );
+    const trial = testCart && <button disabled={locked} onClick={testCart}>Test cart</button>;
     if (!chooseWorld) {
-        return save;
+        return trial ? <div className="release-actions">{trial}{save}</div> : save;
     }
     return (
         <>
+            {trial}
             <small>Keep changes on this drawing, or choose a world to preview a copy.</small>
             <div className="release-actions">
                 {save}
@@ -300,7 +265,7 @@ interface TravelToolsProps {
 function TravelTools({ original, name, model, change, physics }: TravelToolsProps) {
     return (
         <>
-            <TravelAppearance name={name} item={model} change={change} />
+            <TravelAppearance name={name} item={model} change={change} trailer={name === 'Drive'} />
             {(name === 'Drive' || name === 'Fly') && (canTransform(model)
                 ? <small role="status">Wings and wheels · Take flight or land while driving in solo play.</small>
                 : <button onClick={() => change(wingsAndWheels(model))}>Wings and wheels</button>)}

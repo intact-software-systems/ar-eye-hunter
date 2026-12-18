@@ -50,3 +50,13 @@ dialog.pair-dialog[open] {
     .pair-dialog .motion-preview { grid-column:1; grid-row:1/4; }
     .pair-dialog .motion-preview .swim-window { height:min(70dvh,300px); }
 }
+
+.part-selection .column-brush svg {
+    width: 20px;
+    height: 18px;
+}
+.part-selection .column-brush:focus {
+    outline: 2px solid #ffc860;
+    outline-offset: -3px;
+}
+.inspector .part-selection .column-brush { gap: 3px; }

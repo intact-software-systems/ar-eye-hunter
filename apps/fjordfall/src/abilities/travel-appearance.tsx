@@ -12,13 +12,14 @@ import {
 import { isTravelPart, travelParts } from './travel-parts.ts';
 
 interface TravelAppearanceProps {
+    readonly trailer?: boolean;
     readonly editGround?: boolean;
     readonly name: TravelControl | Gait;
     readonly item: WorldObject;
     readonly change: (item: WorldObject) => void;
 }
 
-export function TravelAppearance({ name, item, change, editGround }: TravelAppearanceProps) {
+export function TravelAppearance({ name, item, change, editGround, trailer }: TravelAppearanceProps) {
     const gait = item.travelDesign?.gait;
     if (name !== 'Fly' && name !== 'Drive') {
         return gait && (
@@ -65,10 +66,10 @@ export function TravelAppearance({ name, item, change, editGround }: TravelAppea
             </>
         );
     }
-    return <TravelPartFields pair={pair} item={item} change={change} />;
+    return <TravelPartFields trailer={trailer} pair={pair} item={item} change={change} />;
 }
 function TravelPartFields(
-    { pair, item, change }: Omit<TravelAppearanceProps, 'name'> & { readonly pair: keyof typeof travelParts; }
+    { pair, item, change, trailer }: Omit<TravelAppearanceProps, 'name'> & { readonly pair: keyof typeof travelParts; }
 ) {
     const part = item.travelDesign?.[pair];
     if (!part) {
@@ -83,7 +84,39 @@ function TravelPartFields(
                 current={part.tint}
                 choose={(tint) => change(withTravelPart(item, pair, { ...part, tint }))}
             />
+            {trailer && <TrailerControls item={item} change={change} />}
             <button onClick={() => change(withTravelPart(item, pair, undefined))}>Remove {pair}</button>
+        </>
+    );
+}
+
+function TrailerControls({ item, change }: Pick<TravelAppearanceProps, 'item' | 'change'>) {
+    const wheels = item.travelDesign?.wheels;
+    if (!wheels) {
+        return null;
+    }
+    const { springs, ...bare } = wheels;
+    function attach(springs?: 'Firm' | 'Soft') {
+        const part = springs ? { ...bare, springs } : bare;
+        change(withTravelPart(item, 'wheels', part));
+    }
+    if (!springs) {
+        return <button onClick={() => attach('Firm')}>Attach trailer</button>;
+    }
+    return (
+        <>
+            <div className="row">
+                {(['Firm', 'Soft'] as const).map((setting) => (
+                    <button
+                        key={setting}
+                        aria-pressed={springs === setting}
+                        onClick={() => attach(setting)}
+                    >
+                        {setting} springs
+                    </button>
+                ))}
+            </div>
+            <button onClick={() => attach()}>Detach trailer</button>
         </>
     );
 }

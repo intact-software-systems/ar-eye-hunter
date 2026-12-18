@@ -9,6 +9,7 @@ import {
 import { ModelPreview } from '../../controls/trick-stage.tsx';
 import { useAvailableDrawings, type DrawingChoice } from '../../library/available-drawings.ts';
 import type { RuleFocus } from '../../rules/rule-editor.tsx';
+import { Thumbnail } from '../../rules/target-picker.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import type { Studio } from '../../world/studio.ts';
 import { createClip, sampleAnimation } from '../animation.ts';
@@ -35,6 +36,9 @@ function InventionWorkshop({ studio, item, close }: RuleFocus & { readonly close
     const [base] = useState(item);
     const library = useAvailableDrawings(studio);
     const [kit] = useState(() => workshopKit(studio.snapshot().world, base));
+    const [picked, pick] = useState<number>();
+    const choices = library && [...library.choices, ...kit];
+    const index = picked ?? (library?.choices.length ? 0 : undefined);
     useLayoutEffect(() => dialog.current?.showModal(), []);
     return (
         <dialog ref={dialog} className="invention" aria-label="Combine drawings" onCancel={close}>
@@ -42,9 +46,36 @@ function InventionWorkshop({ studio, item, close }: RuleFocus & { readonly close
                 <strong>Combine drawings</strong>
                 <button onClick={close}>Cancel</button>
             </div>
-            {!library
-                ? <p>Finding your drawings…</p>
-                : <AssemblyEditor studio={studio} base={base} choices={[...library.choices, ...kit]} close={close} />}
+            {!choices ? <p>Finding your drawings…</p> : (
+                <>
+                    <label>
+                        Copy from<select value={index ?? ''} onChange={(event) => pick(Number(event.target.value))}>
+                            {index === undefined && <option value="" disabled>Choose a part</option>}
+                            {choices.map(({ label }, i) => <option key={i} value={i}>{label}</option>)}
+                        </select>
+                    </label>
+                    {index === undefined
+                        ? (
+                            <div className="kit-parts" role="group" aria-label="Choose a part">
+                                {kit.map(({ item, kind }, i) => (
+                                    <button key={kind} onClick={() => pick(i)}>
+                                        <Thumbnail item={item} fit />
+                                        {kind}
+                                    </button>
+                                ))}
+                            </div>
+                        )
+                        : (
+                            <AssemblyEditor
+                                key={index}
+                                studio={studio}
+                                base={base}
+                                choice={choices[index]}
+                                close={close}
+                            />
+                        )}
+                </>
+            )}
             {library?.notice && <small role="alert">{library.notice}</small>}
         </dialog>
     );
@@ -52,19 +83,16 @@ function InventionWorkshop({ studio, item, close }: RuleFocus & { readonly close
 
 interface AssemblyProps {
     readonly base: WorldObject;
-    readonly choices: readonly (DrawingChoice | KitChoice)[];
+    readonly choice: DrawingChoice | KitChoice;
     readonly studio: Studio;
     readonly close: () => void;
 }
 const sizes = [{ name: 'Full', divisor: 1 }, { name: 'Half', divisor: 2 }, { name: 'Quarter', divisor: 4 }] as const;
 
-interface Fit extends Required<Pick<Assembly, 'side' | 'divisor' | 'offset' | 'pivot'>> {
-    readonly index: number;
-}
+type Fit = Required<Pick<Assembly, 'side' | 'divisor' | 'offset' | 'pivot'>>;
 
-function startFit(choice: DrawingChoice | KitChoice, index: number): Fit {
+function startFit(choice: DrawingChoice | KitChoice): Fit {
     return {
-        index,
         side: 'kind' in choice ? choice.side : 'Top',
         divisor: 'kind' in choice ? choice.divisor : 2,
         offset: [0, 0],
@@ -72,12 +100,11 @@ function startFit(choice: DrawingChoice | KitChoice, index: number): Fit {
     };
 }
 
-function useAssembly({ studio, base, choices, close }: AssemblyProps) {
+function useAssembly({ studio, base, choice, close }: AssemblyProps) {
     const [id] = useState(() => studio.nextId());
-    const [fit, change] = useState(() => startFit(choices[0], 0));
+    const [fit, change] = useState(() => startFit(choice));
     const [test, pose] = useState(false);
     const [error, report] = useState('');
-    const choice = choices[fit.index];
     const kit = 'kind' in choice ? choice : undefined;
     const donor = useMemo(() => kit ? orientKitPart(kit, fit.side) : choice.item, [choice, kit, fit.side]);
     const model = useMemo(() => assemble({ base, donor, id, ...fit, kit: kit?.kind }), [base, donor, id, fit, kit]);
@@ -125,7 +152,7 @@ function usePivotPreview({ model, test }: ReturnType<typeof useAssembly>) {
 }
 
 function AssemblyEditor(props: AssemblyProps) {
-    const { studio, choices } = props;
+    const { studio } = props;
     const [yaw, turn] = useState(0);
     const assembly = useAssembly(props);
     const { model, fit, adjust, donor, error, keep, test, pose } = assembly;
@@ -135,17 +162,6 @@ function AssemblyEditor(props: AssemblyProps) {
     const issue = error || (invalid ? model : '');
     return (
         <>
-            <label>
-                Copy from<select
-                    value={fit.index}
-                    onChange={(event) => {
-                        const index = Number(event.target.value);
-                        adjust(startFit(choices[index], index));
-                    }}
-                >
-                    {choices.map(({ label }, i) => <option key={i} value={i}>{label}</option>)}
-                </select>
-            </label>
             <div className="invention-model" {...drag}>
                 <ModelPreview
                     drawing={invalid ? donor : model}

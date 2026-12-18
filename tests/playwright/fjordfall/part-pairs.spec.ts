@@ -147,3 +147,19 @@ test('leave out one ear from a single colour drawing', async ({ page }) => {
     expect(item.sketch.overrides).toEqual({});
     expect(item.sketch.grid[17 * 64 + 40]).toBe(3);
 });
+
+test('no pair points the way back to the column brush', async ({ page }) => {
+    await fill(page, [15, 12], [36, 44]);
+    const dialog = await find(page);
+    await expect(dialog).toContainText('No matching parts found');
+    await button(page, 'Cancel').click();
+    const brush = button(page, 'Brush');
+    await picture(page, 'manual');
+    await expect(brush).toBeFocused({ timeout: 1600 });
+    await expect(brush).toBeInViewport({ ratio: 1 });
+    const column = page.getByRole('img', { name: 'A column from front to back' });
+    await expect(column).toBeInViewport();
+    const icon = (await column.boundingBox())!;
+    const front = (await column.locator('rect').last().boundingBox())!;
+    expect(front.y + front.height).toBeLessThanOrEqual(icon.y + icon.height);
+});

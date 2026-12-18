@@ -74,7 +74,12 @@ test('cancel both kit and saved drawing previews without attaching a part', asyn
         await button(page, name).click();
     }
     const source = page.getByLabel('Copy from');
-    await source.selectOption({ label: 'Lamp · Kit' });
+    await picture(page, 'choose-part');
+    await expect(page.getByLabel('Invention preview')).toHaveCount(0, { timeout: 1600 });
+    const choices = page.getByRole('group', { name: 'Choose a part' });
+    await expect(choices.getByRole('button')).toHaveCount(8);
+    await expect(choices).toBeInViewport({ ratio: .98 });
+    await choices.getByRole('button', { name: 'Lamp' }).click();
     const preview = page.getByLabel('Invention preview');
     const lamp = await preview.screenshot();
     await source.selectOption({ label: 'Sail · Kit' });

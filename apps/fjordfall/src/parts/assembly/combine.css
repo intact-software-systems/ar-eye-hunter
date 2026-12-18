@@ -47,3 +47,19 @@ dialog.invention[open] {
     .invention small {grid-column:1;grid-row:6;}
     .invention > label, .invention > .invention-options {grid-column:2;}
 }
+
+.kit-parts {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+}
+.invention .kit-parts button {
+    flex-direction: column;
+    padding: 4px;
+    font-size: 14px;
+    gap: 2px;
+}
+.invention .kit-parts svg {
+    width: min(100%, 18dvh, 76px);
+    height: min(18dvh, 76px);
+}
