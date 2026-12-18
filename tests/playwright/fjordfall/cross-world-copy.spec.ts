@@ -78,7 +78,7 @@ test('edit an autosaved layered model in a new world without changing the origin
     await button(page, 'Done').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await button(page, 'Worlds').click();
-    await button(page, 'Fjordfall · 0 objects · 2').click();
+    await page.getByRole('button', { name: /^Save .*Fjordfall · 0 objects$/, disabled: false }).click();
     await expect(name).toHaveValue('River marker');
     await button(page, 'Shape').click();
     await expect(depth).toHaveValue(originalDepth);

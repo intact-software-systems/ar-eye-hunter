@@ -1,11 +1,22 @@
-import { ChevronDown, Download, Mountain, Upload, X } from 'lucide-react';
+import {
+    ChevronDown,
+    Download,
+    Mountain,
+    Upload,
+    X
+} from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import { DeviceSettings } from '../controls/settings/device-settings.tsx';
 import { HostControls, ReviewDrafts } from '../multiplayer/host-controls.tsx';
 import { RoomVersions } from '../multiplayer/publication/room-versions.tsx';
 import { Together } from '../multiplayer/together.tsx';
-import { FavouriteNotice, useFavouriteWorlds, WorldStar } from '../terrain/favourites/world-star.tsx';
+import { savedWorldName } from '../terrain/favourites/world-favourites.ts';
+import {
+    FavouriteNotice,
+    useFavouriteWorlds,
+    WorldStar
+} from '../terrain/favourites/world-star.tsx';
 import type { FjordWorld } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { downloadJson } from './download-json.ts';
@@ -256,7 +267,9 @@ function WorldList({ studio, filter, close }: WorldListProps) {
                 if (filter && !ids.has(slot.id)) {
                     return null;
                 }
-                const label = slot.name + ' · ' + slot.objects.length + ' objects · ' + (index + 1);
+                const name = savedWorldName(worlds, slot);
+                const position = name === slot.name ? ' · ' + (index + 1) : '';
+                const label = name + ' · ' + slot.objects.length + ' objects' + position;
                 return (
                     <div className="world-entry" key={slot.id}>
                         <button
@@ -268,7 +281,7 @@ function WorldList({ studio, filter, close }: WorldListProps) {
                         >
                             {label}
                         </button>
-                        <WorldStar id={slot.id} label={slot.name + ' · ' + (index + 1)} returnFocus={filter?.button} />
+                        <WorldStar id={slot.id} label={name + position} returnFocus={filter?.button} />
                     </div>
                 );
             })}

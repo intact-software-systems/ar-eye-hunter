@@ -55,9 +55,8 @@ test('visit another project, remember home across reload and return without chan
     await button(page, 'Enter world').click();
     await button(page, 'My companion').click();
     const menu = page.getByRole('dialog', { name: 'My companion' });
-    await expect(menu).toContainText('Visiting ' + destination.name);
-    await expect(menu).toContainText('Home · Fjordfall · 1 object ·');
-    await expect(menu).toContainText('Visiting Fjordfall · 0 objects');
+    await expect(menu).toContainText(/Home · Save \d+ · Fjordfall · 1 object/);
+    await expect(menu).toContainText(/Visiting Save \d+ · Fjordfall · 0 objects/);
     await picture(page, 'visiting');
     await button(page, 'Close').click();
     await picture(page, 'guest');
@@ -66,7 +65,7 @@ test('visit another project, remember home across reload and return without chan
     await page.reload();
     await button(page, 'Enter world').click();
     await button(page, 'My companion').click();
-    await expect(menu).toContainText('Visiting ' + destination.name);
+    await expect(menu).toContainText(/Visiting Save \d+ · Fjordfall · 0 objects/);
     await button(page, 'Send home').click();
     await expect(menu).toContainText('At home');
     await expect(button(page, 'Come along')).toBeEnabled();
@@ -94,7 +93,7 @@ test('take a companion through a portal and back without leaving a copy', async 
     await button(page, 'Close').click();
     await button(page, 'Enter world').click();
     await button(page, 'Travel to Archipelago').click();
-    const back = button(page, 'Back to Fjordfall · 1 object · 2');
+    const back = page.getByRole('button', { name: /^Back to Save .*Fjordfall · 1 object$/ });
     await expect(back).toBeVisible();
     await picture(page, 'portal-arrival');
     await button(page, 'My companion').click();
@@ -104,7 +103,7 @@ test('take a companion through a portal and back without leaving a copy', async 
     await back.click();
     await expect(button(page, 'Travel to Archipelago')).toBeVisible();
     await button(page, 'My companion').click();
-    await expect(menu).toContainText('Visiting Fjordfall');
+    await expect(menu).toContainText(/Visiting Save \d+ · Fjordfall/);
     await expect(menu).toContainText('Home · Archipelago');
     await button(page, 'Close').click();
     await button(page, 'Edit world').click();

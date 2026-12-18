@@ -22,6 +22,7 @@ import { Adventures, FeaturedAdventures } from '../games/adventures.tsx';
 import { LibraryPanel } from '../library/library-panel.tsx';
 import { Together } from '../multiplayer/together.tsx';
 import { Thumbnail } from '../rules/target-picker.tsx';
+import { savedWorldName } from '../terrain/favourites/world-favourites.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
 import { useResidentChoice } from '../terrain/resident-choice.tsx';
 import { residentFor } from '../terrain/residents.ts';
@@ -311,16 +312,17 @@ function RecentProjects({ worlds, current, locked, open }: RecentProjectsProps) 
     return (
         <section className="projects" aria-label="Recent projects">
             {worlds.slice(0, 3).map((slot) => {
+                const name = savedWorldName(worlds, slot);
                 const item = slot.objects.at(-1) ?? createObject(slot, 'preview', { x: 0, z: 0 });
                 return (
                     <button
                         key={slot.id}
                         disabled={locked && slot.id !== current}
-                        aria-label={'Open ' + slot.name}
+                        aria-label={'Open ' + name}
                         onClick={() => open(slot.id)}
                     >
                         {item.sketch.grid.some(Boolean) ? <Thumbnail item={item} fit /> : <Image />}
-                        <span>{slot.name}</span>
+                        <span>{name}</span>
                     </button>
                 );
             })}

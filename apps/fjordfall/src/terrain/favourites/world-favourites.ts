@@ -1,4 +1,5 @@
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
+
 import type { FjordWorld } from '../../world/fjord-world.ts';
 
 export function favouriteWorldIds(entries: readonly (readonly [string, ApiJsonValue])[]) {
@@ -11,11 +12,20 @@ export function favouriteWorldIds(entries: readonly (readonly [string, ApiJsonVa
     return ids;
 }
 
-export function savedWorldLabel(worlds: readonly FjordWorld[], world: FjordWorld, current?: string) {
-    if (world.id === current) {
-        return 'This world · ' + world.name;
+export function savedWorldName(worlds: readonly FjordWorld[], world: FjordWorld) {
+    // Recency changes on every open. Rank namesakes by identity before filtering or limiting the list.
+    const matches = worlds.filter((slot) => slot.name === world.name);
+    if (matches.length < 2) {
+        return world.name;
     }
-    const name = world.name + ' · ' + world.objects.length + (world.objects.length === 1 ? ' object' : ' objects');
-    const duplicate = worlds.some((slot) => slot.name === world.name && slot.id !== world.id);
-    return duplicate ? name + ' · ' + (worlds.findIndex((slot) => slot.id === world.id) + 1) : name;
+    const number = 1 + matches.filter((slot) => slot.id < world.id).length;
+    return 'Save ' + number + ' · ' + world.name;
+}
+
+export function savedWorldLabel(worlds: readonly FjordWorld[], world: FjordWorld, current?: string) {
+    const name = savedWorldName(worlds, world);
+    if (world.id === current) {
+        return 'This world · ' + name;
+    }
+    return name + ' · ' + world.objects.length + (world.objects.length === 1 ? ' object' : ' objects');
 }

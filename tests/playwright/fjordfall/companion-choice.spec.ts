@@ -40,12 +40,12 @@ test('warn before replacing a companion and keep the first one after cancelling'
             'Try the trout',
             'Make 3D',
             'Bring to life',
-            'Companion',
-            'Fjordfall · 0 objects · 1'
+            'Companion'
         ]
     ) {
         await button(page, name).click();
     }
+    await page.getByRole('button', { name: /^Save .*Fjordfall · 0 objects$/ }).click();
     const action = button(page, 'Meet companion');
     const consequence = /replaces your current companion.*personality.*favourites.*tricks.*house/i;
     await expect(action).toHaveAccessibleDescription(consequence);

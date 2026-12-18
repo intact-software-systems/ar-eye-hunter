@@ -1,6 +1,7 @@
 import {
     expect,
     test,
+    type Locator,
     type Page
 } from '@playwright/test';
 
@@ -17,12 +18,14 @@ async function island(page: Page) {
     await drawInQuickWorld(page, 'Archipelago');
     await button(page, 'Worlds').click();
 }
+
 async function star(page: Page, label: string) {
     const toggle = button(page, 'Favourite ' + label);
     await expect(toggle).toBeEnabled({ timeout: 2000 });
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
 }
+
 test('save a favourite by identity, rename it and remove it without changing the project', async ({ page }) => {
     await island(page);
     await star(page, 'Archipelago · 1');
@@ -113,11 +116,14 @@ test('find the star from the empty favourites list and keep same-named saves sep
     await name.blur();
     await button(page, 'Favourite worlds').click();
     await button(page, 'Show all saved worlds').click({ timeout: 1500 });
-    await star(page, 'Archipelago · 2');
-    await expect(button(page, 'Favourite Archipelago · 1')).toHaveAttribute('aria-pressed', 'false');
+    const islands = page.getByRole('button', { name: /^Save .*Archipelago · 0 objects$/ });
+    await expect(islands).toHaveCount(2);
+    const [current, previous] = await islands.allInnerTexts();
+    expect(current).not.toBe(previous);
+    await star(page, previous.replace(' · 0 objects', ''));
     await button(page, 'Favourite worlds').click();
-    await expect(button(page, 'Archipelago · 0 objects · 1')).toHaveCount(0);
-    await button(page, 'Archipelago · 0 objects · 2').click();
+    await expect(islands).toHaveCount(1);
+    await button(page, previous).click();
     const { world } = await worldFile(page);
     expect(world.terrain?.landscape).toBe('Archipelago');
 });
@@ -163,4 +169,61 @@ test('removing the last star in Worlds leaves focus on the favourites toggle', a
     await button(page, 'Favourite Archipelago · 1').press('Enter');
     await expect(page.getByText('No favourite worlds yet.')).toBeVisible();
     await expect(filter).toBeFocused({ timeout: 1000 });
+});
+
+test('reopen identical drawings offline by the same visible save label after recents reorder', async ({ page, context, hasTouch }) => {
+    async function activate(control: Locator) {
+        if (hasTouch) {
+            await control.tap();
+        }
+        else {
+            await control.click();
+        }
+    }
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/#studio');
+    const originals = [];
+    for (let index = 0; index < 2; index++) {
+        if (index) {
+            await button(page, 'New world').click();
+        }
+        await button(page, 'Try the trout').click();
+        await button(page, 'Make 3D').click();
+        await expect(button(page, 'Saved')).toBeVisible();
+        originals.push((await worldFile(page)).world);
+    }
+    const [older, newer] = originals;
+    expect(older.id).not.toBe(newer.id);
+    expect(older.name).toBe(newer.name);
+    expect(older.sketch).toEqual(newer.sketch);
+    await button(page, 'Home').click();
+    await page.evaluate(async () => (await navigator.serviceWorker.ready).active?.state);
+    await context.setOffline(true);
+    await page.reload();
+
+    const projects = page.getByRole('region', { name: 'Recent projects' }).getByRole('button');
+    await expect(projects).toHaveCount(2);
+    const [recent, previous] = await projects.allInnerTexts();
+    expect(previous).not.toBe(recent);
+    expect(previous).not.toContain(older.id);
+    await expect(projects.last()).toHaveAccessibleName('Open ' + previous);
+    await activate(projects.last());
+    expect((await worldFile(page)).world).toEqual(older);
+    await button(page, 'Home').click();
+    await expect(projects.first()).toHaveText(previous);
+    await expect(projects.last()).toHaveText(recent);
+
+    await activate(button(page, 'Choose world'));
+    const saves = page.getByRole('region', { name: 'My worlds' });
+    const current = saves.getByRole('button').filter({ hasText: 'Current world' });
+    await expect(current).toContainText(previous);
+    const other = saves.getByRole('button').filter({ hasText: recent });
+    const landscape = button(page, 'Highlands');
+    await expect(landscape).toBeVisible();
+    const target = await other.boundingBox();
+    const highlands = await landscape.boundingBox();
+    expect(target && highlands && target.y < highlands.y).toBe(true);
+    await activate(other);
+    expect((await worldFile(page)).world).toEqual(newer);
 });

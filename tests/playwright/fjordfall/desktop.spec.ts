@@ -3,7 +3,6 @@ import {
     test,
     type Page
 } from '@playwright/test';
-
 import { readFile } from 'node:fs/promises';
 
 import {
@@ -170,7 +169,7 @@ test('other tabs cannot overwrite newer worlds by switching or editing', async (
     await button(page, 'Clear').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await button(other, 'Worlds').click();
-    await other.getByRole('button', { name: /Fjordfall · 0 objects · 2/ }).click();
+    await other.getByRole('button', { name: /^Save .*Fjordfall · 0 objects$/, disabled: false }).click();
     await expect(button(other, 'Try the trout')).toBeVisible();
     await button(other, 'Try the trout').click();
     await expect(button(other, 'Saved')).toBeVisible();

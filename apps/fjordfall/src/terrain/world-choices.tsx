@@ -28,6 +28,7 @@ interface ChoiceProps {
     readonly terrain?: Terrain;
     readonly disabled: boolean;
     readonly select: () => void;
+    readonly current?: boolean;
     readonly water?: string;
 }
 
@@ -72,8 +73,6 @@ export function WorldChoices(props: ChoiceList) {
                     <FavouriteNotice />
                 </>
             )}
-            {filter === 'All worlds' && props.children}
-            {filter === 'All worlds' && <NewWorlds {...props} />}
             {!!saved.length && (
                 <>
                     <h3>{filter === 'Favourites' ? 'Favourite worlds' : 'My worlds'}</h3>
@@ -90,6 +89,8 @@ export function WorldChoices(props: ChoiceList) {
                     </section>
                 </>
             )}
+            {filter === 'All worlds' && props.children}
+            {filter === 'All worlds' && <NewWorlds {...props} />}
             {!saved.length && filter === 'Favourites' && !busy && <p>Star a world in My worlds to see it here.</p>}
         </div>
     );
@@ -110,6 +111,7 @@ function SavedChoice({ choices, world, clear, returnFocus }: SavedChoiceProps) {
     return (
         <div className="saved-world">
             <WorldChoice
+                current={!checkWater && world.id === current}
                 label={label}
                 terrain={world.terrain}
                 disabled={disabled || (!!checkWater && !clear)}
@@ -131,15 +133,17 @@ function SavedChoice({ choices, world, clear, returnFocus }: SavedChoiceProps) {
     );
 }
 
-function WorldChoice({ label, terrain, disabled, select, water, neighbour }: ChoiceProps) {
+function WorldChoice({ label, terrain, disabled, select, water, neighbour, current }: ChoiceProps) {
     return (
         <button
             aria-label={label}
+            aria-current={current || undefined}
             onClick={select}
             aria-description={neighbour ? 'Meet ' + neighbour : water}
             disabled={disabled}
         >
             {terrain && <LandscapePreview terrain={terrain} />}
+            {current && <small>Current world</small>}
             <span>{label}</span>
             {neighbour && (
                 <small className="resident-tag">
