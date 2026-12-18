@@ -64,12 +64,19 @@ export async function runRecipeCommands(input: RunRecipeCommandsInput): Promise<
     const commands = input.segment === undefined
         ? recipe.commands
         : recipe.commands.slice(input.segment.start, input.segment.end);
-    for (const child of commands) {
+    const final = recipe.commands.at(-1);
+    const holdForTeardown = final?.kind === 'barrier' && final.runOnFailure === true &&
+        (input.segment === undefined || input.segment.end === recipe.commands.length);
+    let failure: RallarBlackBoxTestResult | undefined;
+    for (const [index, child] of commands.entries()) {
+        if (failure && index !== commands.length - 1) {
+            continue;
+        }
         if (ports.cancelRequested()) {
             return toCancelledRecipeOutcome(input, results);
         }
         if (deadlineEpochMs !== undefined && ports.now() >= deadlineEpochMs) {
-            return toTimedOutRecipeOutcome(input, results);
+            return failure ? toFailedRecipeOutcome(input, results, failure) : toTimedOutRecipeOutcome(input, results);
         }
         const command = deadlineEpochMs === undefined ? child : toBoundedDeadlineCommand(child, deadlineEpochMs);
         const result = await ports.runChildCommand(command);
@@ -78,8 +85,14 @@ export async function runRecipeCommands(input: RunRecipeCommandsInput): Promise<
             return toCancelledRecipeOutcome(input, results);
         }
         if (!result.ok && recipe.continueOnFailure !== true) {
-            return toFailedRecipeOutcome(input, results, result);
+            failure ??= result;
+            if (!holdForTeardown) {
+                break;
+            }
         }
+    }
+    if (failure) {
+        return toFailedRecipeOutcome(input, results, failure);
     }
     return {
         status: 'ok',

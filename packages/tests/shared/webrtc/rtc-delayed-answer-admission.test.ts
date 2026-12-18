@@ -15,6 +15,7 @@ import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import { createDefaultWsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
+import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
 import { WsRtcSignalingTransportUsingWsQBox } from '@shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
@@ -40,6 +41,7 @@ it('settles an answer delayed by admission conflict without applying it to a rep
         decodePrepared: decodeALOutboundTransportMessage
     });
     const diagnostics: ALInboundRuntimeDiagnosticsEvent[] = [];
+    const signals: RtcSignalingDiagnostics.Event[] = [];
     const socketClient = new JsonWebSocketClient('ws://signaling-test', createPassThroughTransportFaultPort());
     const queueBoxClient = createDefaultWsQueueBoxClientService({
         qosProvider: {},
@@ -62,6 +64,7 @@ it('settles an answer delayed by admission conflict without applying it to a rep
     }, {
         faultPort: createPassThroughTransportFaultPort(),
         createOfferId: new DeterministicRtcOfferIds().createOfferId,
+        signalingDiagnostics: { nowEpochMs: Date.now, record: (event) => signals.push(event) },
         nowEpochMs: () => Date.now(),
         writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
@@ -136,6 +139,34 @@ it('settles an answer delayed by admission conflict without applying it to a rep
     socket.receive(toAnswerEnvelope('current-answer', 'matching-answer', 'offer-2'));
     await vi.waitFor(() => expect(replacement.receivedDescriptions).toEqual([{ type: 'answer', sdp: 'matching-answer' }]));
     expect(oldNative.receivedDescriptions).toEqual([]);
+    const transport = signals.filter((event) => event.kind === 'signal-transport');
+    for (const [offerId, msgId] of [['offer-1', 'delayed-answer'], ['offer-2', 'current-answer']]) {
+        const exchange = transport.filter((event) => event.offerId === offerId);
+        const submission = exchange.find((event) => event.disposition === 'submission');
+        expect(submission).toMatchObject({
+            signalType: 'Offer',
+            senderId: 'receiver',
+            localSessionId: 'receiver',
+            peerSessionId: 'sender',
+            traceId: expect.any(String),
+            msgId: expect.any(String)
+        });
+        expect(exchange).toContainEqual(expect.objectContaining({
+            disposition: 'admission',
+            admission: 'admitted',
+            msgId: submission?.msgId
+        }));
+        expect(exchange).toContainEqual(expect.objectContaining({
+            disposition: 'receipt',
+            signalType: 'Answer',
+            senderId: 'sender',
+            peerSessionId: 'sender',
+            traceId: 'trace-' + msgId,
+            localSessionId: 'receiver',
+            msgId
+        }));
+    }
+    expect(JSON.stringify(transport)).not.toMatch(/test-token|matching-answer|old-answer|sdp|payload/);
 });
 
 function toAnswerEnvelope(messageId: string, sdp: string, offerId: string): string {
@@ -158,5 +189,5 @@ function toAnswerEnvelope(messageId: string, sdp: string, offerId: string): stri
             payload: { description: { type: 'answer', sdp }, candidate: null }
         }
     });
-    return JSON.stringify({ ...message, id: { ...message.id, msgId: messageId } });
+    return JSON.stringify({ ...message, id: { ...message.id, msgId: messageId, traceId: 'trace-' + messageId } });
 }

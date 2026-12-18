@@ -83,6 +83,33 @@ and it has no status list.
   worker; a per-message persistence barrier; the Temporal polyfill leaving the
   browser bundle (an estimated 39.7 KiB brotli, D110); and the fence-snapshot
   fold (§7.3), which merges the D17 fence snapshot into the decision read.
+- At a browser session, an ordered ALM track whose position rests on a
+  sequence with no stored slot delivers nothing more: a held copy at the top
+  of a released run that expired first, or a sequence a newer message of its
+  `supersedenceKey` deleted that a release stepped over last. No delivery
+  completes it, every later copy waits on it, and the strict gate (D1103) ends
+  each `resync-required`, as on `main`. The WS server steps over such a
+  sequence since #1176 (D1106, fourth ruling); stated in
+  `docs/rallar-alm-limits.md`, "Delivery and repeats". #1185 moves a session
+  past it and announces the skip, ruled 2026-12-12: "Yes, in the browser now
+  (Recommended)" (its D1109).
+- At the WS server, a track that has delivered waits without bound behind a
+  WS send that never reaches it while the origin keeps sending unreceipted
+  ("holds each later unreceipted copy behind it while their lifetimes last"
+  in `al-inbound-carrier-prior-below-position.test.ts`; the same on `main`;
+  stated in `docs/rallar-alm-limits.md`, "Delivery and repeats"). It ends only
+  when the origin goes quiet past every held copy's deadline, the track holds
+  256 copies, or its lifetime of about 60 minutes without a send ends. Ruled
+  2026-12-16, "Design it now, own PR (Recommended)" (D1106): a red test and a
+  design after #1185, and no write or code before the design is answered.
+- The origin's carrier-prior walk reads at most 32 lower sends
+  (`resolveALOutboundCarrierPriorSeq`): when all 32 ended or were replaced it
+  states 0 though an older send it still awaits lies below, and the WS server
+  passes that send. In a run with a real origin and WS server, `chat-2` lost
+  and newer values of one key following for about 17 s, `chat-36` states 0
+  and 1, 35 and 36 are delivered, on `main` too. Stated in
+  `docs/rallar-alm-limits.md`, "Delivery and repeats". Own PR in the sender
+  track, red test first.
 - `packages/shared/api/auth.ts` keeps one module-wide session over Web Storage
   (`configuredStorageKind`, `activeStorageKind`, `memorySession`; S9-R2,
   D610). Ruled its own slice (D642): an injected session-store port, its Web
@@ -1419,19 +1446,6 @@ and it has no status list.
   would not remove the need for the capture's `released` answer, since a
   publisher can still lapse, be released or be retired between a discovery and
   its capture.
-- Two held WS-leg copies that name one carrier prior stall at the WS server
-  (item 17 slice C's review 3, finding R3-4; `docs/rallar-alm-limits.md`,
-  "two held WS-leg copies"; the same on `main` before #1138). The origin's
-  carrier-prior walk does not end at a send the server confirmed
-  (`to-al-outbound-origin-ordering.ts`, lines 9 to 12, pinned in
-  `al-outbound-ws-leg-origin-record.test.ts`, lines 239 to 248), so two copies
-  name one prior while the send below both is awaited; with a sequence between
-  them that never reaches the server, the lower is released, the higher stays
-  held with every copy that waits on it, and no row fails. It is shown in the
-  inbound runtime at the WS server's setting only. First a red trace at a
-  running WS server, a real origin and its WS leg, that shows the two copies
-  and the stall or shows the shape cannot form; then a ruling on the fix. No
-  fix before the trace.
 - A browser cleanup sweep that observes another context's reset of an ALM
   database leaves the next connect's stores reporting `restored`, not
   `storage-reset`. The sweep's open reports the reset under the database name

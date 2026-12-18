@@ -491,13 +491,23 @@ export interface ALInboundAdmissionStore extends ALReadyable {
 
     readBufferedRelease(input: ReadALInboundBufferedReleaseInput): Promise<ALInboundBufferedReleaseReadDto | undefined>;
 
-    readOrderedDelivery(trackKey: string, beforeSeq: number): Promise<ALInboundOrderedDeliveryRead>;
+    /** What the delivery at `beforeSeq` waits on, by the rule of the runtime observing `observer`'s tracks. */
+    readOrderedDelivery(
+        trackKey: string,
+        beforeSeq: number,
+        observer: ALOrderingObserver
+    ): Promise<ALInboundOrderedDeliveryRead>;
 
     /**
      * The delivery row named by the track's slot after `completedThrough`, in one read; absent when no slot stands
      * there (the next message is not admitted, or the track continues after an omission) or the slot names no delivery.
+     * At the WS server (`every-track`) a missing slot there is followed by the lowest slot the track's position passed.
      */
-    readOrderedSuccessor(trackKey: string, completedThrough: number): Promise<ALInboundOrderedSuccessor | undefined>;
+    readOrderedSuccessor(
+        trackKey: string,
+        completedThrough: number,
+        observer: ALOrderingObserver
+    ): Promise<ALInboundOrderedSuccessor | undefined>;
 
     /** The track's live ordering snapshot; absent for a track never opened or past its TTL. */
     readOrderingSnapshot(trackKey: string, nowMs: number): Promise<ALOrderingTrackSnapshot | undefined>;
@@ -813,15 +823,20 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         });
     }
 
-    async readOrderedDelivery(trackKey: string, beforeSeq: number): Promise<ALInboundOrderedDeliveryRead> {
-        return await this.effects.readOrderedDelivery(trackKey, beforeSeq);
+    async readOrderedDelivery(
+        trackKey: string,
+        beforeSeq: number,
+        observer: ALOrderingObserver
+    ): Promise<ALInboundOrderedDeliveryRead> {
+        return await this.effects.readOrderedDelivery(trackKey, beforeSeq, observer);
     }
 
     async readOrderedSuccessor(
         trackKey: string,
-        completedThrough: number
+        completedThrough: number,
+        observer: ALOrderingObserver
     ): Promise<ALInboundOrderedSuccessor | undefined> {
-        return await this.effects.readOrderedSuccessor(trackKey, completedThrough);
+        return await this.effects.readOrderedSuccessor(trackKey, completedThrough, observer);
     }
 
     async readOrderingSnapshot(trackKey: string, nowMs: number): Promise<ALOrderingTrackSnapshot | undefined> {

@@ -109,7 +109,7 @@ describe('Postgres hand-on of an ordered successor across two instances', () => 
             promoted: 1
         });
         expect(await readWorkRow(a, second)).toEqual({ status: EntityStatus.COMPLETED, attempts: 1 });
-        expect((await a.stores.admissionStore.readOrderedDelivery(TRACK_KEY, 3)).completedThrough).toBe(2);
+        expect((await a.stores.admissionStore.readOrderedDelivery(TRACK_KEY, 3, 'addressed')).completedThrough).toBe(2);
     });
 
     // Pins one reservation per row when both instances reach for the successor: A's hand-on is held at its locked read
@@ -169,7 +169,7 @@ describe('Postgres hand-on of an ordered successor across two instances', () => 
         expect(readLockedReads(losingLog, rowId).map((statement) => statement.rowCount)).toSatisfy(isAllZero);
         expect(readWritesOfRow(losingLog, { key: toEncodedDispatchId(second), rowId }).map(toRecordedPostgresStatementShape)).toEqual([]);
         expect(await readWorkRow(a, second)).toEqual({ status: EntityStatus.COMPLETED, attempts: 1 });
-        expect((await a.stores.admissionStore.readOrderedDelivery(TRACK_KEY, 3)).completedThrough).toBe(2);
+        expect((await a.stores.admissionStore.readOrderedDelivery(TRACK_KEY, 3, 'addressed')).completedThrough).toBe(2);
     });
 });
 

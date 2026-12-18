@@ -52,6 +52,7 @@ async function commitCompletion(
     return await admissionStore.commitDeliveryCompletion({
         trackKey: TRACK_KEY,
         seq: 1,
+        readyThrough: read.observations.deliveryProgress!.value!.completedThrough,
         observedSlot: read.snapshot,
         observedProgress: read.observations.deliveryProgress!.value!,
         undeliveredOwner: null

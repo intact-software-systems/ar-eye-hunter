@@ -1,8 +1,11 @@
 import path from 'node:path';
 import { defineConfig } from 'vite';
 
+import { createBrowserClaimProbe } from '../rallar-black-box/scripts/postgres-observation/create-browser-claim-probe.ts';
+
 export default defineConfig({
     base: '/headless/',
+    plugins: process.env.RALLAR_BLACK_BOX_SIGNALING_SCHEDULE ? [createBrowserClaimProbe(process.env)] : [],
     envDir: path.resolve(__dirname, '../..'),
     envPrefix: ['VITE_'],
     resolve: {

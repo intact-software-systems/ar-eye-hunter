@@ -137,7 +137,7 @@ describe('inbound canonical message ownership', () => {
             .toBe(owner!.expireAtTimestamp);
         const buffered = await admissionStore.readBufferedRelease({ trackKey, seq: 2, nowMs: clock.nowMs });
         expect(buffered?.snapshot.msg).toEqual(gapped);
-        expect(await admissionStore.readOrderedDelivery(trackKey, 3)).toEqual({
+        expect(await admissionStore.readOrderedDelivery(trackKey, 3, 'addressed')).toEqual({
             completedThrough: 0,
             predecessor: { kind: 'effect' }
         });

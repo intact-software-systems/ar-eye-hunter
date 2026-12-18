@@ -9,12 +9,17 @@ import type {
     PSqlRows,
     PSqlSql
 } from '@shared-server/postgres/p-sql-sql.ts';
-import type { ClientMutationStateBatchInput } from '@shared-server/rallar-system/client-state/persistence/client-state-persistence-contracts.ts';
+import {
+    ClientStateRepositoryInvariantCorruptionError,
+    type ClientMutationStateBatchInput
+} from '@shared-server/rallar-system/client-state/persistence/client-state-persistence-contracts.ts';
+import { clientStatePrincipalStorageKey } from '@shared-server/rallar-system/client-state/persistence/client-state-principal-storage-key.ts';
 import { ClientStateRepository } from '@shared-server/rallar-system/client-state/persistence/client-state-repository.ts';
+import { clientStateSessionStorageKey } from '@shared-server/rallar-system/client-state/persistence/client-state-session-storage-key.ts';
 import { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
 import { readGroupStateSnapshotVersions } from '@shared-server/rallar-system/group-state/persistence/read-group-state-authority.ts';
-import { InMemoryClientStateEventStore } from '@shared-server/rallar-system/state-events/in-memory-client-state-event-store.ts';
-import { InMemoryGroupStateEventStore } from '@shared-server/rallar-system/state-events/in-memory-group-state-event-store.ts';
+import { PSqlClientStateEventRepository } from '@shared-server/rallar-system/state-events/postgres/p-sql-client-state-event-repository.ts';
+import { PSqlGroupStateEventRepository } from '@shared-server/rallar-system/state-events/postgres/p-sql-group-state-event-repository.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import type {
     RuntimeStateReadBatchSelection,
@@ -66,14 +71,122 @@ class PresenceRowCountingRuntime extends PSqlRuntimeStateRepository {
 }
 
 describe('Postgres reads of live history rows', () => {
+    postgresIt('reads a coherent generation snapshot in one statement through reconnect and revocation', async () => {
+        await withRun(async ({ sql, scope }) => {
+            const bob = { ...scope, principalId: 'bob' };
+            const driverRows: number[] = [];
+            const reader = new ClientStateRepository(
+                new PSqlRuntimeStateRepository(observeDriverRowCounts(sql, driverRows)),
+                new PSqlClientStateEventRepository(sql)
+            );
+            const writer = new ClientStateRepository(new PSqlRuntimeStateRepository(sql), new PSqlClientStateEventRepository(sql));
+            const initial = session(bob, 'open', SESSION_EXPIRES_AT_EPOCH_MS);
+            const replacement = { ...initial, generationId: 'new-generation', generationVersion: 2 };
+            await writer.insertPrincipal(principal(bob));
+            await writer.insertInstance(instance(bob));
+            await writer.insertSession(initial);
+            await writer.insertSession(session(bob, 'lapsed', Date.now() - 1));
+            await writer.insertSession(disconnected(session(bob, 'closed', SESSION_EXPIRES_AT_EPOCH_MS)));
+            await writer.insertSession({ ...initial, workspaceId: 'other', generationId: 'another-workspace' });
+
+            async function checkGenerations(expected: readonly ClientSession[], snapshotVersion: number) {
+                const snapshot = await reader.readSnapshot(bob);
+                expect(snapshot?.activeSessions).toEqual(expected);
+                expect(snapshot?.principal.snapshotVersion).toBe(snapshotVersion);
+            }
+            await sql.begin(async (transaction) => {
+                const reconnect = new ClientStateRepository(
+                    new PSqlRuntimeStateRepository(transaction),
+                    new PSqlClientStateEventRepository(transaction)
+                );
+                await reconnect.updateSession(replacement, 0);
+                await reconnect.updatePrincipal({ ...principal(bob), snapshotVersion: 2 }, 0);
+                await checkGenerations([initial], 1);
+            });
+            await checkGenerations([replacement], 2);
+            await writer.updateInstance({ ...instance(bob), status: 'revoked', revoked: audit() }, 0);
+            // Currentness answers generation identity. Revocation alone does not rewrite the session.
+            await checkGenerations([replacement], 2);
+            await writer.updateSession(disconnected(replacement), 1);
+            await checkGenerations([], 2);
+            expect(driverRows).toHaveLength(4);
+        });
+    });
+
+    postgresIt('rejects an orphan or colliding active generation even when the exact session key matches', async () => {
+        await withRun(async ({ sql, scope }) => {
+            const bob = { ...scope, principalId: 'bob' };
+            const clients = new ClientStateRepository(new PSqlRuntimeStateRepository(sql), new PSqlClientStateEventRepository(sql));
+            const target = session(bob, 'open', SESSION_EXPIRES_AT_EPOCH_MS);
+            await clients.insertSession(target);
+            expect(await clients.findSession(target)).toEqual(target);
+            expect(await clients.readSnapshot(bob)).toBeUndefined();
+            await clients.insertPrincipal(principal(bob));
+            async function expectCorruption() {
+                expect(await clients.findSession(target)).toEqual(target);
+                await expect(clients.readSnapshot(bob)).rejects.toBeInstanceOf(ClientStateRepositoryInvariantCorruptionError);
+            }
+            await expectCorruption();
+            await clients.insertInstance(instance(bob));
+            await clients.insertInstance({ ...instance(bob), clientInstanceId: 'another' });
+            await clients.insertSession({ ...target, clientInstanceId: 'another', generationId: 'conflict' });
+            await expectCorruption();
+        });
+    });
+
+    postgresIt('ignores orphaned child text only while the authoritative principal is absent', async () => {
+        await withRun(async ({ sql, scope }) => {
+            const bob = { ...scope, principalId: 'bob' };
+            const runtime = new PSqlRuntimeStateRepository(sql);
+            const clients = new ClientStateRepository(runtime, new PSqlClientStateEventRepository(sql));
+            await runtime.upsert({
+                namespace: 'client-state:sessions',
+                key: clientStateSessionStorageKey(session(bob, 'open', SESSION_EXPIRES_AT_EPOCH_MS)),
+                value: '{',
+                expireAtTimestamp: SESSION_EXPIRES_AT_EPOCH_MS
+            });
+            expect(await clients.readSnapshot(bob)).toBeUndefined();
+            await clients.insertPrincipal(principal(bob));
+            await expect(clients.readSnapshot(bob)).rejects.toBeInstanceOf(ClientStateRepositoryInvariantCorruptionError);
+            const storageKey = clientStatePrincipalStorageKey(bob);
+            await runtime.upsert({
+                namespace: 'client-state:principals',
+                key: storageKey,
+                value: '{}',
+                expireAtTimestamp: SESSION_EXPIRES_AT_EPOCH_MS
+            });
+            await expect(clients.readSnapshot(bob)).rejects.toMatchObject({ storageKey });
+        });
+    });
+
+    postgresIt('fails closed on a generation stored under a different authority or slot', async () => {
+        await withRun(async ({ sql, scope }) => {
+            const bob = { ...scope, principalId: 'bob' };
+            const runtime = new PSqlRuntimeStateRepository(sql);
+            const clients = new ClientStateRepository(runtime, new PSqlClientStateEventRepository(sql));
+            await clients.insertPrincipal(principal(bob));
+            await clients.insertInstance(instance(bob));
+            const target = session(bob, 'open', SESSION_EXPIRES_AT_EPOCH_MS);
+            for (const field of ['applicationId', 'workspaceId', 'principalId', 'clientInstanceId', 'sessionId']) {
+                await runtime.upsert({
+                    namespace: 'client-state:sessions',
+                    key: clientStateSessionStorageKey(target),
+                    value: JSON.stringify({ ...target, [field]: 'other' }),
+                    expireAtTimestamp: SESSION_EXPIRES_AT_EPOCH_MS
+                });
+                await expect(clients.readSnapshot(bob), field).rejects.toBeInstanceOf(ClientStateRepositoryInvariantCorruptionError);
+            }
+        });
+    });
+
     postgresIt('reads a co-member\'s one connected session, not its 40 disconnected ones, in the same single statement', async () => {
         await withRun(async ({ sql, scope }) => {
             const bob: ClientPrincipalRef = { ...scope, principalId: 'bob' };
-            await seedClient(new ClientStateRepository(new PSqlRuntimeStateRepository(sql), new InMemoryClientStateEventStore()), bob);
+            await seedClient(new ClientStateRepository(new PSqlRuntimeStateRepository(sql), new PSqlClientStateEventRepository(sql)), bob);
             const driverRowCounts: number[] = [];
             const clients = new ClientStateRepository(
                 new PSqlRuntimeStateRepository(observeDriverRowCounts(sql, driverRowCounts)),
-                new InMemoryClientStateEventStore()
+                new PSqlClientStateEventRepository(sql)
             );
 
             const audience = await clients.readAudienceSessionsForPrincipals([bob]);
@@ -86,7 +199,7 @@ describe('Postgres reads of live history rows', () => {
     postgresIt('still reads every own session, so a disconnected target session and an expired one stay visible to the fence', async () => {
         await withRun(async ({ sql, scope }) => {
             const bob: ClientPrincipalRef = { ...scope, principalId: 'bob' };
-            const clients = new ClientStateRepository(new PSqlRuntimeStateRepository(sql), new InMemoryClientStateEventStore());
+            const clients = new ClientStateRepository(new PSqlRuntimeStateRepository(sql), new PSqlClientStateEventRepository(sql));
             await seedClient(clients, bob);
             await clients.insertSession(
                 disconnected(session(bob, 'bob-lapsed', 1_000))
@@ -105,7 +218,7 @@ describe('Postgres reads of live history rows', () => {
     postgresIt('leaves presence rows whose lease has ended out of snapshot reads and in the mutation read', async () => {
         await withRun(async ({ sql, scope }) => {
             const runtime = new PresenceRowCountingRuntime(sql);
-            const groups = new GroupStateRepository(runtime, new InMemoryGroupStateEventStore());
+            const groups = new GroupStateRepository(runtime, new PSqlGroupStateEventRepository(sql));
             const ref: GroupRef = { ...scope, groupId: 'room' };
             const nowEpochMs = Date.now();
             const live = presenceSession(ref, 'live', nowEpochMs + HOUR_MS);
@@ -156,7 +269,7 @@ describe('Postgres reads of live history rows', () => {
     postgresIt('moves the snapshot version on a presence write, as the probe of the same rows reports it', async () => {
         await withRun(async ({ sql, scope }) => {
             const runtime = new PSqlRuntimeStateRepository(sql);
-            const groups = new GroupStateRepository(runtime, new InMemoryGroupStateEventStore());
+            const groups = new GroupStateRepository(runtime, new PSqlGroupStateEventRepository(sql));
             const ref: GroupRef = { ...scope, groupId: 'room' };
             const nowEpochMs = Date.now();
             const live = presenceSession(ref, 'live', nowEpochMs + HOUR_MS);
@@ -178,7 +291,7 @@ interface PostgresRun {
 }
 
 async function withRun(test: (run: PostgresRun) => Promise<void>): Promise<void> {
-    const sql = await createRuntimeStatePostgresSql(requireDatabaseUrl());
+    const sql = await createRuntimeStatePostgresSql(requireDatabaseUrl(), 2);
     const runId = `live-rows-${crypto.randomUUID()}`;
     try {
         await test({ sql, scope: { applicationId: `app-${runId}`, workspaceId: 'workspace-1' } });

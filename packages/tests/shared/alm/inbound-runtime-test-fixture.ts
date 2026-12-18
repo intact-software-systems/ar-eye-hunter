@@ -376,9 +376,21 @@ export async function readInboundTestDecisionSurface(
     msg: ALMessage,
     nowMs = Date.now()
 ): Promise<ALInboundAdmissionRead> {
+    return await readInboundTestDecisionSurfaceAs({ admissionStore, msg, nowMs, orderingObserver: 'addressed' });
+}
+
+interface ReadInboundTestDecisionSurfaceInput {
+    readonly admissionStore: ALInboundAdmissionStore;
+    readonly msg: ALMessage;
+    readonly nowMs: number;
+    readonly orderingObserver: ALOrderingObserver;
+}
+
+async function readInboundTestDecisionSurfaceAs(input: ReadInboundTestDecisionSurfaceInput): Promise<ALInboundAdmissionRead> {
+    const { admissionStore, msg, nowMs, orderingObserver } = input;
     return await admissionStore.readIncomingMessage({
         selfPeerId: INBOUND_TEST_SELF_PEER_ID,
-        orderingObserver: 'addressed',
+        orderingObserver,
         msg,
         source: INBOUND_TEST_SOURCE,
         nowMs,
@@ -393,10 +405,11 @@ export async function readInboundTestDecisionSurface(
  */
 export async function readInboundTestAdmission(
     admissionStore: ALInboundAdmissionStore,
-    msg: ALMessage
+    msg: ALMessage,
+    orderingObserver: ALOrderingObserver = 'addressed'
 ): Promise<ALInboundCommitBundle> {
     const nowMs = Date.now();
-    const read = await readInboundTestDecisionSurface(admissionStore, msg, nowMs);
+    const read = await readInboundTestDecisionSurfaceAs({ admissionStore, msg, nowMs, orderingObserver });
     const plan = planInboundTestMessage(msg, INBOUND_TEST_SOURCE, computeALInboundPlanningObservations(read));
     const facts = readALInboundEffectFacts(nowMs, INBOUND_TEST_EFFECT_PREPARATION, () => AL_GAP_NACK_RELAY_HOP_LIMIT);
     return computeALInboundAdmission({
@@ -439,6 +452,8 @@ export interface CreateInboundTestOrderedDeliveryInput {
     readonly signal?: AbortSignal;
     /** Absent verifies no publication proof, as a runtime given no verifier. */
     readonly verifyPublicationProof?: (msg: ALMessage) => Promise<boolean>;
+    /** Absent observes a browser session's own tracks. */
+    readonly orderingObserver?: ALOrderingObserver;
 }
 
 /**
@@ -458,6 +473,7 @@ export function createInboundTestOrderedDelivery(
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
         receiptProofs: CARRIER_AUTHENTICATED_RECEIPT_PROOFS,
         diagnostics: undefined,
+        orderingObserver: input.orderingObserver ?? 'addressed',
         signal: input.signal ?? new AbortController().signal
     });
 }

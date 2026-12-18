@@ -2,6 +2,7 @@ import { isSameGroupRef, isSameGroupScope } from '@shared/api/api-type-utils.ts'
 import type { GroupSessionPage, GroupSessionPreview } from '@shared/api/group-sessions/group-session-schedule.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
+import { CommandTimedOutError } from '@shared/cache/Command.ts';
 
 import type { AuthenticatedResource } from '../../api/authenticated-resource.ts';
 import { ApiHttpError } from '../../api/http-error.ts';
@@ -29,23 +30,26 @@ export namespace ScheduledSessionViewReader {
     }
     export interface PreviewFailure {
         readonly message: string;
-        readonly retryable: boolean;
+        readonly recovery: 'connection' | 'transport' | 'none';
     }
 }
+
+class PreviewConnectionFailure extends Error {}
 
 /** A missing account invalidates the whole view. A forbidden room only invalidates its preview. */
 export function previewReadFailure(error: Error): ScheduledSessionViewReader.PreviewFailure {
     if (error instanceof ApiHttpError && error.status === 401) {
         throw error;
     }
-    return { message: error.message, retryable: isRetryableSessionReadFailure(error) };
+    if (error instanceof PreviewConnectionFailure) {
+        return { message: error.message, recovery: 'connection' };
+    }
+    return { message: error.message, recovery: isRetryableSessionReadFailure(error) ? 'transport' : 'none' };
 }
 
 /** Payload, room and pagination failures also use TypeError. Only transport rejections may recover. */
 export function isRetryableSessionReadFailure(error: Error): boolean {
-    return error instanceof TypeError
-        ? error instanceof ApiTransportError
-        : error instanceof TransientClockError || isRetryableApiViewFailure(error);
+    return error instanceof TypeError ? error instanceof ApiTransportError : isRetryableApiViewFailure(error);
 }
 
 /** Reads canonical page ranges and watched previews, anchoring deadlines at each response receipt. */
@@ -69,7 +73,16 @@ export class ScheduledSessionViewReader {
 
     async readPreview(input: ScheduledSessionViewReader.PreviewInput): Promise<ScheduledSessionViewReader.Preview> {
         const { ref, attempt } = input;
-        const connectionGenerationId = await this.dependencies.readConnectionGeneration(attempt.signal);
+        let connectionGenerationId: string;
+        try {
+            connectionGenerationId = await this.dependencies.readConnectionGeneration(attempt.signal);
+        }
+        catch (error) {
+            if (error instanceof TransientClockError || error instanceof CommandTimedOutError) {
+                throw new PreviewConnectionFailure(error.message, { cause: error });
+            }
+            throw error;
+        }
         if (!input.isCurrent()) {
             return { preview: null, deadlineAtEpochMs: null };
         }

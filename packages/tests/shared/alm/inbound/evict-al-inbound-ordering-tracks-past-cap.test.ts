@@ -139,7 +139,7 @@ describe('the inbound store\'s ordering tracks', () => {
         const fixture = await createOrderingCapFixture('memory');
         const trackKey = toALOrderingTrackKey(createTrackMessage(0, 1))!;
         await admitAtNextMs(fixture, createTrackMessage(0, 1));
-        await expect.poll(async () => (await fixture.inbound.stores.admissionStore.readOrderedDelivery(trackKey, 2)).completedThrough)
+        await expect.poll(async () => (await fixture.inbound.stores.admissionStore.readOrderedDelivery(trackKey, 2, 'addressed')).completedThrough)
             .toBe(1);
 
         await admitFirstSequences(fixture, AL_INBOUND_MAX_ORDERING_TRACKS + 1, 1);
@@ -153,10 +153,10 @@ describe('the inbound store\'s ordering tracks', () => {
         const trackKey = toALOrderingTrackKey(createTrackMessage(0, 1))!;
         const store = fixture.inbound.stores.admissionStore;
         await admitAtNextMs(fixture, createTrackMessage(0, 1));
-        await expect.poll(async () => (await fixture.inbound.stores.admissionStore.readOrderedDelivery(trackKey, 2)).completedThrough)
+        await expect.poll(async () => (await fixture.inbound.stores.admissionStore.readOrderedDelivery(trackKey, 2, 'addressed')).completedThrough)
             .toBe(1);
         await admitAtNextMs(fixture, createTrackMessage(0, 3));
-        expect(await store.readOrderedDelivery(trackKey, 3)).toEqual({
+        expect(await store.readOrderedDelivery(trackKey, 3, 'addressed')).toEqual({
             completedThrough: 1,
             predecessor: { kind: 'effect' }
         });
@@ -164,7 +164,7 @@ describe('the inbound store\'s ordering tracks', () => {
         await admitFirstSequences(fixture, AL_INBOUND_MAX_ORDERING_TRACKS + 1, 1);
 
         expect(await readHeldTracks(fixture.backend)).not.toContain('track-0');
-        expect(await store.readOrderedDelivery(trackKey, 3)).toEqual({
+        expect(await store.readOrderedDelivery(trackKey, 3, 'addressed')).toEqual({
             completedThrough: 1,
             predecessor: { kind: 'resync-required' }
         });
@@ -225,7 +225,7 @@ describe('the eviction pass after a committed admission', () => {
 
         await expect.poll(async () => {
             await fixture.inbound.queueEngine.runOnce();
-            return (await store.readOrderedDelivery(openingTrackKey, 2)).completedThrough;
+            return (await store.readOrderedDelivery(openingTrackKey, 2, 'addressed')).completedThrough;
         }, { timeout: DELIVERY_TIMEOUT_MS }).toBe(1);
         expect(stated).toEqual([]);
         expect(await readHeldTracks(fixture.backend)).toHaveLength(AL_INBOUND_MAX_ORDERING_TRACKS + 1);

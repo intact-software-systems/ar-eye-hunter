@@ -841,6 +841,7 @@ Each item has an id for later reference, its source, and a class:
 | R20 | A relayed ordered copy was dropped at its release with a false `acknowledged`    | 2026-11-28, #965                      | Closed  |
 | R21 | A unicast outside a room does not reach an addressee on another server           | #974, 2026-11-29, #985, #990, #997    | Closed  |
 | R22 | A room unicast of 8,000 bytes or more reached nobody; its sender read `admitted` | #968, #974, 2026-11-29, #984          | Closed  |
+| R26 | The WS server held a copy whose carrier prior its release passed, for good       | 2026-12-11, D1106, #1176              | Closed  |
 
 R1 was "ordered receipted room sends do not keep up at +5 ms of database latency" until #885. Its
 row is restated on what the runs on #885's tree show: five slow tracks keep up there, one fast
@@ -1367,6 +1368,14 @@ Notes on the rows that need them:
   nothing. The WS server README's
   limits 11 to 13 are restated and limit 17 added; the cluster recipe is
   `api-v1-websocket-large-room-unicast-cluster`.
+- **R26.** [Reproduced: red unit tests and a real-path test at a running WS server, 2026-12-11.] At
+  the WS server a held copy whose carrier prior the release had passed waited for good, and a stored
+  copy a later copy passed was let go. #1176 releases both in order on the release, arrival and
+  bounded-hold paths, and delivery steps over a passed sequence with no stored slot; no row is
+  rewritten (fourth ruling). Rulings, evidence and what stays open:
+  [D1106](../../docs/decisions/alm/d962-onwards.md#d1106). The session stop, the WS server's
+  unbounded wait mid-track, the origin's 32-send walk, the cost of copies 9 or more apart and
+  overlapping handlers (ruled 2026-12-16) are limits entries under Delivery and repeats.
 
 ### 5.2 Security and trust
 
@@ -3564,8 +3573,8 @@ and added one row to the matrix.
     completed with no dispatch. A delivery whose own predecessor completed now also waits on a
     delivery still owed between the progress and its sequence, in the one readiness read. The
     stall of two held WS-leg copies that name one carrier prior, the same on `main`, is not fixed
-    here: it follows from the origin's carrier-prior walk and is its own item, a trace at a running
-    WS server first (`plans/backlog.md`). On a record that contradicts itself, which no consistent sender writes, the
+    here: it follows from the origin's carrier-prior walk and is its own item, R26 (#1176). On a
+    record that contradicts itself, which no consistent sender writes to a session, the
     let-go can step over a stored held slot, which then waits to expire undelivered where `main`
     stops the track with `ALAdmissionCorruptionError`. The rewrite of another message's
     slot was asked on 2026-12-09, in the rule's words, and ruled "Approve, in store entry

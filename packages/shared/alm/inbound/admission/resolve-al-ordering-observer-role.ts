@@ -65,7 +65,7 @@ export interface ComputeALOrderingMissingSpanInput {
     readonly expectedSeq: number;
     /** The track as the observer holds it, its buffered sequences above the position; `undefined` for none. */
     readonly snapshot: ALOrderingTrackSnapshot | undefined;
-    /** The positions each buffered copy is released at, by its sequence; a copy without one is absent. */
+    /** The positions each buffered copy is released at, by its sequence; a copy without one has none or is absent. */
     readonly bufferedPriorSeqs: Readonly<Record<number, readonly number[]>>;
 }
 
@@ -107,11 +107,61 @@ function computeALCarrierPriorMissingSpan(
     let owedSeq = priorSeq;
     while (input.snapshot?.bufferedSeqs.includes(owedSeq)) {
         const priorSeqs = input.bufferedPriorSeqs[owedSeq];
-        const belowSeq = priorSeqs === undefined ? undefined : Math.min(...priorSeqs);
+        const belowSeq = priorSeqs === undefined || priorSeqs.length === 0 ? undefined : Math.min(...priorSeqs);
         if (belowSeq === undefined || belowSeq <= input.lastContiguousSeq) {
             return { from: input.expectedSeq, through: owedSeq - 1 };
         }
         owedSeq = belowSeq;
     }
     return { from: owedSeq, through: owedSeq };
+}
+
+/** The slots of a track between the progress and `beforeSeq`, and which tracks the runtime reading them observes. */
+export interface ALInboundSlotRange {
+    readonly trackKey: string;
+    readonly completedThrough: number;
+    readonly beforeSeq: number;
+    readonly observer: ALOrderingObserver;
+}
+
+/** How a read asks for a track's slots in a range: the sequences it reads one by one, then whether it lists the rest. */
+export interface ALInboundSlotScan {
+    readonly pointReadSeqs: readonly number[];
+    readonly lists: boolean;
+}
+
+/** How many sequences above the progress the WS server reads one by one before it lists its track's slots. */
+const AL_INBOUND_POINT_READ_SPAN = 8;
+
+/**
+ * A session lists the track's slots, as on `main`. The WS server reads the first `AL_INBOUND_POINT_READ_SPAN`
+ * sequences of the range one by one and lists only past them, so a run of copies released past sequences with no stored
+ * slot costs each delivery a few reads, not a list of the run (D1106).
+ */
+export function computeALInboundSlotScan(range: ALInboundSlotRange): ALInboundSlotScan {
+    if (range.observer !== 'every-track') {
+        return { pointReadSeqs: [], lists: true };
+    }
+    const listedFromSeq = Math.min(range.completedThrough + 1 + AL_INBOUND_POINT_READ_SPAN, range.beforeSeq);
+    return {
+        pointReadSeqs: Array.from(
+            { length: Math.max(0, listedFromSeq - range.completedThrough - 1) },
+            (_, offset) => range.completedThrough + 1 + offset
+        ),
+        lists: listedFromSeq < range.beforeSeq
+    };
+}
+
+/** The listed slots a read asks about after its point reads: a session's in listed order, the WS server's lowest first. */
+export function toALInboundListedSlots<T extends Readonly<{ seq: number; }>>(
+    slots: readonly T[],
+    range: ALInboundSlotRange
+): readonly T[] {
+    if (range.observer !== 'every-track') {
+        return slots;
+    }
+    const listedFromSeq = range.completedThrough + 1 + AL_INBOUND_POINT_READ_SPAN;
+    return slots
+        .filter((slot) => listedFromSeq <= slot.seq && slot.seq < range.beforeSeq)
+        .sort((left, right) => left.seq - right.seq);
 }

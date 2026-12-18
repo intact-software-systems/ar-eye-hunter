@@ -46,6 +46,7 @@ import {
     INBOUND_TEST_SENDER_PEER_ID,
     INBOUND_TEST_SOURCE,
     planInboundTestMessage,
+    readInboundTestDecisionSurface,
     readInboundTestWorkRows,
     runInboundWorkDueNow,
     setNextInboundCommitConflicted,
@@ -118,6 +119,8 @@ interface OrderedMessageInput {
     readonly ttlMs?: number | null;
     /** Absent sends the message under no supersedence key; a later message of the key replaces it while held. */
     readonly supersedenceKey?: string;
+    /** Absent orders the message on `chat`. */
+    readonly orderingKey?: string;
 }
 
 let fixtureCount = 0;
@@ -526,6 +529,96 @@ describe('the WS server, whose first copy of a browser origin\'s track follows a
         expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3]);
         expect(await readPendingInboundWork(fixture)).toEqual([]);
     });
+
+    // 5 waits on 4, which ended at the origin; 6 names 3, so the origin awaited neither 4 nor 5 when it sent 6.
+    it('enters at the held copy and delivers a stored copy below one released there, in order', async () => {
+        const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });
+        for (const msg of [wsLegMessage(3, 2), wsLegMessage(5, 4), wsLegMessage(6, 3)]) {
+            await fixture.runtime.admitIncomingMessage(msg, INBOUND_TEST_SOURCE);
+        }
+
+        await advanceThrough(fixture, [1_000, 3_000, 7_000]);
+
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3, 5, 6]);
+    });
+
+    // The end's commit releases 5 under the track it read: a copy committed on the track before it conflicts it.
+    it('runs again when a copy is buffered between the end\'s read and its commit, and enters with it', async () => {
+        const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });
+        for (const msg of [wsLegMessage(3, 2), wsLegMessage(5, 4), wsLegMessage(6, 3)]) {
+            await fixture.runtime.admitIncomingMessage(msg, INBOUND_TEST_SOURCE);
+        }
+        await advanceThrough(fixture, [1_000, 3_000]);
+        const timer = await readLastRenewalTimer(fixture);
+        vi.setSystemTime(START_MS + 7_000);
+        const admissionStore = fixture.stores.admissionStore;
+        let arrived = false;
+        const { renewal } = createDirectRenewal(fixture, {
+            commitBundle: async (bundle) => {
+                if (!arrived) {
+                    arrived = true;
+                    await fixture.runtime.admitIncomingMessage(wsLegMessage(7, 6), INBOUND_TEST_SOURCE);
+                }
+                return await admissionStore.commitBundle(bundle);
+            }
+        }, { orderingObserver: 'every-track' });
+
+        expect(await renewal.renew(timer, timer.payload)).toEqual({ outcome: { status: 'retry' }, wroteWork: false });
+        await advanceTo(fixture, 7_000);
+
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3, 5, 6, 7]);
+    });
+
+    // 5 names no deadline: its owner row keeps the work retention from its admission, and the release's work row the
+    // same retention from the end, later.
+    it('keeps the stored copy the end releases within the retention of that copy\'s owner row', async () => {
+        const fixture = createRenewalFixture('memory', {
+            orderingObserver: 'every-track',
+            retention: { msgOwnerTtlMs: 60_000, durableEffectTtlMs: 6 * 3_600_000 }
+        });
+        for (const msg of [wsLegMessage(3, 2), wsLegMessage(5, 4, { ttlMs: null }), wsLegMessage(6, 3)]) {
+            await fixture.runtime.admitIncomingMessage(msg, INBOUND_TEST_SOURCE);
+        }
+        await advanceThrough(fixture, [1_000, 3_000]);
+        const timer = await readLastRenewalTimer(fixture);
+        vi.setSystemTime(START_MS + 7_000);
+        const admissionStore = fixture.stores.admissionStore;
+        const stored = (await readInboundTestDecisionSurface(admissionStore, wsLegMessage(7, 6))).bufferedSnapshots
+            .find((slot) => slot.seq === 5);
+        const bundles: ALInboundCommitBundle[] = [];
+        const { renewal } = createDirectRenewal(fixture, {
+            commitBundle: async (bundle) => {
+                bundles.push(bundle);
+                return await admissionStore.commitBundle(bundle);
+            }
+        }, { orderingObserver: 'every-track' });
+
+        await renewal.renew(timer, timer.payload);
+
+        const released = bundles.flatMap((bundle) => bundle.mutations)
+            .find((mutation) => mutation.kind === 'set-buffered' && mutation.snapshot.seq === 5);
+        expect(released?.kind === 'set-buffered' ? released.expireAtTimestamp : undefined)
+            .toBeLessThanOrEqual(stored!.ownerRetainUntilMs);
+    });
+
+    // 5 and 6 both wait on 4, which ended at the origin; 7 names 3. Entering at 3 releases 5, 6 and 7 in one commit, each
+    // by its own work row, claimed in work-key order; a release row's work key holds the track key, hashed past 35
+    // characters, so the order follows the ordering key. Wherever 6's delivery is read before 5's completes, 6's slot
+    // still waits on 4, which has no stored slot and which the track's position has passed.
+    it.each(['chat', 'chat-a', 'chat-b', 'chat-c'])(
+        'enters past two stored copies that wait on one sequence with no stored slot, on the ordering key %s',
+        async (orderingKey) => {
+            const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });
+            for (const [seq, carrierPriorSeq] of [[3, 2], [5, 4], [6, 4], [7, 3]] as const) {
+                await fixture.runtime.admitIncomingMessage(wsLegMessage(seq, carrierPriorSeq, { orderingKey }), INBOUND_TEST_SOURCE);
+            }
+            await advanceThrough(fixture, [1_000, 3_000, 7_000]);
+            await fixture.runtime.admitIncomingMessage(wsLegMessage(8, 7, { orderingKey }), INBOUND_TEST_SOURCE);
+            await advanceTo(fixture, 7_000);
+
+            expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3, 5, 6, 7, 8]);
+        }
+    );
 
     it('refuses the late WS send as before its entry once the hold has ended', async () => {
         const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });
@@ -970,6 +1063,34 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
         expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([2, 3, 4]);
     });
 
+    // 9 replaces 3, a held message of its key that the stored 4 waits on, so 4 waits on 1, 3's predecessor. The hold enters
+    // at 2 and passes the deleted 3: 4 then waits on 2, the copy released before it, not on 1, which comes before the entry,
+    // so it waits while 2's consumer is absent.
+    it('makes a copy released past a deleted slot wait on the released copy before it, though it waited lower', async () => {
+        let consumersPresent = false;
+        const fixture = createRenewalFixture('memory', {
+            canDispatchMessage: (msg) => consumersPresent || msg.ordering?.seq !== 2
+        });
+        for (
+            const msg of [
+                skippingMessage(7, 4),
+                skippingMessage(3, 1, { supersedenceKey: 'B' }),
+                skippingMessage(4, 3),
+                skippingMessage(9, 7, { supersedenceKey: 'B' }),
+                skippingMessage(2, 1)
+            ]
+        ) {
+            await fixture.runtime.admitIncomingMessage(msg, INBOUND_TEST_SOURCE);
+        }
+        await advanceThrough(fixture, [1_000, 3_000, 7_000, 8_000]);
+
+        consumersPresent = true;
+        await advanceThrough(fixture, [18_000, 28_000, 38_000]);
+
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([2, 4, 7, 9]);
+        expect(await readPendingInboundWork(fixture)).toEqual([]);
+    });
+
     it('passes an expired copy between live ones and releases the run past it', async () => {
         const fixture = createRenewalFixture('memory');
         await fixture.runtime.admitIncomingMessage(recordedMessage(3), INBOUND_TEST_SOURCE);
@@ -1093,7 +1214,7 @@ function orderedMessage(seq: number, input: OrderedMessageInput = {}): ALMessage
         { ...message, id: { ...message.id, msgId: String(seq) } },
         { recipientPeerIds: [INBOUND_TEST_SELF_PEER_ID], snapshotVersion: 1 }
     );
-    return { ...frozen, ordering: { orderingKey: 'chat', seq } };
+    return { ...frozen, ordering: { orderingKey: input.orderingKey ?? 'chat', seq } };
 }
 
 interface PassedCopiesBehindHeldThird {
@@ -1239,8 +1360,13 @@ interface DirectRenewal {
 /** The admission-store reads and commits a direct renewal replaces. */
 type DirectRenewalStore = Partial<Pick<ALInboundAdmissionStore, 'commitBundle' | 'readIncomingMessage' | 'readDeliverySurface'>>;
 
-/** The dependencies a direct renewal replaces; absent, no upstream peer resolves and the lane routes over no layout. */
-type DirectRenewalPlanning = Partial<Pick<ALInboundGapRenewal.Dependencies, 'planIncomingMessage' | 'verifyPublicationProof' | 'readUpstreamPeerId'>>;
+/**
+ * The dependencies a direct renewal replaces; absent, no upstream peer resolves, the lane routes over no layout, and it
+ * observes as a session.
+ */
+type DirectRenewalPlanning = Partial<
+    Pick<ALInboundGapRenewal.Dependencies, 'planIncomingMessage' | 'verifyPublicationProof' | 'readUpstreamPeerId' | 'orderingObserver'>
+>;
 
 function createDirectRenewal(
     fixture: InboundTestRuntime,
