@@ -68,16 +68,34 @@ it('casts long golden evening shadows, adds mist only at dawn and keeps moonlit 
 it('restores warm pigment contrast near the reef at midnight without carrying the fill back onto land', () => {
     const light = new Daylight(new THREE.Scene());
     const water = new UnderwaterLight(new THREE.MeshLambertMaterial());
-    function redFill(depth: number) {
-        light.illuminate({ ...land, night: true }, center, { seconds: 0, level: 2, reduced: true, skyVisible: !depth });
-        water.apply(light, { depth, level: 2, seconds: 0, clear: true });
-        return light.ambient.intensity * (light.ambient.color.r + light.ambient.groundColor.r) / 2;
+    function sideLight(depth: number, terrain: typeof land, level: number) {
+        light.illuminate(terrain, center, { seconds: 0, level, reduced: true, skyVisible: !depth });
+        const { ambient } = light;
+        water.apply(light, { depth, level, seconds: 0, clear: terrain.weather === 'Clear' });
+        return {
+            red: ambient.intensity * (ambient.color.r + ambient.groundColor.r) / 2,
+            green: ambient.intensity * (ambient.color.g + ambient.groundColor.g) / 2,
+            blue: ambient.intensity * (ambient.color.b + ambient.groundColor.b) / 2
+        };
     }
-    const air = redFill(0);
-    const shallow = redFill(2.4);
-    expect(shallow).toBeGreaterThan(air * 1.5);
-    expect(redFill(12)).toBeLessThan(shallow);
-    expect(redFill(0)).toBe(air);
+    const night = { ...land, night: true };
+    const shower = { ...land, weather: 'Showers' } as const;
+    expect(sideLight(2.4, land, 2)).toEqual(sideLight(0, land, 2));
+    for (const level of [0, 2]) {
+        const air = sideLight(0, night, level);
+        const shallow = sideLight(2.4, night, level);
+        const noon = sideLight(2.4, land, level);
+        expect(shallow.red).toBeGreaterThan(shallow.blue * 1.5);
+        expect(shallow.red).toBeLessThan(noon.red * 1.6);
+        expect(shallow.green).toBeGreaterThan(shallow.blue);
+        expect(shallow.green).toBeLessThan(noon.green);
+        expect(shallow.blue).toBeLessThan(noon.blue * .8);
+        expect(sideLight(12, night, level).red).toBeLessThan(shallow.red);
+        expect(sideLight(0, night, level)).toEqual(air);
+        const rain = sideLight(2.4, shower, level);
+        const deepRain = sideLight(12, shower, level);
+        expect(rain.red / rain.blue).toBeCloseTo(deepRain.red / deepRain.blue, 5);
+    }
 });
 
 it('clears each passing shower after six play seconds even on still skies, then rolls back in', () => {

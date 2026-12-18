@@ -110,7 +110,16 @@ export class UnderwaterLight {
         const absorption = 1 - Math.exp(-(view.deepBlue ? .056 : .12) * depth);
         ambient.groundColor.r += .36 * (1 - daylight);
         ambient.groundColor.g += .14 * (1 - daylight);
-        ambient.intensity += .85 * (1 - daylight) * Math.exp(-.18 * depth);
+        const transmission = Math.exp(-.18 * depth);
+        // setSunlight moves ambient intensity from .82 at midnight to 1.93 at noon.
+        // Fade by twilight, even when a shower dims the directional light.
+        const moonlight = 1 - THREE.MathUtils.smoothstep(ambient.intensity, .82, 1.37);
+        const warmFill = moonlight * THREE.MathUtils.smoothstep(depth, 0, 2) * transmission;
+        ambient.color.r += 1.1 * warmFill;
+        ambient.groundColor.r += 1.1 * warmFill;
+        ambient.color.g += .26 * warmFill;
+        ambient.groundColor.g += .26 * warmFill;
+        ambient.intensity += .85 * (1 - daylight) * transmission;
         fog.density += (view.deepBlue ? .015 : .038) + .052 * absorption;
         fog.color.copy(shallows).lerp(deep, absorption).multiplyScalar(.24 + .76 * daylight);
         light.haze.value.copy(fog.color);

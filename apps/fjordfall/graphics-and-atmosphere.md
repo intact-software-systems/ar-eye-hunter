@@ -93,8 +93,19 @@ selecting High again on a WebKit phone profile with reduced motion.
 | Surface | [Bank and pearl](first-play/phone-crossing-noon-surface.png) | [Night crossing](first-play/phone-crossing-midnight-surface.png) |
 | 2.4 m underwater | [Sunlit reef](first-play/phone-crossing-noon-reef.png) | [Dark reef](first-play/phone-crossing-midnight-reef.png) |
 
-The small shapes lose contrast underwater at midnight. Use this view to judge whether the player can spot both drawings
-while the water still looks dark. Player observations remain open.
+The diving photos above show the earlier lighting. Compare the same raised
+bank with the [current noon light](first-play/reef-daylight.png), the
+[previous midnight light](first-play/reef-before-midnight.png) and the
+[warmer moonlight](first-play/reef-moonlight.png). Start with the tiny gold
+block on the right. Check that the pearl ahead stays cool and the charcoal
+cross remains dark against the bank.
+
+In a 390 × 844 Chromium touch view on High with reduced motion, local contrast
+rose from 1.40 to 1.66 for gold, 2.22 to 2.34 for charcoal and 1.89 to 2.16
+for the pearl. Noon stayed identical. Both new photos matched after offline
+reload. The [browser check](../../tests/playwright/fjordfall/reef-visibility.spec.ts)
+compares small patches of each drawing and its surroundings. Finding a drawing
+unaided on a real phone remains an open question.
 
 ### Phase 2 · Wind and living vegetation
 
@@ -202,6 +213,10 @@ fish jump, rabbits hide, whales surface in the distance and fireflies
 gather near a companion. Let players choose a quiet world. Wildlife should
 leave space for the [optional neighbours](../../plans/active/fjordfall-living-worlds.md#optional-neighbours)
 and never compete with a player's companion for attention or controls.
+
+With reduced motion, look for a still whale where the fjord opens out.
+If the deep water is blocked but the shallows are clear, a salmon holds
+its jumping pose instead. Turn off **Ambient wildlife** to leave the pool quiet.
 
 ### Phase 8 · Environmental drawing abilities
 

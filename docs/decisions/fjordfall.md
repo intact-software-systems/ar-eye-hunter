@@ -91,3 +91,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ87](fjordfall/fj87.md#fj87) Keep editor controls stable and consequences beside the action — In force
 - [FJ88](fjordfall/fj88.md#fj88) Keep Make 3D and the four Create categories in place — In force
 - [FJ89](fjordfall/fj89.md#fj89) Show where an editable copy will go before starting play — In force
+- [FJ90](fjordfall/fj90.md#fj90) Keep small drawings readable in moonlit water — In force
