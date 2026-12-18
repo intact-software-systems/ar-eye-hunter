@@ -60,7 +60,8 @@ export interface StartALSessionDeliveryLeaseInput {
     readonly lease: ALSessionDeliveryLease;
     /** When the claimed row, and with it the copy's slot, ends. */
     readonly slotEndsAtMs: number;
-    readonly nowMs: number;
+    /** The runtime's clock, which the slot's end is stated on. */
+    readonly clock: Pick<Timers, 'nowMs'>;
 }
 
 const WRITTEN: ALSessionDeliveryLeaseRun = { stop: async () => undefined };
@@ -75,9 +76,9 @@ const WRITTEN: ALSessionDeliveryLeaseRun = { stop: async () => undefined };
 export async function startALSessionDeliveryLease(
     input: StartALSessionDeliveryLeaseInput
 ): Promise<ALSessionDeliveryLeaseRun | 'retry'> {
-    const { admissionStore, lease, timers, slotEndsAtMs } = input;
+    const { admissionStore, lease, timers, slotEndsAtMs, clock } = input;
     const writeAtMs = slotEndsAtMs - AL_SESSION_DELIVERY_LEASE_MARGIN_MS;
-    if (writeAtMs <= input.nowMs) {
+    if (writeAtMs <= clock.nowMs()) {
         return await commitALSessionDeliveryLease(admissionStore, lease) === 'committed' ? WRITTEN : 'retry';
     }
     const state: { stopped: boolean; cancel: () => void; writing: Promise<void> | undefined; } = {
@@ -87,7 +88,7 @@ export async function startALSessionDeliveryLease(
     };
     const write = async (): Promise<void> => {
         const written = await commitALSessionDeliveryLease(admissionStore, lease).catch(() => 'gone' as const);
-        if (written === 'conflict' && !state.stopped && timers.nowMs() < slotEndsAtMs) {
+        if (written === 'conflict' && !state.stopped && clock.nowMs() < slotEndsAtMs) {
             state.cancel = timers.schedule(run, 0);
         }
     };

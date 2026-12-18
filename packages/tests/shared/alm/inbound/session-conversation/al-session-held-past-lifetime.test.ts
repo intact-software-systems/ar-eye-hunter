@@ -633,6 +633,38 @@ describe('a session whose claim writes its lease only while the app still holds 
         expect(holding.heard).toEqual([1, 2, 'handled 2', 3]);
     });
 
+    // Every attempt of the lease's write loses, each a tenth of a second on: the page begins no attempts once the slot has
+    // ended, and the copy ends with its slot, as a page that cannot run then. A second tab tells 2 expired and delivers 3
+    // while the handler holds 2.
+    it.each(STORAGES)('on %s, stops writing a lease whose write loses once the slot ends, and leaves the copy to end with it', async (storage) => {
+        const attempts: number[] = [];
+        const hold = createHold(2);
+        const holding = createHoldingPage(`lease-lost-to-slot-end-${storage}`, storage, hold, {
+            overrides: {
+                commitDeliveryLease: async () => {
+                    attempts.push(Date.now() - T0);
+                    vi.setSystemTime(Date.now() + 100);
+                    return 'conflict';
+                }
+            }
+        });
+        await admit(holding.page, { seq: 1, priorSeq: 0 });
+        await runUntil(holding.page, 0);
+        setPageTime(holding.page, 3_750);
+        await admit(holding.page, { seq: 2, priorSeq: 1, ttlMs: 1_250 });
+        await admit(holding.page, { seq: 3, priorSeq: 2 });
+        await runUntil(holding.page, leaseDueMs);
+        // Three attempts at once each time, the last three begun at 4.9 s, before the slot ended.
+        expect(attempts).toEqual(Array.from({ length: 12 }, (_, index) => leaseDueMs + index * 100));
+        const other = createNoticePage(`lease-lost-to-slot-end-other-${storage}`, storage, { tabOf: holding });
+        await runTabsUntil([other.page], 5_250);
+        expect(holding.heard).toEqual([1, 2, 'held-message-expired 2-2', 3]);
+        hold.end();
+        await runTabsUntil([other.page, holding.page], 6_000);
+
+        expect(holding.heard).toEqual([1, 2, 'held-message-expired 2-2', 3, 'handled 2']);
+    });
+
     it.each(STORAGES)('on %s, completes a copy returned while its lease is being written after the write, with nothing told', async (storage) => {
         const write = createHeldWrite();
         const hold = createHold(2);

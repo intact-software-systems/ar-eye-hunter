@@ -387,7 +387,7 @@ export class ALInboundAdmittedDelivery {
             timers: this.dependencies.timers,
             lease,
             slotEndsAtMs: effect.expireAtTimestamp,
-            nowMs: this.dependencies.clock.nowMs()
+            clock: this.dependencies.clock
         });
         if (leaseRun === 'retry') {
             this.recordDispatchDecision(effect, msg, 'ordering-retry');
