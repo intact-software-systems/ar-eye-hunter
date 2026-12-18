@@ -328,6 +328,38 @@ it('casts the shadow of a newly placed creation without waiting for another chun
     }
 });
 
+it('moves four lights and halos to the two closest of twenty homes without darkening distant windows', () => {
+    const { scene } = openScene();
+    const world = { ...createWorld('homes'), terrain: createTerrain('Blank world', 256, 1) };
+    const play = new SoloPlay(world).advance(0, idleInput);
+    const cabin = { roof: 'Round', paint: 'Berry', left: 'Lantern', right: 'Empty' } as const;
+    function litHomes(x: number) {
+        scene.play({ ...play, camera: { ...play.camera, x, z: 0 } }, 0);
+        const rendered = frame.mock.lastCall![0];
+        const lights = rendered.getObjectsByProperty('type', 'PointLight');
+        expect(lights).toHaveLength(4);
+        expect(lights.every((light) => light.children.length === 1)).toBe(true);
+        const windows = rendered.children.filter((home) =>
+            home.children.some((node) =>
+                node instanceof THREE.Mesh && node.material instanceof THREE.MeshLambertMaterial &&
+                node.material.emissive.getHex() === 0xffae44
+            )
+        );
+        return { homes: lights.map((light) => light.parent!.position.x), windows: windows.length };
+    }
+    try {
+        scene.environment(world.terrain);
+        const remove = Array.from({ length: 20 }, (_, i) => scene.placeCompanionHome(createObject(world, 'friend' + i, { x: i * 3, z: 0 }), cabin));
+        expect(litHomes(0)).toEqual({ homes: [0, 0, 3, 3], windows: 20 });
+        expect(litHomes(57)).toEqual({ homes: [54, 54, 57, 57], windows: 20 });
+        remove[19]();
+        expect(litHomes(57)).toEqual({ homes: [51, 51, 54, 54], windows: 19 });
+    }
+    finally {
+        scene.dispose();
+    }
+});
+
 it('keeps roof shadows on the first frame after editing a companion home in play', () => {
     const { graphics, scene } = openScene();
     const world = { ...createWorld('home'), terrain: createTerrain('Blank world', 256, 1) };

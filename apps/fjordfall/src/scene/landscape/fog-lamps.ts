@@ -1,14 +1,48 @@
 import * as THREE from 'three';
 
+import type { CompanionHouse } from '../../world/companion-choice.ts';
 import type { GroundPoint } from '../../world/fjord-world.ts';
+import { createHouseLights, fitHouseLights } from '../companion-house.ts';
 
 export class FogLamps extends THREE.Group {
     private readonly bulbs: { light: THREE.PointLight; halo: ReturnType<typeof createFogHalo>; }[] = [];
     private readonly fog = { value: 0 };
     private activeBulbs = 0;
+    private readonly homes = new Map<THREE.Group, CompanionHouse>();
+    private readonly lit = new Map<THREE.Group, THREE.PointLight[]>();
 
-    illuminate(density: number) {
+    illuminate(density: number, camera: THREE.Vector3) {
         this.fog.value = density;
+        if (this.homes.size === this.lit.size) {
+            return;
+        }
+        let first: THREE.Group | undefined;
+        let second: THREE.Group | undefined;
+        for (const home of this.homes.keys()) {
+            const distance = camera.distanceToSquared(home.position);
+            if (!first || distance < camera.distanceToSquared(first.position)) {
+                second = first;
+                first = home;
+            }
+            else if (!second || distance < camera.distanceToSquared(second.position)) {
+                second = home;
+            }
+        }
+        if (first && second && this.lit.has(first) && this.lit.has(second)) {
+            return;
+        }
+        const spare: THREE.PointLight[][] = [];
+        for (const [home, lights] of this.lit) {
+            if (home !== first && home !== second) {
+                this.lit.delete(home);
+                spare.push(lights);
+            }
+        }
+        for (const home of [first, second]) {
+            if (home && !this.lit.has(home)) {
+                this.attachLights(home, spare.pop());
+            }
+        }
     }
 
     reset() {
@@ -37,14 +71,30 @@ export class FogLamps extends THREE.Group {
         light.intensity = 9;
     }
 
-    lightHome(house: THREE.Group) {
-        for (const child of house.children) {
-            if (child instanceof THREE.PointLight) {
-                const halo = createFogHalo(child.color, this.fog);
+    lightHome(house: THREE.Group, design: CompanionHouse) {
+        this.homes.set(house, design);
+        if (this.lit.size < 2) {
+            this.attachLights(house);
+        }
+        return () => {
+            this.homes.delete(house);
+            // The removed house owns and disposes any lamps still attached to it.
+            this.lit.delete(house);
+        };
+    }
+
+    private attachLights(house: THREE.Group, pair?: THREE.PointLight[]) {
+        const lights = pair ?? createHouseLights();
+        if (!pair) {
+            for (const light of lights) {
+                const halo = createFogHalo(light.color, this.fog);
                 halo.scale.setScalar(.8);
-                child.add(halo);
+                light.add(halo);
             }
         }
+        fitHouseLights(this.homes.get(house)!, lights);
+        house.add(...lights);
+        this.lit.set(house, lights);
     }
 }
 

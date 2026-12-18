@@ -45,6 +45,11 @@ function followingDistance(item: WorldObject) {
 
 export type CompanionMovement = 'Ground' | 'Fly' | 'Swim';
 
+export function restingCompanion(source: WorldObject): WorldObject {
+    const { abilities, ...rest } = companionModel(source);
+    return rest;
+}
+
 export function followingCompanion(item: WorldObject, movement: CompanionMovement): WorldObject {
     if (movement === 'Swim') {
         const { abilities, travelDesign, ...drawing } = item;

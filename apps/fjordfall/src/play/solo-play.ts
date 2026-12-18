@@ -119,6 +119,7 @@ interface Avatar extends GroundPoint {
 
 export namespace SoloPlay {
     export interface SetCompanionInput {
+        readonly resting?: readonly WorldObject[];
         readonly home: WorldObject | undefined;
         readonly travelling: boolean;
         readonly here: boolean;

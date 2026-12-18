@@ -18,7 +18,7 @@ export function LaunchActions({ children, model, source, trial, studio, destinat
     const view = studio.snapshot();
     const choice = useSyncExternalStore(studio.companion.subscribe, studio.companion.snapshot);
     const warning = useId();
-    const replacing = companion && !!choice.bond;
+    const another = companion && !!choice.bond;
     const locked = view.busy || view.status !== 'Saved' || view.draftSaving;
     const launch = launchInstructions(trial);
     function release(play: boolean) {
@@ -48,16 +48,16 @@ export function LaunchActions({ children, model, source, trial, studio, destinat
                     : null}
             </div>
             <div className="release-actions">
-                {(replacing || dry) && (
+                {(another || dry) && (
                     <small id={warning}>
                         {dry && 'On land your companion waits until you reach water. '}
-                        {replacing &&
-                            'This replaces your current companion and clears its personality, favourites, tricks and house. The old drawing stays at home.'}
+                        {another &&
+                            'Your other friend keeps their home, tricks and personality.'}
                     </small>
                 )}
                 {dry && <button disabled={locked || choice.busy} onClick={findWater}>Find water</button>}
                 <button
-                    aria-describedby={replacing || dry ? warning : undefined}
+                    aria-describedby={another || dry ? warning : undefined}
                     disabled={locked || (!!companion && choice.busy)}
                     className="primary"
                     onClick={() => release(true)}

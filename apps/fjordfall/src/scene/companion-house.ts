@@ -14,7 +14,25 @@ const timber = 0x673947;
 const birch = 0xffe3ad;
 const paint = { Berry: 0xd63a56, Lagoon: 0x15989b, Honey: 0xf59d25 };
 
-export function createCompanionHouse(design: CompanionHouse): THREE.Group {
+export function createHouseLights() {
+    return Array.from({ length: 2 }, () => new THREE.PointLight(0xffb467, 0, 2, 1));
+}
+
+function hasLantern(design: CompanionHouse, side: number) {
+    return (side < 0 ? design.left : design.right) === 'Lantern';
+}
+
+export function fitHouseLights(design: CompanionHouse, lights: THREE.PointLight[]) {
+    lights.forEach((light, index) => {
+        const side = index === 0 ? -1 : 1;
+        const lantern = hasLantern(design, side);
+        light.intensity = lantern ? 1.35 : .92;
+        light.distance = lantern ? 2.4 : 2;
+        light.position.set(side * 1.11, lantern ? .79 : 1.19, lantern ? .84 : -.38);
+    });
+}
+
+export function createCompanionHouse(design: CompanionHouse, lighting: 'preview' | 'shared' = 'preview'): THREE.Group {
     const blocks = new LandscapeBlocks();
     const colour = paint[design.paint];
     addCabin(blocks, colour);
@@ -26,16 +44,16 @@ export function createCompanionHouse(design: CompanionHouse): THREE.Group {
     house.add(blocks.createMesh(null));
     const glass = new LandscapeBlocks();
     for (const side of [-1, 1]) {
-        const lantern = (side < 0 ? design.left : design.right) === 'Lantern';
         glass.add([side * 1.11, 1.19, -.89], [.68, .83, .04], 0xffc45b);
-        if (lantern) {
+        if (hasLantern(design, side)) {
             glass.add([side * 1.22, .61, .68], [.39, .46, .39], 0xffb42f);
             glass.add([side * 1.22, .61, .68], [.23, .32, .41], 0xfff5ad);
         }
-        // One pool per side keeps the shader light count stable when the player redecorates.
-        const spill = new THREE.PointLight(0xffb467, lantern ? 1.35 : .92, lantern ? 2.4 : 2, 1);
-        spill.position.set(side * 1.11, lantern ? .79 : 1.19, lantern ? .84 : -.38);
-        house.add(spill);
+    }
+    if (lighting === 'preview') {
+        const lights = createHouseLights();
+        fitHouseLights(design, lights);
+        house.add(...lights);
     }
     const panes = glass.createMesh(null);
     if (panes.material instanceof THREE.MeshLambertMaterial) {

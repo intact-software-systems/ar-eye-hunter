@@ -170,3 +170,4 @@ dialog.companion-menu {
     .trick-book:not([hidden]) { grid-column: 2; grid-row: 1 / 3; }
     .trick-pages { padding-bottom: 4px; }
 }
+.companion-menu .friend-card { border-top: 1px solid #ffffff30; padding-block: 8px; }

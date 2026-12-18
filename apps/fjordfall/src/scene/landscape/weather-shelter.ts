@@ -58,7 +58,7 @@ function outside(world: THREE.Box3, center: THREE.Vector3, radius: number) {
         world.max.z < center.z - radius;
 }
 export class WeatherShelter {
-    home: THREE.Box3 | undefined;
+    readonly homes = new Set<THREE.Box3>();
     private readonly cache = new WeakMap<CreationMesh, Roof[]>();
     private readonly nearby: Roof[] = [];
     private readonly ray = new THREE.Ray();
@@ -97,9 +97,10 @@ export class WeatherShelter {
     }
 
     covers({ x, y, z }: THREE.Vector3Like, exclude?: CreationMesh) {
-        const home = this.home;
-        if (home && y <= home.max.y && x >= home.min.x && x <= home.max.x && z >= home.min.z && z <= home.max.z) {
-            return true;
+        for (const home of this.homes) {
+            if (y <= home.max.y && x >= home.min.x && x <= home.max.x && z >= home.min.z && z <= home.max.z) {
+                return true;
+            }
         }
         for (const { world, inverse, bounds, pivot, owner } of this.nearby) {
             if (owner === exclude) {

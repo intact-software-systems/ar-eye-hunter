@@ -82,10 +82,10 @@ it('fills exposed grass hollows in play time, leaves water and sheltered ground 
     const [x, , z] = full[0].elements.slice(12, 15);
     const home = createCompanionHouse({ roof: 'Flat', paint: 'Berry', left: 'Empty', right: 'Empty' });
     home.position.set(x, 0, z);
-    shelter.home = new THREE.Box3().setFromObject(home);
+    shelter.homes.add(new THREE.Box3().setFromObject(home));
     surface.draw(rain, { ...view, tick: 241 });
     expect(instances(surface.puddles)).not.toContainEqual(full[0]);
-    shelter.home = undefined;
+    shelter.homes.clear();
     const flooded = { ...rain, edits: { [[Math.floor(x), 0, Math.floor(z)].join(',')]: 'Water' as const } };
     surface.draw(flooded, { ...view, tick: 240 });
     expect(instances(surface.puddles)).not.toContainEqual(full[0]);
@@ -147,7 +147,7 @@ it('places snow and rain on the companion itself, following the mesh and respect
     expect(surface.drops.material.color.getHex()).not.toBe(0xffffff);
     const roof = createCompanionHouse({ roof: 'Flat', paint: 'Berry', left: 'Empty', right: 'Empty' });
     roof.position.copy(companion.root.position);
-    shelter.home = new THREE.Box3().setFromObject(roof);
+    shelter.homes.add(new THREE.Box3().setFromObject(roof));
     expect(move(.6, 20)).toEqual([]);
     companion.dispose();
 });

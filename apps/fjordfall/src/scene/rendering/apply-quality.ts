@@ -21,7 +21,10 @@ export function applyQuality(stage: SceneStage, weatherOffset: number) {
         level
     });
     const seconds = reduced ? 0 : stage.playTime;
-    stage.lamps.illuminate(stage.playing && !depth && stage.terrain ? stage.daylight.fog.density : 0);
+    stage.lamps.illuminate(
+        stage.playing && !depth && stage.terrain ? stage.daylight.fog.density : 0,
+        stage.lens.position
+    );
     stage.skyline.draw(
         stage.playing && !depth && stage.chunks
             ? { camera: stage.camera.position, chunks: stage.chunks.origins, seconds, level, reduced }

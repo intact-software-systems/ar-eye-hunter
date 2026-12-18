@@ -127,6 +127,7 @@ export class SimulationState {
             return this.game?.nextObjective(player);
         }
     }
+    readonly restingOriginals = new Map<PlayObject, PlayObject>();
     companion?: {
         waiting: boolean;
         body: PlayObject;

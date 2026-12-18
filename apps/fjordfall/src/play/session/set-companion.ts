@@ -1,14 +1,21 @@
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { Participant } from '../participant.ts';
+import type { PlayObject } from '../play-object.ts';
 import type { SoloPlay } from '../solo-play.ts';
-import { adventureMovement, arrivingCompanion, companionModel, followingCompanion } from '../travelling-companion.ts';
+import {
+    adventureMovement,
+    arrivingCompanion,
+    companionModel,
+    followingCompanion,
+    restingCompanion
+} from '../travelling-companion.ts';
 import { createPlayObjects } from './create-play-objects.ts';
 import { moveCompanion } from './move-companion.ts';
 import type { SimulationState } from './simulation-state.ts';
 
 export function setCompanion(
     session: SimulationState,
-    { home, travelling, here, entry = 'arrival', movement = 'Ground' }: SoloPlay.SetCompanionInput
+    { home, travelling, here, entry = 'arrival', movement = 'Ground', resting = [] }: SoloPlay.SetCompanionInput
 ): WorldObject | undefined {
     if (session.access || session.previewId || session.previewMode || (session.game && (!session.adventure || here))) {
         return;
@@ -19,11 +26,11 @@ export function setCompanion(
             here && original && session.companion.source === home && session.companion.travelling === travelling &&
             session.companion.movement === movement
         ) {
+            setResting(session, resting);
             return body.item;
         }
         if (original) {
-            session.objects[session.objects.indexOf(body)] = original;
-            session.byId.set(original.item.id, original);
+            replaceBody(session, body, original);
         }
         else if (!session.adventure) {
             session.objects = session.objects.filter((other) => other !== body);
@@ -31,20 +38,22 @@ export function setCompanion(
         }
         session.companion = undefined;
     }
+    if (!session.adventure) {
+        setResting(session, resting);
+    }
     if (!home || (!here && !travelling)) {
         return;
     }
     const original = here ? session.byId.get(home.id) : undefined;
-    if (
-        here &&
-        (!original || original.broken || original.heldBy || original.carrier || session.space().occupied.has(original))
-    ) {
+    if (here && !available(original, session.space().occupied)) {
         return;
     }
     if (session.adventure) {
         movement = adventureMovement(session.adventure, movement);
     }
-    const model = !travelling || entry === 'meeting'
+    const model = !travelling
+        ? restingCompanion(home)
+        : entry === 'meeting'
         ? companionModel(home)
         : arrivingCompanion({
             world: session.world,
@@ -59,12 +68,40 @@ export function setCompanion(
     if (!model) {
         return;
     }
-    const { abilities, ...rest } = model;
-    const item = travelling ? followingCompanion(model, movement) : rest;
+    const item = travelling ? followingCompanion(model, movement) : model;
     const [body] = createPlayObjects({ ...session.world, objects: [item] });
     session.companion = { body, source: home, original, travelling, movement, waiting: false };
     placeCompanion(session, session.companion, entry);
     return item;
+}
+
+function available(original: PlayObject | undefined, occupied: ReadonlySet<PlayObject>): original is PlayObject {
+    return !!original && !original.broken && !original.heldBy && !original.carrier && !occupied.has(original);
+}
+
+function replaceBody(session: SimulationState, previous: PlayObject, next: PlayObject) {
+    session.objects[session.objects.indexOf(previous)] = next;
+    session.byId.set(next.item.id, next);
+}
+
+function setResting(session: SimulationState, resting: readonly WorldObject[]) {
+    const { restingOriginals, byId } = session;
+    for (const [body, original] of restingOriginals) {
+        replaceBody(session, body, original);
+    }
+    restingOriginals.clear();
+    if (!resting.length) {
+        return;
+    }
+    const occupied = session.space().occupied;
+    for (const body of createPlayObjects({ ...session.world, objects: resting })) {
+        const original = byId.get(body.item.id);
+        if (!available(original, occupied)) {
+            continue;
+        }
+        restingOriginals.set(body, original);
+        replaceBody(session, original, body);
+    }
 }
 
 function placeCompanion(
@@ -81,12 +118,12 @@ function placeCompanion(
         return;
     }
     if (original) {
-        session.objects[session.objects.indexOf(original)] = body;
+        replaceBody(session, original, body);
     }
     else {
         session.objects.push(body);
+        session.byId.set(body.item.id, body);
     }
-    session.byId.set(body.item.id, body);
     if (entry === 'arrival' && travelling && movement !== 'Ground') {
         const player = session.players.get('solo') ?? new Participant('solo', session.soloStart());
         moveCompanion(session, player, { arrival: true });

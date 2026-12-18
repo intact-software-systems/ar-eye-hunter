@@ -3,8 +3,8 @@
 **Anything I draw can live here. Anything I build can become someone's home.
 Anything I imagine can become part of my world.**
 
-This is a proposed direction for [Fjordfall](fjordfall.md). The first two
-experiments below will tell us whether to pursue the rest.
+This follows [The Magic of Making and My Explorer](fjordfall-the-magic-of-making.md).
+The first two experiments test whether players can find an old friend and recognise a reunion.
 
 ## Coming back to the lake
 
@@ -25,8 +25,8 @@ The [Magic Workshop](../../apps/fjordfall/magic-workshop.md) gives a drawing
 volume, colour, moving parts and a choice of finish. A player can already
 [travel with a companion](../../apps/fjordfall/README.md#take-a-companion-between-worlds),
 teach tricks, decorate a home, invite a resident to sit or ride, and keep
-photos locally. Replacing the travelling companion currently clears its
-learned behaviour and house. That makes trying a second friend a costly choice.
+photos locally. The original single choice discarded learned behaviour and the house when switching.
+[My friends](../../apps/fjordfall/README.md#many-little-friends) now keeps each friend by home world and drawing.
 
 Keep the existing distinction between a drawing, a friend with memories and
 a visitor. A visit leaves the host's saved world and export alone. A player

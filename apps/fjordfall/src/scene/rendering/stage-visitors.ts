@@ -17,20 +17,23 @@ export function greetCompanion(stage: SceneStage, id: string, reaction: Companio
     };
 }
 
-export function placeCompanionHome(stage: SceneStage, item: WorldObject, design: CompanionHouse) {
-    const house = createCompanionHouse(design);
+export function placeCompanionHome(
+    stage: Pick<SceneStage, 'scene' | 'weather' | 'lamps' | 'terrain' | 'level' | 'disposed'>,
+    item: WorldObject,
+    design: CompanionHouse
+) {
+    const house = createCompanionHouse(design, 'shared');
     house.position.set(item.x, (stage.terrain ? groundLevel(stage.terrain, item) : 0) + .01, item.z);
     house.scale.setScalar(cabinScale);
     house.rotation.y = item.turns * Math.PI / 2;
     stage.scene.add(house);
     const roof = new THREE.Box3().setFromObject(house);
-    stage.weather.shelter.home = roof;
-    stage.lamps.lightHome(house);
+    stage.weather.shelter.homes.add(roof);
+    const removeLights = stage.lamps.lightHome(house, design);
     stage.level = -1;
     return () => {
-        if (stage.weather.shelter.home === roof) {
-            stage.weather.shelter.home = undefined;
-        }
+        removeLights();
+        stage.weather.shelter.homes.delete(roof);
         house.removeFromParent();
         if (!stage.disposed) {
             disposeTree(house);

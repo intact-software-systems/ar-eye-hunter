@@ -2,6 +2,7 @@ import { SELF } from '../rules/object-rule.ts';
 import {
     type CompanionAffection,
     type CompanionBond,
+    type CompanionChoice,
     type CompanionHouse,
     type CompanionPersonality,
     type CompanionTrick,
@@ -84,7 +85,7 @@ export function isBond(value: unknown): value is CompanionBond {
         (!('affection' in value) || isAffection(value.affection));
 }
 
-export function decodeStoredBond(value: unknown): CompanionBond | undefined {
+function decodeBond(value: unknown): CompanionBond | undefined {
     if (!value || typeof value !== 'object') {
         return;
     }
@@ -106,4 +107,35 @@ export function decodeStoredBond(value: unknown): CompanionBond | undefined {
         delete bond.affection;
     }
     return isBond(bond) ? bond : undefined;
+}
+
+export function companionId(bond: CompanionBond) {
+    return bond.world + ':' + bond.object;
+}
+
+export function decodeStoredBond(value: unknown): CompanionChoice.Roster {
+    if (!value || typeof value !== 'object' || !('friends' in value)) {
+        return { bond: decodeBond(value), friends: [] };
+    }
+    const { friends: saved, ...active } = value;
+    let bond = decodeBond(active);
+    const seen = new Set(bond ? [companionId(bond)] : []);
+    const friends: CompanionBond[] = [];
+    if (Array.isArray(saved)) {
+        for (const entry of saved) {
+            const friend = decodeBond(entry);
+            if (!friend || seen.has(companionId(friend))) {
+                continue;
+            }
+            seen.add(companionId(friend));
+            const resting = { ...friend, travelling: false };
+            if (bond) {
+                friends.push(resting);
+            }
+            else {
+                bond = resting;
+            }
+        }
+    }
+    return { bond, friends };
 }

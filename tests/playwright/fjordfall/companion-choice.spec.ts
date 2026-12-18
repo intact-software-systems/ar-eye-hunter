@@ -11,54 +11,159 @@ import {
     picture
 } from './studio-controls.ts';
 
-async function meet(page: Page) {
+async function meet(page: Page, name?: string) {
     await page.goto('/#studio');
-    for (
-        const name of [
-            'Try the trout',
-            'Make 3D',
-            'Bring to life',
-            'Companion',
-            'Fjordfall · 0 objects',
-            'Meet companion'
-        ]
-    ) {
-        await button(page, name).click();
-    }
+    await drawTrout(page, name);
+    await button(page, 'Fjordfall · 0 objects').click();
+    await button(page, 'Meet companion').click();
     await button(page, 'My companion').click();
     await expect(button(page, 'Forget companion')).toBeEnabled();
 }
 
-test('warn before replacing a companion and keep the first one after cancelling', async ({ page }) => {
-    await meet(page);
-    for (
-        const name of [
-            'Close',
-            'Edit world',
-            'Worlds',
-            'New world',
-            'Try the trout',
-            'Make 3D',
-            'Bring to life',
-            'Companion'
-        ]
-    ) {
+async function drawTrout(page: Page, name?: string) {
+    for (const action of ['Try the trout', 'Make 3D', 'Bring to life', 'Companion']) {
+        await button(page, action).click();
+    }
+    if (name) {
+        await page.getByLabel('Companion name').fill(name);
+    }
+}
+
+async function prepareSecondFriend(page: Page) {
+    for (const name of ['Close', 'Edit world', 'Worlds', 'New world']) {
         await button(page, name).click();
     }
+    await drawTrout(page, 'Pebble');
     await page.getByRole('button', { name: /^Save .*Fjordfall · 0 objects$/ }).click();
+}
+
+test('explain what a friend keeps and leave the first one active after cancelling', async ({ page }) => {
+    await meet(page, 'Pebble');
+    await prepareSecondFriend(page);
     const action = button(page, 'Meet companion');
-    const consequence = /replaces your current companion.*personality.*favourites.*tricks.*house/i;
+    const consequence = 'Your other friend keeps their home, tricks and personality.';
     await expect(action).toHaveAccessibleDescription(consequence);
     for (const [width, height] of [[568, 320], [320, 568], [390, 844]]) {
         await page.setViewportSize({ width, height });
         await expect(action).toBeInViewport({ ratio: 1 });
-        await picture(page, 'replacement-' + width);
+        await picture(page, 'another-friend-' + width);
         await expect(page.getByText(consequence)).toBeInViewport({ ratio: 1 });
     }
     await button(page, 'Cancel').click();
     await button(page, 'Enter world').click();
     await button(page, 'My companion').click();
-    await expect(page.getByRole('dialog', { name: 'My companion' })).toContainText('Visiting');
+    const menu = page.getByRole('dialog', { name: 'My companion' });
+    await expect(menu).toContainText('Visiting');
+    await expect(menu).toContainText('Pebble');
+    await button(page, 'My friends').click();
+    await expect(menu.getByText('Pebble', { exact: true })).toHaveCount(1);
+    await button(page, 'Make another friend').click();
+    await expect(page.getByLabel('Drawing canvas')).toBeVisible();
+});
+
+async function switchFriends(page: Page, personality: 'Playful' | 'Shy') {
+    await button(page, 'My friends').click();
+    const menu = page.getByRole('dialog', { name: 'My companion' });
+    await expect(menu.getByText('Pebble', { exact: true })).toHaveCount(2);
+    await expect(menu.getByText('Current companion')).toBeVisible();
+    const card = menu.locator('section').filter({ hasText: personality });
+    await picture(page, 'choose-' + personality);
+    await card.getByRole('button', { name: 'Come along' }).click();
+    await expect(button(page, 'Personality')).toContainText(personality);
+}
+
+async function teachFirstPebble(page: Page) {
+    await meet(page, 'Pebble');
+    for (const name of ['Fly', 'Personality', 'Playful', 'Pet', 'Back', 'Home', 'Round', 'Save home', 'Tricks']) {
+        await button(page, name).click();
+    }
+    await page.getByLabel('Trick name').fill('Splash');
+    for (const name of ['Hop', 'Spin', 'Teach trick']) {
+        await button(page, name).click();
+    }
+    await expect(button(page, 'Show Splash')).toBeEnabled();
+    await button(page, 'Back').click();
+}
+
+async function openFriendsOffline(page: Page) {
+    await teachFirstPebble(page);
+    await prepareSecondFriend(page);
+    await failDatabaseOpen(page, 'fjordfall-companions', 'once');
+    await button(page, 'Meet companion').click();
+    await button(page, 'My companion').click();
+    const warning = page.getByRole('alert').filter({ hasText: 'This choice lasts for this session only.' });
+    await expect(warning).toBeVisible();
+    await picture(page, 'retry-new-friend');
+    await button(page, 'Retry saving').click();
+    await expect(warning).toBeHidden();
+    for (const name of ['Personality', 'Shy', 'Back']) {
+        await button(page, name).click();
+    }
+    await expect(button(page, 'Personality')).toContainText('Shy');
+    await expect(button(page, 'Forget companion')).toBeEnabled();
+    await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+    });
+    await page.context().setOffline(true);
+    await page.reload();
+    await button(page, 'Enter world').click();
+    await button(page, 'My companion').click();
+}
+
+test('switch between two Pebbles offline and forget only the active friend', async ({ page }) => {
+    await openFriendsOffline(page);
+    const menu = page.getByRole('dialog', { name: 'My companion' });
+    await switchFriends(page, 'Playful');
+    await expect(menu).toContainText('Visiting');
+    await expect(button(page, 'Fly')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Personality').click();
+    await expect(menu).toContainText('Favourite · Pet');
+    await button(page, 'Back').click();
+    await button(page, 'Tricks').click();
+    await expect(button(page, 'Show Splash')).toBeEnabled();
+    await button(page, 'Back').click();
+    await switchFriends(page, 'Shy');
+    await expect(button(page, 'Ground')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Tricks').click();
+    await expect(page.getByLabel('Trick name')).toBeVisible();
+    await expect(button(page, 'Show Splash')).toHaveCount(0);
+    for (const name of ['Back', 'Forget companion', 'Confirm forget companion']) {
+        await button(page, name).click();
+    }
+    await button(page, 'My companion').click();
+    await expect(button(page, 'Personality')).toContainText('Playful');
+    await expect(button(page, 'Forget companion')).toBeEnabled();
+    await page.reload();
+    for (const name of ['Enter world', 'My companion', 'My friends']) {
+        await button(page, name).click();
+    }
+    await expect(menu.getByText('Pebble', { exact: true })).toHaveCount(1);
+    await expect(menu).toContainText('Playful');
+    await button(page, 'Back').click();
+    await button(page, 'Home').click();
+    await expect(button(page, 'Round')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a stale tab cannot change or forget a friend edited in another tab', async ({ page }) => {
+    await meet(page);
+    const stale = await page.context().newPage();
+    await stale.goto('/#studio');
+    await button(stale, 'Enter world').click();
+    await button(stale, 'My companion').click();
+    await expect(button(stale, 'Ground')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Fly').click();
+    await expect(button(page, 'Forget companion')).toBeEnabled();
+    await button(stale, 'Swim').click();
+    const warning = stale.getByRole('alert').filter({ hasText: 'Friends changed in another tab' });
+    await expect(warning).toContainText('Reload');
+    await button(stale, 'Forget companion').click();
+    await button(stale, 'Confirm forget companion').click();
+    await expect(warning).toContainText('Reload');
+    await stale.reload();
+    await button(stale, 'Enter world').click();
+    await button(stale, 'My companion').click();
+    await expect(button(stale, 'Fly')).toHaveAttribute('aria-pressed', 'true');
+    await stale.close();
 });
 
 test('retry forgetting after device storage fails and keep the choice after reload', async ({ page }) => {

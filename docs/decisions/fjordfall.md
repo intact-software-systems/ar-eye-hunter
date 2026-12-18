@@ -44,11 +44,11 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ40](fjordfall/fj40.md#fj40) Extend the solo experiment to five more landscapes before the phone and player trials — In force
 - [FJ41](fjordfall/fj41.md#fj41) Bring an invention into a new editable solo adventure — In force
 - [FJ42](fjordfall/fj42.md#fj42) Give player drawings two walking boots or six crawling legs — In force
-- [FJ43](fjordfall/fj43.md#fj43) Remember one companion by its saved home and visit other solo worlds — In force, amended by FJ44, FJ45, FJ46, FJ47, FJ48 and FJ50
+- [FJ43](fjordfall/fj43.md#fj43) Remember one companion by its saved home and visit other solo worlds — In force, amended by FJ44, FJ45, FJ46, FJ47, FJ48, FJ50 and FJ101
 - [FJ44](fjordfall/fj44.md#fj44) Choose ground, flight or swimming for a travelling companion — In force
 - [FJ45](fjordfall/fj45.md#fj45) Let a travelling companion guide both solo adventures — In force
-- [FJ46](fjordfall/fj46.md#fj46) Teach the current companion named tricks and copy its moves — In force
-- [FJ47](fjordfall/fj47.md#fj47) Build and decorate a cabin at the companion’s saved spot — In force
+- [FJ46](fjordfall/fj46.md#fj46) Teach the current companion named tricks and copy its moves — In force, amended by FJ101
+- [FJ47](fjordfall/fj47.md#fj47) Build and decorate a cabin at the companion’s saved spot — In force, amended by FJ101
 - [FJ48](fjordfall/fj48.md#fj48) Wake a drawing and remember a companion’s personality and favourite interaction — In force, amended by FJ50
 - [FJ49](fjordfall/fj49.md#fj49) Mix magic paint by pigment and compose three-note songs for drawings — In force
 - [FJ50](fjordfall/fj50.md#fj50) Grow a companion’s flower and switch one drawing between wheels and wings — In force
@@ -102,3 +102,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ98](fjordfall/fj98.md#fj98) Fit a copy of my drawing to my explorer — In force
 - [FJ99](fjordfall/fj99.md#fj99) Become a drawing for a solo walk — In force
 - [FJ100](fjordfall/fj100.md#fj100) Sign a postcard with my own artwork by choice — In force
+- [FJ101](fjordfall/fj101.md#fj101) Keep each friend's memories when changing travel partners — In force

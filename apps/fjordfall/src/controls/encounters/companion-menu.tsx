@@ -17,6 +17,7 @@ import { adventureMovement } from '../../play/travelling-companion.ts';
 import { Thumbnail } from '../../rules/target-picker.tsx';
 import type { FjordScene } from '../../scene/fjord-scene.ts';
 import { growthStage, type CompanionBond } from '../../world/companion-choice.ts';
+import { companionId } from '../../world/decode-stored-bond.ts';
 import { MovementPicker } from '../../world/launch/movement-picker.tsx';
 import { portalLabel } from '../../world/studio-view.ts';
 import { CompanionTricks } from '../companion-tricks.tsx';
@@ -27,7 +28,7 @@ import { registerActorTap } from './register-actor-tap.ts';
 
 import './companion-menu.css';
 
-type CareTool = 'play' | 'friend' | 'tricks' | 'home' | 'forget';
+type CareTool = 'friends' | 'play' | 'friend' | 'tricks' | 'home' | 'forget';
 interface ProfileProps {
     readonly state: Extract<NonNullable<ReturnType<typeof usePlayCompanion>>, { bond: CompanionBond; }>;
     readonly close: () => void;
@@ -82,10 +83,15 @@ interface CompanionMenuProps {
     readonly state: NonNullable<ReturnType<typeof usePlayCompanion>>;
 }
 
+const conflictMessage = 'Friends changed in another tab. This change was not saved. Reload to see your saved friends.';
+
 export function CompanionMenu(props: CompanionMenuProps) {
     const { state } = props;
     const { paw, showCare, dialog, panel, choose, back } = useCareNavigation(props);
     if (state.forgetFailed) {
+        if (state.conflict) {
+            return <div role="alert" className="forget-failed">{conflictMessage}</div>;
+        }
         return (
             <div role="alert" className="forget-failed">
                 Could not forget permanently.{' '}
@@ -140,6 +146,9 @@ function CarePanel({ state, panel, back, close, open }: CarePanelProps) {
     const { bond, studio, drawing, busy } = state;
     const growth = growthStage(bond);
     const display = useMemo(() => drawing && growth ? { ...drawing, growth } : drawing, [drawing, growth]);
+    if (panel === 'friends') {
+        return <MyFriends state={state} close={close} back={back} />;
+    }
     if (panel === 'forget') {
         return (
             <>
@@ -154,6 +163,7 @@ function CarePanel({ state, panel, back, close, open }: CarePanelProps) {
                     aria-describedby="forget-loss"
                     onClick={() => {
                         close();
+                        back();
                         void studio.companion.choose(undefined);
                     }}
                 >
@@ -183,12 +193,71 @@ function CarePanel({ state, panel, back, close, open }: CarePanelProps) {
     );
 }
 
+function MyFriends({ state, back, close }: Omit<CarePanelProps, 'open' | 'panel'>) {
+    const { bond, friends, world, worlds, studio, busy } = state;
+    return (
+        <>
+            <div className="row">
+                <strong>My friends</strong>
+                <button onClick={back}>Back</button>
+            </div>
+            {[bond, ...friends].map((friend) => {
+                const home = friend.world === world.id
+                    ? world
+                    : worlds.find((slot) => slot.id === friend.world && !slot.game);
+                const drawing = home?.objects.find((item) => item.id === friend.object);
+                const current = friend === bond;
+                function select() {
+                    void studio.companion.choose({ ...friend, travelling: !!drawing });
+                    back();
+                }
+                return (
+                    <section className="companion-profile friend-card" key={companionId(friend)}>
+                        {drawing && <Thumbnail fit item={drawing} />}
+                        <div>
+                            <strong>{drawing?.name ?? 'Drawing unavailable'}</strong>
+                            <span>
+                                {friend.personality ?? 'Curious'} ·{' '}
+                                {home ? portalLabel(home, worlds) : 'Home unavailable'}
+                            </span>
+                            {current
+                                ? <span role="status">Current companion</span>
+                                : (
+                                    <button disabled={busy} onClick={select}>
+                                        {drawing ? 'Come along' : 'Select friend'}
+                                    </button>
+                                )}
+                        </div>
+                    </section>
+                );
+            })}
+            {!state.adventure && (
+                <>
+                    <button
+                        className="primary"
+                        disabled={busy}
+                        onClick={() => {
+                            close();
+                            studio.mode('Draw');
+                        }}
+                    >
+                        Make another friend
+                    </button>
+                    <small>Draw, then choose Make 3D → Bring to life → Companion.</small>
+                </>
+            )}
+        </>
+    );
+}
+
 function CompanionProfile({ state, close, open }: ProfileProps) {
     const { bond, busy, temporary, studio, home, drawing, worlds } = state;
     return (
         <>
             <div className="row">
-                <strong>My companion</strong>
+                <button data-care="friends" onClick={() => open('friends')}>
+                    <PawPrint />My friends
+                </button>
                 <button onClick={close}>Close</button>
             </div>
             {home && drawing
@@ -219,7 +288,7 @@ function CompanionProfile({ state, close, open }: ProfileProps) {
                     </>
                 )
                 : <p role="status">Home drawing unavailable. Restore it or choose another companion.</p>}
-            {temporary && (
+            {state.conflict ? <div role="alert">{conflictMessage}</div> : temporary && (
                 <div role="alert">
                     This choice lasts for this session only.<button
                         disabled={busy}

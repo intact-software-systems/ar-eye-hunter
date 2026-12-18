@@ -24,12 +24,14 @@ const trained: CompanionBond = {
 const cabin: CompanionHouse = { roof: 'Round', paint: 'Berry', left: 'Lantern', right: 'Flowers' };
 const housed = { ...trained, house: cabin };
 const friend: CompanionBond = { ...housed, personality: 'Shy', affection: { Greet: 1, Pet: 2, Play: 3 } };
+const owl = { ...fox, object: 'owl' };
+const visitor = { ...fox, world: 'fjord' };
 
 function memory(initial?: object | null) {
-    const values = new Map<string, CompanionBond>();
+    const values = new Map<string, object | null | undefined>([['companion', initial]]);
     return {
         hydrate: async () => {},
-        get: async (key: string) => values.has(key) ? values.get(key) : initial,
+        get: async (key: string) => values.get(key),
         set: async (key: string, value: CompanionBond) => {
             values.set(key, value);
         },
@@ -37,6 +39,40 @@ function memory(initial?: object | null) {
         close: async () => true
     };
 }
+
+it.each(['edit', 'forget'])('protects a new friend against a stale tab trying to %s', async (action) => {
+    const store = memory(fox);
+    const first = new CompanionChoice(async () => store);
+    const stale = new CompanionChoice(async () => store);
+    await Promise.all([first.start(), stale.start()]);
+    await first.choose(owl);
+    await stale.choose(action === 'edit' ? { ...fox, personality: 'Shy' } : undefined);
+    expect(await store.get('companion')).toEqual({ ...owl, friends: [resting] });
+    expect(stale.snapshot()).toMatchObject({ temporary: true, conflict: true });
+});
+
+it('does not resurrect a forgotten friend through a stale second tab', async () => {
+    const store = memory(fox);
+    const first = new CompanionChoice(async () => store);
+    const stale = new CompanionChoice(async () => store);
+    await Promise.all([first.start(), stale.start()]);
+    await first.choose(undefined);
+    await stale.choose(friend);
+    await stale.choose(trained);
+    expect(await store.get('companion')).toBeUndefined();
+    expect(stale.snapshot()).toMatchObject({ bond: trained, temporary: true, conflict: true });
+});
+
+it('serializes competing updates from two tabs around the comparison and save', async () => {
+    const store = memory(fox);
+    const first = new CompanionChoice(async () => store);
+    const second = new CompanionChoice(async () => store);
+    await Promise.all([first.start(), second.start()]);
+    await Promise.all([first.choose(owl), second.choose(visitor)]);
+    const tabs = [first.snapshot(), second.snapshot()];
+    expect(tabs.filter((tab) => tab.conflict)).toHaveLength(1);
+    expect(await store.get('companion')).toEqual({ ...tabs.find((tab) => !tab.conflict)?.bond, friends: [resting] });
+});
 
 it('shows a changed choice immediately and remembers one resting companion after reopening', async () => {
     const store = memory();
@@ -53,17 +89,17 @@ it('shows a changed choice immediately and remembers one resting companion after
     await choice.dispose();
     const reopened = new CompanionChoice(async () => store);
     await reopened.start();
-    expect(reopened.snapshot()).toEqual({ bond: resting, busy: false, temporary: false, forgetFailed: false });
+    expect(reopened.snapshot()).toEqual({ bond: resting, friends: [], busy: false, conflict: false, temporary: false, forgetFailed: false });
 });
 
 it('ignores a stale read and drains edits through forget before closing', async () => {
-    const store = memory();
+    const store = memory(fox);
     const delayed = Promise.withResolvers<void>();
     const choice = new CompanionChoice(async () => ({
         ...store,
-        get: async () => {
+        get: async (key) => {
             await delayed.promise;
-            return fox;
+            return store.get(key);
         }
     }));
     const loading = choice.start();
@@ -97,7 +133,7 @@ it('keeps the new choice for this session and reports an unavailable store', asy
     await choice.start();
     expect(choice.snapshot().forgetFailed).toBe(false);
     await choice.choose(fox);
-    expect(choice.snapshot()).toEqual({ bond: fox, busy: false, temporary: true, forgetFailed: false });
+    expect(choice.snapshot()).toEqual({ bond: fox, friends: [], busy: false, conflict: false, temporary: true, forgetFailed: false });
 });
 
 it('keeps memories temporary after a failed write until a newer choice is saved', async () => {
@@ -114,11 +150,11 @@ it('keeps memories temporary after a failed write until a newer choice is saved'
     }));
     await choice.start();
     await choice.choose(friend);
-    expect(choice.snapshot()).toEqual({ bond: friend, busy: false, temporary: true, forgetFailed: false });
+    expect(choice.snapshot()).toEqual({ bond: friend, friends: [], busy: false, conflict: false, temporary: true, forgetFailed: false });
     writable = true;
     const travelling = { ...friend, travelling: true };
     await choice.choose(travelling);
-    expect(choice.snapshot()).toEqual({ bond: travelling, busy: false, temporary: false, forgetFailed: false });
+    expect(choice.snapshot()).toEqual({ bond: travelling, friends: [], busy: false, conflict: false, temporary: false, forgetFailed: false });
     const reopened = new CompanionChoice(async () => store);
     await reopened.start();
     expect(reopened.snapshot().bond).toEqual(travelling);
@@ -139,7 +175,7 @@ it('warns when forgetting only worked locally and clears that warning after retr
     await choice.start();
     await choice.choose(fox);
     await choice.choose(undefined);
-    expect(choice.snapshot()).toEqual({ bond: undefined, busy: false, temporary: true, forgetFailed: true });
+    expect(choice.snapshot()).toEqual({ bond: undefined, friends: [], busy: false, conflict: false, temporary: true, forgetFailed: true });
     const stale = new CompanionChoice(async () => store);
     await stale.start();
     expect(stale.snapshot().bond).toEqual(fox);
@@ -147,7 +183,7 @@ it('warns when forgetting only worked locally and clears that warning after retr
     const retry = choice.choose(undefined);
     expect(choice.snapshot()).toMatchObject({ busy: true, forgetFailed: true });
     await retry;
-    expect(choice.snapshot()).toEqual({ bond: undefined, busy: false, temporary: false, forgetFailed: false });
+    expect(choice.snapshot()).toEqual({ bond: undefined, friends: [], busy: false, conflict: false, temporary: false, forgetFailed: false });
     const reopened = new CompanionChoice(async () => store);
     await reopened.start();
     expect(reopened.snapshot().bond).toBeUndefined();
@@ -172,7 +208,7 @@ it.each(['Dive', null, 7])('rejects invalid companion movement %j', async (movem
     expect(choice.snapshot().bond).toBeUndefined();
 });
 
-it('remembers personality, interactions, house and tricks across reload until replacing the companion', async () => {
+it('keeps personality, interactions, house and tricks when a second companion joins', async () => {
     const store = memory();
     const choice = new CompanionChoice(async () => store);
     await choice.start();
@@ -182,13 +218,124 @@ it('remembers personality, interactions, house and tricks across reload until re
     const reopened = new CompanionChoice(async () => store);
     await reopened.start();
     expect(reopened.snapshot().bond).toEqual(friend);
-    const owl = { ...fox, object: 'owl' };
     await reopened.choose(owl);
     await reopened.dispose();
 
-    const replaced = new CompanionChoice(async () => store);
-    await replaced.start();
-    expect(replaced.snapshot().bond).toEqual(owl);
+    const switched = new CompanionChoice(async () => store);
+    await switched.start();
+    expect(switched.snapshot()).toMatchObject({ bond: owl, friends: [friend] });
+    await switched.choose({ ...switched.snapshot().friends[0], travelling: true });
+    expect(switched.snapshot()).toMatchObject({
+        bond: { ...friend, travelling: true },
+        friends: [{ ...owl, travelling: false }]
+    });
+});
+
+it('keeps rapid edits and distinct worlds with the same object id while a read is pending', async () => {
+    const store = memory(friend);
+    const choice = new CompanionChoice(async () => store);
+    const swimming = { ...visitor, movement: 'Swim' } as const;
+    const edits = [choice.start(), choice.choose(owl), choice.choose(visitor), choice.choose(swimming)];
+    expect(choice.snapshot().bond).toEqual(swimming);
+    await choice.dispose();
+    await Promise.all(edits);
+    const reopened = new CompanionChoice(async () => store);
+    await reopened.start();
+    expect(reopened.snapshot()).toMatchObject({
+        bond: swimming,
+        friends: [{ ...owl, travelling: false }, friend]
+    });
+});
+
+it('reads the saved family before writing after a failed initial load', async () => {
+    const store = memory({ ...owl, friends: [friend] });
+    let offline = true;
+    const choice = new CompanionChoice(async () => ({
+        ...store,
+        get: async (key) => {
+            if (offline) {
+                throw Error('unavailable');
+            }
+            return store.get(key);
+        }
+    }));
+    await choice.start();
+    await choice.choose(visitor);
+    expect(choice.snapshot().temporary).toBe(true);
+    offline = false;
+    await choice.choose(visitor);
+    const reopened = new CompanionChoice(async () => store);
+    await reopened.start();
+    expect(reopened.snapshot()).toMatchObject({
+        bond: visitor,
+        friends: [{ ...owl, travelling: false }, friend]
+    });
+});
+
+it('keeps unseen memories when choosing the same fox before loading, without blocking later house removal', async () => {
+    const store = memory(friend);
+    const choice = new CompanionChoice(async () => store);
+    const loading = choice.start();
+    const edit = choice.choose(fox);
+    await Promise.all([loading, edit]);
+    expect(choice.snapshot().bond).toEqual({ ...friend, travelling: true });
+    const { house, ...withoutHouse } = friend;
+    await choice.choose(withoutHouse);
+    expect(await store.get('companion')).toEqual(withoutHouse);
+});
+
+it('forgets a choice made while loading without resurrecting it or dropping another saved friend', async () => {
+    const store = memory({ ...owl, friends: [friend] });
+    const choice = new CompanionChoice(async () => store);
+    await Promise.all([choice.start(), choice.choose(owl), choice.choose(undefined)]);
+    expect(choice.snapshot()).toMatchObject({ bond: friend, friends: [] });
+    expect(await store.get('companion')).toEqual(friend);
+});
+
+it('retries only the failed removal and promotes a resting friend without erasing its memories', async () => {
+    const store = memory({ ...visitor, friends: [friend, { ...owl, travelling: false }] });
+    let blocked = true;
+    const choice = new CompanionChoice(async () => ({
+        ...store,
+        set: async (key, value) => {
+            if (blocked) {
+                throw Error('quota');
+            }
+            await store.set(key, value);
+        }
+    }));
+    await choice.start();
+    await choice.choose(undefined);
+    expect(choice.snapshot()).toMatchObject({ bond: friend, forgetFailed: true, temporary: true });
+    blocked = false;
+    await choice.choose(undefined);
+    expect(choice.snapshot().forgetFailed).toBe(false);
+    const reopened = new CompanionChoice(async () => store);
+    await reopened.start();
+    expect(reopened.snapshot()).toMatchObject({ bond: friend, friends: [{ ...owl, travelling: false }] });
+    await reopened.choose(undefined);
+    expect(await store.get('companion')).toEqual({ ...owl, travelling: false });
+    await reopened.choose(undefined);
+    expect(await store.get('companion')).toBeUndefined();
+});
+
+it('deduplicates damaged saves, repairs individual memories and keeps only one traveller', async () => {
+    const store = memory({
+        ...visitor,
+        friends: [null, visitor, { ...friend, house: 'broken' }, fox, { ...owl, friends: [fox] }, owl]
+    });
+    const choice = new CompanionChoice(async () => store);
+    await choice.start();
+    expect(choice.snapshot().friends).toEqual([
+        { ...trained, personality: friend.personality, affection: friend.affection },
+        { ...owl, travelling: false }
+    ]);
+});
+
+it('recovers a resting friend if only the active identity is corrupt', async () => {
+    const choice = new CompanionChoice(async () => memory({ ...fox, object: 'self', friends: [friend] }));
+    await choice.start();
+    expect(choice.snapshot()).toMatchObject({ bond: friend, friends: [] });
 });
 
 it('starts legacy companions without a favourite and breaks ties in Greet, Pet, Play order', () => {

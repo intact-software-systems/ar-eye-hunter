@@ -20,7 +20,7 @@ function glowingPositions(root: THREE.Group) {
 
 it('limits illuminated drawings to four, clears their halos at rest and follows a moving light', () => {
     const lamps = new FogLamps();
-    lamps.illuminate(.08);
+    lamps.illuminate(.08, new THREE.Vector3());
     for (let x = 1; x <= 5; x++) {
         lamps.lightDrawing({ x, y: 1, z: 3 }, '#FF6600');
     }
@@ -33,18 +33,43 @@ it('limits illuminated drawings to four, clears their halos at rest and follows 
 });
 
 it('anchors fog to the rotated porch lamp and the opposite window without intercepting clicks', () => {
-    const house = createCompanionHouse({ roof: 'Flat', paint: 'Berry', left: 'Lantern', right: 'Empty' });
+    const design = { roof: 'Flat', paint: 'Berry', left: 'Lantern', right: 'Empty' } as const;
+    const house = createCompanionHouse(design, 'shared');
     house.rotation.y = Math.PI / 2;
     house.updateMatrixWorld();
     const ray = new THREE.Raycaster(new THREE.Vector3(4, .79, 1.11), new THREE.Vector3(-1, 0, 0));
     const distances = () => ray.intersectObject(house).map((hit) => hit.distance);
     const original = distances();
     const lamps = new FogLamps();
-    lamps.illuminate(.08);
-    lamps.lightHome(house);
+    lamps.illuminate(.08, new THREE.Vector3());
+    lamps.lightHome(house, design);
     const positions = glowingPositions(house);
     expect(positions.some(({ x, z }) => x > .5 && z > .8)).toBe(true);
     expect(positions.some(({ x, z }) => x < 0 && z < -.8)).toBe(true);
     expect(distances()).toEqual(original);
     disposeTree(house);
+});
+
+it('reuses the same four cabin lights on decorated homes without consuming the drawing budget', () => {
+    const lamps = new FogLamps();
+    const design = { roof: 'Flat', paint: 'Berry', left: 'Empty', right: 'Empty' } as const;
+    const homes = [0, 1, 10, 11].map((x) => {
+        const home = new THREE.Group();
+        home.position.x = x;
+        lamps.lightHome(home, x >= 10 ? { ...design, right: 'Lantern' } : design);
+        return home;
+    });
+    const lights = () => homes.flatMap((home) => home.getObjectsByProperty('type', 'PointLight'));
+    const first = lights();
+    for (let x = 0; x < 5; x++) {
+        lamps.lightDrawing({ x, y: 0, z: 0 }, '#ff6600');
+    }
+    lamps.illuminate(.08, new THREE.Vector3(10, 0, 0));
+    expect(glowingPositions(lamps)).toHaveLength(4);
+    expect(lights()).toHaveLength(4);
+    expect(lights().every((light) => first.includes(light))).toBe(true);
+    lamps.reset();
+    expect(homes.flatMap(glowingPositions).filter((p) => p.x > 10 && p.z > 0)).toHaveLength(2);
+    homes.forEach((home) => disposeTree(home));
+    disposeTree(lamps);
 });

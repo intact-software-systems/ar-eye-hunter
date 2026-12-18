@@ -502,7 +502,11 @@ Use **More recipes → Walk** for an automatic back-and-forth path. The two new 
 | --- | --- | --- | --- |
 | ![Naming a companion](first-play/phone-companion-choose.png) | ![A boot at home](first-play/phone-companion-home.png) | ![The boot visiting another project](first-play/phone-companion-guest.png) | ![Home and destination in My companion](first-play/phone-companion-menu.png) |
 
-One companion travels at a time on this browser. You can edit its saved drawing at home. Replacing or forgetting a companion clears its movement, personality, favourites, growth, tricks and house. The drawing stays at home. Choose **Forget companion** to review the loss. **Keep companion** or Escape takes you back safely. Only **Confirm forget companion** removes it. A visit adds nothing to the other world’s save or export. Leave clear ground nearby for arrivals. Companions can [guide Rescue and The Lost Lighthouse](#take-a-companion-on-an-adventure). They wait during other games, room play, demos and test previews.
+### Many little friends
+
+Open **My companion → My friends → Make another friend**. Try giving two drawings the same name. Pick a different personality for each and give one a round roof. Open **My friends** again. Look for the picture, personality and home beside each name. Choose **Come along** to switch. The first friend goes home and keeps its house, favourite activities, movement, growth and tricks. One companion travels at a time on this browser.
+
+[See two friends named Pebble on a small screen](first-play/my-friends.png). You can edit each saved drawing at home. Forgetting clears only the selected friend’s memories. The drawing stays at home. Choose **Forget companion** to review the loss. **Keep companion** or Escape takes you back safely. Only **Confirm forget companion** removes it. A visit adds nothing to the other world’s save or export. Leave clear ground nearby for arrivals. Companions can [guide Rescue and The Lost Lighthouse](#take-a-companion-on-an-adventure). They wait during other games, room play, demos and test previews.
 
 ### Fly or swim with a companion
 
@@ -706,7 +710,7 @@ Draw something, tap **Make 3D** and choose **Bring to life**. Watch your drawing
 
 Choose **Companion**, name your drawing, pick a home spot and tap **Meet companion**. Open the paw and choose **Play** for a high five, or **Personality** to get to know your friend. Try **Greet** with Curious, Playful, Brave and Shy. Try **Pet**, then **Play** and return the **High five**. Only a completed game counts.
 
-The favourite is the action you use most. Ties favour Greet, then Pet, then Play. Your choice and counts stay with this companion in this browser across solo visits and adventures. You can change personality without losing a trick or changing how your friend travels. Forgetting or replacing a companion clears its preferences.
+The favourite is the action you use most. Ties favour Greet, then Pet, then Play. Your choice and counts stay with this companion in this browser across solo visits and adventures. You can change personality without losing a trick or changing how your friend travels. Forgetting a companion clears its preferences.
 
 | Play together | Return after resting |
 | --- | --- |
@@ -724,7 +728,7 @@ Draw anything, then choose **Bring to life → Companion**. Pick a flat, open sp
 | --- | --- | --- | --- |
 | ![Round Lagoon roof](first-play/phone-cabin-build.png) | ![Flowers and lantern](first-play/phone-cabin-decorate.png) | ![A boot in its cabin](first-play/phone-cabin-porch.png) | ![Tree and cushion after reload](first-play/phone-cabin-return.png) |
 
-The house stays with this browser’s current companion. If storage is unavailable, use **Retry saving** before reloading. **Remove house** keeps the companion, its spot and its tricks. Replacing or forgetting the companion clears its house and tricks and leaves the drawing at home.
+Each friend keeps its own house in this browser. If storage is unavailable, use **Retry saving** before reloading. **Remove house** keeps the companion, its spot and its tricks. Forgetting the companion clears its house and tricks and leaves the drawing at home.
 
 Cabins are scenery in solo play. They take up no object slots, have no collision walls and stay out of exports, shared rooms and adventures. Leave space around the spot because the cabin can overlap nearby scenery.
 
@@ -734,7 +738,7 @@ Give any drawing a home with **Bring to life → Companion**. In a solo world, o
 
 1. Name a trick **Ripple**. Tap **Hop**, **Wiggle**, **Hop**. Use **Undo** to take back a move or **Preview** to watch the sequence. **Teach trick** saves it and your companion performs it.
 2. Choose **Show Ripple** to see it again. Choose **Copy** to swap roles. Watch the drawing or read the numbered moves. Once you see **Your turn**, tap the same moves. Miss one? Try that move again or choose **Watch again**. Take as long as you like.
-3. Try another solo world or reload and open the paw again. The companion remembers up to three named tricks of one to five moves each in this browser. **Forget** beside a trick frees one slot. Replacing or forgetting the companion clears all its tricks and keeps its drawing at home. If saving fails, use **Retry saving** before reloading.
+3. Try another solo world or reload and open the paw again. The companion remembers up to three named tricks of one to five moves each in this browser. **Forget** beside a trick frees one slot. Forgetting the companion clears all its tricks and keeps its drawing at home. If saving fails, use **Retry saving** before reloading.
 
 | Teach a trout | Copy a boot | Finish together |
 | --- | --- | --- |
