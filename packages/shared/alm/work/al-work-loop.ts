@@ -560,7 +560,8 @@ export class ALWorkLoop<TSuccession = never> {
         const deferObservation = this.dependencies.batchObservations === undefined
             ? undefined
             : observations?.defer ?? this.dependencies.batchObservations.discard;
-        const report = new ALWorkBatchReport(this.dependencies);
+        const { clock, workerId, diagnostics } = this.dependencies;
+        const report = new ALWorkBatchReport({ clock, workerId, diagnostics, claimLeases: this.leases });
         this.turns.open();
         this.batch = this.runSelectedWork(deferObservation, report)
             .then((ended) => this.endBatch(ended))
@@ -667,8 +668,7 @@ export class ALWorkLoop<TSuccession = never> {
             rejectedCount: 0,
             expeditedCount: 0,
             runDurationMs: 0,
-            releaseDurationMs: 0,
-            lostClaimCount: 0
+            releaseDurationMs: 0
         };
         // Reading work time may retire the connection synchronously when calibration expires.
         // No reservation may start after that callback disposed this loop.
@@ -677,6 +677,7 @@ export class ALWorkLoop<TSuccession = never> {
         }
         const releases: ALWorkRelease[] = [...await this.finalizeExhaustedWork(progress)];
         let run: ALWorkClaimedRun | undefined;
+        let owed: readonly ALWorkRelease[];
         try {
             if (!this.shutdown.signal.aborted) {
                 run = await this.runClaimedWork({
@@ -692,11 +693,10 @@ export class ALWorkLoop<TSuccession = never> {
             // The sweep's finalizations are reserved rows already: a selection or a claim that
             // throws must not leave them waiting for their leases to expire.
             this.turns.startStep();
-            await this.flushReleases(releases, progress);
-            progress.lostClaimCount = this.leases.takeLostCount();
+            owed = await this.flushReleases(releases, progress);
         }
         report.end(run === undefined ? 'aborted' : 'drained');
-        return { progress, run, startedAtMs, completedKeys: toALWorkCompletedKeys(releases) };
+        return { progress, run, startedAtMs, completedKeys: toALWorkCompletedKeys(owed) };
     }
 
     /**
@@ -935,13 +935,15 @@ export class ALWorkLoop<TSuccession = never> {
         }
     }
 
+    /** Releases what the batch owes and answers it: a claim found lost released nothing, and leaves the counts. */
     private async flushReleases(
         releases: readonly ALWorkRelease[],
         progress: ALWorkBatchReport.Progress
-    ): Promise<void> {
+    ): Promise<readonly ALWorkRelease[]> {
         const { clock, port, storageHealth } = this.dependencies;
         const startedAtMs = clock.nowMs();
-        const owed = await this.leases.takeReleases(releases);
+        const { owed, lost } = await this.leases.takeReleases(releases);
+        subtractALWorkLostOutcomes(progress, lost);
         // Every claim still held that is not retained is one this batch threw past: renewing it would hold its row for
         // the process's life.
         this.leases.dropUnretained();
@@ -951,6 +953,7 @@ export class ALWorkLoop<TSuccession = never> {
         if (releases.length > 0) {
             storageHealth?.recordRecoveryPoint(endedAtMs);
         }
+        return owed;
     }
 
     /**
@@ -963,7 +966,7 @@ export class ALWorkLoop<TSuccession = never> {
         this.leases.retain(claim);
         const release = settled
             .then(async (outcome) => {
-                const owed = await this.leases.takeReleases([{ claim, outcome }]);
+                const { owed } = await this.leases.takeReleases([{ claim, outcome }]);
                 if (owed.length > 0) {
                     await this.dependencies.port.releaseAll(owed);
                 }
@@ -1000,6 +1003,24 @@ export class ALWorkLoop<TSuccession = never> {
 function assertALWorkExpeditedRuns(maxRuns: number): void {
     if (!Number.isSafeInteger(maxRuns) || maxRuns < 1) {
         throw new RangeError('An expedited row is given at least one run');
+    }
+}
+
+/** Each outcome leaves the count `runOne` and the release paths added it to. */
+function subtractALWorkLostOutcomes(progress: ALWorkBatchReport.Progress, lost: readonly ALWorkRelease[]): void {
+    for (const { outcome } of lost) {
+        switch (outcome.status) {
+            case 'completed':
+                progress.completedCount -= 1;
+                break;
+            case 'non-retryable':
+                progress.rejectedCount -= 1;
+                break;
+            case 'retry':
+            case 'not-ready':
+                progress.rescheduledCount -= 1;
+                break;
+        }
     }
 }
 

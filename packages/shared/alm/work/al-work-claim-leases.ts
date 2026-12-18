@@ -14,6 +14,12 @@ export namespace ALWorkClaimLeases {
         /** A renewal the store did not answer, stated as a batch failure is; its leases are tried again. */
         readonly reportFailure: (error: Error) => void;
     }
+
+    /** Releases whose claims left the set: those the queue is owed, and those of claims found lost, which owe none. */
+    export interface TakenReleases {
+        readonly owed: readonly ALWorkRelease[];
+        readonly lost: readonly ALWorkRelease[];
+    }
 }
 
 /** A claim the loop still holds: its lease as the store last answered it, and the signal its loss aborts. */
@@ -95,23 +101,29 @@ export class ALWorkClaimLeases {
 
     /**
      * The releases the queue is owed, each naming the row as last renewed, once any renewal running has answered; a lost
-     * claim's release is left out. The claims leave the set: nothing renews a row its release is about to write.
+     * claim's release is set apart. The claims leave the set: nothing renews a row its release is about to write.
      */
-    async takeReleases(releases: readonly ALWorkRelease[]): Promise<readonly ALWorkRelease[]> {
+    async takeReleases(releases: readonly ALWorkRelease[]): Promise<ALWorkClaimLeases.TakenReleases> {
         while (this.renewing !== undefined) {
             await this.renewing;
         }
-        const owed = releases.flatMap((release) => {
+        const owed: ALWorkRelease[] = [];
+        const lost: ALWorkRelease[] = [];
+        for (const release of releases) {
             const live = this.take(release.claim);
             if (live === undefined) {
-                return [];
+                lost.push(release);
             }
-            return live.lease === release.claim
-                ? [release]
-                : [{ claim: { ...release.claim, ...live.lease }, outcome: release.outcome }];
-        });
+            else {
+                owed.push(
+                    live.lease === release.claim
+                        ? release
+                        : { claim: { ...release.claim, ...live.lease }, outcome: release.outcome }
+                );
+            }
+        }
         this.arm();
-        return owed;
+        return { owed, lost };
     }
 
     /** Lets a claim go that owes no release; its row waits for its lease to end. */

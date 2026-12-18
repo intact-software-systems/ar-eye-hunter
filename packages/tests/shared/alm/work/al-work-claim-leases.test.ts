@@ -48,6 +48,8 @@ interface RenewalHarness {
     answerRenewal(): void;
     /** The timers scheduled and not yet run. */
     pendingTimerCount(): number;
+    /** Makes the next batch's selection throw. */
+    failNextSelection(): void;
 }
 
 describe('a work loop renewing its live claims', () => {
@@ -112,6 +114,20 @@ describe('a work loop renewing its live claims', () => {
         expect((await harness.readRow('a'))?.status).toBe(EntityStatus.COMPLETED);
     });
 
+    it('counts a claim lost after it completed as lost only, not as completed', async () => {
+        const harness = await startRenewalHarness({ answers: { a: 'completed', b: 'gated' } });
+        const batch = harness.runBatch();
+        await expect.poll(() => harness.log).toEqual(['run:a', 'run:b']);
+
+        await harness.completeElsewhere('a');
+        await harness.advance(HALF_LEASE_MS);
+        harness.open('b');
+        const ended = await batch;
+
+        expect({ log: harness.log, completed: ended.completedCount, lost: ended.lostClaimCount })
+            .toEqual({ log: ['run:a', 'run:b', 'renew:a,b', 'release:b'], completed: 1, lost: 1 });
+    });
+
     it('renews a retained claim until its release lands, and releases it with the renewed row', async () => {
         const harness = await startRenewalHarness({ answers: { a: 'retained' } });
         await harness.runBatch();
@@ -141,6 +157,22 @@ describe('a work loop renewing its live claims', () => {
         expect(harness.log).toEqual(['run:a', 'renew:a']);
         expect({ aborted: signal.aborted, first: first.lostClaimCount, next: next.lostClaimCount })
             .toEqual({ aborted: true, first: 0, next: 1 });
+    });
+
+    it('keeps a lost claim\'s count for the next batch it states when a batch in between states nothing', async () => {
+        const harness = await startRenewalHarness({ answers: { a: 'retained' } });
+        await harness.runBatch();
+        await harness.completeElsewhere('a');
+        await harness.advance(HALF_LEASE_MS);
+        const failures = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        onTestFinished(() => failures.mockRestore());
+
+        harness.failNextSelection();
+        harness.workLoop.committed(AL_WORK_UNDESCRIBED_COMMIT);
+        await expect.poll(() => failures.mock.calls.length).toBe(1);
+        const next = await harness.runBatch();
+
+        expect({ batchesStated: harness.batches.length, lost: next.lostClaimCount }).toEqual({ batchesStated: 2, lost: 1 });
     });
 
     it('renews the rows its exhaustion sweep reserved for finalization', async () => {
@@ -263,7 +295,7 @@ describe('the live claims of a work loop', () => {
         leases.hold([claim]);
 
         await leases.timers.advance(HALF_LEASE_MS);
-        const [release] = await leases.claims.takeReleases([{ claim, outcome: { status: 'completed' } }]);
+        const { owed: [release] } = await leases.claims.takeReleases([{ claim, outcome: { status: 'completed' } }]);
 
         expect({ attempts: release.claim.attempts, leaseUntilMs: release.claim.leaseUntilMs, renewed: release.claim.entry !== claim.entry })
             .toEqual({ attempts: claim.attempts, leaseUntilMs: HALF_LEASE_MS + LEASE_MS, renewed: true });
@@ -282,7 +314,7 @@ describe('the live claims of a work loop', () => {
         onTestFinished(() => failures.mockRestore());
 
         await leases.timers.advance(HALF_LEASE_MS);
-        const owed = await leases.claims.takeReleases([{ claim, outcome: { status: 'completed' } }]);
+        const { owed } = await leases.claims.takeReleases([{ claim, outcome: { status: 'completed' } }]);
 
         expect({ owed: owed.map((release) => release.claim), stated: failures.mock.calls.length }).toEqual({ owed: [claim], stated: 1 });
     });
@@ -296,8 +328,8 @@ describe('the live claims of a work loop', () => {
 
         leases.hold([newer]);
         const lost = [leases.claims.takeLostCount(), leases.claims.takeLostCount()];
-        const fromOlder = await leases.claims.takeReleases([{ claim: older, outcome: { status: 'completed' } }]);
-        const fromNewer = await leases.claims.takeReleases([{ claim: newer, outcome: { status: 'completed' } }]);
+        const { owed: fromOlder } = await leases.claims.takeReleases([{ claim: older, outcome: { status: 'completed' } }]);
+        const { owed: fromNewer } = await leases.claims.takeReleases([{ claim: newer, outcome: { status: 'completed' } }]);
 
         expect({
             lost,
@@ -373,6 +405,7 @@ async function startRenewalHarness(input: RenewalHarnessInput): Promise<RenewalH
     const batchEnds: ((event: ALWorkBatchDiagnostics) => void)[] = [];
     const gates = new Map(Object.keys(input.answers).map((effectId) => [effectId, Promise.withResolvers<void>()]));
     const renewalAnswer = Promise.withResolvers<void>();
+    let failSelection = false;
     if (input.holdRenewalAnswer !== true) {
         renewalAnswer.resolve();
     }
@@ -401,8 +434,15 @@ async function startRenewalHarness(input: RenewalHarnessInput): Promise<RenewalH
         pageSize: 16,
         readinessMemoryMs: AL_WORK_READINESS_MEMORY_MS,
         readNextReadyAtMs: () => readTestALWorkReadyAtMs(queue, AL_TEST_TYPES, nowMs()),
-        selectReady: async (claimable, size) =>
-            toTestALWorkReadySelection(await claimable.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })),
+        selectReady: async (claimable, size) => {
+            if (failSelection) {
+                failSelection = false;
+                throw new Error('The selection threw');
+            }
+            return toTestALWorkReadySelection(
+                await claimable.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })
+            );
+        },
         claimSuccessor: undefined,
         runClaimGroup: input.throwingGroup === true
             ? () => {
@@ -458,7 +498,10 @@ async function startRenewalHarness(input: RenewalHarnessInput): Promise<RenewalH
             await queue.releaseEntries([{ entry: row!, disposition: { status: EntityStatus.COMPLETED, delayMs: null } }]);
         },
         answerRenewal: () => renewalAnswer.resolve(),
-        pendingTimerCount: () => timers.pendingCount()
+        pendingTimerCount: () => timers.pendingCount(),
+        failNextSelection: () => {
+            failSelection = true;
+        }
     };
 }
 
