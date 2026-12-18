@@ -1,5 +1,9 @@
 # Fjordfall • draw something, then step inside
 
+[The Wonder of Creation](fjordfall-the-wonder-of-creation.md) starts with
+turning a drawing sideways and shaping it by touch. It follows the same
+creation into friendships, inhabited buildings and open-ended adventures.
+
 [The Living Storybook](fjordfall-the-living-storybook.md) follows a curious
 friend from a crooked windmill to a bridge the player builds and an
 adventure they can make for someone else.
