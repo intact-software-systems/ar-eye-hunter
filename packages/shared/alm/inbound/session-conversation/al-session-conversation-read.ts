@@ -19,6 +19,7 @@ import {
 } from '../al-inbound-ordering-validation.ts';
 import type { ALInboundDurableEffectWrite } from '../al-inbound-work-entry.ts';
 import { isALSessionConversation, toALSessionNotices, type ALSessionConversation } from './al-session-conversation.ts';
+import type { ALSessionDropped } from './compute-al-session-telling.ts';
 
 /** A session's conversation as a look reads it: its record, its held copies and its delivery progress, read together. */
 export interface ALSessionConversationRead {
@@ -130,28 +131,27 @@ function decodeALSessionListedRow(
 }
 
 /**
- * `position.wait` when a session's delivery at `position.seq` has something below it in its conversation's record that
- * the app has not heard of: a notice, untold, or a copy stored above the completed progress, neither delivered nor told. The app
+ * Whether a session's delivery at `position.seq` has something below it in its conversation's record that the app has
+ * not heard of: a notice, untold, or a copy stored above the completed progress, neither delivered nor told. The app
  * hears of a skip in its place, before the deliveries after it, though the look that tells a gone copy's skip has not
  * stored it yet.
  */
-export async function readALSessionUntoldBelow<Wait>(
+export async function readALSessionUntoldBelow(
     database: Pick<ALAdmissionBackend, 'read'>,
     recordKey: string,
-    position: ALInboundDeliveryPosition & Readonly<{ wait: Wait; }>
-): Promise<Wait | undefined> {
+    position: ALInboundDeliveryPosition
+): Promise<boolean> {
     const record = await database.read(recordKey, decodeALInboundOrderingSnapshot);
-    const untold = toALSessionNotices(record).some((notice) => notice.fromSeq < position.seq) ||
+    return toALSessionNotices(record).some((notice) => notice.fromSeq < position.seq) ||
         isALSessionConversation(record) &&
             record.arrived.some((each) => each.seq > position.completedThrough && each.seq < position.seq);
-    return untold ? position.wait : undefined;
 }
 
-/** The track's record, read in the transaction of a completion that stores a notice of its refused copy in it. */
+/** The track's record, read in the transaction of a completion that stores the notice of its `refused` copy in it. */
 export async function readALSessionNoticedRecord(
     database: Pick<ALAdmissionBackend, 'read'>,
     recordKey: string,
-    completion: Readonly<{ refused: object | null; }>
+    refused: ALSessionDropped | null
 ): Promise<ALOrderingTrackSnapshot | undefined> {
-    return completion.refused === null ? undefined : await database.read(recordKey, decodeALInboundOrderingSnapshot);
+    return refused === null ? undefined : await database.read(recordKey, decodeALInboundOrderingSnapshot);
 }

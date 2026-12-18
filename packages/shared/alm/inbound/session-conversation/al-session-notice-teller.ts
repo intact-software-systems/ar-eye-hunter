@@ -57,12 +57,13 @@ export class ALSessionNoticeTeller {
     async tell(input: ALSessionNoticeTeller.TellInput): Promise<boolean> {
         const { read, look } = input;
         const { effectWorkerId, memory } = this.dependencies;
-        const owned = input.notices.every((notice) =>
-            notice.telling?.workerId === effectWorkerId && notice.telling.untilMs > read.nowMs
+        const ownedUntilMs = input.notices.flatMap(({ telling }) =>
+            telling !== null && telling.workerId === effectWorkerId && telling.untilMs > read.nowMs
+                ? [telling.untilMs]
+                : []
         );
-        const claimUntilMs = owned
-            ? Math.min(...input.notices.map((notice) => notice.telling!.untilMs))
-            : read.nowMs + AL_SESSION_TELLING_LEASE_MS;
+        const owned = ownedUntilMs.length === input.notices.length;
+        const claimUntilMs = owned ? Math.min(...ownedUntilMs) : read.nowMs + AL_SESSION_TELLING_LEASE_MS;
         if (!owned) {
             const claimed = toALSessionClaimedConversation(read.conversation!, input.notices, {
                 workerId: effectWorkerId,

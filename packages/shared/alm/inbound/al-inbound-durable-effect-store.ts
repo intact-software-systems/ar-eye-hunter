@@ -147,9 +147,20 @@ export class ALInboundDurableEffectStore {
         if (owedFirst) {
             return undefined;
         }
-        const untoldKey = `${this.namespace}:ordering:${delivery.trackKey}`;
-        return await this.readOwedPredecessor(session, delivery) ??
-            await readALSessionUntoldBelow(session, untoldKey, { ...delivery, wait: { kind: 'effect' } as const });
+        return await this.readOwedPredecessor(session, delivery) ?? await this.readUntoldPredecessor(session, delivery);
+    }
+
+    /** A session's delivery waits on its record's untold skips below it (`readALSessionUntoldBelow`). */
+    private async readUntoldPredecessor(
+        session: ALAdmissionReadSession,
+        delivery: ALInboundDeliveryPosition & Pick<ALInboundOrderedDeliveryInput, 'trackKey'>
+    ): Promise<ALInboundDeliveryPredecessor | undefined> {
+        const untold = await readALSessionUntoldBelow(
+            session,
+            `${this.namespace}:ordering:${delivery.trackKey}`,
+            delivery
+        );
+        return untold ? { kind: 'effect' } : undefined;
     }
 
     private async readOwedPredecessor(
