@@ -135,10 +135,12 @@ export class RoomEdits {
         if (rebased.right && edit.latest !== edit.sent) {
             this.edit(rebased.right, edit.nextLease);
         }
+        const revision = edit.id === entry.author ? entry.revision : edit.accepted;
+        const confirmation = edit.lease && revision ? 'Changes accepted in shared version ' + revision + '.' : '';
         this.changed({
             peerEdit,
             world: rebased.right ?? entry.world,
-            notice: rebased.left ?? '',
+            notice: rebased.left ?? confirmation,
             resetHistory: !rebased.right
         });
     }

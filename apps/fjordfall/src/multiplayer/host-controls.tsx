@@ -1,24 +1,35 @@
 import { useState } from 'react';
 
 import { Thumbnail } from '../rules/target-picker.tsx';
-import { buildAreas, type BuildArea } from './build-area.ts';
-import { roles, type Membership, type ObjectAccess } from './host-permissions.ts';
+import { buildAreas } from './build-area.ts';
+import {
+    roles,
+    type Membership,
+    type ObjectAccess
+} from './host-permissions.ts';
 import type { RoomSession } from './room-session.ts';
 
 export function ReviewDrafts({ room }: { room: RoomSession; }) {
     return room.reviews.pending.map((submission) => {
         const { original, item, sender } = submission;
         return (
-            <fieldset key={sender}>
+            <fieldset key={sender} data-workshop-review tabIndex={-1}>
                 <legend>Guest {sender.slice(-6)} · {item.name}</legend>
-                <div className="row">
-                    <Thumbnail item={original} /> → <Thumbnail item={item} />
+                <div className="review-pair">
+                    <span>
+                        Original<Thumbnail fit item={original} />
+                    </span>
+                    <span>
+                        Draft<Thumbnail fit item={item} />
+                    </span>
                 </div>
                 <p>
                     Depth {original.sketch.depth} → {item.sketch.depth} · Rules {original.rules.length} →{' '}
                     {item.rules.length}
                 </p>
-                <button onClick={() => room.reviews.decide(submission, true)}>Approve changes</button>
+                <button className="primary" onClick={() => room.reviews.decide(submission, true)}>
+                    Approve changes
+                </button>
                 <button onClick={() => room.reviews.decide(submission, false)}>Return draft</button>
             </fieldset>
         );
@@ -29,7 +40,6 @@ export function HostControls({ room }: { room: RoomSession; }) {
     const { access } = room;
     const [, update] = useState(0);
     const refresh = () => update((n) => n + 1);
-    const guests = [...access.members].filter(([id]) => id !== access.director);
     return (
         <details>
             <summary>Host controls · {access.members.size}/{access.capacity}</summary>
@@ -67,76 +77,125 @@ export function HostControls({ room }: { room: RoomSession; }) {
                     }}
                 />
             </label>
-            {guests.map(([id, member], index) => {
-                function change(patch: Partial<Membership>) {
-                    if (member.role === 'Owner') {
-                        return;
-                    }
-                    access.assign(id, { role: member.role, team: member.team, ...patch });
-                    refresh();
-                }
-                return (
-                    <fieldset key={id}>
-                        <legend>Guest {index + 1} · {id.slice(-6)}</legend>
-                        <label>
-                            Role<select
-                                value={member.role}
-                                onChange={(e) => change({ role: e.target.value as Membership['role'] })}
-                            >
-                                {roles.map((role) => <option key={role}>{role}</option>)}
-                            </select>
-                        </label>
-                        <label>
-                            Build area<select
-                                value={access.area(id)}
-                                disabled={member.role === 'Spectator' || member.role === 'Player'}
-                                onChange={(event) => {
-                                    access.setArea(id, event.target.value as BuildArea);
-                                    refresh();
-                                }}
-                            >
-                                {buildAreas.map((area) => <option key={area}>{area}</option>)}
-                            </select>
-                        </label>
-                        {access.area(id) !== 'Anywhere' && (
-                            <small>
-                                West covers negative X, east positive X. Near spawn extends 12 units in each direction.
-                                The whole creation must fit. World settings stay locked.
-                            </small>
-                        )}
-                        <label>
-                            Can drive and carry<input
-                                type="checkbox"
-                                disabled={member.role === 'Spectator'}
-                                checked={access.possessionAllowed(id)}
-                                onChange={(event) => {
-                                    access.allowPossession(id, event.target.checked);
-                                    refresh();
-                                }}
-                            />
-                        </label>
-                        {member.role === 'Designer' && (
-                            <small>
-                                Can draw, reshape and paint existing creations. Builders place objects and change rules
-                                or terrain.
-                            </small>
-                        )}
-                        <label>
-                            Team<input
-                                maxLength={32}
-                                value={member.team}
-                                onChange={(e) => change({ team: e.target.value })}
-                            />
-                        </label>
-                    </fieldset>
-                );
-            })}
+            <GuestControls room={room} refresh={refresh} />
             <ObjectLocks room={room} refresh={refresh} />
         </details>
     );
 }
 
-function ObjectLocks({ room, refresh }: { room: RoomSession; refresh(): void; }) {
+interface PermissionProps {
+    readonly room: RoomSession;
+    refresh(): void;
+}
+
+function GuestControls({ room, refresh }: PermissionProps) {
+    const { access } = room;
+    const guests = [...access.members].filter(([id]) => id !== access.director);
+    return guests.map(([id, member], index) => {
+        function change(patch: Partial<Membership>) {
+            if (member.role === 'Owner') {
+                return;
+            }
+            access.assign(id, { role: member.role, team: member.team, ...patch });
+            refresh();
+        }
+        return (
+            <fieldset key={id}>
+                <legend>Guest {index + 1} · {id.slice(-6)}</legend>
+                <GuestRole role={member.role} change={change} />
+                <GuestArea
+                    room={room}
+                    refresh={refresh}
+                    id={id}
+                    disabled={member.role === 'Spectator' || member.role === 'Player'}
+                />
+                <label>
+                    Can drive and carry<input
+                        type="checkbox"
+                        disabled={member.role === 'Spectator'}
+                        checked={access.possessionAllowed(id)}
+                        onChange={(event) => {
+                            access.allowPossession(id, event.target.checked);
+                            refresh();
+                        }}
+                    />
+                </label>
+                {member.role === 'Designer' && (
+                    <small>
+                        Can draw, reshape and paint existing creations. Builders place objects and change rules or
+                        terrain.
+                    </small>
+                )}
+                <label>
+                    Team<input
+                        maxLength={32}
+                        value={member.team}
+                        onChange={(e) => change({ team: e.target.value })}
+                    />
+                </label>
+            </fieldset>
+        );
+    });
+}
+
+interface GuestRoleProps {
+    readonly role: Membership['role'] | 'Owner';
+    change(patch: Partial<Membership>): void;
+}
+
+function GuestRole({ role, change }: GuestRoleProps) {
+    return (
+        <label>
+            Role<select
+                value={role}
+                onChange={(event) => {
+                    const selected = roles.find((role) => role === event.target.value);
+                    if (selected) {
+                        change({ role: selected });
+                    }
+                }}
+            >
+                {roles.map((role) => <option key={role}>{role}</option>)}
+            </select>
+        </label>
+    );
+}
+
+interface GuestAreaProps extends PermissionProps {
+    readonly id: string;
+    readonly disabled: boolean;
+}
+
+function GuestArea({ room, refresh, id, disabled }: GuestAreaProps) {
+    const { access } = room;
+    return (
+        <>
+            <label>
+                Build area<select
+                    value={access.area(id)}
+                    disabled={disabled}
+                    onChange={(event) => {
+                        const area = buildAreas.find((area) => area === event.target.value);
+                        if (area) {
+                            access.setArea(id, area);
+                            refresh();
+                        }
+                    }}
+                >
+                    {buildAreas.map((area) => <option key={area}>{area}</option>)}
+                </select>
+            </label>
+            {access.area(id) !== 'Anywhere' && (
+                <small>
+                    West covers negative X, east positive X. Near spawn extends 12 units in each direction. The whole
+                    creation must fit. World settings stay locked.
+                </small>
+            )}
+        </>
+    );
+}
+
+function ObjectLocks({ room, refresh }: PermissionProps) {
     const { access } = room;
     const guests = [...access.members].filter(([id]) => id !== access.director);
     return room.head.world.objects.map((item) => {

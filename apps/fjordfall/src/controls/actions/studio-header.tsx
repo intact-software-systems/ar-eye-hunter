@@ -28,6 +28,14 @@ export function StudioHeader({ studio, audio, challengeState, home, resume }: St
     const menu = useRef<HTMLDialogElement>(null);
     const { mode, draft } = studio.snapshot();
     const workshop = mode === 'Create' && draft;
+    function showWorlds() {
+        const dialog = menu.current;
+        dialog?.showModal();
+        const review = dialog?.querySelector<HTMLElement>('[data-workshop-review]');
+        review?.focus({ preventScroll: true });
+        review?.scrollIntoView({ block: 'center' });
+    }
+
     function tryDraft() {
         if (workshop) {
             audio.unlock();
@@ -41,7 +49,7 @@ export function StudioHeader({ studio, audio, challengeState, home, resume }: St
                 <LibraryMenu home={home} studio={studio} menu={menu} />
                 <History studio={studio} />
                 {workshop && <ObjectCommands studio={studio} item={workshop} />}
-                <SaveState studio={studio} showWorlds={() => menu.current?.showModal()} />
+                <SaveState studio={studio} showWorlds={showWorlds} />
                 <EnterWorld studio={studio} audio={audio} resume={resume} />
             </div>
             <nav>
@@ -112,7 +120,7 @@ function SaveState({ studio, showWorlds }: { studio: Studio; showWorlds: () => v
         return (
             <button className="save" onClick={showWorlds}>
                 {room.offline ? 'Offline' : room.edits.waitingForOwner
-                    ? 'Awaiting owner'
+                    ? 'In review'
                     : room.reviews.pending.length
                     ? 'Review ' + room.reviews.pending.length
                     : (room.host ? 'Host' : 'Guest') + ' · ' + room.head.revision}

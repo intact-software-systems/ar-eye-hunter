@@ -5,7 +5,11 @@ import { RoomEdits, type RoomChange } from '../../../../apps/fjordfall/src/multi
 import { unpackWorld } from '../../../../apps/fjordfall/src/multiplayer/publication/world-packet.ts';
 import type { Proposal, Revision } from '../../../../apps/fjordfall/src/multiplayer/room-document.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
-import { openStudioView, updateStudioView, type StudioView } from '../../../../apps/fjordfall/src/world/studio-view.ts';
+import {
+    openStudioView,
+    updateStudioView,
+    type StudioView
+} from '../../../../apps/fjordfall/src/world/studio-view.ts';
 import { receiveRoomView } from '../../../../apps/fjordfall/src/world/studio/receive-room-view.ts';
 
 const world = createWorld('shared');
@@ -99,4 +103,18 @@ it('allows time for owner review only for the pending workshop submission', asyn
     edits.expire(start + 75000);
     expect(edits.saving).toBe(false);
     expect(edits.waitingForOwner).toBe(false);
+});
+
+it('confirms a workshop edit only when publication reaches its accepted version', async () => {
+    const { edits, messages, proposals, receive } = editor();
+    const submitted = { ...world, name: 'Updated' };
+    edits.edit(submitted, 'lease');
+    await expect.poll(() => proposals.length).toBe(1);
+    const id = proposals[0].id;
+    edits.reviewing([id]);
+    edits.verdict({ id, revision: 3, error: '' });
+    receive({ world, revision: 2, author: 'peer' });
+    expect(messages.some((change) => change.notice)).toBe(false);
+    receive({ world: submitted, revision: 3, author: id });
+    expect(messages.at(-1)?.notice).toContain('accepted in shared version 3');
 });

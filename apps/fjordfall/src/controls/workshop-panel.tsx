@@ -21,6 +21,7 @@ import { ChallengeGoalContext, useWorkshopStep } from '../drawing/guide/challeng
 import { MagicPaint } from '../materials/magic-paint.tsx';
 import { PatternStudio } from '../materials/pattern-studio.tsx';
 import { SurfaceEditor } from '../materials/surface-editor.tsx';
+import { DraftAudience } from '../multiplayer/edit-creation.tsx';
 import { AnimateEditor } from '../parts/animate-editor.tsx';
 import { Combine } from '../parts/assembly/combine.tsx';
 import { FindPairs } from '../parts/pairs/find-pairs.tsx';
@@ -257,6 +258,7 @@ function WorkshopActions({ studio, item, audio, buildSpot }: WorkshopProps) {
     const { editing } = studio.snapshot();
     return (
         <div className="workshop-actions">
+            <DraftAudience studio={studio} />
             {editing
                 ? (
                     <>
@@ -289,8 +291,12 @@ function NewCreationActions(
             >
                 Place in world
             </button>
-            {!studio.room && <SwimWorkshop audio={audio} studio={studio} item={item} />}
-            {!studio.room && !goal && <SuggestedFlight studio={studio} source={item} />}
+            {!studio.room && (
+                <>
+                    <SwimWorkshop audio={audio} studio={studio} item={item} />
+                    {!goal && <SuggestedFlight studio={studio} source={item} />}
+                </>
+            )}
         </>
     );
 }

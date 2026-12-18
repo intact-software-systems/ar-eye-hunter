@@ -33,12 +33,17 @@ export function EditCreation({ studio, id }: { studio: Studio; id: string; }) {
     const room = studio.room;
     const lease = room?.leases.list.find((entry) => entry.object === id);
     const preview = lease?.preview;
+    const reviewing = lease?.mine
+        ? room?.edits.waitingForOwner
+        : room?.reviews.pending.some(({ item }) => item.id === id);
     const owner = lease?.owner === room?.access.director ? 'Host' : 'Guest ' + lease?.owner.slice(-6);
     return (
         <>
             {lease && (
                 <div className="row" role="status">
-                    <strong>{lease.mine ? 'You' : owner} · editing</strong>
+                    {reviewing
+                        ? <strong>Submitted for owner review · Shared version {room?.head.revision} unchanged</strong>
+                        : <strong>{lease.mine ? 'You' : owner} · editing</strong>}
                     {preview && (
                         <>
                             <LivePreview pixels={preview.pixels} />
@@ -47,7 +52,25 @@ export function EditCreation({ studio, id }: { studio: Studio; id: string; }) {
                     )}
                 </div>
             )}
-            <button disabled={!!lease && !lease.mine} onClick={() => void studio.editCreation()}>Edit creation</button>
+            <button disabled={!!lease && (!lease.mine || reviewing)} onClick={() => void studio.editCreation()}>
+                Edit creation
+            </button>
         </>
     );
+}
+
+export function DraftAudience({ studio }: { studio: Studio; }) {
+    const room = studio.room;
+    if (!room) {
+        return null;
+    }
+    const { editing } = studio.snapshot();
+    const text = room.offline
+        ? 'Offline · Draft changes stay here.'
+        : !editing
+        ? 'Private 3D draft. Drawing and placement are live.'
+        : !room.leases.token(editing.id)
+        ? 'Editing access expired. Save as new or cancel.'
+        : 'The room sees a live preview. Apply to submit. The world changes on acceptance.';
+    return <small className="draft-audience">{text}</small>;
 }

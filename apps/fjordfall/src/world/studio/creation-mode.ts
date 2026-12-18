@@ -9,7 +9,7 @@ import type { StudioSession } from './studio-session.ts';
 
 export function mode(session: StudioSession, mode: StudioMode, released?: StudioSession['released']) {
     if (mode === 'Create' && session.tabs.submittedDraft) {
-        session.message('Waiting for the room to confirm placement.');
+        reportSubmission(session);
         return;
     }
     if (mode === 'Create' && !session.view.draft) {
@@ -35,7 +35,7 @@ export function mode(session: StudioSession, mode: StudioMode, released?: Studio
 }
 export function create(session: StudioSession) {
     if (session.tabs.submittedDraft) {
-        session.message('Waiting for the room to confirm placement.');
+        reportSubmission(session);
         return;
     }
     if (session.view.editing) {
@@ -65,4 +65,12 @@ export function create(session: StudioSession) {
         outline: session.room ? undefined : suggestOutline(item, world.sketch),
         draftSource: world.sketch
     });
+}
+
+function reportSubmission(session: StudioSession) {
+    session.message(
+        session.room?.edits.waitingForOwner
+            ? 'Your draft is waiting for owner review.'
+            : 'Waiting for the room to confirm the change.'
+    );
 }
