@@ -47,6 +47,7 @@ test('Island earns credit for new land and ignores a lighting change', async ({ 
     await page.getByLabel('Night', { exact: true }).check();
     await expect(button(page, 'Saved')).toBeVisible();
     await expect(page.getByTitle('Dismiss adventure')).not.toContainText('complete');
+    await page.getByText('Coordinates', { exact: true }).click();
     await page.getByLabel('Terrain X').fill('16');
     await page.getByLabel('Terrain Z').fill('34');
     await button(page, 'Apply brush').click();

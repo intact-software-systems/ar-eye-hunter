@@ -14,6 +14,7 @@ test('give a hand-drawn boot flight and remember its movement after reload', asy
     await button(page, 'Make 3D').click();
     await button(page, 'Bring to life').click();
     await button(page, 'Companion').click();
+    await expect(page.getByText(/Try swimming/)).toHaveCount(0);
     await expect(button(page, 'Ground')).toHaveAttribute('aria-pressed', 'true');
     await button(page, 'Fly').click();
     await expect(button(page, 'Fly')).toHaveAttribute('aria-pressed', 'true');
@@ -94,9 +95,14 @@ async function visibleSwimmer(bytes: string) {
 
 test('invite a trout into the water beside the island', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Companion', 'Swim']) {
+    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Companion']) {
         await button(page, name).click();
     }
+    await expect(button(page, 'Ground')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText(/Try swimming/)).toBeInViewport({ ratio: .98, timeout: 1500 });
+    await picture(page, 'trout-suggestion');
+    await button(page, 'Swim').click();
+    await expect(page.getByText(/Try swimming/)).toHaveCount(0);
     await expect(button(page, 'Swim')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByText(/near open water/)).toBeVisible();
     await picture(page, 'swim-choice');

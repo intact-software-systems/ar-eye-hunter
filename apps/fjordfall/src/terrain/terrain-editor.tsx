@@ -228,23 +228,36 @@ function BrushControls({ studio, tool, terrain, save }: BrushProps) {
                     onChange={(e) => studio.terrainTool({ ...tool, radius: Number(e.target.value) })}
                 />
             </label>
-            <p>Tap a spot on the map. Adjust Y to dig or place a block underground.</p>
-            <div className="row">
-                {(['x', 'y', 'z'] as const).map((axis) => (
-                    <label key={axis}>
-                        {axis}
-                        <input
-                            aria-label={'Terrain ' + axis.toUpperCase()}
-                            type="number"
-                            value={tool.center[axis]}
-                            onChange={(e) => {
-                                const coordinate = Math.max(-1000, Math.min(1000, Math.floor(Number(e.target.value))));
-                                studio.terrainTool({ ...tool, center: { ...tool.center, [axis]: coordinate } });
-                            }}
-                        />
-                    </label>
-                ))}
-            </div>
+            <small>Tap a spot on the map, then apply the brush.</small>
+            <details
+                onToggle={({ currentTarget }) => {
+                    if (currentTarget.open) {
+                        currentTarget.scrollIntoView({ block: 'nearest' });
+                    }
+                }}
+            >
+                <summary>Coordinates</summary>
+                <small>Adjust Y to dig or place a block underground.</small>
+                <div className="row">
+                    {(['x', 'y', 'z'] as const).map((axis) => (
+                        <label key={axis}>
+                            {axis}
+                            <input
+                                aria-label={'Terrain ' + axis.toUpperCase()}
+                                type="number"
+                                value={tool.center[axis]}
+                                onChange={(e) => {
+                                    const coordinate = Math.max(
+                                        -1000,
+                                        Math.min(1000, Math.floor(Number(e.target.value)))
+                                    );
+                                    studio.terrainTool({ ...tool, center: { ...tool.center, [axis]: coordinate } });
+                                }}
+                            />
+                        </label>
+                    ))}
+                </div>
+            </details>
         </section>
     );
 }

@@ -29,6 +29,7 @@ test('start terrain work at the spot ahead and resume walking', async ({ page })
     await button(page, 'Quick build').click();
     await button(page, 'Edit terrain').click();
     await button(page, 'Create terrain').click();
+    await page.getByText('Coordinates', { exact: true }).click();
     await expect(page.getByLabel('Terrain Z')).toHaveValue('6');
     await button(page, 'Apply brush').click();
     await expect(button(page, 'Undo')).toBeEnabled();

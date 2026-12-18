@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import {
     button,
+    picture,
     place,
     worldFile
 } from './studio-controls.ts';
@@ -13,6 +14,12 @@ test('save a terrain stroke and undo it', async ({ page }) => {
     await page.getByLabel('Landscape type').selectOption('Sky Islands');
     await page.getByLabel('World size').selectOption('2000');
     await button(page, 'Create terrain').click();
+    await expect(page.getByLabel('Terrain X')).toBeHidden({ timeout: 1500 });
+    await expect(button(page, 'Apply brush')).toBeInViewport({ ratio: .98 });
+    await picture(page, 'ground-brush');
+    await page.getByText('Coordinates', { exact: true }).click();
+    await expect(page.getByLabel('Terrain X')).toBeInViewport({ ratio: .98, timeout: 1200 });
+    await picture(page, 'ground-precision');
     await page.getByLabel('Terrain X').fill('-16');
     await button(page, 'Apply brush').click();
     await expect(button(page, 'Saved')).toBeVisible();

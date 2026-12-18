@@ -22,6 +22,7 @@ for (const [time, quality] of [['day', 'High'], ['night', 'High'], ['day', 'Ultr
         await page.getByLabel('Landscape type').selectOption('Archipelago');
         await button(page, 'Create terrain').click();
         await page.getByRole('combobox', { name: 'Brush' }).selectOption('Lake');
+        await page.getByText('Coordinates', { exact: true }).click();
         await page.getByLabel('Terrain X').fill('0');
         await page.getByLabel('Terrain Z').fill('2');
         await page.getByRole('slider', { name: /Radius/ }).fill('6');

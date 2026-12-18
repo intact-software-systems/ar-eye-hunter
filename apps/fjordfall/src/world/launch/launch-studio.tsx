@@ -1,9 +1,11 @@
+import { jsonEquals } from '@shared/repository/state-utils.ts';
 import {
     useLayoutEffect,
     useRef,
     useState
 } from 'react';
 
+import { starterVariation } from '../../layers/editable-starters.ts';
 import type { CompanionMovement } from '../../play/travelling-companion.ts';
 import { Thumbnail } from '../../rules/target-picker.tsx';
 import type { Terrain } from '../../terrain/landscapes.ts';
@@ -63,6 +65,9 @@ function suggestedMovement(source: WorldObject): CompanionMovement {
 function launchHint(kind: LaunchKind | undefined, model: WorldObject, companion: CompanionMovement | undefined) {
     if (companion === 'Swim') {
         return 'Choose a home near open water. Try Archipelago. Your companion waits until you reach water.';
+    }
+    if (companion === 'Ground' && jsonEquals(model.sketch.grid, starterVariation('Trout', 0).grid)) {
+        return 'Try swimming with your trout. Choose Swim, then Archipelago.';
     }
     if (companion) {
         return 'Choose how your companion follows you. The original keeps its rules.';
@@ -188,8 +193,8 @@ interface LaunchSourceProps extends Pick<PlacementInput, 'model' | 'source' | 'k
 }
 function LaunchSource({ model, source, kind, companion, name, rename }: LaunchSourceProps) {
     return (
-        <div className="launch-source">
-            <Thumbnail item={model} />
+        <div className="launch-source" data-movement={companion}>
+            <Thumbnail item={model} fit={!!companion} />
             {companion
                 ? (
                     <label>
