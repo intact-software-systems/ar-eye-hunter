@@ -2,6 +2,7 @@ import {
     Pencil,
     RotateCcw
 } from 'lucide-react';
+import { useLayoutEffect, useRef } from 'react';
 
 import {
     abilities,
@@ -41,8 +42,32 @@ const outcomes: Record<Ability, string> = {
     Spin: 'Your creation is spinning.'
 };
 
+function MachineProgress({ trace }: { readonly trace: string | undefined; }) {
+    const panel = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        if (panel.current) {
+            panel.current.scrollTop = panel.current.scrollHeight;
+        }
+    }, [trace]);
+
+    return (
+        <div
+            ref={panel}
+            className="trial-instruction machine-trial"
+            tabIndex={0}
+            role="status"
+            aria-label="Machine trial"
+        >
+            {trace}
+        </div>
+    );
+}
+
 export function TrialInstructions({ studio, hud, muted }: { studio: Studio; hud: Display; muted: boolean; }) {
     const trial = studio.snapshot().testing;
+    if (trial?.label === 'machine') {
+        return <MachineProgress trace={hud.machineTrace} />;
+    }
     const ability = abilities.find((name) => name === trial?.label);
     if (!trial || !ability) {
         return null;
@@ -79,6 +104,14 @@ export function TrialInstructions({ studio, hud, muted }: { studio: Studio; hud:
 
 export function PlayControls({ studio, reset }: { studio: Studio; reset?: () => void; }) {
     const trial = studio.snapshot().testing;
+    if (trial?.label === 'machine') {
+        return (
+            <>
+                <button className="primary" onClick={() => studio.finishTest(false)}>Edit world</button>
+                <button onClick={reset}>Restart</button>
+            </>
+        );
+    }
     if (trial?.kind === 'object') {
         return (
             <>

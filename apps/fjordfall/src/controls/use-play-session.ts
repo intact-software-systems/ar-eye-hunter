@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState
+} from 'react';
+
 import type { TravelForm } from '../abilities/travel-design.ts';
 import type { WorldEffectControl } from '../abilities/world-effect.ts';
 import { SoloPlay, type PlayFrame } from '../play/solo-play.ts';
@@ -35,6 +42,7 @@ export interface Display {
     nearResident?: boolean;
     invitedTo?: string;
     controller?: boolean;
+    machineTrace?: string;
     trialSuccess?: SoloPlay['trialSuccess'];
     portal?: string;
     directions?: string;

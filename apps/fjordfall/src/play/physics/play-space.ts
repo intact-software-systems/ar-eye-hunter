@@ -5,11 +5,18 @@ import { overlaps, type Footprint } from '../../world/geometry/footprint.ts';
 import type { Participant } from '../participant.ts';
 import type { PlayObject } from '../play-object.ts';
 import type { RainbowBridge } from '../rainbow-bridge.ts';
-import { intersects, overlapsHeight, overlapsWalker, radius } from './collision.ts';
+import {
+    intersects,
+    overlapsHeight,
+    overlapsWalker,
+    radius
+} from './collision.ts';
+import type { MachineTrial } from './machine-trial.ts';
 
 export const gateLift = GRID_SIZE * BLOCK_SIZE + 1;
 
 export interface PlaySpace {
+    readonly machineTrial?: MachineTrial;
     readonly rainbowBridge?: RainbowBridge;
     readonly walkingFrom?: Footprint;
     readonly inventions?: boolean;
@@ -70,14 +77,18 @@ export function blocked(
     space: PlaySpace,
     travel: false | VehicleTravel
 ) {
+    return resolveBlocker(body, space, travel) !== undefined;
+}
+
+export function resolveBlocker(body: Footprint, space: PlaySpace, travel: false | VehicleTravel) {
     const driving = !!travel;
     const altitude = typeof travel === 'boolean' ? space.altitude ?? 0 : travel.altitude;
     const height = typeof travel === 'boolean' ? 1.8 : travel.height;
     const feet = travel && travel.bottom !== undefined ? travel.bottom : (space.floor ?? 0) + altitude;
     if (!supportedTravel(body, space, travel)) {
-        return true;
+        return 'terrain';
     }
-    return obstructed({ body, space, feet, height, driving });
+    return resolveObstacle({ body, space, feet, height, driving });
 }
 
 interface ObstructedInput {
@@ -88,14 +99,18 @@ interface ObstructedInput {
     readonly driving: boolean;
     readonly platform?: PlayObject;
 }
-export function obstructed({ body, space, feet, height, driving, platform }: ObstructedInput) {
+export function obstructed(input: ObstructedInput) {
+    return resolveObstacle(input) !== undefined;
+}
+
+function resolveObstacle({ body, space, feet, height, driving, platform }: ObstructedInput) {
     function meetsPlayer(point: Footprint, elevation: number) {
         return overlapsWalker({ elevation }, feet, height) &&
             (driving ? intersects(point, body, true) : Math.hypot(body.x - point.x, body.z - point.z) < 2 * radius);
     }
     for (const walker of space.walkers) {
         if (meetsPlayer(walker, walker.elevation)) {
-            return true;
+            return 'a player';
         }
     }
     for (const object of space.objects) {
@@ -107,14 +122,14 @@ export function obstructed({ body, space, feet, height, driving, platform }: Obs
         }
         const occupied = space.occupied.has(object);
         if (occupied && object.item.abilities?.rideable && meetsPlayer(object.box, object.deck)) {
-            return true;
+            return 'a rider';
         }
         if (
             (object.item.solid || occupied) && overlapsHeight(object, feet, height) &&
             intersects(body, object.box, !driving)
         ) {
-            return true;
+            return object.item.name;
         }
     }
-    return false;
+    return undefined;
 }

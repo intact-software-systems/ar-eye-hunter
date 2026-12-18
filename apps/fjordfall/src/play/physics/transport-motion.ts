@@ -1,8 +1,12 @@
 import { groundLevel } from '../../terrain/voxel-world.ts';
-import { onGround, overlaps, type Footprint } from '../../world/geometry/footprint.ts';
+import {
+    onGround,
+    overlaps,
+    type Footprint
+} from '../../world/geometry/footprint.ts';
 import type { PlayObject } from '../play-object.ts';
 import { collisionStride } from './collision.ts';
-import { blocked, type PlaySpace } from './play-space.ts';
+import { resolveBlocker, type PlaySpace } from './play-space.ts';
 
 interface Destination {
     readonly x: number;
@@ -25,10 +29,13 @@ export function moveParcel(cargo: PlayObject, target: Destination, space: PlaySp
         const box = { ...cargo.box, x: x + dx * fraction, z: z + dz * fraction };
         const feet = bottom + dy * fraction;
         const floor = surface(space, box);
-        if (
-            floor === undefined || floor <= -256 || feet < floor - 1e-8 ||
-            blocked(box, free, { altitude: 1, bottom: feet, height: cargo.bounds.height })
-        ) {
+        if (floor === undefined || floor <= -256 || feet < floor - 1e-8) {
+            space.machineTrial?.block(cargo, 'terrain');
+            return false;
+        }
+        const blocker = resolveBlocker(box, free, { altitude: 1, bottom: feet, height: cargo.bounds.height });
+        if (blocker !== undefined) {
+            space.machineTrial?.block(cargo, blocker);
             return false;
         }
         cargo.box = box;

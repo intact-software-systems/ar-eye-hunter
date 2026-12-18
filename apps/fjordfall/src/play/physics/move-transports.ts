@@ -1,8 +1,16 @@
 import type { PlayObject } from '../play-object.ts';
-import { acquireGrips, carry, running } from './gripper.ts';
+import {
+    acquireGrips,
+    carry,
+    running
+} from './gripper.ts';
 import type { PlaySpace } from './play-space.ts';
 import { availableCargo } from './sweep.ts';
-import { inContact, rotateOffset, type Tool } from './transport-contact.ts';
+import {
+    inContact,
+    rotateOffset,
+    type Tool
+} from './transport-contact.ts';
 import { moveParcel, releaseParcel } from './transport-motion.ts';
 
 export function moveTransports(space: PlaySpace, tick: number) {
@@ -61,6 +69,7 @@ function advanceBelt({ machine, tool, space, moved }: BeltStep) {
         moved.add(cargo);
         const destination = { x: cargo.box.x + delta.x, z: cargo.box.z + delta.z, bottom: cargo.bottom };
         if (moveParcel(cargo, destination, space)) {
+            space.machineTrial?.convey(machine, cargo);
             parcel = cargo;
         }
         if (!inContact(machine, tool, cargo)) {

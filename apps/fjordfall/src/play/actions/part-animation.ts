@@ -2,7 +2,16 @@ import type { AnimationAction } from '../../rules/rule-actions.ts';
 import { step } from '../participant.ts';
 import type { PlayObject } from '../play-object.ts';
 
-export function controlAnimation(target: PlayObject, action: AnimationAction, tick: number) {
+interface AnimationChange {
+    readonly name: string;
+    readonly running: boolean;
+}
+
+export function controlAnimation(
+    target: PlayObject,
+    action: AnimationAction,
+    tick: number
+): AnimationChange | undefined {
     switch (action.kind) {
         case 'Switch on':
             return switchOn(target, action.name, tick);
@@ -13,7 +22,7 @@ export function controlAnimation(target: PlayObject, action: AnimationAction, ti
         }
         case 'Start animation':
             animate(target, action.name, { play: true, tick });
-            break;
+            return { name: target.item.name, running: true };
         case 'Stop animation':
             if (target.animations.delete(action.name)) {
                 return { name: target.item.name, running: false };
@@ -21,7 +30,8 @@ export function controlAnimation(target: PlayObject, action: AnimationAction, ti
             break;
     }
 }
-function switchOn(target: PlayObject, name: string, tick: number) {
+
+function switchOn(target: PlayObject, name: string, tick: number): AnimationChange | undefined {
     const clip = target.item.parts?.find((part) => part.id === name)?.clip;
     if (!clip) {
         return;
@@ -35,6 +45,7 @@ function switchOn(target: PlayObject, name: string, tick: number) {
     animate(target, name, { play: true, tick });
     return { name: target.item.name, running: true };
 }
+
 export function animate(target: PlayObject, name: string, { play, tick }: { play: boolean; tick: number; }) {
     if (play) {
         target.animations.set(name, tick);

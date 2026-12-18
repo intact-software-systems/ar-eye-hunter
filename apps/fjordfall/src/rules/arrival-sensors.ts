@@ -72,6 +72,7 @@ export class ArrivalSensors {
                 contacts.cargo.add(other);
                 if (!previous?.cargo.has(other)) {
                     this.cargo.add(source);
+                    space.machineTrial?.detect(source, other);
                 }
             }
         }

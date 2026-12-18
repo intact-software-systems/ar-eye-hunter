@@ -84,6 +84,7 @@ export interface SoloFrame extends PlayFrame {
         readonly swimTicks?: number;
         readonly travel?: { readonly flying: boolean; readonly metres: number; };
     })[];
+    readonly machineTrace?: string;
     readonly rainbowBridge?: RainbowBridge;
     readonly effect?: ActiveWorldEffect;
     readonly food?: GroundPoint & { readonly y: number; };

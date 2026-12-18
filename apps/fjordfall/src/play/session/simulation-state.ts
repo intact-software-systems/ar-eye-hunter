@@ -8,8 +8,13 @@ import { GameSession } from '../../games/game-session.ts';
 import type { HostPermissions } from '../../multiplayer/host-permissions.ts';
 import type { sounds } from '../../rules/rule-actions.ts';
 import { RuleTimeline } from '../../rules/rule-timeline.ts';
-import type { FjordWorld, GroundPoint, WorldObject } from '../../world/fjord-world.ts';
+import type {
+    FjordWorld,
+    GroundPoint,
+    WorldObject
+} from '../../world/fjord-world.ts';
 import { Participant, step } from '../participant.ts';
+import { MachineTrial } from '../physics/machine-trial.ts';
 import { computePlaySpace } from '../physics/play-space.ts';
 import { resolveSpawn, type WalkingPosition } from '../physics/walking-position.ts';
 import type { PlayObject } from '../play-object.ts';
@@ -56,6 +61,7 @@ export class SimulationState {
                 this.players.values(),
                 exclude
             ),
+            machineTrial: this.access ? undefined : this.machineTrial,
             diving: this.game?.diving,
             terrain: this.terrain,
             floor: exclude?.driver?.floor ?? exclude?.floor
@@ -64,6 +70,7 @@ export class SimulationState {
     readonly bridgeTrial: boolean;
     readonly previewId?: string;
     readonly previewMode?: SoloPlay.Preview['mode'];
+    readonly machineTrial?: MachineTrial;
     readonly trial?: AbilityTrial;
     constructor(world: FjordWorld, previewId?: string, preview?: SoloPlay.Preview) {
         this.world = world;
@@ -100,6 +107,9 @@ export class SimulationState {
             this.bridge = BridgeDelivery.start(this.byId);
         }
         const target = previewId ? this.byId.get(previewId) : undefined;
+        if (target && !world.game && preview?.test === 'machine') {
+            this.machineTrial = new MachineTrial(target);
+        }
         this.bridgeTrial = preview?.test === 'World effect' && target?.item.worldEffect === 'Rainbow bridge';
         this.effects = new WorldEffectSession(
             preview?.test === 'World effect' && !this.bridgeTrial ? target : undefined,

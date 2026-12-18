@@ -32,7 +32,7 @@ interface AdventureScoreProps {
     readonly replay: () => void;
 }
 
-export function PlaySession(props: SessionProps) {
+function usePlayback(props: SessionProps) {
     const { studio, audio } = props;
     const session = usePlaySession(props);
     const { input, hud } = session;
@@ -67,8 +67,17 @@ export function PlaySession(props: SessionProps) {
     }
 
     const controls = { props, session, canAdjust, swimmer, watch, mode, replay };
+    return { controls, speed, rate, occupied, hints, testing };
+}
+
+export function PlaySession(props: SessionProps) {
+    const { studio } = props;
+    const { controls, speed, rate, occupied, hints, testing } = usePlayback(props);
     const bar = <PlaybackBar {...controls} speed={speed} rate={rate} />;
-    if (canAdjust && rate === 0) {
+    if (testing?.label === 'machine') {
+        return bar;
+    }
+    if (controls.canAdjust && rate === 0) {
         return (
             <>
                 {bar}
@@ -86,7 +95,7 @@ export function PlaySession(props: SessionProps) {
             )}
             <PlayReadouts {...controls} />
             <PlayActions {...controls} occupied={occupied} />
-            {!occupied?.abilities?.rideable && mode !== 'Follow' && hints}
+            {!occupied?.abilities?.rideable && controls.mode !== 'Follow' && hints}
         </>
     );
 }

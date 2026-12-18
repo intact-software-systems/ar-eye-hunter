@@ -3,7 +3,11 @@ import type { Footprint } from '../../world/geometry/footprint.ts';
 import type { PlayObject } from '../play-object.ts';
 import type { PlaySpace } from './play-space.ts';
 import { availableCargo } from './sweep.ts';
-import { inContact, rotateOffset, type Tool } from './transport-contact.ts';
+import {
+    inContact,
+    rotateOffset,
+    type Tool
+} from './transport-contact.ts';
 import { moveParcel, releaseParcel } from './transport-motion.ts';
 
 export interface Grip {
@@ -77,8 +81,13 @@ export function acquireGrips(space: PlaySpace, tick: number) {
                 inContact(machine, tool, body)
             );
             if (!cargo) {
+                const tracked = space.machineTrial?.trackedParcel;
+                if (tracked && availableCargo(tracked, space)) {
+                    space.machineTrial?.missedGrip(machine, inContact(machine, tool, tracked));
+                }
                 continue;
             }
+            space.machineTrial?.grip(machine, cargo);
             cargo.carrier = machine;
             cargo.grip = {
                 tool,

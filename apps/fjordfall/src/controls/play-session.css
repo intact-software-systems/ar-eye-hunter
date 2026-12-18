@@ -470,3 +470,12 @@ dialog.play-options[open] {
         bottom: calc(var(--stick-size) + var(--action-size) + 32px);
     }
 }
+
+.trial-instruction.machine-trial {
+    max-height: 20dvh;
+    overflow-y: auto;
+    pointer-events: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    padding: 4px 8px;
+}

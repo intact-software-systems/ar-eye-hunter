@@ -1,7 +1,11 @@
 import { createTestCourse } from '../../play/create-test-course.ts';
 import type { RuleAction } from '../../rules/rule-actions.ts';
 import { groupCreations, ungroupCreations } from '../build/group-creations.ts';
-import { placeObject, replaceObject, type WorldObject } from '../fjord-world.ts';
+import {
+    placeObject,
+    replaceObject,
+    type WorldObject
+} from '../fjord-world.ts';
 import { inspectWorld, validateWorld } from '../world-file.ts';
 import { update } from './edit-blocks.ts';
 import { commit } from './editor-history.ts';
@@ -40,6 +44,13 @@ export function ungroup(session: StudioSession) {
     return commit(session, ungroupCreations(world, anchor));
 }
 export function tryObject(session: StudioSession, item: WorldObject, label: string) {
+    if (label === 'machine') {
+        const { mode, world, pending, busy } = session.view;
+        if (!session.room && mode === 'Build' && !world.game && !pending && !busy && world.objects.includes(item)) {
+            session.publish({ mode: 'Play', testing: { kind: 'object', world, label, source: item.id }, notice: '' });
+        }
+        return;
+    }
     if (session.view.mode === 'Create' && session.view.draft?.id === item.id) {
         const check = inspectWorld(placeObject(session.view.world, item, session.view.editing ? 'move' : 'new'));
         if (!check.world) {
@@ -92,7 +103,7 @@ export function finishTest(session: StudioSession, keep: boolean) {
         return;
     }
     session.publish({ mode: 'Build', testing: undefined });
-    if (keep && testing.kind === 'object') {
+    if (keep && testing.kind === 'object' && testing.label !== 'machine') {
         commit(session, testing.world);
     }
 }

@@ -8,35 +8,23 @@ export function evaluateRules(session: SimulationState, source: PlayObject, play
     for (const player of players) {
         const events = player.events(source);
         if (events.Interact) {
-            for (const part of source.item.parts ?? []) {
-                if (part.ability === 'Interact' || part.ability === 'Light up') {
-                    animate(source, part.id, { play: !source.animations.has(part.id), tick: session.tick });
-                }
-            }
+            events.Interact = interact(source, session.tick, { player, players });
         }
-        if (events.Interact && players.some((other) => other.driver === source)) {
-            player.hint(
-                source.item.abilities?.rideable
-                    ? 'Someone is already riding.'
-                    : 'Someone else is driving ' + source.item.name + '.',
-                session.tick
-            );
-            events.Interact = false;
-        }
-        let on = 0, off = 0;
+
+        let on = 0;
+        let off = 0;
         let switched = '';
-        for (
-            const { action, trigger } of session.timeline.actions({
-                source,
-                player,
-                events,
-                firstPlayer: player === players[0]
-            })
-        ) {
+        const event = { source, player, events, firstPlayer: player === players[0] };
+        for (const { action, trigger } of session.timeline.actions(event)) {
             const wasOpen = source.open;
             const previousTeleport = player.teleportUntil;
             const change = applyAction(session, { player, source, action });
-            if (change && (events.Interact || trigger === 'Cargo arrives' || trigger === 'Creation arrives')) {
+            if (change && trigger === 'Cargo arrives') {
+                session.machineTrial?.switchPart(source, change.name, change.running);
+            }
+
+            const showSwitch = events.Interact || trigger === 'Cargo arrives' || trigger === 'Creation arrives';
+            if (change && showSwitch && action.kind !== 'Start animation') {
                 switched = change.name;
                 if (change.running) {
                     on++;
@@ -47,10 +35,35 @@ export function evaluateRules(session: SimulationState, source: PlayObject, play
             }
             session.trial?.performed(action, player, wasOpen, previousTeleport);
         }
+
         if (on + off) {
             const label = on + off === 1 ? switched : (on + off) + ' parts';
             const state = on && off ? on + ' on, ' + off + ' off' : on ? 'On' : 'Off';
             player.hint(label + ' · ' + state, session.tick);
         }
     }
+    session.machineTrial?.endPulse(source);
+}
+
+function interact(
+    source: PlayObject,
+    tick: number,
+    { player, players }: { player: Participant; players: readonly Participant[]; }
+) {
+    for (const part of source.item.parts ?? []) {
+        if (part.ability === 'Interact' || part.ability === 'Light up') {
+            animate(source, part.id, { play: !source.animations.has(part.id), tick });
+        }
+    }
+
+    if (!players.some((other) => other.driver === source)) {
+        return true;
+    }
+    player.hint(
+        source.item.abilities?.rideable
+            ? 'Someone is already riding.'
+            : 'Someone else is driving ' + source.item.name + '.',
+        tick
+    );
+    return false;
 }

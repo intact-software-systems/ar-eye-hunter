@@ -1,8 +1,17 @@
 import type { GroundPoint } from '../../world/fjord-world.ts';
 import type { Participant } from '../participant.ts';
 import type { PlayObject } from '../play-object.ts';
-import { idleInput, type Camera, type PlayInput, type SoloFrame } from '../solo-play.ts';
-import { swimmerControls, swimmerFrame, type SwimmerView } from '../swimming/swimmer-view.ts';
+import {
+    idleInput,
+    type Camera,
+    type PlayInput,
+    type SoloFrame
+} from '../solo-play.ts';
+import {
+    swimmerControls,
+    swimmerFrame,
+    type SwimmerView
+} from '../swimming/swimmer-view.ts';
 import { fly } from '../travel/fly.ts';
 import { simulate } from './simulate.ts';
 import type { SimulationState } from './simulation-state.ts';
@@ -11,6 +20,20 @@ export function advanceSolo(
     session: SimulationState,
     { elapsedSeconds, input, view }: { elapsedSeconds: number; input: PlayInput; view?: SwimmerView | 'Fly'; }
 ): SoloFrame {
+    if (session.machineTrial && !session.access) {
+        const frames = simulate(session, {
+            elapsedSeconds,
+            inputs: new Map([['solo', idleInput]]),
+            solo: { steering: undefined }
+        });
+        return {
+            ...frames.get('solo')!,
+            prompt: '',
+            message: '',
+            machineTrace: session.machineTrial.describe(),
+            camera: session.machineTrial.computeCamera(input.aspect)
+        };
+    }
     if (
         session.releasedSwimmer && (
             view || input.move || input.strafe || input.turn || input.lift || input.lookX || input.lookY ||
@@ -46,13 +69,21 @@ export function advanceSolo(
         display = { ...frame, ...next, prompt: '' };
     }
 
+    return presentSolo(session, display, { input, view });
+}
+
+function presentSolo(
+    session: SimulationState,
+    display: SoloFrame,
+    { input, view }: { input: PlayInput; view?: SwimmerView | 'Fly'; }
+) {
     const player = session.players.get('solo');
     if (!view && session.lighthousePier && player?.thirdPerson && player.driver?.item.id === 'ride') {
         display = { ...display, camera: computeLighthouseCamera(player, player.driver, session.lighthousePier) };
     }
     if (!view && player?.thirdPerson && !player.driver && !player.spectating) {
         const { x, z } = player.pedestrian;
-        if (Math.hypot(x - frame.camera.x, z - frame.camera.z) > .75) {
+        if (Math.hypot(x - display.camera.x, z - display.camera.z) > .75) {
             display = {
                 ...display,
                 players: [{ id: player.id, x, z, y: player.floor + player.altitude, yaw: player.yaw }]

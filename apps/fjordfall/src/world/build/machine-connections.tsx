@@ -1,6 +1,7 @@
 import {
     createContext,
     useContext,
+    useLayoutEffect,
     useRef,
     useState,
     type ReactNode,
@@ -25,6 +26,7 @@ interface Connection {
     readonly end: string;
     readonly description: string;
     readonly response: string;
+    readonly cargoArrival: boolean;
 }
 
 interface Trace {
@@ -32,6 +34,7 @@ interface Trace {
     readonly active: Connection;
     readonly choose: (id: string) => void;
     readonly marker: (item: WorldObject) => void;
+    readonly testButton: RefObject<HTMLButtonElement | null>;
     readonly activeRow: RefObject<HTMLButtonElement | null>;
     readonly reveal: boolean;
     readonly requestReveal: (reveal: boolean) => void;
@@ -49,6 +52,15 @@ export function MachineSelection({ view, studio, children }: MachineSelectionPro
     const [choice, choose] = useState('');
     const [reveal, requestReveal] = useState(false);
     const activeRow = useRef<HTMLButtonElement>(null);
+    const testButton = useRef<HTMLButtonElement>(null);
+    const testing = view.testing?.label === 'machine';
+    const wasTesting = useRef(false);
+    useLayoutEffect(() => {
+        if (wasTesting.current && !testing) {
+            testButton.current?.focus();
+        }
+        wasTesting.current = testing;
+    }, [testing]);
     const links = computeConnections(view);
     const active = links.find((link) => link.id === choice) ?? links[0];
     function marker(item: WorldObject) {
@@ -59,7 +71,7 @@ export function MachineSelection({ view, studio, children }: MachineSelectionPro
         requestReveal(true);
     }
     return (
-        <MachineTrace.Provider value={active && { links, active, choose, activeRow, marker, reveal, requestReveal }}>
+        <MachineTrace.Provider value={active && { links, active, choose, activeRow, testButton, marker, reveal, requestReveal }}>
             {children}
         </MachineTrace.Provider>
     );
@@ -92,6 +104,9 @@ export function MachineConnections({ studio }: { readonly studio: Studio; }) {
                     {link === active && <span aria-hidden="true">✓</span>}
                 </button>
             ))}
+            {!studio.room && !studio.snapshot().world.game && active.cargoArrival && (
+                <button ref={trace.testButton} className="primary" onClick={() => studio.tryObject(active.source, 'machine')}>Test machine</button>
+            )}
             {active.source !== active.target && (
                 <button
                     onClick={() => {
@@ -138,6 +153,7 @@ function computeConnections(view: StudioView): Connection[] {
                     start,
                     end,
                     description: start + ' to ' + end,
+                    cargoArrival: rule.trigger === 'Cargo arrives',
                     response: rule.trigger + ' · ' + action.kind
                 });
             }

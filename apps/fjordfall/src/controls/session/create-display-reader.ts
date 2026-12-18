@@ -39,6 +39,7 @@ function computeDisplay(
         game: frame.game,
         prompt: frame.prompt,
         message: frame.message,
+        machineTrace: presented.machineTrace,
         speed: Math.round(Math.abs(frame.speed) * 3.6),
         occupied: frame.occupied,
         driving: !!frame.occupied,

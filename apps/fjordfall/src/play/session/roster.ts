@@ -4,32 +4,33 @@ import { RuleTimeline } from '../../rules/rule-timeline.ts';
 import { applyAction } from '../actions/apply-action.ts';
 import type { Participant } from '../participant.ts';
 import { resolveSpawn } from '../physics/walking-position.ts';
-import { idleInput, type PlayInput, type TickInput } from '../solo-play.ts';
+import {
+    idleInput,
+    type PlayInput,
+    type TickInput
+} from '../solo-play.ts';
 import { createPlayObjects } from './create-play-objects.ts';
 import type { SimulationState } from './simulation-state.ts';
 import { syncParticipants } from './sync-participants.ts';
 
-export function roster(session: SimulationState, inputs: ReadonlyMap<string, PlayInput | TickInput>) {
+interface SessionRoster {
+    readonly everyone: Participant[];
+    readonly players: Participant[];
+}
+
+export function roster(session: SimulationState, inputs: ReadonlyMap<string, PlayInput | TickInput>): SessionRoster {
     const everyone = syncParticipants({
         members: session.players,
         inputs,
         access: session.access,
-        spawn: (id) => {
-            if (id === 'solo' && !session.access && !session.game && !session.previewId && !session.players.size) {
-                return session.soloStart();
-            }
-            // Start on opposite sides of the supply lane even if one room member arrives later.
-            const lane = session.access && session.game?.pairedBuild
-                ? id === session.access.director ? 'left' : 'right'
-                : 'center';
-            return resolveSpawn(session.space(), session.spawn, lane);
-        },
+        spawn: (id) => spawnParticipant(session, id),
         enterPreview: (player) => enterPreview(session, player)
     });
     const players = everyone.filter((player) => !player.spectating);
     session.game?.syncPlayers(players);
     return { everyone, players };
 }
+
 export function resetRound(session: SimulationState, inputs: ReadonlyMap<string, PlayInput | TickInput>) {
     session.completedTicks += session.tick;
     session.tick = 0;
@@ -44,9 +45,22 @@ export function resetRound(session: SimulationState, inputs: ReadonlyMap<string,
     }
     return roster(session, idle);
 }
+
+function spawnParticipant(session: SimulationState, id: string) {
+    if (id === 'solo' && !session.access && !session.game && !session.previewId && !session.players.size) {
+        return session.soloStart();
+    }
+
+    // Start on opposite sides of the supply lane even if one room member arrives later.
+    const lane = session.access && session.game?.pairedBuild
+        ? id === session.access.director ? 'left' : 'right'
+        : 'center';
+    return resolveSpawn(session.space(), session.spawn, lane);
+}
+
 function enterPreview(session: SimulationState, player: Participant) {
     const preview = session.previewId && session.byId.get(session.previewId);
-    if (!preview) {
+    if (!preview || session.machineTrial) {
         return;
     }
     const settings = preview.item.abilities;
