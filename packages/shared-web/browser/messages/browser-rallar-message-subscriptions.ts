@@ -41,6 +41,8 @@ interface BrowserRallarMessageSubscriptionsInput {
     /** How long an edge-ordered channel waits when its declarations do not say. */
     readonly edgeOrderDefaultWaits: EdgeOrderStreamWaits;
     readonly timers: Pick<Timers, 'schedule'>;
+    /** The page's own monotonic clock, which edge order measures a listener's run time by. */
+    nowMonotonicMs(): number;
 }
 
 type RallarInboundMessageTransport = Extract<RallarMessageTransport, 'rtc' | 'ws'>;
@@ -64,6 +66,7 @@ export class BrowserRallarMessageSubscriptions {
             limits: input.edgeOrderLimits,
             defaultWaits: input.edgeOrderDefaultWaits,
             timers: { nowMs: () => this.readConnectExpiryEpochMs(), schedule: input.timers.schedule },
+            nowMonotonicMs: input.nowMonotonicMs,
             readInboundDiagnostics: input.readInboundDiagnostics,
             handOver: async (handOver) =>
                 await this.notifyListeners(

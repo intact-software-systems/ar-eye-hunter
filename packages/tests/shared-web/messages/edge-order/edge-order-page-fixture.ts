@@ -83,6 +83,8 @@ export interface EdgeOrderPage {
     endClock(): Promise<void>;
     /** A new connect: its server clock is the one the page reads from here on. */
     reconnect(): void;
+    /** A refresh moves the connect's server clock estimate by `byMs` against the page's own clock. */
+    stepServerClock(byMs: number): void;
     /** Each call to connect waits for the next resolver a test queued here; with none queued it resolves at once. */
     readonly heldConnects: Array<Promise<void>>;
     /** The page's current room, none until a test sets one; a test may change it while a connect is held. */
@@ -104,7 +106,9 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
         sent[carrier].push(message);
         return await Promise.resolve(toQueuedMessageAdmission(message));
     };
-    const connect = { clock: createDefaultBrowserServerClockFixture(() => Date.now()) };
+    const serverClock = { offsetMs: 0 };
+    const readServerClockMs = () => Date.now() + serverClock.offsetMs;
+    const connect = { clock: createDefaultBrowserServerClockFixture(readServerClockMs) };
     const serverTime: BrowserServerClockSession.Port = {
         get signal() {
             return connect.clock.signal;
@@ -163,6 +167,9 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
         publicationStages: new BrowserPublicationStages(),
         nowMs: Date.now,
         timers: createDefaultTimers(),
+        // The page's own clock is the fake Date: `vi.setSystemTime` stands for a page too busy to run its timers,
+        // and a faked `performance.now` would not see that time pass.
+        nowMonotonicMs: () => Date.now(),
         newEdgeOrderStreamId: crypto.randomUUID.bind(crypto),
         wsInbox: {
             subscribe: (subscriber) => {
@@ -252,7 +259,10 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
         },
         endClock: async () => await serverTime.close(),
         reconnect: () => {
-            connect.clock = createDefaultBrowserServerClockFixture(() => Date.now());
+            connect.clock = createDefaultBrowserServerClockFixture(readServerClockMs);
+        },
+        stepServerClock: (byMs) => {
+            serverClock.offsetMs += byMs;
         }
     };
 }

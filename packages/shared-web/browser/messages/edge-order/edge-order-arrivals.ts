@@ -76,6 +76,8 @@ export namespace EdgeOrderArrivals {
          * it throws once that connect is gone. Its timers are the page's.
          */
         readonly timers: Timers;
+        /** The page's own monotonic clock: a turn's run time is a duration, so it needs no server clock. */
+        nowMonotonicMs(): number;
         readInboundDiagnostics(): ALInboundRuntimeDiagnosticsSink;
         /** Runs the listeners of the carrier the message came over. Never rejects. */
         handOver(handOver: HandOver): Promise<void>;
@@ -265,10 +267,9 @@ export class EdgeOrderArrivals {
 
     /**
      * Places the turn on the stream's timeline of decisions: it starts at the instant it was decided for, or where
-     * the turn before it ended, whichever is later, and lasts as long as its listener or gap handler ran. A release
-     * timer that runs late so costs no turn its lateness, and a slow turn still delays the next. The start needs no
-     * clock, so a turn that starts once the connect's clock is gone is judged as well; a run the clock cannot
-     * measure, because it was gone at the turn's start or end, counts as taking no time.
+     * the turn before it ended, whichever is later, and lasts as long as its listener or gap handler ran on the
+     * page's own clock. A release timer that runs late so costs no turn its lateness, and a slow turn still delays
+     * the next. Neither needs the connect's clock, so a turn is judged the same once that clock is gone.
      */
     private async runTimedTurn(
         key: string,
@@ -276,14 +277,12 @@ export class EdgeOrderArrivals {
         turn: (startAtMs: number) => Promise<void>
     ): Promise<void> {
         const startAtMs = Math.max(decidedAtMs, this.turnsRunTo.take(key) ?? decidedAtMs);
-        const startedAtMs = this.readNowMs();
+        const startedAtMs = this.dependencies.nowMonotonicMs();
         try {
             await turn(startAtMs);
         }
         finally {
-            const endedAtMs = this.readNowMs();
-            const ranMs = startedAtMs === undefined || endedAtMs === undefined ? 0 : endedAtMs - startedAtMs;
-            this.turnsRunTo.set(key, startAtMs + ranMs);
+            this.turnsRunTo.set(key, startAtMs + this.dependencies.nowMonotonicMs() - startedAtMs);
         }
     }
 

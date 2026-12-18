@@ -324,6 +324,29 @@ describe('edge order: hand-over, one stream at a time', () => {
         expect(bob.page.messages.readUsage().edgeOrder.gaps).toBe(1);
     });
 
+    it('measures a listener\'s run on the page\'s own clock: a server clock that steps back during it moves no turn earlier', async () => {
+        const release = Promise.withResolvers<void>();
+        const bob = createReceiver('bob-session', async (move) => {
+            if (move.n === 1) {
+                await release.promise;
+            }
+        });
+        const alice = createEdgeOrderPage({ sessionId: 'alice-session' });
+        const channel = alice.messages.room<EdgeOrderTestMove>(EDGE_ORDER_TEST_MOVES);
+        await channel.sendWs({ n: 1 });
+        await channel.sendRtc({ n: 2 }, { ttlMs: 2_000 });
+        const delivered = [bob.page.deliver('ws', alice.sent.ws[0]), bob.page.deliver('rtc', alice.sent.rtc[0])];
+
+        // The listener of 1 runs 2 500 ms, past 2's deadline; meanwhile a refresh steps the connect's clock back 5 s.
+        await vi.advanceTimersByTimeAsync(2_500);
+        bob.page.stepServerClock(-5_000);
+        release.resolve();
+        await Promise.all(delivered);
+
+        expect(movesOf(bob)).toEqual([1]);
+        expect(readEdgeOrderDrops(bob.page)).toEqual([toGap(2, 'held-message-expired')]);
+    });
+
     it('hands over a message whose release wake ran past its deadline, as the wake on time would have', async () => {
         const bob = createReceiver('bob-session');
         const late = await sendAroundLostMove();
@@ -429,6 +452,57 @@ describe('edge order: hand-over, one stream at a time', () => {
         expect(movesOf(bob)).toEqual([1]);
         expect(readEdgeOrderDrops(bob.page)).toEqual([toGap(2, 'held-message-deadline'), toGap(3, 'held-message-expired')]);
     });
+
+    it.each([0, 90])(
+        'expires a message behind a slow listener as on time when the wake that releases both runs %i ms late and the app disconnects',
+        async (lateByMs) => {
+            const release = Promise.withResolvers<void>();
+            const bob = createReceiver('bob-session', async (move) => {
+                if (move.n === 3) {
+                    await release.promise;
+                }
+            });
+            // Alice sends 1 over WS, 2 that is lost, then 3 that lives 30 s and 4 that lives 2 s over RTC.
+            const alice = createEdgeOrderPage({ sessionId: 'alice-session' });
+            const channel = alice.messages.room<EdgeOrderTestMove>(EDGE_ORDER_TEST_MOVES);
+            const [first] = await sendMoves(alice, [1, 2]);
+            await channel.sendRtc({ n: 3 }, { ttlMs: 30_000 });
+            await channel.sendRtc({ n: 4 }, { ttlMs: 2_000 });
+            const [third, fourth] = alice.sent.rtc;
+            await bob.page.deliver('ws', first);
+            await bob.page.deliver('rtc', third);
+            await bob.page.deliver('rtc', fourth);
+            const releaseAtMs = (fourth.constraints?.expiresAtMs ?? Number.NaN) - 1;
+
+            // The wake planned for 1 ms before 4's deadline releases 3 and 4, and 3's listener runs 60 ms from when
+            // it runs. The application disconnects 100 ms after the planned instant: after the listener on time,
+            // during it when late, so the listener's run ends after the connect's clock.
+            vi.setSystemTime(Date.now() + lateByMs);
+            await vi.advanceTimersByTimeAsync(releaseAtMs + lateByMs - Date.now());
+            const listenerEndsAtMs = Date.now() + 60;
+            const disconnectAtMs = releaseAtMs + 100;
+            const endListener = async () => {
+                vi.setSystemTime(listenerEndsAtMs);
+                release.resolve();
+                await settleTurns();
+            };
+            const disconnect = () => {
+                vi.setSystemTime(disconnectAtMs);
+                bob.page.detach();
+            };
+            if (listenerEndsAtMs < disconnectAtMs) {
+                await endListener();
+                disconnect();
+            }
+            else {
+                disconnect();
+                await endListener();
+            }
+
+            expect(movesOf(bob)).toEqual([1, 3]);
+            expect(readEdgeOrderDrops(bob.page)).toEqual([toGap(2, 'held-message-deadline'), toGap(4, 'held-message-expired')]);
+        }
+    );
 
     it.each([
         { otherStreams: 511, third: [], expired: [toGap(3, 'held-message-expired')] },
@@ -544,10 +618,12 @@ describe('edge order: a disconnect while a release wake is due', () => {
     );
 
     it.each([
-        { listenerOneEndsPastDeadlineMs: -100, moves: [1, 2, 4], expired: [] },
+        // Listener 2 starts 100 ms before 4's deadline and runs 10 s past it, across the clock's end: 4 expires behind it.
+        { listenerOneEndsPastDeadlineMs: -100, moves: [1, 2], expired: [toGap(4, 'held-message-expired')] },
+        // Listener 1 already ends past 4's deadline: 4 expires behind it, whatever listener 2 does.
         { listenerOneEndsPastDeadlineMs: 200, moves: [1, 2], expired: [toGap(4, 'held-message-expired')] }
     ])(
-        'judges a turn that starts once the clock is gone on the planned timeline: listener 1 ends $listenerOneEndsPastDeadlineMs ms past 4\'s deadline',
+        'counts a listener run that spans the clock\'s end before a turn that starts once it is gone: listener 1 ends $listenerOneEndsPastDeadlineMs ms past 4\'s deadline',
         async ({ listenerOneEndsPastDeadlineMs, moves, expired }) => {
             const listeners = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
             const bob = createReceiver('bob-session', async (move) => {
@@ -568,8 +644,8 @@ describe('edge order: a disconnect while a release wake is due', () => {
             listeners[0].resolve();
             await settleTurns();
             await vi.advanceTimersByTimeAsync(10_000);
-            // The connect goes before listener 2 ends, and its clock with it: 2's run time cannot be read and counts
-            // as none, so 4's turn starts where listener 1 ended, or at the instant 4 was decided for, if later.
+            // The connect goes before listener 2 ends, and its clock with it. 2's run is measured on the page's own
+            // clock all the same, so 4's turn starts where listener 2 ended, 10 s on.
             bob.page.detach();
             listeners[1].resolve();
             await Promise.all(delivered);
@@ -577,6 +653,34 @@ describe('edge order: a disconnect while a release wake is due', () => {
 
             expect(movesOf(bob)).toEqual(moves);
             expect(readEdgeOrderDrops(bob.page)).toEqual([toGap(3, 'held-message-deadline'), ...expired]);
+        }
+    );
+
+    it.each([
+        // 3 is handed over 1 499 ms past its deadline, within the 1 500 ms the wake ran late.
+        { handlerRunsMs: 0, moves: [1, 3], expired: [] },
+        { handlerRunsMs: 1, moves: [1], expired: [toGap(3, 'held-message-expired')] }
+    ])(
+        'judges a turn that starts once the clock is gone on the planned timeline: gap 2\'s handler runs $handlerRunsMs ms across the clock\'s end',
+        async ({ handlerRunsMs, moves, expired }) => {
+            const handler = Promise.withResolvers<void>();
+            const bob = createReceiver('bob-session', () => {}, async () => await handler.promise);
+            const late = await sendAroundLostMove();
+            await bob.page.deliver('ws', late.first);
+            await bob.page.deliver('rtc', late.third);
+
+            // The wake planned for 1 ms before 3's deadline runs 1 500 ms late: it decides gap 2 and 3 for its
+            // planned instant, and gap 2's handler starts.
+            vi.setSystemTime(Date.now() + WAKE_LATE_BY_MS);
+            await vi.advanceTimersByTimeAsync(late.thirdExpiresAtMs - 1 + WAKE_LATE_BY_MS - Date.now());
+            // The connect goes while the handler runs, and its clock with it; 3's turn starts once it is gone.
+            bob.page.detach();
+            vi.setSystemTime(Date.now() + handlerRunsMs);
+            handler.resolve();
+            await settleTurns();
+
+            expect(movesOf(bob)).toEqual(moves);
+            expect(readEdgeOrderDrops(bob.page)).toEqual([toGap(2, 'held-message-deadline'), ...expired]);
         }
     );
 
