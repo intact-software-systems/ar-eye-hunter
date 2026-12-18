@@ -1,6 +1,6 @@
 import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from '../../shared/api/api-json-value.ts';
 import type { DistributedRunArtifactFiles } from './distributed-artifact-analysis.ts';
-import { DistributedArtifactJournal } from './distributed-artifact-pipeline/parse-journal.ts';
+import { DistributedArtifactJournal } from './distributed-artifact-pipeline/distributed-artifact-journal.ts';
 import type { DistributedArtifactEnvelopeProjection } from './distributed-artifact-workspace-contracts.ts';
 
 export type DistributedArtifactPipelineFileStatus =
