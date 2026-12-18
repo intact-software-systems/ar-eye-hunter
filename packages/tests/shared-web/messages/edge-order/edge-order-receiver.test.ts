@@ -894,13 +894,13 @@ describe('EdgeOrderReceiver: a release wake that runs late', () => {
     const PAST_5_DEADLINE_LATE_MS = MESSAGE_5_EXPIRES_AT_MS - GAP_END_MS + 1;
 
     it.each([
-        { lateByMs: PAST_5_DEADLINE_LATE_MS, heldBeyond: false },
-        { lateByMs: PAST_5_DEADLINE_LATE_MS, heldBeyond: true },
-        { lateByMs: 1, heldBeyond: true },
-        { lateByMs: 1_000, heldBeyond: true },
-        { lateByMs: 60_000, heldBeyond: true }
+        { lateness: 'past 5\'s deadline', lateByMs: PAST_5_DEADLINE_LATE_MS, heldBeyond: false },
+        { lateness: 'past 5\'s deadline', lateByMs: PAST_5_DEADLINE_LATE_MS, heldBeyond: true },
+        { lateness: 'a millisecond', lateByMs: 1, heldBeyond: true },
+        { lateness: 'a second', lateByMs: 1_000, heldBeyond: true },
+        { lateness: 'a minute', lateByMs: 60_000, heldBeyond: true }
     ])(
-        'hands over and gives up what an on-time wake would when it runs $lateByMs ms late, 6 held behind 5: $heldBeyond',
+        'hands over and gives up what an on-time wake would when it runs $lateness late ($lateByMs ms), 6 held behind 5: $heldBeyond',
         async ({ lateByMs, heldBeyond }) => {
             const onTime = await runGapEnd(0, heldBeyond);
             const late = await runGapEnd(lateByMs, heldBeyond);
@@ -1081,6 +1081,23 @@ describe('EdgeOrderReceiver: a release wake that runs late', () => {
 
         expect(fixture.handedOver).toEqual(['m1', 'm2', 'm3']);
         expect(fixture.timers.pendingCount()).toBe(1);
+    });
+
+    it('waits on when the timer runs before its planned instant, as after the clock stepped back since it was armed', async () => {
+        const fixture = startGapWait(false);
+        // A refresh moves the receiver's clock 100 ms back after the wake for 5 000 was armed.
+        fixture.timerLag.ms = -100;
+
+        await fixture.timers.advanceTo(GAP_END_MS);
+        expect(fixture.handedOver).toEqual(['m1', 'm2', 'm3']);
+        expect(fixture.gaps).toEqual([]);
+
+        await fixture.timers.advanceTo(GAP_END_MS + 100);
+        expect(fixture.handedOver).toEqual(['m1', 'm2', 'm3', 'm5']);
+        expect(fixture.gaps.map((gap) => [gap.fromPosition, gap.toPosition, gap.reason])).toEqual([
+            [4, 4, 'cannot-arrive']
+        ]);
+        expect(fixture.handedOverDecidedAtMs.at(-1)).toBe(GAP_END_MS);
     });
 
     it('still gives up a message past its deadline at the time its turn was planned: here, on arrival', async () => {
