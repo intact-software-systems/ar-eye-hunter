@@ -117,3 +117,24 @@ original shades stay so two distinct marks never merge. A drawing that
 already uses every available colour can look the same in every theme.
 
 ![One red and gold wing beside a green wing](first-play/wing-sunset.png)
+
+## Fly with the wings you drew
+
+Start with a filled purple shape and keep the Dragon idea. Try a round
+belly or recolour one wing first. In **Make 3D → Parts → Find pairs**,
+look for two highlighted wings. Give each one a name if you like.
+**Try flapping** previews flight. **Keep flight** gives the drawing Fly
+and two editable animations. **Apply** just groups the parts.
+
+For your own design, put the wings on a new layer. Keep each wing in one
+piece, touching the side of the body without overlapping it. Both wings
+can use different colours. If the model has extra wings from Fly, remove
+those first. Tiny shapes and mixed depths may need manual selection.
+
+The wings flap on the ground too. To adjust a joint, choose **Actions →
+Animate**, pick a wing under **Animate target** and tap **Pick pivot**.
+Place the creation and try **Fly → Try Fly**. Hold **Up** or R to rise.
+
+| My two wings | A first flap | Offline flight with a round belly |
+| --- | --- | --- |
+| ![Both full wings highlighted](first-play/dragon-pair.png) | ![Wing preview](first-play/dragon-flap.png) | ![Lift-off after reopening offline](first-play/dragon-aloft.png) |

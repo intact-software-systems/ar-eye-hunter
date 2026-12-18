@@ -262,8 +262,8 @@
     .workshop-tools .part-selection canvas { grid-column: 1; grid-row: 1 / 5; max-height: 188px; width: min(100%,188px); }
 }
 @media (max-width: 360px) {
-    .workshop-tools .add-parts button { padding: 0; font-size: 13px; }
-    .workshop-tools .add-parts button svg { display:none; }
+    .workshop-tools .add-parts > button { padding: 0; font-size: 13px; }
+    .workshop-tools .add-parts > button svg { display:none; }
 }
 .add-parts > button { min-width:0; padding-inline:3px; gap:4px; font-size:14px; }
 .add-parts > button svg { width:16px; }

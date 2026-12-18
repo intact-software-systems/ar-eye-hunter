@@ -98,6 +98,9 @@ test('turn a violet oval into a dragon and keep the original on its own layer', 
     expect(dragon.name).toBe('Dragon');
     expect(dragon.grid.some(Boolean)).toBe(true);
     await button(page, 'Close').click();
+    for (const name of ['Parts', 'Find pairs', 'Try flapping', 'Keep flight']) {
+        await button(page, name).click();
+    }
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
     await expect(button(page, 'Saved')).toBeVisible();
@@ -107,4 +110,15 @@ test('turn a violet oval into a dragon and keep the original on its own layer', 
     const placed = (await worldFile(page)).world.objects[0].sketch;
     expect(placed.depth).toBe(16);
     expect(placed.grid).toEqual(world.sketch.grid);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    for (const name of ['Close', 'Creation 1', 'Fly', 'Try Fly']) {
+        await button(page, name).click();
+    }
+    await expect(button(page, 'Exit Creation 1')).toBeVisible();
+    await page.keyboard.down('r');
+    await page.keyboard.down('w');
+    await expect(page.getByRole('status', { name: 'Ability worked' })).toContainText('You lifted off!');
+    await picture(page, 'dragon-aloft');
+    await page.keyboard.up('r');
+    await page.keyboard.up('w');
 });

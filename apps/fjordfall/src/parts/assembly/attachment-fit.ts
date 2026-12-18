@@ -126,11 +126,14 @@ export function attachmentPivot(
         }
         return { ...part, pivot: center, axis };
     }
+    return { ...part, pivot: nearestContact(contacts), axis: side === 'Top' || side === 'Bottom' ? 'x' : 'y' };
+}
+
+export function nearestContact(contacts: readonly number[]) {
     const [x, y, z] = coordinates(computeCentralPivot(contacts));
     function distance(block: number) {
         const [a, b, c] = coordinates(block);
         return (a - x) ** 2 + (b - y) ** 2 + (c - z) ** 2;
     }
-    const joint = contacts.reduce((a, b) => distance(a) <= distance(b) ? a : b);
-    return { ...part, pivot: joint, axis: side === 'Top' || side === 'Bottom' ? 'x' : 'y' };
+    return contacts.reduce((a, b) => distance(a) <= distance(b) ? a : b);
 }

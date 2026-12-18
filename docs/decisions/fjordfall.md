@@ -96,3 +96,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ92](fjordfall/fj92.md#fj92) Round uniform layers while keeping original ink and openings — In force
 - [FJ93](fjordfall/fj93.md#fj93) Bend a connected part on its own drawing layer — In force
 - [FJ94](fjordfall/fj94.md#fj94) Let a drawing greet a visitor with an expression — In force
+- [FJ95](fjordfall/fj95.md#fj95) Let a drawing fly with its own multicolour wings — In force

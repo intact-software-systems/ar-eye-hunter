@@ -97,6 +97,27 @@ export async function holdWorldSave(afterArchive = false) {
     await acquired.promise;
 }
 
+export async function drawDragon(page: Page) {
+    await page.goto('/#studio');
+    await button(page, 'Draw mine').click();
+    await button(page, 'Colour #ab74ce').click();
+    await button(page, 'Rectangle').click();
+    const canvas = page.getByLabel('Drawing canvas');
+    const box = (await canvas.boundingBox())!;
+    const cell = Math.min(box.width, box.height) / 64;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x - 9.5 * cell, y - 9.5 * cell);
+    await page.mouse.down();
+    await page.mouse.move(x + 9.5 * cell, y + 9.5 * cell);
+    await page.mouse.up();
+    await button(page, 'Fill').click();
+    await canvas.click();
+    await button(page, 'Make it magical').click();
+    await button(page, 'Dragon').click();
+    await button(page, 'Keep idea').click();
+}
+
 export async function drawBoot(page: Page) {
     const rect = (await page.getByLabel('Drawing canvas').boundingBox())!;
     const scale = Math.min(rect.width, rect.height) / 64;

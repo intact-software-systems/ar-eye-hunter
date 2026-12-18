@@ -40,7 +40,7 @@ export function proposeGait(world: FjordWorld, item: WorldObject, kind: Gait): W
 export const travelPairs = { Fly: 'wings', Drive: 'wheels' } as const;
 export type TravelControl = keyof typeof travelPairs;
 
-function enableTravel(world: FjordWorld, item: WorldObject, name: TravelControl) {
+export function enableTravel(world: FjordWorld, item: WorldObject, name: TravelControl) {
     const { horn, lights } = item.abilities ?? defaults;
     return applyRecipe({
         world,
