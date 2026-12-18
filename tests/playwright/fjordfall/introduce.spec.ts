@@ -49,3 +49,16 @@ test('introduce two Pebbles and recognise their greeting offline', async ({ page
     await button(page, 'My friends').click();
     await expect(menu).toContainText(label);
 });
+
+test('two friends offer a quiet game after their greeting', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await meet(page, 'Pipkin');
+    await prepareSecondFriend(page);
+    for (const name of ['Meet companion', 'My companion', 'My friends', 'Come along', 'My friends', 'Introduce']) {
+        await button(page, name).click();
+    }
+    await expect(page.getByRole('status').filter({ hasText: 'First meeting' })).toBeVisible();
+    const invitation = page.getByRole('status').filter({ hasText: 'Pass the star?' });
+    await expect(invitation).toBeInViewport({ ratio: .99, timeout: 25000 });
+    await picture(page, 'star');
+});

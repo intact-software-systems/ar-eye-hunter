@@ -153,3 +153,7 @@ Choose the same trick twice in a row with **Show** or **Copy**. Open **Tricks** 
 ### Remember this spot
 
 Bring a companion to **Rescue** or **The Lost Lighthouse**. Find the trout or Sunstone together. On a later approach with that guide, look beside the directions for a memory of the discovery. A friend who joined after the pickup won't remember finding it.
+
+### Pass the star
+
+Visit a friend at home with another beside you. Choose **My companion → My friends → Introduce**. After saying hello they can offer to pass a tiny picture of a nearby toy, or a gold star if there is no suitable drawing. A Shy friend can watch. Quiet visits stay quiet.

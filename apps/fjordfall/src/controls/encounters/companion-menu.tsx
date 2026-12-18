@@ -24,6 +24,7 @@ import { HomeBuilder } from '../home-builder.tsx';
 import type { usePlayCompanion } from '../session/use-play-companion.ts';
 import { CompanionFriend } from './companion-friend.tsx';
 import { MyFriends } from './my-friends.tsx';
+import { NeighbourGame } from './neighbour-game.tsx';
 import { registerActorTap } from './register-actor-tap.ts';
 
 import { sharedGreeting, useIntroductions } from './use-introductions.ts';
@@ -89,7 +90,7 @@ const conflictMessage = 'Friends changed in another tab. This change was not sav
 export function CompanionMenu(props: CompanionMenuProps) {
     const { state } = props;
     const { paw, showCare, dialog, panel, choose, back } = useCareNavigation(props);
-    const { meeting, introduce } = useIntroductions(props.scene, state);
+    const { meeting, introduce, game, stop } = useIntroductions(props.scene, state);
     if (state.forgetFailed) {
         if (state.conflict) {
             return <div role="alert" className="forget-failed">{conflictMessage}</div>;
@@ -116,6 +117,7 @@ export function CompanionMenu(props: CompanionMenuProps) {
                 {state.waiting && 'Waiting for water'}
             </button>
             {meeting && <Greeting state={state} meeting={meeting} />}
+            {game && <NeighbourGame state={state} game={game} stop={stop} />}
             <dialog
                 aria-label="My companion"
                 ref={dialog}

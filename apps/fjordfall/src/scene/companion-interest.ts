@@ -129,7 +129,7 @@ function moved(a: PlayFrame['camera'], b: PlayFrame['camera']) {
         Math.abs(a.yaw - b.yaw) > .02 || Math.abs(a.pitch - b.pitch) > .02;
 }
 
-function pin(entry: CreationMesh, camera: THREE.PerspectiveCamera) {
+export function pin(entry: CreationMesh, camera: THREE.PerspectiveCamera) {
     const { bounds } = creationFit(entry.root);
     const point = bounds.getCenter(new THREE.Vector3());
     point.y = bounds.max.y;
@@ -143,7 +143,7 @@ function centre(entry: CreationMesh) {
     return entry.root.localToWorld(creationFit(entry.root).bounds.getCenter(new THREE.Vector3()));
 }
 
-function visible(entry: CreationMesh, { camera, scene }: View) {
+export function visible(entry: CreationMesh, { camera, scene }: Pick<View, 'camera' | 'scene'>) {
     entry.root.updateMatrixWorld(true);
     const direction = centre(entry).sub(camera.position).normalize();
     return hitsVisibleActor(new THREE.Raycaster(camera.position, direction), scene, entry.root);

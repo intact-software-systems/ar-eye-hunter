@@ -20,6 +20,7 @@ import type { Studio } from '../../world/studio.ts';
 
 interface CompanionSession {
     readonly onFoot: boolean;
+    readonly quiet: boolean;
     readonly studio: Studio;
     readonly scene: FjordScene;
     readonly solo: RefObject<SoloPlay | undefined>;
@@ -75,6 +76,7 @@ export function usePlayCompanion(session: CompanionSession) {
         bond,
         friends: memory.friends,
         onFoot: session.onFoot,
+        quiet: session.quiet,
         solo: session.solo,
         busy,
         temporary: memory.temporary,

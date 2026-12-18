@@ -134,6 +134,7 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
     const onFoot = !hud.driving && !mode && (!hud.trip || hud.trip.shot === 'Steady');
     const companion = usePlayCompanion({
         onFoot,
+        quiet,
         studio,
         scene,
         solo,

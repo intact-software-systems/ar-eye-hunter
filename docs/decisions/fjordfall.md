@@ -135,3 +135,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ131](fjordfall/fj131.md#fj131) Ground steps and bank travelling parts — In force
 - [FJ132](fjordfall/fj132.md#fj132) Remember a favourite trick with its book — In force
 - [FJ133](fjordfall/fj133.md#fj133) Remember a discovery only with the friend who was there — In force
+- [FJ134](fjordfall/fj134.md#fj134) Let two friends suggest a game after greeting — In force

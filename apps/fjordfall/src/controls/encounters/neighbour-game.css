@@ -1,0 +1,27 @@
+.neighbour-game > span {
+    min-width: 104px;
+    max-width: min(160px, 46vw);
+    overflow-wrap: anywhere;
+    font-size: .875rem;
+}
+.pair-toy {
+    display: grid;
+    place-items: center;
+    color: #ffca59;
+    font-size: 24px;
+    line-height: 1;
+    height: 26px;
+}
+.neighbour-game .pair-toy svg {
+    width: 26px;
+    height: 26px;
+    background: transparent;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .pair-toy.passing { animation: pair-pass 1.3s ease-in-out infinite alternate; }
+}
+@keyframes pair-pass {
+    from { transform: translateX(-40%) rotate(-12deg); }
+    50% { transform: translateY(-6px); }
+    to { transform: translateX(40%) rotate(12deg); }
+}

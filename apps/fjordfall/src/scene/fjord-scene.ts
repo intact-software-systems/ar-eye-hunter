@@ -43,6 +43,7 @@ import {
 import { FacePreview } from './face/face-preview.ts';
 import { type GraphicsQuality } from './graphics-quality.ts';
 import { hitsVisibleActor } from './hits-visible-actor.ts';
+import { neighbourToy, type Neighbours } from './neighbour-toy.ts';
 import { drawPhoto } from './rendering/draw-frame.ts';
 import { play } from './rendering/play-frame.ts';
 import { SceneStage, type ScenePreview } from './rendering/scene-stage.ts';
@@ -236,6 +237,9 @@ export class FjordScene {
     }
     noticeInventions(id: string) {
         return noticeInventions(this.stage, id);
+    }
+    neighbourToy(pair: Neighbours) {
+        return neighbourToy(this.stage, pair);
     }
     introduceFriends(gesture: Omit<CompanionGesture, 'start'>, finish: () => void) {
         const stage = this.stage;
