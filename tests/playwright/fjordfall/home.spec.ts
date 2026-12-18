@@ -37,6 +37,32 @@ test('open the lagoon and start a sketch or continue without replacing it', asyn
     await expect(button(page, 'Clear')).toBeVisible();
 });
 
+test('recognise and resume a pending placement offline in one tap', async ({ page }) => {
+    await page.goto('/');
+    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Place in world', 'Worlds', 'Home']) {
+        await button(page, name).click();
+    }
+    await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+    });
+    await page.context().setOffline(true);
+    await page.reload();
+    const resume = button(page, 'Continue');
+    await expect(resume).toBeInViewport({ ratio: 1 });
+    await picture(page, 'resume-placement');
+    const cue = resume.getByText('Place in world', { exact: true });
+    await expect(cue).toBeVisible();
+    const labelColour = await resume.evaluate((element) => getComputedStyle(element).color);
+    await expect(cue).toHaveCSS('color', labelColour, { timeout: 2000 });
+    await expect(resume.locator('svg path[fill="#f56726"]')).toBeInViewport({ ratio: 1 });
+    await resume.click();
+    await expect(page.getByText('Place Creation 1')).toBeVisible();
+    await button(page, 'Place').click();
+    const { world } = await worldFile(page);
+    expect(world.objects).toHaveLength(1);
+    expect(world.objects[0].sketch.grid).toContain(3);
+});
+
 test('explore a demo without writing a project', async ({ page }) => {
     await page.goto('/');
     await button(page, 'Explore lagoon').click();

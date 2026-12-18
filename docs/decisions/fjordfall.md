@@ -112,3 +112,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ108](fjordfall/fj108.md#fj108) Make a private story from chosen postcards — In force
 - [FJ109](fjordfall/fj109.md#fj109) Visit saved worlds through miniature displays in an editable harbour — In force
 - [FJ110](fjordfall/fj110.md#fj110) Invite a visitor with a blank canvas and explicit role choice — In force
+- [FJ111](fjordfall/fj111.md#fj111) Show unfinished work on Continue — In force

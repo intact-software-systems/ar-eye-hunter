@@ -17,6 +17,12 @@ Open the production build over HTTPS or localhost once while connected. After th
 
 The service worker caches only the built page and its static assets. A failed download or a file from another build prevents installation. Close all Fjordfall tabs to let a downloaded update take over. Clearing site data removes the offline game and local saves. Export worlds first.
 
+### Come back to an idea
+
+On Home, **Continue** shows the reopened workspace. Look for your drawing
+and **Place in world** to return to an [unfinished placement](first-play/continue-placement.png)
+in one tap. You can finish offline in the same browser after installation.
+
 ### First visit download budget
 
 Compare each graphics change with the previous production build. Track gzip

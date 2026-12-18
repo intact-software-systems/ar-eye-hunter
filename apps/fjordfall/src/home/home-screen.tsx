@@ -90,6 +90,7 @@ export function HomeScreen({ studio, audio, enter }: HomeProps) {
             />
             <HomeMenu
                 openPanel={openPanel}
+                studio={studio}
                 returning={returning}
                 locked={locked}
                 drawNew={() => create(starterTerrain('Blank world'))}
@@ -259,6 +260,7 @@ function PlayChoices({ island, mode, studio, enter, pending, setPending, locked,
 }
 
 interface HomeMenuProps {
+    readonly studio: Studio;
     readonly openPanel: (panel: Panel) => void;
     readonly returning: boolean;
     readonly locked: boolean;
@@ -267,7 +269,7 @@ interface HomeMenuProps {
     readonly explore: () => void;
 }
 
-function HomeMenu({ openPanel, returning, locked, drawNew, enter, explore }: HomeMenuProps) {
+function HomeMenu({ studio, openPanel, returning, locked, drawNew, enter, explore }: HomeMenuProps) {
     function launchPanel(event: MouseEvent<HTMLButtonElement>, panel: Panel) {
         // WebKit needs a focus target to return to after a tap.
         event.currentTarget.focus({ preventScroll: true });
@@ -281,11 +283,7 @@ function HomeMenu({ openPanel, returning, locked, drawNew, enter, explore }: Hom
                     <path d="M4 56L44 14L64 35L91 7L120 39" fill="none" stroke="currentColor" strokeWidth="10" />
                 </svg>
                 <h1>Fjordfall</h1>
-                {returning && (
-                    <button className="primary resume" onClick={enter}>
-                        <Play />Continue
-                    </button>
-                )}
+                {returning && <Continue studio={studio} enter={enter} />}
                 <div role="group" aria-labelledby="home-create">
                     <button
                         className={returning ? undefined : 'primary'}
@@ -315,6 +313,31 @@ function HomeMenu({ openPanel, returning, locked, drawNew, enter, explore }: Hom
                 </button>
             </section>
         </>
+    );
+}
+
+function Continue({ studio, enter }: Pick<HomeMenuProps, 'studio' | 'enter'>) {
+    const { mode, world, pending, draft, selected, worlds } = studio.snapshot();
+    const item = mode === 'Draw'
+        ? createObject(world, 'preview', { x: 0, z: 0 })
+        : mode === 'Create'
+        ? draft
+        : pending ?? world.objects.find((object) => object.id === selected) ?? world.objects.at(-1);
+    const cue = mode === 'Build' && pending ? 'Place in world' : mode;
+    return (
+        <button
+            className="primary resume"
+            onClick={enter}
+            aria-label="Continue"
+            aria-description={cue + ' · ' + savedWorldName(worlds, world)}
+        >
+            {item && (item.sketch.grid.some(Boolean) || Object.keys(item.sketch.overrides).length)
+                ? <Thumbnail item={item} fit />
+                : <Play />}
+            <span>
+                Continue<small>{cue}</small>
+            </span>
+        </button>
     );
 }
 

@@ -187,3 +187,15 @@
     .home-screen .lagoon-life button { left: 0; bottom: 0; width: 52px; }
     .home-screen .lagoon-life button:nth-child(2) { left: auto; right: 0; top: 4px; width: 48px; }
 }
+
+.home-intro .resume small {
+    display: block;
+    color: inherit;
+    font-size: 14px;
+    line-height: 1.2;
+    font-weight: 600;
+}
+.home-intro .resume svg { width: 40px; height: 36px; }
+@media(max-height: 440px) {
+    .home-intro .resume { padding-block: 4px; }
+}
