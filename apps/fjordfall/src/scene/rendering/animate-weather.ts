@@ -16,9 +16,12 @@ interface WeatherView {
 
 export function drawWildlife(stage: SceneStage, { depth, level, reduced }: WeatherView) {
     const companion = stage.greeting ? stage.objects.get(stage.greeting.id) : undefined;
+    const garden = stage.rainPath?.visible ? stage.rainPath : undefined;
+    const focus = stage.playFocus && stage.objects.get(stage.playFocus)?.item;
+    const tending = garden && focus && (focus.id === rainBloom.id || focus.worldEffect === 'Rain');
     if (
         !stage.lastPlay || !stage.terrain || depth || stage.nearResident ||
-        (stage.playFocus && stage.playFocus !== companion?.item.id)
+        (stage.playFocus && stage.playFocus !== companion?.item.id && !tending)
     ) {
         stage.wildlife.reset();
         return;
@@ -31,6 +34,7 @@ export function drawWildlife(stage: SceneStage, { depth, level, reduced }: Weath
         frame: stage.lastPlay,
         terrain: stage.terrain,
         night: stage.daylight.night,
+        gardenRain: garden?.crown.visible,
         flowers: stage.meadow.flowers,
         companion,
         level,

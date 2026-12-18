@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { expect, it } from 'vitest';
 
 import { createTrout } from '../../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { instantiate } from '../../../../../apps/fjordfall/src/games/templates.ts';
 import { idleInput, SoloPlay } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
 import { CreationMesh } from '../../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { Wildlife } from '../../../../../apps/fjordfall/src/scene/wildlife/wildlife.ts';
@@ -246,5 +247,37 @@ it('gathers a bounded swarm around a present companion only at night and freezes
         wildlife.dispose();
         companion.dispose();
         material.dispose();
+    }
+});
+
+it('leaves a still trail to the rain lily and shelters under its leaves on low graphics', () => {
+    const world = instantiate(createWorld('island'), 'Sandbox');
+    const { wildlife, at } = watch('Archipelago');
+    const play = new SoloPlay(world);
+    wildlife.reserve(world.objects);
+    try {
+        for (let i = 0; i < 375; i++) {
+            play.advance(1 / 60, { ...idleInput, move: 1 });
+        }
+        const frame = play.advance(1 / 60, { ...idleInput, lookX: -Math.PI / 2 });
+        const scene = { terrain: world.terrain, level: 0, reduced: true };
+        function visit(tick: number, raining: boolean) {
+            return at(0, { ...scene, frame: { ...frame, tick }, gardenRain: raining });
+        }
+        const clear = visit(400, false);
+        expect(clear.has('Rabbit')).toBe(true);
+        expect(clear.has('Paw prints')).toBe(true);
+        expect(visit(800, false)).toEqual(clear);
+        const sheltered = visit(900, true);
+        expect(sheltered.get('Rabbit')?.[12]).toBeCloseTo(-9.5);
+        expect(sheltered.get('Rabbit')).not.toEqual(clear.get('Rabbit'));
+        expect(visit(1200, true)).toEqual(sheltered);
+        const blocked = { ...frame, poses: frame.poses.map((pose) => pose.id === 'car' ? { ...pose, x: -9.5, z: -15.5 } : pose) };
+        expect(at(0, { ...scene, frame: blocked, gardenRain: true }).has('Rabbit')).toBe(false);
+        const removed = { ...frame, poses: frame.poses.filter((item) => item.id !== 'rain-bloom') };
+        expect(at(0, { ...scene, frame: removed }).has('Paw prints')).toBe(false);
+    }
+    finally {
+        wildlife.dispose();
     }
 });

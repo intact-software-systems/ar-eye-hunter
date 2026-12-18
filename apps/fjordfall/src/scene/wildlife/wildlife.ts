@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 import type { ThreeRigidModels } from '../../../../../packages/game-assets/three/three-rigid-models.ts';
 
+import { rainBloom } from '../../games/rain-garden.ts';
 import type { PlayFrame } from '../../play/solo-play.ts';
 import type { Terrain } from '../../terrain/landscapes.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
@@ -10,6 +11,7 @@ import type { CreationMesh } from '../creations/creation-mesh.ts';
 import { disposeTree } from '../dispose-tree.ts';
 import { Butterfly } from '../face/butterfly.ts';
 import type { Planting } from '../landscape/meadow/compute-meadow.ts';
+import { clearTrail, RabbitTrail } from './rabbit-trail.ts';
 import {
     puffinFlight,
     resolveHabitat,
@@ -26,6 +28,7 @@ export namespace Wildlife {
         readonly flowers: readonly Planting[];
         readonly companion: CreationMesh | undefined;
         readonly night: boolean;
+        readonly gardenRain?: boolean;
         readonly level: number;
         readonly reduced: boolean;
     }
@@ -49,6 +52,7 @@ export class Wildlife {
         new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, color: 0x172339, opacity: .32 })
     );
     private readonly radii = new Map<string, number>();
+    private trail?: RabbitTrail;
     private lifetime?: AbortController;
     private rest?: Pick<PlayFrame, 'camera' | 'tick'>;
     private disposed = false;
@@ -87,6 +91,10 @@ export class Wildlife {
             const { width, depth } = computeFootprint(item);
             this.radii.set(item.id, .5 * Math.hypot(width, depth));
         }
+        if (!this.trail && this.radii.has(rainBloom.id)) {
+            this.trail = new RabbitTrail();
+            this.root.add(this.trail);
+        }
     }
 
     private async load(signal: AbortSignal) {
@@ -117,6 +125,10 @@ export class Wildlife {
             this.lifetime = new AbortController();
             void this.load(this.lifetime.signal);
         }
+        if (!night && view.gardenRain !== undefined && this.trail && this.followTrail(view, this.trail)) {
+            this.rest = undefined;
+            return;
+        }
         const rest = this.rest;
         if (!rest || frame.tick < rest.tick || moved(rest.camera, frame.camera)) {
             this.rest = { camera: frame.camera, tick: frame.tick };
@@ -143,6 +155,33 @@ export class Wildlife {
         this.visit(view, reduced ? 5 : elapsed % 14);
     }
 
+    private followTrail(view: Wildlife.View, trail: RabbitTrail) {
+        const { frame, terrain } = view;
+        const { camera } = frame;
+        if (Math.abs(camera.z - rainBloom.z) > 9 || camera.x > 3 || camera.x < rainBloom.x - 2) {
+            return false;
+        }
+        if (!clearTrail(terrain)) {
+            return false;
+        }
+        for (const child of this.root.children) {
+            child.visible = false;
+        }
+        this.root.visible = true;
+        this.root.position.set(0, 0, 0);
+        this.root.rotation.y = 0;
+        trail.visible = true;
+        trail.lead(this.rabbit, view);
+        this.rabbit.visible = !this.blocked(frame, this.rabbit.position, .4);
+        return true;
+    }
+
+    private blocked(frame: PlayFrame, point: { x: number; z: number; }, radius: number) {
+        return frame.poses.some((pose) =>
+            Math.hypot(pose.x - point.x, pose.z - point.z) < radius + (this.radii.get(pose.id) ?? 1)
+        );
+    }
+
     private resolveVisitSite(view: Wildlife.View, t: number) {
         const distant = view.terrain.landscape === 'Fjordfall' && t >= 3;
         const { reduced, flowers } = view;
@@ -160,13 +199,8 @@ export class Wildlife {
 
     private visit(view: Wildlife.View, t: number) {
         const site = this.resolveVisitSite(view, t);
-        if (!site) {
+        if (!site || this.blocked(view.frame, site, site.radius)) {
             return;
-        }
-        for (const pose of view.frame.poses) {
-            if (Math.hypot(pose.x - site.x, pose.z - site.z) < site.radius + (this.radii.get(pose.id) ?? 1)) {
-                return;
-            }
         }
         this.root.visible = true;
         this.root.position.set(site.x, site.y, site.z);

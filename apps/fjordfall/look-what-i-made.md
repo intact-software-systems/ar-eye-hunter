@@ -173,3 +173,7 @@ Keep going through Singing Cove. Swim straight ahead to ring the **Royal pearl**
 ### Make it rain
 
 At Singing Cove turn left and follow the flower buds. Walk towards the little cloud and choose **Start Rain**. Look along the open flowers for a gold crown. Try **Stop Rain** after the shower passes. A drawing with the Rain effect can water the lily too.
+
+### Look for paw prints
+
+In daylight, follow the rabbit’s tracks at the cave entrance. Watch where the rabbit shelters during rain. The prints remain with reduced motion. Turn off **Ambient wildlife** in Settings for a quiet walk.

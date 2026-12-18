@@ -6,13 +6,14 @@ import {
     vi
 } from 'vitest';
 
+import { instantiate } from '../../../../../apps/fjordfall/src/games/templates.ts';
 import { idleInput, SoloPlay } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
 import { FjordScene } from '../../../../../apps/fjordfall/src/scene/fjord-scene.ts';
 import { GraphicsQuality } from '../../../../../apps/fjordfall/src/scene/graphics-quality.ts';
 import { starterTerrain } from '../../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
 import { createWorld } from '../../../../../apps/fjordfall/src/world/fjord-world.ts';
 
-const output = vi.hoisted(() => ({ meshes: 0 }));
+const output = vi.hoisted(() => ({ meshes: 0, paws: false }));
 
 vi.mock('three', async (original) => ({
     ...await original<typeof import('three')>(),
@@ -25,9 +26,11 @@ vi.mock('three', async (original) => ({
         setSize() {}
         render(scene: THREE.Scene) {
             output.meshes = 0;
+            output.paws = false;
             scene.traverseVisible((node) => {
                 if (node instanceof THREE.Mesh) {
                     output.meshes++;
+                    output.paws ||= node.name === 'Paw prints';
                 }
             });
         }
@@ -97,6 +100,29 @@ it('restores a frozen wildlife visit independently of residents and clears it in
         scene.environment(world.terrain);
         scene.draw();
         expect(output.meshes).toBe(empty);
+    }
+    finally {
+        scene.dispose();
+    }
+});
+
+it('keeps the trail at the rain control and hides it instantly with ambient wildlife off', () => {
+    const scene = createLowScene();
+    const world = instantiate(createWorld('island'), 'Sandbox');
+    const play = new SoloPlay(world);
+    play.restoreWalk({ x: -5, z: -15, yaw: Math.PI / 2, pitch: 0, thirdPerson: false });
+    const frame = play.advance(1 / 60, idleInput);
+    try {
+        scene.environment(world.terrain);
+        scene.show(world.objects, '', false);
+        scene.showWildlife(true);
+        expect(play.focus()).toBe('rain-cloud');
+        scene.play(frame, 0, { focus: play.focus() });
+        expect(output.paws).toBe(true);
+        scene.showWildlife(false);
+        expect(output.paws).toBe(false);
+        scene.showWildlife(true);
+        expect(output.paws).toBe(true);
     }
     finally {
         scene.dispose();
