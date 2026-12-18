@@ -3,7 +3,7 @@ import type { ModelLevel } from '../../../../../../packages/game-assets/model-qu
 
 import { modelSource } from '../../model-source.ts';
 
-export type AlpinePackStatus = 'empty' | 'unusable' | 'installed';
+export type AlpinePackStatus = 'empty' | 'unavailable' | 'unverified' | 'unusable' | 'installed';
 
 export const alpinePack: Pick<ModelLevel, 'file' | 'bytes'> | undefined = modelSource.files['fjord-alpine']?.[0];
 
@@ -17,12 +17,8 @@ export function subscribeAlpinePack(refresh: () => void): () => void {
 }
 
 export async function readAlpinePack(pack = alpinePack): Promise<Response | undefined> {
-    if (!pack) {
-        return;
-    }
     try {
-        const saved = await caches.match(modelSource.baseUrl + pack.file, { cacheName });
-        return saved && await verifyAlpinePack(saved, pack);
+        return await readVerifiedAlpinePack(pack);
     }
     catch {
         // Storage and Web Crypto can be unavailable even when the base meadow is usable.
@@ -31,22 +27,28 @@ export async function readAlpinePack(pack = alpinePack): Promise<Response | unde
 }
 
 export async function readAlpinePackStatus(): Promise<AlpinePackStatus> {
-    if (await readAlpinePack()) {
-        return 'installed';
+    let verificationFailed = false;
+    try {
+        if (await readVerifiedAlpinePack(alpinePack)) {
+            return 'installed';
+        }
     }
+    catch {
+        verificationFailed = true;
+    }
+
     try {
         if (await caches.has(cacheName)) {
             const cache = await caches.open(cacheName);
             if ((await cache.keys()).length) {
-                return 'unusable';
+                return verificationFailed ? 'unverified' : 'unusable';
             }
         }
+        return verificationFailed ? 'unavailable' : 'empty';
     }
     catch {
-        // The download action reports blocked storage without preventing play.
-        return 'empty';
+        return 'unavailable';
     }
-    return 'empty';
 }
 
 export async function writeAlpinePack(
@@ -72,6 +74,14 @@ export async function writeAlpinePack(
                 : downloadFailure
         );
     }
+}
+
+async function readVerifiedAlpinePack(pack: Pick<ModelLevel, 'file' | 'bytes'> | undefined) {
+    if (!pack) {
+        return;
+    }
+    const saved = await caches.match(modelSource.baseUrl + pack.file, { cacheName });
+    return saved && verifyAlpinePack(saved, pack);
 }
 
 async function updateAlpineCache(action: 'download' | 'remove', url: string, pack: Pick<ModelLevel, 'file' | 'bytes'>) {

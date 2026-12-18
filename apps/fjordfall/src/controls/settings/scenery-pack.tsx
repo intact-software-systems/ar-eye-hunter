@@ -8,6 +8,14 @@ import {
     type AlpinePackStatus
 } from '../../scene/landscape/meadow/alpine-pack.ts';
 
+const offlineMessages = {
+    empty: 'Not saved offline.',
+    installed: 'Saved offline.',
+    unverified: 'Could not verify saved flowers. You can still remove them offline.',
+    unusable: 'Saved flowers need a new download. You can also remove them offline.',
+    unavailable: 'Could not check offline storage.'
+};
+
 function useAlpinePackStatus() {
     const [status, setStatus] = useState<AlpinePackStatus>();
     const [busy, setBusy] = useState(false);
@@ -22,9 +30,11 @@ function useAlpinePackStatus() {
             }
         }
         void refresh();
+        window.addEventListener('focus', refresh);
         const stop = subscribeAlpinePack(refresh);
         return () => {
             revision++;
+            window.removeEventListener('focus', refresh);
             stop();
         };
     }, []);
@@ -35,6 +45,9 @@ function useAlpinePackStatus() {
         const result = await writeAlpinePack(action);
         if (result.right !== undefined) {
             setStatus(result.right ? 'installed' : 'empty');
+        }
+        else {
+            setStatus(await readAlpinePackStatus());
         }
         setNotice(result.left ?? '');
         setBusy(false);
@@ -47,18 +60,17 @@ export function SceneryPack() {
     if (!alpinePack) {
         return null;
     }
-    const saved = status === 'installed' ? 'Saved offline.' : '';
+    const offline = status ? offlineMessages[status] : 'Checking offline storage…';
     return (
-        <fieldset className="touch-settings" disabled={busy || !status}>
-            <legend>Alpine Flowers · {alpinePack.bytes} bytes</legend>
+        <fieldset disabled={busy || !status}>
+            <legend>Alpine Flowers · {(alpinePack.bytes / 1000).toFixed(1)} kB</legend>
             <small>Optional scenery for Grasslands and spring meadows.</small>
-            {status === 'unusable' && (
-                <small>Saved flowers need a new download. You can also remove them offline.</small>
-            )}
+            <small role="status">{busy ? 'Working…' : offline}</small>
+            {notice && <small role="alert">{notice}</small>}
             {status !== 'installed' && (
                 <button type="button" onClick={() => change('download')}>Download Alpine Flowers</button>
             )}
-            {(status === 'installed' || status === 'unusable') && (
+            {(status === 'installed' || status === 'unusable' || status === 'unverified') && (
                 <button
                     type="button"
                     onClick={() => change('remove')}
@@ -66,7 +78,6 @@ export function SceneryPack() {
                     Remove Alpine Flowers
                 </button>
             )}
-            <small role="status">{busy ? 'Working…' : notice || saved}</small>
         </fieldset>
     );
 }

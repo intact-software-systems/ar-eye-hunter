@@ -30,7 +30,9 @@ async function captureMeadow(page: Page, name: string) {
         let blue = 0;
         let pink = 0;
         for (let i = 0; i < pixels.length; i += 4) {
-            const red = pixels[i], green = pixels[i + 1], violet = pixels[i + 2];
+            const red = pixels[i];
+            const green = pixels[i + 1];
+            const violet = pixels[i + 2];
             if (violet > red * 1.5 && violet > green * 1.2) {
                 blue++;
             }
@@ -58,12 +60,12 @@ test('Alpine Flowers is optional, sized before download and removable offline in
     await page.goto('/');
     await button(page, 'Settings').click();
     await page.getByLabel('Graphics quality').selectOption('High');
-    const label = page.getByText(/Alpine Flowers · [0-9]+ bytes/);
+    const label = page.getByText(/Alpine Flowers · [0-9]+\.[0-9] kB/);
     const download = button(page, 'Download Alpine Flowers');
     await expect(download).toBeEnabled();
     await download.scrollIntoViewIfNeeded();
     await expect(label).toBeInViewport();
-    const bytes = Number((await label.innerText()).match(/[0-9]+/)?.[0]);
+    const size = await label.innerText();
     await picture(page, 'optional-scenery');
     await button(page, 'Close').click();
     await button(page, 'Choose world').click();
@@ -80,7 +82,8 @@ test('Alpine Flowers is optional, sized before download and removable offline in
     const transfer = page.waitForResponse(flowers);
     await download.click();
     const response = await transfer;
-    expect((await response.body()).length).toBe(bytes);
+    const bytes = (await response.body()).length;
+    expect(size).toBe('Alpine Flowers · ' + (bytes / 1000).toFixed(1) + ' kB');
     await expect(page.getByText('Saved offline.', { exact: true })).toBeVisible();
     await picture(page, 'installed-scenery');
     const url = response.url();
@@ -192,4 +195,65 @@ for (const problem of ['previous version', 'damaged download']) {
         await expect(download).toBeEnabled();
         expect(await page.evaluate(async () => (await (await caches.open('fjordfall-alpine')).keys()).length)).toBe(0);
     });
+}
+
+test('Settings keeps Close reachable and puts optional scenery after device controls', async ({ page, browserName }) => {
+    await page.setViewportSize({ width: 568, height: 320 });
+    await page.goto('/');
+    await button(page, 'Settings').click();
+    const download = button(page, 'Download Alpine Flowers');
+    await expect(download).toBeEnabled();
+    await download.scrollIntoViewIfNeeded();
+    await expect(button(page, 'Close')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText('Not saved offline.')).toBeInViewport();
+    await expect(page.getByRole('group', { name: 'Graphics' }).getByLabel('Graphics quality'))
+        .toHaveAccessibleDescription(/this session/);
+    await expect(page.getByRole('group', { name: 'Sound' }).getByRole('combobox', { name: 'Sound' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Accessibility' }).getByLabel('Interface theme')).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Workspace' }).getByRole('button', { name: 'Workspace layout' }))
+        .toBeVisible();
+    await expect(page.getByRole('group', { name: 'Touch controls' }).getByLabel('Left-handed play')).toBeVisible();
+    await download.focus();
+    await page.keyboard.press(browserName === 'webkit' ? 'Alt+Shift+Tab' : 'Shift+Tab');
+    await expect(button(page, 'Workspace layout')).toBeFocused();
+});
+
+test('Settings reports blocked storage without claiming that Alpine Flowers is absent', async ({ page }) => {
+    await page.addInitScript(() => {
+        Object.defineProperty(window, 'caches', { value: undefined });
+    });
+    await page.goto('/');
+    await button(page, 'Settings').click();
+    await expect(page.getByText('Could not check offline storage.')).toBeVisible();
+});
+
+test('Settings distinguishes a failed cache read from a missing download', async ({ page }) => {
+    await page.goto('/');
+    await page.evaluate(blockCacheRead);
+    await button(page, 'Settings').click();
+    await expect(page.getByText('Could not check offline storage.')).toBeVisible();
+    await expect(button(page, 'Remove Alpine Flowers')).toHaveCount(0);
+});
+
+test('Settings allows offline removal after a failed cache read when files are present', async ({ page, context }) => {
+    await page.goto('/');
+    await button(page, 'Settings').click();
+    const remove = button(page, 'Remove Alpine Flowers');
+    await button(page, 'Download Alpine Flowers').click();
+    await expect(remove).toBeEnabled();
+    await button(page, 'Close').click();
+    await context.setOffline(true);
+    await page.evaluate(blockCacheRead);
+    await button(page, 'Settings').click();
+    await expect(remove).toBeEnabled();
+    await expect(page.getByText(/Could not verify saved flowers/)).toBeVisible();
+    await remove.click();
+    await expect(remove).toHaveCount(0);
+    expect(await page.evaluate(() => caches.has('fjordfall-alpine'))).toBe(false);
+});
+
+function blockCacheRead() {
+    caches.match = async () => {
+        throw new Error('Read denied');
+    };
 }

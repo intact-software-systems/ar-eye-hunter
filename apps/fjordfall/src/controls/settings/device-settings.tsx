@@ -156,10 +156,56 @@ export function DevicePreferences({ children, audio }: DevicePreferencesProps) {
 }
 
 export function DeviceSettings({ studio }: { readonly studio: Studio; }) {
+    const settings = useContext(DeviceContext);
+    if (!settings) {
+        throw new Error('Settings need device preferences.');
+    }
     return (
-        <>
-            <label className="quality-choice">
+        <div className="device-settings">
+            <GraphicsSettings studio={studio} settings={settings} />
+            <fieldset>
+                <legend>Sound</legend>
+                <SoundChoice />
+            </fieldset>
+            <fieldset>
+                <legend>Accessibility</legend>
+                <label>
+                    Interface theme<select
+                        value={settings.theme}
+                        disabled={settings.busy}
+                        onChange={(event) => settings.save({ key: 'theme', value: decodeTheme(event.target.value) })}
+                    >
+                        {themes.map((theme) => <option key={theme}>{theme}</option>)}
+                    </select>
+                </label>
+            </fieldset>
+            <TouchSettings />
+            <fieldset>
+                <legend>Workspace</legend>
+                <WorkspaceSettings
+                    current={settings.workspace}
+                    busy={settings.busy}
+                    apply={(workspace) => settings.save({ key: 'workspace', value: workspace })}
+                />
+            </fieldset>
+            {settings.notice && <small role="status">{settings.notice}</small>}
+            <SceneryPack />
+        </div>
+    );
+}
+
+interface GraphicsSettingsProps {
+    readonly studio: Studio;
+    readonly settings: Settings;
+}
+
+function GraphicsSettings({ studio, settings }: GraphicsSettingsProps) {
+    return (
+        <fieldset>
+            <legend>Graphics</legend>
+            <label>
                 Graphics quality<select
+                    aria-describedby="quality-duration"
                     value={studio.graphics.choice}
                     onChange={(event) => {
                         const choice = qualities.find((value) => value === event.target.value);
@@ -171,18 +217,26 @@ export function DeviceSettings({ studio }: { readonly studio: Studio; }) {
                     {qualities.map((choice) => <option key={choice}>{choice}</option>)}
                 </select>
             </label>
-            <SoundChoice />
-            <Appearance />
-            <SceneryPack />
+            <small id="quality-duration">Quality applies to this session only.</small>
+            <label>
+                Ambient wildlife<select
+                    value={settings.wildlife ? 'On' : 'Off'}
+                    disabled={settings.busy}
+                    onChange={(event) => settings.save({ key: 'wildlife', value: event.target.value === 'On' })}
+                >
+                    <option>On</option>
+                    <option>Off</option>
+                </select>
+            </label>
             <FullScreen />
-            <TouchSettings />
-        </>
+        </fieldset>
     );
 }
+
 function SoundChoice() {
     const { sound, busy, change } = useSoundSettings();
     return (
-        <label className="quality-choice">
+        <label>
             Sound<select
                 disabled={busy}
                 value={sound.muted ? 'Muted' : sound.cues ? 'All sounds' : 'Game sounds only'}
@@ -198,42 +252,8 @@ function SoundChoice() {
         </label>
     );
 }
-function Appearance() {
-    const settings = useContext(DeviceContext);
-    if (!settings) {
-        return null;
-    }
-    return (
-        <>
-            <label className="quality-choice">
-                Ambient wildlife<select
-                    value={settings.wildlife ? 'On' : 'Off'}
-                    disabled={settings.busy}
-                    onChange={(event) => settings.save({ key: 'wildlife', value: event.target.value === 'On' })}
-                >
-                    <option>On</option>
-                    <option>Off</option>
-                </select>
-            </label>
-            <label className="quality-choice">
-                Interface theme<select
-                    value={settings.theme}
-                    disabled={settings.busy}
-                    onChange={(event) => settings.save({ key: 'theme', value: decodeTheme(event.target.value) })}
-                >
-                    {themes.map((theme) => <option key={theme}>{theme}</option>)}
-                </select>
-            </label>
-            <WorkspaceSettings
-                current={settings.workspace}
-                busy={settings.busy}
-                apply={(workspace) => settings.save({ key: 'workspace', value: workspace })}
-            />
-            {settings.notice && <small role="status">{settings.notice}</small>}
-        </>
-    );
-}
-function FullScreen() {
+
+function useFullScreen() {
     const control = useRef<HTMLButtonElement>(null);
     const [active, setActive] = useState(Boolean(document.fullscreenElement));
     const [busy, setBusy] = useState(false);
@@ -251,9 +271,7 @@ function FullScreen() {
             document.removeEventListener('fullscreenchange', sync);
         };
     }, []);
-    if (!document.fullscreenEnabled) {
-        return <small>Full screen is unavailable in this browser.</small>;
-    }
+
     async function toggle() {
         setBusy(true);
         setNotice('');
@@ -277,6 +295,14 @@ function FullScreen() {
             setBusy(false);
         }
     }
+    return { control, active, busy, notice, toggle };
+}
+
+function FullScreen() {
+    const { control, active, busy, notice, toggle } = useFullScreen();
+    if (!document.fullscreenEnabled) {
+        return <small>Full screen is unavailable in this browser.</small>;
+    }
     return (
         <>
             <button ref={control} disabled={busy} onClick={toggle}>
@@ -294,7 +320,7 @@ function TouchSettings() {
     const { touch: layout, busy } = settings;
     const save = (touch: TouchLayout) => settings.save({ key: 'touch', value: touch });
     return (
-        <fieldset className="touch-settings" disabled={busy}>
+        <fieldset disabled={busy}>
             <legend>Touch controls</legend>
             <label>
                 Left-handed play<input
