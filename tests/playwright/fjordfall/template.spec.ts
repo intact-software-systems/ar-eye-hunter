@@ -7,7 +7,15 @@ test('save a template, transfer the painted map and use it in a fresh world', as
     await page.getByLabel('Landscape type').selectOption('Archipelago');
     await button(page, 'Details').click();
     await page.getByLabel('World seed').fill('84');
+    await expect.soft(
+        await page.getByLabel('World seed').evaluate((seed) =>
+            !!(seed.compareDocumentPosition(document.querySelector('.generation [aria-label=Sky]')!) &
+                Node.DOCUMENT_POSITION_PRECEDING)
+        )
+    ).toBe(true);
     await page.getByLabel('Weather').selectOption('Rain');
+    await expect(page.getByRole('img', { name: 'Rain sample' })).toBeInViewport({ ratio: 1, timeout: 1400 });
+    await picture(page, 'rain-choice');
     await page.getByRole('combobox', { name: 'Day cycle', exact: true }).selectOption('10');
     await expect.soft(page.getByText('Archipelago · 256 m')).toBeInViewport({ ratio: 1, timeout: 1200 });
     const vegetation = page.getByRole('slider', { name: 'Vegetation' });

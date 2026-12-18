@@ -16,7 +16,7 @@ export const colours = {
 export function startingRow(world: Terrain) {
     return .5 + 10 / world.size;
 }
-export function drawMap(ctx: CanvasRenderingContext2D, world: Terrain, cursor: number) {
+export function drawMap(ctx: CanvasRenderingContext2D, world: Terrain) {
     const cell = ctx.canvas.width / GRID_SIZE;
     const step = world.size / GRID_SIZE;
     for (let r = 0; r < GRID_SIZE; r++) {
@@ -47,8 +47,4 @@ export function drawMap(ctx: CanvasRenderingContext2D, world: Terrain, cursor: n
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 3;
     ctx.stroke();
-    if (ctx.canvas.matches(':focus-visible')) {
-        ctx.strokeStyle = '#ff9a36';
-        ctx.strokeRect(cursor % GRID_SIZE * cell, Math.floor(cursor / GRID_SIZE) * cell, cell, cell);
-    }
 }

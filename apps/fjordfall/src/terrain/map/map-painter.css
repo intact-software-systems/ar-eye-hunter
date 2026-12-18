@@ -51,3 +51,13 @@
     background:white;
     box-shadow:0 0 0 1px #132334;
 }
+.map-footprint {
+    position:absolute;
+    width:min(100cqw,100cqh);
+    height:min(100cqw,100cqh);
+    pointer-events:none;
+    fill:#ffce5688;
+    stroke:#182532;
+    stroke-width:.18;
+    filter:drop-shadow(0 0 1px white);
+}

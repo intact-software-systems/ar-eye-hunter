@@ -44,7 +44,6 @@ export function MapPainter({ active, terrain, generation, apply, cancel }: MapPr
     const [size, resize] = useState(5);
     const [cursor, aim] = useState(center);
     const [pending, preview] = useState<WorldMap>();
-    const [focused, focus] = useState(false);
     const gesture = useRef<{ id: number; start: number; last: number; map: WorldMap; } | null>(null);
     const canvas = useRef<HTMLCanvasElement>(null);
     const current = history[index].map;
@@ -56,9 +55,9 @@ export function MapPainter({ active, terrain, generation, apply, cancel }: MapPr
         }
         const ctx = canvas.current?.getContext('2d');
         if (ctx) {
-            drawMap(ctx, { ...terrain, edits: {}, generation: { ...generation, map } }, cursor);
+            drawMap(ctx, { ...terrain, edits: {}, generation: { ...generation, map } });
         }
-    }, [active, terrain, generation, map, cursor, focused]);
+    }, [active, terrain, generation, map]);
     function commit(next: WorldMap, point = history[index].point) {
         if (next.blend === current.blend && next[layer].every((v, i) => v === current[layer][i])) {
             return;
@@ -72,10 +71,11 @@ export function MapPainter({ active, terrain, generation, apply, cancel }: MapPr
     }
     function move(event: PointerEvent<HTMLCanvasElement>) {
         const drag = gesture.current;
+        const cell = point(event);
+        aim(cell);
         if (!drag || drag.id !== event.pointerId) {
             return;
         }
-        const cell = point(event);
         if (cell !== drag.last && tool !== 'Fill') {
             drag.map = tool === 'Line' ? stroke(current, drag.start, cell) : stroke(drag.map, drag.last, cell);
             drag.last = cell;
@@ -108,14 +108,13 @@ export function MapPainter({ active, terrain, generation, apply, cancel }: MapPr
                         aria-label="Paint world map"
                         aria-describedby="map-hint"
                         ref={canvas}
-                        onFocus={() => focus(true)}
-                        onBlur={() => focus(false)}
                         onPointerDown={(event) => {
                             if (gesture.current || event.button !== 0) {
                                 return;
                             }
                             event.currentTarget.setPointerCapture(event.pointerId);
                             const start = point(event);
+                            aim(start);
                             const map = stroke(current, start, start);
                             gesture.current = { id: event.pointerId, start, last: start, map };
                             preview(map);
@@ -155,6 +154,7 @@ export function MapPainter({ active, terrain, generation, apply, cancel }: MapPr
                             event.preventDefault();
                         }}
                     />
+                    <BrushFootprint size={tool === 'Fill' ? 1 : size} cursor={cursor} />
                 </div>
                 <div className="map-tools">
                     <div className="row">
@@ -242,5 +242,24 @@ export function MapPainter({ active, terrain, generation, apply, cancel }: MapPr
                 <button className="primary" onClick={() => apply(current, history[index].point)}>Preview in 3D</button>
             </div>
         </>
+    );
+}
+
+function BrushFootprint({ size, cursor }: { readonly size: number; readonly cursor: number; }) {
+    const mask = computeStroke(Array<number>(AREA).fill(0), {
+        points: [cursor],
+        ink: 1,
+        tool: 'Brush',
+        size,
+        round: true
+    });
+    return (
+        <svg className="map-footprint" role="img" aria-label="Brush footprint" viewBox="0 0 64 64">
+            {mask.map((value, pixel) =>
+                value
+                    ? <rect key={pixel} x={pixel % GRID_SIZE} y={Math.floor(pixel / GRID_SIZE)} width={1} height={1} />
+                    : null
+            )}
+        </svg>
     );
 }

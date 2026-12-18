@@ -10,6 +10,7 @@ import {
     WeatherChoice
 } from './authoring/terrain-choice.tsx';
 import { TerrainDetails, validSeed } from './authoring/terrain-details.tsx';
+import { WeatherPreview } from './authoring/weather-preview.tsx';
 import { LandscapePreview } from './landscape-preview.tsx';
 import {
     climates,
@@ -189,6 +190,11 @@ function GenerationControls({ design, change, open, toggle, terrain, generation 
         <div className="generation">
             <section aria-label="Terrain">
                 <LandscapeControls design={design} change={change} />
+            </section>
+            <section aria-label="Sky">
+                <SkyControls terrain={terrain} design={design} change={change} />
+            </section>
+            <section aria-label="Generation details">
                 <TerrainDetails
                     open={open}
                     toggle={toggle}
@@ -199,9 +205,6 @@ function GenerationControls({ design, change, open, toggle, terrain, generation 
                         change: (minutes) => change({ ...design, minutes, light: 'Start' })
                     }}
                 />
-            </section>
-            <section aria-label="Sky">
-                <SkyControls terrain={terrain} design={design} change={change} />
             </section>
             <section aria-label="Relief">
                 <ReliefControls design={design} change={change} generation={generation} />
@@ -248,10 +251,17 @@ function SkyControls({ terrain, design, change }: DesignControls & { readonly te
                     change={(light) => change({ ...design, light })}
                 />
             )}
-            <WeatherChoice
-                terrain={terrain}
-                change={(weather) => change({ ...design, weather })}
-            />
+            <div className="sky-choice">
+                <div className="sky-sample" role="img" aria-label={terrain.weather + ' sample'}>
+                    <div aria-hidden="true">
+                        <WeatherPreview weather={terrain.weather} seconds={0} night />
+                    </div>
+                </div>
+                <WeatherChoice
+                    terrain={terrain}
+                    change={(weather) => change({ ...design, weather })}
+                />
+            </div>
             <SeasonChoice value={design.seasonal} change={(seasonal) => change({ ...design, seasonal })} />
         </>
     );

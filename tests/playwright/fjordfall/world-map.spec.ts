@@ -94,6 +94,11 @@ test('paint with arrows and space and undo a whole stroke without losing the und
     const canvas = page.getByLabel('Paint world map');
     await button(page, 'Hills').click();
     await canvas.press('ArrowRight');
+    const footprint = page.getByRole('img', { name: 'Brush footprint' });
+    await expect(footprint.locator('rect')).toHaveCount(13, { timeout: 1400 });
+    await page.getByLabel('Brush width').selectOption('3');
+    await expect(footprint.locator('rect')).toHaveCount(5);
+    await picture(page, 'map-brush');
     await canvas.press('Space');
     await button(page, 'Quick world').click();
     await button(page, 'Design your world').click();

@@ -93,3 +93,20 @@
     border-radius:10px;
     pointer-events:none;
 }
+.sky-choice {position:relative;}
+.sky-sample {
+    position:absolute;
+    left:calc(46% - 43px);
+    top:7px;
+    width:34px;
+    height:28px;
+    border-radius:6px;
+    overflow:hidden;
+    background:linear-gradient(#64bce9,#e6fbff);
+    pointer-events:none;
+}
+.sky-sample:has(.weather) {background:#526d81;}
+.sky-sample:has(.star-trails) {background:#182447;}
+.sky-sample .weather.Rain {background:repeating-linear-gradient(105deg,transparent 0 6px,#cbf2ff 7px,transparent 8px);}
+.sky-sample .weather.Snow {background:radial-gradient(circle,white 1px,transparent 2px) 0 0/9px 11px;}
+.survey-view .weather.Rain {background-color:#bcd6e54d;}
