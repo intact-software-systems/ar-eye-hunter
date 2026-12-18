@@ -4,14 +4,14 @@ import { isALWorkLeaseSweepDeferred, type ALWorkLeaseSweepState } from './al-wor
 import { computeALWorkLeaseUntilMs, type ALWorkPageScan, type ALWorkQueuePort } from './al-work-queue-port.ts';
 
 /**
- * Pending rows are read in due order, so the page holds the earliest of them. A reserved row is due at its lease end,
- * which no store orders by: its page stays in key order.
+ * Every status is read in due order, so each page holds the earliest of its rows: a reserved row's place is its
+ * reservation start, and this owner's leases are one length, so the reserved page holds the leases that end first.
+ * A gap that order does not close, as key order did not: a reserved row whose own sweep is closed (the finalization
+ * sweep once it has spent its attempts, the timeout sweep before that) is read but never advertised, so a work type's
+ * reserved page made only of such rows hides a lapsed lease behind it whose sweep is open, until the closed window
+ * opens (up to one lease).
  */
-const AL_WORK_READINESS_SCANS = [
-    { status: EntityStatus.NEW, order: 'due' },
-    { status: EntityStatus.RETRY, order: 'due' },
-    { status: EntityStatus.RESERVED, order: 'key' }
-] as const;
+const AL_WORK_READINESS_STATUSES = [EntityStatus.NEW, EntityStatus.RETRY, EntityStatus.RESERVED] as const;
 
 export interface ReadALWorkReadyAtInput {
     readonly nowMs: number;
@@ -47,23 +47,21 @@ export function resolveALWorkEntryDueAtMs(entry: ResourceEntry): number {
  * Retained work is due now, retried work at its own `nextTs`, gated work no earlier than its owner's gate allows,
  * and an expired row is never advertised. A reserved row is advertised at its lease end only while the sweep that
  * recovers it may run: a closed sweep would leave every batch it started empty. A page that held more rows than it
- * returned and holds a due row answers `nowMs`: one status never hides the next. A pending status's page holds each
- * work type's earliest live rows: the queue reads a `due` page past expired rows, so expired rows awaiting removal
- * never hide a due row, and the port keeps every type's page whole, so a gated type's rows, rated later than their
- * own next time, never take the place of another type's due row. A `due` page reads past a bounded number of
- * expired rows (`resource-inbox-claim-order.ts`): where a work type's page stopped at that bound, the due instant of
- * the row it stopped at is the type's ready time as a row's would be, held by the owner's gate alike, since a claim
- * at that instant removes the expired rows in the way and the next scan reads on. The reserved page stays in key
- * order and still returns expired rows: a truncated page whose visible rows are all expired or gated answers from
- * those rows alone. Every status is read in one scan, so the probe the engine runs on each round costs one round
- * trip to storage.
+ * returned and holds a due row answers `nowMs`: one status never hides the next. Each status's page holds each work
+ * type's earliest live rows: the queue reads a `due` page past expired rows, so expired rows awaiting removal never
+ * hide a due row or a lease that ends first, and the port keeps every type's page whole, so a gated type's rows,
+ * rated later than their own next time, never take the place of another type's due row. A pending page reads past a
+ * bounded number of expired rows (`resource-inbox-claim-order.ts`): where a work type's page stopped at that bound,
+ * the due instant of the row it stopped at is the type's ready time as a row's would be, held by the owner's gate
+ * alike, since a claim at that instant removes the expired rows in the way and the next scan reads on. Every status
+ * is read in one scan, so the probe the engine runs on each round costs one round trip to storage.
  */
 export async function readALWorkReadyAt(
     port: ALWorkQueuePort,
     input: ReadALWorkReadyAtInput
 ): Promise<number | undefined> {
     const scans = await port.readPages(
-        AL_WORK_READINESS_SCANS.map((scan) => ({ ...scan, maxToRead: input.pageSize }))
+        AL_WORK_READINESS_STATUSES.map((status) => ({ status, maxToRead: input.pageSize }))
     );
     const readyTimesMs: number[] = [];
     for (const scan of scans) {

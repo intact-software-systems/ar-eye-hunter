@@ -1,3 +1,4 @@
+import { readIndexedDbTransaction } from './indexed-db-request.ts';
 import { openIndexedDbWithUpgrade } from './open-indexed-db-with-upgrade.ts';
 
 interface IndexedDbIndexDefinition {
@@ -186,7 +187,7 @@ export async function openIndexedDbWithValidatedStores<InitialRecord extends obj
     });
     return {
         db: opened.db,
-        schemaIssues: readIndexedDbSchemaIssues(opened.db, stores),
+        schemaIssues: await readIndexedDbSchemaIssues(opened.db, stores),
         created: opened.upgrade ?? false
     };
 }
@@ -244,14 +245,18 @@ function validateIndexedDbStoreNames(
         : [];
 }
 
-/** Closes the handle when its schema cannot be read; the caller owns it otherwise. */
-export function readIndexedDbSchemaIssues(
+/**
+ * Closes the handle when its schema cannot be read; the caller owns it otherwise. Resolves once every metadata
+ * transaction has completed: WebKit, and Chromium under load, report a connection closed with a transaction still in
+ * flight as blocking a version change, so a caller may close this handle and open the next version at once.
+ */
+export async function readIndexedDbSchemaIssues(
     db: IDBDatabase,
     stores: readonly IndexedDbStoreSchema<object>[]
-): readonly string[] {
+): Promise<readonly string[]> {
     db.onversionchange = () => db.close();
     try {
-        return validateIndexedDbDatabaseSchema(readIndexedDbDatabaseMetadata(db, stores), stores);
+        return validateIndexedDbDatabaseSchema(await readIndexedDbDatabaseMetadata(db, stores), stores);
     }
     catch (error) {
         db.close();
@@ -260,24 +265,31 @@ export function readIndexedDbSchemaIssues(
 }
 
 /** Captures native metadata and owns its transaction/getter failures; a name mismatch needs no transaction. */
-function readIndexedDbDatabaseMetadata(
+async function readIndexedDbDatabaseMetadata(
     db: IDBDatabase,
     stores: readonly IndexedDbStoreSchema<object>[]
-): IndexedDbDatabaseMetadata {
+): Promise<IndexedDbDatabaseMetadata> {
     const storeNames = [...db.objectStoreNames];
     return {
         storeNames,
         stores: hasMatchingIndexedDbStoreNames(storeNames, stores)
-            ? stores.map((store) => readIndexedDbStoreMetadata(db, store.name))
+            ? await Promise.all(stores.map((store) => readIndexedDbStoreMetadata(db, store.name)))
             : []
     };
 }
 
-function readIndexedDbStoreMetadata(db: IDBDatabase, storeName: string): IndexedDbStoreMetadata {
-    const store = db.transaction(storeName).objectStore(storeName);
+async function readIndexedDbStoreMetadata(db: IDBDatabase, storeName: string): Promise<IndexedDbStoreMetadata> {
+    const transaction = db.transaction(storeName);
+    return await readIndexedDbTransaction(
+        transaction,
+        async () => toIndexedDbStoreMetadata(transaction.objectStore(storeName))
+    );
+}
+
+function toIndexedDbStoreMetadata(store: IDBObjectStore): IndexedDbStoreMetadata {
     const keyPath = store.keyPath;
     return {
-        name: storeName,
+        name: store.name,
         keyPath: keyPath === null || typeof keyPath === 'string' ? keyPath : [...keyPath],
         autoIncrement: store.autoIncrement,
         indexes: [...store.indexNames].map((name) => {
