@@ -4,10 +4,12 @@ import { Thumbnail } from '../../rules/target-picker.tsx';
 import type { CompanionBond } from '../../world/companion-choice.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import type { usePlayCompanion } from '../session/use-play-companion.ts';
+import { DrawTogether } from './draw-together.tsx';
 import { PassTogether, type Recipient } from './pass-together.tsx';
 import './neighbour-game.css';
 
 export interface NeighbourPlay {
+    readonly exchange?: string;
     readonly guest: CompanionBond;
     readonly resident: CompanionBond;
     readonly visitor: string;
@@ -58,15 +60,28 @@ export function NeighbourGame({ state, game, stop }: NeighbourGameProps) {
         );
     }
     return (
-        <div role="status" className="shared-greeting neighbour-game">
-            {drawing && <Thumbnail fit item={drawing} />}
+        <div role="status" className="shared-greeting neighbour-game" data-exchange={!!game.exchange}>
+            {!game.exchange && drawing && <Thumbnail fit item={drawing} />}
             <span>
                 <span aria-hidden="true" className={shy ? 'pair-toy' : 'pair-toy passing'}>
                     {token}
                 </span>
-                {shy ? 'I’ll watch' : toy ? 'Pass ' + toy.name + '?' : 'Pass the star?'}
+                {game.exchange
+                    ? 'A stage for the show?'
+                    : shy
+                    ? 'I’ll watch'
+                    : toy
+                    ? 'Pass ' + toy.name + '?'
+                    : 'Pass the star?'}
             </span>
-            {resident && <Thumbnail fit item={resident} />}
+            {game.exchange
+                ? (
+                    <>
+                        <DrawTogether close={stop} />
+                        <button onClick={stop}>No thanks</button>
+                    </>
+                )
+                : resident && <Thumbnail fit item={resident} />}
             {!shy && resident && drawing && <button className="primary" onClick={() => pass('player')}>Join in</button>}
         </div>
     );

@@ -17,6 +17,7 @@ import { PlayControls, TrialInstructions } from '../actions/session-bar.tsx';
 import { PhotoMode } from '../album/photo-mode.tsx';
 import { shotLabels, TripShots } from '../album/trip-shots.tsx';
 import { CompanionMenu } from '../encounters/companion-menu.tsx';
+import { DrawingInvitation } from '../encounters/draw-together.tsx';
 import { InviteResident } from '../encounters/invite-resident.tsx';
 import { ExplorationMap } from '../map/exploration-map.tsx';
 import type * as PlaySession from '../play-session.tsx';
@@ -63,7 +64,9 @@ export function PlaybackBar(controls: PlaybackControls) {
                     <ExplorationMap input={input} world={world} navigation={input.navigation} />
                 )}
                 {session.companion && (rate !== 0 || session.companion.forgetFailed) && (
-                    <CompanionMenu canvas={props.canvas} scene={props.scene} state={session.companion} />
+                    <DrawingInvitation studio={studio} input={input} remember={session.remember}>
+                        <CompanionMenu canvas={props.canvas} scene={props.scene} state={session.companion} />
+                    </DrawingInvitation>
                 )}
                 {canAdjust && session.resident && rate !== 0 && (
                     <InviteResident

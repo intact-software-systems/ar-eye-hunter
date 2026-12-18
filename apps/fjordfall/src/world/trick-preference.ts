@@ -1,4 +1,4 @@
-import type { CompanionBond } from './companion-choice.ts';
+import { haveMet, type CompanionBond, type CompanionTrick } from './companion-choice.ts';
 
 export interface TrickPreference {
     readonly last: string;
@@ -32,4 +32,21 @@ export function forgetTrick(bond: CompanionBond, name: string): CompanionBond {
         return next;
     }
     return { ...next, trickPreference: favourite ? { last, favourite } : { last } };
+}
+
+export interface FavouriteExchange {
+    readonly resident: boolean;
+    readonly trick: CompanionTrick;
+}
+
+export function favouriteExchange(guest: CompanionBond, resident: CompanionBond): FavouriteExchange | undefined {
+    if (!haveMet(guest, resident)) {
+        return;
+    }
+    for (const friend of [guest, resident]) {
+        const trick = friend.tricks?.find((entry) => entry.name === friend.trickPreference?.favourite);
+        if (trick) {
+            return { resident: friend === resident, trick };
+        }
+    }
 }

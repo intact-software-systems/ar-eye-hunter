@@ -24,6 +24,7 @@ import { HomeBuilder } from '../home-builder.tsx';
 import { HomeWelcome, homeWelcome } from '../home-welcome.tsx';
 import type { usePlayCompanion } from '../session/use-play-companion.ts';
 import { CompanionFriend } from './companion-friend.tsx';
+import { DrawTogether } from './draw-together.tsx';
 import { MyFriends } from './my-friends.tsx';
 import { NeighbourGame } from './neighbour-game.tsx';
 import { registerActorTap } from './register-actor-tap.ts';
@@ -143,6 +144,7 @@ export function CompanionMenu(props: CompanionMenuProps) {
                     open={choose}
                     back={back}
                 />
+                {!panel && state.onFoot && !state.adventure && <DrawTogether close={() => dialog.current?.close()} />}
             </dialog>
         </>
     );
@@ -159,8 +161,19 @@ function Greeting({ state, meeting }: GreetingProps) {
         <div role="status" className="shared-greeting">
             {state.drawing && <Thumbnail fit item={state.drawing} />}
             <span>
-                {meeting.first ? 'First meeting' : 'Friends again'} ·{' '}
-                <strong>{sharedGreeting(meeting.guest, meeting.resident).label}</strong>
+                {meeting.exchange
+                    ? (
+                        <strong>
+                            {meeting.exchange.resident ? 'Host' : 'Guest'} shows {meeting.exchange.trick.name} ·{' '}
+                            {meeting.exchange.resident ? 'guest' : 'host'} answers
+                        </strong>
+                    )
+                    : (
+                        <>
+                            {meeting.first ? 'First meeting' : 'Friends again'} ·{' '}
+                            <strong>{sharedGreeting(meeting.guest, meeting.resident).label}</strong>
+                        </>
+                    )}
             </span>
             {resident && <Thumbnail fit item={resident} />}
         </div>

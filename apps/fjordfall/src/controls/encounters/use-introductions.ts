@@ -4,6 +4,7 @@ import { companionReaction } from '../../scene/companion-reaction.ts';
 import type { FjordScene } from '../../scene/fjord-scene.ts';
 import { haveMet, type CompanionBond } from '../../world/companion-choice.ts';
 import { companionId, friendPair } from '../../world/decode-stored-bond.ts';
+import { favouriteExchange, type FavouriteExchange } from '../../world/trick-preference.ts';
 import type { usePlayCompanion } from '../session/use-play-companion.ts';
 import { useAmbientWildlife } from '../settings/device-settings.tsx';
 import type { NeighbourPlay } from './neighbour-game.tsx';
@@ -29,6 +30,8 @@ interface Meeting {
     readonly resident: CompanionBond;
     readonly visitor: string;
     readonly first: boolean;
+    readonly exchange?: FavouriteExchange;
+    readonly automatic?: boolean;
 }
 
 function useGreeting(scene: FjordScene, meeting: Meeting | undefined, finish: (met: Meeting) => void) {
@@ -40,6 +43,7 @@ function useGreeting(scene: FjordScene, meeting: Meeting | undefined, finish: (m
         const { guest, resident, visitor } = meeting;
         return scene.introduceFriends({
             id: visitor,
+            exchange: meeting.exchange,
             reaction: companionReaction(guest.personality ?? 'Curious', 'Visit'),
             answer: {
                 id: resident.object,
@@ -71,7 +75,12 @@ export function useIntroductions(scene: FjordScene, state: ReturnType<typeof use
     }, [identity, visitor, world, stop]);
     useGreeting(scene, meeting, (met) => {
         show(undefined);
-        if (!lively || !play || !canPlay(met.resident)) {
+        if (!lively || !play || (met.automatic && guest !== met.guest) || !canPlay(met.resident)) {
+            return;
+        }
+        const exchange = met.automatic && !met.exchange && favouriteExchange(met.guest, met.resident);
+        if (exchange) {
+            show({ ...met, exchange });
             return;
         }
         const toy = scene.neighbourToy({
@@ -80,24 +89,27 @@ export function useIntroductions(scene: FjordScene, state: ReturnType<typeof use
             friends: play.friends.filter((friend) => friend.world === play.world.id).map((friend) => friend.object)
         });
         const shy = met.guest.personality === 'Shy' || met.resident.personality === 'Shy';
-        invite({ ...met, toy, shy });
+        invite({ ...met, exchange: met.exchange?.trick.name, toy, shy });
     });
     function canPlay(friend: CompanionBond) {
         return play?.friends.includes(friend) && play.solo.current?.canIntroduce(friend.object) &&
             !document.querySelector('dialog[open]');
     }
     const check = useEffectEvent(() => {
-        if (game && (!lively || !canPlay(game.resident))) {
+        if (meeting?.automatic && (guest !== meeting.guest || !lively || !canPlay(meeting.resident))) {
+            show(undefined);
+        }
+        if (game && (!lively || (game.exchange && guest !== game.guest) || !canPlay(game.resident))) {
             stop();
         }
     });
     useEffect(() => {
-        if (game) {
+        if (game || meeting?.automatic) {
             check();
             const timer = window.setInterval(check, 200);
             return () => window.clearInterval(timer);
         }
-    }, [game, lively]);
+    }, [game, lively, meeting]);
     useEffect(() => {
         if (!lively || !play || !guest || !visitor || meeting || game) {
             return;
@@ -113,7 +125,7 @@ export function useIntroductions(scene: FjordScene, state: ReturnType<typeof use
             const resident = candidates.find(canPlay);
             if (resident) {
                 met.current.add(resident.object);
-                show({ guest, resident, visitor, first: false });
+                show({ guest, resident, visitor, first: false, automatic: true });
             }
         }, 750);
         return () => window.clearInterval(timer);

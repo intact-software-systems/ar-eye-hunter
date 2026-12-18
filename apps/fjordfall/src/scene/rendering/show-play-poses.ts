@@ -55,7 +55,8 @@ export function showPlayPoses(stage: SceneStage, frame: PlayFrame, focus: string
 // A chair or bed sets the resting position. Each reaction moves relative to that seat.
 function showGreetings(stage: SceneStage, tick: number) {
     const { meeting, greeting } = stage;
-    if (stage.reducedMotion.matches || (!meeting && !greeting)) {
+    const still = stage.reducedMotion.matches;
+    if ((still && !meeting?.exchange) || (!meeting && !greeting)) {
         return;
     }
     for (const id of new Set([meeting?.id, meeting?.answer?.id, greeting?.id])) {
@@ -63,8 +64,8 @@ function showGreetings(stage: SceneStage, tick: number) {
             continue;
         }
         const mesh = stage.objects.get(id)?.root;
-        const gesture = (meeting && reactionAtTick(meeting, id, tick)) ??
-            (greeting && reactionAtTick(greeting, id, tick));
+        const gesture = (meeting && reactionAtTick(meeting, id, tick, still)) ??
+            (!still && greeting && reactionAtTick(greeting, id, tick));
         if (mesh?.visible && gesture) {
             mesh.position.y += gesture.lift;
             mesh.rotation.y += gesture.turn;

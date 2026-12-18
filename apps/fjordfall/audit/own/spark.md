@@ -1,0 +1,26 @@
+# A second drawing
+
+The first WebKit test stopped at the missing **Draw here**. In a solo
+landscape on foot, choose it at the paw or after a favourite exchange.
+The separate sheet reuses QuickSketch. Toggle the footprint off to draw
+a scribble. Cancel leaves the earlier paper and history alone. Preview
+saves an editable version locally first. Placement can then be adjusted
+or cancelled without losing that version. A failed save leaves the sheet
+open. Returning to play uses the existing walking position and encounters.
+
+![A single dot with the guide hidden](stage.png)
+
+The offline phone test cancelled, reopened, drew, placed one object,
+compared the earlier paper and undid the placement. A second phone test
+first failed to find **Quick build → Ideas here**, then saved a spot and
+followed its bearing. The Map retains the ordinary rename-free pin controls
+for returning and removing it. The maker can use pins independently of
+animal activity.
+
+Two focused tests distinguish deck, water, bank, waiting cargo and occupied
+ground. Ideas use nearby terrain and authored cargo. A perch or hideout
+guide is a suggestion. The full placement check still applies to the
+finished drawing. A crossing uses the map's actual arrival distance and
+a delivery links to the existing Trace signal preview. The invitation
+never switches anything on. Review prompted a visible message when no
+walking position is available.

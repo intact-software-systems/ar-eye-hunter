@@ -1,4 +1,5 @@
 import type { CompanionPersonality } from '../world/companion-choice.ts';
+import type { FavouriteExchange } from '../world/trick-preference.ts';
 import { computeLifePose, type LifeReaction } from './life-performance.ts';
 
 export type Encounter = 'Home' | 'Resident' | 'Adventure' | 'Visit' | 'Waiting' | 'NoSpace';
@@ -19,6 +20,7 @@ export function companionReaction(personality: CompanionPersonality, occasion: E
 export interface CompanionGesture {
     readonly id: string;
     readonly start: number;
+    readonly exchange?: FavouriteExchange;
     readonly reaction: LifeReaction;
     readonly answer?: { readonly id: string; readonly reaction: LifeReaction; readonly together: LifeReaction; };
 }
@@ -28,19 +30,44 @@ const replyStart = 60;
 const togetherStart = replyStart + reactionTicks;
 export const meetingTicks = togetherStart + reactionTicks;
 
-export function reactionAtTick(gesture: CompanionGesture, id: string, tick: number) {
-    const { answer } = gesture;
-    if (id !== gesture.id && id !== answer?.id) {
+function perform(exchange: FavouriteExchange, elapsed: number, still: boolean) {
+    const { moves } = exchange.trick;
+    const index = still ? .5 : elapsed / togetherStart * moves.length;
+    const move = moves[Math.floor(index)];
+    const t = still && move !== 'Hop' ? .125 : index % 1;
+    return {
+        lift: move === 'Hop' ? .38 * Math.sin(Math.PI * t) : 0,
+        turn: move === 'Spin' ? 2 * Math.PI * t : 0,
+        tilt: move === 'Wiggle' ? .32 * Math.sin(4 * Math.PI * t) : 0,
+        nod: 0
+    };
+}
+
+export function reactionAtTick(gesture: CompanionGesture, id: string, tick: number, still = false) {
+    const { answer, exchange } = gesture;
+    const elapsed = tick - gesture.start;
+    if (elapsed < 0 || elapsed >= meetingTicks || (id !== gesture.id && id !== answer?.id)) {
         return;
     }
-    const elapsed = tick - gesture.start;
-    const together = answer && elapsed >= togetherStart;
     const responding = answer && id === answer.id;
-    const progress = (elapsed - (together ? togetherStart : responding ? replyStart : 0)) / reactionTicks;
+    const reaction = responding ? answer.reaction : gesture.reaction;
+    if (exchange) {
+        const performing = id === (exchange.resident ? answer?.id : gesture.id);
+        if (elapsed < togetherStart) {
+            return performing ? perform(exchange, elapsed, still) : undefined;
+        }
+        return performing ? undefined : response(reaction, still ? .32 : (elapsed - togetherStart) / reactionTicks);
+    }
+    if (answer && elapsed >= togetherStart) {
+        return response(answer.together, (elapsed - togetherStart) / reactionTicks);
+    }
+    return response(reaction, (elapsed - (responding ? replyStart : 0)) / reactionTicks);
+}
+
+function response(reaction: LifeReaction, progress: number) {
     if (progress < 0 || progress >= 1) {
         return;
     }
-    const reaction = together ? answer.together : responding ? answer.reaction : gesture.reaction;
     const pose = computeLifePose(reaction, progress, false);
     return {
         lift: Math.max(0, pose.lift) * .45,

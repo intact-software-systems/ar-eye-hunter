@@ -25,3 +25,24 @@
     50% { transform: translateY(-6px); }
     to { transform: translateX(40%) rotate(12deg); }
 }
+.new-idea .stage-guide .quick-paper::after {
+    content:"";
+    position:absolute;
+    inset:52% 21% 28%;
+    border:2px dashed #ffe1a1;
+    border-radius:50%;
+    pointer-events:none;
+}
+.new-idea[open] {display:grid;gap:6px;overflow:auto;max-height:94dvh;}
+.play-navigation .neighbour-game[data-exchange=true] {
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    width:min(94vw,350px);
+    gap:4px;
+}
+.neighbour-game[data-exchange=true] > span {grid-column:1/-1;max-width:none;}
+.neighbour-game[data-exchange=true] .pair-toy {display:none;}
+.neighbour-game[data-exchange=true] button {padding:3px;font-size:14px;}
+.new-idea [data-idea=Hideout] .quick-paper::after {inset:25% 25% 20%;border-radius:50% 50% 0 0;}
+.new-idea [data-idea=Perch] .quick-paper::after {inset:44% 22%;border-radius:4px;}
+.new-idea [data-idea=Crossing] .quick-paper::after,.new-idea [data-idea=Delivery] .quick-paper::after {inset:45% 10%;border-radius:4px;}

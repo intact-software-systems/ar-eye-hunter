@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Preview } from '../../library/library-card.tsx';
 import { versionHeads, type LibraryVersion } from '../../library/library-version.ts';
 import { UseCopy } from '../../library/placement/use-copy.tsx';
+import {IdeasHere} from './ideas-here.tsx';
+import {NewIdea} from '../encounters/draw-together.tsx';
 import { groundLevel } from '../../terrain/voxel-world.ts';
 import type { GroundPoint } from '../../world/fjord-world.ts';
 import type { Studio } from '../../world/studio.ts';
@@ -62,6 +64,8 @@ function QuickLibrary({ studio, remember }: Pick<Props, 'studio' | 'remember'>) 
     );
 }
 export function QuickBuild({ studio, input, remember }: Props) {
+    const [ideas,offer]=useState<GroundPoint>();
+    const [paper,draw]=useState<GroundPoint>();
     const [library, showLibrary] = useState(false);
     const dialog = useRef<HTMLDialogElement>(null);
     const trigger = useRef<HTMLButtonElement>(null);
@@ -75,9 +79,11 @@ export function QuickBuild({ studio, input, remember }: Props) {
         }
     }
     function finish(action: string) {
+        offer(undefined);
         showLibrary(false);
         input.clear();
-        input.previewing = false;
+        input.previewing = action==='idea';
+        if(action==='idea'){draw(ideas);return;}
         trigger.current?.focus();
         if (!action) {
             return;
@@ -103,6 +109,7 @@ export function QuickBuild({ studio, input, remember }: Props) {
     }
     return (
         <>
+            {paper && <NewIdea studio={studio} input={input} spot={paper} close={()=>draw(undefined)}/>}
             <button className="quick-build" aria-label="Quick build" ref={trigger} onClick={open}>
                 <span>＋</span>Build
             </button>
@@ -114,9 +121,9 @@ export function QuickBuild({ studio, input, remember }: Props) {
             >
                 <div className="row">
                     <strong>{library ? 'My library' : 'Quick build'}</strong>
-                    <button onClick={() => library ? showLibrary(false) : dialog.current?.close('')}>Back</button>
+                    <button onClick={() => ideas?offer(undefined):library ? showLibrary(false) : dialog.current?.close('')}>Back</button>
                 </div>
-                {library ? <QuickLibrary studio={studio} remember={remember} /> : (
+                {ideas?<IdeasHere studio={studio} input={input} spot={ideas} close={(action)=>dialog.current?.close(action)} library={()=>{offer(undefined);showLibrary(true);}}/>:library ? <QuickLibrary studio={studio} remember={remember} /> : (
                     <>
                         <span>Build ahead of you. Choose Resume play to return here.</span>
                         <button className="primary" onClick={() => dialog.current?.close('draw')}>
@@ -124,6 +131,7 @@ export function QuickBuild({ studio, input, remember }: Props) {
                         </button>
                         <button onClick={() => showLibrary(true)}>Place from library</button>
                         <button onClick={() => dialog.current?.close('terrain')}>Edit terrain</button>
+                        <button onClick={()=>offer(remember())}>Ideas here</button>
                     </>
                 )}
             </dialog>
