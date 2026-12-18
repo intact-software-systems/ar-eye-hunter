@@ -385,6 +385,31 @@ describe('a session whose claim on a copy is written once the copy\'s slot has e
     });
 });
 
+describe('a session whose claim cannot write what keeps the copy past its lifetime', () => {
+    // Every write of 2's lease is lost: the copy is handed to no one, its row ends with its lifetime, and it is told
+    // expired, as one never handed.
+    it.each(STORAGES)('on %s, hands the copy to no one and tells it expired', async (storage) => {
+        const lost = { writes: 0 };
+        const notices = createNoticePage(`held-lease-lost-${storage}`, storage, {
+            overrides: {
+                commitDeliveryLease: async () => {
+                    lost.writes += 1;
+                    return 'conflict';
+                }
+            }
+        });
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await runUntil(notices.page, 0);
+        setPageTime(notices.page, 3_750);
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: 1_250 });
+        await admit(notices.page, { seq: 3, priorSeq: 2 });
+        await runUntil(notices.page, 7_000);
+
+        expect(lost.writes).toBeGreaterThan(0);
+        expect(notices.heard).toEqual([1, 'held-message-expired 2-2', 3]);
+    });
+});
+
 describe('a session whose app fails a copy that a claim keeps past its lifetime', () => {
     // Each claim keeps the copy until its own lease ends: a retry claimed before the lifetime ended, as the first. A retry
     // due after it is claimed by no one: the copy's row ends with its lifetime, and the copy is told unfinished once the
