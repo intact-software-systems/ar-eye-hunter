@@ -181,6 +181,8 @@ const fans = [
     [15, -20, .8]
 ];
 
+export const reefArt = { pearl, tower, coral, scallop, kelp };
+
 export function createDeepBlue(world: FjordWorld, ride: WorldObject): FjordWorld {
     return {
         ...world,

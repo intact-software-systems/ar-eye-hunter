@@ -21,6 +21,12 @@ test('follow the shells to Singing Cove with sound muted and walk back', async (
     await expect(button(page, 'Interact with Singing Cove')).toBeVisible({ timeout: 45000 });
     await page.keyboard.up('w');
     await picture(page, 'cave');
+    await page.keyboard.down('w');
+    const pearl = button(page, 'Interact with Royal pearl');
+    await expect(pearl).toBeVisible({ timeout: 45000 });
+    await page.keyboard.up('w');
+    await pearl.click();
+    await picture(page, 'pearl');
     await page.keyboard.down('s');
     await expect(button(page, 'Interact with Shell Harbour')).toBeVisible({ timeout: 45000 });
     await page.keyboard.up('s');

@@ -165,3 +165,7 @@ When the friends suggest a game, choose **Join in**. Tap either portrait to send
 ### Find Singing Cove
 
 Choose **Build → Games → Sandbox** in a spare world. Confirming replaces its landscape and objects. Follow the shells between the parked rides to the sandstone path under the hill. They light up and play a tune. Replay either golden shell, or follow the colours back to the striped pad with sound off.
+
+### Beneath the tide
+
+Keep going through Singing Cove. Swim straight ahead to ring the **Royal pearl**, pilot the editable **Pearl boat** on the left, or open **Dry stairs** on the right to walk below sea level. Reverse the boat to the landing before stepping out. The gold shells lead home.
