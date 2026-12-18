@@ -71,6 +71,7 @@ function reportSubmission(session: StudioSession) {
     session.message(
         session.room?.edits.waitingForOwner
             ? 'Your draft is waiting for owner review.'
-            : 'Waiting for the room to confirm the change.'
+            : 'Waiting for the room to confirm the change.',
+        'waiting'
     );
 }

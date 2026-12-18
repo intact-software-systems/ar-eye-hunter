@@ -115,7 +115,7 @@ function EnterWorld({ studio, audio, resume }: Pick<StudioHeaderProps, 'studio' 
 
 function SaveState({ studio, showWorlds }: { studio: Studio; showWorlds: () => void; }) {
     const room = studio.room;
-    const { status, draftSaving, mode, draftNotice } = studio.snapshot();
+    const { status, draftSaving, mode, draftNotice, noticeKind } = studio.snapshot();
     if (room) {
         return (
             <button className="save" onClick={showWorlds}>
@@ -127,22 +127,34 @@ function SaveState({ studio, showWorlds }: { studio: Studio; showWorlds: () => v
             </button>
         );
     }
-    const saving = (draftSaving || studio.savingPlacement) && status === 'Saved';
-    const label = saving ? 'Saving' : status;
+    const creating = mode === 'Create';
+    const checking = status === 'Saved' && creating && !!draftNotice;
+    const saving = status === 'Saving' || status === 'Saved' && (draftSaving || studio.savingPlacement);
+    const failed = status === 'Retry' || status === 'Conflict' || checking;
+    const label = checking ? 'Check draft' : saving ? 'Saving' : status;
+    let detail: string = label;
+    if (studio.savingPlacement) {
+        detail = 'Saving copy';
+    }
+    else if (creating && status === 'Saved' && !checking) {
+        detail = draftSaving ? 'Saving draft' : 'Draft saved';
+    }
+
     return (
-        <button
+        <div
             className="save"
-            disabled={status !== 'Retry'}
-            onClick={() => void studio.files.save()}
-            aria-label={draftNotice && mode === 'Create' ? 'Check draft' : label}
+            aria-live={noticeKind === 'saving-copy' ? 'off' : undefined}
+            role={failed ? 'alert' : 'status'}
+            data-saving={saving}
         >
-            {mode !== 'Create' || status !== 'Saved'
-                ? label
-                : draftNotice
-                ? 'Check draft'
-                : saving
-                ? 'Saving draft'
-                : 'Draft saved'}
-        </button>
+            {status === 'Retry' && <span>Failed</span>}
+            <button
+                disabled={status !== 'Retry'}
+                onClick={() => void studio.files.save()}
+                aria-label={label}
+            >
+                <span>{detail}</span>
+            </button>
+        </div>
     );
 }

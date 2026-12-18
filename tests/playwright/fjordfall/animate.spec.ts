@@ -104,6 +104,7 @@ test('draw and correct a route on the landscape before enabling Move', async ({ 
     await button(page, 'Undo point').click();
     await expect(page.getByLabel('Route point 2')).toHaveCount(0);
     await button(page, 'Save path').click();
+    await expect(page.getByRole('status').filter({ hasText: 'Path saved' })).toBeVisible();
     await expect(button(page, 'Saved')).toBeVisible();
     await page.reload();
     const { world } = await worldFile(page);

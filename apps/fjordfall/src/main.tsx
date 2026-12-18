@@ -1,4 +1,3 @@
-import { X } from 'lucide-react';
 import {
     useEffect,
     useRef,
@@ -8,6 +7,7 @@ import {
 import { createRoot } from 'react-dom/client';
 
 import { StudioHeader } from './controls/actions/studio-header.tsx';
+import { StudioNotice } from './controls/actions/studio-notice.tsx';
 import { ReturnToPlay } from './controls/return-to-play.ts';
 import { DevicePreferences } from './controls/settings/device-settings.tsx';
 import { SoundBank } from './controls/sound-bank.ts';
@@ -132,12 +132,7 @@ function Workspace({ studio, audio, view, returnToPlay, challengeState, home }: 
                 <RevisionPreview studio={studio} />
                 {studio.room && view.mode !== 'Play' && <RoomNote room={studio.room} drawing={view.mode === 'Draw'} />}
                 {view.draftNotice && <div role="status" className="draft-warning">{view.draftNotice}</div>}
-                {view.notice && (
-                    <button role="alert" className="notice" onClick={() => studio.message('')}>
-                        {view.notice}
-                        <X />
-                    </button>
-                )}
+                <StudioNotice studio={studio} workshop={false} />
             </div>
         </ChallengeGuide>
     );

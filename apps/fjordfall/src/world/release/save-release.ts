@@ -1,7 +1,7 @@
 import type { StudioSession } from '../studio/studio-session.ts';
 import type { WorldLibrary } from '../world-library.ts';
 
-export async function saveRelease(session: StudioSession, release: WorldLibrary.Release) {
+export async function saveRelease(session: StudioSession, release: WorldLibrary.Release, launch: boolean) {
     const view = session.view;
     const here = release.target === view.world;
     const workspace = session.tabs.snapshot(view);
@@ -20,7 +20,7 @@ export async function saveRelease(session: StudioSession, release: WorldLibrary.
         !session.disposed && !session.room && session.view.mode === 'Create' &&
         session.view.world === view.world && session.view.draft === view.draft;
     session.archiving = true;
-    session.publish({ notice: 'Saving creation…' });
+    session.message(launch ? 'Saving copy for launch…' : 'Saving copy…', 'saving-copy');
     try {
         const saved = await session.files.saveRelease(release, current, workspace);
         if (!saved || session.disposed) {
@@ -29,7 +29,11 @@ export async function saveRelease(session: StudioSession, release: WorldLibrary.
         session.tabs.building.record({ world: release.target, expected: saved.world });
         if (here) {
             if (!current()) {
-                session.publish({ ...saved, notice: 'Copy saved. Your current edit is still open.' });
+                session.publish({
+                    ...saved,
+                    notice: 'Copy saved. Your current edit is still open.',
+                    noticeKind: 'success'
+                });
                 session.saveWorkspace();
                 return;
             }

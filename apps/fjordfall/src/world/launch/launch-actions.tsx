@@ -46,7 +46,6 @@ export function LaunchActions({ children, model, source, trial, studio, destinat
                 {trial.item.disabledRules?.length
                     ? <small role="status">Reconnect missing rule targets in Build.</small>
                     : null}
-                {view.notice && <small role="status">{view.notice}</small>}
             </div>
             <div className="release-actions">
                 {(replacing || dry) && (

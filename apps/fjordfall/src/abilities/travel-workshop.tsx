@@ -5,6 +5,7 @@ import {
     useState
 } from 'react';
 
+import { WorkshopFeedback } from '../controls/actions/studio-notice.tsx';
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import { PhysicsSliders } from '../world/build/physical-properties.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
@@ -115,13 +116,15 @@ export function TravelWorkshop(props: TravelWorkshopProps) {
     }
     if (launching && typeof model !== 'string') {
         return (
-            <LaunchStudio
-                studio={studio}
-                source={original}
-                travel={{ model, kind: name === 'Fly' ? 'Bird' : 'Vehicle' }}
-                back={() => launch(false)}
-                cancel={cancel}
-            />
+            <WorkshopFeedback studio={studio} localAlert={false}>
+                <LaunchStudio
+                    studio={studio}
+                    source={original}
+                    travel={{ model, kind: name === 'Fly' ? 'Bird' : 'Vehicle' }}
+                    back={() => launch(false)}
+                    cancel={cancel}
+                />
+            </WorkshopFeedback>
         );
     }
     return (

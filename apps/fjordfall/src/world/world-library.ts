@@ -2,9 +2,14 @@ import type { RallarDataStore } from '@shared-web/browser/rallar-data.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
-import { type LibraryVersion } from '../library/library-version.ts';
+
+import type { LibraryVersion } from '../library/library-version.ts';
 import { readWorkingDrafts } from '../library/working-drafts.ts';
-import { createWorld, type FjordWorld, type WorldObject } from './fjord-world.ts';
+import {
+    createWorld,
+    type FjordWorld,
+    type WorldObject
+} from './fjord-world.ts';
 import { VersionStorage } from './storage/version-storage.ts';
 import { type WorkspaceSlot } from './storage/workspace-slot.ts';
 import { WorkspaceStorage } from './storage/workspace-storage.ts';
@@ -202,7 +207,7 @@ export class WorldLibrary {
                 return await this.dependencies.exclusive(() => this.writeRelease(open, release, current));
             }
             catch {
-                return Either.ofLeft('Could not save this creation. Check available storage.');
+                return Either.ofLeft('Could not save the copy. Check available storage.');
             }
         });
     }
@@ -263,7 +268,7 @@ export class WorldLibrary {
         return Either.ofLeft(
             status === 'Conflict'
                 ? 'This world changed. Reopen it before releasing a copy.'
-                : 'Could not save this creation. Check available storage.'
+                : 'Could not save the copy. Check available storage.'
         );
     }
     private async readRelease(world: FjordWorld) {

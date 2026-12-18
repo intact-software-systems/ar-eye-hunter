@@ -81,7 +81,8 @@ async function copyRevision(session: StudioSession, staged: RevisionPreview, res
         draftCopyOf: staged.before.id,
         selected: copy.draft.id,
         draftSource,
-        notice: 'Original saved in My library under ' + copy.version.folder + '.'
+        notice: 'Original saved in My library under ' + copy.version.folder + '.',
+        noticeKind: 'success'
     });
 }
 function applyRevision(session: StudioSession, { after, kind }: RevisionPreview) {

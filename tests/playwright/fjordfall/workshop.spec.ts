@@ -222,7 +222,7 @@ test('redrawing a copy puts the original in My library', async ({ page }) => {
     await page.getByLabel('Drawing canvas').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Create a copy').click();
-    await expect(page.getByRole('alert')).toContainText('Original saved');
+    await expect(page.getByRole('status').filter({ hasText: 'Original saved in My library' })).toBeVisible();
     await button(page, 'Worlds').click();
     await page.getByText('My library', { exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Workshop originals' })).toBeVisible();
@@ -426,8 +426,8 @@ test('find a guided boat, edit it and remember completed learning after reload',
     await page.getByLabel('Drawing canvas').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Create a copy').click();
-    await expect(page.getByRole('alert')).toContainText('Original saved');
-    await page.getByRole('alert').click();
+    await expect(page.getByRole('status').filter({ hasText: 'Original saved in My library' })).toBeVisible();
+    await button(page, 'Dismiss notice').click();
     await button(page, 'Actions').click();
     await button(page, 'Abilities').click();
     await button(page, 'Float').click();
@@ -514,7 +514,9 @@ test('hold completion until durable and never count an unrelated duplicate', asy
     await expect(button(page, 'Saved')).toBeVisible();
     await page.evaluate(holdWorldSave, false);
     await button(page, 'Place').click();
-    await expect(button(page, 'Saving')).toBeVisible();
+    const progress = page.getByRole('banner').getByRole('status');
+    await expect(progress).toContainText('Saving copy');
+    await expect(progress).not.toHaveAttribute('aria-live', 'off');
     await expect(button(page, 'Boat complete')).toHaveCount(0);
     await page.evaluate(() => document.dispatchEvent(new Event('release-save')));
     await button(page, 'Boat complete').click();

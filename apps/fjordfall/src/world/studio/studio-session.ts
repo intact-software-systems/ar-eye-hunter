@@ -1,4 +1,5 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
+
 import { RoomCopies } from '../../library/room-copies.ts';
 import type { RoomSession } from '../../multiplayer/room-session.ts';
 import { type PartTool } from '../../parts/part-selection.ts';
@@ -6,7 +7,13 @@ import { GraphicsQuality, type Quality } from '../../scene/graphics-quality.ts';
 import type { TerrainTool } from '../../terrain/terrain-editor.tsx';
 import { CompanionChoice } from '../companion-choice.ts';
 import { StudioFiles } from '../studio-files.ts';
-import { openStudioView, updateStudioView, workspaceChanged, type BuildTool, type StudioView } from '../studio-view.ts';
+import {
+    openStudioView,
+    updateStudioView,
+    workspaceChanged,
+    type BuildTool,
+    type StudioView
+} from '../studio-view.ts';
 import type { Studio } from '../studio.ts';
 import { Workspaces } from '../workspaces.ts';
 
@@ -126,8 +133,8 @@ export class StudioSession {
         this.graphics.choose(choice);
         this.publish({});
     }
-    message(notice: string) {
-        this.publish({ notice });
+    message(notice: string, noticeKind?: StudioView['noticeKind']) {
+        this.publish({ notice, noticeKind });
     }
     released?: string | { readonly visit: string; readonly become?: true; };
     takeRelease() {

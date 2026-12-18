@@ -66,6 +66,7 @@ export interface StudioView {
     readonly tool: BuildTool;
     readonly ink: number;
     readonly notice: string;
+    readonly noticeKind?: 'success' | 'waiting' | 'saving-copy';
     readonly status: WorldLibrary.Status;
     readonly busy: boolean;
     readonly placement: PlacementKind;
@@ -150,6 +151,7 @@ export function updateStudioView(view: StudioView, change: Partial<StudioView>) 
     const draftCopyOf = 'draft' in change && change.draft?.id !== view.draft?.id ? undefined : view.draftCopyOf;
     const next = {
         ...view,
+        noticeKind: change.notice === undefined ? view.noticeKind : change.noticeKind,
         revision,
         outline: resolveOutlinePreview(view, change),
         multi,

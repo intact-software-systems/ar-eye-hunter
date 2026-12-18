@@ -1,3 +1,4 @@
+.workshop-session { display: contents; }
 dialog.swim-workshop {
     width: min(94vw, 760px);
     max-height: 94dvh;
@@ -134,7 +135,7 @@ dialog.swim-workshop {
         width: min(94vw, 1080px);
         grid-template-columns: minmax(0, 1fr) 370px;
     }
-    .swim-workshop:has(.swim-settings) > :is(.row:first-child, [role=alert]) { grid-column: 1/-1; }
+    .swim-workshop:has(.swim-settings) > .workshop-session > :is(.row:first-child, [role=alert]) { grid-column: 1/-1; }
 }
 
 .preview-failure {
@@ -161,7 +162,7 @@ dialog.swim-workshop {
         grid-template-columns:minmax(0, 1fr) 410px;
         gap:10px;
     }
-    .swim-workshop:has(.release-controls + fieldset) > :is(.row:first-child,[role=alert]) {grid-column:1/-1;}
+    .swim-workshop:has(.release-controls + fieldset) > .workshop-session > :is(.row:first-child,[role=alert]) {grid-column:1/-1;}
     .swim-workshop:has(.release-controls + fieldset) .swim-window {grid-column:1; grid-row:span 6;}
     .swim-workshop:has(.release-controls + fieldset) fieldset {gap:8px;}
     .swim-workshop:has(.release-controls + fieldset) fieldset button {flex-basis:104px;}
@@ -201,7 +202,7 @@ dialog.swim-workshop {
         width: min(94vw,1080px);
         grid-template-columns: minmax(0,1fr) clamp(255px,36vw,350px);
     }
-    .swim-workshop:has(.motion-picker) > :is(.row:first-child,[role=alert]) { grid-column: 1/-1; }
+    .swim-workshop:has(.motion-picker) > .workshop-session > :is(.row:first-child,[role=alert]) { grid-column: 1/-1; }
     .swim-workshop:has(.motion-picker) .swim-window { min-height: min(50dvh,42vw); }
 }
 
@@ -262,12 +263,12 @@ dialog.swim-workshop[open]:has(.fin-editor) { padding:12px; gap:8px; scroll-padd
         grid-template-rows: auto minmax(0,1fr);
         grid-template-columns: minmax(0,1fr) clamp(274px,40vw,380px);
     }
-    .swim-workshop:has(.fin-editor) > :is(.row:first-child,[role=alert]) { grid-column:1/-1; }
+    .swim-workshop:has(.fin-editor) > .workshop-session > :is(.row:first-child,[role=alert]) { grid-column:1/-1; }
     .swim-workshop:has(.fin-editor) .swim-window { max-height: 76dvh; }
 }
 @media (max-width: 560px) {
     .fin-tray button, .fin-editor button { padding-inline:4px; font-size:14px; }
-    .swim-workshop:has(.fin-editor) > .row strong { padding:0; }
+    .swim-workshop:has(.fin-editor) > .workshop-session > .row strong { padding:0; }
 }
 
 @media(max-width: 560px) {

@@ -57,7 +57,10 @@ export async function releaseCreation(
         view.draftSource,
         studio.nextId()
     );
-    const saved = await studio.saveRelease({ target, item: placed, draft, intent: fresh ? 'create' : 'update' });
+    const saved = await studio.saveRelease(
+        { target, item: placed, draft, intent: fresh ? 'create' : 'update' },
+        !!play
+    );
     if (play && saved && studio.snapshot().world === saved) {
         if (companion) {
             const home = { world: saved.id, object: item.id, travelling: true };

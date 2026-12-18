@@ -556,7 +556,7 @@ test('workshop approval keeps the submitted shape out of the shared export until
     await button(guest.page, 'Apply changes').click();
     await expect(button(guest.page, 'In review')).toBeVisible();
     await button(guest.page, 'Create').click();
-    await expect(guest.page.getByRole('alert')).toContainText('waiting for owner review');
+    await expect(guest.page.getByRole('status').filter({ hasText: 'waiting for owner review' })).toBeVisible();
     await expect(guest.page.getByText(/Submitted.*owner review/i)).toBeVisible({ timeout: 1500 });
     await expect(button(page, 'Review 1')).toBeVisible();
     expect((await exported(page)).objects[0].sketch.depth).toBe(6);
@@ -570,7 +570,7 @@ test('workshop approval keeps the submitted shape out of the shared export until
     await expect(button(page, 'Approve changes')).toBeFocused({ timeout: 1500 });
     await button(page, 'Return draft').click();
     await page.keyboard.press('Escape');
-    await expect(guest.page.getByRole('alert')).toContainText('returned your draft');
+    await expect(guest.page.getByRole('alert').filter({ hasText: 'returned your draft' })).toBeVisible();
     await button(guest.page, 'Create').click();
     await button(guest.page, 'Shape').click();
     await expect(guest.page.getByRole('slider', { name: /Depth/ })).toHaveValue('1');
@@ -580,7 +580,9 @@ test('workshop approval keeps the submitted shape out of the shared export until
     await page.keyboard.press('Escape');
     await expect(button(page, 'Host · 2')).toBeVisible();
     await expect(button(guest.page, 'Guest · 2')).toBeVisible();
-    await expect(guest.page.getByText(/accepted in shared version 2/i)).toBeVisible({ timeout: 2000 });
+    await expect(guest.page.getByRole('status').filter({ hasText: /accepted in shared version 2/i })).toBeVisible({
+        timeout: 2000
+    });
     expect((await exported(page)).objects[0].sketch.depth).toBe(1);
     await leave(guest.page);
     await leave(page);

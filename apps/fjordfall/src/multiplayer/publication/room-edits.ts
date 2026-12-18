@@ -27,6 +27,7 @@ export interface RoomChange {
 
 export class RoomEdits {
     private pending?: PendingEdit;
+    private confirmation = '';
     private observed?: Revision;
     private readonly current: () => Revision;
     private readonly submitProposal: (proposal: Proposal) => Promise<void>;
@@ -47,6 +48,9 @@ export class RoomEdits {
         if (this.pending && now > this.pending.expires) {
             this.reject(this.pending.id, 'Edit unconfirmed. Check the room and try again.');
         }
+    }
+    get lastConfirmation() {
+        return this.confirmation;
     }
     get saving() {
         return !!this.pending;
@@ -136,11 +140,13 @@ export class RoomEdits {
             this.edit(rebased.right, edit.nextLease);
         }
         const revision = edit.id === entry.author ? entry.revision : edit.accepted;
-        const confirmation = edit.lease && revision ? 'Changes accepted in shared version ' + revision + '.' : '';
+        this.confirmation = edit.lease && revision && !rebased.left
+            ? 'Changes accepted in shared version ' + revision + '.'
+            : '';
         this.changed({
             peerEdit,
             world: rebased.right ?? entry.world,
-            notice: rebased.left ?? confirmation,
+            notice: rebased.left ?? this.confirmation,
             resetHistory: !rebased.right
         });
     }

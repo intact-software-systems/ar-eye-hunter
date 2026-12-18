@@ -253,6 +253,7 @@ it('does not navigate away from a newer draft while a placement commits', async 
     });
     await releaseCreation(studio, trial);
     expect(studio.snapshot()).toMatchObject({ busy: false, mode: 'Create', draft: { name: 'Still editing' } });
+    expect(studio.snapshot()).toMatchObject({ notice: 'Copy saved. Your current edit is still open.', noticeKind: 'success' });
     expect(studio.snapshot().world).toEqual(slots.get(world.id)?.world);
     expect(versions.size).toBe(1);
     await studio.dispose();

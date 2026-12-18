@@ -129,8 +129,8 @@
     grid-template: var(--space) / var(--space) var(--dock-width);
     gap: 8px;
 }
-.board:has(.live-drawing) .ink-area { container-type: size; }
-@container (width < 320px) or (height < 220px) {
+.board .ink-area { container-type: size; }
+@container (width < 300px) or (height < 256px) {
     .ink-area .guide {
         width: min(100%, 280px);
         transform: translate(-50%, -50%);

@@ -110,8 +110,10 @@ function useWorldImport(studio: Studio): WorldImport {
 function WorldScope({ status }: { readonly status: WorldLibrary.Status; }) {
     return (
         <small>
-            {status === 'Saved' && 'Saved in this browser, visible to anyone using this profile. '}
-            {status === 'Saving' && 'Saving… '}
+            <span role="status" className="file-save" data-saving={status === 'Saving'}>
+                {status === 'Saved' && 'Saved in this browser, visible to anyone using this profile. '}
+                {status === 'Saving' && 'Saving… '}
+            </span>
             Export this world only. Import opens a new copy.
         </small>
     );

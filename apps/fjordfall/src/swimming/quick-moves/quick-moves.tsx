@@ -7,7 +7,11 @@ import { useId, useState } from 'react';
 
 import { AbilityIcon } from '../../abilities/ability-icon.tsx';
 import { releaseCreation } from '../../world/release-creation.ts';
-import { proposeMoves, type MoveOffer, type QuickMovesProps } from './propose-moves.ts';
+import {
+    proposeMoves,
+    type MoveOffer,
+    type QuickMovesProps
+} from './propose-moves.ts';
 
 import './quick-moves.css';
 
@@ -47,7 +51,6 @@ export function QuickMoves(props: QuickMovesProps) {
             {offers.length < 4 && (
                 <small>No safe start for some moves. Check abilities or choose a world manually.</small>
             )}
-            {view.notice && <small role="status">{view.notice}</small>}
         </div>
     );
 }

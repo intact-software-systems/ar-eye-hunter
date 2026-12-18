@@ -75,13 +75,11 @@ export class StudioFiles {
         const worlds = status === 'Saved'
             ? [world, ...this.snapshot().worlds.filter((item) => item.id !== world.id)]
             : this.snapshot().worlds;
-        this.publish({
-            status,
-            worlds,
-            notice: status === 'Conflict'
-                ? 'Changed in another tab. Export your edits before reloading.'
-                : this.snapshot().notice
-        });
+        if (status === 'Conflict') {
+            this.publish({ status, worlds, notice: 'Changed in another tab. Export your edits before reloading.' });
+            return;
+        }
+        this.publish({ status, worlds });
     }
     async switchWorld(
         destination: FjordWorld | string,
@@ -160,7 +158,7 @@ export class StudioFiles {
         const saved = { world, worlds, notice, draftNotice: draftNotice ?? '' };
         if (!here) {
             if (!current()) {
-                this.publish({ worlds, notice: 'Copy saved. Your current edit is still open.' });
+                this.publish({ worlds, notice: 'Copy saved. Your current edit is still open.', noticeKind: 'success' });
                 return;
             }
             this.publish({ ...saved, selected: item.id }, next);

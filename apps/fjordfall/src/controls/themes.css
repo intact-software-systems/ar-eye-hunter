@@ -47,7 +47,28 @@
 
 [data-theme="High contrast"] button:disabled { opacity: .72; }
 [data-theme="High contrast"] button[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--mint); }
-[data-theme="High contrast"] .home-screen .home-intro h1 { background: black; }
+[data-theme="High contrast"] .home-screen .home-intro h1 {
+    -webkit-text-stroke: 2px black;
+    paint-order: stroke fill;
+    text-shadow: 0 4px black;
+}
+
+[data-theme="Light"] .guide :is(strong, span) {
+    justify-self: center;
+    padding-inline: 4px;
+    border-radius: 4px;
+    background: #111e35;
+    max-width: calc(100vw - 16px);
+}
+[data-theme="Light"] .guide .more-starters {
+    background: var(--ui-control);
+    color: var(--ui-text);
+}
+[data-theme="Light"] .guide :is(strong, span),
+[data-theme="Light"] .awakening strong {
+    color: white;
+    text-shadow: 0 1px 4px #061322;
+}
 
 /* Scrollable tool strips clip focus rings drawn outside their first and last buttons. */
 [data-theme]:not([data-theme="Dark"]) :is(.tools, .colours, .ink-strip) button:focus-visible {
@@ -100,9 +121,9 @@
     padding: 4px;
 }
 .travel-parts .recipe-fields > button.primary { min-height: 48px; }
-:is(.travel-parts, .companion-menu, .inspector, .release-actions) button:enabled:active {
-    box-shadow: inset 0 3px 4px #0006;
-    filter: brightness(.85);
+[data-theme] button:enabled:active {
+    box-shadow: inset 0 5px currentColor;
+    transition: none;
 }
 :is(.travel-parts, .companion-menu, .inspector, .release-actions) button:disabled {
     border: 1px dashed currentColor;
@@ -117,4 +138,78 @@ button[aria-busy=true] svg { display: none; }
 button[aria-busy=true]::before {
     content: "…" / "";
     font-weight: bold;
+}
+
+.studio-bar .save[role] {
+    display: grid;
+    position: relative;
+    place-items: center;
+    padding: 0;
+}
+.studio-bar .save button {
+    width: 100%;
+    padding: 0;
+    font-size: inherit;
+    line-height: inherit;
+    color: inherit;
+    opacity: 1;
+    gap: 0;
+    flex-direction: column;
+}
+.save[role]::before { display: none; }
+.save[role] button::before, .file-save:not(:empty)::before { content: "✓ " / ""; }
+.save[role] button::before { font-weight: 900; }
+.save[role] > span {
+    position: absolute;
+    top: 8px;
+    pointer-events: none;
+}
+.save[role] button:enabled {
+    padding-top: 16px;
+    border: 1px solid currentColor;
+}
+.save[role] button:enabled::before { display: none; }
+.save[role] > span::before, .save[role=alert] button::before { content: "! " / ""; }
+.file-save { color: var(--mint); font-weight: bold; }
+.save[role=status][data-saving=true] button::before, .file-save[data-saving=true]::before {
+    content: "… " / "";
+}
+.studio :is(.notice, .workshop-notice) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    padding: 4px 8px;
+    min-height: 48px;
+    background: var(--ui-panel, #121c26);
+    border: 1px solid currentColor;
+    border-radius: 12px;
+    overflow-wrap: anywhere;
+    color: var(--mint);
+}
+.studio :is(.notice, .workshop-notice) span { flex: 1; }
+.studio :is(.notice, .workshop-notice) button {
+    padding: 0;
+    border: none;
+    background: transparent;
+    flex: none;
+}
+.studio :is(.notice, .workshop-notice) button::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+}
+.studio .workshop-notice {
+    flex: none;
+    grid-column: 1/-1;
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+}
+.studio:has(.swim-workshop[open]) > .notice { display: none; }
+.studio :is(.notice, .workshop-notice, .save, .file-save)[data-saving=true] {
+    color: var(--ui-text, #eff6fa);
+}
+.studio :is(.notice, .workshop-notice, .save)[role=alert] {
+    color: var(--ui-warning, #ffbd86);
 }

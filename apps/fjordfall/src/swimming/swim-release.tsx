@@ -53,7 +53,6 @@ export function SwimRelease(
                     : 'Release starts on shore. Place opens Build. Your original stays in ' + view.world.name + '.'}
             </small>
             {!!fish.disabledRules?.length && <small role="status">Reconnect missing rule targets in Build.</small>}
-            {view.notice && <span role="status">{view.notice}</span>}
             <div className="release-actions">
                 <button className="primary" disabled={disabled} onClick={() => release(true)}>
                     {size ? 'Release at ' + size : 'Release fish'}

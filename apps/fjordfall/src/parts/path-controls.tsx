@@ -15,7 +15,7 @@ export function PathControls({ tool, studio, item }: RuleFocus & { readonly tool
     function save() {
         if (result.item && studio.selection === item && studio.update(result.item)) {
             close();
-            studio.message('Path saved. Enter world to see it move.');
+            studio.message('Path saved. Enter world to see it move.', 'success');
         }
     }
     return (

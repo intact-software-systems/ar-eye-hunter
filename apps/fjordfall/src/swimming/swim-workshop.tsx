@@ -1,8 +1,15 @@
 import { Waves } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState
+} from 'react';
 
 import type { Gait, TravelControl } from '../abilities/travel-design.ts';
 import { TravelWorkshop } from '../abilities/travel-workshop.tsx';
+import { WorkshopFeedback } from '../controls/actions/studio-notice.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
 import { FaceWorkshop } from '../drawing/face-workshop.tsx';
 import { designSwimmer, type SwimmerDesign } from '../drawing/swimmer-design.ts';
@@ -12,10 +19,23 @@ import { LaunchStudio } from '../world/launch/launch-studio.tsx';
 import type { Studio } from '../world/studio.ts';
 import { toSwimEditWorld } from './edit-swimming.tsx';
 import { FinButton } from './fin-editor.tsx';
-import { motionPreview, useMotionFocus, type QuickMotion } from './motion-picker.tsx';
-import { prepareIsland, swimTrial, type SwimRecipe } from './prepare-island.ts';
+import {
+    motionPreview,
+    useMotionFocus,
+    type QuickMotion
+} from './motion-picker.tsx';
+import {
+    prepareIsland,
+    swimTrial,
+    type SwimRecipe
+} from './prepare-island.ts';
 import { useWorkshopNavigation } from './use-workshop-navigation.ts';
-import { Awakening, WorkshopChoices, WorkshopControls, WorkshopPreview } from './workshop-choices.tsx';
+import {
+    Awakening,
+    WorkshopChoices,
+    WorkshopControls,
+    WorkshopPreview
+} from './workshop-choices.tsx';
 
 import './swim-workshop.css';
 
@@ -34,17 +54,19 @@ interface SessionProps extends WorkshopProps {
 
 const steps = ['Bring to life', 'Swim', 'Choose world', 'Release fish'] as const;
 
+const firstSwim: SwimRecipe = {
+    kind: 'Swim',
+    speed: 2,
+    personality: 'Curious',
+    nearby: false,
+    radius: 6
+};
+
 export function SwimWorkshop(props: WorkshopProps) {
     const dialog = useRef<HTMLDialogElement>(null);
     const editing = !!props.studio.snapshot().editing;
     const [open, setOpen] = useState(false);
-    const [recipe, change] = useState<SwimRecipe>({
-        kind: 'Swim',
-        speed: 2,
-        personality: 'Curious',
-        nearby: false,
-        radius: 6
-    });
+    const [recipe, change] = useState<SwimRecipe>(firstSwim);
     function show() {
         if (!editing) {
             props.audio.cue('Release');
@@ -71,7 +93,6 @@ export function SwimWorkshop(props: WorkshopProps) {
                 aria-label={editing ? 'Swim direction and fin' : 'Bring to life'}
                 className="swim-workshop"
                 ref={dialog}
-                inert={props.studio.savingPlacement}
                 onCancel={(event) => {
                     if (props.studio.savingPlacement) {
                         event.preventDefault();
@@ -190,18 +211,22 @@ function WorkshopSession(props: SessionProps) {
     }
     if (launching) {
         return (
-            <LaunchStudio
-                studio={studio}
-                source={source}
-                travel={launching === 'Companion' ? { kind: 'Companion', model: companionModel(source) } : undefined}
-                back={() => launch(undefined)}
-                cancel={close}
-            />
+            <WorkshopFeedback studio={studio} localAlert={false}>
+                <LaunchStudio
+                    studio={studio}
+                    source={source}
+                    travel={launching === 'Companion'
+                        ? { kind: 'Companion', model: companionModel(source) }
+                        : undefined}
+                    back={() => launch(undefined)}
+                    cancel={close}
+                />
+            </WorkshopFeedback>
         );
     }
     const title = workshop.finEdit ? 'Swim & fin' : area ? 'Choose area' : recipes ? 'Motion recipes' : steps[step];
     return (
-        <>
+        <WorkshopFeedback studio={studio} localAlert={!!workshop.finEdit}>
             <div className="row">
                 <button onClick={back}>Back</button>
                 <strong>{title}</strong>
@@ -216,6 +241,6 @@ function WorkshopSession(props: SessionProps) {
                     <WorkshopControls {...workshop} finish={finish} />
                 </>
             )}
-        </>
+        </WorkshopFeedback>
     );
 }
