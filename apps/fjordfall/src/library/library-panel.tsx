@@ -19,6 +19,18 @@ import { SaveVersionControls } from './save-version-controls.tsx';
 import type { WorkingDraft, WorkingDraftList } from './working-drafts.ts';
 import './library.css';
 
+export type ChangeVersions = (
+    work: Promise<Either<string, LibraryVersion[]>>
+) => Promise<Either<string, LibraryVersion[]>>;
+
+export interface LibraryActions {
+    readonly studio: Studio;
+    readonly close: () => void;
+    readonly save: (draft: Omit<LibraryVersion, 'id'> | WorkingDraft) => Promise<void>;
+    readonly message: (notice: string, cardId?: string) => void;
+    readonly cardNotice?: CardNotice;
+}
+
 interface LibraryProps {
     readonly expanded?: boolean;
     readonly visible?: boolean;
@@ -26,12 +38,14 @@ interface LibraryProps {
     readonly close: () => void;
     readonly children: ReactNode;
 }
-export interface LibraryActions {
-    readonly studio: Studio;
-    readonly close: () => void;
-    readonly save: (draft: Omit<LibraryVersion, 'id'> | WorkingDraft) => Promise<void>;
-    readonly message: (notice: string, cardId?: string) => void;
-    readonly cardNotice?: CardNotice;
+
+interface Versions {
+    readonly versions: LibraryVersion[];
+    readonly notice: string | CardNotice;
+    readonly message: LibraryActions['message'];
+    readonly busy: boolean;
+    readonly fileSession: number;
+    readonly change: ChangeVersions;
 }
 
 interface CardNotice {
@@ -41,6 +55,7 @@ interface CardNotice {
 
 interface CollectionProps {
     readonly versions: LibraryVersion[];
+    readonly ready: boolean;
     readonly actions: LibraryActions;
 }
 
@@ -52,14 +67,19 @@ interface LoadedLibrary {
 export function LibraryPanel({ studio, close, children, expanded, visible }: LibraryProps) {
     const [open, setOpen] = useState(expanded ?? false);
     const active = open && (visible ?? true);
-    const { versions, notice, message, busy, change } = useVersions(studio, active);
+    const { versions, notice, message, busy, change, fileSession } = useVersions(studio, active);
     const [account, setAccount] = useState(false);
     const actions: LibraryActions = {
         studio,
         close,
         message,
         cardNotice: typeof notice === 'string' ? undefined : notice,
-        save: (draft) => change(studio.files.saveVersion(draft))
+        save: async (draft) => {
+            const result = await change(studio.files.saveVersion(draft));
+            if (result.left) {
+                message(result.left);
+            }
+        }
     };
     return (
         <>
@@ -81,13 +101,12 @@ export function LibraryPanel({ studio, close, children, expanded, visible }: Lib
                 <fieldset disabled={busy}>
                     {typeof notice === 'string' && notice && <p role="alert">{notice}</p>}
                     <Collection versions={versions} actions={actions} ready={active && !busy} />
-                    <ImportVersion importFile={(file) => change(studio.files.importVersion(file))} />
                     <LibraryBackupPanel
+                        key={fileSession}
                         studio={studio}
                         versions={versions}
                         clearNotice={() => message('')}
-                        restore={(preview, choice, success) =>
-                            void change(studio.files.restoreVersions(preview, choice), success)}
+                        change={change}
                     />
                     <PatternLibrary />
                     <FinishLibrary />
@@ -99,16 +118,22 @@ export function LibraryPanel({ studio, close, children, expanded, visible }: Lib
     );
 }
 
-function useVersions(studio: Studio, active: boolean) {
+function useVersions(studio: Studio, active: boolean): Versions {
     const [versions, setVersions] = useState<LibraryVersion[]>([]);
     const [notice, setNotice] = useState<string | CardNotice>('');
     function message(text: string, cardId?: string) {
         setNotice(cardId ? { cardId, text } : text);
     }
+    const [fileSession, resetFiles] = useState(0);
     const [loaded, setLoaded] = useState<LoadedLibrary>();
     const [saving, setSaving] = useState(false);
     const revision = studio.files.libraryRevision;
     const ready = loaded?.studio === studio && loaded.revision === revision;
+    useEffect(() => {
+        if (!active) {
+            resetFiles((session) => session + 1);
+        }
+    }, [active]);
     useEffect(() => {
         if (!active) {
             setLoaded(undefined);
@@ -129,22 +154,22 @@ function useVersions(studio: Studio, active: boolean) {
             current = false;
         };
     }, [studio, revision, active, saving, ready]);
-    async function change(work: Promise<Either<string, LibraryVersion[]>>, success = '') {
+    const change: ChangeVersions = async (work) => {
         setSaving(true);
         message('');
         const result = await work;
-        result.fold(message, (entries) => {
-            setVersions(entries);
+        if (result.right) {
+            setVersions(result.right);
             // The result covers this write only. Reopening or a concurrent revision still needs a fresh read.
             setLoaded((previous) => previous && { studio, revision: revision + 1 });
-            message(success);
-        });
+        }
         setSaving(false);
-    }
-    return { versions, notice, message, busy: saving || !ready, change };
+        return result;
+    };
+    return { versions, notice, message, busy: saving || !ready, change, fileSession };
 }
 
-function Collection({ versions, actions, ready }: CollectionProps & { readonly ready: boolean; }) {
+function Collection({ versions, actions, ready }: CollectionProps) {
     const saveHeading = useRef<HTMLHeadingElement>(null);
     const { result, retry } = useWorkingDrafts(actions.studio, versions, ready);
     const heads = versionHeads(versions);
@@ -167,6 +192,26 @@ function Collection({ versions, actions, ready }: CollectionProps & { readonly r
             {result && !result.incomplete && !count && (
                 <p>Draw in Create, tap Make 3D, then open Worlds → My library → Save draft.</p>
             )}
+            <Folders heads={heads} versions={versions} actions={actions} />
+            {result && (result.drafts.length > 0 || result.incomplete) && (
+                <WorkingDrafts result={result} actions={actions} retry={retry} />
+            )}
+            <h3 ref={saveHeading} tabIndex={-1}>Save a version</h3>
+            <small>Versions stay in this browser. Open a copy to try changes.</small>
+            <SaveVersionControls actions={actions} versions={versions} />
+        </>
+    );
+}
+
+interface FolderProps {
+    readonly heads: LibraryVersion[];
+    readonly versions: LibraryVersion[];
+    readonly actions: LibraryActions;
+}
+
+function Folders({ heads, versions, actions }: FolderProps) {
+    return (
+        <>
             {[...new Set(heads.map((entry) => entry.folder))].map((folder) => (
                 <section key={folder} className="library-grid">
                     <h3>{folder}</h3>
@@ -183,17 +228,16 @@ function Collection({ versions, actions, ready }: CollectionProps & { readonly r
                     ))}
                 </section>
             ))}
-            {result && (result.drafts.length > 0 || result.incomplete) && (
-                <WorkingDrafts result={result} actions={actions} retry={retry} />
-            )}
-            <h3 ref={saveHeading} tabIndex={-1}>Save a version</h3>
-            <small>Versions stay in this browser. Open a copy to try changes.</small>
-            <SaveVersionControls actions={actions} versions={versions} />
         </>
     );
 }
 
-function useWorkingDrafts(studio: Studio, versions: LibraryVersion[], ready: boolean) {
+interface WorkingDraftState {
+    readonly result: WorkingDraftList | undefined;
+    readonly retry: () => void;
+}
+
+function useWorkingDrafts(studio: Studio, versions: LibraryVersion[], ready: boolean): WorkingDraftState {
     const [result, setResult] = useState<WorkingDraftList>();
     const [attempt, retry] = useState(0);
     const { worlds, busy, status, draftSaving } = studio.snapshot();
@@ -247,23 +291,5 @@ function WorkingDrafts({ result, actions, retry }: WorkingDraftProps) {
                 </>
             )}
         </section>
-    );
-}
-
-function ImportVersion({ importFile }: { readonly importFile: (file: File) => void; }) {
-    return (
-        <label>
-            Import library file<input
-                type="file"
-                accept=".json"
-                onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    event.target.value = '';
-                    if (file) {
-                        importFile(file);
-                    }
-                }}
-            />
-        </label>
     );
 }

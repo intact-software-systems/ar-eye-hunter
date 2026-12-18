@@ -197,11 +197,18 @@ export class StudioFiles {
             : await this.writeVersion(draft);
         return result.right ? this.readVersions() : Either.ofLeft<string, LibraryVersion[]>(result.left!);
     }
-    async importVersion(file: File) {
+    async importVersion(file: File, session?: AbortSignal) {
         const sequence = ++this.importSequence;
-        const result = await readVersionFile(file);
-        if (this.disposed || this.importSequence !== sequence || !result.right) {
-            return Either.ofLeft<string, LibraryVersion[]>(result.left ?? 'Import cancelled.');
+        if (session?.aborted) {
+            return Either.ofLeft<string, LibraryVersion[]>('Import cancelled.');
+        }
+        const read = readVersionFile(file);
+        const cancelled = session && new Promise<void>((resolve) => {
+            session.addEventListener('abort', () => resolve(), { once: true });
+        });
+        const result = cancelled ? await Promise.race([read, cancelled]) : await read;
+        if (session?.aborted || this.disposed || this.importSequence !== sequence || !result?.right) {
+            return Either.ofLeft<string, LibraryVersion[]>(result?.left ?? 'Import cancelled.');
         }
         return this.saveVersion({ ...result.right, parent: '' });
     }
