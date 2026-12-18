@@ -1,12 +1,13 @@
 import { AREA, resolveFaceInk } from '../extrusion.ts';
 import { applyShape } from './apply-shape.ts';
-import type { ProfileComputed, ProfileGuide } from './profile.ts';
+import type { ProfileComputed, ProfileCut, ProfileGuide } from './profile.ts';
 
-export function intersectProfile(guide: ProfileGuide, mask: readonly number[]): ProfileComputed {
+export function intersectProfile(guide: ProfileGuide, mask: readonly number[], other?: ProfileCut): ProfileComputed {
     const { visible, volume, at, item } = guide;
     const next = volume.cells.slice();
     const before = new Int32Array(AREA).fill(-1);
     const after = new Int32Array(AREA).fill(-1);
+    const narrowed = new Set<number>();
     const blocked = new Set<number>();
     // Increasing Z leaves the nearest block in each drawing pixel.
     visible.cells.forEach((ink, block) => {
@@ -15,11 +16,12 @@ export function intersectProfile(guide: ProfileGuide, mask: readonly number[]): 
         }
         before[block % AREA] = block;
         const pixel = at(block);
-        if (mask[pixel]) {
+        if (mask[pixel] && (!other || other.mask[other.guide.at(block)])) {
             after[block % AREA] = block;
         }
         else {
             next[block] = 0;
+            narrowed.add(block % AREA);
         }
     });
     const lost: number[] = [];
@@ -52,5 +54,5 @@ export function intersectProfile(guide: ProfileGuide, mask: readonly number[]): 
             lost
         };
     }
-    return { item: result.item, error: '', conflicts: [], lost };
+    return { item: result.item, error: '', conflicts: [], lost, narrowed };
 }

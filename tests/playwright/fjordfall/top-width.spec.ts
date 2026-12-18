@@ -27,6 +27,14 @@ async function sailboat(page: Page) {
     await outline([[24, 21], [15, 33], [24, 33], [24, 21]]);
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
+    // A full-depth hull gives both stencils six layers to trim.
+    await page.getByLabel('Shape preset').selectOption('Block');
+    const depth = page.getByRole('slider', { name: /^Depth/ });
+    const layers = Number(await depth.inputValue());
+    for (let i = 0; i < Math.abs(layers - 6); i++) {
+        await depth.press(layers > 6 ? 'ArrowLeft' : 'ArrowRight');
+    }
+    await expect(depth).toHaveValue('6');
     await button(page, 'Smooth').click();
     await button(page, 'Hide tools').click();
 }
@@ -59,7 +67,7 @@ test('taper a sailboat from above with two width strokes or four freehand trims'
     const map = dialog.getByLabel('Top blocks');
     const apply = button(page, 'Apply');
     const width = button(page, 'Width');
-    await expect(apply).toBeDisabled();
+    await expect(apply).toBeEnabled();
     await expect(width).toHaveAttribute('aria-pressed', 'true');
     await expect(map).toBeInViewport({ ratio: .99 });
     await picture(page, 'above');
@@ -96,21 +104,27 @@ test('taper a sailboat from above with two width strokes or four freehand trims'
     const trimmed = await stencil();
     await button(page, 'Restore').click();
     await width.click();
-    await expect(apply).toBeDisabled();
+    await expect(apply).toBeEnabled();
     await trim(28, 2);
     await trim(35, 3);
     await picture(page, 'width');
     await trim(28, 1);
-    await expect(apply).toBeDisabled();
+    await expect(apply).toBeEnabled();
     await button(page, 'Undo stroke').click();
     await expect(apply).toBeEnabled();
     await button(page, 'Right end').click();
     await expect(apply).toBeEnabled();
     await expect(button(page, 'Undo stroke')).toBeEnabled();
+    await expect(dialog.getByRole('status')).toContainText('Apply combines');
+    await picture(page, 'combined');
     await top.click();
     await button(page, 'Erase').click();
     expect(await stencil() === trimmed).toBe(true);
     await expect.poll(async () => freehand.equals(await preview.screenshot())).toBe(true);
+    await button(page, 'Right end').click();
+    await button(page, 'Undo stroke').click();
+    await expect(apply).toBeEnabled();
+    await top.click();
     await page.setViewportSize({ width: 568, height: 320 });
     await expect(apply).toBeInViewport({ ratio: 1 });
     await picture(page, 'landscape');

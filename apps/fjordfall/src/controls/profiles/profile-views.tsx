@@ -37,8 +37,18 @@ export function ProfileViews(props: ProfileProps) {
                 <ProjectionCanvas key={guide.side} trace side={label} view={view} palette={palette} apply={stroke} />
             </div>
             <div className="profile-side">
-                <strong>{top ? 'Side' : guide.side === 'Left' ? '← Side' : 'Side →'}</strong>
-                <OriginalView item={guide.item} lost={mask.some(Boolean) ? result.lost : []} />
+                <strong>
+                    {top
+                        ? (result.narrowed?.size ? 'Gold · thinner' : 'Side')
+                        : guide.side === 'Left'
+                        ? '← Side'
+                        : 'Side →'}
+                </strong>
+                <OriginalView
+                    item={guide.item}
+                    narrowed={top ? result.narrowed : undefined}
+                    lost={mask.some(Boolean) ? result.lost : []}
+                />
             </div>
             <div className="profile-model">
                 <ModelPreview
@@ -54,7 +64,9 @@ export function ProfileViews(props: ProfileProps) {
     );
 }
 
-function OriginalView({ item, lost }: { item: ProfileGuide['item']; lost: readonly number[]; }) {
+function OriginalView(
+    { item, lost, narrowed }: { narrowed?: ReadonlySet<number>; item: ProfileGuide['item']; lost: readonly number[]; }
+) {
     const ref = useRef<HTMLCanvasElement>(null);
     const view = useMemo(() => projectBlocks(item)[resolveDrawingSide(item.forward)], [item]);
     useLayoutEffect(() => {
@@ -62,9 +74,10 @@ function OriginalView({ item, lost }: { item: ProfileGuide['item']; lost: readon
         const missing = new Set(lost);
         function draw() {
             const { pen, step } = paintProjection(canvas, { view, palette: item.sketch.palette, cursor: -1 }, []);
-            pen.fillStyle = '#ff5068';
             view.blocks.forEach((block, i) => {
-                if (missing.has(block % AREA)) {
+                const removed = missing.has(block % AREA);
+                if (removed || narrowed?.has(block % AREA)) {
+                    pen.fillStyle = removed ? '#ff5068' : '#ffd04d9e';
                     pen.fillRect(i % view.width * step, Math.floor(i / view.width) * step, step, step);
                 }
             });
@@ -73,7 +86,7 @@ function OriginalView({ item, lost }: { item: ProfileGuide['item']; lost: readon
         observer.observe(canvas);
         draw();
         return () => observer.disconnect();
-    }, [item, view, lost]);
+    }, [item, view, lost, narrowed]);
     return <canvas ref={ref} role="img" aria-label="Original side" />;
 }
 

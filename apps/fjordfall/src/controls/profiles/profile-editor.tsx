@@ -71,7 +71,7 @@ function useStencil(guide: ProfileGuide, clearNotice: () => void) {
     function undo() {
         change({ history: history.slice(0, -1), tool });
     }
-    return { current, tool, stage, choose, undo, canUndo: !!history.length, otherStarted: !!other.history.length };
+    return { current, tool, stage, choose, undo, canUndo: !!history.length, otherMask: other.history.at(-1)?.mask };
 }
 
 function useProfile(props: ShapeDialogProps) {
@@ -80,9 +80,13 @@ function useProfile(props: ShapeDialogProps) {
     const [side, turn] = useState<ProfileGuide['side']>('Right');
     const guide = useMemo(() => profileGuide(item, side, source), [item, side, source]);
     const stencil = useStencil(guide, () => report(''));
-    const { current, stage, tool } = stencil;
+    const { current, stage, tool, otherMask } = stencil;
     const { mask } = current;
-    const result = useMemo(() => computeProfile(guide, mask), [guide, mask]);
+    const result = useMemo(() => {
+        const opposite = side === 'Top' ? 'Right' : 'Top';
+        const other = otherMask && { guide: profileGuide(item, opposite, source), mask: otherMask };
+        return computeProfile(guide, mask, other);
+    }, [guide, mask, otherMask, item, side, source]);
     function face(end: ProfileGuide['side']) {
         turn(end);
         report('');
@@ -107,7 +111,8 @@ function ProfileDialog(props: ShapeDialogProps) {
     const { guide, mask, result, notice, face, apply } = edit;
     const [yaw, turn] = useState(0);
     const blank = !mask.some(Boolean) && guide.mask.some(Boolean);
-    const issue = notice || (!blank && result.error);
+    const guidance = edit.otherMask && result.conflicts.length ? ' Check Top and the end view.' : '';
+    const issue = notice || (!blank && result.error && result.error + guidance);
     return (
         <dialog ref={ref} className="profile-editor" aria-label="Draw another view" onCancel={props.close}>
             <div className="profile-row">
@@ -152,9 +157,9 @@ function ProfileDialog(props: ShapeDialogProps) {
 }
 
 function ProfileHint({ edit, blank }: { edit: ReturnType<typeof useProfile>; blank: boolean; }) {
-    const { guide, tool, otherStarted, result } = edit;
+    const { guide, tool, otherMask, result } = edit;
     const top = guide.side === 'Top';
-    const active = top ? 'Top' : 'Front';
+    const active = top ? 'Top' : 'the end';
     let hint = 'Erase to trim or Clear to draw. Increase Depth first for more room.';
     if (blank) {
         hint = 'Draw inside the faint guide. Restore brings the whole shape back.';
@@ -167,8 +172,8 @@ function ProfileHint({ edit, blank }: { edit: ReturnType<typeof useProfile>; bla
     else if (result.item !== guide.item) {
         hint = 'Apply to keep this shape.';
     }
-    if (otherStarted) {
-        return <small role="status">Apply keeps only {active}. Reopen to add the other view.</small>;
+    if (otherMask && !blank) {
+        return <small role="status">Apply combines the end and Top. Restore resets only {active}.</small>;
     }
     return (
         <small role="status">

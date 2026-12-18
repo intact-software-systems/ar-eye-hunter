@@ -130,3 +130,21 @@ it('mirrors the untrimmed cuts and keeps independent edits through history', () 
     expect(drawn).toEqual(profileStencil(left.mask));
     expect(profileStroke(right, mirrorStencil(flipped, right.width), widen)).toEqual(cut);
 });
+
+it('intersects two trims at once and restores only the top trim', () => {
+    const side = profileGuide(boat, 'Right');
+    const top = profileGuide(boat, 'Top');
+    const row = side.mask.map((value, i) => i === side.width + 1 ? 0 : value);
+    const bow = top.mask.map((value, i) => i === top.width + 1 ? 0 : value);
+    const result = computeProfile(side, row, { guide: top, mask: bow });
+    expect(result.error).toBe('');
+    expect(computeVolume(result.item.sketch).count).toBe(40 * 14 * 6 - 40 - 14);
+    const restored = computeProfile(top, top.mask, { guide: side, mask: row });
+    expect(restored).toEqual(computeProfile(side, row));
+    const clash = computeProfile(top, top.mask.map((v, i) => i % top.width === 1 && i < 6 * top.width ? 0 : v), { guide: side, mask: row });
+    expect(clash.item).toBe(boat);
+    expect(clash.lost).toEqual([26 * 64 + 12]);
+    const outside = computeProfile(top, top.mask, { guide: side, mask: [1, ...row.slice(1)] });
+    expect(outside.error).toMatch(/front/i);
+    expect(outside.item).toBe(boat);
+});

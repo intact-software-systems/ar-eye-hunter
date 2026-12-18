@@ -104,3 +104,28 @@ it('keeps the eye mount exposed and preserves other camera addresses through gro
     const next = computeSpaceStroke(guide(item), [address(5, 7), address(7, 7)]);
     expect(next).toMatchObject({ faceDesign, camera, sketch: { depth: 8 } });
 });
+
+it.each(['Up', 'Across'] as const)('tapers perpendicular to %s and refuses a path crossing itself', (axis) => {
+    const plane = guide(base, axis);
+    const result = computeSpaceStroke(plane, [address(11, 8)], 'Taper');
+    if (typeof result === 'string') {
+        throw Error(result);
+    }
+    const { cells } = computeVolume(result.sketch);
+    const step = axis === 'Up' ? 1 : 64;
+    expect(cells[anchor + AREA + step]).toBe(4);
+    expect(cells[anchor + AREA - step]).toBe(4);
+    expect(cells[anchor + 6 * AREA + step]).toBe(0);
+    expect(cells[anchor + 6 * AREA]).toBe(4);
+    expect(computeSpaceStroke(plane, [address(9, 8), address(9, 6), address(7, 6), address(7, 9)], 'Taper')).toMatch(/cross/i);
+});
+
+it('rejects an overflowing ribbon and checks contacts away from its centre line', () => {
+    const edge = AREA - 1;
+    const corner = { ...base, sketch: { ...base.sketch, grid: base.sketch.grid.map((_, i) => i === edge ? 6 : 0) } };
+    const plane = guide(corner, 'Across', edge + 5 * AREA);
+    expect(computeSpaceStroke(plane, [address(9, 16)], 'Ribbon')).toMatch(/edge/);
+    const part = createPart({ id: 'pin', blocks: [anchor + 1], name: 'Pin', light: base.light });
+    const item = { ...base, parts: [{ ...part, locked: true }], sketch: { ...base.sketch, overrides: { [anchor + 1]: 4 } } };
+    expect(computeSpaceStroke(guide(item), [address(9, 8)], 'Ribbon')).toMatch(/part/);
+});

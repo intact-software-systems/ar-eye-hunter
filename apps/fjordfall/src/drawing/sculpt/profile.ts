@@ -116,9 +116,32 @@ export interface ProfileComputed {
     readonly error: string;
     readonly conflicts: readonly number[];
     readonly lost: readonly number[];
+    readonly narrowed?: ReadonlySet<number>;
 }
 
-export function computeProfile(guide: ProfileGuide, mask: readonly number[]): ProfileComputed {
+export interface ProfileCut {
+    readonly guide: ProfileGuide;
+    readonly mask: readonly number[];
+}
+
+export function computeProfile(guide: ProfileGuide, mask: readonly number[], other?: ProfileCut): ProfileComputed {
+    const error = checkMask(guide, mask);
+    if (error) {
+        return error;
+    }
+    if (other && (other.guide.item !== guide.item || checkMask(other.guide, other.mask))) {
+        const face = other.guide.side === 'Top' ? 'Top' : 'front end';
+        return {
+            item: guide.item,
+            error: 'Check the ' + face + ' guide for marks outside the shape.',
+            conflicts: [],
+            lost: []
+        };
+    }
+    return intersectProfile(guide, mask, other);
+}
+
+function checkMask(guide: ProfileGuide, mask: readonly number[]): ProfileComputed | undefined {
     const { item } = guide;
     if (!guide.mask.some(Boolean)) {
         return { item, error: 'Draw a side first.', conflicts: [], lost: [] };
@@ -135,5 +158,4 @@ export function computeProfile(guide: ProfileGuide, mask: readonly number[]): Pr
             lost: []
         };
     }
-    return intersectProfile(guide, mask);
 }

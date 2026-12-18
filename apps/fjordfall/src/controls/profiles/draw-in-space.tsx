@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { AREA, computeVolume, MAX_DEPTH } from '../../drawing/extrusion.ts';
-import { computeSpaceStroke, spaceGuide, type SpaceGuide } from '../../drawing/sculpt/space-stroke.ts';
+import { computeSpaceStroke, spaceGuide, type Section, type SpaceGuide } from '../../drawing/sculpt/space-stroke.ts';
 import { projectBlocks, resolveDrawingSide } from '../../layers/block-projections.ts';
 import { ProjectionCanvas } from '../../layers/projection-canvas.tsx';
 import { focusTool } from '../../parts/selection-draft.ts';
@@ -25,10 +25,13 @@ function useDrawingPlane(props: ShapeDialogProps) {
     const { item } = props;
     const { source, notice: error, report, apply } = useShapePreview(props, 'Draw in space');
     const [guide, set] = useState<SpaceGuide>();
+    const [section, change] = useState<Section>('Line');
+    const [path, remember] = useState<readonly number[]>([]);
     const [preview, show] = useState(item);
     const drawing = useMemo(() => projectBlocks(item)[resolveDrawingSide(item.forward)], [item]);
 
     function clear() {
+        remember([]);
         show(item);
         report('');
     }
@@ -51,133 +54,186 @@ function useDrawingPlane(props: ShapeDialogProps) {
             }
             return;
         }
-        const next = computeSpaceStroke(guide, points);
+        remember(points);
+        update(guide, points, section);
+    }
+    function choose(next: Section) {
+        change(next);
+        if (guide && path.length) {
+            update(guide, path, next);
+        }
+    }
+    function update(plane: SpaceGuide, points: readonly number[], shape: Section) {
+        const next = computeSpaceStroke(plane, points, shape);
         show(typeof next === 'string' ? item : next);
         report(typeof next === 'string' ? next : '');
     }
-    return { drawing, guide, set, preview, error, stroke, apply, clear, select };
+    return { drawing, guide, set, preview, error, stroke, apply, clear, select, section, choose };
 }
 
 function SpaceDialog(props: ShapeDialogProps) {
     const ref = useRef<HTMLDialogElement>(null);
     useLayoutEffect(() => ref.current?.showModal(), []);
-    const { item, studio, close } = props;
-    const { drawing, guide, set, preview: released, error: notice, stroke, apply, clear, select } = useDrawingPlane(
-        props
+    const { item, close } = props;
+    const plane = useDrawingPlane(props);
+    const { drawing, stroke, error, guide } = plane;
+    return (
+        <dialog className="space-dialog" aria-label="Draw in space" ref={ref} onCancel={close}>
+            {guide ? <DrawPath {...props} plane={plane} guide={guide} /> : (
+                <>
+                    <strong>Draw in space</strong>
+                    <div className="space-anchor">
+                        <ProjectionCanvas
+                            side="Anchor"
+                            view={drawing}
+                            palette={item.sketch.palette}
+                            apply={stroke}
+                        />
+                    </div>
+                    {error
+                        ? <small role="alert">{error}</small>
+                        : <small>Pick a block to start your stroke. Tap or use arrows and Enter.</small>}
+                    <button onClick={close}>Cancel</button>
+                </>
+            )}
+        </dialog>
     );
+}
+
+interface DrawPathProps extends ShapeDialogProps {
+    readonly plane: ReturnType<typeof useDrawingPlane>;
+    readonly guide: SpaceGuide;
+}
+function useTrace({ item, guide, plane }: DrawPathProps) {
+    const { preview: released, error: notice, section } = plane;
     const [live, showLive] = useState<WorldObject | string>();
     const dragging = live !== undefined;
     const preview = typeof live === 'string' ? item : live ?? released;
     const error = typeof live === 'string' ? live : !dragging && notice;
     function trace(points: readonly number[] | undefined) {
-        if (!points || !guide) {
+        if (!points) {
             showLive(undefined);
             return;
         }
-        showLive(points.length ? computeSpaceStroke(guide, points) : item);
+        showLive(points.length ? computeSpaceStroke(guide, points, section) : item);
     }
-    const [angle, turn] = useState(0);
     const highlight = useMemo(() => {
-        if (!guide || preview === item) {
+        if (preview === item) {
             return;
         }
         const { cells } = computeVolume(preview.sketch);
-        const blocks = guide.blocks.filter((block) => cells[block] && !guide.volume.cells[block]);
-        const inks = guide.inks.map((ink, i) => ink <= 2 && cells[guide.blocks[i]] ? 5 : ink);
+        const blocks: number[] = [];
+        cells.forEach((ink, block) => {
+            if (ink && !guide.volume.cells[block]) {
+                blocks.push(block);
+            }
+        });
+        const inks = guide.inks.map((ink, i) =>
+            ink <= 2 && cells[guide.blocks[i]] && !guide.volume.cells[guide.blocks[i]] ? 5 : ink
+        );
         return { tool: { ...focusTool(item.id), blocks }, view: { ...guide, inks } };
     }, [preview, item, guide]);
-    return (
-        <dialog className="space-dialog" aria-label="Draw in space" ref={ref} onCancel={close}>
-            {guide
-                ? (
-                    <>
-                        <div className="space-actions">
-                            <button
-                                onClick={() => {
-                                    clear();
-                                    set(undefined);
-                                }}
-                            >
-                                Change anchor
-                            </button>
-                            {(['Up', 'Across'] as const).map((axis) => (
-                                <button
-                                    key={axis}
-                                    aria-pressed={guide.axis === axis}
-                                    onClick={() => select(guide.blocks[guide.anchor], axis)}
-                                >
-                                    {axis}
-                                </button>
-                            ))}
-                            <PlaneSize />
-                        </div>
-                        <DepthPlane
-                            guide={highlight?.view ?? guide}
-                            stroke={stroke}
-                            preview={trace}
-                        />
-                        <div className="space-model">
-                            <ModelPreview
-                                tool={highlight?.tool}
-                                label="Space preview"
-                                drawing={preview}
-                                level={studio.graphics.level}
-                                light="Day"
-                                paused
-                                yaw={angle - Math.PI / 3}
-                            />
-                        </div>
-                        {error
-                            ? <small role="alert">{error}</small>
-                            : <SpaceHint guide={guide} blocks={highlight?.tool.blocks} />}
-                        <div className="space-actions">
-                            <button onClick={() => turn(angle + Math.PI / 4)}>Turn view</button>
-                            <button onClick={clear} disabled={dragging || (!error && preview === item)}>Clear</button>
-                            <button onClick={close}>Cancel</button>
-                            <button
-                                className="primary"
-                                disabled={dragging || released === item}
-                                onClick={() => apply(released)}
-                            >
-                                Apply
-                            </button>
-                        </div>
-                    </>
-                )
-                : (
-                    <>
-                        <strong>Draw in space</strong>
-                        <div className="space-anchor">
-                            <ProjectionCanvas
-                                side="Anchor"
-                                view={drawing}
-                                palette={item.sketch.palette}
-                                apply={stroke}
-                            />
-                        </div>
-                        {error
-                            ? <small role="alert">{error}</small>
-                            : <small>Pick a block to start your stroke. Tap or use arrows and Enter.</small>}
-                        <button onClick={close}>Cancel</button>
-                    </>
-                )}
-        </dialog>
-    );
+    return { trace, preview, error, dragging, highlight };
 }
 
+function PlaneActions({ guide, plane }: DrawPathProps) {
+    const { clear, set, select } = plane;
+    return (
+        <div className="space-actions">
+            <button
+                onClick={() => {
+                    clear();
+                    set(undefined);
+                }}
+            >
+                Change anchor
+            </button>
+            {(['Up', 'Across'] as const).map((axis) => (
+                <button
+                    key={axis}
+                    aria-pressed={guide.axis === axis}
+                    onClick={() => select(guide.blocks[guide.anchor], axis)}
+                >
+                    {axis}
+                </button>
+            ))}
+            <PlaneSize />
+        </div>
+    );
+}
+function DrawPath(props: DrawPathProps) {
+    const { item, studio, close, guide, plane } = props;
+    const { preview: released, stroke, apply, clear, section, choose } = plane;
+    const { trace, preview, error, dragging, highlight } = useTrace(props);
+    const [angle, turn] = useState(0);
+    return (
+        <>
+            <PlaneActions {...props} />
+            <DepthPlane
+                section={section}
+                choose={choose}
+                dragging={dragging}
+                guide={highlight?.view ?? guide}
+                stroke={stroke}
+                preview={trace}
+            />
+            <div className="space-model">
+                <ModelPreview
+                    tool={highlight?.tool}
+                    label="Space preview"
+                    drawing={preview}
+                    level={studio.graphics.level}
+                    light="Day"
+                    paused
+                    yaw={angle - Math.PI / 3}
+                />
+            </div>
+            {error
+                ? <small role="alert">{error}</small>
+                : <SpaceHint guide={guide} blocks={highlight?.tool.blocks} />}
+            <div className="space-actions">
+                <button onClick={() => turn(angle + Math.PI / 4)}>Turn view</button>
+                <button onClick={clear} disabled={dragging || (!error && preview === item)}>Clear</button>
+                <button onClick={close}>Cancel</button>
+                <button
+                    className="primary"
+                    disabled={dragging || released === item}
+                    onClick={() => apply(released)}
+                >
+                    Apply
+                </button>
+            </div>
+        </>
+    );
+}
 interface PlaneProps {
+    readonly section: Section;
+    readonly choose: (section: Section) => void;
+    readonly dragging: boolean;
     readonly guide: SpaceGuide;
     readonly stroke: (points: number[]) => void;
     readonly preview: (points: readonly number[] | undefined) => void;
 }
-function DepthPlane({ guide, stroke, preview }: PlaneProps) {
+function DepthPlane({ guide, stroke, preview, section, choose, dragging }: PlaneProps) {
     const palette = ['#19344b', '#244662', '#7793a7', '#ffca56', '#62f8cf'].map((colour) => ({
         ...guide.item.sketch.palette[0],
         colour
     }));
     return (
         <div className="space-plane">
-            <strong>1 · Back → Toward you · {MAX_DEPTH}</strong>
+            <strong>
+                Back → Toward you{' '}
+                <select
+                    aria-label="Stroke shape"
+                    value={section}
+                    disabled={dragging}
+                    onChange={(event) => choose(event.target.value as Section)}
+                >
+                    <option>Line</option>
+                    <option>Ribbon</option>
+                    <option>Taper</option>
+                </select>
+            </strong>
             <div>
                 <ProjectionCanvas
                     key={guide.axis}

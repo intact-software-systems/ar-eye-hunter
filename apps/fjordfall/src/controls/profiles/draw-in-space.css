@@ -46,3 +46,4 @@ dialog.space-dialog[open] {
     .space-dialog[open]:has(.plane-size[data-large=true]) {grid-template-columns:minmax(0,1fr) 200px;grid-template-rows:auto 1fr auto;}
     .space-dialog:has(.plane-size[data-large=true]) .space-actions {display:grid; grid-template-columns:1fr 1fr;}
 }
+.space-plane select {appearance:none; height:44px; min-height:44px; font-size:16px;}

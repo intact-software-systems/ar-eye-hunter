@@ -1,7 +1,7 @@
-import { movesIndependently } from '../../parts/animation.ts';
 import type { BlockGrid } from '../../layers/block-projections.ts';
 import type { Drawing } from '../../layers/drawing-layers.ts';
 import { lockedDrawingBlocks } from '../../layers/locked-drawing-blocks.ts';
+import { movesIndependently } from '../../parts/animation.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import {
     adjacentCell,
@@ -99,7 +99,46 @@ function* path(guide: SpaceGuide, points: readonly number[]) {
     }
 }
 
-export function computeSpaceStroke(guide: SpaceGuide, points: readonly number[]): WorldObject | string {
+export type Section = 'Line' | 'Ribbon' | 'Taper';
+
+function sweep(guide: SpaceGuide, points: readonly number[], section: Section) {
+    const spine = new Set<number>();
+    let previous = guide.blocks[guide.anchor];
+    spine.add(previous);
+    for (const block of path(guide, points)) {
+        if (previous === block) {
+            continue;
+        }
+        if (spine.has(block)) {
+            return 'The path crosses itself. Draw a wider bend.';
+        }
+        spine.add(block);
+        previous = block;
+    }
+    const blocks: number[] = [];
+    const stride = guide.axis === 'Up' ? 1 : GRID_SIZE;
+    let index = 0;
+    for (const block of spine) {
+        if (index++ === 0) {
+            continue;
+        }
+        const radius = section === 'Ribbon' ? 1 : Math.round(2 * (spine.size - index) / Math.max(1, spine.size - 2));
+        const coordinate = Math.floor(block / stride) % GRID_SIZE;
+        if (coordinate < radius || coordinate + radius >= GRID_SIZE) {
+            return 'Too wide at the edge. Try Line or change anchor.';
+        }
+        for (let offset = -radius; offset <= radius; offset++) {
+            blocks.push(block + offset * stride);
+        }
+    }
+    return blocks;
+}
+
+export function computeSpaceStroke(
+    guide: SpaceGuide,
+    points: readonly number[],
+    section: Section = 'Line'
+): WorldObject | string {
     const { item, volume, blocks, anchor, protectedBlock } = guide;
     if (!points.length || points.some((point) => !Number.isInteger(point) || point < 0 || point >= blocks.length)) {
         return 'Stay inside the depth guide.';
@@ -110,7 +149,11 @@ export function computeSpaceStroke(guide: SpaceGuide, points: readonly number[])
     const ink = resolveFaceInk(volume, blocks[anchor], 5);
     let depth = item.sketch.depth;
     let added = 0;
-    for (const block of path(guide, points)) {
+    const stroke = section === 'Line' ? path(guide, points) : sweep(guide, points, section);
+    if (typeof stroke === 'string') {
+        return stroke;
+    }
+    for (const block of stroke) {
         if (next[block]) {
             const issue = protectedBlock(block);
             if (issue) {

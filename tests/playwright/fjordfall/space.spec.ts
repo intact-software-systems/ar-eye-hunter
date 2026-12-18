@@ -50,6 +50,10 @@ test('draw a curved handle into depth offline', async ({ page, context, hasTouch
     await depth.press('ArrowUp');
     await depth.press('Enter');
     await expect(dialog.getByRole('status')).toContainText('2 new blocks');
+    await dialog.getByLabel('Stroke shape').selectOption('Taper');
+    expect((await dialog.getByLabel('Stroke shape').boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expect(dialog.getByRole('status')).toContainText('6 new blocks');
+    await picture(page, 'taper');
     await button(page, 'Cancel').click();
     await expect(button(page, 'Undo')).toBeDisabled();
     await open.click();
@@ -75,7 +79,7 @@ test('draw a curved handle into depth offline', async ({ page, context, hasTouch
     async function heldStroke() {
         await expect(dialog.getByRole('status')).toContainText('20 new blocks · Out to 13');
         await expect(apply).toBeDisabled();
-        await expect.poll(async () => before.equals(await model.screenshot())).toBe(false);
+        await expect.poll(async () => sameFrame(page, before, await model.screenshot())).toBe(false);
         await picture(page, 'held');
         return model.screenshot();
     }
@@ -112,7 +116,7 @@ test('draw a curved handle into depth offline', async ({ page, context, hasTouch
         await page.mouse.up();
     }
     await expect(apply).toBeEnabled();
-    await expect.poll(async () => held.equals(await model.screenshot())).toBe(true);
+    await expect.poll(async () => sameFrame(page, held, await model.screenshot())).toBe(true);
     await picture(page, 'handle');
     await expect(dialog.getByRole('status')).toContainText('20 new blocks · Out to 13');
     await button(page, 'Turn view').click();
@@ -155,3 +159,23 @@ test('explain how to recover at full depth before drawing', async ({ page }) => 
     await button(page, 'Clear').click();
     await expect(button(page, 'Apply')).toBeDisabled();
 });
+
+// A Chromium repaint can dither the gradient by two colour steps when the pointer is released.
+function sameFrame(page: Page, first: Buffer, second: Buffer) {
+    return page.evaluate(async ([a, b]) => {
+        async function pixels(data: string) {
+            const image = new Image();
+            image.src = 'data:image/png;base64,' + data;
+            await image.decode();
+            const canvas = document.createElement('canvas');
+            canvas.width = image.width;
+            canvas.height = image.height;
+            const context = canvas.getContext('2d')!;
+            context.drawImage(image, 0, 0);
+            return context.getImageData(0, 0, image.width, image.height);
+        }
+        const left = await pixels(a), right = await pixels(b);
+        return left.width === right.width && left.height === right.height &&
+            left.data.every((value, index) => Math.abs(value - right.data[index]) <= 2);
+    }, [first.toString('base64'), second.toString('base64')]);
+}
