@@ -31,6 +31,8 @@ test('a familiar visitor shows a favourite once on an offline return', async ({ 
     await picture(page, 'favourite');
     await expect(page.getByText(/answers/)).toBeVisible({ timeout: 8000 });
     await expect(button(page, 'Join in')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('img', { name: 'Stage idea' })).toBeVisible({ timeout: 1500 });
+    await picture(page, 'invitation');
     await button(page, 'No thanks').click();
     await expect(button(page, 'Draw here')).toHaveCount(0);
     await button(page, 'My companion').click();

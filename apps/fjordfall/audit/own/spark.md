@@ -46,3 +46,15 @@ The two reaction files passed eight checks. The **Quick build** drawing
 round trip also passed in WebKit at 320 × 568 and 568 × 320. The tests
 scroll each primary control into view, check both dimensions against 44
 CSS pixels, verify unobstructed input and return via Escape.
+
+## Keeping the promise of the picture
+
+The exchange originally hid its token while asking a text-only question.
+The new **Stage idea** image test reproduced the gap. Its first screenshot
+also exposed a dark **Join in** label on a dark button. The three actions
+now use the same treatment. A separate regression caught the deck
+switching a stage invitation to **Crossing**. The stage now takes priority
+on a clear patch. Water and occupied ground still take precedence.
+The freely opened **Ideas here** keeps its contextual suggestions.
+
+![A stage suggestion with three choices](invitation.png)

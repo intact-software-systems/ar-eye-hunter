@@ -16,3 +16,7 @@ it('notices a waiting parcel, never offers its occupied spot', () => {
     expect(creativeSpot(village, spot)).toBeUndefined();
     expect(creativeSpot(village, { ...spot, z: -11 })?.idea).toBe('Delivery');
 });
+it('keeps a stage invitation on a clear deck and still respects open water', () => {
+    expect(creativeSpot(world, spot, 'Stage')?.idea).toBe('Stage');
+    expect(creativeSpot(world, { x: 7, z: -12 }, 'Stage')).toBeUndefined();
+});

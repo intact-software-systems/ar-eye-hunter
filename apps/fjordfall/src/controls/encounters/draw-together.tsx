@@ -49,6 +49,7 @@ export function DrawingInvitation({ input, studio, remember, children }: Drawing
             {children}
             {spot && (
                 <NewIdea
+                    invitation="Stage"
                     remember={remember}
                     studio={studio}
                     input={input}
@@ -61,19 +62,20 @@ export function DrawingInvitation({ input, studio, remember, children }: Drawing
 }
 
 interface IdeaProps extends Pick<DrawingHost, 'remember'> {
+    readonly invitation?: 'Stage';
     readonly input: PlayerInput;
     readonly studio: Studio;
     readonly spot: GroundPoint;
     readonly close: () => void;
 }
-export function NewIdea({ remember, studio, input, spot, close }: IdeaProps) {
+export function NewIdea({ invitation, remember, studio, input, spot, close }: IdeaProps) {
     const ref = usePlayDialog(input);
     const [world] = useState(studio.snapshot().world);
     const [paper, draw] = useState(createSketch);
     const [busy, save] = useState(false);
     const [issue, report] = useState('');
     const [guide, toggle] = useState(true);
-    const idea = creativeSpot(world, spot)?.idea ?? 'Free drawing';
+    const idea = creativeSpot(world, spot, invitation)?.idea ?? 'Free drawing';
     async function preview() {
         const view = studio.snapshot();
         if (busy || view.world !== world || view.busy || view.editing || view.pending || view.status !== 'Saved') {

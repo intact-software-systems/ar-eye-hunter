@@ -3,7 +3,7 @@ import type { FjordWorld, GroundPoint } from '../world/fjord-world.ts';
 import { computeFootprint, overlaps, spawnPad } from '../world/geometry/footprint.ts';
 import { mapSurface } from './exploration-map.ts';
 
-export function creativeSpot(world: FjordWorld, point: GroundPoint) {
+export function creativeSpot(world: FjordWorld, point: GroundPoint, invitation?: 'Stage') {
     const { x, z } = point;
     if (world.terrain && !inside(world.terrain, x, z)) {
         return;
@@ -15,6 +15,10 @@ export function creativeSpot(world: FjordWorld, point: GroundPoint) {
         world.objects.some((item) => item.solid && overlaps(patch, computeFootprint(item)))
     ) {
         return;
+    }
+    const stage = { idea: 'Stage', tip: 'A stage for a show? Or invent something else.' } as const;
+    if (invitation) {
+        return stage;
     }
     const cargo = world.objects.find((item) => item.cargo && Math.hypot(x - item.x, z - item.z) < 8);
     if (cargo) {
@@ -36,5 +40,5 @@ export function creativeSpot(world: FjordWorld, point: GroundPoint) {
     if (around.has('Water')) {
         return { idea: 'Hideout', tip: 'A hideout by the water? Leave a way in.' } as const;
     }
-    return { idea: 'Stage', tip: 'A stage for a show? Or invent something else.' } as const;
+    return stage;
 }

@@ -64,9 +64,15 @@ export function NeighbourGame({ state, game, stop }: NeighbourGameProps) {
         <div role="status" className="shared-greeting neighbour-game" data-exchange={!!game.exchange}>
             {!game.exchange && drawing && <Thumbnail fit item={drawing} />}
             <span>
-                <span aria-hidden="true" className={shy ? 'pair-toy' : 'pair-toy passing'}>
-                    {token}
-                </span>
+                {game.exchange
+                    ? (
+                        <svg viewBox="0 0 48 48" role="img" aria-label="Stage idea">
+                            <path fill="#f58b73" d="M4 5h40v31h-7l3-12Q31 18 30 10H18q-1 8-10 14l3 12H4Z" />
+                            <path fill="#ffda77" d="m24 14 3 6 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1Z" />
+                            <rect fill="#ffd795" x="3" y="36" width="42" height="5" rx="2" />
+                        </svg>
+                    )
+                    : <span aria-hidden="true" className={shy ? 'pair-toy' : 'pair-toy passing'}>{token}</span>}
                 {game.exchange
                     ? 'A stage for the show?'
                     : shy
@@ -83,7 +89,7 @@ export function NeighbourGame({ state, game, stop }: NeighbourGameProps) {
                     </>
                 )
                 : resident && <Thumbnail fit item={resident} />}
-            {!shy && resident && drawing && <button className="primary" onClick={() => pass('player')}>Join in</button>}
+            {!shy && resident && drawing && <button onClick={() => pass('player')}>Join in</button>}
         </div>
     );
 }
