@@ -311,7 +311,7 @@ function fakePGliteResource(events: string[]): ApiV1PGliteResource {
 function fakePostgresClient(max: number, events: string[]): ApiV1PostgresClient {
     return Object.assign(fakeDatabase(), {
         reserve: async () => Object.assign(fakeDatabase(), {
-            batch: (queries: readonly PromiseLike<unknown>[]) => Promise.all(queries),
+            batch: <Setting, Result>(queries: [PromiseLike<Setting>, PromiseLike<Result>]) => Promise.all(queries),
             release: () => undefined
         }),
         notify: (channel: string, payload: string) => {

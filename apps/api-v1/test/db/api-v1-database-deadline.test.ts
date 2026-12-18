@@ -120,7 +120,7 @@ test.skipIf(process.env['RALLAR_POSTGRES_INTEGRATION'] !== '1')(
                     completedAt: new Date()
                 });
                 assert.equal(finished, true);
-            }), (error: unknown) => {
+            }), (error) => {
                 assert.ok(error instanceof PostgresDeadlineError);
                 assert.equal(error.outcome, 'unknown');
                 assert.equal(classifyAppInboxError(error).kind, 'retryable');

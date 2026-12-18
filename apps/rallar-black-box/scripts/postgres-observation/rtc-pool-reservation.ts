@@ -37,7 +37,11 @@ function isGenerationRead(text: string): boolean {
         /\bfrom runtime_state_store\b/i.test(text);
 }
 
-export function withRtcStatement<T, Args extends unknown[]>(text: string, run: (...args: Args) => T, ...args: Args): T {
+export function withRtcStatement<T, Args extends [] | [object]>(
+    text: string,
+    run: (...args: Args) => T,
+    ...args: Args
+): T {
     if (isRenewingLease() && renewalUpdate.test(text)) {
         return statementScope.run('renewal', run, ...args);
     }
@@ -168,8 +172,10 @@ export class RtcPoolReservation {
 
     observeBatch(lease: object, query: Query, parts: readonly { built: { text: string; }; }[]): void {
         const admission = leases.get(lease);
-        if (!query.trace || !admission || parts.length !== 2 ||
-            !/^\s*select\s+set_config\('statement_timeout'/i.test(parts[0].built.text)) {
+        if (
+            !query.trace || !admission || parts.length !== 2 ||
+            !/^\s*select\s+set_config\('statement_timeout'/i.test(parts[0].built.text)
+        ) {
             return;
         }
         leases.delete(lease);

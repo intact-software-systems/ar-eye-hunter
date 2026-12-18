@@ -43,18 +43,28 @@ function classifyShutdown(error: Error | undefined, renewalErrors: WeakSet<Error
     return { source: 'unknown', reason: 'unknown' };
 }
 
-// BEGIN, SET LOCAL and COMMIT also have query traces. Only the lease UPDATE
-// receives a pool route. Suppress timing if several updates match.
+// Only the lease UPDATE receives a pool route. Suppress timing if several updates match.
 class Renewal {
     private updates = 0;
     timing: DriverTiming | undefined;
 
-    bind(): (timing: DriverTiming) => void {
-        return (timing: DriverTiming) => {
-            if (timing.poolMax !== null) {
-                this.updates++;
-                this.timing = this.updates === 1 ? timing : undefined;
+    bind(): (timing: DriverTiming, leaseWaitMs?: number) => void {
+        return (timing, leaseWaitMs) => {
+            if (timing.poolMax === null) {
+                return;
             }
+            this.updates++;
+            if (this.updates !== 1) {
+                this.timing = undefined;
+                return;
+            }
+            // A batch trace begins after reserve() resolves. Include admission only
+            // in the renewal view. The pool journal retains the raw phase key.
+            this.timing = leaseWaitMs === undefined ? timing : {
+                ...timing,
+                assignmentMs: leaseWaitMs,
+                queryPreSendMs: leaseWaitMs + timing.queryPreSendMs
+            };
         };
     }
 }
@@ -65,7 +75,7 @@ export function isRenewingLease(): boolean {
     return currentRenewal.getStore() !== undefined;
 }
 
-export function bindRenewalQuery(): ((timing: DriverTiming) => void) | undefined {
+export function bindRenewalQuery(): ReturnType<Renewal['bind']> | undefined {
     return currentRenewal.getStore()?.bind();
 }
 

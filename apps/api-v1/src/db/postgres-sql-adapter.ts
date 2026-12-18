@@ -28,7 +28,7 @@ export interface PostgresTransactionSqlSource extends PostgresSqlSource {
 }
 
 export interface PostgresReservedSqlSource extends PostgresSqlSource {
-    batch<T>(queries: [PromiseLike<unknown>, PromiseLike<T>]): Promise<[unknown, T]>;
+    batch<Setting, Result>(queries: [PromiseLike<Setting>, PromiseLike<Result>]): Promise<[Setting, Result]>;
     release(): void;
 }
 
@@ -99,9 +99,11 @@ export function createPostgresSqlClient(
         const deadline = new PostgresOperationDeadline(operationTimeoutMs);
         return deadline.run(client, (transaction) => write(createTransactionSql(transaction, recording, deadline)));
     }
-    const sql = createCountingSql(client, recording, startUnpreparedStatement, (execute) => {
-        const deadline = new PostgresOperationDeadline(operationTimeoutMs);
-        return deadline.runStatement(client, execute);
+    const sql = createCountingSql({
+        source: client,
+        recording,
+        startPlannedStatement: startUnpreparedStatement,
+        run: (execute) => new PostgresOperationDeadline(operationTimeoutMs).runStatement(client, execute)
     });
     return Object.assign(sql, {
         begin,
@@ -136,9 +138,12 @@ function createTransactionSql(
     recording: PostgresStatementRecording,
     deadline: PostgresOperationDeadline
 ): PostgresTransactionSql {
-    const sql = createCountingSql(transaction, recording, startCustomPlannedStatement,
-        (execute) => deadline.execute(transaction, execute)
-    );
+    const sql = createCountingSql({
+        source: transaction,
+        recording,
+        startPlannedStatement: startCustomPlannedStatement,
+        run: (execute) => deadline.execute(transaction, execute)
+    });
     const savepoint = async <T>(write: (nested: PSqlSql) => Promise<T>): Promise<T> =>
         await unwrapTransactionResult(
             transaction.savepoint(async (nested) => ({ value: await write(createTransactionSql(nested, recording, deadline)) }))
@@ -158,12 +163,15 @@ async function unwrapTransactionResult<T>(result: Promise<Readonly<{ value: T; }
     return (await result).value;
 }
 
-function createCountingSql(
-    source: PostgresSqlSource,
-    recording: PostgresStatementRecording,
-    startPlannedStatement: PostgresPlannedStatementStart,
-    run: <T>(execute: (connection: PostgresSqlSource) => PromiseLike<T>) => Promise<T>
-): PostgresCountingSql {
+interface CreateCountingSqlInput {
+    readonly source: PostgresSqlSource;
+    readonly recording: PostgresStatementRecording;
+    readonly startPlannedStatement: PostgresPlannedStatementStart;
+    readonly run: <T>(execute: (connection: PostgresSqlSource) => PromiseLike<T>) => Promise<T>;
+}
+
+function createCountingSql(input: CreateCountingSqlInput): PostgresCountingSql {
+    const { source, recording, startPlannedStatement, run } = input;
     const { counters, census } = recording;
     function sql<Result>(strings: TemplateStringsArray, ...values: readonly PSqlParameter[]): Promise<Result>;
     function sql(values: readonly PSqlParameter[]): object;

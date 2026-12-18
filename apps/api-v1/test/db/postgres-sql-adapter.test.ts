@@ -211,7 +211,7 @@ function createFakePostgresClient(): FakePostgresClient {
         createFakeHandle('root', calls),
         {
             reserve: async () => Object.assign(createFakeHandle('root', calls), {
-                batch: <T>(queries: [PromiseLike<unknown>, PromiseLike<T>]) => Promise.all(queries),
+                batch: <Setting, Result>(queries: [PromiseLike<Setting>, PromiseLike<Result>]) => Promise.all(queries),
                 release: () => undefined
             }),
             begin: async <T>(write: (transaction: PostgresTransactionSqlSource) => Promise<T>): Promise<T> => {

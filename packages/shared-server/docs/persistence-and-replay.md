@@ -259,14 +259,19 @@ loses the claim and rolls back, and it records no late queue-retry line. A handl
 that claimed its deadline and still ran past what remained of its lease, such as a
 slow commit, is reported as a `handler-outran-lease` timing event.
 
-The deadline frees the lane from a handler stuck in JavaScript, not from one stuck
-inside an open transaction. Such a transaction rolls back only when its handler
-reaches the commit claim. On PGlite every query shares one connection, so a
-transaction that never settles blocks the lane's own release and every later query;
-on PostgreSQL it holds a pooled connection and its row locks until the handler
-settles. No `statement_timeout` or `idle_in_transaction_session_timeout` is set per
-AppInbox transaction: it would add a statement to every mutation and PGlite cannot
-enforce it, so a database-side hang stays the lease and TIMEOUT lane's to recover.
+The AppInbox attempt deadline guards the claim. API-v1 also starts a PostgreSQL
+operation budget before acquiring a connection (20 s by default). Statements
+and savepoints share the remaining time. PostgreSQL enforces a transaction-local
+`statement_timeout` and the adapter requests rollback if a transaction callback
+outlives the budget. Standalone operations send the setting and statement in one
+implicit transaction. A stalled connection can remain occupied until settlement.
+If the deadline wins during commit, the durable outcome is unknown. Reconcile
+using the reservation and receipt before repeating work. A stale retry release
+cannot replace a completed reservation. A confirmed result that arrives before
+an overdue JavaScript timer runs stays authoritative.
+
+PGlite has a single connection and no such PostgreSQL budget. An unsettled
+transaction there can still block the lane's release and subsequent queries.
 
 ## Outbox and publication boundary
 
