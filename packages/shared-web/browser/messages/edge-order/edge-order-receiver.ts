@@ -12,7 +12,6 @@ import {
     toEdgeOrderStreamKey,
     type EdgeOrderHeldMessage,
     type EdgeOrderReceivedStream,
-    type EdgeOrderStreamDecidingInstant,
     type EdgeOrderStreamOrigin
 } from '@shared-web/browser/messages/edge-order/edge-order-received-stream.ts';
 import type { EdgeOrderReceiverLimits } from '@shared-web/browser/messages/edge-order/edge-order-receiver-limits.ts';
@@ -223,26 +222,23 @@ export class EdgeOrderReceiver<Message> {
      * instant that release has reached, so it takes what the call brought at once.
      */
     private release(stream: EdgeOrderReceivedStream<Message>, nowMs: number): void {
-        const outermost = stream.deciding === undefined;
-        const deciding = stream.deciding ?? { atMs: Math.min(stream.wake?.atMs ?? nowMs, nowMs) };
-        stream.deciding = deciding;
+        const outermost = stream.decidingAtMs === undefined;
+        const fromMs = stream.decidingAtMs ?? Math.min(stream.wake?.atMs ?? nowMs, nowMs);
         clearWake(stream);
         try {
-            this.takeSteps(stream, deciding, nowMs);
+            this.takeSteps(stream, fromMs, nowMs);
         }
         finally {
             if (outermost) {
-                stream.deciding = undefined;
+                stream.decidingAtMs = undefined;
             }
         }
     }
 
-    private takeSteps(
-        stream: EdgeOrderReceivedStream<Message>,
-        deciding: EdgeOrderStreamDecidingInstant,
-        nowMs: number
-    ): void {
-        let step = computeEdgeOrderStreamStep(stream, deciding.atMs, this.limits);
+    /** A step's port call can take a nested release, which moves `stream.decidingAtMs` on: it is read again after each. */
+    private takeSteps(stream: EdgeOrderReceivedStream<Message>, fromMs: number, nowMs: number): void {
+        stream.decidingAtMs = fromMs;
+        let step = computeEdgeOrderStreamStep(stream, stream.decidingAtMs, this.limits);
         while (step.kind !== 'rest') {
             if (step.kind !== 'wait') {
                 this.takeStep(stream, step);
@@ -252,9 +248,9 @@ export class EdgeOrderReceiver<Message> {
                 return;
             }
             else {
-                deciding.atMs = step.untilMs;
+                stream.decidingAtMs = step.untilMs;
             }
-            step = computeEdgeOrderStreamStep(stream, deciding.atMs, this.limits);
+            step = computeEdgeOrderStreamStep(stream, stream.decidingAtMs, this.limits);
         }
     }
 
