@@ -4,7 +4,7 @@ import { defaultBehavior } from '../play/autonomy.ts';
 import { createObject, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
 import { repairedVillage } from './kept-crossing.ts';
 
-export function storyHarbour(id: string): FjordWorld {
+export function storyHarbour(id: string, light?: WorldObject): FjordWorld {
     const village = repairedVillage(id);
     for (let x = -2; x < 2; x++) {
         for (let z = 0; z < 2; z++) {
@@ -20,8 +20,8 @@ export function storyHarbour(id: string): FjordWorld {
     };
     const tower: WorldObject = {
         ...createObject(village, 'port-light', { x: -1.5, z: 5 }),
-        name: 'Harbour light',
-        sketch: extrude([
+        name: light?.name ?? 'Harbour light',
+        sketch: light?.sketch ?? extrude([
             '   77   ',
             '  7777  ',
             '  5555  ',

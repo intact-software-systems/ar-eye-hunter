@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react';
-import { storyHarbour } from './story-harbour.ts';
 
 import { projectName, type FjordWorld } from '../world/fjord-world.ts';
 import { canSwitchWorld, portalLabel } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
+import { adventureFor } from './create-adventure.ts';
 import { challengeName } from './creative/challenge.ts';
 import { proposedCrossing, repairedVillage, timberCrossing } from './kept-crossing.ts';
+import { storyHarbour } from './story-harbour.ts';
 
 interface Proposal {
     readonly home: FjordWorld;
@@ -14,10 +15,17 @@ interface Proposal {
 
 export async function keepCrossing(studio: Studio, proposal?: Proposal, port = false) {
     const view = studio.snapshot();
-    if (studio.room || !canSwitchWorld(view) || challengeName(view.world) !== 'The Broken Bridge') {
+    const light = port && adventureFor(view.world) === 'The Lost Lighthouse'
+        ? view.world.objects.find((item) => item.id === 'lighthouse')
+        : undefined;
+    if (studio.room || !canSwitchWorld(view) || (!light && challengeName(view.world) !== 'The Broken Bridge')) {
         return;
     }
-    const village = proposal ? undefined : port ? storyHarbour(studio.nextId()) : repairedVillage(studio.nextId());
+    const village = proposal
+        ? undefined
+        : port
+        ? storyHarbour(studio.nextId(), light)
+        : repairedVillage(studio.nextId());
     const target = village ? { ...village, name: projectName(village.name, view.worlds) } : proposal?.home.id;
     if (!target) {
         return;
@@ -32,7 +40,7 @@ export async function keepCrossing(studio: Studio, proposal?: Proposal, port = f
         studio.mode('Build');
     }
     if (editing || studio.snapshot().pending) {
-        studio.message('Finish your placement or edit first. No bridge was added.');
+        studio.message('Finish your placement or edit first.' + (proposal ? ' No bridge was added.' : ''));
         return;
     }
     if (proposal?.span) {
@@ -50,6 +58,17 @@ export function KeepCrossing({ studio }: { studio: Studio; }) {
     const dialog = useRef<HTMLDialogElement>(null);
     const [choice, choose] = useState<Proposal>();
     const view = studio.snapshot();
+    if (adventureFor(view.world) === 'The Lost Lighthouse') {
+        return (
+            <button
+                aria-label="Keep lighthouse in Story Harbour"
+                disabled={!canSwitchWorld(view)}
+                onClick={() => void keepCrossing(studio, undefined, true)}
+            >
+                Keep lighthouse
+            </button>
+        );
+    }
     const homes = view.worlds.filter((world) => world.terrain && !world.game && !challengeName(world));
     const span = choice?.span;
     return (

@@ -27,6 +27,7 @@ test('sail to the dark lighthouse and relight it, then replay aboard the same bo
     await expect(lit).toBeVisible({ timeout: 18000 });
     await page.keyboard.up('w');
     await picture(page, 'lit');
+    await expect(button(page, 'Keep lighthouse in Story Harbour')).toBeVisible();
     await button(page, 'Replay').click();
     await expect(first).toBeVisible();
     await expect(exit).toBeVisible();
@@ -39,6 +40,14 @@ test('sail to the dark lighthouse and relight it, then replay aboard the same bo
     await button(page, 'Enter world').click();
     await expect(first).toBeVisible();
     await expect(lit).toBeHidden();
+    await page.keyboard.down('w');
+    await expect(lit).toBeVisible({ timeout: 18000 });
+    await page.keyboard.up('w');
+    await button(page, 'Keep lighthouse in Story Harbour').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const { world } = await worldFile(page);
+    expect(world.objects.some((item) => item.name === 'Lost Lighthouse')).toBe(true);
+    expect(world.name).toContain('Story Harbour');
 });
 
 test.describe('reduced motion and missing lighthouse model', () => {

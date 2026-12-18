@@ -170,7 +170,7 @@ export function AdventureScore({ keepCrossing, adventure, game, replay, guide, c
                 {won && <strong>{victory[adventure]}</strong>}
                 {(!won || !Object.hasOwn(challengeVictories, adventure)) && <div>{game.result} · {game.progress}</div>}
             </div>
-            {won && adventure === 'The Broken Bridge' && keepCrossing}
+            {won && (adventure === 'The Broken Bridge' || adventure === 'The Lost Lighthouse') && keepCrossing}
             <button className="primary" onClick={replay}>Replay</button>
         </section>
     );
