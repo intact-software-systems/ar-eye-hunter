@@ -5,7 +5,6 @@ import {
     computeResourceInboxReleaseSchedule,
     toValidatedResourceInboxReleases
 } from '@shared/queuebox/compute-resource-inbox-release.ts';
-import { toValidatedResourceInboxRenewals } from '@shared/queuebox/compute-resource-inbox-renewal.ts';
 import { hasAdvertisedDequeueWork, type DequeueController } from '@shared/queuebox/dequeue/dequeue-controller.ts';
 import {
     isIdempotentHandlerFinalizedRelease,
@@ -34,6 +33,7 @@ import {
     captureResourceEntryObservations,
     resolveResourceEntryObservation
 } from '@shared/queuebox/resource-entry-observations.ts';
+import { toValidatedResourceInboxRenewals } from '@shared/queuebox/resource-inbox/compute-resource-inbox-renewal.ts';
 import { toUnavailableReservationObservation } from '@shared/queuebox/resource-inbox/resource-inbox-reservation-observation.ts';
 import type {
     EntityStatus,

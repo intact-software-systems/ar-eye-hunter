@@ -17,7 +17,6 @@ import {
     computeResourceInboxRelease,
     toValidatedResourceInboxReleases
 } from './compute-resource-inbox-release.ts';
-import { computeResourceInboxRenewals } from './compute-resource-inbox-renewal.ts';
 import { hasAdvertisedDequeueWork, type DequeueController } from './dequeue/dequeue-controller.ts';
 import {
     readInMemoryQueueDueClaimEntries,
@@ -55,6 +54,7 @@ import {
     resolveResourceInboxWorkPageRequest,
     toResourceEntrySnapshot
 } from './resource-entry-observations.ts';
+import { computeResourceInboxRenewals } from './resource-inbox/compute-resource-inbox-renewal.ts';
 import {
     resolveResourceInboxClaimOrder,
     toCreationOrderedEntries

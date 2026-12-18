@@ -1,13 +1,13 @@
 import type { Temporal } from '@js-temporal/polyfill';
 
-import { hasSameResourceEntryValue } from './resource-entry-observations.ts';
+import { hasSameResourceEntryValue } from '../resource-entry-observations.ts';
 import {
     EntityStatus,
     isExpiredResourceEntry,
     toKeyAsString,
     type ResourceEntry,
     type ResourceEntryKeyString
-} from './ResourceEntry.ts';
+} from '../ResourceEntry.ts';
 
 /** Each renewal names a distinct row: a claim holds one snapshot of its row. */
 export function toValidatedResourceInboxRenewals(observed: readonly ResourceEntry[]): readonly ResourceEntry[] {
