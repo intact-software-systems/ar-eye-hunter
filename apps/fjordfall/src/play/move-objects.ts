@@ -32,6 +32,9 @@ export function moveObjects(
         ? space.objects.filter((body) => body.item.swim && !body.broken).map((body) => body.box)
         : undefined;
     for (const body of space.objects) {
+        if (body.postCar && body.postCar.stopUntil <= tick) {
+            body.postCar = undefined;
+        }
         const holder = players.find((player) => player.id === body.heldBy);
         if (holder) {
             const range = Math.hypot(body.box.width, body.box.depth) / 2 + 0.75;
@@ -52,7 +55,7 @@ export function moveObjects(
             body.item.id === 'mail-boat' && body.item.behavior?.kind === 'Carry' &&
             !space.objects.some((o) => o.item.id === 'port-light' && o.lit && !o.broken)
         ) {
-            return;
+            continue;
         }
         const options = body.item.abilities;
         if (body.carrier || body.broken || (space.occupied.has(body) && !options?.rideable)) {
@@ -60,6 +63,12 @@ export function moveObjects(
         }
         if (body.item.swim) {
             swim(body, { school, space, tick, step, players, steering: space.steering, feeding: space.feeding });
+            continue;
+        }
+        if (
+            options?.rideable && options.route.length === 1 && /^shuttle-[0-9]+$/.test(body.item.id) &&
+            postStop(body, space, tick)
+        ) {
             continue;
         }
         moveAutonomous(body, { players, space, tick, call: space.call }, space.companion === body);
@@ -146,4 +155,48 @@ function moveAutonomous(body: PlayObject, movement: Parameters<typeof destinatio
             body.floor = supportAt({ world: space.terrain, point: body.box, feet: body.floor }) ?? body.floor;
         }
     }
+}
+
+function postStop(car: PlayObject, space: PlaySpace, tick: number) {
+    if (tick < car.stopUntil) {
+        return true;
+    }
+    const { id } = car.item;
+    const far = car.item.abilities?.route[0];
+    if (!far) {
+        return false;
+    }
+    const returning = car.waypoint === 1;
+    const target = returning ? car.item : far;
+    if (Math.hypot(car.box.x - target.x, car.box.z - target.z) > .05) {
+        if (
+            !car.post && !returning &&
+            space.objects.some((o) =>
+                o.item.id === id + '-stop-0' && !o.broken && !o.open &&
+                Math.hypot(o.box.x - car.box.x, o.box.z - car.box.z) < 3
+            )
+        ) {
+            car.post = 'Carrying';
+        }
+        return false;
+    }
+    const station = space.objects.find((o) => o.item.id === id + '-stop-' + (returning ? 0 : 1));
+    if (
+        (returning || car.post) && station && !station.broken && !station.open &&
+        Math.hypot(car.box.x - station.box.x, car.box.z - station.box.z) < 3
+    ) {
+        car.post = returning ? 'Carrying' : undefined;
+        station.post = returning ? undefined : 'Delivered';
+        station.postCar = returning ? undefined : car;
+        if (returning) {
+            const end = space.objects.find((o) => o.item.id === id + '-stop-1');
+            if (end) {
+                end.post = undefined;
+                end.postCar = undefined;
+            }
+        }
+    }
+    car.waypoint = returning ? 0 : 1;
+    car.stopUntil = tick + 90;
+    return true;
 }

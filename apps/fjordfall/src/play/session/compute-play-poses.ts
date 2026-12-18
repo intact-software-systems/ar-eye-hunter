@@ -40,6 +40,7 @@ export function computePlayPoses(
             flying,
             groundMetres,
             routine,
+            post,
             turn,
             cart
         }
@@ -51,7 +52,7 @@ export function computePlayPoses(
         ...(directions?.has(item.id) ? { beltDirection: directions.get(item.id) } : {}),
         ...(pulley?.id === item.id ? { pulley } : {}),
         ...(solo && turn ? { turnDegrees: turn.degrees } : {}),
-        ...(solo && routine?.parcel ? { parcel: routine.parcel } : {}),
+        ...(solo && (routine?.parcel || post) ? { parcel: routine?.parcel ?? post } : {}),
         ...(solo && item.swimDesign ? { swimTicks } : {}),
         ...(solo && item.travelDesign
             ? {

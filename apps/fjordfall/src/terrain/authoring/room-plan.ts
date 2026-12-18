@@ -59,7 +59,7 @@ function facade(sketch: Sketch, room: Room) {
             return timber[(ink - 1) % timber.length];
         }));
 }
-function plotIssue(terrain: Terrain, site: Cell) {
+export function plotIssue(terrain: Terrain, site: Cell) {
     const { x, y, z } = site;
     if (!inside(terrain, x, z) || protectedCell(x, z) || y > 231 || y < -250) {
         return 'Move the plot away from the spawn or map edge.';

@@ -56,7 +56,7 @@ export class ArrivalSensors {
                     continue;
                 }
                 const contact = touching(source, other);
-                if (drawings && contact) {
+                if (drawings && (contact || source.postCar === other)) {
                     contacts.drawings.add(other);
                     if (!previous?.drawings.has(other)) {
                         this.drawings.add(source);

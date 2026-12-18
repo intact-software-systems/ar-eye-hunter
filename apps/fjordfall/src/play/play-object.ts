@@ -50,6 +50,9 @@ export class PlayObject {
     hoist?: Hoist;
     delivered?: PlayObject;
     waypoint = 0;
+    stopUntil = 0;
+    postCar?: PlayObject;
+    post?: CompanionRoutine['parcel'];
     routine?: CompanionRoutine;
     inspection?: Inspection;
     swimTicks = 0;

@@ -53,3 +53,24 @@ routes once per second. Existing explicit Move paths keep their waypoints.
 A U-shaped road initially delivered straight across grass with or without
 a broken link. Now the courier visits the far bend before delivery and
 waits on a broken road. All 32 focused tests passed.
+
+## 3F · All aboard
+
+In a Blank world choose **Post line** at X 0, Z 7. Build a railway or
+cable car and choose Ride in Play. The drawing runs 10 m towards −Z,
+waits 1.5 seconds at each end and carries the village's visible post
+parcel. This is a delivery token in solo play. Use the far stop's editable
+**Creation arrives** rule to start a machine instead of flashing its
+lights. Place a 12 m treehouse with a 4 m doorway at X 0, Z −9. Step
+off and walk up the stairs. The flying carriage stays level above flat
+terrain and the treehouse has its own raised deck.
+
+The first runs missed Post line and the parcel. A waiting harbour boat
+also halted unrelated traffic. Tests caught a detached cable, a station
+too close to a full-width train and a phantom delivery without a sender.
+The repaired route keeps passenger and mail aboard if the far stop is
+gone. The editor and simulation are separate, so we tested deletion
+before Play and retraction by a timer during the trip. The passenger
+can get off safely at home. All 47 focused tests and three WebKit phone
+checks passed, including export of the trout line. The ride, arrival
+rule and walk upstairs ran in simulation. App typecheck passed.
