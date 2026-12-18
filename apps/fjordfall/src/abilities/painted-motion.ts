@@ -46,7 +46,7 @@ function wheelPixels(grid: readonly number[], joint: number) {
     return floodPixels([joint], (pixel) => hub.has(pixel) || grid[pixel] === grid[start]);
 }
 
-// A wing extends out from its hinge, a leg down from its hip.
+// Wings reach outwards, walking legs downwards and crawling legs out below the shell.
 function movingPixels(grid: readonly number[], name: PaintedMotion['name'], joint: number, left: boolean) {
     if (name === 'Drive') {
         return wheelPixels(grid, joint);
@@ -57,8 +57,9 @@ function movingPixels(grid: readonly number[], name: PaintedMotion['name'], join
         if (!grid[pixel]) {
             return false;
         }
-        if (name === 'Fly') {
-            return left ? pixel % GRID_SIZE <= column : pixel % GRID_SIZE >= column;
+        if (name === 'Fly' || name === 'Crawl') {
+            const outside = left ? pixel % GRID_SIZE <= column : pixel % GRID_SIZE >= column;
+            return outside && (name === 'Fly' || Math.floor(pixel / GRID_SIZE) >= row);
         }
         return Math.floor(pixel / GRID_SIZE) >= row;
     });

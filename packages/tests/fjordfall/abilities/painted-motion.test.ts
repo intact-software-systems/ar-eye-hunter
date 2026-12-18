@@ -39,3 +39,16 @@ it.each(['Fly', 'Walk', 'Crawl'] as const)('moves opposite painted sides in coun
         expect(model.travelDesign?.gait?.kind).toBe(name);
     }
 });
+
+it('separates sideways crab legs when the belly joins both hips', () => {
+    const joined = grid.map((ink, i) => Math.floor(i / 64) === 40 && i % 64 > 22 && i % 64 < 41 ? 4 : ink);
+    const crab = { ...item, sketch: { ...item.sketch, grid: joined } };
+    const model = paintMotion({ ...input, item: crab, joints: [40 * 64 + 22, 40 * 64 + 41], name: 'Crawl' });
+    if (typeof model === 'string') {
+        throw new Error(model);
+    }
+    const legs = model.parts!.flatMap((part) => part.blocks);
+    expect(legs).toContain(40 * 64 + 20);
+    expect(legs).toContain(40 * 64 + 44);
+    expect(legs).not.toContain(40 * 64 + 32);
+});

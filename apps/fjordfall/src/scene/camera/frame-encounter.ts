@@ -20,8 +20,8 @@ export function frameEncounter({ camera, meeting, objects, cabins }: SceneStage,
     const visitor = meeting && objects.get(meeting.id);
     if (visitor?.root.visible) {
         const guest = occupiedSpace(visitor.root);
-        // Leave any furnished seats to the cabin. Otherwise make space for both silhouettes.
-        if (!cabins.has(host.item.id)) {
+        // A home visit stays seated until the cabin releases its guest, even if the home is removed mid-greeting.
+        if (!meeting?.atHome && !cabins.has(host.item.id)) {
             const gap = Math.max(.2, (bounds.max.x - bounds.min.x) * .12);
             const offset = new Vector3(
                 bounds.max.x + gap - guest.min.x,

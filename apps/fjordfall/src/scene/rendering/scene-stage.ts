@@ -130,7 +130,7 @@ export class SceneStage {
     partTool?: PartTool;
     greeting?: CompanionGesture;
     interest?: InventionInterest;
-    meeting?: CompanionGesture & { readonly finish: () => void; };
+    meeting?: CompanionGesture & { readonly atHome: boolean; readonly finish: () => void; };
     link?: { from: WorldObject; to: WorldObject; overlay: SVGSVGElement; };
     constructor(canvas: HTMLCanvasElement, graphics: GraphicsQuality, models = createDefaultModels()) {
         this.models = models;

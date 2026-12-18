@@ -250,7 +250,8 @@ export class FjordScene {
     }
     introduceFriends(gesture: Omit<CompanionGesture, 'start'>, finish: () => void) {
         const stage = this.stage;
-        const meeting = { ...gesture, start: stage.lastPlay?.tick ?? 0, finish };
+        const atHome = !!gesture.answer && stage.cabins.has(gesture.answer.id);
+        const meeting = { ...gesture, atHome, start: stage.lastPlay?.tick ?? 0, finish };
         stage.meeting = meeting;
         return () => {
             if (stage.meeting === meeting) {
