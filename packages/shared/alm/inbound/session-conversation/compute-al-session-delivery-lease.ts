@@ -30,8 +30,9 @@ export interface ALSessionDeliveryLeaseStored {
     readonly progress: ALInboundDeliveryProgress | undefined;
     readonly record: ALOrderingTrackSnapshot | undefined;
     /**
-     * The copy's owner row on a durable store; `undefined` on a volatile one, whose owner row lasts its lifetime and the
-     * receipt grace after it (`AL_RECEIPT_DEADLINE_GRACE_MS`, 30 s), past any lease of 10 s a claim made in it holds.
+     * The copy's owner row on a durable store; `undefined` on a volatile one, whose owner row lasts its lifetime and
+     * the receipt grace after it (`AL_RECEIPT_DEADLINE_GRACE_MS`, 30 s), past any lease of 10 s a claim made in it
+     * holds.
      */
     readonly owner: ALInboundMessageOwner | undefined;
     readonly ownerExpiryBasis: ALInboundOwnerExpiryBasis;
@@ -47,11 +48,11 @@ export type ALSessionDeliveryLeaseWrite =
     | Readonly<{ kind: 'kept'; mutations: readonly ALInboundAdmissionMutation[]; }>;
 
 /**
- * A claim that hands a session's copy to its app keeps the copy until the claim's lease ends, where the copy's slot would
- * end before it, and never later (ruled 2026-12-18: "Wait up to the claim (Recommended)"). The slot, owned by the claimed row until then, the copy's envelope
- * and owner row, the track's progress, and the record's statement of until when the copy can be delivered all last as
- * long; the claimed row is not written. Nothing, where the slot lasts as long already; `gone`, where it has ended or
- * another row owns it.
+ * A claim that hands a session's copy to its app keeps the copy until the claim's lease ends, where the copy's slot
+ * would end before it, and never later (ruled 2026-12-18: "Wait up to the claim (Recommended)"). The slot, owned by the
+ * claimed row until then, the copy's envelope and owner row, the track's progress, and the record's statement of until
+ * when the copy can be delivered all last as long; the claimed row is not written. Nothing, where the slot lasts as
+ * long already; `gone`, where it has ended or another row owns it.
  */
 export function computeALSessionDeliveryLeaseMutations(
     lease: ALSessionDeliveryLease,

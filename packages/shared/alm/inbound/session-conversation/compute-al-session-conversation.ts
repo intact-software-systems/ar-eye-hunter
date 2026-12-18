@@ -374,7 +374,8 @@ interface SettledConversationInput {
 /**
  * The record at `position`. A stored copy the position passed whose slot is gone, which no delivery completed, nothing
  * told and no record let go, is told in its place: unfinished where a claim kept its slot past its lifetime, lost where
- * its slot ended before its lifetime, else expired (`resolveALSessionGoneReason`). A copy the progress reached is no longer listed.
+ * its slot ended before its lifetime, else expired (`resolveALSessionGoneReason`). A copy the progress reached is no
+ * longer listed.
  */
 export function toALSessionSettled(
     before: ALSessionConversation,

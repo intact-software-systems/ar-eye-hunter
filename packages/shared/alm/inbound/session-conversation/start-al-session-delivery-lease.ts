@@ -31,8 +31,8 @@ export interface ResolveALSessionClaimLeaseInput {
 }
 
 /**
- * The lease a session's copy must last, where the claim about to hand it to the app ends after the row it claims, and so
- * after the copy's slot; `undefined` for any other copy and on the WS server, which hand it on as they did, with no
+ * The lease a session's copy must last, where the claim about to hand it to the app ends after the row it claims, and
+ * so after the copy's slot; `undefined` for any other copy and on the WS server, which hand it on as they did, with no
  * further turn.
  */
 export function resolveALSessionClaimLease(input: ResolveALSessionClaimLeaseInput): ALSessionDeliveryLease | undefined {
@@ -75,7 +75,8 @@ export const AL_SESSION_DELIVERY_LEASE_NOT_RUNNING: ALSessionDeliveryLeaseRun = 
  * written `AL_SESSION_DELIVERY_LEASE_MARGIN_MS` before the slot ends, or at once with no more than that left, which
  * answers `retry` where the claimed row no longer owns the slot or the write is lost each time, so the copy is handed
  * to no one. Once the app holds the copy, a write lost each time is made again at once while the slot lasts; one that
- * finds the slot gone, or a store that throws, leaves the copy to end with its slot, as a page that cannot run then does.
+ * finds the slot gone, or a store that throws, leaves the copy to end with its slot, as a page that cannot run then
+ * does.
  */
 export async function startALSessionDeliveryLease(
     input: StartALSessionDeliveryLeaseInput
