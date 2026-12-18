@@ -50,8 +50,9 @@ export interface Lane {
     fixture: InboundTestRuntime | undefined;
 }
 
-/** A copy the app's handler holds: how to return it, once the handler holds it. */
+/** A copy the app's handler holds: its sequence, and how to return it while the handler holds it. */
 export interface HeldCopy {
+    readonly seq: number;
     end: (() => void) | undefined;
 }
 
@@ -214,15 +215,28 @@ function createLane(run: CaseRun, lane: Lane): InboundTestRuntime {
     });
 }
 
-/** A copy the stage holds stays with the app's handler until the stage returns it. */
+/**
+ * A copy of the held conversation handed while one below it is with the handler is a fault; a copy the stage holds stays
+ * with the handler until the stage returns it.
+ */
 async function holdCopy(run: CaseRun, msg: ALMessage): Promise<void> {
+    if (msg.ordering!.orderingKey !== HELD_KEY) {
+        return;
+    }
+    const seq = msg.ordering!.seq!;
+    if ([...run.held.values()].some((each) => each.end !== undefined && each.seq < seq)) {
+        run.state.faults.add('handed-past-held');
+    }
     const held = run.held.get(msg.id.msgId);
     if (held === undefined) {
         return;
     }
     run.state.fired.add('held-past-lifetime');
     await new Promise<void>((resolve) => {
-        held.end = resolve;
+        held.end = () => {
+            held.end = undefined;
+            resolve();
+        };
     });
 }
 

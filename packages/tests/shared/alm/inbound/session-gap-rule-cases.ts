@@ -352,7 +352,8 @@ const HELD_MS = 5_000;
 
 /**
  * A conversation of three copies in order, the app's handler holding the second, which lives 2 s, for 5 s once handed
- * it; then lane runs for as long as a gap may wait, the handler returning the copy on the first of them 5 s on.
+ * it, the third on the last lane's carrier; then lane runs for as long as a gap may wait, the handler returning the copy
+ * on the first of them 5 s on.
  */
 async function runHeldPastLifetime(run: CaseRun): Promise<void> {
     const conversation = run.state.conversations.find((each) => each.orderingKey === HELD_KEY)!;
@@ -361,9 +362,11 @@ async function runHeldPastLifetime(run: CaseRun): Promise<void> {
         const msg = session({ orderingKey: HELD_KEY, seq, priorSeq: seq - 1, ttlMs, durability: run.staging.durability });
         conversation.ttlMsBySeq.set(seq, ttlMs);
         if (seq === 2) {
-            run.held.set(msg.id.msgId, { end: undefined });
+            run.held.set(msg.id.msgId, { seq, end: undefined });
         }
-        await admitCopy(run, { lane: run.lanes[0]!, conversation, msg, foundThrough: seq - 1 });
+        // 3 arrives on the last lane's carrier, so where the page has two lanes the other one claims it.
+        const lane = seq === 3 ? run.lanes.at(-1)! : run.lanes[0]!;
+        await admitCopy(run, { lane, conversation, msg, foundThrough: seq - 1 });
     }
     conversation.lastSeq = 3;
     conversation.ownLastSeq = 3;
