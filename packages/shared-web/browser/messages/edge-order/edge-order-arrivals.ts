@@ -1,3 +1,4 @@
+import { isEdgeOrderExpiredAt } from '@shared-web/browser/messages/edge-order/compute-edge-order-stream-step.ts';
 import {
     toEdgeOrderStreamKey,
     type EdgeOrderStreamOrigin
@@ -232,9 +233,10 @@ export class EdgeOrderArrivals {
     private async handOverInTurn(
         origin: EdgeOrderStreamOrigin,
         handOver: EdgeOrderArrivals.HandOver,
-        startAtMs: number | undefined
+        startAtMs: number
     ): Promise<void> {
-        if (!isPastDeadline(handOver.message, startAtMs)) {
+        const expiresAtMs = handOver.message.constraints?.expiresAtMs;
+        if (expiresAtMs === undefined || !isEdgeOrderExpiredAt(expiresAtMs, startAtMs)) {
             await this.dependencies.handOver(handOver);
             return;
         }
@@ -253,7 +255,7 @@ export class EdgeOrderArrivals {
     private runInStreamTurn(
         origin: EdgeOrderStreamOrigin,
         decidedAtMs: number,
-        turn: (startAtMs: number | undefined) => Promise<void>
+        turn: (startAtMs: number) => Promise<void>
     ): void {
         const key = toEdgeOrderStreamKey(origin);
         void this.streamRuns.run(key, async () => await this.runTimedTurn(key, decidedAtMs, turn)).catch((error) => {
@@ -264,18 +266,19 @@ export class EdgeOrderArrivals {
     /**
      * Places the turn on the stream's timeline of decisions: it starts at the instant it was decided for, or where
      * the turn before it ended, whichever is later, and lasts as long as its listener or gap handler ran. A release
-     * timer that runs late so costs no turn its lateness, and a slow turn still delays the next. With no clock to
-     * read, the turn has no start to judge by, and is counted as taking no time.
+     * timer that runs late so costs no turn its lateness, and a slow turn still delays the next. The start needs no
+     * clock, so a turn that starts once the connect's clock is gone is judged as well; a run the clock cannot
+     * measure, because it was gone at the turn's start or end, counts as taking no time.
      */
     private async runTimedTurn(
         key: string,
         decidedAtMs: number,
-        turn: (startAtMs: number | undefined) => Promise<void>
+        turn: (startAtMs: number) => Promise<void>
     ): Promise<void> {
         const startAtMs = Math.max(decidedAtMs, this.turnsRunTo.take(key) ?? decidedAtMs);
         const startedAtMs = this.readNowMs();
         try {
-            await turn(startedAtMs === undefined ? undefined : startAtMs);
+            await turn(startAtMs);
         }
         finally {
             const endedAtMs = this.readNowMs();
@@ -322,12 +325,6 @@ export class EdgeOrderArrivals {
             ...toALMessageTrace(message)
         });
     }
-}
-
-/** With the connect gone no clock judges the message: the sorter released it in time, so it is handed over. */
-function isPastDeadline(message: ALMessage, startAtMs: number | undefined): boolean {
-    const expiresAtMs = message.constraints?.expiresAtMs;
-    return expiresAtMs !== undefined && startAtMs !== undefined && expiresAtMs <= startAtMs;
 }
 
 function toStreamOrigin(message: ALMessage, roomRef: GroupRef, stream: string): EdgeOrderStreamOrigin {

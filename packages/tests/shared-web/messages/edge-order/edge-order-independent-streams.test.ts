@@ -509,8 +509,76 @@ describe('edge order: a disconnect while a release wake is due', () => {
 
         expect(movesOf(bob)).toEqual([1, 3]);
         expect(readEdgeOrderDrops(bob.page)).toEqual([toGap(2, 'held-message-deadline')]);
+        bob.page.reconnect();
         expect(bob.page.messages.readUsage().edgeOrder).toMatchObject({ heldMessages: 0, heldDropped: 0 });
     });
+
+    it.each(['runs on time', 'has not run at a disconnect'])(
+        'expires a message behind a listener that ran past its deadline as on time when the wake %s',
+        async (wake) => {
+            const release = Promise.withResolvers<void>();
+            const bob = createReceiver('bob-session', async (move) => {
+                if (move.n === 1) {
+                    await release.promise;
+                }
+            });
+            const late = await sendAroundLostMove();
+            const deliveredFirst = bob.page.deliver('ws', late.first);
+            await bob.page.deliver('rtc', late.third);
+            if (wake === 'runs on time') {
+                await vi.advanceTimersByTimeAsync(late.thirdExpiresAtMs - 1 - Date.now());
+            }
+
+            // The listener of 1 ends 200 ms past 3's deadline; the connect goes 500 ms past it, ending its clock.
+            vi.setSystemTime(late.thirdExpiresAtMs + 200);
+            release.resolve();
+            await deliveredFirst;
+            await settleTurns();
+            vi.setSystemTime(late.thirdExpiresAtMs + 500);
+            bob.page.detach();
+            await settleTurns();
+
+            expect(movesOf(bob)).toEqual([1]);
+            expect(readEdgeOrderDrops(bob.page)).toEqual([toGap(2, 'held-message-deadline'), toGap(3, 'held-message-expired')]);
+        }
+    );
+
+    it.each([
+        { listenerOneEndsPastDeadlineMs: -100, moves: [1, 2, 4], expired: [] },
+        { listenerOneEndsPastDeadlineMs: 200, moves: [1, 2], expired: [toGap(4, 'held-message-expired')] }
+    ])(
+        'judges a turn that starts once the clock is gone on the planned timeline: listener 1 ends $listenerOneEndsPastDeadlineMs ms past 4\'s deadline',
+        async ({ listenerOneEndsPastDeadlineMs, moves, expired }) => {
+            const listeners = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+            const bob = createReceiver('bob-session', async (move) => {
+                await listeners[move.n - 1]?.promise;
+            });
+            // Alice sends 1 and 2 over WS, 3 that is lost, and 4 over RTC that lives 2 s.
+            const alice = createEdgeOrderPage({ sessionId: 'alice-session' });
+            const [first, second] = await sendMoves(alice, [1, 2, 3]);
+            await alice.messages.room<EdgeOrderTestMove>(EDGE_ORDER_TEST_MOVES).sendRtc({ n: 4 }, { ttlMs: 2_000 });
+            const [fourth] = alice.sent.rtc;
+            const deadlineMs = fourth.constraints?.expiresAtMs ?? Number.NaN;
+            const delivered = [bob.page.deliver('ws', first), bob.page.deliver('ws', second)];
+            await bob.page.deliver('rtc', fourth);
+
+            // Listener 1 ends while the clock can be read; listener 2 then runs on. The wake planned for 1 ms
+            // before 4's deadline runs late, while 2's listener runs: it decides gap 3 and 4 for that instant.
+            vi.setSystemTime(deadlineMs + listenerOneEndsPastDeadlineMs);
+            listeners[0].resolve();
+            await settleTurns();
+            await vi.advanceTimersByTimeAsync(10_000);
+            // The clock ends before listener 2 does: its run time cannot be read and counts as none, so 4's turn
+            // starts where listener 1 ended, or at the instant 4 was decided for, whichever is later.
+            await bob.page.endClock();
+            listeners[1].resolve();
+            await Promise.all(delivered);
+            await settleTurns();
+
+            expect(movesOf(bob)).toEqual(moves);
+            expect(readEdgeOrderDrops(bob.page)).toEqual([toGap(3, 'held-message-deadline'), ...expired]);
+        }
+    );
 
     it('drops what is held as it stands when the connect\'s clock is already gone', async () => {
         const bob = createReceiver('bob-session');
