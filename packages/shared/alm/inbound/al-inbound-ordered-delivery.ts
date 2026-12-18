@@ -5,10 +5,7 @@ import { toALOrderingTrackKey, type ALOrderingObservation } from '../../al-contr
 import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { NonRetryableException } from '../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import { toALInboundUndeliveredOwnerMutation } from './admission/al-inbound-delivery-mutations.ts';
-import {
-    computeALInboundDeliveryCompletion,
-    type ALInboundDeliveryCompletion
-} from './admission/al-inbound-delivery-progress.ts';
+import { computeALInboundDeliveryCompletion } from './admission/al-inbound-delivery-progress.ts';
 import {
     computeALInboundBufferedRelease,
     type ALInboundBufferedRelease
@@ -43,6 +40,7 @@ import { signALInboundReceiptControls } from './receipt-proof/sign-al-inbound-re
 import { toALInboundDroppedSkipReason } from './session-conversation/al-inbound-ordering-skip.ts';
 import type { ALInboundConversationLook } from './session-conversation/al-session-conversation-look.ts';
 import type { ALSessionDropped } from './session-conversation/compute-al-session-telling.ts';
+import { tellALInboundUnfinishedPredecessor } from './session-conversation/tell-al-inbound-unfinished-predecessor.ts';
 
 /** One completion attempt: `conflict` when its write lost, so the next attempt reads and decides again. */
 type ALInboundCompletionAttempt = ALInboundOrderedDelivery.Completion | 'conflict';
@@ -83,7 +81,7 @@ export namespace ALInboundOrderedDelivery {
     /**
      * A delivery's readiness on its track: `ready` names the `completedThrough` it was decided at, which its completion
      * may follow (`computeALInboundDeliveryCompletion`); `unfinished` names a session's predecessor whose delivery ended
-     * for good, which the delivery tells in its place (`tellUnfinished`) before it goes on.
+     * for good, which the delivery tells in its place (`tellALInboundUnfinishedPredecessor`) before it goes on.
      */
     export type TrackReadiness =
         | { readonly kind: 'ready'; readonly readyThrough: number; }
@@ -490,65 +488,15 @@ export class ALInboundOrderedDelivery {
         if (status === 'conflict') {
             return 'conflict';
         }
-        this.noteNotices(trackKey, dropped);
-        return toALInboundCompleted(trackKey, completes);
-    }
-
-    /**
-     * Tells a session's predecessor whose delivery ended for good in its place: the completion that deletes its slot
-     * stores its notice, `delivery-unfinished`, as a refusal's does (`computeALInboundDeliveryCompletionMutations`). The
-     * row's status alone decides it, read by the delivery after it, so a tab that died in the last attempt's handler is
-     * told of as one whose handler threw. Hands the work back (`retry`): the delivery goes on once the notice is told.
-     * A slot that names another row or none now was told or moved on meanwhile; the next read decides again.
-     */
-    async tellUnfinished(predecessor: ALInboundUnfinishedPredecessor): Promise<'retry'> {
-        await retryALInboundLostWrite({
-            attempt: () => this.tellUnfinishedOnce(predecessor),
-            isLostWrite: (attempt) => attempt === 'conflict'
-        });
-        return 'retry';
-    }
-
-    private async tellUnfinishedOnce(predecessor: ALInboundUnfinishedPredecessor): Promise<'conflict' | 'retry'> {
-        const { trackKey } = predecessor;
-        const read = await this.dependencies.admissionStore.readBufferedRelease({
-            trackKey,
-            seq: predecessor.seq,
-            nowMs: this.dependencies.clock.nowMs()
-        });
-        const progress = read?.observations.deliveryProgress?.value;
-        if (
-            read === undefined || progress === undefined || read.snapshot.delivery?.effectId !== predecessor.effectId ||
-            this.dependencies.signal.aborted
-        ) {
-            return 'retry';
-        }
-        const { msg } = read.snapshot;
-        const dropped: ALInboundDeliveryCompletion['dropped'] = {
-            dropped: [{ seq: predecessor.seq, message: { senderId: msg.id.senderId, msgId: msg.id.msgId } }],
-            reason: 'delivery-unfinished',
-            carrier: toALDeliveryCarrier(read.source)
-        };
-        const status = await this.dependencies.admissionStore.commitDeliveryCompletion({
-            trackKey,
-            seq: predecessor.seq,
-            observedSlot: read.snapshot,
-            observedProgress: progress,
-            undeliveredOwner: null,
-            readyThrough: progress.completedThrough,
-            dropped
-        });
-        if (status === 'conflict') {
-            return 'conflict';
-        }
-        this.noteNotices(trackKey, dropped);
-        return 'retry';
-    }
-
-    private noteNotices(trackKey: string, dropped: ALInboundDeliveryCompletion['dropped']): void {
         for (const { message } of dropped?.dropped ?? []) {
             this.dependencies.conversationLook.noteNotice(trackKey, message);
         }
+        return toALInboundCompleted(trackKey, completes);
+    }
+
+    /** Tells a session's predecessor whose delivery ended for good in its place (`tellALInboundUnfinishedPredecessor`). */
+    async tellUnfinished(predecessor: ALInboundUnfinishedPredecessor): Promise<'retry'> {
+        return await tellALInboundUnfinishedPredecessor(this.dependencies, predecessor);
     }
 
     /**

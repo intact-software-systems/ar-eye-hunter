@@ -39,12 +39,7 @@ import {
     type ALInboundDurableEffectWrite
 } from './al-inbound-work-entry.ts';
 import { readALSessionUntoldWait } from './session-conversation/al-session-conversation-read.ts';
-
-/** The ends of a delivery row no attempt follows: the attempts ran out, or one ended unretryable. */
-const AL_INBOUND_UNFINISHED_STATUSES: ReadonlySet<EntityStatus> = new Set([
-    EntityStatus.FAILED,
-    EntityStatus.NON_RETRYABLE
-]);
+import { resolveALSessionRowPredecessor } from './session-conversation/resolve-al-session-row-predecessor.ts';
 
 /** A delivery on its track, and which tracks the runtime reading it observes. */
 interface ALInboundOrderedDeliveryInput {
@@ -335,9 +330,7 @@ export class ALInboundDurableEffectStore {
 
     /**
      * What the delivery after a slot waits on, by the row the slot names: that row while it may still run. A session
-     * cannot tell why a delivery ended for good, nor whether its app received the copy, so a row `FAILED` or
-     * `NON_RETRYABLE` is `unfinished`, its copy told in its place by its status alone, as when the tab that held its last
-     * attempt died; and a row gone while its slot lives is waited on, as the look tells the copy once its slot ends.
+     * reads a row ended for good, or gone, by its status alone (`resolveALSessionRowPredecessor`).
      */
     private async readDeliveryPredecessor(
         session: ALAdmissionReadSession,
@@ -349,12 +342,12 @@ export class ALInboundDurableEffectStore {
         }
         const { effectId } = snapshot.delivery;
         const entry = await session.readWork(toALInboundWorkKey(this.namespace, effectId));
-        const addressed = observer === 'addressed';
-        if (entry === undefined) {
-            return { kind: addressed ? 'effect' : 'resync-required' };
+        const byStatus = resolveALSessionRowPredecessor(entry, { ...snapshot, effectId }, observer);
+        if (byStatus !== undefined) {
+            return byStatus;
         }
-        if (addressed && AL_INBOUND_UNFINISHED_STATUSES.has(entry.status)) {
-            return { kind: 'unfinished', trackKey: snapshot.trackKey, seq: snapshot.seq, effectId };
+        if (entry === undefined) {
+            return { kind: 'resync-required' };
         }
         if (!NOT_COMPLETED_RETRYABLE_STATUSES.has(entry.status) && entry.status !== EntityStatus.COMPLETED) {
             return { kind: 'resync-required' };
