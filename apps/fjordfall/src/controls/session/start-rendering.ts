@@ -74,6 +74,9 @@ export function startRendering(playback: Playback, launch: ReturnType<Studio['ta
     const visit = localPlay ? createAdventureMemory(playback.world, play, studio.companion) : undefined;
     const shore = localPlay && sandbox ? createShellMemory(play, studio.companion) : undefined;
     const soundscape = play ? createSoundscape(audio, fantasyDestination(playback.world.game)) : undefined;
+    const falls = playback.world.terrain?.edits['1,3,-6'] === 'Water' &&
+        playback.world.objects.some((o) => o.id === 'river-foam');
+    let nextDrop = 0;
     let then = performance.now();
     let driving = false;
     let lastFrame: PlayFrame | undefined;
@@ -124,6 +127,10 @@ export function startRendering(playback: Playback, launch: ReturnType<Studio['ta
             audio.play(sound);
         }
         soundscape?.(frame);
+        if (falls && frame.tick >= nextDrop && Math.hypot(frame.camera.x - 2, frame.camera.z + 6) < 10) {
+            audio.echo([742, 601, 412]);
+            nextDrop = frame.tick + 172;
+        }
         const display = displayFor({ frame, presented, now, focus });
         const recall = visit?.(frame, studio.snapshot().worlds);
         if (shore && !input.view && 'shellBank' in frame) {

@@ -1,5 +1,6 @@
 import { createVillageDrawing, extrude } from '../library/village/village-drawing.ts';
 import { defaultBehavior } from '../play/autonomy.ts';
+import { SELF } from '../rules/object-rule.ts';
 import { pine } from '../terrain/archipelago-shore.ts';
 import { createTerrain, type TerrainMaterial } from '../terrain/landscapes.ts';
 import { createObject, createWorld } from '../world/fjord-world.ts';
@@ -29,6 +30,10 @@ function cabin(edits: Record<string, TerrainMaterial>, centre: number, front: nu
 
 export function nordicWalk(id: string) {
     const edits: Record<string, TerrainMaterial> = {};
+    carveBank(edits);
+    return populateValley(id, edits);
+}
+function carveBank(edits: Record<string, TerrainMaterial>) {
     // The dry path straddles x = 0, turning right beneath the overhang.
     for (let z = -11; z <= -7; z++) {
         for (let x = -8; x <= 10; x++) {
@@ -70,7 +75,11 @@ export function nordicWalk(id: string) {
         }
         pine(edits, { x, z, base });
     }
+}
+function populateValley(id: string, edits: Record<string, TerrainMaterial>) {
     const world = createWorld(id);
+    const cave = iceCave(world, edits);
+
     const objects = [[-5, 1], [8, 1]].flatMap(([x, z], index) => {
         cabin(edits, x, z);
         const porch = x < 0 ? x + 2.5 : x - 1.5;
@@ -96,5 +105,49 @@ export function nordicWalk(id: string) {
     ], 5);
     const hare = { ...createObject({ ...world, sketch }, 'hare', { x: -1.2, z: 3 }), name: 'Snow hare' };
     const terrain = { ...createTerrain('Highlands', 256, 715), season: 'Summer' as const, edits };
-    return { ...world, objects: [...objects, hare], name: 'Follow the stream', terrain };
+    return { ...world, objects: [...objects, hare, ...cave], name: 'Follow the stream', terrain };
+}
+
+function iceCave(world: ReturnType<typeof createWorld>, edits: Record<string, TerrainMaterial>) {
+    for (let x = -17; x <= -2; x++) {
+        for (let z = -13; z <= -6; z++) {
+            const tunnel = x >= -8;
+            if (tunnel && (z < -10 || z > -8)) {
+                continue;
+            }
+            const cliff = z === -13 || z === -6 || x === -17;
+            edits[[x, -1, z].join(',')] = z === -9 ? 'Road' : 'Snow';
+            for (let y = 0; y <= 9; y++) {
+                const wall = cliff && y <= 3;
+                edits[[x, y, z].join(',')] = wall ? (y === 1 ? 'Rock' : 'Snow') : tunnel && y === 3 ? 'Snow' : 'Air';
+            }
+        }
+    }
+    const bell = {
+        ...createObject(world, 'ice-bell', { x: -15, z: -9 }),
+        name: 'Ice bell',
+        sketch: extrude(['   22', '  D22D', ' D7777D', ' D7777D', 'D222222D', '   22'], 6),
+        rules: [{
+            id: 'wake',
+            trigger: 'Interact',
+            actions: [{ kind: 'Play sound', target: SELF, sound: 'Bell' }, { kind: 'Flash lights', target: SELF }]
+        }]
+    } as const;
+    const gull = extrude([' GGG     GGG', '   GG   GG', '    GGGGG', '     GGG'], 2);
+    const birds = [3, -3].map((z, index) => ({
+        ...createObject(world, 'gull-' + index, { x: 1.75, z }),
+        name: 'River gull',
+        sketch: gull,
+        solid: false
+    }));
+    const foam = {
+        ...createObject(world, 'river-foam', { x: 2.5, z: -5.5 }),
+        name: 'White water',
+        sketch: extrude(
+            ['   G  GG      G   G     G  ', '  GG GGG G GGGGGG GG  GGG G', 'GGGGGGGGGGGGGGGGGGGGGGGGGGG'],
+            5
+        ),
+        solid: false
+    };
+    return [bell, ...birds, foam];
 }

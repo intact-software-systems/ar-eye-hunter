@@ -57,3 +57,22 @@ it('mixes tall and young pines along the stream', () => {
     expect(edits['5,6,-4']).toBe('Leaves');
     expect(edits['5,8,-4']).toBeUndefined();
 });
+
+it.each(['Summer', 'Winter'] as const)('takes the hidden west turn into the ice cave in %s', (season) => {
+    const world = nordicWalk('stream');
+    const play = new SoloPlay({ ...world, terrain: { ...world.terrain, season } });
+    let frame = play.advance(0, idleInput);
+    for (let t = 0; t < 390 && frame.camera.z > -9; t++) {
+        frame = play.advance(1 / 60, { ...idleInput, move: 1 });
+    }
+    for (let t = 0; t < 300 && frame.camera.x > -13; t++) {
+        frame = play.advance(1 / 60, { ...idleInput, strafe: -1 });
+    }
+    expect(frame.camera.x).toBeLessThan(-12);
+    expect(world.objects.find((o) => o.name === 'Ice bell')?.rules[0].trigger).toBe('Interact');
+    expect(world.terrain.edits['-4,3,-9']).toBe('Snow');
+    for (let t = 0; t < 300 && frame.camera.x < 0; t++) {
+        frame = play.advance(1 / 60, { ...idleInput, strafe: 1 });
+    }
+    expect(frame.camera.x).toBeGreaterThan(-.1);
+});
