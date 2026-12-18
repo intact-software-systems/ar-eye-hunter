@@ -57,7 +57,7 @@ authorised socket generation. Its owner is
   route builds no connect before its process's runtime is ready. One statement
   reads any number of holders' leases on one database instant and answers each
   `live` (the renewal's own predicate), `lapsing` (expired less than the 1 s
-  lapse margin ago, within which a racing renewal commits), `lapsed` with the
+  lapse margin ago or still awaiting lock confirmation), `lapsed` with the
   instant it expired, or `absent` (no stream row, as after its retirement).
 - **Lifetime:** a record expires at the open-guard expiry its own connect
   computes, the connect's lease or the AppInbox retry horizon past the
@@ -85,18 +85,20 @@ authorised socket generation. Its owner is
   client session's `disconnectReason`, and each room presence row's
   `disconnectReason` and its room's `session-disconnected` event, read
   `server-lost` for a survivor's close and `socket-closed` for a clean one.
-- **Loss bound:** within 90 s of a server's loss a survivor has found it lost
-  and enqueued the closes of every socket it held: one lease to the lapse, the
-  1 s margin, and one poll interval. The bound is a detection bound: it covers
-  finding the loss and enqueuing the closes, not running them. AppInbox then
+- **Loss detection:** the API reports `holderLossDetectionMs` at startup. The
+  configured window is the holder lease plus one lapse margin and one poll
+  interval (120 + 1 + 5 = 126 s by default). A renewal checks expiry after
+  locking its stream. A survivor confirms the unchanged expiry under a shared
+  lock and defers busy rows until a later pass. Lock contention, database
+  outages and scheduling delays can therefore extend observed detection.
+  AppInbox then
   runs the closes at room-cleanup throughput, and room cleanups in one scope run
   one after another (since #1010, 1,000 sessions of one lost server in one
   workspace close in about 30 s locally and 50.5 s on CI from the lapse to the
   last completed close; `lost-ws-connection-holder-closes.test.ts` asserts under
-  60 s). The API runtime refuses to start
-  when its stream lease, the margin and the poll interval sum past 90 s.
+  60 s). Stream retirement must still wait longer than a connection reservation.
 - **A connect accepted but never upgraded:** a connect the lost server accepted
-  but never upgraded ends within 90 s plus the time to run one close. Its
+  but never upgraded ends after detection plus the time to run one close. Its
   command, enqueued before the loss, runs on any server's worker; while the
   lost server's lease still reads `live` it completes and writes its record
   under the lost holder, and a survivor's pass after the lapse closes it as any
@@ -104,9 +106,10 @@ authorised socket generation. Its owner is
   none.
 - **A server that misses its lease is fenced as a whole:** a process stops as
   one unit, not socket by socket, when its lease renewal is refused, when a
-  renewal fails, or when its own monotonic clock passes the send time of its
+  renewal fails with an uncertain outcome or an unexpected error, or when its own monotonic clock passes the send time of its
   last answered renewal plus the lease, whether or not a renewal is still in
-  flight. It then stops its queue workers, closes every socket with `1012`
+  flight. A confirmed database deadline abort allows the next heartbeat
+  without extending that deadline. A fenced server stops its queue workers, closes every socket with `1012`
   `rtc-topology-delivery-lease-lost`, stops its background tasks and its HTTP
   server. While the process's monotonic clock keeps pace with the database's,
   as it does through a suspension of the process, the local deadline is never
@@ -126,7 +129,7 @@ authorised socket generation. Its owner is
 - **The lone restart:** with one replica there is no survivor while the server
   is down. Its replacement, a new process with a new holder id, closes the old
   process's sockets at its first pass once its own lease is live and the old
-  lease has lapsed: within 90 s of the loss or one poll interval after the
+  lease has lapsed: within the configured detection window or one poll interval after the
   replacement's lease is live, whichever is later, each dated at the old
   lease's lapse. A client that reconnected to the replacement keeps its
   presence on its new socket.
@@ -141,7 +144,7 @@ authorised socket generation. Its owner is
   ended by presence expiry: a presence naming the generation, stamped after the
   close's instant, that commits before the close is recorded, since the close's
   cleanup ends only presence connected and last heartbeated at or before that
-  instant and a survivor enqueues, within 90 s, a close dated at the lapse,
+  instant and a survivor enqueues, after confirming expiry, a close dated at the lapse,
   recorded when it runs; a presence the generation policy admits, stamped after
   the recorded close, naming a generation older than the one the session's close
   row records, as when two sockets of one session close newer first, as after a
@@ -402,7 +405,7 @@ Current replay policy is:
 - 1 second anti-entropy polling;
 - 100 entries per page;
 - at most 10 pages and 1,000 entries per turn;
-- 10 second stream heartbeats with a 30 second lease;
+- 10 second stream heartbeats with a 120 second lease;
 - 60 second compaction scheduling;
 - 1,000-row compaction pages;
 - 24 hour delivery-log retention.

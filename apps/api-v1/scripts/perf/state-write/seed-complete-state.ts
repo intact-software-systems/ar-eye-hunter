@@ -45,7 +45,7 @@ export async function seedCompleteState(
     scope: StateScope,
     workload: (typeof WORKLOADS)[number]
 ): Promise<void> {
-    const pgSql = toApiV1PostgresClient(sql, undefined);
+    const pgSql = toApiV1PostgresClient(sql, undefined, 20_000);
     const runtimeRepository = new PSqlRuntimeStateRepository(pgSql);
     const authSessionRepository = new AuthSessionRepository(runtimeRepository);
     const runtime = createStateWriteServiceRuntime({

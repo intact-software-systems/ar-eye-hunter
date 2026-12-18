@@ -20,7 +20,7 @@ test('PostgreSQL client adapter counts the statements of a complete current clie
     const events: string[] = [];
     const client = fakePostgresClient(7, events);
 
-    const adapted = toApiV1PostgresClient(client, undefined);
+    const adapted = toApiV1PostgresClient(client, undefined, 20_000);
     await adapted`select 1`;
     await adapted.end();
     assert.deepEqual(adapted.getExecutorCounters?.()?.statements, 1);
@@ -31,7 +31,8 @@ test('PostgreSQL client adapter counts the statements of a complete current clie
                 Object.assign(() => Promise.resolve([]), {
                     begin: () => Promise.resolve()
                 }),
-                undefined
+                undefined,
+                20_000
             ),
         /required API-v1 capabilities/u
     );
@@ -42,7 +43,7 @@ test('PostgreSQL client adapter counts the statements of a complete current clie
         end: () => Promise.resolve()
     };
     assert.throws(
-        () => toApiV1PostgresClient(Object.assign(() => Promise.resolve([]), withoutUnsafe), undefined),
+        () => toApiV1PostgresClient(Object.assign(() => Promise.resolve([]), withoutUnsafe), undefined, 20_000),
         /required API-v1 capabilities/u,
         'a client that cannot send a statement unprepared cannot plan one per execution'
     );
@@ -62,12 +63,14 @@ test('database lifecycle constructs PostgreSQL application and listener pools ex
         {
             connectionUrl: 'postgres://user:secret@database.test/rallar?search_path=tenant',
             max: 7,
+            operationTimeoutMs: 20_000,
             idleTimeoutSeconds: 23,
             census: undefined
         },
         {
             connectionUrl: 'postgres://user:secret@database.test/rallar?search_path=tenant',
             max: 2,
+            operationTimeoutMs: 20_000,
             idleTimeoutSeconds: 0,
             census: undefined
         }
@@ -328,8 +331,8 @@ function fakeDatabase(): PSqlSql {
             return Promise.resolve([]);
         },
         {
-            begin<T>(_operation: PSqlTransactionWrite<T>): Promise<T> {
-                return Promise.reject(new Error('transaction not used'));
+            begin<T>(operation: PSqlTransactionWrite<T>): Promise<T> {
+                return operation(Object.assign(fakeDatabase(), { unsafe: async () => [] }));
             }
         }
     ) as PSqlSql;
@@ -345,6 +348,7 @@ function toApiV1DatabaseLifecycleInput(
 function postgresConfiguration(): ApiV1DatabaseConfiguration {
     return {
         mode: 'postgres',
+        operationTimeoutMs: 20_000,
         url: 'postgres://user:secret@database.test/rallar?schema=tenant',
         schemaInitialization: 'disabled',
         pubSub: 'postgres',

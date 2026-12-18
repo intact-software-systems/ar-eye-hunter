@@ -54,6 +54,7 @@ import { decodeApiV1WsCapacityLimits } from './decode-api-v1-ws-capacity-limits.
 import { validateApiV1ConfigurationInvariants } from './validate-api-v1-configuration-invariants.ts';
 
 const ALL_INTERFACES_HOSTNAME = '0.0.0.0';
+const MAX_TIMER_DELAY_MS = 2_147_483_647;
 
 export type { DecodeApiV1ConfigurationInput } from './decode-api-v1-configuration-source.ts';
 
@@ -261,6 +262,7 @@ function decodePostgresDatabase(
     }
     return {
         mode: 'postgres',
+        operationTimeoutMs: decoder.integer('database.operationTimeoutMs', 1, MAX_TIMER_DELAY_MS),
         url,
         schemaInitialization: 'disabled',
         pubSub: pubSub === 'disabled' ? 'disabled' : 'postgres',
@@ -511,7 +513,7 @@ function decodeTopologyDelivery(decoder: ApiV1ConfigurationValueDecoder): ApiV1T
             'topology.delivery.heartbeatIntervalMs',
             1
         ),
-        leaseDurationMs: decoder.integer('topology.delivery.leaseDurationMs', 2),
+        leaseDurationMs: decoder.integer('topology.delivery.leaseDurationMs', 2, MAX_TIMER_DELAY_MS),
         antiEntropyIntervalMs: decoder.integer(
             'topology.delivery.antiEntropyIntervalMs',
             1

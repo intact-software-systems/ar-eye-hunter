@@ -43,7 +43,7 @@ const sql = postgres(databaseUrl, {
 try {
     await sql.unsafe(`create schema "${schema}"`);
     await sql.unsafe(await readFile(API_V1_IN_MEMORY_SCHEMA_URL, 'utf8'));
-    const database = toApiV1PostgresClient(sql, undefined);
+    const database = toApiV1PostgresClient(sql, undefined, 20_000);
     const runtimeRepository = new PSqlRuntimeStateRepository(database);
     const auth = new AuthSessionRepository(runtimeRepository);
     const groupState = createGroupStateService({

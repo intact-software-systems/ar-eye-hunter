@@ -1,14 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import { PostgresDeadlineError } from '@shared-server/postgres/postgres-deadline-error.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 
-import {
-    RTC_TOPOLOGY_REPLAY_COMPACTION_INTERVAL_MS,
-    RTC_TOPOLOGY_REPLAY_COMPACTION_PAGE_SIZE,
-    RTC_TOPOLOGY_REPLAY_HEARTBEAT_INTERVAL_MS,
-    RTC_TOPOLOGY_REPLAY_LEASE_DURATION_MS,
-    RTC_TOPOLOGY_REPLAY_RETENTION_MS
-} from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-policy.ts';
 import type {
     RtcTopologyDeliveryStream,
     RtcTopologyDeliveryStreamLeaseRenewalResult,
@@ -20,14 +14,16 @@ import {
     type RtcTopologyDeliveryStreamMaintenancePort,
     type RtcTopologyDeliveryStreamScheduler
 } from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.ts';
+import apiDefaults from '../../../../../../../apps/api-v1/resources/configuration/defaults-config.json' with { type: 'json' };
 
+const { heartbeatIntervalMs: HEARTBEAT, leaseDurationMs: LEASE, compactionIntervalMs: COMPACTION } = apiDefaults.topology.delivery;
 const STREAM_ID = '00000000-0000-4000-8000-000000000001';
 const DELIVERY_POLICY = {
-    heartbeatIntervalMs: RTC_TOPOLOGY_REPLAY_HEARTBEAT_INTERVAL_MS,
-    leaseDurationMs: RTC_TOPOLOGY_REPLAY_LEASE_DURATION_MS,
-    compactionIntervalMs: RTC_TOPOLOGY_REPLAY_COMPACTION_INTERVAL_MS,
-    compactionPageSize: RTC_TOPOLOGY_REPLAY_COMPACTION_PAGE_SIZE,
-    consumerRetentionMs: RTC_TOPOLOGY_REPLAY_RETENTION_MS,
+    heartbeatIntervalMs: HEARTBEAT,
+    leaseDurationMs: LEASE,
+    compactionIntervalMs: COMPACTION,
+    compactionPageSize: apiDefaults.topology.delivery.compactionPageSize,
+    consumerRetentionMs: apiDefaults.topology.delivery.consumerRetentionMs,
     streamRetirement: {
         retireAfterLapseMs: 3_000,
         holderRetentionCapMs: 7_000,
@@ -57,10 +53,6 @@ interface ManualTimers extends Timers {
     pendingDueTimes(): readonly number[];
 }
 
-const HEARTBEAT = RTC_TOPOLOGY_REPLAY_HEARTBEAT_INTERVAL_MS;
-const COMPACTION = RTC_TOPOLOGY_REPLAY_COMPACTION_INTERVAL_MS;
-const LEASE = RTC_TOPOLOGY_REPLAY_LEASE_DURATION_MS;
-
 describe('RTC topology delivery stream service', () => {
     it('registers before scheduling database-time heartbeat and bounded compaction', async () => {
         const events: string[] = [];
@@ -85,36 +77,36 @@ describe('RTC topology delivery stream service', () => {
         expect(repository.calls.registerStream).toEqual([
             {
                 streamId: STREAM_ID,
-                leaseDurationMs: RTC_TOPOLOGY_REPLAY_LEASE_DURATION_MS
+                leaseDurationMs: LEASE
             }
         ]);
         expect(events).toEqual([
             'registered',
-            `scheduled:${RTC_TOPOLOGY_REPLAY_HEARTBEAT_INTERVAL_MS}`,
-            `scheduled:${RTC_TOPOLOGY_REPLAY_COMPACTION_INTERVAL_MS}`
+            `scheduled:${HEARTBEAT}`,
+            `scheduled:${COMPACTION}`
         ]);
 
-        await scheduler.run(RTC_TOPOLOGY_REPLAY_HEARTBEAT_INTERVAL_MS);
-        await scheduler.run(RTC_TOPOLOGY_REPLAY_COMPACTION_INTERVAL_MS);
+        await scheduler.run(HEARTBEAT);
+        await scheduler.run(COMPACTION);
 
         expect(repository.calls.renewStreamLease).toEqual([
             {
                 streamId: STREAM_ID,
-                leaseDurationMs: RTC_TOPOLOGY_REPLAY_LEASE_DURATION_MS
+                leaseDurationMs: LEASE
             }
         ]);
         expect(repository.calls.compactExpiredEntries).toEqual([
-            { pageSize: RTC_TOPOLOGY_REPLAY_COMPACTION_PAGE_SIZE }
+            { pageSize: apiDefaults.topology.delivery.compactionPageSize }
         ]);
         expect(repository.calls.retireExpiredConsumerCursors).toEqual([
             {
-                retentionMs: RTC_TOPOLOGY_REPLAY_RETENTION_MS,
-                pageSize: RTC_TOPOLOGY_REPLAY_COMPACTION_PAGE_SIZE
+                retentionMs: apiDefaults.topology.delivery.consumerRetentionMs,
+                pageSize: apiDefaults.topology.delivery.compactionPageSize
             }
         ]);
         expect(repository.calls.retireEmptyStreams).toEqual([
             {
-                pageSize: RTC_TOPOLOGY_REPLAY_COMPACTION_PAGE_SIZE,
+                pageSize: apiDefaults.topology.delivery.compactionPageSize,
                 retireAfterLapseMs: 3_000,
                 holderRetentionCapMs: 7_000,
                 holdingRows: {
@@ -164,15 +156,15 @@ describe('RTC topology delivery stream service', () => {
         });
         await service.start();
 
-        await scheduler.run(RTC_TOPOLOGY_REPLAY_HEARTBEAT_INTERVAL_MS);
+        await scheduler.run(HEARTBEAT);
 
         expect(healthFailures).toHaveLength(1);
         expect(healthFailures[0]).toBeInstanceOf(RtcTopologyDeliveryLeaseLostError);
         expect(scheduler.cancelledIntervals()).toEqual([
-            RTC_TOPOLOGY_REPLAY_HEARTBEAT_INTERVAL_MS,
-            RTC_TOPOLOGY_REPLAY_COMPACTION_INTERVAL_MS
+            HEARTBEAT,
+            COMPACTION
         ]);
-        await scheduler.run(RTC_TOPOLOGY_REPLAY_COMPACTION_INTERVAL_MS);
+        await scheduler.run(COMPACTION);
         expect(repository.calls.compactExpiredEntries).toEqual([]);
     });
 
@@ -191,8 +183,8 @@ describe('RTC topology delivery stream service', () => {
 
         service.stop();
         service.stop();
-        await scheduler.run(RTC_TOPOLOGY_REPLAY_HEARTBEAT_INTERVAL_MS);
-        await scheduler.run(RTC_TOPOLOGY_REPLAY_COMPACTION_INTERVAL_MS);
+        await scheduler.run(HEARTBEAT);
+        await scheduler.run(COMPACTION);
 
         expect(repository.calls.renewStreamLease).toEqual([]);
         expect(repository.calls.compactExpiredEntries).toEqual([]);
@@ -228,23 +220,85 @@ describe('RTC topology delivery stream service', () => {
             expect(repository.calls.compactExpiredEntries).toEqual([]);
         });
 
-        it('fences once when a renewal throws, and its deadline then reports nothing more', async () => {
+        it('rejects a late success even when the deadline timer has not yet run', async () => {
             const timers = createTimers();
             const scheduler = createScheduler([]);
-            const failure = new Error('database connection reset');
-            const renewals = [Promise.reject<RtcTopologyDeliveryStreamLeaseRenewalResult>(failure)];
-            const repository = createRepository({ renewStreamLease: renewInOrder(renewals) });
+            let now = 0;
+            const repository = createRepository({
+                renewStreamLease: async () => {
+                    now = LEASE;
+                    return await renewedAnswer();
+                }
+            });
+            const healthFailures: Error[] = [];
+            const service = createService({ repository, scheduler, timers: { ...timers, nowMs: () => now }, healthFailures });
+            await service.start();
+            now = HEARTBEAT;
+            await scheduler.run(HEARTBEAT);
+            expect(healthFailures[0]).toBeInstanceOf(RtcTopologyDeliveryLeaseLostError);
+            expect(timers.pendingDueTimes()).toEqual([]);
+        });
+
+        it('retains the original deadline on a confirmed abort and accepts the next heartbeat', async () => {
+            const timers = createTimers();
+            const scheduler = createScheduler([]);
+            const repository = createRepository({
+                renewStreamLease: renewInOrder([Promise.reject(new PostgresDeadlineError('aborted')), renewedAnswer()])
+            });
             const healthFailures: Error[] = [];
             const service = createService({ repository, scheduler, timers, healthFailures });
             await service.start();
 
-            timers.advanceTo(10_000);
+            timers.advanceTo(HEARTBEAT);
             await scheduler.run(HEARTBEAT);
-            timers.advanceTo(10 * LEASE);
-
-            expect(healthFailures).toEqual([failure]);
-            expect(scheduler.cancelledIntervals()).toEqual([HEARTBEAT, COMPACTION]);
+            expect(timers.pendingDueTimes()).toEqual([LEASE]);
+            timers.advanceTo(2 * HEARTBEAT);
+            await scheduler.run(HEARTBEAT);
+            expect(timers.pendingDueTimes()).toEqual([LEASE + 2 * HEARTBEAT]);
+            expect(healthFailures).toEqual([]);
         });
+
+        it('fences on the original deadline if all heartbeats time out', async () => {
+            const timers = createTimers();
+            const scheduler = createScheduler([]);
+            const repository = createRepository({
+                renewStreamLease: async () => {
+                    throw new PostgresDeadlineError('aborted');
+                }
+            });
+            const healthFailures: Error[] = [];
+            const service = createService({ repository, scheduler, timers, healthFailures });
+            await service.start();
+
+            for (let tick = HEARTBEAT; tick < LEASE; tick += HEARTBEAT) {
+                timers.advanceTo(tick);
+                await scheduler.run(HEARTBEAT);
+            }
+            expect(healthFailures).toEqual([]);
+            timers.advanceTo(LEASE);
+            expect(healthFailures).toHaveLength(1);
+            expect(healthFailures[0]).toBeInstanceOf(RtcTopologyDeliveryLeaseLostError);
+        });
+
+        it.each([new Error('database connection reset'), new PostgresDeadlineError('unknown')])(
+            'fences once when renewal outcome is uncertain (%s)',
+            async (failure) => {
+                const timers = createTimers();
+                const scheduler = createScheduler([]);
+                const renewals = [Promise.reject<RtcTopologyDeliveryStreamLeaseRenewalResult>(failure)];
+                const repository = createRepository({ renewStreamLease: renewInOrder(renewals) });
+                const healthFailures: Error[] = [];
+                const service = createService({ repository, scheduler, timers, healthFailures });
+                await service.start();
+
+                timers.advanceTo(10_000);
+                await scheduler.run(HEARTBEAT);
+                timers.advanceTo(10 * LEASE);
+
+                expect(healthFailures).toEqual([failure]);
+                expect(scheduler.cancelledIntervals()).toEqual([HEARTBEAT, COMPACTION]);
+            }
+        );
 
         it('moves the deadline with each answered renewal, counted from its send', async () => {
             const timers = createTimers();
@@ -289,14 +343,14 @@ describe('RTC topology delivery stream service', () => {
             timers.advanceTo(20_000);
             const suspendedRenewal = scheduler.run(HEARTBEAT);
 
-            timers.advanceTo(95_000);
+            timers.advanceTo(2 * LEASE);
 
             expect(healthFailures).toHaveLength(1);
             expect(healthFailures[0]).toBeInstanceOf(RtcTopologyDeliveryLeaseLostError);
 
             suspendedAnswer.resolve({ status: 'renewed', stream: registeredStream() });
             await suspendedRenewal;
-            timers.advanceTo(200_000);
+            timers.advanceTo(3 * LEASE);
             await scheduler.run(HEARTBEAT);
 
             expect(healthFailures).toHaveLength(1);

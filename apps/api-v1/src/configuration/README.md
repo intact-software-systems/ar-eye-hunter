@@ -24,6 +24,21 @@ uses production infrastructure with public registration and bundled ordinary use
 `prod-hardened` always enables production hardening, admin-only registration, and disabled static
 clients. Hardening is owned only by the selected profile.
 
+## Database operations and process liveness
+
+PostgreSQL reads and writes use `database.operationTimeoutMs` (20,000 ms by default).
+One operation starts before pool acquisition. A transaction shares its remaining time
+across statements and savepoints. A statement can stop up to 250 ms early to allow
+rollback. The driver keeps the connection reserved until the transaction settles.
+If the deadline expires during commit, reconcile the durable result before retrying.
+The lifetime of a LISTEN subscription is independent of this budget.
+
+The default `topology.delivery.leaseDurationMs` is 120,000 ms. A confirmed timeout can
+retry on the next heartbeat (10,000 ms by default) while the last confirmed lease
+remains valid. An explicit loss or uncertain result still fences the process.
+Startup reports `holderLossDetectionMs` as lease + lapse margin + poll interval.
+The default is 126,000 ms. Database stalls can delay the first successful poll.
+
 ## Public WebSocket authority
 
 `RALLAR_API_BASE_URL` and `RALLAR_WS_BASE_URL` name the same public host, including any

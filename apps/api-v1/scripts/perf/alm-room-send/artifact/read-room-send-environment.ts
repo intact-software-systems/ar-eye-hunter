@@ -62,6 +62,7 @@ async function readPostgresServerVersion(databaseUrl: string): Promise<string> {
     const lifecycle = await createDefaultApiV1DatabaseLifecycle({
         database: {
             mode: 'postgres',
+            operationTimeoutMs: 20_000,
             url: databaseUrl,
             schemaInitialization: 'disabled',
             pubSub: 'postgres',

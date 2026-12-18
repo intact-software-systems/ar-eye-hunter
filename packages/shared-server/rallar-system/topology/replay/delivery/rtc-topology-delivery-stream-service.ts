@@ -1,5 +1,6 @@
 import { createDefaultBackgroundTimers, type Timers } from '@shared/resilience/timers.ts';
 
+import { PostgresDeadlineError } from '../../../../postgres/postgres-deadline-error.ts';
 import type {
     RtcTopologyReplayCursorRetirementInput,
     RtcTopologyReplayCursorRetirementResult,
@@ -85,6 +86,7 @@ export class RtcTopologyDeliveryStreamService {
     #startPromise: Promise<void> | undefined;
     #stops: Array<() => void> = [];
     #cancelLeaseDeadline: () => void = () => undefined;
+    #leaseDeadlineMs = 0;
     #stopped = false;
     #heartbeatRunning = false;
     #compactionRunning = false;
@@ -147,7 +149,7 @@ export class RtcTopologyDeliveryStreamService {
     }
 
     async #runHeartbeat(): Promise<void> {
-        if (this.#stopped || this.#heartbeatRunning) {
+        if (this.#stopped || this.#heartbeatRunning || this.#fenceIfExpired()) {
             return;
         }
         this.#heartbeatRunning = true;
@@ -157,7 +159,7 @@ export class RtcTopologyDeliveryStreamService {
                 streamId: this.#streamId,
                 leaseDurationMs: this.#policy.leaseDurationMs
             });
-            if (this.#stopped) {
+            if (this.#stopped || this.#fenceIfExpired()) {
                 return;
             }
             if (renewal.status === 'renewed') {
@@ -172,7 +174,11 @@ export class RtcTopologyDeliveryStreamService {
             }
         }
         catch (error) {
-            if (this.#stopped) {
+            if (this.#stopped || this.#fenceIfExpired()) {
+                return;
+            }
+            // Only a confirmed abort can wait for the next heartbeat. Leave the last confirmed deadline armed.
+            if (error instanceof PostgresDeadlineError && error.outcome === 'aborted') {
                 return;
             }
             this.stop();
@@ -194,11 +200,20 @@ export class RtcTopologyDeliveryStreamService {
      */
     #armLeaseDeadline(sentAtMs: number): void {
         this.#cancelLeaseDeadline();
-        const deadlineMs = sentAtMs + this.#policy.leaseDurationMs;
+        this.#leaseDeadlineMs = sentAtMs + this.#policy.leaseDurationMs;
         this.#cancelLeaseDeadline = this.#timers.schedule(
             () => this.#fenceAtLeaseDeadline(),
-            Math.max(0, deadlineMs - this.#timers.nowMs())
+            Math.max(0, this.#leaseDeadlineMs - this.#timers.nowMs())
         );
+    }
+
+    /** Promise continuations can run before an overdue deadline timer. */
+    #fenceIfExpired(): boolean {
+        if (this.#timers.nowMs() < this.#leaseDeadlineMs) {
+            return false;
+        }
+        this.#fenceAtLeaseDeadline();
+        return true;
     }
 
     #fenceAtLeaseDeadline(): void {

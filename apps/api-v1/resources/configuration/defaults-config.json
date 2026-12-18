@@ -19,6 +19,7 @@
     "dataDirectory": "memory://",
     "schemaInitialization": "auto",
     "pubSub": "local",
+    "operationTimeoutMs": 20000,
     "applicationPool": {
       "maxConnections": 5,
       "idleTimeoutSeconds": 20
@@ -116,7 +117,7 @@
     "delivery": {
       "publicationRetentionMs": 86400000,
       "heartbeatIntervalMs": 10000,
-      "leaseDurationMs": 30000,
+      "leaseDurationMs": 120000,
       "antiEntropyIntervalMs": 1000,
       "pageSize": 100,
       "maxPagesPerTurn": 10,

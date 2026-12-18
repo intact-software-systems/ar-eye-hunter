@@ -207,7 +207,8 @@ async function withCoalescedSql(run: (sql: PSqlSql) => Promise<void>): Promise<v
             max: 1,
             types: { timestampWithoutTimeZone: createPostgresTimestampWithoutTimeZoneTextType() }
         }),
-        undefined
+        undefined,
+        20_000
     );
     try {
         await run(sql);

@@ -1161,3 +1161,4 @@ sentence, or the question); its status.
 - [D1104](alm/d962-onwards.md#d1104): T6-1: what should a left member's RTC room send end as? Status: In force.
 - [D1106](alm/d962-onwards.md#d1106): At the WS server, a held copy whose stated predecessor the release already passed waits forever: how should this be handled? Status: In force.
 - [D1107](alm/d962-onwards.md#d1107): T17: one un-numbered `retransmit` repair request is charged twice when its hint runs again across a layout change: where does the second charge come from, and what is the rule, and what bounds the uncharged resends? Status: In force.
+- [D1108](alm/d962-onwards.md#d1108): How do database deadlines affect the holder lease and loss detection? Status: In force.

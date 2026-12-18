@@ -4702,3 +4702,25 @@ The third question and its options, word for word as put to the maintainer on 20
 >      so each route is counted exactly and keeps its copy through any failures. Approves the stored
 >      identity change described above. Needs code, tests and a review round.
 > - Answer: "State it as a limit (Recommended)".
+
+### D1108
+
+- Date: 2026-12-18
+- Status: In force
+- Other entries: confirms D854
+- Question: How do database deadlines affect the holder lease and loss detection?
+- Options: “Derive it from lease + lapse margin + poll interval (126 seconds by default)” or
+  “Add a separate configurable maximum and reject settings that exceed it”.
+- Decision: “Implement both slices with a 20-second database deadline and a 120-second lease.”
+  “Derive it from lease + lapse margin + poll interval (126 seconds by default)”.
+  This replaces the 90 s R3 detection target. The 60 s drain test stays independent.
+- Reason: A renewal blocked on PostgreSQL could fail while the process still held a valid lease.
+  Keep the last confirmed local deadline during a confirmed database timeout. Verify expiry
+  after locking and defer loss while a renewal can still commit. The configured detection
+  window assumes a responsive database and timely polls.
+- Code and tests: `apps/api-v1/src/db/postgres-operation-deadline.ts`,
+  `packages/shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-loss-bound.ts`,
+  `apps/api-v1/test/db/api-v1-database-deadline.test.ts` and
+  `packages/tests/shared-server/integration/postgres/rtc-topology-delivery-stream-lease.test.ts`.
+- Source: Maintainer answers in the discussion of [PR #1201](https://github.com/intact-software-systems/ar-eye-hunter/pull/1201)
+  and [PostgreSQL evidence](https://github.com/intact-software-systems/ar-eye-hunter/pull/1201#issuecomment-7854529743).

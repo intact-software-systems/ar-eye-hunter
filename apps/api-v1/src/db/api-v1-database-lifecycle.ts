@@ -54,6 +54,7 @@ export interface ApiV1PostgresClient extends PSqlSql {
 export interface ApiV1PostgresClientInput {
     readonly connectionUrl: string;
     readonly max: number;
+    readonly operationTimeoutMs: number;
     readonly idleTimeoutSeconds: number;
     readonly census: PostgresStatementCensus | undefined;
 }
@@ -184,6 +185,7 @@ async function createReadyPostgresPools(
     const connectionUrl = toPostgresJsConnectionUrl(configuration.url);
     const application = operations.createPostgresClient({
         connectionUrl,
+        operationTimeoutMs: configuration.operationTimeoutMs,
         max: configuration.applicationPool.maxConnections,
         idleTimeoutSeconds: configuration.applicationPool.idleTimeoutSeconds,
         census
@@ -192,6 +194,7 @@ async function createReadyPostgresPools(
     try {
         listener = operations.createPostgresClient({
             connectionUrl,
+            operationTimeoutMs: configuration.operationTimeoutMs,
             max: configuration.listenerPool.maxConnections,
             idleTimeoutSeconds: configuration.listenerPool.idleTimeoutSeconds,
             census: undefined
@@ -325,6 +328,7 @@ const PRODUCTION_OPERATIONS: ApiV1DatabaseLifecycleOperations = {
         toApiV1PostgresClient(
             postgres(input.connectionUrl, {
                 max: input.max,
+                queue_timeout: input.operationTimeoutMs / 1000,
                 idle_timeout: input.idleTimeoutSeconds,
                 // These pools serve short API and queue operations. Retained history can inflate plan
                 // estimates enough to trigger JIT, whose compilation costs more than these indexed reads.
@@ -333,7 +337,8 @@ const PRODUCTION_OPERATIONS: ApiV1DatabaseLifecycleOperations = {
                     timestampWithoutTimeZone: createPostgresTimestampWithoutTimeZoneTextType()
                 }
             }),
-            input.census
+            input.census,
+            input.operationTimeoutMs
         ),
     readyPostgres: async (client) => {
         await client`select 1`;
@@ -370,7 +375,8 @@ const PRODUCTION_OPERATIONS: ApiV1DatabaseLifecycleOperations = {
  */
 export function toApiV1PostgresClient(
     client: object,
-    census: PostgresStatementCensus | undefined
+    census: PostgresStatementCensus | undefined,
+    operationTimeoutMs: number
 ): ApiV1PostgresClient {
     if (
         typeof client !== 'function' ||
@@ -382,7 +388,7 @@ export function toApiV1PostgresClient(
     ) {
         throw new TypeError('Postgres client does not expose the required API-v1 capabilities.');
     }
-    return createPostgresSqlClient(client as PostgresSqlClientSource, census);
+    return createPostgresSqlClient(client as PostgresSqlClientSource, census, operationTimeoutMs);
 }
 
 function hasCallableProperty(value: object, property: string): boolean {

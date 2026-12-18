@@ -240,6 +240,17 @@ test('configuration decoder rejects unknown and missing fields at every owned so
     }
 });
 
+test('holder lease fits the runtime timer without overflowing to an immediate fence', () => {
+    const input = validDecodeApiV1ConfigurationInput();
+    const path = 'topology.delivery.leaseDurationMs';
+    setPath(input.defaultsSource, path, 2_147_483_647);
+    assert.equal(decodeApiV1Configuration(input).topology.delivery.leaseDurationMs, 2_147_483_647);
+
+    setPath(input.defaultsSource, path, 2_147_483_648);
+    const error = captureConfigurationError(() => decodeApiV1Configuration(input));
+    assert.ok(error.issues.some((issue) => issue.path === path));
+});
+
 test('configuration decoder validates every numeric policy boundary without fallback', () => {
     const integerMinimums = [
         ['http.port', 1],

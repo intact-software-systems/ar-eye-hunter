@@ -14,6 +14,7 @@ test.skipIf(process.env['RALLAR_POSTGRES_INTEGRATION'] !== '1')(
         const lifecycle = await createDefaultApiV1DatabaseLifecycle({
             database: {
                 mode: 'postgres',
+                operationTimeoutMs: 20_000,
                 url,
                 schemaInitialization: 'disabled',
                 pubSub: 'postgres',
