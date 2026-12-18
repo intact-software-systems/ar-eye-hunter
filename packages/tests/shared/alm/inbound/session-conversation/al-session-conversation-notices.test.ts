@@ -9,6 +9,7 @@ import {
     createInboundTestStores,
     INBOUND_TEST_SOURCE,
     runInboundWorkDueNow,
+    type CreateInboundTestRuntimeInput,
     type InboundTestRuntime,
     type InboundTestStorage
 } from '../../inbound-runtime-test-fixture.ts';
@@ -34,7 +35,13 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-function createNoticePage(name: string, storage: InboundTestStorage, overrides: AdmissionStoreOverrides = {}): NoticePage {
+interface NoticePageInput {
+    readonly overrides?: AdmissionStoreOverrides;
+    /** Absent, every copy is planned as the policy plans it. */
+    readonly plan?: CreateInboundTestRuntimeInput['plan'];
+}
+
+function createNoticePage(name: string, storage: InboundTestStorage, input: NoticePageInput = {}): NoticePage {
     const heard: Heard[] = [];
     const state: { listening: boolean; } = { listening: true };
     const page = createInboundTestRuntime({
@@ -45,8 +52,9 @@ function createNoticePage(name: string, storage: InboundTestStorage, overrides: 
                 observer: createPassThroughIndexedDbOperationObserver(),
                 dbName: `${name}-${crypto.randomUUID()}`
             }),
-            overrides
+            input.overrides ?? {}
         ),
+        ...(input.plan === undefined ? {} : { plan: input.plan }),
         carrier: 'ws',
         effectWorkerId: name,
         random: () => 0,
@@ -185,8 +193,10 @@ describe('a session whose look loses the commits that would store an expired cop
     it.each(STORAGES)('on %s, delivers no copy after it until it is told', async (storage) => {
         const losing = { expired: false };
         const notices = createNoticePage(`notices-lost-expired-${storage}`, storage, {
-            commitConversationStep: async (commit, step) =>
-                losing.expired && JSON.stringify(step).includes('held-message-expired') ? 'conflict' : await commit(step)
+            overrides: {
+                commitConversationStep: async (commit, step) =>
+                    losing.expired && JSON.stringify(step).includes('held-message-expired') ? 'conflict' : await commit(step)
+            }
         });
         await admit(notices.page, { seq: 1, priorSeq: 0 });
         await runUntil(notices.page, 0);
@@ -203,5 +213,33 @@ describe('a session whose look loses the commits that would store an expired cop
         await runUntil(notices.page, 14_000);
 
         expect(notices.heard).toEqual([1, 2, 'held-message-expired 3-3', 4]);
+    });
+});
+
+describe('a session whose page refuses a copy at its delivery and loses that completion\'s writes', () => {
+    // The review's Q1: the completion is handed back after its lost writes and the refusal decided again; the app is told
+    // of the refused copy once, in its place, however often its completion is tried.
+    it.each(STORAGES)('on %s, tells the refused copy once, then delivers the copy after it', async (storage) => {
+        const losing = { completions: 0 };
+        const refusing = { seq: 0 };
+        const notices = createNoticePage(`notices-refused-lost-${storage}`, storage, {
+            overrides: {
+                commitDeliveryCompletion: async (commit, completion) =>
+                    completion.seq === refusing.seq && losing.completions-- > 0 ? 'conflict' : await commit(completion)
+            },
+            plan: (plan, msg) =>
+                msg.ordering?.seq === refusing.seq
+                    ? { ...plan, dropReason: 'membership-fenced: left the room', dropReasonCode: 'membership-fenced' }
+                    : plan
+        });
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await runUntil(notices.page, 0);
+        await admit(notices.page, { seq: 3, priorSeq: 2 });
+        await admit(notices.page, { seq: 2, priorSeq: 1 });
+        refusing.seq = 2;
+        losing.completions = 5;
+        await runUntil(notices.page, 20_000);
+
+        expect(notices.heard).toEqual([1, 'held-message-refused 2-2', 3]);
     });
 });

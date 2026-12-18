@@ -2,6 +2,7 @@ import { expect, onTestFinished, vi } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALPeerControlMessage } from '@shared/al-contracts/al-control.ts';
+import type { ALInboundDeliveryCompletion } from '@shared/alm/inbound/admission/al-inbound-delivery-progress.ts';
 import type {
     ALInboundAdmissionStore,
     ALInboundCommitBundle,
@@ -176,6 +177,10 @@ export interface AdmissionStoreOverrides {
         commit: ALInboundAdmissionStore['commitConversationStep'],
         step: ALInboundCommitBundle
     ) => ReturnType<ALInboundAdmissionStore['commitConversationStep']>;
+    readonly commitDeliveryCompletion?: (
+        commit: ALInboundAdmissionStore['commitDeliveryCompletion'],
+        completion: ALInboundDeliveryCompletion
+    ) => ReturnType<ALInboundAdmissionStore['commitDeliveryCompletion']>;
 }
 
 /** Stores whose inbound store answers through `overrides` where given, and as itself everywhere else. */
@@ -184,7 +189,7 @@ export function overrideAdmissionStore(
     overrides: AdmissionStoreOverrides
 ): ALInboundRuntimeStores {
     const store = stores.admissionStore;
-    const { readOrderingTrack, listConversations, commitConversationStep } = overrides;
+    const { readOrderingTrack, listConversations, commitConversationStep, commitDeliveryCompletion } = overrides;
     const admissionStore = new Proxy(store, {
         get(target, key) {
             if (key === 'readOrderingTrack' && readOrderingTrack !== undefined) {
@@ -195,6 +200,9 @@ export function overrideAdmissionStore(
             }
             if (key === 'commitConversationStep' && commitConversationStep !== undefined) {
                 return (step: ALInboundCommitBundle) => commitConversationStep(target.commitConversationStep.bind(target), step);
+            }
+            if (key === 'commitDeliveryCompletion' && commitDeliveryCompletion !== undefined) {
+                return (completion: ALInboundDeliveryCompletion) => commitDeliveryCompletion(target.commitDeliveryCompletion.bind(target), completion);
             }
             const member = Reflect.get(target, key, target);
             return typeof member === 'function' ? member.bind(target) : member;
