@@ -504,28 +504,29 @@ describe('a session whose page cannot finish delivering a copy that nothing foll
 describe('a session on a record that contradicts itself, where a newer copy of a key deleted the sequence a copy names', () => {
     // D1103's input at a session: two copies name 3 for this receiver, and the newer copy of 3's key deletes it. Each
     // copy is told once, the deleted one replaced, and nothing asks the sender to resynchronize (amendment 10).
-    it.each(
-        [
-            { name: 'the copy naming 3 arrives before the copy that deletes it', arrivals: [[1, 0], [3, 2, 'feed'], [5, 3], [6, 3, 'feed'], [2, 1]] },
-            { name: 'the copy naming 3 arrives after the copy that deletes it', arrivals: [[1, 0], [3, 2, 'feed'], [6, 3, 'feed'], [5, 3], [2, 1]] },
-            { name: 'three copies name 3', arrivals: [[1, 0], [3, 2, 'feed'], [5, 3], [4, 3], [6, 3, 'feed'], [2, 1]] }
-        ].flatMap((each) => STORAGES.map((storage) => ({ ...each, storage }))) satisfies readonly {
-            name: string;
-            arrivals: readonly (readonly [number, number, string?])[];
-            storage: InboundTestStorage;
-        }[]
-    )('on $storage, tells each copy once: $name', async ({ arrivals, storage }) => {
-        const notices = createNoticePage(`notices-contradicting-${arrivals.length}-${storage}`, storage);
-        for (const [seq, priorSeq, supersedenceKey] of arrivals) {
-            await admit(notices.page, { seq, priorSeq, ...(supersedenceKey === undefined ? {} : { supersedenceKey }) });
-            await runUntil(notices.page, Date.now() - T0 + 250);
-        }
-        // Past the longest a gap may wait, so a copy left held would be told or delivered by then.
-        await runUntil(notices.page, 12_000, 1_000);
+    /** A copy's sequence, the prior its record names, and its supersedence key if it has one. */
+    type Arrival = readonly [seq: number, priorSeq: number, supersedenceKey?: string];
+    const inputs: readonly { readonly name: string; readonly arrivals: readonly Arrival[]; }[] = [
+        { name: 'the copy naming 3 arrives before the copy that deletes it', arrivals: [[1, 0], [3, 2, 'feed'], [5, 3], [6, 3, 'feed'], [2, 1]] },
+        { name: 'the copy naming 3 arrives after the copy that deletes it', arrivals: [[1, 0], [3, 2, 'feed'], [6, 3, 'feed'], [5, 3], [2, 1]] },
+        { name: 'three copies name 3', arrivals: [[1, 0], [3, 2, 'feed'], [5, 3], [4, 3], [6, 3, 'feed'], [2, 1]] }
+    ];
 
-        const delivered = arrivals.map(([seq]) => seq).filter((seq) => seq !== 3).sort((left, right) => left - right);
-        expect(notices.heard).toEqual([1, 2, 'held-message-replaced 3-3', ...delivered.slice(2)]);
-    });
+    it.each(inputs.flatMap((input) => STORAGES.map((storage) => ({ ...input, storage }))))(
+        'on $storage, tells each copy once: $name',
+        async ({ arrivals, storage }) => {
+            const notices = createNoticePage(`notices-contradicting-${arrivals.length}-${storage}`, storage);
+            for (const [seq, priorSeq, supersedenceKey] of arrivals) {
+                await admit(notices.page, { seq, priorSeq, ...(supersedenceKey === undefined ? {} : { supersedenceKey }) });
+                await runUntil(notices.page, Date.now() - T0 + 250);
+            }
+            // Past the longest a gap may wait, so a copy left held would be told or delivered by then.
+            await runUntil(notices.page, 12_000, 1_000);
+
+            const delivered = arrivals.map(([seq]) => seq).filter((seq) => seq !== 3).sort((left, right) => left - right);
+            expect(notices.heard).toEqual([1, 2, 'held-message-replaced 3-3', ...delivered.slice(2)]);
+        }
+    );
 });
 
 describe('a session whose refused copy completes after its record\'s last write ended', () => {
