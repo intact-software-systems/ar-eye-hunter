@@ -9,6 +9,13 @@ const ivory = 0xfff5d1;
 const brass = 0xffb139;
 
 export namespace JointedLegs {
+    export interface StrutInput {
+        readonly from: THREE.Vector3;
+        readonly to: THREE.Vector3;
+        readonly width: number;
+        readonly color: number;
+    }
+
     export interface PoseInput {
         readonly distance: number;
         readonly tick: number;
@@ -28,6 +35,7 @@ export class JointedLegs {
     private readonly knee = new THREE.Vector3();
     private readonly ankle = new THREE.Vector3();
     private readonly up = new THREE.Vector3(0, 1, 0);
+    private readonly centre = new THREE.Vector3();
     private readonly midpoint = new THREE.Vector3();
     private readonly transform = new THREE.Matrix4();
     private readonly size = new THREE.Vector3();
@@ -133,17 +141,21 @@ export class JointedLegs {
         knee.x += offset * outward;
         knee.z += sign * this.support.sole.reach * outward;
         knee.y += horizontal * rise;
-        this.block(hip.x, hip.y, hip.z, .32, .30, .28, sole);
-        this.strut(hip, knee, .24, this.tint);
-        this.strut(knee, foot, .19, sole);
-        this.block(knee.x, knee.y, knee.z, .31, .30, .32, this.tint);
-        this.block(knee.x, knee.y, knee.z + sign * .16, .16, .16, .05, brass);
-        this.block(foot.x, foot.y + .02, foot.z, .30, .10, .27, ivory);
-        this.block(foot.x, foot.y - .06, foot.z, .35, .12, .35, this.tint);
-        this.block(foot.x, foot.y - .15, foot.z, this.support.sole.length, .06, this.support.sole.width, sole);
+        this.block(hip, this.size.set(.32, .30, .28), sole);
+        this.strut({ from: hip, to: knee, width: .24, color: this.tint });
+        this.strut({ from: knee, to: foot, width: .19, color: sole });
+        this.block(knee, this.size.set(.31, .30, .32), this.tint);
+        this.block(this.centre.set(knee.x, knee.y, knee.z + sign * .16), this.size.set(.16, .16, .05), brass);
+        this.block(this.centre.set(foot.x, foot.y + .02, foot.z), this.size.set(.30, .10, .27), ivory);
+        this.block(this.centre.set(foot.x, foot.y - .06, foot.z), this.size.set(.35, .12, .35), this.tint);
+        this.block(
+            this.centre.set(foot.x, foot.y - .15, foot.z),
+            this.size.set(this.support.sole.length, .06, this.support.sole.width),
+            sole
+        );
     }
 
-    private strut(from: THREE.Vector3, to: THREE.Vector3, width: number, color: number) {
+    private strut({ from, to, width, color }: JointedLegs.StrutInput) {
         this.transform.identity().lookAt(from, to, this.up).scale(this.size.set(width, width, .65)).setPosition(
             this.midpoint.lerpVectors(from, to, .5)
         );
@@ -155,32 +167,32 @@ export class JointedLegs {
         const drop = 1 - y;
         const reach = Math.hypot(x, drop);
         const bend = Math.sqrt(.48 ** 2 - reach ** 2 / 4) / reach;
-        const kneeX = x / 2 - drop * bend;
-        const kneeY = 1 - drop / 2 - x * bend;
-        this.block(0, 1, z, .24, .18, .23, sole);
-        this.link(0, 1, kneeX, kneeY, z);
-        this.link(kneeX, kneeY, x, y, z);
-        this.block(kneeX, kneeY, z, .21, .21, .24, this.tint);
-        this.block(kneeX, kneeY, z, .11, .11, .26, brass);
-        this.block(x, y + .055, z, .26, .10, .29, ivory);
-        this.block(x - this.support.sole.toe, y - .045, z, .45, .17, .31, this.tint);
+        const hip = this.hip.set(0, 1, z);
+        const knee = this.knee.set(x / 2 - drop * bend, 1 - drop / 2 - x * bend, z);
+        this.block(hip, this.size.set(.24, .18, .23), sole);
+        this.link(hip, knee);
+        this.link(knee, this.ankle.set(x, y, z));
+        this.block(knee, this.size.set(.21, .21, .24), this.tint);
+        this.block(knee, this.size.set(.11, .11, .26), brass);
+        this.block(this.centre.set(x, y + .055, z), this.size.set(.26, .10, .29), ivory);
+        this.block(this.centre.set(x - this.support.sole.toe, y - .045, z), this.size.set(.45, .17, .31), this.tint);
         this.block(
-            x - this.support.sole.toe,
-            y - .145,
-            z,
-            this.support.sole.length,
-            .07,
-            this.support.sole.width,
+            this.centre.set(x - this.support.sole.toe, y - .145, z),
+            this.size.set(this.support.sole.length, .07, this.support.sole.width),
             sole
         );
     }
 
-    private link(x: number, y: number, endX: number, endY: number, z: number) {
-        this.block((endX + x) / 2, (endY + y) / 2, z, .13, .48, .13, sole, Math.atan2(x - endX, endY - y));
+    private link(from: THREE.Vector3, to: THREE.Vector3) {
+        const angle = Math.atan2(from.x - to.x, to.y - from.y);
+        this.transform.makeRotationZ(angle).scale(this.size.set(.13, .48, .13)).setPosition(
+            this.midpoint.lerpVectors(from, to, .5)
+        );
+        this.write(sole);
     }
 
-    private block(x: number, y: number, z: number, w: number, h: number, d: number, color: number, angle = 0) {
-        this.transform.makeRotationZ(angle).scale(this.size.set(w, h, d)).setPosition(x, y, z);
+    private block(centre: THREE.Vector3, size: THREE.Vector3, color: number) {
+        this.transform.makeScale(size.x, size.y, size.z).setPosition(centre);
         this.write(color);
     }
 
