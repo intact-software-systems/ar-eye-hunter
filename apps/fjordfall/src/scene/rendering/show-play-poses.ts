@@ -1,3 +1,4 @@
+import { physicsFor } from '../../play/physics/material-physics.ts';
 import type { PlayFrame } from '../../play/solo-play.ts';
 import { firstPersonRadius } from '../camera/camera-fit.ts';
 import { meetingTicks, reactionAtTick } from '../companion-reaction.ts';
@@ -63,10 +64,22 @@ function showGreetings(stage: SceneStage, tick: number) {
         if (!id) {
             continue;
         }
-        const mesh = stage.objects.get(id)?.root;
-        const gesture = (meeting && reactionAtTick(meeting, id, tick, still)) ??
-            (!still && greeting && reactionAtTick(greeting, id, tick));
-        if (mesh?.visible && gesture) {
+        const actor = stage.objects.get(id);
+        if (!actor?.root.visible) {
+            continue;
+        }
+        const mesh = actor.root;
+        const exchange = meeting?.exchange && (id === meeting.id || id === meeting.answer?.id);
+        if (exchange && meeting.answer && actor.face) {
+            const partner = stage.objects.get(id === meeting.id ? meeting.answer.id : meeting.id);
+            if (partner?.root.visible) {
+                actor.face.glance(partner.root.position, tick, still);
+            }
+        }
+        const gesture =
+            (meeting && reactionAtTick(meeting, id, tick, still, exchange ? physicsFor(actor.item).weight : 1)) ??
+                (!exchange && !still && greeting && reactionAtTick(greeting, id, tick));
+        if (gesture) {
             mesh.position.y += gesture.lift;
             mesh.rotation.y += gesture.turn;
             mesh.rotation.z += gesture.tilt;

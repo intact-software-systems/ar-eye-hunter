@@ -34,3 +34,14 @@ it('plays the actual moves in order, then gives the resident a turn', () => {
     expect(reactionAtTick(meeting, '1', 245)).toBeDefined();
     expect(reactionAtTick(meeting, '1', 10 + meetingTicks)).toBeUndefined();
 });
+
+it('prepares a hop before leaving the ground and lands with weight before the answer', () => {
+    const gesture = { id: 'pot', start: 10, reaction: 'Look' as const, exchange: { resident: false, trick: { name: 'Lift', moves: ['Hop' as const] } } };
+    const at = (time: number, weight: number) => reactionAtTick(gesture, 'pot', 10 + time, false, weight)!;
+    expect(at(12, 1).lift).toBe(0);
+    expect(at(12, 1).nod).toBeGreaterThan(0);
+    expect(at(90, 2.4).lift).toBeLessThan(at(90, .8).lift);
+    expect(at(160, 2.4).lift).toBe(0);
+    expect(at(160, 2.4).nod).toBeGreaterThan(at(160, .8).nod);
+    expect(at(179, 1).nod).toBe(0);
+});

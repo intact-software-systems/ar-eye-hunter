@@ -30,20 +30,27 @@ const replyStart = 60;
 const togetherStart = replyStart + reactionTicks;
 export const meetingTicks = togetherStart + reactionTicks;
 
-function perform(exchange: FavouriteExchange, elapsed: number, still: boolean) {
+function perform(exchange: FavouriteExchange, elapsed: number, still: boolean, weight: number) {
     const { moves } = exchange.trick;
     const index = still ? .5 : elapsed / togetherStart * moves.length;
     const move = moves[Math.floor(index)];
     const t = still && move !== 'Hop' ? .125 : index % 1;
+    const hop = move === 'Hop';
+    const mass = Math.sqrt(Math.max(.6, Math.min(3, weight)));
+    const dip = t < .17
+        ? .16 * Math.sin(Math.PI * t / .17)
+        : t > .81 && t < .96
+        ? .14 * mass * Math.sin(Math.PI * (t - .81) / .15)
+        : 0;
     return {
-        lift: move === 'Hop' ? .38 * Math.sin(Math.PI * t) : 0,
+        lift: hop && t > .17 && t < .81 ? .38 * Math.sin(Math.PI * (t - .17) / .64) ** 2 / mass : 0,
         turn: move === 'Spin' ? 2 * Math.PI * t : 0,
         tilt: move === 'Wiggle' ? .32 * Math.sin(4 * Math.PI * t) : 0,
-        nod: 0
+        nod: hop ? dip : 0
     };
 }
 
-export function reactionAtTick(gesture: CompanionGesture, id: string, tick: number, still = false) {
+export function reactionAtTick(gesture: CompanionGesture, id: string, tick: number, still = false, weight = 1) {
     const { answer, exchange } = gesture;
     const elapsed = tick - gesture.start;
     if (elapsed < 0 || elapsed >= meetingTicks || (id !== gesture.id && id !== answer?.id)) {
@@ -54,7 +61,7 @@ export function reactionAtTick(gesture: CompanionGesture, id: string, tick: numb
     if (exchange) {
         const performing = id === (exchange.resident ? answer?.id : gesture.id);
         if (elapsed < togetherStart) {
-            return performing ? perform(exchange, elapsed, still) : undefined;
+            return performing ? perform(exchange, elapsed, still, weight) : undefined;
         }
         return performing ? undefined : response(reaction, still ? .32 : (elapsed - togetherStart) / reactionTicks);
     }
