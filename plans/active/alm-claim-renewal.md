@@ -2,8 +2,8 @@
 
 Readiness plan item 41 (R28). A handler or a batch that holds a work claim past the 10 s lease has
 its row run again, and its own outcome is dropped. Ruled on 2026-12-18: renewing claims is its own
-pull request. #1197 carried the evidence and this design; nothing of it is built. The rulings below
-come first, one at a time.
+pull request. #1197 carried the evidence and this design; nothing of it is built. The maintainer
+ruled on all seven of its questions on 2026-12-18 (see "Rulings"); a separate pull request builds it.
 
 **Evidence.** `packages/tests/shared/alm/work/al-work-claim-renewal.test.ts` is kept on branch
 `claude/alm-claim-renewal-evidence` (commit `6d1f39f6d3`). It runs two real `ALWorkLoop`s over one
@@ -94,6 +94,19 @@ evidence test above is the proof that one loses its claim. The paths that can ge
   their own guards. Application dispatch, carrier sends and `writeEndedReceipt` are not fenced:
   renewal makes a second run rare, not impossible. A crash still redelivers. No fencing token is
   proposed.
+- **The browser's claim-row rule from #1195.** Ruled on #1195 on 2026-12-18. Asked "How should a
+  second tab learn that a message is being held?", the maintainer answered "Keep the claim row
+  (Recommended)". In the browser only, a claimed incoming message's queue row stays until its 10 s
+  claim ends, even past the message's lifetime. It is set in the write the claim already makes. A
+  second tab waits on the live claim, and a claim that ends with no completion is told
+  delivery-unfinished. #1195 builds it in the inbound reservation (`al-work-queue-port.ts` around
+  :208, `al-inbound-work-entry.ts`), value only, browser only.
+  - The consequence for renewal: in the browser the claimed row's expiry becomes the later of the
+    lifetime and the claim's lease end. So a renewal must move that expiry with the lease.
+    Otherwise a renewed claim's row disappears at the first lease end, and the second tab skips
+    the held message again.
+  - A check is owed once both exist. Whichever of #1195 and #1197 merges second tests #1197's
+    lease-end ordering of RESERVED rows and that rule together on the merged tree.
 - **Batches.** `committed()` and `claimCommitted()` are unchanged. A renewed row is ready later than
   the readiness memory says, so the next probe may come early. That costs nothing.
 - **The mutation doctrine.** A renewal is a new kind of write on the `resource_inbox` rows of the
@@ -129,7 +142,39 @@ evidence test above is the proof that one loses its claim. The paths that can ge
 **Recommendation.** Renewal as designed above, with the start time stamped by the store. Releasing
 each claim as it ends is the fallback if the doctrine answer is no.
 
-## Questions for the maintainer (one ruling each, recommended option first)
+## Rulings of 2026-12-18
+
+The maintainer answered all seven questions below on 2026-12-18, asked one at a time. The answers,
+word for word:
+
+1. The doctrine question was asked in this form: "This writes outside AppInbox. It departs from the
+   rule 'AppInbox is mandatory for every incoming database mutation'. Rows: start_ts on the
+   resource_inbox rows of alm-inbound-admission, alm-outbound-admission and alm-receipt-record, set
+   only if the row is still reserved as observed. Path: ALWorkLoop -> renewAll ->
+   renewReservations; a batch can start from committed() on an incoming WS path. What AppInbox
+   would cost instead: not measured. May the ALM work loop renew its own claims by this write?"
+   - Options: "Approve the write (Recommended)" (approve it in the registry entries that already
+     record these stores' claims and releases; alm-receipt-record stays under review), "Route
+     through AppInbox", "No new write".
+   - Answer: "Approve the write (Recommended)".
+2. The mechanism. Options: "Renew at half the lease (Recommended)", "Per-claim release", "Longer
+   lease", "Attempt deadline". Answer: "Renew at half the lease (Recommended)".
+3. The clock for the renewed start. Options: "The store's own clock (Recommended)", "The caller's
+   clock". Answer: "The store's own clock (Recommended)".
+4. A lost renewal. Options: "Skip, abort, count (Recommended)", "Skip and count only". Answer:
+   "Skip, abort, count (Recommended)".
+5. Deadlines taken from the lease. Options: "First lease end (Recommended)", "Follow the renewed
+   lease". Answer: "First lease end (Recommended)".
+6. Fencing. Options: "No token; state the limit (Recommended)", "Fencing token". Answer: "No token;
+   state the limit (Recommended)".
+7. Scope. Options: "Browser and server (Recommended)", "Server only". Answer: "Browser and server
+   (Recommended)".
+
+The design above is the one approved. The pull request that builds it records the write in
+`docs/app-inbox-direct-write-registry.md` as ruling 1 says, and gives the second run that stays
+possible a place on the limits page.
+
+## The questions as they were put
 
 1. **This writes outside AppInbox.** It departs from the rule "AppInbox is mandatory for every
    incoming database mutation". Rows written: the `resource_inbox` rows of the stores
