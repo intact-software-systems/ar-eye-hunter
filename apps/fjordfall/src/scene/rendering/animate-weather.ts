@@ -36,6 +36,9 @@ export function drawWildlife(stage: SceneStage, { depth, level, reduced }: Weath
     });
 }
 export function drawWeather(stage: SceneStage, { center, seconds, level, reduced, depth }: WeatherView) {
+    for (const plant of stage.garden) {
+        plant.draw(stage.daylight.precipitation, seconds, reduced);
+    }
     stage.weather.draw(
         stage.playing && !depth ? stage.terrain : undefined,
         {

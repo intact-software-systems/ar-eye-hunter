@@ -8,6 +8,7 @@ import {
     type CompanionOuting,
     type CompanionPersonality,
     type CompanionTrick,
+    type GrowthStage,
     type HomeDecoration
 } from './companion-choice.ts';
 
@@ -50,6 +51,10 @@ function isHouse(value: unknown): value is CompanionHouse {
         'left' in value && isDecoration(value.left) && 'right' in value && isDecoration(value.right);
 }
 
+function isGarden(value: unknown): value is GrowthStage {
+    return value === 'Sprout' || value === 'Bud' || value === 'Bloom';
+}
+
 function isPersonality(value: unknown): value is CompanionPersonality {
     return typeof value === 'string' && ['Curious', 'Playful', 'Brave', 'Shy'].includes(value);
 }
@@ -84,6 +89,7 @@ const bondFields = [
     'movement',
     'tricks',
     'house',
+    'garden',
     'outing',
     'personality',
     'affection',
@@ -98,6 +104,7 @@ export function isBond(value: unknown): value is CompanionBond {
         (!('movement' in value) || value.movement === 'Ground' || value.movement === 'Fly' ||
             value.movement === 'Swim') &&
         (!('tricks' in value) || areTricks(value.tricks)) && (!('house' in value) || isHouse(value.house)) &&
+        (!('garden' in value) || isGarden(value.garden)) &&
         (!('outing' in value) || isOuting(value.outing)) &&
         (!('personality' in value) || isPersonality(value.personality)) &&
         (!('growing' in value) || typeof value.growing === 'boolean') &&
@@ -124,6 +131,9 @@ function decodeBond(value: unknown): CompanionBond | undefined {
     }
     if ('house' in bond && !isHouse(bond.house)) {
         delete bond.house;
+    }
+    if ('garden' in bond && !isGarden(bond.garden)) {
+        delete bond.garden;
     }
     if ('outing' in bond && !isOuting(bond.outing)) {
         delete bond.outing;

@@ -42,6 +42,7 @@ export function usePlayCompanion(session: CompanionSession) {
     const preference = bond?.movement;
     const visitor = useVisitor(session, { allowed, here, drawing, bond, adventure, friends: memory.friends });
     useRoutines(session, allowed && !adventure, memory);
+    useGarden(session, allowed && !adventure, memory);
     const present = !!visitor;
     const waiting = !!travelling && preference === 'Swim' && waitingForWater && !!drawing;
     const encounter = companionEncounter({
@@ -83,6 +84,37 @@ export function usePlayCompanion(session: CompanionSession) {
         waiting,
         status
     };
+}
+
+function useGarden({ studio, scene }: CompanionSession, allowed: boolean, { bond, friends }: CompanionChoice.Roster) {
+    const { world } = studio.snapshot();
+    const garden = bond?.garden;
+    const cabin = !!bond?.house;
+    const current = bond?.world === world.id ? bond.object : undefined;
+    useEffect(() => {
+        if (!allowed || !current || !garden) {
+            return;
+        }
+        const drawing = world.objects.find((item) => item.id === current);
+        if (drawing) {
+            return scene.plantGarden(drawing, garden, cabin);
+        }
+    }, [allowed, current, garden, cabin, world, scene]);
+    useEffect(() => {
+        if (!allowed) {
+            return;
+        }
+        const remove: Array<() => void> = [];
+        for (const friend of friends) {
+            if (friend.world === world.id && friend.garden) {
+                const drawing = world.objects.find((item) => item.id === friend.object);
+                if (drawing) {
+                    remove.push(scene.plantGarden(drawing, friend.garden, !!friend.house));
+                }
+            }
+        }
+        return () => remove.forEach((clear) => clear());
+    }, [scene, world, friends, allowed]);
 }
 
 function useRoutines({ studio, solo, reset }: CompanionSession, allowed: boolean, memory: CompanionChoice.Roster) {

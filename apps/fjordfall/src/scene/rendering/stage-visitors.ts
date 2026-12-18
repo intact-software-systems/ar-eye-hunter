@@ -1,12 +1,18 @@
 import * as THREE from 'three';
 
+import { rotateOffset } from '../../play/physics/transport-contact.ts';
+import { restingCompanion } from '../../play/travelling-companion.ts';
 import { groundLevel } from '../../terrain/voxel-world.ts';
-import type { CompanionHouse } from '../../world/companion-choice.ts';
+import type { CompanionHouse, GrowthStage } from '../../world/companion-choice.ts';
 import type { FjordWorld, WorldObject } from '../../world/fjord-world.ts';
+import { computeFootprint } from '../../world/geometry/footprint.ts';
+import { supported } from '../../world/geometry/placement-bounds.ts';
 import { CabinVisit } from '../cabin-visit.ts';
 import { cabinScale, createCompanionHouse } from '../companion-house.ts';
 import { type CompanionGesture } from '../companion-reaction.ts';
 import { disposeTree } from '../dispose-tree.ts';
+import { LandscapeBlocks } from '../landscape/landscape-blocks.ts';
+import { GardenPlant } from '../living-garden.ts';
 import { ResidentEncounter } from '../residents/resident-encounter.ts';
 
 import { drawPlay } from './play-frame.ts';
@@ -40,6 +46,56 @@ export function placeCompanionHome(
         house.removeFromParent();
         if (!stage.disposed) {
             disposeTree(house);
+        }
+    };
+}
+
+function positionGarden(plant: GardenPlant, item: WorldObject, { terrain, cabin }: {
+    terrain: FjordWorld['terrain'];
+    cabin: boolean;
+}) {
+    const { width, depth, yaw } = computeFootprint(restingCompanion(item));
+    const side = cabin ? 2 * cabinScale + .45 : Math.max(.86, width / 2 + .45);
+    const end = cabin ? 1.2 * cabinScale + .45 : Math.max(.86, depth / 2 + .45);
+    const back = side > 1.4 ? -.35 : 0;
+    const offsets = [[side, back], [-side, back], [0, -end]];
+    if (!cabin) {
+        offsets.push([0, end]);
+    }
+    const position = plant.root.position;
+    plant.root.rotation.y = yaw;
+    for (const [x, z] of offsets) {
+        const offset = rotateOffset(yaw, x, z);
+        position.set(item.x + offset.x, 0, item.z + offset.z);
+        if (supported(terrain, { x: position.x, z: position.z, width: .47, depth: .47, yaw })) {
+            position.y = terrain ? groundLevel(terrain, position) : 0;
+            return;
+        }
+    }
+    // An isolated sky pillar has no neighbouring soil. Extend a planter shelf from the home.
+    const offset = rotateOffset(yaw, side, 0);
+    position.set(item.x + offset.x, (terrain ? groundLevel(terrain, item) : 0) + .01, item.z + offset.z);
+    const shelf = new LandscapeBlocks();
+    shelf.add([-side / 2, -.055, 0], [side + .56, .11, .56], 0x935533);
+    shelf.add([0, -.13, 0], [.48, .04, .48], 0x673947);
+    plant.root.add(shelf.createMesh(null));
+}
+
+export function plantGarden(
+    stage: Pick<SceneStage, 'garden' | 'scene' | 'terrain' | 'level' | 'disposed'>,
+    item: WorldObject,
+    { growth, cabin }: { growth: GrowthStage; cabin: boolean; }
+) {
+    const plant = new GardenPlant(item, growth);
+    positionGarden(plant, item, { terrain: stage.terrain, cabin });
+    stage.scene.add(plant.root);
+    stage.garden.add(plant);
+    stage.level = -1;
+    return () => {
+        stage.garden.delete(plant);
+        plant.root.removeFromParent();
+        if (!stage.disposed) {
+            disposeTree(plant.root);
         }
     };
 }

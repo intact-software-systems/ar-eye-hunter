@@ -534,6 +534,17 @@ starts them moving again. **Come along** takes priority over walks.
 Send your friend home to restart the routine. **Forget place** clears
 just this walk and returns your friend home. [See the walking controls](first-play/walks.png).
 
+### My living garden
+
+In the friend's home world, open **My friends** and choose **Plant a seed**.
+Close the panel to see the sprout. **Water** twice to open a flower with
+your drawing at its centre. Rain lifts the flower and snow settles on it.
+Come back offline whenever you like. **Remove plant** leaves your friend
+and its home alone.
+
+![A trout sprout](first-play/garden-sprout.png)
+![The same trout in bloom](first-play/garden-bloom.png)
+
 ### Fly or swim with a companion
 
 Open **My companion** to change movement whenever you like. Your choice survives rest, reload and visits to other solo worlds. A drawing with wings or a swimming ability starts with that suggestion. You can give a boot wings or teach a bird to swim.

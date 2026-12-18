@@ -11,7 +11,7 @@ import type { PlayFrame } from '../play/solo-play.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
 import { cameraDepth } from '../terrain/swimming-water.ts';
 import type { TerrainTool } from '../terrain/terrain-editor.tsx';
-import type { CompanionHouse } from '../world/companion-choice.ts';
+import type { CompanionHouse, GrowthStage } from '../world/companion-choice.ts';
 import type {
     FjordWorld,
     GroundPoint,
@@ -51,6 +51,7 @@ import {
     greetCompanion,
     meetResident,
     placeCompanionHome,
+    plantGarden,
     showWildlife
 } from './rendering/stage-visitors.ts';
 
@@ -241,6 +242,9 @@ export class FjordScene {
                 stage.meeting = undefined;
             }
         };
+    }
+    plantGarden(item: WorldObject, growth: GrowthStage, cabin: boolean) {
+        return plantGarden(this.stage, item, { growth, cabin });
     }
     placeCompanionHome(item: WorldObject, design: CompanionHouse, away = false) {
         return placeCompanionHome(this.stage, item, { design, away });

@@ -6,6 +6,7 @@ import {
     growthStage,
     haveMet,
     interactWithCompanion,
+    waterGarden,
     type CompanionBond,
     type CompanionHouse
 } from '../../../../apps/fjordfall/src/world/companion-choice.ts';
@@ -606,6 +607,54 @@ it('drops a corrupt growth preference without losing the house, tricks or affect
     await choice.start();
     expect(choice.snapshot().bond).toEqual(friend);
     await choice.dispose();
+});
+
+it('waters a plant to bloom without turning on companion growth or changing its memories', () => {
+    const sprout = waterGarden(friend);
+    const bud = waterGarden(sprout);
+    const bloom = waterGarden(bud);
+    expect(sprout).toEqual({ ...friend, garden: 'Sprout' });
+    expect(bud).toEqual({ ...friend, garden: 'Bud' });
+    expect(bloom).toEqual({ ...friend, garden: 'Bloom' });
+    expect(waterGarden(bloom)).toBe(bloom);
+    expect(growthStage(bloom)).toBeUndefined();
+});
+
+it('keeps each garden across switches, house removal and reopening until explicitly cleared', async () => {
+    const store = memory();
+    const choice = new CompanionChoice(async () => store);
+    await choice.start();
+    const blooming = { ...owl, garden: 'Bloom' } as const;
+    await choice.choose(blooming);
+    const sprout = interactWithCompanion(waterGarden({ ...friend, growing: true }), 'Pet');
+    expect(growthStage(sprout)).toBe('Bloom');
+    const { house, ...outside } = sprout;
+    await choice.choose(sprout);
+    await choice.choose(outside);
+    await choice.choose(owl);
+    await choice.dispose();
+    const reopened = new CompanionChoice(async () => store);
+    await reopened.start();
+    expect(reopened.snapshot().bond).toEqual(blooming);
+    expect(reopened.snapshot().friends).toEqual([{ ...outside, garden: 'Sprout' }]);
+    await reopened.choose(owl);
+    expect(await store.get('companion')).toEqual({ ...owl, friends: [outside] });
+});
+
+it.each([null, false, 'Tree', 2])('drops only a damaged garden %j', async (garden) => {
+    const choice = new CompanionChoice(async () => memory({ ...friend, garden }));
+    await choice.start();
+    expect(choice.snapshot().bond).toEqual(friend);
+});
+
+it('rejects an invalid garden edit without erasing a saved bud', async () => {
+    const bud = { ...friend, garden: 'Bud' } as const;
+    const store = memory(bud);
+    const choice = new CompanionChoice(async () => store);
+    await choice.start();
+    await choice.choose(Object.assign({}, bud, { garden: 'Tree' }));
+    expect(choice.snapshot().bond).toEqual(bud);
+    expect(await store.get('companion')).toEqual(bud);
 });
 
 it('keeps the bed and spare chair on their chosen sides after a visit', async () => {

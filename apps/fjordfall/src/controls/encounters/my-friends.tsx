@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import { Thumbnail } from '../../rules/target-picker.tsx';
-import { haveMet, type CompanionBond } from '../../world/companion-choice.ts';
+import { haveMet, waterGarden, type CompanionBond } from '../../world/companion-choice.ts';
 import { companionId } from '../../world/decode-stored-bond.ts';
 import { portalLabel } from '../../world/studio-view.ts';
 import type { usePlayCompanion } from '../session/use-play-companion.ts';
@@ -83,7 +83,12 @@ function FriendCard({ state, friend, back, close, introduce }: FriendListProps &
                             {drawing ? 'Come along' : 'Select friend'}
                         </button>
                     )}
-                {current && state.here && drawing && !state.adventure && <Walks state={state} />}
+                {current && state.here && drawing && !state.adventure && (
+                    <>
+                        <Walks state={state} />
+                        <Garden state={state} />
+                    </>
+                )}
             </div>
         </section>
     );
@@ -164,6 +169,27 @@ function Walks({ state }: Pick<FriendListProps, 'state'>) {
                     </>
                 )}
             {message && <span role="status">{message}</span>}
+        </>
+    );
+}
+
+function Garden({ state }: Pick<FriendListProps, 'state'>) {
+    const { bond, busy, studio } = state;
+    const { garden, ...without } = bond;
+    return (
+        <>
+            {garden && <strong>{garden}</strong>}
+            {garden !== 'Bloom' && (
+                <button
+                    disabled={busy}
+                    onClick={() => void studio.companion.choose(waterGarden(bond))}
+                >
+                    {garden ? 'Water' : 'Plant a seed'}
+                </button>
+            )}
+            {garden && (
+                <button disabled={busy} onClick={() => void studio.companion.choose(without)}>Remove plant</button>
+            )}
         </>
     );
 }

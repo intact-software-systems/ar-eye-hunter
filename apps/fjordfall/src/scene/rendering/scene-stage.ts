@@ -33,6 +33,7 @@ import { alpinePack, readAlpinePack } from '../landscape/meadow/alpine-pack.ts';
 import { Meadow } from '../landscape/meadow/meadow.ts';
 import { Precipitation } from '../landscape/precipitation.ts';
 import { TerrainMesh } from '../landscape/terrain-mesh.ts';
+import type { GardenPlant } from '../living-garden.ts';
 import { modelSource } from '../model-source.ts';
 import { PlayerAvatars } from '../player-avatars.ts';
 import { ResidentEncounter } from '../residents/resident-encounter.ts';
@@ -99,6 +100,7 @@ export class SceneStage {
     readonly water = new SwimEffects(this.scene);
     readonly weather = new Precipitation(this.scene);
     readonly markers = new BuildMarkers();
+    readonly garden = new Set<GardenPlant>();
     readonly cabins = new Map<string, CabinVisit>();
     readonly objects = new Map<string, CreationMesh>();
     readonly atlas = new SurfaceAtlas();

@@ -2,8 +2,8 @@ import type * as THREE from 'three';
 
 import type { Explorer } from '../../controls/explorer/explorer.ts';
 import type { Wearable, WearSlot } from '../../controls/explorer/wearable.ts';
-import { colours } from '../../drawing/palette.ts';
 import { LandscapeBlocks } from '../landscape/landscape-blocks.ts';
+import { stampDrawing } from '../stamp-drawing.ts';
 import { gold, ink } from './explorer-palette.ts';
 
 interface Mounts {
@@ -28,15 +28,7 @@ function artwork(slot: WearSlot, art: Wearable, fit: Fit) {
     const hinge = slot === 'Wings' ? art.width / 2 : 0;
     const top = slot === 'Cape' ? art.height / 2 : 0;
     function stamp(facing: number, z: number) {
-        for (const [i, colour] of art.inks.entries()) {
-            if (!colour) {
-                continue;
-            }
-            const x = facing * (i % art.width + .5 - art.width / 2 + hinge) * step;
-            const y = (art.height / 2 - Math.floor(i / art.width) - .5 - top) * step;
-            const paint = Number.parseInt(colours[colour - 1].slice(1), 16);
-            blocks.add([x, y, z], [step, step, fit.depth], paint);
-        }
+        stampDrawing(blocks, art, { facing, z, step, depth: fit.depth, hinge, top });
     }
     if (slot === 'Boots') {
         // Stamp the toes and heels independently so both read the right way round.

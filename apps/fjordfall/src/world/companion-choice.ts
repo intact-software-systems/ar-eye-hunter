@@ -50,6 +50,7 @@ export interface CompanionBond {
     readonly movement?: CompanionMovement;
     readonly tricks?: readonly CompanionTrick[];
     readonly house?: CompanionHouse;
+    readonly garden?: GrowthStage;
     readonly outing?: CompanionOuting;
     readonly personality?: CompanionPersonality;
     readonly growing?: boolean;
@@ -62,6 +63,16 @@ export function haveMet(a: CompanionBond, b: CompanionBond): boolean {
 }
 
 export type GrowthStage = 'Sprout' | 'Bud' | 'Bloom';
+
+export function waterGarden(bond: CompanionBond): CompanionBond {
+    if (bond.garden === 'Bloom') {
+        return bond;
+    }
+    if (!bond.garden) {
+        return { ...bond, garden: 'Sprout' };
+    }
+    return { ...bond, garden: bond.garden === 'Sprout' ? 'Bud' : 'Bloom' };
+}
 
 export function growthStage(bond: CompanionBond): GrowthStage | undefined {
     if (!bond.growing) {
