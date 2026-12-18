@@ -275,7 +275,7 @@ test(
         await page.goto('/');
         await button(page, 'Choose world').click();
         await button(page, 'Choose my ride for Rescue').click();
-        await button(page, 'Use starter').click();
+        await button(page, 'Customise starter').click();
 
         const start = button(page, 'Start adventure');
         await expect(start).toBeEnabled();

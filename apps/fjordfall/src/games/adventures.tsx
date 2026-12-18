@@ -17,7 +17,11 @@ import { starter, starterPatterns } from '../drawing/guide/starters.ts';
 import { QuickSketch } from '../drawing/quick-sketch.tsx';
 import { versionHeads, type LibraryVersion } from '../library/library-version.ts';
 import { Thumbnail } from '../rules/target-picker.tsx';
-import { createObject, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
+import {
+    createObject,
+    type FjordWorld,
+    type WorldObject
+} from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import type { Adventure } from './create-adventure.ts';
 import { FantasyMissions } from './fantasy/fantasy-missions.tsx';
@@ -106,16 +110,16 @@ function useRideChoice(studio: Studio, initial: Adventure | undefined) {
             choose(undefined);
         }
     }
-    function useSketch(sketch: Sketch, name: string) {
+    function chooseSketch(sketch: Sketch, name: string) {
         take(toRide(world, sketch, name));
     }
-    return { adventure, choose, drawing, draw, source, take, list, browse, world, back, useSketch };
+    return { adventure, choose, drawing, draw, source, take, list, browse, world, back, chooseSketch };
 }
 
 function AdventureChooser({ studio, enter, close, origin, initial }: ChooserProps) {
     const backButton = useRef<HTMLButtonElement>(null);
     const [pending, setPending] = useState(false);
-    const { adventure, choose, drawing, draw, source, take, list, browse, world, back, useSketch } = useRideChoice(
+    const { adventure, choose, drawing, draw, source, take, list, browse, world, back, chooseSketch } = useRideChoice(
         studio,
         initial
     );
@@ -124,19 +128,13 @@ function AdventureChooser({ studio, enter, close, origin, initial }: ChooserProp
         enter?.();
     }
     const launch = { studio, pending, setPending, startPlaying };
+    const ready = useAdventureLaunch(launch);
+    const goBack = initial && !source && !drawing && !list ? close : back;
     return (
         <PanelStep origin={origin} label="Adventures" className="adventure-chooser" pending={pending} close={close}>
             <div className="row">
-                {adventure && (
-                    <button
-                        ref={backButton}
-                        disabled={pending}
-                        onClick={initial && !source && !drawing && !list ? close : back}
-                    >
-                        Back
-                    </button>
-                )}
-                <strong>{adventure ?? 'Adventures'}</strong>
+                {adventure && <button ref={backButton} disabled={pending} onClick={goBack}>Back</button>}
+                <strong role="status">{pending ? 'Saving…' : adventure ?? 'Adventures'}</strong>
                 <button disabled={pending} onClick={close}>Cancel</button>
             </div>
             <AdventureStep active={!adventure} back={backButton}>
@@ -144,7 +142,10 @@ function AdventureChooser({ studio, enter, close, origin, initial }: ChooserProp
             </AdventureStep>
             {adventure && (
                 <AdventureStep active={!drawing && !list && !source} back={backButton}>
-                    <RideChoices {...{ studio, adventure, draw, take, browse, useSketch }} />
+                    <RideChoices
+                        {...{ studio, adventure, draw, take, browse, chooseSketch, pending }}
+                        ready={initial ? ready : undefined}
+                    />
                 </AdventureStep>
             )}
             {drawing && (
@@ -153,7 +154,7 @@ function AdventureChooser({ studio, enter, close, origin, initial }: ChooserProp
                         sketch={drawing}
                         change={draw}
                         label="Use drawing"
-                        next={() => useSketch(drawing, 'My ride')}
+                        next={() => chooseSketch(drawing, 'My ride')}
                     />
                 </AdventureStep>
             )}
@@ -242,6 +243,14 @@ const featured = [
     }
 ] as const;
 
+type FeaturedMission = typeof featured[number];
+
+function startFeatured(mission: FeaturedMission, world: FjordWorld, launch: ReturnType<typeof useAdventureLaunch>) {
+    const { name, vehicle, power } = mission;
+    const ride = toRide(world, starter(starterPatterns[vehicle]), vehicle);
+    void launch.start(name, ride, { power, rocky: false });
+}
+
 interface FeaturedProps {
     readonly studio: Studio;
     readonly enter: () => void;
@@ -252,7 +261,7 @@ interface FeaturedProps {
 export function FeaturedAdventures({ studio, enter, pending, setPending }: FeaturedProps) {
     const { origin, open, close } = usePanelStep();
     const [initial, choose] = useState<Adventure>();
-    const { locked, start, issue } = useAdventureLaunch({ studio, pending, setPending, startPlaying: enter });
+    const launch = useAdventureLaunch({ studio, pending, setPending, startPlaying: enter });
     const { world } = studio.snapshot();
     if (studio.room) {
         return null;
@@ -262,29 +271,26 @@ export function FeaturedAdventures({ studio, enter, pending, setPending }: Featu
             <h3>
                 Adventures <small>Each starts in a new world</small>
             </h3>
-            {issue && <p role="alert">{issue}</p>}
+            {launch.issue && <p role="alert">{launch.issue}</p>}
             <div className="featured-list">
-                {featured.map(({ name, title, goal, vehicle, power, art }) => (
-                    <div key={name}>
+                {featured.map((mission) => (
+                    <div key={mission.name}>
                         <button
-                            aria-label={title}
-                            aria-description={goal}
-                            disabled={locked}
-                            onClick={() => {
-                                const ride = toRide(world, starter(starterPatterns[vehicle]), vehicle);
-                                void start(name, ride, { power, rocky: false });
-                            }}
+                            aria-label={mission.title}
+                            aria-description={mission.goal}
+                            disabled={launch.locked}
+                            onClick={() => startFeatured(mission, world, launch)}
                         >
-                            {art}
+                            {mission.art}
                             <span>
-                                <strong>{title}</strong>
-                                {goal}
+                                <strong>{mission.title}</strong>
+                                {mission.goal}
                             </span>
                         </button>
                         <button
-                            aria-label={'Choose my ride for ' + name}
+                            aria-label={'Choose my ride for ' + mission.name}
                             onClick={(event) => {
-                                choose(name);
+                                choose(mission.name);
                                 open(event);
                             }}
                         >
@@ -320,33 +326,58 @@ function Missions({ choose }: { readonly choose: (name: Adventure) => void; }) {
         </>
     );
 }
+
 interface ChoicesProps {
+    readonly ready: ReturnType<typeof useAdventureLaunch> | undefined;
+    readonly pending: boolean;
     readonly adventure: Adventure;
     readonly studio: Studio;
     readonly draw: (sketch: Sketch) => void;
     readonly take: (source: WorldObject) => void;
     readonly browse: (section: 'My creations' | 'In this world') => void;
-    readonly useSketch: (sketch: Sketch, name: string) => void;
+    readonly chooseSketch: (sketch: Sketch, name: string) => void;
 }
-function RideChoices({ studio, adventure, draw, take, browse, useSketch }: ChoicesProps) {
+
+function RideChoices({ studio, adventure, draw, take, browse, chooseSketch, ready, pending }: ChoicesProps) {
     const { world, draft } = studio.snapshot();
-    const vehicle = featured.find(({ name }) => name === adventure)?.vehicle;
+    const mission = featured.find(({ name }) => name === adventure);
+    const vehicle = mission?.vehicle;
     const example = vehicle ? { name: vehicle, rows: starterPatterns[vehicle] } : journeyFor(adventure)?.example;
+    const setup = example && (
+        <button onClick={() => chooseSketch(starter(example.rows), example.name)}>
+            {ready ? 'Customise starter' : 'Use starter'}
+        </button>
+    );
     return (
         <>
-            <p>What will you take? Your original stays here.</p>
-            <button className="primary" onClick={() => draw(createSketch())}>Draw something new</button>
-            {world.sketch.grid.some(Boolean) && (
-                <button onClick={() => useSketch(world.sketch, 'My drawing')}>My drawing</button>
-            )}
-            {draft && (
-                <button onClick={() => take(draft)}>
-                    <Thumbnail item={draft} />My 3D draft
+            {ready && mission && (
+                <button
+                    className="primary"
+                    aria-disabled={ready.locked}
+                    onClick={() => startFeatured(mission, world, ready)}
+                >
+                    Start with {mission.vehicle}
                 </button>
             )}
-            {!!world.objects.length && <button onClick={() => browse('In this world')}>In this world</button>}
-            <button onClick={() => browse('My creations')}>My creations</button>
-            {example && <button onClick={() => useSketch(starter(example.rows), example.name)}>Use starter</button>}
+            <div className="ride-choices" inert={pending}>
+                {ready?.issue && <p role="alert">{ready.issue}</p>}
+                {ready && setup}
+                <p>What will you take? Your original stays here.</p>
+                <button className={ready ? undefined : 'primary'} onClick={() => draw(createSketch())}>
+                    Draw something new
+                </button>
+                {world.sketch.grid.some(Boolean) && (
+                    <button onClick={() => chooseSketch(world.sketch, 'My drawing')}>My drawing</button>
+                )}
+                {draft && (
+                    <button onClick={() => take(draft)}>
+                        <Thumbnail item={draft} />My 3D draft
+                    </button>
+                )}
+                {!!world.objects.length && <button onClick={() => browse('In this world')}>In this world</button>}
+                <button onClick={() => browse('My creations')}>My creations</button>
+                {!ready && setup}
+            </div>
         </>
     );
 }
@@ -354,19 +385,19 @@ function RideChoices({ studio, adventure, draw, take, browse, useSketch }: Choic
 function SavedRides({ studio, take }: { readonly studio: Studio; readonly take: (item: WorldObject) => void; }) {
     const [versions, loaded] = useState<LibraryVersion[]>([]);
     const [message, report] = useState('Opening My creations…');
+    function showRides(entries: LibraryVersion[]) {
+        const rides = versionHeads(entries).filter((entry) => entry.kind === 'Draft' || entry.kind === 'Creation');
+        loaded(rides);
+        report(rides.length ? '' : 'Save a creation in My library first, or go back and draw a ride.');
+    }
+
     useEffect(() => {
         let active = true;
         void studio.files.readVersions().then((result) => {
             if (!active) {
                 return;
             }
-            result.fold(report, (entries) => {
-                const rides = versionHeads(entries).filter((entry) =>
-                    entry.kind === 'Draft' || entry.kind === 'Creation'
-                );
-                loaded(rides);
-                report(rides.length ? '' : 'Save a creation in My library first, or go back and draw a ride.');
-            });
+            result.fold(report, showRides);
         });
         return () => {
             active = false;

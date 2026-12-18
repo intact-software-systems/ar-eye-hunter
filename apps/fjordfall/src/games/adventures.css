@@ -1,7 +1,7 @@
 dialog.adventure-chooser { width: min(94vw, 440px); max-height: 94dvh; color: inherit; }
-.adventure-chooser > *, .adventure-step > * { flex-shrink: 0; }
+.adventure-chooser > *, .adventure-step > *, .ride-choices > * { flex-shrink: 0; }
 .adventure-chooser > .row { justify-content: space-between; }
-.adventure-chooser > p, .adventure-step > p { margin: 0; line-height: 1.4; }
+.adventure-chooser > p, .adventure-step > p, .ride-choices > p { margin: 0; line-height: 1.4; }
 .adventure-chooser > small { line-height: 1.45; }
 .adventure-chooser button[aria-pressed] { flex: 1; }
 .adventure-chooser button[aria-pressed=true] { background: var(--ui-selected, #225047); border-color: #3a9581; }
@@ -32,3 +32,13 @@ dialog.adventure-chooser { width: min(94vw, 440px); max-height: 94dvh; color: in
     .featured-list > div button:first-child { flex-direction: column; justify-content: start; align-items: stretch; }
     .featured-list svg { width: 100%; }
 }
+@media (min-width: 440px) and (max-height: 420px) {
+    .featured-list { grid-template-columns: 1fr; }
+    .featured-list > div {
+        grid-template-columns: minmax(0, 1fr) 112px;
+        grid-template-rows: auto;
+    }
+    .featured-list > div button:first-child { flex-direction: row; align-items: center; }
+    .featured-list svg { width: 28%; }
+}
+.ride-choices { display: contents; }

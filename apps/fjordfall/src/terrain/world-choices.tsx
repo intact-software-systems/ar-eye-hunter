@@ -73,6 +73,7 @@ export function WorldChoices(props: ChoiceList) {
                     <FavouriteNotice />
                 </>
             )}
+            {filter === 'All worlds' && props.children}
             {!!saved.length && (
                 <>
                     <h3>{filter === 'Favourites' ? 'Favourite worlds' : 'My worlds'}</h3>
@@ -89,7 +90,6 @@ export function WorldChoices(props: ChoiceList) {
                     </section>
                 </>
             )}
-            {filter === 'All worlds' && props.children}
             {filter === 'All worlds' && <NewWorlds {...props} />}
             {!saved.length && filter === 'Favourites' && !busy && <p>Star a world in My worlds to see it here.</p>}
         </div>

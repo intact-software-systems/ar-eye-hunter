@@ -46,13 +46,13 @@ dialog:has(.world-choices):not(:where(.adventure-chooser)) {
     top: -3px;
     z-index: 1;
     display: grid;
-    grid-template-columns: repeat(3,minmax(0,1fr));
+    grid-template-columns: minmax(0,1fr) minmax(0,.85fr) minmax(0,1.15fr);
     gap: 5px;
     padding: 3px 0 8px;
     background: var(--ui-panel, #121c26);
 }
 .world-choices .world-filters button {
-    padding: 4px;
+    padding: 4px 2px;
     font-size: 14px;
     line-height: 1.15;
 }
