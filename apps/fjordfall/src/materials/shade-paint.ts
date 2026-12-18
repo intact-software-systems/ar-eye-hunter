@@ -19,7 +19,8 @@ vec2 grain = axis < .5 ? rest.zy : axis < 1.5 ? rest.xz : rest.xy;
 vGrain = paintAxis < 3. ? grain : paintAxis < 6. ? -grain
     : paintAxis < 9. ? vec2(grain.y, -grain.x) : vec2(-grain.y, grain.x);
 `;
-const varyings = 'varying vec4 vPaintFinish; varying vec2 vGrain;\n';
+// Finish and style are constant per face. Interpolating the style ID can miss exact matches between vertices.
+const varyings = 'flat varying vec4 vPaintFinish; varying vec2 vGrain;\n';
 const textures = `
 float fleck(vec2 p) {
     vec3 q = fract(p.xyx * vec3(.1031,.1030,.0973));
