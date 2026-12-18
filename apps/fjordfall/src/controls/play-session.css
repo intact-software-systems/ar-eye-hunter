@@ -51,7 +51,8 @@
     bottom: max(12px, env(safe-area-inset-bottom));
 }
 
-.play .hud.bottom button:not(:hover),
+.play .hud.bottom > button:not(:hover),
+.play .hud.bottom :is(.pedals, .vehicle-tools) > button:not(:hover),
 .play .hud.swim-actions > button:not(:hover) {
     background: var(--ui-control, #101f2eea);
 }
@@ -99,6 +100,22 @@
 
     .driving .vehicle-tools button {
         order: -2;
+    }
+
+    .play .hud.driving:has(.cargo-action) {
+        grid-template-columns: repeat(2, max(52px, var(--action-size)));
+    }
+
+    .play .hud.driving > button.cargo-action {
+        background: #ffda86;
+        color: #102532;
+    }
+
+    .driving .cargo-action .compact-action {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
     }
 
     .play .driving :is(.pedals button, [aria-label="Ascend"], [aria-label="Descend"]) {
@@ -196,7 +213,8 @@
 }
 
 @media (pointer: coarse), (max-width: 900px) {
-    .play:has(.driving):not(:has(.game-score)) .play-status {
+    .play:has(.driving):not(:has(.game-score)) .play-status,
+    .play:has(.cargo-action) .play-status {
         top: max(60px, calc(env(safe-area-inset-top) + 52px));
         bottom: auto;
         padding: 4px 8px;

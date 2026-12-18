@@ -28,7 +28,14 @@ export function GameEditor(
     const { world } = studio.snapshot();
     const race = makeShellRace(world);
     const templatesStart = useRef<HTMLButtonElement>(null);
+    const raceButton = useRef<HTMLButtonElement>(null);
     const [course, replaceCourse] = useState(0);
+    useLayoutEffect(() => {
+        if (course && raceButton.current) {
+            raceButton.current.scrollIntoView({ block: 'center' });
+            raceButton.current.focus({ preventScroll: true });
+        }
+    }, [course]);
     function choose(name: typeof templates[number]) {
         if (
             (world.objects.length || world.terrain || world.game) && !window.confirm(
@@ -62,7 +69,9 @@ export function GameEditor(
             </div>
             {race && (
                 <>
-                    <button className="primary" onClick={() => studio.commit(race)}>Make shell race</button>
+                    <button ref={raceButton} className="primary" onClick={() => studio.commit(race)}>
+                        Make shell race
+                    </button>
                     <small>Race on this island with your drawings. Free play removes the race.</small>
                 </>
             )}

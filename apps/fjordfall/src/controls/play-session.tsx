@@ -114,25 +114,35 @@ function FrozenPlay({ props, mode, session, resume }: PlayControls & { readonly 
     );
 }
 
+function QuestProgress({ game, guide, companionName, children }: {
+    readonly game: GameStatus;
+    readonly guide?: string;
+    readonly companionName?: string;
+    readonly children?: ReactNode;
+}) {
+    return (
+        <section className="game-score adventure-score">
+            <details>
+                <summary>
+                    <strong>{game.progress}</strong>
+                    {game.seconds > 0 && <span>· {game.seconds}s</span>}
+                    {guide && companionName && (
+                        <span className="companion-guide" aria-label="Companion guide" role="group">
+                            <b>{companionName}</b> {guide}
+                        </span>
+                    )}
+                </summary>
+                <div>{game.instruction}</div>
+                {game.inventory.join(' · ')}
+                {children}
+            </details>
+        </section>
+    );
+}
+
 export function AdventureScore({ keepCrossing, adventure, game, replay, guide, companionName }: AdventureScoreProps) {
     if (!game.result) {
-        return (
-            <section className="game-score adventure-score">
-                <details>
-                    <summary>
-                        <strong>{game.progress}</strong>
-                        {game.seconds > 0 && <span>· {game.seconds}s</span>}
-                        {guide && companionName && (
-                            <span className="companion-guide" aria-label="Companion guide" role="group">
-                                <b>{companionName}</b> {guide}
-                            </span>
-                        )}
-                    </summary>
-                    <div>{game.instruction}</div>
-                    {game.inventory.join(' · ')}
-                </details>
-            </section>
-        );
+        return <QuestProgress game={game} guide={guide} companionName={companionName} />;
     }
     const won = game.result === 'solo won';
     const challengeVictories = {
@@ -166,40 +176,69 @@ export function AdventureScore({ keepCrossing, adventure, game, replay, guide, c
     );
 }
 
+function Leaderboard({ game }: { readonly game: GameStatus; }) {
+    return (
+        <details>
+            <summary>Leaderboard</summary>
+            {game.scores.map((score) => <div key={score.name}>{score.name} · {score.points}</div>)}
+        </details>
+    );
+}
+
+function GameScore({ controls, game, adventure }: {
+    readonly controls: PlayControls;
+    readonly game: GameStatus;
+    readonly adventure?: Adventure | false;
+}) {
+    const { props, session, replay } = controls;
+    const { studio } = props;
+    const { hud } = session;
+    const { world } = props.demo ?? studio.snapshot();
+    if (adventure) {
+        return (
+            <AdventureScore
+                adventure={adventure}
+                keepCrossing={<KeepCrossing studio={studio} />}
+                game={game}
+                replay={replay}
+                guide={hud.companionGuide}
+                companionName={session.companion?.drawing?.name}
+            />
+        );
+    }
+    // Objective dialogue replaces the general instructions and must stay in view.
+    if (
+        !studio.room && !hud.underwater && world.game?.quest && !game.result &&
+        game.instruction === world.game.instructions
+    ) {
+        return (
+            <QuestProgress game={game}>
+                <Leaderboard game={game} />
+            </QuestProgress>
+        );
+    }
+    return (
+        <section className="game-score">
+            {hud.underwater && <div>{hud.flightHeight}</div>}
+            <strong>{game.result || game.instruction}</strong>
+            <div>{standingLabel(game)}</div>
+            {hud.canReplay && <button className="primary" onClick={replay}>Play again</button>}
+            <Leaderboard game={game} />
+            {game.inventory.join(' · ')}
+        </section>
+    );
+}
+
 function PlayReadouts(controls: PlayControls) {
-    const { props, session, canAdjust, replay } = controls;
+    const { props, session } = controls;
     const { studio } = props;
     const { hud, input } = session;
     const { testing, world } = props.demo ?? studio.snapshot();
-    const adventure = canAdjust && (challengeName(world) ?? adventureFor(world));
+    const adventure = controls.canAdjust && (challengeName(world) ?? adventureFor(world));
     return (
         <>
             <div className="play-readouts">
-                {hud.game && adventure && (
-                    <AdventureScore
-                        adventure={adventure}
-                        keepCrossing={<KeepCrossing studio={studio} />}
-                        game={hud.game}
-                        replay={replay}
-                        guide={hud.companionGuide}
-                        companionName={session.companion?.drawing?.name}
-                    />
-                )}
-                {hud.game && !adventure && (
-                    <section className="game-score">
-                        {hud.underwater && <div>{hud.flightHeight}</div>}
-                        <strong>{hud.game.result || hud.game.instruction}</strong>
-                        <div>{standingLabel(hud.game)}</div>
-                        {hud.canReplay && (
-                            <button className="primary" onClick={replay}>Play again</button>
-                        )}
-                        <details>
-                            <summary>Leaderboard</summary>
-                            {hud.game.scores.map((score) => <div key={score.name}>{score.name} · {score.points}</div>)}
-                        </details>
-                        {hud.game.inventory.join(' · ')}
-                    </section>
-                )}
+                {hud.game && <GameScore controls={controls} game={hud.game} adventure={adventure} />}
                 <div className="play-guidance">
                     {hud.directions && (
                         <div className="hud waypoint">

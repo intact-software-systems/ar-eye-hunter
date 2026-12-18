@@ -131,9 +131,11 @@ function compactAction(label: string) {
 }
 
 function actionButton(input: PlayerInput, code: string, label: string) {
+    const cargo = code === 'KeyE' && /^(Grip|Deliver) /.test(label);
     return (
         <button
             key={code}
+            className={cargo ? 'cargo-action' : undefined}
             aria-label={label}
             title={label}
             onPointerDown={(event) => {
@@ -149,7 +151,7 @@ function actionButton(input: PlayerInput, code: string, label: string) {
         >
             <kbd>{code.slice(-1)}</kbd>
             <span className="control-label">{label}</span>
-            <span className="compact-action" aria-hidden="true">{compactAction(label)}</span>
+            <span className="compact-action" aria-hidden="true">{cargo ? label : compactAction(label)}</span>
         </button>
     );
 }
