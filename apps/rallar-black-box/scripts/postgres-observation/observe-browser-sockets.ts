@@ -21,7 +21,11 @@ export function observeBrowserSockets(host: string): void {
             if (new URL(socket.url).host !== host) {
                 return socket;
             }
+            const sent: number[] = [], received: number[] = [];
             const index = snapshots.push({
+                sent,
+                received,
+                lastActivityAtEpochMs: null,
                 createdAtEpochMs: Date.now(),
                 openedAtEpochMs: null,
                 closeRequestedAtEpochMs: null,
@@ -30,7 +34,8 @@ export function observeBrowserSockets(host: string): void {
                 wasClean: null
             }) - 1;
             socket.addEventListener('open', () => {
-                snapshots[index] = { ...snapshots[index], openedAtEpochMs: Date.now() };
+                const now = Date.now();
+                snapshots[index] = { ...snapshots[index], openedAtEpochMs: now, lastActivityAtEpochMs: now };
             });
             socket.addEventListener('close', (event) => {
                 snapshots[index] = {
@@ -40,6 +45,25 @@ export function observeBrowserSockets(host: string): void {
                     wasClean: event.wasClean
                 };
             });
+            // Keep this callback anonymous inside the serialized browser realm.
+            const activity = {
+                record(samples: number[]) {
+                    const now = Date.now();
+                    snapshots[index] = { ...snapshots[index], lastActivityAtEpochMs: now };
+                    if (Math.floor((samples.at(-1) ?? -1) / 1000) !== Math.floor(now / 1000)) {
+                        samples.push(now);
+                    }
+                }
+            };
+            socket.addEventListener('message', () => activity.record(received));
+            const send = socket.send;
+            socket.send = function (data) {
+                const open = this === socket && socket.readyState === target.OPEN;
+                send.call(this, data);
+                if (open) {
+                    activity.record(sent);
+                }
+            };
             const close = socket.close;
             socket.close = function (...params) {
                 const requested = this === socket && socket.readyState < target.CLOSING ? Date.now() : null;

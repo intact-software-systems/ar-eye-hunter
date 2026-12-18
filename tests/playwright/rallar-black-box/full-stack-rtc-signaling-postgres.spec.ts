@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { ChildProcess } from 'node:child_process';
-import { createReadStream } from 'node:fs';
+import { createReadStream, existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -22,12 +22,12 @@ import {
     verifyGroupReadReplay
 } from '../../../apps/rallar-black-box/scripts/postgres-observation/delay-group-reads.ts';
 import {
-    FORMATION_LOAD_CONCURRENCY,
-    FORMATION_LOAD_LIMIT,
     FORMATION_PRESSURE_MS,
+    formationLoadBounds,
     readFormationPressure
 } from '../../../apps/rallar-black-box/scripts/postgres-observation/formation-pressure.ts';
 import { RTC_DISPATCH_GAPS_MS } from '../../../apps/rallar-black-box/scripts/postgres-observation/observe-rtc-dispatch.ts';
+import { measureClosingStalls } from '../../../apps/rallar-black-box/scripts/postgres-observation/replay-closing-stalls.ts';
 import { readRtcReserve } from '../../../apps/rallar-black-box/scripts/postgres-observation/rtc-pool-reservation.ts';
 import { startPostgresWaitSampling } from '../../../apps/rallar-black-box/scripts/postgres-observation/start-postgres-wait-sampling.ts';
 import { successfulEnqueueTime } from '../../../apps/rallar-black-box/scripts/postgres-observation/successful-enqueue-time.ts';
@@ -252,12 +252,17 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
                 const directory = join(storage, 'api-' + new URL(url).port);
                 const server = await readJournal(join(directory, 'socket.jsonl'));
                 const formationPressure = [];
-                const modes = formation === 'paired' ? ['delay', 'load'] as const : formation ? [formation] : [];
+                const modes = !formation
+                    ? []
+                    : formation === 'delay' || formation === 'load'
+                    ? [formation]
+                    : ['delay', 'load'] as const;
+                let pressureStartedAtEpochMs: number | null = null;
                 for (const mode of modes) {
-                    const journal = formation === 'paired' && mode === 'load'
+                    const journal = modes.length === 2 && mode === 'load'
                         ? 'formation-load.jsonl'
                         : 'formation-pressure.jsonl';
-                    formationPressure.push(computeFormationPressure({
+                    const report = computeFormationPressure({
                         marker,
                         events: await readJournal(join(directory, journal)),
                         firstCleanupAtEpochMs: teardown.firstCleanupAtEpochMs,
@@ -265,13 +270,29 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
                         pool: pools[index],
                         treatment: mode === 'delay'
                             ? { mode, delayMs: FORMATION_PRESSURE_MS }
-                            : { mode, limit: FORMATION_LOAD_LIMIT, concurrency: FORMATION_LOAD_CONCURRENCY }
-                    }));
+                            : { mode, ...formationLoadBounds(formation) }
+                    });
+                    formationPressure.push(report);
+                    if (report.firstStartAtEpochMs !== null) {
+                        pressureStartedAtEpochMs = Math.min(
+                            pressureStartedAtEpochMs ?? Infinity,
+                            report.firstStartAtEpochMs
+                        );
+                    }
                 }
                 return {
                     expected: agents.length,
+                    stalls:
+                        formation === 'stalls' && index === 2 && existsSync(join(directory, 'formation-stalls.jsonl'))
+                            ? measureClosingStalls(
+                                await readJournal(join(directory, 'formation-stalls.jsonl')),
+                                pressureStartedAtEpochMs,
+                                teardown.firstCleanupAtEpochMs
+                            )
+                            : null,
                     formationPressure,
                     evidence: computeSocketClosures({
+                        pressureStartedAtEpochMs,
                         browsers,
                         server,
                         timings: records[index],
@@ -282,8 +303,17 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
             await writeFile(join(storage, 'analysis', 'rtc-sockets.json'), JSON.stringify(replicas, null, 2), {
                 mode: 0o600
             });
+            if (formation === 'stalls') {
+                expect.soft(replicas[2].stalls, 'Missing complete replica C stall replay').not.toBeNull();
+            }
             for (const { expected, evidence, formationPressure } of replicas) {
                 for (const observation of formationPressure) {
+                    if ((formation === 'sustained' || formation === 'stalls') && observation.mode === 'load') {
+                        expect.soft(
+                            observation.lastReleaseAfterFirstStartMs,
+                            'Closing reads must span the prior disconnect window'
+                        ).toBeGreaterThanOrEqual(25011);
+                    }
                     expect.soft(observation.failed, 'Failed formation reads').toBe(0);
                     expect.soft(observation.verified, 'No complete closing formation exposure before cleanup')
                         .toBeGreaterThan(0);

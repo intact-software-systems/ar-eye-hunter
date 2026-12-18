@@ -13,6 +13,7 @@ it('counts overlapping requests once and separates censored and aborted releases
     }, { ...released, ordinal: 3, atEpochMs: 50000 }];
     expect(computeFormationPressure({ ...window, events })).toMatchObject({
         firstStartAfterOpeningMs: 30100,
+        firstStartAtEpochMs: 30200,
         lastReleaseAfterFirstStartMs: 19000,
         peakHeld: 4,
         started: 4,

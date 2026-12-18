@@ -5,12 +5,15 @@ interface DisposableConnection {
     readonly identity: string;
 }
 
-export async function connectDisposablePostgres(applicationName: string): Promise<DisposableConnection> {
+export async function connectDisposablePostgres(
+    applicationName: string,
+    max: 1 | 2 = 1
+): Promise<DisposableConnection> {
     const identity = process.env.RALLAR_BLACK_BOX_DISPOSABLE_SYSTEM_ID;
     if (!identity || !/^[1-9]\d*$/.test(identity)) {
         throw new Error('Disposable PostgreSQL identity required');
     }
-    const sql = connectLocalPostgres(applicationName);
+    const sql = connectLocalPostgres(applicationName, max);
     try {
         await verifyDisposable(sql, identity);
     }
@@ -21,7 +24,7 @@ export async function connectDisposablePostgres(applicationName: string): Promis
     return { sql, identity };
 }
 
-function connectLocalPostgres(applicationName: string): Sql {
+function connectLocalPostgres(applicationName: string, max: 1 | 2): Sql {
     const url = URL.parse(process.env.DATABASE_URL ?? '');
     if (
         !url || url.protocol !== 'postgresql:' && url.protocol !== 'postgres:' ||
@@ -35,7 +38,7 @@ function connectLocalPostgres(applicationName: string): Sql {
         database: 'postgres',
         user: decodeURIComponent(url.username),
         password: decodeURIComponent(url.password),
-        max: 1,
+        max,
         connect_timeout: 3,
         connection: {
             application_name: applicationName,

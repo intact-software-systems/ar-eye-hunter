@@ -15,6 +15,7 @@ class Socket extends EventTarget {
         super();
         this.url = url;
     }
+    send(_value: string) {}
     close(code?: number, reason?: string) {
         if (code === 1006) {
             throw new Error('invalid close code');
@@ -51,8 +52,28 @@ it('keeps API close calls distinct from observed events without URLs or reasons'
     const page = { url: () => 'http://127.0.0.1:18163/', evaluate: async <T>(read: () => T) => read() };
     await writeBrowserClaims(page, 'controller-01', join(storage, 'close-evidence'));
     expect(JSON.parse(await readFile(join(storage, 'browser-ws-controller-01.json'), 'utf8'))).toEqual([
-        { createdAtEpochMs: 1000, openedAtEpochMs: 1100, closeRequestedAtEpochMs: 1200, closedAtEpochMs: 1200, code: 1000, wasClean: true },
-        { createdAtEpochMs: 1000, openedAtEpochMs: null, closeRequestedAtEpochMs: null, closedAtEpochMs: 1300, code: 1006, wasClean: false }
+        {
+            sent: [],
+            received: [],
+            lastActivityAtEpochMs: 1100,
+            createdAtEpochMs: 1000,
+            openedAtEpochMs: 1100,
+            closeRequestedAtEpochMs: 1200,
+            closedAtEpochMs: 1200,
+            code: 1000,
+            wasClean: true
+        },
+        {
+            sent: [],
+            received: [],
+            lastActivityAtEpochMs: null,
+            createdAtEpochMs: 1000,
+            openedAtEpochMs: null,
+            closeRequestedAtEpochMs: null,
+            closedAtEpochMs: 1300,
+            code: 1006,
+            wasClean: false
+        }
     ]);
 });
 
@@ -71,4 +92,22 @@ it('installs the worker-transpiled initialization script in an isolated page rea
  `
     ], { encoding: 'utf8' });
     expect(script.trim()).toBe('[]');
+});
+
+it('samples each active second per direction and tracks exact final activity before a remote close', () => {
+    const socket = new window.WebSocket('ws://127.0.0.1:18160/api/ws');
+    socket.dispatchEvent(new Event('open'));
+    socket.send('private');
+    vi.setSystemTime(1499);
+    socket.send('private');
+    socket.dispatchEvent(new Event('message'));
+    vi.setSystemTime(3000);
+    socket.dispatchEvent(new Event('message'));
+    vi.setSystemTime(3400);
+    socket.dispatchEvent(new Event('message'));
+    vi.setSystemTime(3500);
+    socket.dispatchEvent(Object.assign(new Event('close'), { code: 1006, wasClean: false }));
+    const rows = window.__readBrowserSockets?.();
+    expect(rows).toMatchObject([{ sent: [1000], received: [1499, 3000], lastActivityAtEpochMs: 3400 }]);
+    expect(JSON.stringify(rows)).not.toContain('private');
 });

@@ -15,6 +15,7 @@ interface PressureWindow extends ReplicaJournals {
 
 interface FormationPressure extends ConcurrentWork {
     readonly mode: 'delay' | 'load';
+    readonly firstStartAtEpochMs: number | null;
     readonly firstStartAfterOpeningMs: number | null;
     readonly lastReleaseAfterFirstStartMs: number | null;
     readonly peakHeld: number;
@@ -116,6 +117,7 @@ export function computeFormationPressure(input: PressureWindow): FormationPressu
     const summary = computeDurationSummary(durations);
     return {
         mode: treatment.mode,
+        firstStartAtEpochMs: first,
         firstStartAfterOpeningMs: first !== null && marker ? first - marker.openingAtEpochMs : null,
         lastReleaseAfterFirstStartMs: first !== null && lastRelease !== null ? lastRelease - first : null,
         peakHeld,

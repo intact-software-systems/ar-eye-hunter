@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, it, vi } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { applyFormationPressure, readFormationPressure } from '../../../apps/rallar-black-box/scripts/postgres-observation/formation-pressure.ts';
 import { openingReceiptAt } from '../../../tests/playwright/rallar-black-box/start-rtc-intervention.ts';
 
@@ -188,4 +188,44 @@ it('bounds outstanding and total load and records rejected reads without leaking
     expect(issued).toBe(540);
     expect(read()).not.toContain('private');
     expect(read().trim().split('\n').map((v) => JSON.parse(v)).filter((v) => v.kind === 'released' && v.status === 0)).toHaveLength(540);
+});
+
+it.each(['sustained', 'stalls'] as const)('replays bounded live reads throughout closing under %s', async (mode) => {
+    const directory = mkdtempSync(join(tmpdir(), 'formation-long-'));
+    vi.useFakeTimers({ now: 1000 });
+    const wait = vi.spyOn(Atomics, 'wait').mockReturnValue('timed-out');
+    onTestFinished(() => {
+        wait.mockRestore();
+        vi.useRealTimers();
+        rmSync(directory, { recursive: true, force: true });
+    });
+    const env = { RALLAR_BLACK_BOX_FORMATION_PRESSURE: mode, RALLAR_BLACK_BOX_SCHEDULING_DELAY: 'dispatch-control' };
+    expect(readFormationPressure(env)).toBe(mode);
+    const live = new Request('http://127.0.0.1/api/state/apps/app/workspaces/private/groups/group/formation');
+    const host = {
+        fetch(_request: Request): Response | Promise<Response> {
+            return new Response();
+        }
+    };
+    vi.stubEnv('RALLAR_BLACK_BOX_FORMATION_CONCURRENCY', '541');
+    onTestFinished(() => {
+        vi.unstubAllEnvs();
+    });
+    expect(() => applyFormationPressure(host, { directory, storage: directory, mode })).toThrow(/concurrency/);
+    vi.stubEnv('RALLAR_BLACK_BOX_FORMATION_CONCURRENCY', '540');
+    applyFormationPressure(host, { directory, storage: directory, mode, thirdReplica: true });
+    writeFileSync(join(directory, 'formation-pressure-start.json'), '{}');
+    const requests = Array.from({ length: 46 }, () => host.fetch(live));
+    expect(readFileSync(join(directory, 'formation-load.jsonl'), 'utf8').trim().split('\n')).toHaveLength(540);
+    await vi.advanceTimersByTimeAsync(27000);
+    await Promise.all(requests);
+    const count = (name: string) => readFileSync(join(directory, 'formation-' + name + '.jsonl'), 'utf8').trim().split('\n').length;
+    expect(count('load')).toBe(46 * 12 * 2);
+    expect(count('pressure')).toBe(46 * 2);
+    if (mode === 'stalls') {
+        expect(count('stalls')).toBe(13);
+    }
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(host.fetch(live)).toBeInstanceOf(Response);
+    expect(count('load')).toBe(46 * 12 * 2);
 });

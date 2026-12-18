@@ -63,3 +63,15 @@ it('keeps one authored hold and budgets the membership release and longest wave'
         expect(entry.recipe?.commands.at(-1)?.commandId).toBe('same-peers');
     }
 });
+
+it.each([['aged-waves', 45], ['shifted-waves', 54]] as const)('changes only the observation interval for %s', (schedule, extraSeconds) => {
+    const ordinary = createSignalingExperiment('waves', 'skewed-a').manifest;
+    const aged = createSignalingExperiment(schedule, 'skewed-a').manifest;
+    expect(aged.metadata.recommendedTerminalTimeoutSeconds).toBe(Number(ordinary.metadata.recommendedTerminalTimeoutSeconds) + extraSeconds);
+    for (const [i, entry] of aged.recipes.entries()) {
+        const commands = ordinary.recipes[i].recipe!.commands;
+        expect(entry.recipe!.commands).toEqual(
+            commands.map((command) => command.commandId === 'observe-send-failures' ? { ...command, timeoutMs: (30 + extraSeconds) * 1000 } : command)
+        );
+    }
+});

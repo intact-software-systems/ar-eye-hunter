@@ -12,6 +12,8 @@ export interface SignalingExperiment {
 const { filePath: manifestPath, manifest: authored } = createAuthenticationEntry('staggered-convergence');
 
 function selectWorkload(schedule: string, coordinated: boolean, injectClosingFailure: boolean) {
+    // #1194. Historical sockets were about 45 s older. Move closing another 9 s to sample a different heartbeat phase.
+    const extraObservationMs = schedule === 'aged-waves' ? 45000 : schedule === 'shifted-waves' ? 54000 : 0;
     // Repeat the authored login wave offsets after the common authentication barrier.
     // Use an absence wait on a signal that cannot be produced before this agent joins.
     const recipes = authored.recipes.map((entry) => {
@@ -19,6 +21,14 @@ function selectWorkload(schedule: string, coordinated: boolean, injectClosingFai
             throw new Error('Expected an inline convergence recipe');
         }
         const commands = [...entry.recipe.commands];
+        if (extraObservationMs > 0) {
+            const index = commands.findIndex((command) => command.commandId === 'observe-send-failures');
+            const observation = commands[index];
+            if (observation?.kind !== 'wait' || observation.timeoutMs === undefined) {
+                throw new Error('Missing live observation interval');
+            }
+            commands[index] = { ...observation, timeoutMs: observation.timeoutMs + extraObservationMs };
+        }
         const teardown = commands.pop();
         if (teardown?.kind !== 'barrier' || !teardown.runOnFailure) {
             throw new Error('Expected a coordinated convergence recipe');
@@ -40,7 +50,7 @@ function selectWorkload(schedule: string, coordinated: boolean, injectClosingFai
         const workload = schedule === 'authored'
             ? commands
             : commands.flatMap((command) =>
-                command.commandId === 'authenticated' && schedule === 'waves'
+                command.commandId === 'authenticated' && (schedule === 'waves' || extraObservationMs > 0)
                     ? [command, membership]
                     : command.commandId === 'convergence-ensure-member'
                     ? [command, membersReady]

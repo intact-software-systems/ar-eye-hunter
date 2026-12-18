@@ -58,6 +58,7 @@ it('keeps socket pressure, delivery, activity and close observations separate an
         [1, 'sent'],
         [1, 'backpressure'],
         [1, 'drain'],
+        [2, 'received'],
         [2, 'dropped'],
         [2, 'send-error'],
         [1, 'close-requested'],
@@ -65,4 +66,34 @@ it('keeps socket pressure, delivery, activity and close observations separate an
         [1, 'close']
     ]);
     expect(rows.slice(-2)).toMatchObject([{ code: 1006, lastActivityAtEpochMs: 1005 }, { code: 1000, lastActivityAtEpochMs: 1005 }]);
+});
+
+it('keeps activity in its sampled UTC second when journaling crosses a boundary', ({ onTestFinished }) => {
+    const directory = mkdtempSync(join(tmpdir(), 'api-socket-'));
+    let now = 999;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now++);
+    onTestFinished(() => {
+        clock.mockRestore();
+        rmSync(directory, { recursive: true, force: true });
+    });
+    const handlers: Parameters<typeof observeApiSockets>[1] = { open() {}, message() {}, close() {} };
+    observeApiSockets(directory, handlers);
+    const socket = { send: () => 1, close() {} };
+    handlers.open(socket);
+    now = 1999;
+    socket.send();
+    now = 2999;
+    handlers.message(socket, 'private');
+    now = 3000;
+    handlers.message(socket, 'private');
+    now = 4500;
+    handlers.close(socket, 1006, '');
+    const rows = readFileSync(join(directory, 'socket.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+    expect(rows).toMatchObject([
+        { kind: 'open', atEpochMs: 999 },
+        { kind: 'sent', atEpochMs: 1999 },
+        { kind: 'received', atEpochMs: 2999 },
+        { kind: 'received', atEpochMs: 3000 },
+        { kind: 'close', atEpochMs: 4500, lastActivityAtEpochMs: 3000 }
+    ]);
 });

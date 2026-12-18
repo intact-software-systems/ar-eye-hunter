@@ -1,8 +1,19 @@
 import { computeSocketClosures } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-socket-closures.ts';
 import { expect, it } from 'vitest';
 
-const browser = { createdAtEpochMs: 1, openedAtEpochMs: 2, closeRequestedAtEpochMs: null, closedAtEpochMs: 10, code: 1006, wasClean: false };
+const browser = {
+    sent: [],
+    received: [],
+    lastActivityAtEpochMs: 9,
+    createdAtEpochMs: 1,
+    openedAtEpochMs: 2,
+    closeRequestedAtEpochMs: null,
+    closedAtEpochMs: 10,
+    code: 1006,
+    wasClean: false
+};
 const input = {
+    pressureStartedAtEpochMs: 8,
     firstCleanupAtEpochMs: 20,
     browsers: [[browser], [{ ...browser, closedAtEpochMs: 20 }], []],
     server: [{ kind: 'open', socket: 1, atEpochMs: 3, code: null }, { kind: 'close-requested', socket: 1, atEpochMs: 9, code: 1001 }, {
@@ -46,4 +57,35 @@ it('isolates server pressure by socket and cutoff without claiming an idle cause
         serverTraffic: { sendingSockets: 1, backpressured: 1, dropped: 1, drains: 1, sendErrors: 1 },
         serverCloses: [{ quietMs: 9, backpressured: 1, dropped: 0, drains: 1, sendErrors: 0 }]
     });
+});
+
+it('aligns independent active sockets by UTC second and clips at cleanup, retaining silent intervals', () => {
+    const server = [
+        { kind: 'open', socket: 1, atEpochMs: 1, lastActivityAtEpochMs: 1, code: null },
+        { kind: 'received', socket: 1, atEpochMs: 777, lastActivityAtEpochMs: 777, code: null },
+        { kind: 'sent', socket: 1, atEpochMs: 2010, lastActivityAtEpochMs: 2010, code: null },
+        { kind: 'backpressure', socket: 1, atEpochMs: 2011, lastActivityAtEpochMs: 2011, code: null },
+        { kind: 'close', socket: 1, atEpochMs: 2099, lastActivityAtEpochMs: 2011, code: 1006 }
+    ];
+    const browsers = [[{ ...browser, sent: [700], received: [2020], lastActivityAtEpochMs: 2020, closedAtEpochMs: 2100 }]];
+    const result = computeSocketClosures({ ...input, firstCleanupAtEpochMs: 2100, pressureStartedAtEpochMs: 650, browsers, server });
+    expect(result?.timeline).toEqual([
+        { secondStartAfterPressureMs: -650, browserSent: 1, browserReceived: 0, apiSent: 0, apiReceived: 1 },
+        { secondStartAfterPressureMs: 350, browserSent: 0, browserReceived: 0, apiSent: 0, apiReceived: 0 },
+        { secondStartAfterPressureMs: 1350, browserSent: 0, browserReceived: 1, apiSent: 1, apiReceived: 0 }
+    ]);
+    expect(result?.serverCloses).toMatchObject([{ ageMs: 2098, quietMs: 88, afterPressureMs: 1449 }]);
+    expect(result?.browserCloses).toEqual([]);
+    expect(computeSocketClosures(input)?.browserCloses).toMatchObject([{ ageMs: 8, quietMs: 1, afterPressureMs: 2 }]);
+    expect(computeSocketClosures({ ...input, pressureStartedAtEpochMs: null })?.timeline).toBeNull();
+});
+
+it('reports unknown age for a close without prior open evidence', () => {
+    const report = computeSocketClosures({
+        ...input,
+        browsers: [[{ ...browser, openedAtEpochMs: null }]],
+        server: [{ kind: 'close', socket: 1, atEpochMs: 13, code: 1006 }]
+    });
+    expect(report?.serverCloses).toMatchObject([{ ageMs: null }]);
+    expect(report?.browserCloses).toMatchObject([{ ageMs: null }]);
 });
