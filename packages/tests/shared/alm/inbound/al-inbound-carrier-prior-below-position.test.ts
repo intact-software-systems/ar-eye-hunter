@@ -692,14 +692,14 @@ describe('a copy whose lifetime ends while it is next in order', () => {
     });
 
     // Two workers on one store. A hands 2 to the application, which holds it past 2's lifetime of 2 s; then B admits 3,
-    // which names 2. Nothing stored says that 2 is still with the application: its slot and its work row left with its
-    // lifetime. So the WS server hands 3 over before the application returns 2 (a stated limit). A session tells its app
-    // 2 expired, though the app holds it, and hands 3 over: the same limit, and a notice that is untrue.
+    // which names 2. On the WS server nothing stored says that 2 is still with the application: its slot and its work
+    // row left with its lifetime, so it hands 3 over before the application returns 2 (a stated limit). A session's claim
+    // keeps 2 until the claim's lease ends (D3): B tells nothing and hands nothing, and A hands 3 once 2 returns.
     it.each([
         { observer: 'every-track' as const, events: ['A hands 2', 'B hands 3', 'B returns 3', 'A returns 2'] },
         {
             observer: 'addressed' as const,
-            events: ['A hands 2', 'B told held-message-expired 2-2', 'B hands 3', 'B returns 3', 'A returns 2']
+            events: ['A hands 2', 'A returns 2', 'A hands 3', 'A returns 3']
         }
     ])('observing $observer tracks, while the application still holds it: $events', async ({ observer, events }) => {
         vi.useFakeTimers({ toFake: ['Date'] });
@@ -744,6 +744,7 @@ describe('a copy whose lifetime ends while it is next in order', () => {
         await admitAndRun(b, toCopy(3, 2));
         returnTwo();
         await handingTwo;
+        await runInboundWorkDueNow(b);
         a.runtime.dispose();
         b.runtime.dispose();
 

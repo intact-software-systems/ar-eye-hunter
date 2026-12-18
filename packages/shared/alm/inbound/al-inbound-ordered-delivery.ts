@@ -130,6 +130,14 @@ export namespace ALInboundOrderedDelivery {
     }
 
     export type ReleaseResult = Completion | Undelivered | NonNullable<ALInboundBufferedRelease['localDelivery']>;
+
+    /** The claim about to hand a message to the app: its row, when its lease ends, and when the message expires. */
+    export interface Claim {
+        readonly effectId: string;
+        readonly leaseUntilMs: number | undefined;
+        /** `undefined` for a message that names no lifetime. */
+        readonly expiresAtMs: number | undefined;
+    }
 }
 
 /** The answer of a completed delivery that is on no ordering track: a forward, or an unordered message. */
@@ -492,6 +500,29 @@ export class ALInboundOrderedDelivery {
             this.dependencies.conversationLook.noteNotice(trackKey, message);
         }
         return toALInboundCompleted(trackKey, completes);
+    }
+
+    /**
+     * Keeps a session's copy as long as the claim about to hand it to the app, where the claim's lease ends after the
+     * lifetime the copy names (`computeALSessionDeliveryLeaseMutations`): `kept` once the copy lasts the claim, `retry` when the
+     * write is lost each time it is tried.
+     */
+    async keepForClaim(msg: ALMessage, claim: ALInboundOrderedDelivery.Claim): Promise<'kept' | 'retry'> {
+        const trackKey = toALOrderingTrackKey(msg);
+        const seq = msg.ordering?.seq;
+        if (
+            this.dependencies.orderingObserver !== 'addressed' || trackKey === undefined || seq === undefined ||
+            claim.leaseUntilMs === undefined || claim.expiresAtMs === undefined ||
+            claim.leaseUntilMs <= claim.expiresAtMs
+        ) {
+            return 'kept';
+        }
+        const lease = { trackKey, seq, effectId: claim.effectId, untilMs: claim.leaseUntilMs };
+        const written = await retryALInboundLostWrite({
+            attempt: () => this.dependencies.admissionStore.commitDeliveryLease(lease),
+            isLostWrite: (attempt) => attempt === 'conflict'
+        });
+        return written === 'conflict' ? 'retry' : 'kept';
     }
 
     /** Tells a session's predecessor whose delivery ended for good in its place (`tellALInboundUnfinishedPredecessor`). */

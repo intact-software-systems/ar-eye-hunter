@@ -1,0 +1,315 @@
+import { describe, expect, it, onTestFinished } from 'vitest';
+
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { AL_INBOUND_WORK_LEASE_MS } from '@shared/alm/inbound/al-inbound-work-entry.ts';
+import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
+
+import '../../../../setup-browser-indexeddb.ts';
+import {
+    readInboundTestWorkRows,
+    runInboundWorkDueNow,
+    type InboundTestRuntime,
+    type InboundTestStorage
+} from '../../inbound-runtime-test-fixture.ts';
+import {
+    admit,
+    createNoticePage,
+    runUntil,
+    setPageTime,
+    useNoticePageClock,
+    type Heard,
+    type NoticePage,
+    type NoticePageInput
+} from './notice-pages.ts';
+import { STORAGES, T0 } from './session-look-pages.ts';
+
+useNoticePageClock();
+
+/** An app handler that holds the copy at `seq` until the case ends it, then notes that it returned. */
+interface Hold {
+    readonly receive: (msg: ALMessage, heard: Heard[]) => Promise<void>;
+    /** When the page handed the held copy to the handler, after `T0`. */
+    readonly claimedAtMs: () => number;
+    /** Returns from the handler; with an error, the handler throws it, as a tab that is gone. */
+    readonly end: (error?: Error) => void;
+}
+
+function createHold(seq: number): Hold {
+    const state: { claimedAtMs: number | undefined; end: (error?: Error) => void; } = {
+        claimedAtMs: undefined,
+        end: () => undefined
+    };
+    return {
+        receive: async (msg, heard) => {
+            if (msg.ordering?.seq !== seq) {
+                return;
+            }
+            state.claimedAtMs = Date.now() - T0;
+            await new Promise<void>((resolve, reject) => {
+                state.end = (error) => error === undefined ? resolve() : reject(error);
+            });
+            heard.push(`handled ${seq}`);
+        },
+        claimedAtMs: () => {
+            if (state.claimedAtMs === undefined) {
+                throw new Error(`The page has not handed ${seq} to the handler`);
+            }
+            return state.claimedAtMs;
+        },
+        end: (error) => state.end(error)
+    };
+}
+
+/** A page whose app holds the copy at `seq`; the handler is ended when the case ends, so the page can be disposed. */
+function createHoldingPage(name: string, storage: InboundTestStorage, hold: Hold, input: NoticePageInput = {}): NoticePage {
+    const notices: NoticePage = createNoticePage(name, storage, {
+        ...input,
+        receive: (msg) => hold.receive(msg, notices.heard)
+    });
+    onTestFinished(() => hold.end(new Error('The case ended')));
+    return notices;
+}
+
+/** Moves the clock to `atMs` after `T0` in quarter-second steps, the last at `atMs`, running each tab's due work at each. */
+async function runTabsUntil(tabs: readonly InboundTestRuntime[], atMs: number): Promise<void> {
+    const fromMs = Date.now() - T0;
+    for (let nowMs = fromMs; nowMs < atMs + 250; nowMs += 250) {
+        for (const tab of tabs) {
+            setPageTime(tab, Math.min(nowMs, atMs));
+            await runInboundWorkDueNow(tab);
+        }
+    }
+}
+
+/**
+ * When the lease of the claim that holds a delivery ends, after `T0`, as its row states it: one lease after the claim's
+ * start, rounded up to the millisecond, so up to a millisecond past the handler's first clock reading.
+ */
+async function readLeaseEndMs(page: InboundTestRuntime): Promise<number> {
+    const rows = await readInboundTestWorkRows(page.stores);
+    const [leaseUntilMs, ...others] = rows.flatMap((row) => row.leaseUntilMs === undefined ? [] : [row.leaseUntilMs]);
+    if (leaseUntilMs === undefined || others.length > 0) {
+        throw new Error('The page does not hold exactly one claim');
+    }
+    return leaseUntilMs - T0;
+}
+
+async function readEndedForGood(page: InboundTestRuntime): Promise<readonly string[]> {
+    const rows = await readInboundTestWorkRows(page.stores);
+    return rows.flatMap((row) => row.entry.status === EntityStatus.FAILED || row.entry.status === EntityStatus.NON_RETRYABLE ? [row.effectId] : []);
+}
+
+describe('a session whose app holds a copy past the copy\'s lifetime', () => {
+    // The ruling on D3: a claim on a session's delivery that would cross the copy's lifetime keeps the copy until the
+    // claim's lease ends, never later. While the claim lasts nothing is told of the copy and the copy after it waits.
+
+    it.each(STORAGES)('on %s, completes the copy the handler returns after its lifetime, then delivers 3', async (storage) => {
+        const hold = createHold(2);
+        const notices = createHoldingPage(`held-single-lane-${storage}`, storage, hold);
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await runUntil(notices.page, 0);
+        setPageTime(notices.page, 3_750);
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: 1_250 });
+        await admit(notices.page, { seq: 3, priorSeq: 2 });
+        await runUntil(notices.page, 7_750);
+        expect(hold.claimedAtMs()).toBe(3_750);
+        expect(notices.heard).toEqual([1, 2]);
+        hold.end();
+        await runUntil(notices.page, 8_250);
+        expect(notices.heard).toEqual([1, 2, 'handled 2', 3]);
+        await runUntil(notices.page, 20_000, 1_000);
+
+        expect(notices.heard).toEqual([1, 2, 'handled 2', 3]);
+    });
+
+    it.each(STORAGES)('on %s, tells nothing of the copy while another tab holds it, and hands 3 once it returns', async (storage) => {
+        const hold = createHold(2);
+        const holding = createHoldingPage(`held-two-lanes-${storage}`, storage, hold);
+        await admit(holding.page, { seq: 1, priorSeq: 0 });
+        await admit(holding.page, { seq: 2, priorSeq: 1, ttlMs: 2_000 });
+        await runUntil(holding.page, 0);
+        expect(hold.claimedAtMs()).toBe(0);
+        const admitting = createNoticePage(`held-two-lanes-admitting-${storage}`, storage, { tabOf: holding });
+        await admit(admitting.page, { seq: 3, priorSeq: 2 });
+        await runTabsUntil([admitting.page, holding.page], 9_500);
+        expect(holding.heard).toEqual([1, 2]);
+        hold.end();
+        await runTabsUntil([admitting.page, holding.page], 10_000);
+
+        expect(holding.heard).toEqual([1, 2, 'handled 2', 3]);
+    });
+
+    it.each(STORAGES)('on %s, commits the handler\'s late return and tells nothing, with no copy after it', async (storage) => {
+        const hold = createHold(2);
+        const notices = createHoldingPage(`held-late-return-${storage}`, storage, hold);
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await runUntil(notices.page, 0);
+        setPageTime(notices.page, 3_750);
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: 1_250 });
+        await runUntil(notices.page, 7_750);
+        hold.end();
+        await runUntil(notices.page, 3_750 + AL_INBOUND_WORK_LEASE_MS + 5_000, 1_000);
+        expect(notices.heard).toEqual([1, 2, 'handled 2']);
+        await admit(notices.page, { seq: 3, priorSeq: 2 });
+        await runUntil(notices.page, Date.now() - T0 + 500);
+
+        expect(notices.heard).toEqual([1, 2, 'handled 2', 3]);
+    });
+
+    // The tab that holds 2 dies in its handler: no code of its runs again. A second tab of the page tells 2 expired when
+    // the dead tab's lease ends, at most one lease after its claim, and hands 2 to no one again.
+    it.each(STORAGES)('on %s, tells the copy a dead tab held expired at that tab\'s lease end, then delivers 3', async (storage) => {
+        const hold = createHold(2);
+        const dying = createHoldingPage(`held-dead-holder-${storage}`, storage, hold);
+        await admit(dying.page, { seq: 1, priorSeq: 0 });
+        await runUntil(dying.page, 0);
+        setPageTime(dying.page, 3_750);
+        await admit(dying.page, { seq: 2, priorSeq: 1, ttlMs: 1_250 });
+        await admit(dying.page, { seq: 3, priorSeq: 2 });
+        await runUntil(dying.page, 3_750);
+        const leaseEndMs = await readLeaseEndMs(dying.page);
+        expect(leaseEndMs - hold.claimedAtMs()).toBeLessThanOrEqual(AL_INBOUND_WORK_LEASE_MS + 1);
+        const living = createNoticePage(`held-dead-holder-living-${storage}`, storage, { tabOf: dying });
+        await runTabsUntil([living.page], leaseEndMs - 1);
+        expect(dying.heard).toEqual([1, 2]);
+        await runTabsUntil([living.page], leaseEndMs);
+        expect(dying.heard).toEqual([1, 2, 'held-message-expired 2-2', 3]);
+        await runTabsUntil([living.page], leaseEndMs + AL_INBOUND_WORK_LEASE_MS);
+
+        expect(dying.heard).toEqual([1, 2, 'held-message-expired 2-2', 3]);
+        expect(await readEndedForGood(living.page)).toEqual([]);
+    });
+});
+
+describe('a session whose app holds a copy for longer than the page\'s lease on it', () => {
+    // The stated limit of D3, as on main: a claim is never renewed, so a handler slower than the lease is not waited for
+    // past it, and its return, 15 s after the claim, changes nothing. The copy's lifetime ended inside the lease. A second
+    // tab tells the copy expired and delivers 3 at the lease's end, while the handler still runs. A tab alone runs no work
+    // while its handler runs: once it returns, the copy, whose slot ended with the lease, is told expired, then 3 delivered.
+    const handlerMs = 15_000;
+
+    it.each(STORAGES)('on %s, with one tab, tells it expired and delivers 3 once the handler returns', async (storage) => {
+        const hold = createHold(2);
+        const notices = createHoldingPage(`held-slow-one-tab-${storage}`, storage, hold);
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await runUntil(notices.page, 0);
+        setPageTime(notices.page, 3_750);
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: 1_250 });
+        await admit(notices.page, { seq: 3, priorSeq: 2 });
+        await runUntil(notices.page, 3_750);
+        const leaseEndMs = await readLeaseEndMs(notices.page);
+        await runTabsUntil([notices.page], leaseEndMs - 1);
+        expect(notices.heard).toEqual([1, 2]);
+        await runTabsUntil([notices.page], 3_750 + handlerMs - 250);
+        expect(notices.heard).toEqual([1, 2]);
+        hold.end();
+        await runUntil(notices.page, 3_750 + handlerMs + 5_000);
+
+        expect(notices.heard).toEqual([1, 2, 'handled 2', 'held-message-expired 2-2', 3]);
+        expect(await readEndedForGood(notices.page)).toEqual([]);
+    });
+
+    it.each(STORAGES)('on %s, with two tabs, tells it expired and delivers 3 at the lease end', async (storage) => {
+        const hold = createHold(2);
+        const holding = createHoldingPage(`held-slow-two-tabs-${storage}`, storage, hold);
+        await admit(holding.page, { seq: 1, priorSeq: 0 });
+        await runUntil(holding.page, 0);
+        setPageTime(holding.page, 3_750);
+        await admit(holding.page, { seq: 2, priorSeq: 1, ttlMs: 1_250 });
+        await admit(holding.page, { seq: 3, priorSeq: 2 });
+        await runUntil(holding.page, 3_750);
+        const other = createNoticePage(`held-slow-two-tabs-other-${storage}`, storage, { tabOf: holding });
+        const leaseEndMs = await readLeaseEndMs(holding.page);
+        await runTabsUntil([other.page, holding.page], leaseEndMs - 1);
+        expect(holding.heard).toEqual([1, 2]);
+        await runTabsUntil([other.page, holding.page], leaseEndMs);
+        expect(holding.heard).toEqual([1, 2, 'held-message-expired 2-2', 3]);
+        await runTabsUntil([other.page, holding.page], 3_750 + handlerMs - 250);
+        hold.end();
+        await runTabsUntil([other.page, holding.page], 3_750 + handlerMs + 5_000);
+
+        expect(holding.heard).toEqual([1, 2, 'held-message-expired 2-2', 3, 'handled 2']);
+        expect(await readEndedForGood(holding.page)).toEqual([]);
+    });
+});
+
+describe('a session whose app holds a copy whose lifetime the lease does not cross', () => {
+    it.each(STORAGES)('on %s, with a lifetime past the lease end, keeps the copy as it was', async (storage) => {
+        const leases: number[] = [];
+        const hold = createHold(2);
+        const notices = createHoldingPage(`held-long-lifetime-${storage}`, storage, hold, {
+            overrides: {
+                commitDeliveryLease: async (commit, lease) => {
+                    leases.push(lease.untilMs);
+                    return await commit(lease);
+                }
+            }
+        });
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: 60_000 });
+        await admit(notices.page, { seq: 3, priorSeq: 2 });
+        await runUntil(notices.page, 4_000);
+        hold.end();
+        await runUntil(notices.page, 4_500);
+
+        expect(notices.heard).toEqual([1, 2, 'handled 2', 3]);
+        expect(leases).toEqual([]);
+    });
+
+    it.each(STORAGES)('on %s, with no lifetime, keeps the copy as it was', async (storage) => {
+        const leases: number[] = [];
+        const hold = createHold(2);
+        const notices = createHoldingPage(`held-no-lifetime-${storage}`, storage, hold, {
+            overrides: {
+                commitDeliveryLease: async (commit, lease) => {
+                    leases.push(lease.untilMs);
+                    return await commit(lease);
+                }
+            }
+        });
+        await admit(notices.page, { seq: 1, priorSeq: 0, ttlMs: null });
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: null });
+        await admit(notices.page, { seq: 3, priorSeq: 2, ttlMs: null });
+        await runUntil(notices.page, 4_000);
+        hold.end();
+        await runUntil(notices.page, 4_500);
+
+        expect(notices.heard).toEqual([1, 2, 'handled 2', 3]);
+        expect(leases).toEqual([]);
+    });
+});
+
+describe('a session whose app fails a copy once and holds its retry past the copy\'s lifetime', () => {
+    // Each claim keeps the copy until its own lease ends: the retry's claim, made before the lifetime ended, as the first.
+    it.each(STORAGES)('on %s, completes the retry the handler returns after the lifetime, then delivers 3', async (storage) => {
+        const handed = { attempts: 0 };
+        const hold = createHold(2);
+        const failing: NoticePage = createNoticePage(`held-retry-${storage}`, storage, {
+            receive: async (msg) => {
+                if (msg.ordering?.seq !== 2) {
+                    return;
+                }
+                handed.attempts += 1;
+                if (handed.attempts === 1) {
+                    throw new Error('The app failed on this message');
+                }
+                await hold.receive(msg, failing.heard);
+            }
+        });
+        onTestFinished(() => hold.end(new Error('The case ended')));
+        await admit(failing.page, { seq: 1, priorSeq: 0 });
+        await runUntil(failing.page, 0);
+        setPageTime(failing.page, 4_500);
+        await admit(failing.page, { seq: 2, priorSeq: 1, ttlMs: 750 });
+        await admit(failing.page, { seq: 3, priorSeq: 2 });
+        await runUntil(failing.page, 4_750);
+        expect(handed.attempts).toBe(2);
+        expect(hold.claimedAtMs()).toBe(4_750);
+        await runUntil(failing.page, 9_000);
+        expect(failing.heard).toEqual([1, 2, 2]);
+        hold.end();
+        await runUntil(failing.page, 9_500);
+
+        expect(failing.heard).toEqual([1, 2, 2, 'handled 2', 3]);
+    });
+});

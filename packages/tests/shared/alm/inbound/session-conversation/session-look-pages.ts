@@ -10,6 +10,7 @@ import type {
 } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
+import type { ALSessionDeliveryLease } from '@shared/alm/inbound/session-conversation/compute-al-session-delivery-lease.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 
 import {
@@ -181,6 +182,10 @@ export interface AdmissionStoreOverrides {
         commit: ALInboundAdmissionStore['commitDeliveryCompletion'],
         completion: ALInboundDeliveryCompletion
     ) => ReturnType<ALInboundAdmissionStore['commitDeliveryCompletion']>;
+    readonly commitDeliveryLease?: (
+        commit: ALInboundAdmissionStore['commitDeliveryLease'],
+        lease: ALSessionDeliveryLease
+    ) => ReturnType<ALInboundAdmissionStore['commitDeliveryLease']>;
 }
 
 /** Stores whose inbound store answers through `overrides` where given, and as itself everywhere else. */
@@ -189,7 +194,7 @@ export function overrideAdmissionStore(
     overrides: AdmissionStoreOverrides
 ): ALInboundRuntimeStores {
     const store = stores.admissionStore;
-    const { readOrderingTrack, listConversations, commitConversationStep, commitDeliveryCompletion } = overrides;
+    const { readOrderingTrack, listConversations, commitConversationStep, commitDeliveryCompletion, commitDeliveryLease } = overrides;
     const admissionStore = new Proxy(store, {
         get(target, key) {
             if (key === 'readOrderingTrack' && readOrderingTrack !== undefined) {
@@ -203,6 +208,9 @@ export function overrideAdmissionStore(
             }
             if (key === 'commitDeliveryCompletion' && commitDeliveryCompletion !== undefined) {
                 return (completion: ALInboundDeliveryCompletion) => commitDeliveryCompletion(target.commitDeliveryCompletion.bind(target), completion);
+            }
+            if (key === 'commitDeliveryLease' && commitDeliveryLease !== undefined) {
+                return (lease: ALSessionDeliveryLease) => commitDeliveryLease(target.commitDeliveryLease.bind(target), lease);
             }
             const member = Reflect.get(target, key, target);
             return typeof member === 'function' ? member.bind(target) : member;

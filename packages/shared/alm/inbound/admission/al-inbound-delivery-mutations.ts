@@ -85,8 +85,11 @@ export function toALInboundAdmittedMessageMutations(
     return mutations;
 }
 
+/** What an owner row's lifetime is computed from: the store's durability and retention, and when it is written. */
+export type ALInboundOwnerExpiryBasis = Pick<ALInboundMessageReadDto, 'durability' | 'nowMs' | 'retention'>;
+
 function computeALInboundMessageOwnerExpiryMs(
-    read: ALInboundMessageReadDto | ALInboundBufferedReleaseReadDto,
+    read: ALInboundOwnerExpiryBasis,
     deadlineAtMs: number
 ): number {
     return read.durability === 'volatile'
@@ -96,7 +99,7 @@ function computeALInboundMessageOwnerExpiryMs(
 
 /** The owner row a buffered message's release writes lasts its message, and at least the owner row's own lifetime. */
 export function computeALInboundReleasedOwnerExpiryMs(
-    read: ALInboundMessageReadDto | ALInboundBufferedReleaseReadDto,
+    read: ALInboundOwnerExpiryBasis,
     msg: ALMessage,
     effective: ALQosEffectivePolicy
 ): number {

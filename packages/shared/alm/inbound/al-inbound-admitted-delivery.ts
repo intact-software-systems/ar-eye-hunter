@@ -1,6 +1,7 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import type { ALMessageHandlingPlan, ALStoreDurability } from '../../al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '../../al-contracts/al-runtime.ts';
+import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { toALMessageTraceOrNull } from '../../al-contracts/trace/to-al-message-trace.ts';
 import { NonRetryableException } from '../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
@@ -369,6 +370,9 @@ export class ALInboundAdmittedDelivery {
             return 'retry';
         }
         this.requireDispatchTime(entry.audit.expiryTs.epochMilliseconds, effect, observed);
+        if (!await this.isKeptForClaim(effect, observed)) {
+            return 'retry';
+        }
         let dispatched: void | 'completed' | 'retry';
         try {
             dispatched = await this.dependencies.dispatchInboxEntry(entry, plan, source);
@@ -383,6 +387,22 @@ export class ALInboundAdmittedDelivery {
         }
         this.recordDispatchDecision(effect, observed.msg, 'port-returned');
         return await this.completeDispatch(msg, 'delivered', ordered.readyThrough);
+    }
+
+    /** Whether the copy lasts the claim about to hand it to the app (`ALInboundOrderedDelivery.keepForClaim`). */
+    private async isKeptForClaim(
+        effect: ALPersistedInboundEffect,
+        observed: ALInboundDeliveryObservation
+    ): Promise<boolean> {
+        const kept = await this.orderedDelivery.keepForClaim(observed.msg, {
+            effectId: effect.effectId,
+            leaseUntilMs: effect.leaseUntilMs,
+            expiresAtMs: resolveALMessageExpireAtMs(observed.msg, observed.plan.effective)
+        });
+        if (kept === 'retry') {
+            this.recordDispatchDecision(effect, observed.msg, 'ordering-retry');
+        }
+        return kept === 'kept';
     }
 
     /** A message on no ordering track completes with no position; one on a track at the progress it was ready at. */
