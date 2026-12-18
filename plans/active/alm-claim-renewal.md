@@ -224,6 +224,11 @@ Where the build differs from the design above, or says more:
   without the row; the ceiling (ruling 8) is a renewal not asked for. The design's proposal of
   #1195's session, to move the copy's retention with the renewal, is not built: ruling 9 chose to
   stop the renewal instead.
+- **The live lease end, for #1195.** `ALWorkLoop.getClaimLeaseUntilMs(key)` answers the held
+  claim's lease end as the store last renewed it, beside `getClaimSignal`, and 0 once the claim is
+  not held (lost, lapsed, replaced or released). It has no caller on #1203: agreed with #1195's
+  owner, `resolve-al-session-delivery-end.ts` there reads it in place of the claim's first lease
+  end.
 - **A failed renewal** (the store did not answer) is reported as a batch failure and tried again a
   tenth of the lease later; a report that throws is logged and cannot reject the releases.
 

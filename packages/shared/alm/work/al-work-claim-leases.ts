@@ -120,6 +120,11 @@ export class ALWorkClaimLeases {
         return this.live.get(toKeyAsString(key))?.lost.signal ?? AbortSignal.abort(AL_WORK_CLAIM_LOST);
     }
 
+    /** The lease end of the claim of the row at `key` as the store last renewed it; 0 for a row it holds no claim on. */
+    getLeaseUntilMs(key: Key): number {
+        return this.live.get(toKeyAsString(key))?.lease.leaseUntilMs ?? 0;
+    }
+
     /** Renews every live claim once any is due; joins a renewal already running. */
     async renewIfDue(): Promise<void> {
         if (this.renewing !== undefined) {

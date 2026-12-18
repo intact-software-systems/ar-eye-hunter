@@ -487,6 +487,14 @@ export class ALWorkLoop<TSuccession = never> {
     }
 
     /**
+     * The held claim's lease end as last renewed, on the store's clock; 0 once the claim is not held (lost, lapsed,
+     * replaced or released). Its consumer is #1195's `resolve-al-session-delivery-end.ts`, in place of the first lease end.
+     */
+    getClaimLeaseUntilMs(key: Key): number {
+        return this.leases.getLeaseUntilMs(key);
+    }
+
+    /**
      * Called before a claim of the running batch that may commit work rows of this owner: the batch's
      * end restores no answer and the next round probes, as after any batch. It starts no batch of its
      * own: the running batch's end wakes the engine.

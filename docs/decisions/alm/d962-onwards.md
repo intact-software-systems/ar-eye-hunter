@@ -4878,6 +4878,10 @@ The third question and its options, word for word as put to the maintainer on 20
     (`packages/tests/shared/alm/work/al-work-claim-leases.test.ts`), and the boundary in
     `packages/tests/shared/queuebox/queue-reservation-renewal.test.ts`. The registry's PostgreSQL
     rows state the new guard.
+  - **The live lease end.** `ALWorkLoop.getClaimLeaseUntilMs(key)` (through
+    `ALWorkClaimLeases.getLeaseUntilMs`) answers the held claim's lease end as last renewed, and 0
+    once the claim is not held. #1203 has no caller of it; #1195's
+    `resolve-al-session-delivery-end.ts` is its named consumer, in place of the first lease end.
   - **The registry.** Ruling 1's write is recorded in the `rows` of the three stores' entries of
     `docs/app-inbox-direct-write-registry.md`, with the question and answer; no store's review
     changes, and `alm-receipt-record` stays `under-review`. The browser and in-memory stores' write

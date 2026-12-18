@@ -337,6 +337,45 @@ describe('a work loop renewing its live claims', () => {
         }
     );
 
+    it('answers a held claim\'s lease end as last renewed, and 0 once it is lost or released', async () => {
+        const harness = await startRenewalHarness({ answers: { a: 'gated', b: 'gated' } });
+        const batch = harness.runBatch();
+        await expect.poll(() => harness.log).toEqual(['run:a']);
+        const readLeaseUntilMs = (effectId: string) => harness.workLoop.getClaimLeaseUntilMs(newWorkEntry('AL_TEST', effectId).key);
+        const claimedAtMs = (await harness.readRow('a'))!.dequeueAudit.startTs!.epochMilliseconds;
+        const first = readLeaseUntilMs('a');
+
+        await harness.advance(HALF_LEASE_MS);
+        const renewed = readLeaseUntilMs('a');
+        await harness.completeElsewhere('b');
+        await harness.advance(HALF_LEASE_MS);
+        const afterLoss = readLeaseUntilMs('b');
+        harness.open('a');
+        harness.open('b');
+        await batch;
+
+        expect({ first, renewed, afterLoss, afterRelease: readLeaseUntilMs('a') }).toEqual({
+            first: claimedAtMs + LEASE_MS,
+            renewed: claimedAtMs + HALF_LEASE_MS + LEASE_MS,
+            afterLoss: 0,
+            afterRelease: 0
+        });
+    });
+
+    it('answers a lease end of 0 for a claim that lapsed at its hold ceiling', async () => {
+        const harness = await startRenewalHarness({ answers: { a: 'gated' } });
+        void harness.runBatch();
+        await expect.poll(() => harness.log).toEqual(['run:a']);
+        const key = newWorkEntry('AL_TEST', 'a').key;
+
+        await harness.advance(AL_WORK_CLAIM_HOLD_CEILING_MS - HALF_LEASE_MS - 1);
+        const beforeLapse = harness.workLoop.getClaimLeaseUntilMs(key);
+        await harness.advance(1);
+
+        expect({ heldBeforeLapse: beforeLapse > 0, afterLapse: harness.workLoop.getClaimLeaseUntilMs(key) })
+            .toEqual({ heldBeforeLapse: true, afterLapse: 0 });
+    });
+
     it('answers an aborted signal for a row it holds no claim on', () => {
         const harness = startIdleLoop();
 
