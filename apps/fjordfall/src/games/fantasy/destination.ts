@@ -27,6 +27,9 @@ export function fantasyDestination(game: GameDefinition | undefined) {
     if (pickup.kind !== 'Collect' || goal.kind !== 'Deliver' || pickup.item !== goal.item) {
         return;
     }
+    if (pickup.object === 'family-raft' && goal.object === 'safe-haven') {
+        return 'The Flooded Village';
+    }
     if (game.diving && pickup.object === 'pearl' && goal.object === 'bell') {
         return 'The Deep Blue';
     }

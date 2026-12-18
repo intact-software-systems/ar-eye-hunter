@@ -116,3 +116,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ112](fjordfall/fj112.md#fj112) Trace a signal between two drawings — In force
 - [FJ113](fjordfall/fj113.md#fj113) Wake a giant with a drawing’s own tune — In force
 - [FJ114](fjordfall/fj114.md#fj114) Restore the garden by driving, sending signals or drawing a path — In force
+- [FJ115](fjordfall/fj115.md#fj115) Rescue a family by boat or air — In force

@@ -135,6 +135,16 @@ const journeys = [
             name: 'Bumblebee',
             rows: ['   WW WW', '  WWW WWW', 'NNYNNYNNYY', ' NYNNYNYWNY', '  YNNYNYYY', '   N  N']
         }
+    },
+    {
+        name: 'The Flooded Village',
+        powers: ['Boat', 'Fly'],
+        instructions: 'Sail or fly low to collect the family. Take them past the flooded houses to the blue roof.',
+        pitch: 'Rescue a family from the rising water.',
+        example: {
+            name: 'Rescue tug',
+            rows: ['    NNN', '     R', '   WWWWW', '   WBWBW', '   WWWWW', 'NRRRRRRRRRN', ' NNNNNNNNN', '  YYYYYYY']
+        }
     }
 ] satisfies {
     name: Adventure;

@@ -350,6 +350,25 @@ it.each(['Ground', 'Swim', 'Fly'] as const)('guides the Lighthouse crossing with
     expect(frame.poses.find((p) => p.id === visitor!.id)!.z).toBeLessThan(first.z - 8);
 });
 
+it.each(['The Lost Lighthouse', 'The Flooded Village'] as const)(
+    'keeps a walking friend alongside an airborne rider over the water in %s',
+    (adventure) => {
+        const course = createAdventure({ world: base, source, power: 'Fly', adventure }).right!;
+        const play = new SoloPlay(course);
+        play.startAtCreation('ride');
+        const visitor = play.setCompanion({ home: source, here: false, travelling: true, movement: 'Ground' })!;
+        for (let tick = 0; tick < 150; tick++) {
+            play.advance(1 / 60, { ...idleInput, lift: 1 });
+        }
+        const { poses } = play.advance(0, idleInput);
+        const ride = poses.find((pose) => pose.id === 'ride')!;
+        const scout = poses.find((pose) => pose.id === visitor.id)!;
+        expect(ride.y).toBeGreaterThan(10);
+        expect(Math.abs(scout.y - ride.y)).toBeLessThan(1);
+        expect(scout.travel?.flying).toBe(true);
+    }
+);
+
 it('keeps a winged scout below the quest strip and inside a phone at the trout', () => {
     const ride = { ...source, sketch: starter(starterPatterns.Car) };
     const course = createAdventure({ world: base, source: ride, power: 'Drive', adventure: 'Rescue' }).right!;

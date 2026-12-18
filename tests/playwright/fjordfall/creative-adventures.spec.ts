@@ -13,6 +13,14 @@ async function start(page: Page, name: string) {
     }
 }
 
+async function expectVictoryPainting(page: Page, title: string) {
+    const card = page.getByRole('status').filter({ hasText: title });
+    await expect(card).toHaveText(title);
+    const size = await card.locator('svg').boundingBox();
+    expect(size?.width).toBeGreaterThanOrEqual(110);
+    expect(size?.height).toBeGreaterThanOrEqual(60);
+}
+
 test('a songbird wakes the sleeping giant and can try again offline', async ({ page }) => {
     await start(page, 'The Sleeping Giant');
     const asleep = page.getByText('Wake the sleeping giant', { exact: true });
@@ -48,10 +56,25 @@ test('the bee restores the garden offline', async ({ page }) => {
         await page.keyboard.up('w');
     }
     await picture(page, 'colours');
-    const painting = page.getByRole('status').filter({ hasText: 'Garden restored!' }).locator('svg');
-    const size = await painting.boundingBox();
-    expect(size?.width).toBeGreaterThanOrEqual(110);
-    expect(size?.height).toBeGreaterThanOrEqual(60);
+    await expectVictoryPainting(page, 'Garden restored!');
     await button(page, 'Replay').click();
     await expect(snow).toBeVisible();
+});
+
+test('a rescue tug carries a family to shelter offline', async ({ page }) => {
+    await start(page, 'The Flooded Village');
+    await expect(page.getByText('Quest 0 / 2 · Collect Family raft', { exact: true })).toBeVisible();
+    await picture(page, 'village');
+    await page.keyboard.down('w');
+    try {
+        await expect(page.getByText('Family safe!', { exact: true })).toBeVisible({ timeout: 30000 });
+    }
+    finally {
+        await page.keyboard.up('w');
+    }
+    await picture(page, 'shelter');
+    await expectVictoryPainting(page, 'Family safe!');
+    await button(page, 'Replay').click();
+    await expect(page.getByText('Quest 0 / 2 · Collect Family raft', { exact: true })).toBeVisible();
+    await expect(button(page, 'Replay')).toHaveCount(0);
 });

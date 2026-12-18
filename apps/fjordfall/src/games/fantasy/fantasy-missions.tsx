@@ -2,6 +2,20 @@ import type { Adventure } from '../create-adventure.ts';
 import { journeys } from './journey-for.ts';
 
 export const paintings = {
+    'The Flooded Village': (
+        <svg viewBox="0 0 160 96" aria-hidden>
+            <path fill="#f9d296" d="M0 0h160v96H0z" />
+            <circle cx="90" cy="24" r="16" fill="#fff4c8" />
+            <path fill="#598b95" d="M0 41L34 15l45 31 54-33 27 21v42H0z" />
+            <path fill="#fff5d6" d="M11 37h39v34H11zM108 41h40v32h-40z" />
+            <path fill="#2774be" d="M3 40l27-25 29 25zM26 49h10v15H26z" />
+            <path fill="#b6413e" d="M99 43l28-25 29 25z" />
+            <path fill="#21859f" d="M0 54q40-12 80 0t80 0v42H0z" />
+            <path fill="#ff743b" d="M39 66h72l-12 14H50z" />
+            <path fill="#fff" d="M55 65V45h30v20zM60 86h60v3H60z" />
+            <path fill="#223956" d="M60 49h8v9h-8zm13 0h8v9h-8z" />
+        </svg>
+    ),
     'The Lost Colours': (
         <svg viewBox="0 0 160 96" aria-hidden>
             <path fill="#395f92" d="M0 0h160v96H0z" />

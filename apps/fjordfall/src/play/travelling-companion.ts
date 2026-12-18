@@ -130,7 +130,8 @@ export function flyAlongside({ body, leader, terrain, arrival }: FlyAlongsideInp
 }
 
 export function adventureMovement(adventure: Adventure, movement: CompanionMovement): CompanionMovement {
-    if (adventure === 'Cloud Kingdom' || adventure === 'The Lost Lighthouse' && movement === 'Ground') {
+    const overWater = adventure === 'The Lost Lighthouse' || adventure === 'The Flooded Village';
+    if (adventure === 'Cloud Kingdom' || overWater && movement === 'Ground') {
         return 'Fly';
     }
     const onLand = adventure === 'Rescue' || adventure === 'Dragon Island' || adventure === 'The Enchanted Forest' ||

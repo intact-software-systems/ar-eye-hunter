@@ -1427,6 +1427,14 @@ then **Animate → Draw path**. Tap each flower along the way. Can your helper
 [restore the garden](first-play/garden-colours.png) while you stay still?
 A **Flash lights** or **Melt snow** signal works too.
 
+### The Flooded Village
+
+Bring your drawing as a **Boat** or choose **Fly**. Follow the
+[family’s raft](first-play/flooded-village.png) between the rooftops.
+Sail through it or fly low to pick them up. Listen for a new tune and
+head for the blue roof. Come down low to deliver the family.
+**Replay** starts a fresh rescue.
+
 ### The Broken Bridge
 
 1. Choose a drawing or **Use starter**. The course fits a flying gripper to a copy, replacing its whole animation and transport controls. A drawing with 32 individual parts needs one slot freed first.

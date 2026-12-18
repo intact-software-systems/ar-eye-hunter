@@ -134,7 +134,9 @@ export function AdventureScore({ keepCrossing, adventure, game, replay, guide, c
             </section>
         );
     }
+    const won = game.result === 'solo won';
     const challengeVictories = {
+        'The Flooded Village': 'Family safe!',
         'The Broken Bridge': 'Parcel delivered!',
         'The Sleeping Giant': 'The giant wakes!',
         'The Lost Colours': 'Garden restored!'
@@ -152,11 +154,13 @@ export function AdventureScore({ keepCrossing, adventure, game, replay, guide, c
     return (
         <section className="game-score adventure-score">
             <div role="status">
-                {adventure === 'The Lost Colours' && <div>{paintings[adventure]}</div>}
-                {game.result === 'solo won' && <strong>{victory[adventure]}</strong>}
-                {!Object.hasOwn(challengeVictories, adventure) && <div>{game.result} · {game.progress}</div>}
+                {won && (adventure === 'The Lost Colours' || adventure === 'The Flooded Village') && (
+                    <div>{paintings[adventure]}</div>
+                )}
+                {won && <strong>{victory[adventure]}</strong>}
+                {(!won || !Object.hasOwn(challengeVictories, adventure)) && <div>{game.result} · {game.progress}</div>}
             </div>
-            {game.result === 'solo won' && adventure === 'The Broken Bridge' && keepCrossing}
+            {won && adventure === 'The Broken Bridge' && keepCrossing}
             <button className="primary" onClick={replay}>Replay</button>
         </section>
     );
