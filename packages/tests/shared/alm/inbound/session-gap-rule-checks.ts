@@ -81,6 +81,7 @@ export interface Conversation {
     readonly forOthers: Set<number>;
     /** When each sequence's first copy reached the page, which its lifetime counts from. */
     readonly arrivedAtMs: Map<number, number>;
+    /** Each sequence's lifetime; `Infinity` for a copy that names none. */
     readonly ttlMsBySeq: Map<number, number>;
     readonly replaceable: Set<number>;
     readonly withoutRepair: Set<number>;
@@ -341,8 +342,9 @@ function isReasonTrue(
             return !arrived;
         case 'held-message-expired':
             return arrived && nowMs >= conversation.arrivedAtMs.get(seq)! + conversation.ttlMsBySeq.get(seq)!;
+        // A page keeps the rows of a copy that names a lifetime until that lifetime, so only one that names none is lost.
         case 'held-message-lost':
-            return arrived;
+            return arrived && conversation.ttlMsBySeq.get(seq) === Infinity;
         case 'held-message-replaced':
             return conversation.replaceable.has(seq);
         case 'held-message-refused':
