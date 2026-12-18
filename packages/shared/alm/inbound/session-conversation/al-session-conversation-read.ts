@@ -137,10 +137,10 @@ function decodeALSessionListedRow(
  */
 export async function readALSessionUntoldBelow(
     database: Pick<ALAdmissionBackend, 'read'>,
-    orderingKey: string,
+    recordKey: string,
     position: ALInboundDeliveryPosition
 ): Promise<ALInboundDeliveryPredecessor | undefined> {
-    const record = await database.read(orderingKey, decodeALInboundOrderingSnapshot);
+    const record = await database.read(recordKey, decodeALInboundOrderingSnapshot);
     const untold = toALSessionNotices(record).some((notice) => notice.fromSeq < position.seq) ||
         isALSessionConversation(record) &&
             record.arrived.some((each) => each.seq > position.completedThrough && each.seq < position.seq);
