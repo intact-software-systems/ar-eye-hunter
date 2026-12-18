@@ -9,6 +9,7 @@ import {
 } from 'react';
 
 import { PanelStep, usePanelStep } from '../controls/actions/panel-step.tsx';
+import { createSketch } from '../drawing/extrusion.ts';
 import type { Studio } from '../world/studio.ts';
 import type { Login } from './connect-room.ts';
 import { invitations, type Invitation } from './host-permissions.ts';
@@ -63,7 +64,7 @@ function RoomSetup({ studio, cancel }: RoomSetupProps) {
     const [intent, choose] = useState<Intent>();
     const [previous, remember] = useState<Intent>();
     const [code, setCode] = useState('');
-    const [invitation, setInvitation] = useState<Invitation>('Build together');
+    const [invitation, setInvitation] = useState<Invitation>('View only');
     const [capacity, setCapacity] = useState('4');
     if (!intent) {
         return (
@@ -89,7 +90,12 @@ function RoomSetup({ studio, cancel }: RoomSetupProps) {
     return (
         <RoomForm {...{ studio, cancel, back, intent, room }}>
             {intent === 'Host'
-                ? <HostSettings {...{ invitation, setInvitation, capacity, setCapacity }} />
+                ? (
+                    <HostSettings
+                        world={studio.snapshot().world.name}
+                        {...{ invitation, setInvitation, capacity, setCapacity }}
+                    />
+                )
                 : (
                     <label>
                         Room code<input
@@ -126,7 +132,10 @@ function RoomForm({ studio, intent, room, back, cancel, children }: RoomFormProp
             password: String(account.get('password')),
             register: account.has('register')
         };
-        void studio.join((world) => RoomSession.open(login, world));
+        const privateCanvas = intent === 'Host' && !account.has('includeCanvas');
+        void studio.join((world) =>
+            RoomSession.open(login, privateCanvas ? { ...world, sketch: createSketch() } : world)
+        );
     }
 
     return (
@@ -182,18 +191,20 @@ function AccountFields() {
 }
 
 interface HostSettingsProps {
+    readonly world: string;
     readonly invitation: Invitation;
     readonly setInvitation: (invitation: Invitation) => void;
     readonly capacity: string;
     readonly setCapacity: (capacity: string) => void;
 }
 
-function HostSettings({ invitation, setInvitation, capacity, setCapacity }: HostSettingsProps) {
+function HostSettings({ world, invitation, setInvitation, capacity, setCapacity }: HostSettingsProps) {
     const { role, hint } = invitations[invitation];
     return (
         <>
             <span>
-                Share a copy of your current world. The original stays on this device. Only give friends the code.
+                Share <strong>{world}</strong>{' '}
+                and its placed creations. The original stays on this device. Only give friends the code.
             </span>
             <label>
                 Invitation preset<select
@@ -210,6 +221,13 @@ function HostSettings({ invitation, setInvitation, capacity, setCapacity }: Host
                 </select>
             </label>
             <small aria-live="polite">New friends start as {role}. {hint}</small>
+            <small>Guests can save an editable copy, even with View only.</small>
+            <label>
+                Include my drawing canvas<input type="checkbox" name="includeCanvas" />
+            </label>
+            <small>
+                Leave unchecked for a blank shared canvas. Personal portals, stories and companion memories stay here.
+            </small>
             <label>
                 Room capacity<input
                     type="number"

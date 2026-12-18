@@ -62,9 +62,10 @@ async function together(
         await page.getByLabel('Room code').fill(code);
         await expect(invitation).toHaveCount(0);
     }
-    else {
-        await expect(invitation).toHaveValue('Build together', { timeout: 3000 });
+    else if (preset !== 'Default') {
+        await expect(invitation).toHaveValue('View only', { timeout: 3000 });
         await invitation.selectOption(preset);
+        await page.getByLabel('Include my drawing canvas').check();
     }
     await button(page, code ? 'Join room' : 'Share copy').click();
     await expect(page.getByRole('dialog')).toBeHidden();
@@ -112,6 +113,27 @@ async function simulateOutage(visitor: Page) {
         disconnected = value;
     };
 }
+
+test('default invitation shares placed creations but keeps the drawing canvas private', async ({ page, browser, baseURL }) => {
+    const host = await startPlayer(page);
+    const guest = await startPlayer(await browser.newPage({ baseURL }));
+    await button(page, 'Try the trout').click();
+    await place(page);
+    await page.getByRole('banner').getByRole('button', { name: 'Draw', exact: true }).click();
+    await drawDot(page, 0);
+    await expect(button(page, 'Saved')).toBeVisible();
+    const original = await exported(page);
+    expect(original.sketch.grid.some(Boolean)).toBe(true);
+    expect(original.objects).toHaveLength(1);
+    await together(guest, await share(host, 'Default'));
+    await expect(button(guest.page, 'Guest · 1')).toBeVisible();
+    const shared = await exported(guest.page);
+    expect(shared.objects).toEqual(original.objects);
+    expect(shared.sketch.grid.some(Boolean)).toBe(false);
+    await leave(guest.page);
+    await leave(page);
+    expect(await exported(page)).toEqual(original);
+});
 
 test('independent edits converge, stay in one room and survive rejoining without replacing solo worlds', async ({ page, browser, baseURL }) => {
     const host = await startPlayer(page);

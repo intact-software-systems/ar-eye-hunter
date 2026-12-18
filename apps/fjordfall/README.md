@@ -1617,6 +1617,12 @@ Reduced motion keeps the ripples still.
    Each player enters their credentials after choosing **Host** or **Join**
    and checks **Create account** on first use.
    The host chooses 2–16 seats including themselves and picks an invitation.
+   **View only** is the default. Visitors can save an editable copy in every role.
+   Anyone with the code can try to join, so give it only to people you trust.
+   The room includes placed creations and their names. Its drawing canvas starts
+   blank unless you tick [Include my drawing canvas](first-play/visit-canvas.png).
+   This includes the drawing and its layers. Local portals, story pages and
+   companion memories stay on your device.
    **Build together** starts guests as Builders, **Play together** as Players and
    **View only** as Spectators. Select **Share copy** and open **Host** to copy the code.
    Share it privately. Friends choose **Join**, enter the code and select **Join room**.
