@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 
+import { drawRecipe } from '../../../apps/fjordfall/audit/draw-recipe.ts';
 import { button, worldFile } from './studio-controls.ts';
 
 test('try two bodies on the same drawing, cancel and undo without changing its paint', async ({ page }) => {
@@ -62,4 +63,49 @@ test('spin a painted line into an open vase and place it', async ({ page }) => {
     expect(sketch.grid[32 * 64 + 40]).toBe(3);
     expect(sketch.overrides[4096 * 8 + 32 * 64 + 24]).toBeTruthy();
     expect(sketch.overrides[4096 * 8 + 32 * 64 + 32] ?? 0).toBe(0);
+});
+
+test('open the heart mug above the rounded base without filling its handle', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await button(page, 'Start drawing').click();
+    await button(page, 'Draw mine').click();
+    await drawRecipe(page, 'mug');
+    await button(page, 'Make 3D').click();
+    await button(page, 'Shape').click();
+    await button(page, 'Shape family').click();
+    await page.getByLabel('Body style').selectOption('Vessel');
+    const box = (await page.getByLabel('Mark blocks').boundingBox())!;
+    const step = Math.min(box.width, box.height) / 66;
+    await page.mouse.click(box.x + box.width / 2 - 4.5 * step, box.y + box.height / 2 - 12.5 * step);
+    await expect(button(page, 'Use body')).toBeEnabled({ timeout: 2000 });
+    await button(page, 'Use body').click();
+    await button(page, 'Hide tools').click();
+    for (const angle of ['Top', 'Front top right']) {
+        await button(page, 'Camera').click();
+        await page.getByLabel('Choose angle', { exact: true }).selectOption(angle);
+        await button(page, 'Done').click();
+        await page.evaluate(() =>
+            new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+        );
+        await test.info().attach(angle, {
+            body: await page.screenshot({ type: 'jpeg', quality: 90 }),
+            contentType: 'image/jpeg'
+        });
+    }
+    for (const name of ['Place in world', 'Place']) {
+        await button(page, name).click();
+    }
+    const { world } = await worldFile(page);
+    const { overrides, grid, depth } = world.objects[0].sketch;
+    expect(depth).toBeGreaterThan(8);
+    function ink(x: number, y: number) {
+        const pixel = y * 64 + x;
+        return overrides[8 * 4096 + pixel] ?? grid[pixel];
+    }
+    expect(ink(27, 19)).toBe(0);
+    expect(ink(27, 40)).toBe(0);
+    expect(ink(27, 50)).toBeTruthy();
+    expect(ink(48, 33)).toBe(0);
+    expect(ink(55, 31)).toBeTruthy();
 });

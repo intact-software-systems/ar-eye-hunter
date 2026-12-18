@@ -34,19 +34,19 @@ node_modules/.bin/vite preview apps/fjordfall --outDir ../../tmp/angles/dist --h
 ```
 
 ```sh
-node_modules/.bin/tsx apps/fjordfall/audit/art/angles.ts whale robot
-node_modules/.bin/tsx apps/fjordfall/audit/art/contact-sheet.ts whale robot
+node_modules/.bin/tsx apps/fjordfall/audit/angles.ts whale robot
+node_modules/.bin/tsx apps/fjordfall/audit/contact-sheet.ts whale robot
 ```
 
 Omit names for all thirteen. Use a fresh FJORDFALL_CAPTURE directory for
 each comparison and FJORDFALL_ORIGIN for another local build. Defaults are
-tmp/angles and http://127.0.0.1:4596/. The [recipes](strokes.ts) count each
+tmp/angles and http://127.0.0.1:4596/. The [recipes](../strokes.ts) count each
 stroke, fill, tool change and colour change once. Camera actions are separate.
 
-The [replay](angles.ts) uses a clean touch WebKit page per drawing at
+The [replay](../angles.ts) uses a clean touch WebKit page per drawing at
 390 × 844, reduced motion, standard workshop light and camera auto-fit,
 without manual zoom. Each saved viewport has the same scale on the
-[sheet](contact-sheet.ts) as its comparison. Auto-fit can change projected size
+[sheet](../contact-sheet.ts) as its comparison. Auto-fit can change projected size
 when the geometry changes. The images compare appearance, not physical units.
 All thirteen offered Polish. There are 234 captures, including 208 camera
 views. Short phone control checks live in the [Polish test](../../../../tests/playwright/fjordfall/polish-3d.spec.ts).

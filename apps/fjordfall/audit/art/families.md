@@ -38,3 +38,20 @@ a sealed base and open or closed tops. WebKit and touch Chromium placed the
 vase and exported its original 25 painted cells, opposite wall and hollow
 centre. The test reads the placed object's sketch directly because the
 world's current paper may have cleared after placement.
+
+## The rounded foot
+
+Replaying the [heart mug](baseline/mug.jpg) exposed two errors that the
+straight-sided unit fixture missed. First the narrower floor blocked the
+whole operation. Stopping at the first narrower row then left a shallow
+recess. The [browser test](../../../../tests/playwright/fjordfall/shape-family.spec.ts)
+found solid green paint at row 40. The cavity now follows the contiguous
+width around the centre on each row. It stops above the foot. The WebKit
+and touch Chromium exports have air at rows 19 and 40, a solid base at 50
+and an open handle with its outer grip intact. Paint wraps through the
+wall so the heart also shows inside. The grey marks above the opening
+are the two steam strokes seen end-on.
+
+| Top | Front top right |
+| --- | --- |
+| ![Mug opening with two steam strokes](mug-top.jpg) | ![The handle, foot and heart after opening](mug-turn.jpg) |

@@ -127,17 +127,27 @@ function openVessel(source: Sketch, { point, wall }: FamilyChoice): Sketch | str
     if (grid[top - GRID_SIZE + stride]) {
         return 'Tap the top edge above the body.';
     }
+    // Bound the cavity by the contiguous paint on each row. A rounded foot
+    // narrows the inside without cutting a hole through the wall or handle.
+    const widths = new Map<number, number>();
     let bottom = top;
-    while (grid[bottom + GRID_SIZE + stride]) {
-        bottom += GRID_SIZE;
+    for (let row = top; grid[row + stride]; row += GRID_SIZE) {
+        let start = stride, end = stride;
+        while (start > left && grid[row + start - 1]) {
+            start--;
+        }
+        while (end < right && grid[row + end + 1]) {
+            end++;
+        }
+        const span = Math.min(middle - start, end - middle) + .5;
+        if (span <= wall) {
+            break;
+        }
+        widths.set(row, span);
+        bottom = row;
     }
     if (radius <= wall + 1 || bottom - top < GRID_SIZE * wall) {
         return 'Choose a wider rim above a solid body.';
-    }
-    for (let row = bottom; row > bottom - wall * GRID_SIZE; row -= GRID_SIZE) {
-        if (grid.slice(row + left + wall, row + right - wall + 1).some((ink) => !ink)) {
-            return 'Fill the bottom edge to make a floor.';
-        }
     }
     const depth = Math.min(MAX_DEPTH, Math.ceil(radius) * 2);
     const base = { ...source, depth, overrides: {} };
@@ -148,7 +158,7 @@ function openVessel(source: Sketch, { point, wall }: FamilyChoice): Sketch | str
         }
         const pixel = i % AREA, x = pixel % GRID_SIZE, row = pixel - x;
         const z = Math.abs(Math.floor(i / AREA) + .5 - depth / 2);
-        if (row < top || row > bottom || x < left || x > right) {
+        if (row < top || x < left || x > right) {
             if (z >= 1.5) {
                 cells[i] = 0;
             }
@@ -156,7 +166,8 @@ function openVessel(source: Sketch, { point, wall }: FamilyChoice): Sketch | str
         }
         const distance = Math.hypot((x - middle) / radius, z / (depth / 2));
         const floor = bottom - row < GRID_SIZE * wall;
-        if (distance > 1 || (!floor && distance < 1 - wall / (depth / 2))) {
+        const inner = Math.hypot((x - middle) / ((widths.get(row) ?? radius) - wall), z / (depth / 2 - wall));
+        if (distance > 1 || (!floor && inner < 1)) {
             cells[i] = 0;
         }
     }
