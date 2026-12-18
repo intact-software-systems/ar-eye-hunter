@@ -741,7 +741,7 @@ export class ALInboundStoreLane {
             selectReady: (port, pageSize) => this.selectInboundWork(port, pageSize),
             claimSuccessor: {
                 claim: (port, position) => {
-                    this.conversationLook.noteDelivered(position.trackKey);
+                    this.conversationLook.noteDelivered(position);
                     return this.workSelector.claimOrderedSuccessor(port, position);
                 },
                 untilBatchAgeMs: AL_INBOUND_HAND_ON_BATCH_AGE_MS

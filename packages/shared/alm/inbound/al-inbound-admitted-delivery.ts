@@ -35,10 +35,10 @@ import {
 import { isAuthorizedStoredWsClientDelivery, toALDeliveryCarrier } from './al-inbound-source-validation.ts';
 import type { ALPersistedInboundEffect } from './al-inbound-work-entry.ts';
 import { forwardALInboundAdmittedMessage } from './lane/forward-al-inbound-admitted-message.ts';
-import {
-    resolveALSessionDeliveryEnd,
-    type ALSessionDeliveryEnd,
-    type ALSessionDeliveryStage
+import { ALSessionDeliveryEnds } from './session-conversation/al-session-delivery-ends.ts';
+import type {
+    ALSessionDeliveryEnd,
+    ALSessionDeliveryStage
 } from './session-conversation/resolve-al-session-delivery-end.ts';
 
 /** The stored surface one eligibility read decided on, so the delivery that follows reads none of it again. */
@@ -113,7 +113,9 @@ export namespace ALInboundAdmittedDelivery {
             | 'orderingObserver'
         > {
         readonly lane: ALStoreDurability;
-        readonly conversationLook: ALInboundOrderedDelivery.Dependencies['conversationLook'];
+        readonly conversationLook:
+            & ALInboundOrderedDelivery.Dependencies['conversationLook']
+            & ALSessionDeliveryEnds.Dependencies['conversationLook'];
     }
 }
 
@@ -122,6 +124,7 @@ export class ALInboundAdmittedDelivery {
     private readonly admissionStore: ALInboundAdmissionStore;
     private readonly shutdown = new AbortController();
     private readonly orderedDelivery: ALInboundOrderedDelivery;
+    private readonly sessionEnds: ALSessionDeliveryEnds;
 
     constructor(dependencies: ALInboundAdmittedDelivery.Dependencies) {
         this.dependencies = dependencies;
@@ -140,6 +143,7 @@ export class ALInboundAdmittedDelivery {
             signal: this.shutdown.signal,
             conversationLook: dependencies.conversationLook
         });
+        this.sessionEnds = new ALSessionDeliveryEnds(dependencies);
     }
 
     dispose(): void {
@@ -357,7 +361,7 @@ export class ALInboundAdmittedDelivery {
         effect: ALPersistedInboundEffect,
         claim: ALInboundAdmittedClaim
     ): Promise<ALInboundOrderedDelivery.Completion> {
-        const { msg, plan } = observed;
+        const { msg, plan, source } = observed;
         if (this.shutdown.signal.aborted) {
             this.recordDispatchDecision(effect, observed.msg, 'shutdown');
             return 'retry';
@@ -371,7 +375,7 @@ export class ALInboundAdmittedDelivery {
             msg,
             effect.deliverableUntilMs
         );
-        if (this.resolveEnd({ observed, effect, entry, claim }, 'claimed') === undefined) {
+        if (this.resolveEnd({ observed, effect, claim }, 'claimed') === undefined) {
             this.requireDispatchTime(entry.audit.expiryTs.epochMilliseconds, effect, observed);
         }
         return await this.dispatchInOrder({ observed, effect, entry, claim });
@@ -411,24 +415,42 @@ export class ALInboundAdmittedDelivery {
             );
             return 'retry';
         }
+        try {
+            return this.sessionEnds.noteAnswered(msg, await this.handOver(dispatch, ordered.readyThrough));
+        }
+        catch (error) {
+            this.sessionEnds.noteAnswered(msg, 'retry');
+            throw error;
+        }
+    }
+
+    /** Hands the copy to the app's handler, and completes it as the handler answered. */
+    private async handOver(
+        dispatch: ALInboundAdmittedDispatch,
+        readyThrough: number | undefined
+    ): Promise<ALInboundOrderedDelivery.Completion> {
+        const { observed, effect, entry } = dispatch;
         let stage: 'returned' | 'retry';
         try {
             // Awaited with no further turn, so the WS server reaches the store as soon after the return as it did.
-            stage = this.noteHandled(dispatch, await this.dependencies.dispatchInboxEntry(entry, plan, source));
+            stage = this.noteHandled(
+                dispatch,
+                await this.dependencies.dispatchInboxEntry(entry, observed.plan, observed.source)
+            );
         }
         catch (error) {
-            this.recordDispatchDecision(effect, msg, 'port-threw');
+            this.recordDispatchDecision(effect, observed.msg, 'port-threw');
             const endedAfterFailure = this.resolveEnd(dispatch, 'failed');
             if (endedAfterFailure === undefined) {
                 throw error;
             }
-            return await this.completeEnded(observed, endedAfterFailure, ordered.readyThrough);
+            return await this.completeEnded(observed, endedAfterFailure, readyThrough);
         }
         const endedAfter = this.resolveEnd(dispatch, stage);
         if (endedAfter !== undefined) {
-            return await this.completeEnded(observed, endedAfter, ordered.readyThrough);
+            return await this.completeEnded(observed, endedAfter, readyThrough);
         }
-        return stage === 'retry' ? 'retry' : await this.completeDispatch(msg, 'delivered', ordered.readyThrough);
+        return stage === 'retry' ? 'retry' : await this.completeDispatch(observed.msg, 'delivered', readyThrough);
     }
 
     /** Notes how the app's handler answered a copy it was handed: returned, or asked for it again. */
@@ -441,25 +463,11 @@ export class ALInboundAdmittedDelivery {
         return stage;
     }
 
-    /**
-     * At a session, how its ordered copy ends in its place once it may no longer be handed on, or once its handler
-     * answered too late (`resolveALSessionDeliveryEnd`); elsewhere every copy is handed on as planned.
-     */
     private resolveEnd(
-        dispatch: ALInboundAdmittedDispatch,
+        { observed, effect, claim }: Pick<ALInboundAdmittedDispatch, 'observed' | 'effect' | 'claim'>,
         stage: ALSessionDeliveryStage
     ): ALSessionDeliveryEnd | undefined {
-        const { observed, effect, claim } = dispatch;
-        if (this.dependencies.orderingObserver !== 'addressed' || toALOrderingTrackKey(observed.msg) === undefined) {
-            return undefined;
-        }
-        return resolveALSessionDeliveryEnd({
-            nowMs: this.dependencies.clock.nowMs(),
-            deliverableUntilMs: effect.deliverableUntilMs,
-            hasLifetime: resolveALMessageExpireAtMs(observed.msg, observed.plan.effective) !== undefined,
-            recovered: claim.recovered,
-            leaseUntilMs: effect.leaseUntilMs
-        }, stage);
+        return this.sessionEnds.resolveEnd({ ...observed, effect, recovered: claim.recovered }, stage);
     }
 
     private async completeEnded(

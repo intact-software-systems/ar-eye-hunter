@@ -13,7 +13,7 @@ import {
 import { retryALInboundLostWrite } from './admission/retry-al-inbound-lost-write.ts';
 import { validateALInboundCommitBundle } from './admission/validate-al-inbound-commit-bundle.ts';
 import type { ALInboundBufferedReleaseReadDto, ALInboundCommitBundle } from './al-inbound-admission-store.ts';
-import { toALInboundMessageReference, type ALInboundMessageReference } from './al-inbound-canonical-message.ts';
+import { toALInboundMessageReference } from './al-inbound-canonical-message.ts';
 import type { ALInboundUnfinishedPredecessor } from './al-inbound-durable-effect-store.ts';
 import { resolveALInboundUndeliveredDisposition, shouldRetryALInboundDelivery } from './al-inbound-effect-intent.ts';
 import type { ALInboundMessageRuntime } from './al-inbound-message-runtime.ts';
@@ -29,6 +29,7 @@ import { resolveALInboundSignFailurePolicy } from './receipt-proof/is-al-inbound
 import { signALInboundReceiptControls } from './receipt-proof/sign-al-inbound-receipt-controls.ts';
 import { toALInboundDroppedSkipReason } from './session-conversation/al-inbound-ordering-skip.ts';
 import type { ALInboundConversationLook } from './session-conversation/al-session-conversation-look.ts';
+import type { ALSessionHandedCopy } from './session-conversation/al-session-handed-copies.ts';
 import type { ALSessionDropped } from './session-conversation/compute-al-session-telling.ts';
 import {
     resolveALSessionReleaseEnd,
@@ -108,8 +109,11 @@ export namespace ALInboundOrderedDelivery {
             | 'orderingObserver'
         > {
         readonly signal: AbortSignal;
-        /** Told of a notice a completion stored, so the session's look tells it. */
-        readonly conversationLook: Pick<ALInboundConversationLook, 'noteNotice' | 'noteHandedUnrecorded'>;
+        /** Told of a notice a completion stored, so the session's look tells it, and of a copy handed unrecorded. */
+        readonly conversationLook: Pick<
+            ALInboundConversationLook,
+            'noteNotice' | 'noteHandedUnrecorded' | 'isHandedUnrecorded'
+        >;
     }
 
     export interface ReleaseInput {
@@ -202,7 +206,7 @@ export class ALInboundOrderedDelivery {
 
     /** One fresh read of the slot and the track's progress, the decision, and the write when the release needs one. */
     private async releaseOnce(input: ALInboundOrderedDelivery.ReleaseInput): Promise<ALInboundReleaseAttempt> {
-        const { trackKey, seq, effectId } = input;
+        const { trackKey, seq } = input;
         const read = await this.dependencies.admissionStore.readBufferedRelease({
             trackKey,
             seq,
@@ -211,14 +215,9 @@ export class ALInboundOrderedDelivery {
         if (!read) {
             return await this.confirmCompletion(trackKey, seq);
         }
-        const ended = resolveALSessionReleaseEnd({
-            ...input,
-            orderingObserver: this.dependencies.orderingObserver,
-            read
-        });
-        const plan = ended === undefined ? await this.planRelease(read, effectId) : undefined;
+        const decided = await this.decideRelease(input, read);
         const readiness = await this.readTrackReadiness(trackKey, seq);
-        if ((plan !== undefined && shouldRetryALInboundDelivery(plan)) || readiness.kind === 'waiting') {
+        if (('plan' in decided && shouldRetryALInboundDelivery(decided.plan)) || readiness.kind === 'waiting') {
             return 'retry';
         }
         if (readiness.kind === 'completed') {
@@ -230,10 +229,11 @@ export class ALInboundOrderedDelivery {
         if (readiness.kind === 'unfinished') {
             return await this.tellUnfinished(readiness);
         }
-        if (plan === undefined) {
+        if ('ended' in decided) {
             const carrier = toALDeliveryCarrier(read.source);
-            return await this.complete(read.snapshot.msg, { ended: ended!, carrier }, readiness.readyThrough);
+            return await this.complete(read.snapshot.msg, { ended: decided.ended, carrier }, readiness.readyThrough);
         }
+        const { plan } = decided;
         const disposition = resolveALInboundUndeliveredDisposition(plan);
         if (disposition) {
             return {
@@ -248,6 +248,29 @@ export class ALInboundOrderedDelivery {
             };
         }
         return await this.writeRelease(read, plan);
+    }
+
+    /**
+     * How a session's release ends its copy before handing it on (`resolveALSessionReleaseEnd`), or else its plan. An
+     * earlier claim may have handed the copy where this claim took over a lapsed one, or where this lane handed it and no
+     * delivery was recorded.
+     */
+    private async decideRelease(
+        input: ALInboundOrderedDelivery.ReleaseInput,
+        read: ALInboundBufferedReleaseReadDto
+    ): Promise<Readonly<{ ended: ALSessionDeliveryEnd; }> | Readonly<{ plan: ALMessageHandlingPlan; }>> {
+        const message = toALInboundMessageReference(read.snapshot.msg);
+        const ended = resolveALSessionReleaseEnd({
+            ...input,
+            claim: {
+                deliverableUntilMs: input.claim.deliverableUntilMs,
+                handedBefore: input.claim.recovered ||
+                    this.dependencies.conversationLook.isHandedUnrecorded(input.trackKey, message)
+            },
+            orderingObserver: this.dependencies.orderingObserver,
+            read
+        });
+        return ended === undefined ? { plan: await this.planRelease(read, input.effectId) } : { ended };
     }
 
     /** The plan of a slot this work still owns, under its stored scope, before the message expired. */
@@ -395,7 +418,7 @@ export class ALInboundOrderedDelivery {
             nowMs: this.dependencies.clock.nowMs()
         });
         if (!read) {
-            const handed = isALInboundHanded(outcome) ? toALInboundMessageReference(msg) : undefined;
+            const handed = isALInboundHanded(outcome) ? { seq, message: toALInboundMessageReference(msg) } : undefined;
             return await this.confirmCompletion(trackKey, seq, handed);
         }
         if (read.snapshot.msg.id.msgId !== msg.id.msgId || read.snapshot.msg.id.senderId !== msg.id.senderId) {
@@ -467,7 +490,7 @@ export class ALInboundOrderedDelivery {
     private async confirmCompletion(
         trackKey: string,
         seq: number,
-        handed?: ALInboundMessageReference
+        handed?: ALSessionHandedCopy
     ): Promise<ALInboundOrderedDelivery.Completed> {
         const progress = await this.dependencies.admissionStore.readOrderedDelivery(
             trackKey,

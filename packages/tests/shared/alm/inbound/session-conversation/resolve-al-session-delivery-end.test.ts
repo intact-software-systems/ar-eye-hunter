@@ -11,7 +11,7 @@ function claimedAt(nowMs: number, copy: Partial<ALSessionClaimedCopy> = {}): ALS
         nowMs,
         deliverableUntilMs: LIFETIME_END_MS,
         hasLifetime: true,
-        recovered: false,
+        handedBefore: false,
         leaseUntilMs: nowMs + 10_000,
         ...copy
     };
@@ -28,10 +28,10 @@ describe('a claimed copy not yet handed', () => {
             .toBe('held-message-lost');
     });
 
-    it('is told unfinished once its lifetime ended where an earlier claim held it until that claim timed out', () => {
-        expect(resolveALSessionDeliveryEnd(claimedAt(LIFETIME_END_MS, { recovered: true }), 'claimed'))
+    it('is told unfinished once its lifetime ended where an earlier claim may have handed it', () => {
+        expect(resolveALSessionDeliveryEnd(claimedAt(LIFETIME_END_MS, { handedBefore: true }), 'claimed'))
             .toBe('delivery-unfinished');
-        expect(resolveALSessionDeliveryEnd(claimedAt(LIFETIME_END_MS - 1, { recovered: true }), 'claimed'))
+        expect(resolveALSessionDeliveryEnd(claimedAt(LIFETIME_END_MS - 1, { handedBefore: true }), 'claimed'))
             .toBeUndefined();
     });
 });

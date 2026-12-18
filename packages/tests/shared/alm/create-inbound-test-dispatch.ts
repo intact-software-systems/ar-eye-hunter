@@ -46,7 +46,12 @@ export function createInboundTestDispatch(
         effectPreparation: INBOUND_TEST_EFFECT_PREPARATION,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
         orderingObserver: 'addressed',
-        conversationLook: { noteNotice: () => undefined, noteHandedUnrecorded: () => undefined }
+        conversationLook: {
+            noteNotice: () => undefined,
+            noteHandedUnrecorded: () => undefined,
+            isHandedUnrecorded: () => false,
+            noteDelivered: () => undefined
+        }
     });
     onTestFinished(() => delivery.dispose());
     return { delivery, dispatched };

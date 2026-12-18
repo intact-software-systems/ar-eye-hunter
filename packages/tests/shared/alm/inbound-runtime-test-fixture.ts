@@ -539,7 +539,7 @@ export function createInboundTestOrderedDelivery(
         diagnostics: undefined,
         orderingObserver: input.orderingObserver ?? 'addressed',
         signal: input.signal ?? new AbortController().signal,
-        conversationLook: { noteNotice: () => undefined, noteHandedUnrecorded: () => undefined }
+        conversationLook: { noteNotice: () => undefined, noteHandedUnrecorded: () => undefined, isHandedUnrecorded: () => false }
     });
 }
 

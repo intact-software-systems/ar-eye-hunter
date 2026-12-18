@@ -1,5 +1,4 @@
 import type { ALDeliveryCarrier } from '../../../al-contracts/al-control-value-codec.ts';
-import { LatestRepository } from '../../../cache/LatestRepository.ts';
 import { toError } from '../../../resilience/to-error.ts';
 import { ALAdmissionCorruptionError } from '../../al-admission-decoder.ts';
 import type { ALWorkReadySelection } from '../../work/al-work-loop.ts';
@@ -11,11 +10,7 @@ import type {
     ALInboundOrderingTrackRead,
     ALInboundPlanner
 } from '../al-inbound-admission-store.ts';
-import {
-    isSameALInboundMessage,
-    toALInboundMessageReference,
-    type ALInboundMessageReference
-} from '../al-inbound-canonical-message.ts';
+import { toALInboundMessageReference, type ALInboundMessageReference } from '../al-inbound-canonical-message.ts';
 import { shouldRetryALInboundDelivery } from '../al-inbound-effect-intent.ts';
 import type { ALInboundMessageRuntime } from '../al-inbound-message-runtime.ts';
 import type { ALInboundResolvedDeliverySnapshot } from '../al-inbound-ordering-validation.ts';
@@ -38,7 +33,8 @@ import {
     toALSessionLiveHeldWaitedSeqs,
     type ALSessionConversationRead
 } from './al-session-conversation-read.ts';
-import { isALSessionConversation, type ALSessionConversation } from './al-session-conversation.ts';
+import { isALSessionConversation } from './al-session-conversation.ts';
+import { ALSessionHandedCopies, type ALSessionHandedCopy } from './al-session-handed-copies.ts';
 import { ALSessionLookMemory } from './al-session-look-memory.ts';
 import { ALSessionNoticeTeller } from './al-session-notice-teller.ts';
 import { computeALSessionDue, type ALSessionDueAsk, type ALSessionDueStep } from './compute-al-session-conversation.ts';
@@ -86,15 +82,17 @@ export interface ALInboundConversationLook {
     ): Promise<number | undefined>;
     forget(): void;
     noteCommitted(mutations: readonly ALInboundAdmissionMutation[]): void;
-    /** A delivery on `trackKey` completed: a notice it held back may be told now. */
-    noteDelivered(trackKey: string): void;
+    /** A delivery on the track completed at `position`: a notice it held back may be told now. */
+    noteDelivered(position: Readonly<{ trackKey: string; completedThrough: number; }>): void;
     /** A completion on `trackKey` stored a notice of `message`, which the look tells. */
     noteNotice(trackKey: string, message: ALInboundMessageReference): void;
     /**
-     * This lane handed `message` to its app, and its rows ended before the delivery was recorded: the look tells it
-     * unfinished, which no record can say once its rows are gone.
+     * This lane handed `copy` to its app and no delivery of it was recorded (`ALSessionHandedCopies`): a later claim of it,
+     * or the look once its rows are gone, tells it unfinished, which no row can say.
      */
-    noteHandedUnrecorded(trackKey: string, message: ALInboundMessageReference): void;
+    noteHandedUnrecorded(trackKey: string, copy: ALSessionHandedCopy): void;
+    /** Whether this lane handed `message` to its app and no delivery of it was recorded. */
+    isHandedUnrecorded(trackKey: string, message: ALInboundMessageReference): boolean;
     /**
      * The lane's selection, after which the look runs. A selection that claimed nothing selects again at once when the
      * look wrote, rather than in the batch it wakes.
@@ -113,6 +111,7 @@ const AL_INBOUND_UNLOOKED_CONVERSATIONS: ALInboundConversationLook = {
     noteDelivered: () => undefined,
     noteNotice: () => undefined,
     noteHandedUnrecorded: () => undefined,
+    isHandedUnrecorded: () => false,
     selectAfter: (selectReady) => selectReady()
 };
 
@@ -136,8 +135,7 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
     private readonly dependencies: ALSessionConversationLook.Dependencies;
     private readonly memory: ALSessionLookMemory;
     private readonly teller: ALSessionNoticeTeller;
-    /** Per track, the copies `noteHandedUnrecorded` named that its record still lists. */
-    private readonly handedUnrecorded = new LatestRepository<string, readonly ALInboundMessageReference[]>();
+    private readonly handedUnrecorded = new ALSessionHandedCopies();
 
     constructor(dependencies: ALSessionConversationLook.Dependencies) {
         this.dependencies = dependencies;
@@ -166,17 +164,22 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
         }
     }
 
-    noteDelivered(trackKey: string): void {
-        this.memory.rememberDelivered(trackKey, this.dependencies.clock.nowMs());
+    noteDelivered(position: Readonly<{ trackKey: string; completedThrough: number; }>): void {
+        this.handedUnrecorded.deletePassed(position.trackKey, position.completedThrough);
+        this.memory.rememberDelivered(position.trackKey, this.dependencies.clock.nowMs());
     }
 
     noteNotice(trackKey: string, message: ALInboundMessageReference): void {
         this.memory.rememberNotice(trackKey, message, this.dependencies.clock.nowMs());
     }
 
-    noteHandedUnrecorded(trackKey: string, message: ALInboundMessageReference): void {
-        this.handedUnrecorded.set(trackKey, [...this.handedUnrecorded.read(trackKey) ?? [], message]);
-        this.memory.rememberNotice(trackKey, message, this.dependencies.clock.nowMs());
+    noteHandedUnrecorded(trackKey: string, copy: ALSessionHandedCopy): void {
+        this.handedUnrecorded.add(trackKey, copy);
+        this.memory.rememberNotice(trackKey, copy.message, this.dependencies.clock.nowMs());
+    }
+
+    isHandedUnrecorded(trackKey: string, message: ALInboundMessageReference): boolean {
+        return this.handedUnrecorded.includes(trackKey, message);
     }
 
     async selectAfter(
@@ -228,6 +231,7 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
         const { admissionStore } = this.dependencies;
         const track = await admissionStore.readOrderingTrack({ trackKey, message: look.message, nowMs });
         const read = toALSessionConversationRead(trackKey, track);
+        this.handedUnrecorded.deleteUnlisted(trackKey, read.conversation);
         if (read.conversation === undefined) {
             this.memory.forgetLook(trackKey);
             return false;
@@ -248,21 +252,8 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
             return false;
         }
         this.memory.rememberRecord(trackKey, step.next, nowMs);
-        this.forgetToldHandedUnrecorded(trackKey, step.next);
+        this.handedUnrecorded.deleteUnlisted(trackKey, step.next);
         return true;
-    }
-
-    /** A copy the record no longer lists was told, delivered or let go: nothing is left to say of it. */
-    private forgetToldHandedUnrecorded(trackKey: string, record: ALSessionConversation): void {
-        const owed = (this.handedUnrecorded.read(trackKey) ?? []).filter((message) =>
-            record.arrived.some((each) => isSameALInboundMessage(each.message, message))
-        );
-        if (owed.length === 0) {
-            this.handedUnrecorded.delete(trackKey);
-        }
-        else {
-            this.handedUnrecorded.set(trackKey, owed);
-        }
     }
 
     private computeTelling(read: ALSessionConversationRead): ALSessionTelling {
@@ -282,7 +273,7 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
             liveHeldWaitedSeqs: toALSessionLiveHeldWaitedSeqs(read.buffered),
             completedThrough: read.deliveryProgress?.completedThrough ?? 0,
             carrier: this.dependencies.carrier,
-            handedUnrecorded: this.handedUnrecorded.read(read.trackKey) ?? [],
+            handedUnrecorded: this.handedUnrecorded.getMessages(read.trackKey),
             nowMs: read.nowMs
         };
         const skipping = computeALSessionDue({ ...due, maySkip: true });

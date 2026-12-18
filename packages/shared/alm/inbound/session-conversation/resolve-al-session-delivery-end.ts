@@ -5,9 +5,10 @@ import type { ALInboundOrderingSkipReason } from './al-inbound-ordering-skip.ts'
 
 /**
  * How a session's ordered copy ends without its delivery: the notice its completion stores in place of it. A copy is
- * handed to the app only while it is deliverable; once claimed, only its completion or the claim's timeout ends it, and a
- * claim that times out ends it unfinished (ruled 2026-12-18: "a message should be "RESERVED", exactly like in
- * Appinbox while being handled. ... A message can not be expired when still RESERVED, unless timeout barrier reached").
+ * handed to the app only while it is deliverable; once claimed, only its completion or the claim's timeout ends it,
+ * and a claim that times out ends it unfinished (ruled 2026-12-18: "a message should be "RESERVED", exactly like in
+ * Appinbox while being handled. ... A message can not be expired when still RESERVED, unless timeout barrier
+ * reached"). A copy that may have been handed is never told expired: that says the app never had it.
  */
 export type ALSessionDeliveryEnd = Extract<
     ALInboundOrderingSkipReason,
@@ -26,18 +27,21 @@ export interface ALSessionClaimedCopy {
     readonly deliverableUntilMs: number;
     /** Whether the copy names a lifetime. */
     readonly hasLifetime: boolean;
-    /** Taken by the lease-timeout sweep from a claim whose lease lapsed with no completion. */
-    readonly recovered: boolean;
+    /**
+     * Whether an earlier claim may have handed the copy to the app: this claim took the row over from one whose lease
+     * lapsed with no completion, or this lane handed it and no delivery was recorded (`ALSessionHandedCopies`).
+     */
+    readonly handedBefore: boolean;
     /** When the claim times out; `undefined` for a claim with no lease. */
     readonly leaseUntilMs: number | undefined;
 }
 
 /**
- * How a claimed copy ends in its place, or `undefined` where its delivery goes on as planned. Before it is handed, a copy
- * no longer deliverable is told unfinished where an earlier claim held it until that claim timed out, else expired, or
- * lost for a copy that names no lifetime. Once the app's handler answered, it is told unfinished where the claim timed
- * out first, as the delivery was not recorded in time, or where the handler failed once the copy was no longer
- * deliverable, as no claim may hand it again.
+ * How a claimed copy ends in its place, or `undefined` where its delivery goes on as planned. Before it is handed, a
+ * copy no longer deliverable is told unfinished where an earlier claim may have handed it, else expired, or lost for a
+ * copy that names no lifetime. Once the app's handler answered, it is told unfinished where the claim timed out first,
+ * as the delivery was not recorded in time, or where the handler failed once the copy was no longer deliverable, as no
+ * claim may hand it again.
  */
 export function resolveALSessionDeliveryEnd(
     copy: ALSessionClaimedCopy,
@@ -45,7 +49,7 @@ export function resolveALSessionDeliveryEnd(
 ): ALSessionDeliveryEnd | undefined {
     const deliverable = copy.nowMs < copy.deliverableUntilMs;
     if (stage === 'claimed') {
-        return deliverable ? undefined : copy.recovered ? 'delivery-unfinished' : toExpiredEnd(copy);
+        return deliverable ? undefined : copy.handedBefore ? 'delivery-unfinished' : toExpiredEnd(copy);
     }
     const timedOut = copy.leaseUntilMs !== undefined && copy.nowMs >= copy.leaseUntilMs;
     return timedOut || (stage !== 'returned' && !deliverable) ? 'delivery-unfinished' : undefined;
@@ -60,7 +64,7 @@ export function resolveALSessionReleaseEnd(
         orderingObserver: ALOrderingObserver;
         read: ALInboundBufferedReleaseReadDto;
         effectId: string;
-        claim: Readonly<{ deliverableUntilMs: number; recovered: boolean; }>;
+        claim: Readonly<{ deliverableUntilMs: number; handedBefore: boolean; }>;
     }>
 ): ALSessionDeliveryEnd | undefined {
     const { read, claim } = input;
@@ -71,7 +75,7 @@ export function resolveALSessionReleaseEnd(
         nowMs: read.nowMs,
         deliverableUntilMs: claim.deliverableUntilMs,
         hasLifetime: resolveALMessageExpireAtMs(read.snapshot.msg, read.snapshot.plan.effective) !== undefined,
-        recovered: claim.recovered,
+        handedBefore: claim.handedBefore,
         leaseUntilMs: undefined
     }, 'claimed');
 }
