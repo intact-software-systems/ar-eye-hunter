@@ -234,10 +234,11 @@ export function computeALSessionDue(input: ComputeALSessionDueInput): ALSessionD
         carrier,
         nowMs
     });
-    const forgotExpired = conversation.arrived.some((each) =>
-        each.expiresAtMs <= nowMs && !settled.arrived.includes(each)
+    // A copy whose look came that the step forgets is written away: a list recomputes the look from the stored record.
+    const forgotLooked = conversation.arrived.some((each) =>
+        Math.min(each.expiresAtMs, each.deliverableUntilMs) <= nowMs && !settled.arrived.includes(each)
     );
-    const changed = asks.length > 0 || settled.notices.length > conversation.notices.length || forgotExpired;
+    const changed = asks.length > 0 || settled.notices.length > conversation.notices.length || forgotLooked;
     const next = changed ? settled : { ...settled, updatedAtMs: conversation.updatedAtMs };
     return {
         next,
