@@ -31,7 +31,7 @@ test('returning players see Rescue before saved worlds and can filter straight t
         await expect(rescue).toBeHidden();
         await expect(saved).toBeInViewport();
         await button(page, 'All worlds').click();
-        await button(page, 'Quick world').click();
+        await button(page, 'Worlds').click();
         await expect(rescue).toBeHidden();
         await expect(saved).toBeInViewport();
         await button(page, 'Close').click();

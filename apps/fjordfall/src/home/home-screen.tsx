@@ -18,15 +18,11 @@ import {
 import { ExplorerEditor } from '../controls/explorer/explorer-editor.tsx';
 import { DeviceSettings } from '../controls/settings/device-settings.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
-import { Adventures, FeaturedAdventures } from '../games/adventures.tsx';
 import { LibraryPanel } from '../library/library-panel.tsx';
 import { Together } from '../multiplayer/together.tsx';
 import type { Terrain } from '../terrain/landscapes.ts';
 import { useResidentChoice } from '../terrain/resident-choice.tsx';
-import { residentFor } from '../terrain/residents.ts';
 import { starterTerrain } from '../terrain/starter-terrain.ts';
-import { WorldChoices } from '../terrain/world-choices.tsx';
-import { WorldDesigner } from '../terrain/world-designer.tsx';
 import {
     createWorld,
     projectName,
@@ -38,8 +34,8 @@ import { useHomeViews } from './home-view.tsx';
 import { LagoonDemo } from './lagoon-demo.tsx';
 import { LagoonLife } from './lagoon-life.tsx';
 import lagoon from './lagoon.avif';
-import { MyIsland } from './my-island.tsx';
 import { Continue, RecentProjects } from './project-cards.tsx';
+import { WorldChooser } from './world-chooser.tsx';
 import './home-screen.css';
 
 type Panel = 'My explorer' | 'Choose world' | 'My library' | 'Play together' | 'Settings';
@@ -66,6 +62,9 @@ export function HomeScreen({ studio, audio, enter, resumeAdventure }: HomeProps)
     function openPanel(name: Panel) {
         panelKey.current += 1;
         setPanel({ name, key: panelKey.current });
+    }
+    function closePanel() {
+        setPanel((current) => current === panel ? undefined : current);
     }
 
     const view = studio.snapshot();
@@ -112,18 +111,27 @@ export function HomeScreen({ studio, audio, enter, resumeAdventure }: HomeProps)
                     <X />
                 </button>
             )}
-            {panel && (
-                <HomePanel
-                    key={panel.key}
-                    panel={panel.name}
-                    studio={studio}
-                    enter={enter}
-                    close={() => setPanel((current) => current === panel ? undefined : current)}
-                    open={open}
-                    create={create}
-                    locked={locked}
-                />
-            )}
+            {panel?.name === 'Choose world'
+                ? (
+                    <WorldChooser
+                        key={panel.key}
+                        studio={studio}
+                        enter={enter}
+                        close={closePanel}
+                        open={open}
+                        create={create}
+                        locked={locked}
+                    />
+                )
+                : panel && (
+                    <HomePanel
+                        key={panel.key}
+                        panel={panel.name}
+                        studio={studio}
+                        enter={enter}
+                        close={closePanel}
+                    />
+                )}
         </main>
     );
 }
@@ -154,20 +162,14 @@ function useHomeWorlds(studio: Studio, enter: () => void) {
 }
 
 interface HomePanelProps {
-    readonly panel: Panel;
+    readonly panel: Exclude<Panel, 'Choose world'>;
     readonly studio: Studio;
     readonly enter: () => void;
     readonly close: () => void;
-    readonly open: (id: string) => void;
-    readonly create: (terrain: Terrain, meet?: boolean) => void;
-    readonly locked: boolean;
 }
-type PlayMode = 'Island' | 'Play' | 'Quick world' | 'Design';
 
-function HomePanel({ panel, studio, enter, close, open, create, locked }: HomePanelProps) {
+function HomePanel({ panel, studio, enter, close }: HomePanelProps) {
     const dialog = useRef<HTMLDialogElement>(null);
-    const [pending, setPending] = useState(false);
-    const [mode, setMode] = useState<PlayMode>('Play');
     useEffect(() => {
         dialog.current?.showModal();
     }, []);
@@ -179,91 +181,20 @@ function HomePanel({ panel, studio, enter, close, open, create, locked }: HomePa
             ref={dialog}
             aria-label={panel}
             onClose={close}
-            onCancel={(event) => {
-                if (pending) {
-                    event.preventDefault();
-                }
-            }}
         >
-            {pending && <strong role="status">Saving adventure…</strong>}
-            <div inert={pending} data-panel-root style={{ display: 'contents' }}>
+            <div data-panel-root style={{ display: 'contents' }}>
                 <div className="row">
-                    {mode === 'Island'
-                        ? <button onClick={() => setMode('Play')}>Back</button>
-                        : panel === 'Choose world'
-                        ? (
-                            <div className="world-modes">
-                                <Adventures studio={studio} enter={enter} />
-                                <button
-                                    aria-pressed={mode === 'Quick world'}
-                                    onClick={() => setMode(mode === 'Quick world' ? 'Play' : 'Quick world')}
-                                >
-                                    Quick world
-                                </button>
-                                <button aria-pressed={mode === 'Design'} onClick={() => setMode('Design')}>
-                                    Design your world
-                                </button>
-                            </div>
-                        )
-                        : <strong>{panel}</strong>}
+                    <strong>{panel}</strong>
                     <button aria-label="Close" onClick={() => dialog.current?.close()}>
                         <X />
                     </button>
                 </div>
-                {mode === 'Island' && <MyIsland studio={studio} enter={enter} />}
-                {panel === 'Choose world' && mode !== 'Island' && (
-                    <PlayChoices
-                        island={() => setMode('Island')}
-                        {...{ mode, studio, open, create, locked, enter, pending, setPending }}
-                    />
-                )}
                 {panel === 'My library' && <LibraryPanel studio={studio} close={enter} expanded>{null}</LibraryPanel>}
                 {panel === 'Play together' && <Together studio={studio} expanded />}
                 {panel === 'My explorer' && <ExplorerEditor studio={studio} close={() => dialog.current?.close()} />}
                 {panel === 'Settings' && <DeviceSettings studio={studio} />}
             </div>
         </dialog>
-    );
-}
-
-interface PlayChoicesProps extends Omit<HomePanelProps, 'panel' | 'close'> {
-    readonly mode: PlayMode;
-    readonly island: () => void;
-    readonly pending: boolean;
-    readonly setPending: (pending: boolean) => void;
-}
-
-function PlayChoices({ island, mode, studio, enter, pending, setPending, locked, open, create }: PlayChoicesProps) {
-    const residents = useResidentChoice();
-    const view = studio.snapshot();
-    const design = mode === 'Design';
-    return (
-        <>
-            <WorldDesigner
-                active={design}
-                quality={studio.graphics.choice}
-                locked={locked}
-                create={(terrain) => create(terrain)}
-            />
-            {!design && (
-                <WorldChoices
-                    residentChoice={residents}
-                    worlds={view.worlds}
-                    current={view.world.id}
-                    locked={locked}
-                    open={(slot) => open(slot.id)}
-                    create={(name) => {
-                        const terrain = starterTerrain(name);
-                        create(terrain, residentFor(terrain) ? residents.meet : undefined);
-                    }}
-                >
-                    {mode === 'Play' && view.worlds.length > 0 && (
-                        <button className="island-start" onClick={island}>My island</button>
-                    )}
-                    {mode === 'Play' && <FeaturedAdventures {...{ studio, enter, pending, setPending }} />}
-                </WorldChoices>
-            )}
-        </>
     );
 }
 
@@ -279,7 +210,9 @@ interface HomeMenuProps {
     readonly explore: () => void;
 }
 
-function HomeMenu({ home, resumeAdventure, studio, openPanel, returning, locked, drawNew, enter, explore }: HomeMenuProps) {
+function HomeMenu(
+    { home, resumeAdventure, studio, openPanel, returning, locked, drawNew, enter, explore }: HomeMenuProps
+) {
     function launchPanel(event: MouseEvent<HTMLButtonElement>, panel: Panel) {
         // WebKit needs a focus target to return to after a tap.
         event.currentTarget.focus({ preventScroll: true });

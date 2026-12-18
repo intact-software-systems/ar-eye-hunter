@@ -1,5 +1,4 @@
 .world-modes { display:flex; gap:6px; }
-.world-modes button[aria-pressed=true] { background:var(--ui-selected, #225047); color:var(--mint); border-color:var(--mint); box-shadow:inset 0 -3px var(--mint); }
 .home-screen dialog:has(.world-designer) {
     width:min(96vw,1040px);
     height:min(94dvh,720px);
@@ -28,9 +27,9 @@
     .world-modes button {font-size:14px; padding:5px 8px;}
     .generation {padding-right:5px;}
 }
-@media(max-height:500px) and (min-width:510px) {
-    .world-designer {grid-template-columns:minmax(0,1fr) minmax(240px,45%);grid-template-rows:100%;}
-    .survey .row { gap:4px; }
+@media(max-height:500px) and (min-width:480px) {
+    .world-designer {grid-template-columns:minmax(188px,1fr) minmax(0,max(226px,45%));grid-template-rows:100%;}
+    .survey .row { gap:4px; flex-wrap:wrap; }
     .survey button {padding:5px;}
     .generation {font-size:13px;}
 }

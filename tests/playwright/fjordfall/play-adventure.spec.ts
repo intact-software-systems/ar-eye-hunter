@@ -255,13 +255,13 @@ test('Play keeps the project after cancellation and a failed starter save', asyn
     expect((await worldFile(page)).world).toEqual(original);
 });
 
-test('Quick world brings landscapes forward and returning to Play offers the boat', async ({ page }) => {
+test('Worlds brings landscapes forward and returning to Play offers the boat', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
     await button(page, 'Choose world').click();
-    await button(page, 'Quick world').click();
+    await button(page, 'Worlds').click();
     await expect(button(page, 'Archipelago')).toBeInViewport();
-    await button(page, 'Quick world').click();
+    await button(page, 'Back to featured').click();
     await button(page, 'The Lost Lighthouse by boat').click();
     await expect(button(page, 'Exit Boat')).toBeVisible();
     await expect(page.getByText(/Quest 0 \/ 3 · Collect Sunstone/)).toBeVisible();

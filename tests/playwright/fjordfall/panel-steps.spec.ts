@@ -31,7 +31,7 @@ test('Escape exits Adventures one panel at a time even on the first visit', asyn
     await expectOnlyPanel(page, 'Choose world');
     await expect(button(page, 'Adventures')).toBeFocused();
     await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
-    await expect(button(page, 'Quick world')).toBeFocused();
+    await expect(button(page, 'Worlds')).toBeFocused();
 });
 
 test('Back finds the mission again and Cancel returns to world choices', async ({ page }) => {
@@ -39,7 +39,7 @@ test('Back finds the mission again and Cancel returns to world choices', async (
     await button(page, 'Choose world').click();
     await button(page, 'Adventures').press('Enter');
     await expectOnlyPanel(page, 'Adventures');
-    await expect(button(page, 'Quick world')).toBeHidden();
+    await expect(button(page, 'Worlds')).toBeHidden();
     await button(page, 'Rescue').click();
     await button(page, 'Back').click();
     await expect(button(page, 'Rescue')).toBeFocused();
@@ -107,6 +107,10 @@ for (const launcher of ['Settings', 'Worlds', 'Choose world']) {
             await expect(page.getByLabel('World seed')).toHaveValue('84');
         }
         await page.keyboard.press('Escape');
+        if (design) {
+            await expect(button(page, 'Design your world')).toBeFocused();
+            await page.keyboard.press('Escape');
+        }
         if (launcher === 'Worlds') {
             await expectOnlyPanel(page, 'Local worlds');
             await expect(button(page, 'Settings')).toBeFocused();

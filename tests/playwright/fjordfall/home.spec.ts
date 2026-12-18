@@ -202,7 +202,7 @@ test('design a new world in a live preview and keep the previous world', async (
     await button(page, 'Home').click();
     await button(page, 'Choose world').click();
     await button(page, 'Design your world').click();
-    await button(page, 'Quick world').click();
+    await button(page, 'Back to worlds').click();
     await expect(button(page, 'Grasslands · 0 objects')).toBeVisible();
     await button(page, 'Design your world').click();
     const landscape = page.getByLabel('Landscape type');
@@ -283,7 +283,7 @@ test('compare the quick choices without losing a design or showing selection han
     expect(selected).toBe(0);
     await page.getByLabel('Weather').selectOption('Rain');
     await expect(page.getByRole('img', { name: 'Rain preview' })).toBeVisible({ timeout: 1000 });
-    await button(page, 'Quick world').click();
+    await button(page, 'Back to worlds').click();
     await button(page, 'Design your world').click();
     await expect(page.getByLabel('World seed')).toHaveValue('423', { timeout: 1200 });
     await button(page, 'Close').click();

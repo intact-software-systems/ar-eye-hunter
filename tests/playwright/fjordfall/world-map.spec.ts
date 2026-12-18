@@ -100,7 +100,7 @@ test('paint with arrows and space and undo a whole stroke without losing the und
     await expect(footprint.locator('rect')).toHaveCount(5);
     await picture(page, 'map-brush');
     await canvas.press('Space');
-    await button(page, 'Quick world').click();
+    await button(page, 'Back to worlds').click();
     await button(page, 'Design your world').click();
     await expect(button(page, 'Undo stroke')).toBeEnabled({ timeout: 1200 });
     await button(page, 'Undo stroke').click();

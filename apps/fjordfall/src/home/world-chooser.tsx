@@ -1,0 +1,195 @@
+import { X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+
+import { Adventures, FeaturedAdventures } from '../games/adventures.tsx';
+import type { Terrain } from '../terrain/landscapes.ts';
+import { useResidentChoice } from '../terrain/resident-choice.tsx';
+import { residentFor } from '../terrain/residents.ts';
+import { starterTerrain } from '../terrain/starter-terrain.ts';
+import { WorldChoices } from '../terrain/world-choices.tsx';
+import { WorldDesigner } from '../terrain/world-designer.tsx';
+import type { Studio } from '../world/studio.ts';
+import { MyIsland } from './my-island.tsx';
+
+interface WorldChooserProps {
+    readonly studio: Studio;
+    readonly enter: () => void;
+    readonly close: () => void;
+    readonly open: (id: string) => void;
+    readonly create: (terrain: Terrain, meet?: boolean) => void;
+    readonly locked: boolean;
+}
+
+type WorldDetail = 'Design' | 'Island';
+
+function useWorldDetail(dialog: React.RefObject<HTMLDialogElement | null>) {
+    const [detail, setDetail] = useState<WorldDetail>();
+    const origin = useRef<HTMLButtonElement | null>(null);
+    const position = useRef(0);
+    function visit(next: WorldDetail, button: HTMLButtonElement) {
+        position.current = dialog.current?.querySelector('.world-choices')?.scrollTop ?? 0;
+        origin.current = button;
+        history.pushState({ worldDetail: next }, '');
+        setDetail(next);
+    }
+
+    useLayoutEffect(() => {
+        const panel = dialog.current;
+        if (!panel) {
+            return;
+        }
+        if (!detail) {
+            if (origin.current) {
+                panel.querySelector('.world-choices')?.scrollTo(0, position.current);
+                const launcher = origin.current.isConnected
+                    ? origin.current
+                    : panel.querySelector<HTMLButtonElement>('.design-world');
+                launcher?.focus({ preventScroll: true });
+                origin.current = null;
+            }
+            return;
+        }
+        panel.querySelector<HTMLButtonElement>('.world-return')?.focus();
+        // A template opens a child panel on this same dialog. Unwind it before leaving Design.
+        function back() {
+            if (panel?.ariaLabel !== 'Choose world') {
+                history.pushState({ worldDetail: detail }, '');
+                panel?.dispatchEvent(new Event('cancel', { cancelable: true }));
+                return;
+            }
+            setDetail(undefined);
+        }
+        window.addEventListener('popstate', back);
+        return () => window.removeEventListener('popstate', back);
+    }, [dialog, detail]);
+    return { detail, visit };
+}
+
+export function WorldChooser({ studio, enter, close, open, create, locked }: WorldChooserProps) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    const [pending, setPending] = useState(false);
+    const { detail, visit } = useWorldDetail(dialog);
+    const [featured, showFeatured] = useState(true);
+    useEffect(() => {
+        dialog.current?.showModal();
+    }, []);
+
+    return (
+        <dialog
+            data-steps
+            ref={dialog}
+            aria-label="Choose world"
+            onClose={() => {
+                if (detail && history.state?.worldDetail === detail) {
+                    history.back();
+                }
+                close();
+            }}
+            onCancel={(event) => {
+                if (pending || detail) {
+                    event.preventDefault();
+                    if (!pending && dialog.current?.ariaLabel === 'Choose world') {
+                        history.back();
+                    }
+                }
+            }}
+        >
+            {pending && <strong role="status">Saving adventure…</strong>}
+            <div inert={pending} data-panel-root style={{ display: 'contents' }}>
+                <div className="row">
+                    <WorldDestinations {...{ studio, enter, detail, visit, featured, showFeatured }} />
+                    <button aria-label="Close" onClick={() => dialog.current?.close()}>
+                        <X />
+                    </button>
+                </div>
+                {detail === 'Island' && <MyIsland studio={studio} enter={enter} />}
+                <PlayChoices
+                    {...{ detail, visit, featured, studio, open, create, locked, enter, pending, setPending }}
+                />
+            </div>
+        </dialog>
+    );
+}
+
+interface WorldDestinationsProps extends ReturnType<typeof useWorldDetail> {
+    readonly studio: Studio;
+    readonly enter: () => void;
+    readonly featured: boolean;
+    readonly showFeatured: (active: boolean) => void;
+}
+
+function WorldDestinations({ studio, enter, detail, visit, featured, showFeatured }: WorldDestinationsProps) {
+    if (detail) {
+        return (
+            <>
+                <button className="world-return" onClick={() => history.back()}>
+                    {detail === 'Island' ? 'Back' : 'Back to worlds'}
+                </button>
+                {detail === 'Design' && <small>Close clears design</small>}
+            </>
+        );
+    }
+    return (
+        <div className="world-modes">
+            <Adventures studio={studio} enter={enter} />
+            <button onClick={() => showFeatured(!featured)}>
+                {featured ? 'Worlds' : 'Back to featured'}
+            </button>
+            <button
+                className="design-world"
+                aria-label="Design your world"
+                onClick={(event) => visit('Design', event.currentTarget)}
+            >
+                Design
+            </button>
+        </div>
+    );
+}
+
+interface PlayChoicesProps extends Omit<WorldChooserProps, 'close'>, ReturnType<typeof useWorldDetail> {
+    readonly featured: boolean;
+    readonly pending: boolean;
+    readonly setPending: (pending: boolean) => void;
+}
+
+function PlayChoices(
+    { featured, detail, visit, studio, enter, pending, setPending, locked, open, create }: PlayChoicesProps
+) {
+    const residents = useResidentChoice();
+    const view = studio.snapshot();
+    const design = detail === 'Design';
+    return (
+        <>
+            <WorldDesigner
+                active={design}
+                quality={studio.graphics.choice}
+                locked={locked}
+                create={(terrain) => create(terrain)}
+            />
+            <div style={{ display: detail ? 'none' : 'contents' }}>
+                <WorldChoices
+                    key={featured ? 'featured' : 'worlds'}
+                    residentChoice={residents}
+                    worlds={view.worlds}
+                    current={view.world.id}
+                    locked={locked}
+                    open={(slot) => open(slot.id)}
+                    create={(name) => {
+                        const terrain = starterTerrain(name);
+                        create(terrain, residentFor(terrain) ? residents.meet : undefined);
+                    }}
+                >
+                    {featured && view.worlds.length > 0 && (
+                        <button
+                            className="island-start"
+                            onClick={(event) => visit('Island', event.currentTarget)}
+                        >
+                            My island
+                        </button>
+                    )}
+                    {featured && <FeaturedAdventures {...{ studio, enter, pending, setPending }} />}
+                </WorldChoices>
+            </div>
+        </>
+    );
+}
