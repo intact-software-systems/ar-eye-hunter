@@ -21,6 +21,7 @@ import { VehicleMotion } from './travel/vehicle-motion.ts';
 import { eyeHeight } from './visibility.ts';
 
 export const step = 1 / 60;
+export const defaultWalkingPitch = -0.25;
 
 export namespace Participant {
     export interface Motion {
@@ -78,7 +79,7 @@ export class Participant {
     pedestrian: Footprint;
     aspect = 1;
     yaw = 0;
-    pitch = -0.25;
+    pitch = defaultWalkingPitch;
     readonly vehicle = new VehicleMotion();
     private message = '';
     private messageUntil = 0;

@@ -8,7 +8,7 @@ import { stream } from './stage-terrain.ts';
 export function play(
     stage: SceneStage,
     frame: PlayFrame,
-    { focus, walker, localOnFoot = false }: FjordScene.PlayOptions = {}
+    { focus, walker, gesture, localOnFoot = false }: FjordScene.PlayOptions = {}
 ) {
     const entering = !stage.playing;
     stage.playing = true;
@@ -20,7 +20,7 @@ export function play(
     stage.selection.visible = false;
     stage.avatars.show(
         visiblePlayers(frame, frame.occupied ? stage.objects.get(frame.occupied)?.deckHeight : undefined),
-        { seconds: stage.playTime, reduced: stage.reducedMotion.matches, walking: localOnFoot }
+        { seconds: stage.playTime, reduced: stage.reducedMotion.matches, walking: localOnFoot, gesture }
     );
     stage.water.play(frame, stage.graphics.level, stage.reducedMotion.matches);
     const { x, y, z, yaw, pitch } = frame.camera;

@@ -8,6 +8,7 @@ import {
 
 import type { TravelForm } from '../abilities/travel-design.ts';
 import type { WorldEffectControl } from '../abilities/world-effect.ts';
+import type { ExplorerGesture } from '../play/explorer-gesture.ts';
 import { SoloPlay, type PlayFrame } from '../play/solo-play.ts';
 import type { TripShot } from '../play/trip-camera.ts';
 import type { FjordScene } from '../scene/fjord-scene.ts';
@@ -81,6 +82,7 @@ export interface Playback {
 interface PlaySessionState {
     readonly mode: 'Fly' | 'Become' | 'Follow' | undefined;
     readonly watch: SessionDependencies['watch'];
+    readonly gesture: (name: ExplorerGesture) => void;
     readonly selectShot: (shot: TripShot, subject?: string) => void;
     readonly changeEffect: (control: WorldEffectControl) => void;
     readonly exitVehicle: (id: string) => void;
@@ -166,6 +168,7 @@ function createPlayActions(
         solo.current?.transform(id, form);
     }
     return {
+        gesture: (name: ExplorerGesture) => solo.current?.gesture(name),
         selectShot: (shot: TripShot, subject?: string) => solo.current?.tripCamera.select(shot, subject),
         changeEffect,
         invite: (id: string | undefined) => solo.current?.invitation.invite(id),

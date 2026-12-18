@@ -42,7 +42,8 @@ export function sceneOptions(
     return {
         focus: filming && filming.tripCamera.shot !== 'Steady' ? undefined : focus,
         walker: sandbox ? walker : undefined,
-        localOnFoot: !!walker
+        localOnFoot: !!walker,
+        gesture: walker?.thirdPerson ? play?.gesturePose : undefined
     };
 }
 

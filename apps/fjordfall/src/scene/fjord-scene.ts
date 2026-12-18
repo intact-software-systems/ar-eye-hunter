@@ -5,6 +5,7 @@ import { ThreeRigidModels } from '../../../../packages/game-assets/three/three-r
 import type { Explorer } from '../controls/explorer/explorer.ts';
 import type { SceneHit } from '../drawing/extrusion.ts';
 import type { BlockStroke } from '../drawing/sculpt/block-stroke.ts';
+import type { GesturePose } from '../play/explorer-gesture.ts';
 import type { PlayFrame } from '../play/solo-play.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
 import { cameraDepth } from '../terrain/swimming-water.ts';
@@ -61,6 +62,7 @@ export namespace FjordScene {
     export interface PlayOptions {
         readonly focus?: string;
         readonly walker?: GroundPoint;
+        readonly gesture?: GesturePose;
         readonly localOnFoot?: boolean;
     }
 }

@@ -9,6 +9,7 @@ import { useState } from 'react';
 
 import { effectRadius, type RainbowBridgeControl } from '../../abilities/world-effect.ts';
 import { QuickMessages } from '../../multiplayer/quick-messages.tsx';
+import { explorerGestures } from '../../play/explorer-gesture.ts';
 import { bridgeReach } from '../../play/rainbow-bridge.ts';
 import { useResidentChoice } from '../../terrain/resident-choice.tsx';
 import { PlayControls, TrialInstructions } from '../actions/session-bar.tsx';
@@ -158,9 +159,32 @@ function PlayOptions(controls: PlayOptionsProps) {
                     <option value="0">Freeze</option>
                 </select>
             </label>
+            <ExplorerGestures {...controls} />
             <PlayTools {...controls} />
         </dialog>
     );
+}
+
+function ExplorerGestures({ session, rate, close }: PlayOptionsProps) {
+    const { driving, trip } = session.hud;
+    const canGesture = rate !== 0 && !driving && !session.mode && (!trip || trip.shot === 'Steady');
+    return canGesture
+        ? (
+            <div className="row" role="group" aria-label="Explorer gestures">
+                {explorerGestures.map((name) => (
+                    <button
+                        key={name}
+                        onClick={() => {
+                            session.gesture(name);
+                            close();
+                        }}
+                    >
+                        {name}
+                    </button>
+                ))}
+            </div>
+        )
+        : null;
 }
 
 function PlayTools({ props, session, rate, replay, close, shots }: PlayOptionsProps) {

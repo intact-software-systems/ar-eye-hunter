@@ -1,0 +1,41 @@
+import { expect, type Page } from '@playwright/test';
+
+import { button } from './studio-controls.ts';
+
+export async function enterGrasslandsAsFox(page: Page) {
+    await page.goto('/');
+    await button(page, 'My explorer').click();
+    await button(page, 'Fox').click();
+    await page.getByRole('combobox', { name: 'Coat' }).selectOption('Violet');
+    await button(page, 'Keep explorer').click();
+    await expect(page.getByText('Explorer saved on this device.')).toBeVisible();
+    await button(page, 'Done').click();
+    await button(page, 'Choose world').click();
+    await button(page, 'Grasslands').click();
+    await expect(button(page, 'Camera')).toBeVisible();
+}
+
+export function measureCoat(page: Page) {
+    return page.evaluate(() => {
+        const source = document.querySelector('canvas')!;
+        const capture = document.createElement('canvas');
+        capture.width = 180;
+        capture.height = 240;
+        const context = capture.getContext('2d')!;
+        return new Promise<{ violet: number; row: number; }>((resolve) =>
+            requestAnimationFrame(() => {
+                context.drawImage(source, 0, 0, 180, 240);
+                const pixels = context.getImageData(55, 90, 70, 140).data;
+                let violet = 0, rows = 0;
+                for (let i = 0; i < pixels.length; i += 4) {
+                    const [r, g, b] = pixels.subarray(i, i + 3);
+                    if (b > r * 1.12 && r > g * 1.23 && b > 70) {
+                        violet++;
+                        rows += Math.floor(i / 4 / 70);
+                    }
+                }
+                resolve({ violet, row: rows / violet });
+            })
+        );
+    });
+}

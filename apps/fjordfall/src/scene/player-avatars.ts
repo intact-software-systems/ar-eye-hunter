@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 import { defaultExplorer, type Explorer } from '../controls/explorer/explorer.ts';
+import type { GesturePose } from '../play/explorer-gesture.ts';
 import type { PlayFrame } from '../play/solo-play.ts';
 import { eyeHeight } from '../play/visibility.ts';
 import { ExplorerModel } from './explorer/explorer-model.ts';
@@ -33,6 +34,7 @@ interface Presentation {
     readonly seconds: number;
     readonly reduced: boolean;
     readonly walking: boolean;
+    readonly gesture?: GesturePose;
 }
 
 function isLocal(id: string, view?: Presentation) {
@@ -92,6 +94,9 @@ export class PlayerAvatars extends THREE.Group {
             }
             if (view && avatar instanceof ExplorerModel) {
                 avatar.pose(view.seconds, view.walking && view.seconds < this.movingUntil, view.reduced);
+                if (view.gesture) {
+                    avatar.gesture(view.gesture.name, view.reduced ? .5 : view.gesture.progress);
+                }
             }
             avatar.position.set(player.x, player.y, player.z);
             avatar.rotation.y = player.yaw;

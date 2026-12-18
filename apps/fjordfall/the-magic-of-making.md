@@ -197,3 +197,18 @@ Home whenever you like. Other players still see a winter visitor.
 | Robot | Diver | A fox in Grasslands |
 | --- | --- | --- |
 | ![Robot with golden goggles](first-play/look-Robot.png) | ![Diver with fins](first-play/look-Diver.png) | ![Violet coat and fox ears](first-play/violet-fox.png) |
+
+## Say hello
+
+Walk into Grasslands. Open the **Play menu** and choose **Wave**.
+The camera pulls back when there is room, so you can see your explorer.
+Try **Crouch** and **Celebrate**. The explorer bends at the knees or hops
+up with both hands in the air. These are gestures. They leave the
+player's position and collision height alone.
+
+Play speed controls their timing. Reduced motion holds one distinct
+pose for each gesture. Tap **Camera** to return to first person.
+
+| Wave | Crouch | Celebrate |
+| --- | --- | --- |
+| ![One hand raised](first-play/wave.png) | ![A crouching fox](first-play/crouch.png) | ![A two-handed cheer](first-play/celebrate.png) |

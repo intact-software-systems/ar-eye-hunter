@@ -9,8 +9,9 @@ import type {
     WorldObject
 } from '../world/fjord-world.ts';
 import type { WorldPortal } from '../world/storage/workspace-slot.ts';
+import type { ExplorerGesture, GesturePose } from './explorer-gesture.ts';
 import { nearestVisible } from './nearest-interaction.ts';
-import { Participant } from './participant.ts';
+import { defaultWalkingPitch, Participant } from './participant.ts';
 import { resolveSpawn } from './physics/walking-position.ts';
 import type { PlayObject } from './play-object.ts';
 import type { RainbowBridge } from './rainbow-bridge.ts';
@@ -164,7 +165,12 @@ export class SoloPlay {
         startAtCreation(this.session, { id, aspect, meeting });
     }
     advance(elapsedSeconds: number, input: PlayInput, view?: SwimmerView | 'Fly') {
-        return advanceSolo(this.session, { elapsedSeconds, input, view });
+        const frame = advanceSolo(this.session, { elapsedSeconds, input, view });
+        // A blocked chase camera omits the walking avatar to avoid clipping through it.
+        if (!view && !frame.message && !frame.players.length && this.gesturePose && this.walkingView()?.thirdPerson) {
+            return { ...frame, message: 'Step away from the wall to see yourself.' };
+        }
+        return frame;
     }
     get trialSuccess() {
         return this.session.trial?.success;
@@ -256,6 +262,30 @@ export class SoloPlay {
     stopWatchingRelease() {
         this.session.releasedSwimmer = undefined;
     }
+    private performance?: { name: ExplorerGesture; start: number; };
+
+    gesture(name: ExplorerGesture) {
+        const player = this.session.players.get('solo');
+        if (!player || player.driver || player.spectating || this.session.access || this.session.previewId) {
+            return;
+        }
+        this.stopWatchingRelease();
+        this.tripCamera.select('Steady');
+        player.thirdPerson = true;
+        player.pitch = defaultWalkingPitch;
+        this.performance = { name, start: this.session.completedTicks + this.session.tick };
+    }
+
+    get gesturePose(): GesturePose | undefined {
+        if (this.performance) {
+            const { name, start } = this.performance;
+            const progress = (this.session.completedTicks + this.session.tick - start) / 90;
+            if (progress >= 0 && progress < 1) {
+                return { name, progress };
+            }
+        }
+    }
+
     walkingView(): WalkingView | undefined {
         const player = this.session.players.get('solo');
         if (!player || player.driver || player.spectating) {

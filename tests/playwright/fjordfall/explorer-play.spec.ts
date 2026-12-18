@@ -1,43 +1,13 @@
 import { expect, test } from '@playwright/test';
 
+import { enterGrasslandsAsFox, measureCoat } from './explorer-controls.ts';
 import { button, picture } from './studio-controls.ts';
 
 test('bring a custom explorer into the walking camera', async ({ page }) => {
-    await page.goto('/');
-    await button(page, 'My explorer').click();
-    await button(page, 'Fox').click();
-    await page.getByRole('combobox', { name: 'Coat' }).selectOption('Violet');
-    await button(page, 'Keep explorer').click();
-    await expect(page.getByText('Explorer saved on this device.')).toBeVisible();
-    await button(page, 'Done').click();
-    await button(page, 'Choose world').click();
-    await button(page, 'Grasslands').click();
-    await expect(button(page, 'Camera')).toBeVisible();
+    await enterGrasslandsAsFox(page);
     await picture(page, 'first-person');
     await button(page, 'Camera').click();
-    await expect.poll(() =>
-        page.evaluate(() => {
-            const source = document.querySelector('canvas')!;
-            const capture = document.createElement('canvas');
-            capture.width = 180;
-            capture.height = 240;
-            const context = capture.getContext('2d')!;
-            return new Promise<number>((resolve) =>
-                requestAnimationFrame(() => {
-                    context.drawImage(source, 0, 0, 180, 240);
-                    const pixels = context.getImageData(55, 90, 70, 140).data;
-                    let violet = 0;
-                    for (let i = 0; i < pixels.length; i += 4) {
-                        const [r, g, b] = pixels.subarray(i, i + 3);
-                        if (b > r * 1.12 && r > g * 1.23 && b > 70) {
-                            violet++;
-                        }
-                    }
-                    resolve(violet);
-                })
-            );
-        })
-    ).toBeGreaterThan(40);
+    await expect.poll(async () => (await measureCoat(page)).violet).toBeGreaterThan(40);
     await picture(page, 'violet-fox');
 });
 
