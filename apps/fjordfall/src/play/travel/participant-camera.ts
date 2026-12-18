@@ -5,7 +5,7 @@ import {
 } from 'three';
 
 import { BLOCK_SIZE } from '../../drawing/extrusion.ts';
-import { sampleAnimation } from '../../parts/animation.ts';
+import { samplePartPose } from '../../parts/follow-turns.ts';
 import { step, type Participant } from '../participant.ts';
 import type { PlaySpace } from '../physics/play-space.ts';
 import type { PlayObject } from '../play-object.ts';
@@ -77,10 +77,8 @@ function mountedView(driver: PlayObject, tick: number): PlayFrame['camera'] {
     );
     for (const anchor of driver.cameraTracks) {
         const start = driver.animations.get(anchor.part.id);
-        if (!anchor.part.clip || start === undefined) {
-            continue;
-        }
-        const pose = sampleAnimation(anchor.part.clip, (tick - start) * step);
+        const elapsed = start === undefined ? undefined : (tick - start) * step;
+        const pose = samplePartPose(anchor.part, elapsed, driver.turn?.degrees);
         const pivot = new Vector3().fromArray(anchor.pivot);
         const [x, y, z] = pose.rotation;
         const turn = new Quaternion().setFromEuler(new Euler(x * radians, y * radians, z * radians));

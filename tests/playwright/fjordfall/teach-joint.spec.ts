@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 import {
     button,
@@ -7,13 +7,55 @@ import {
     worldFile
 } from './studio-controls.ts';
 
-test('teach the left dragon wing a joint dance and keep its twin flapping', async ({ page }) => {
+async function editDragonWing(page: Page) {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await drawDragon(page);
     for (const name of ['Make 3D', 'Parts', 'Find pairs', 'Try flapping', 'Keep flight', 'Actions', 'Animate']) {
         await button(page, name).click();
     }
     await page.getByLabel('Animate target').selectOption({ label: 'Left wing' });
+}
+
+test('make a dragon wing follow turns without replacing the other wing', async ({ page, context }) => {
+    await editDragonWing(page);
+    const follow = button(page, 'Follow turns');
+    await expect(follow).toBeHidden();
+    await button(page, 'Remove clip').click();
+    await expect(follow).toBeVisible({ timeout: 2500 });
+    await follow.click();
+    const model = page.getByLabel('Creation workshop');
+    await button(page, 'Preview left').click();
+    const left = await model.screenshot();
+    await button(page, 'Preview right').click();
+    await expect.poll(async () => left.equals(await model.screenshot())).toBe(false);
+    await picture(page, 'turn-right');
+    await button(page, 'Straight').click();
+    await button(page, 'Cancel').click();
+    await follow.click();
+    await button(page, 'Keep turn').click();
+    const stop = button(page, 'Stop following');
+    await expect(stop).toBeVisible();
+    await button(page, 'Undo').click();
+    await expect(follow).toBeVisible();
+    await button(page, 'Redo').click();
+    await expect(stop).toBeVisible();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+    });
+    await context.setOffline(true);
+    await page.reload();
+    const dragon = (await worldFile(page)).world.objects[0];
+    const [wing, other] = dragon.parts!;
+    expect(wing).toMatchObject({ name: 'Left wing', axis: 'y', ability: 'Follow turns' });
+    expect(wing.clip).toBeUndefined();
+    expect(other).toMatchObject({ name: 'Right wing', clip: { name: 'Flap' } });
+});
+
+test('teach the left dragon wing a joint dance and keep its twin flapping', async ({ page }) => {
+    await editDragonWing(page);
     await button(page, 'Teach a joint').click();
     const surface = page.getByLabel('Motion surface');
     await expect(surface).toBeVisible();

@@ -83,11 +83,19 @@ function advanceObjectsAndRules(
     const leader = session.players.get('solo');
     if (leader && session.companion) {
         moveCompanion(session, leader, { steering, arrival: false });
+        // A scout travels outside the quest roster so it cannot trigger objectives.
+        if (session.adventure) {
+            const scout = session.companion.body;
+            scout.turn?.advance(scout.box.yaw, step);
+        }
     }
     session.game?.advance({ tick: session.tick, players, objects: session.byId, space });
     session.timeline.beginTick(session.tick, players, inventions ? space : undefined);
     for (const source of session.objects) {
         evaluateRules(session, source, players);
+        if (leader) {
+            source.turn?.advance(source.box.yaw, step);
+        }
     }
     if (inventions) {
         const message = moveTransports(session.space(), session.tick);

@@ -3,7 +3,10 @@ import * as THREE from 'three';
 import { computeLooseMounts } from '../../drawing/block-mount.ts';
 import { BLOCK_SIZE, blockCenter, computeSize, type Volume } from '../../drawing/extrusion.ts';
 import { visibleSurface } from '../../drawing/sculpt/block-stroke.ts';
+import type { PartPose } from '../../parts/animation.ts';
+import { samplePartPose } from '../../parts/follow-turns.ts';
 import type { ObjectPart, PartTool } from '../../parts/part-selection.ts';
+import type { SoloFrame } from '../../play/solo-play.ts';
 import { computeFinLength } from '../../play/swimming/swimmer-view.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { MountedFace } from '../face/mounted-face.ts';
@@ -47,7 +50,8 @@ export function createPieces({ item, tool, model, volume, material, wave }: Piec
         wave?.attach(surface);
         const pivot = new THREE.Vector3();
         if (part) {
-            pivot.fromArray(blockCenter(volume, part.pivot)).multiplyScalar(BLOCK_SIZE);
+            const joint = selected ? tool?.turnPreview?.pivot ?? part.pivot : part.pivot;
+            pivot.fromArray(blockCenter(volume, joint)).multiplyScalar(BLOCK_SIZE);
         }
         surface.mesh.geometry.translate(-pivot.x, -pivot.y, -pivot.z);
         pieces.push({ surface, part, pivot, selected });
@@ -101,4 +105,44 @@ function findSurface(pieces: readonly Piece[], address: number) {
             return { owner: surface.mesh, corner: index * 4 };
         }
     }
+}
+
+export function transform(mesh: THREE.Object3D, pivot: THREE.Vector3, pose: PartPose) {
+    mesh.position.copy(pivot).addScaledVector(new THREE.Vector3(...pose.translation), BLOCK_SIZE);
+    const [x, y, z] = pose.rotation;
+    const radians = Math.PI / 180;
+    mesh.rotation.set(x * radians, y * radians, z * radians);
+    mesh.scale.setScalar(pose.scale);
+}
+
+interface Motion {
+    readonly pose: SoloFrame['poses'][number];
+    readonly tick: number;
+    readonly reduced: boolean;
+    readonly wave?: SwimWave;
+    readonly light: string;
+}
+
+export function pieceMotion({ pose, tick, reduced, wave, light }: Motion) {
+    function elapsed(part?: ObjectPart) {
+        if (!part || (reduced && wave && part.ability === 'Automatic')) {
+            return;
+        }
+        const track = pose.animations.find((entry) => entry.id === part.id);
+        return track && (tick - track.start) / 60;
+    }
+    return {
+        whole: (part?: ObjectPart) => samplePartPose(part, elapsed(part)),
+        apply({ surface, part, pivot }: Piece) {
+            wave?.apply(surface, reduced);
+            const time = elapsed(part);
+            transform(surface.mesh, pivot, samplePartPose(part, time, pose.turnDegrees));
+            const glow = time !== undefined && part?.ability === 'Light up'
+                ? part.light
+                : pose.lit && !reduced
+                ? light
+                : 0;
+            surface.mesh.material.emissive.set(glow);
+        }
+    };
 }

@@ -1,11 +1,14 @@
 import { createClip } from './animation.ts';
-import { partAbilities, type ObjectPart } from './part-selection.ts';
+import { clipAbilities, type ObjectPart } from './part-selection.ts';
 interface MotionFocus {
     readonly animate?: boolean;
     readonly part: ObjectPart;
     readonly save: (next: ObjectPart) => boolean;
 }
 export function MotionSettings({ part, save }: MotionFocus) {
+    if (part.ability === 'Follow turns') {
+        return null;
+    }
     return (
         <details>
             <summary>Motion and light</summary>
@@ -62,7 +65,7 @@ export function PartAbility({ part, save, animate }: MotionFocus) {
             <select
                 value={part.ability}
                 onChange={(event) => {
-                    const ability = partAbilities.find((value) => value === event.target.value);
+                    const ability = clipAbilities.find((value) => value === event.target.value);
                     if (!ability) {
                         return;
                     }
@@ -74,7 +77,7 @@ export function PartAbility({ part, save, animate }: MotionFocus) {
                     }
                 }}
             >
-                {partAbilities.filter((value) => !part.whole || value !== 'Light up').map((value) => (
+                {clipAbilities.filter((value) => !part.whole || value !== 'Light up').map((value) => (
                     <option key={value} value={value}>{animate ? starts[value] : value}</option>
                 ))}
             </select>

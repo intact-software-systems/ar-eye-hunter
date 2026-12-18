@@ -2,9 +2,11 @@ import { AREA, computeVolume, GRID_SIZE, type Sketch } from '../drawing/extrusio
 import { sameFaces } from '../materials/face-paint.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import { validateAnimation, type AnimationClip, type Axis, type PartPose } from './animation.ts';
+import { turnContacts } from './part-contacts.ts';
 import { computeFaceMask, computeMask, type FacePoint, type SelectionStroke } from './selection-mask.ts';
 
-export const partAbilities = ['Manual', 'Automatic', 'Interact', 'Touch', 'Approach', 'Light up'] as const;
+export const clipAbilities = ['Manual', 'Automatic', 'Interact', 'Touch', 'Approach', 'Light up'] as const;
+export const partAbilities = [...clipAbilities, 'Follow turns'] as const;
 export interface ObjectPart {
     readonly whole?: true;
     readonly id: string;
@@ -59,6 +61,7 @@ export interface PartTool {
     readonly blocks: readonly number[];
     readonly isolate: boolean;
     readonly animating?: true;
+    readonly turnPreview?: { readonly pivot: number | undefined; };
     readonly gesture?:
         | {
             readonly kind: 'Path';
@@ -105,6 +108,9 @@ export function validateParts(item: WorldObject): string[] {
             used.add(block);
         }
         issues.push(...validateAnimation(part));
+        if (part.ability === 'Follow turns' && !turnContacts(part, item.parts, cells).includes(part.pivot)) {
+            issues.push('Pick a pivot on one connected piece where it touches a fixed block.');
+        }
     }
     return issues;
 }

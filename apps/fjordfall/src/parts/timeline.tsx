@@ -12,6 +12,7 @@ import {
     type PartPose,
     type Triple
 } from './animation.ts';
+import { turnLimit } from './follow-turns.ts';
 import { MechanismTools } from './mechanism-tools.tsx';
 import type { ObjectPart } from './part-selection.ts';
 import { TransportTools } from './transport/transport-tools.tsx';
@@ -36,6 +37,16 @@ interface VectorField {
 
 export function Timeline(focus: TimelineFocus) {
     const { part, save } = focus;
+    if (part.ability === 'Follow turns') {
+        return (
+            <>
+                <small>Follows turns up to {turnLimit}° in solo play. Pick a pivot where the part joins the body.</small>
+                <button disabled={part.locked} onClick={() => save({ ...part, ability: 'Manual' })}>
+                    Stop following
+                </button>
+            </>
+        );
+    }
     function preset(name: typeof presets[number]) {
         const clip = createClip(name, part.axis, part.travel);
         save({ ...part, clip, ability: !part.clip && part.ability === 'Manual' ? 'Automatic' : part.ability });

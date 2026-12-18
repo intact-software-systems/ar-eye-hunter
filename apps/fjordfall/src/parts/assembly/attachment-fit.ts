@@ -1,10 +1,13 @@
 import {
     adjacentCell,
     AREA,
+    computeVolume,
     GRID_SIZE,
     MAX_DEPTH,
     type Volume
 } from '../../drawing/extrusion.ts';
+import type { WorldObject } from '../../world/fjord-world.ts';
+import { turnContacts, unsupportedBlocks } from '../part-contacts.ts';
 import { computeCentralPivot, type ObjectPart } from '../part-selection.ts';
 import type { Assembly } from './invention.ts';
 import { isSpinSupported } from './is-spin-supported.ts';
@@ -105,12 +108,7 @@ export function attachmentPivot(
 ): ObjectPart | string {
     const face = outward[side];
     // Independently animated parts stop the slide but cannot carry a sibling.
-    const moving = new Set<number>();
-    for (const support of base.parts ?? []) {
-        if (!support.whole && support.clip) {
-            support.blocks.forEach((block) => moving.add(block));
-        }
-    }
+    const moving = unsupportedBlocks(base.parts ?? []);
     const contacts = part.blocks.filter((block) => {
         const support = adjacentCell(block, face ^ 1);
         return volume.cells[support] && !moving.has(support);
@@ -129,8 +127,13 @@ export function attachmentPivot(
     return { ...part, pivot: nearestContact(contacts), axis: side === 'Top' || side === 'Bottom' ? 'x' : 'y' };
 }
 
-export function nearestContact(contacts: readonly number[]) {
-    const [x, y, z] = coordinates(computeCentralPivot(contacts));
+export function turnPivot(item: WorldObject, part: ObjectPart) {
+    const contacts = turnContacts(part, item.parts ?? [], computeVolume(item.sketch).cells);
+    return contacts.length ? nearestContact(contacts, part.pivot) : undefined;
+}
+
+export function nearestContact(contacts: readonly number[], target = computeCentralPivot(contacts)) {
+    const [x, y, z] = coordinates(target);
     function distance(block: number) {
         const [a, b, c] = coordinates(block);
         return (a - x) ** 2 + (b - y) ** 2 + (c - z) ** 2;

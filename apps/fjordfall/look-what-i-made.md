@@ -125,3 +125,15 @@ Use **Turn view** and **Test pivot** before you attach it. If there is
 no room, try a smaller size, another side or **Reset**. **Cancel**
 leaves the drawing alone. **Attach part** keeps the new piece editable.
 You can also choose one of your own saved drawings.
+
+### Let a tail follow a turn
+
+In solo **Actions → Animate**, choose a connected part that touches
+the body, such as a tail, rudder or wing. A part with its own animation
+keeps it until you choose **Remove clip**. Choose **Follow turns** to
+compare left, straight and right. **Keep turn** uses a fixed contact as
+an upright hinge. **Stop following** returns the part to manual control.
+
+Drive or fly a bend. The part trails the turn by up to 30 degrees and
+eases back as you go straight. For a neck bend or a wing fold you want
+to perform yourself, try [Teach a joint](the-magic-of-making.md#teach-a-joint).

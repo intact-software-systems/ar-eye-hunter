@@ -1,14 +1,10 @@
 import * as THREE from 'three';
 import { CraneMount } from './crane-mount.ts';
 import { creationFit } from './creation-fit.ts';
-import { createPieces, mountSurfaceArt, type Piece } from './creation-pieces.ts';
+import { createPieces, mountSurfaceArt, pieceMotion, transform, type Piece } from './creation-pieces.ts';
 
 import { BLOCK_SIZE, blockCenter, computeSize, computeVolume } from '../../drawing/extrusion.ts';
-import {
-    restPose,
-    sampleAnimation,
-    type PartPose
-} from '../../parts/animation.ts';
+import { restPose } from '../../parts/animation.ts';
 import type { ObjectPart, PartTool } from '../../parts/part-selection.ts';
 import type { SoloFrame } from '../../play/solo-play.ts';
 import type { GrowthStage } from '../../world/companion-choice.ts';
@@ -21,13 +17,6 @@ import { MountedTravelParts } from './mounted-travel-parts.ts';
 import { createPostParcel } from './post-parcel.ts';
 import { SwimWave } from './swim-wave.ts';
 
-function transform(mesh: THREE.Object3D, pivot: THREE.Vector3, pose: PartPose) {
-    mesh.position.copy(pivot).addScaledVector(new THREE.Vector3(...pose.translation), BLOCK_SIZE);
-    const [x, y, z] = pose.rotation;
-    const radians = Math.PI / 180;
-    mesh.rotation.set(x * radians, y * radians, z * radians);
-    mesh.scale.setScalar(pose.scale);
-}
 export class CreationMesh {
     readonly face?: MountedFace;
     readonly fin?: MountedFin;
@@ -127,31 +116,10 @@ export class CreationMesh {
             this.orientation.rotation.y = Math.PI;
         }
         this.wave?.advance(pose, tick);
-        const quiet = reduced && !!this.wave;
-        function activeTrack(part?: ObjectPart) {
-            if (!part || (quiet && part.ability === 'Automatic')) {
-                return;
-            }
-            return pose.animations.find((track) => track.id === part.id);
-        }
-        const parent = activeTrack(this.whole);
-        transform(
-            this.motion,
-            this.pivot,
-            parent && this.whole?.clip ? sampleAnimation(this.whole.clip, (tick - parent.start) / 60) : restPose
-        );
+        const motion = pieceMotion({ pose, tick, reduced, wave: this.wave, light: this.item.light });
+        transform(this.motion, this.pivot, motion.whole(this.whole));
         for (const piece of this.pieces) {
-            this.wave?.apply(piece.surface, reduced);
-            const part = piece.part;
-            const active = activeTrack(part);
-            const motion = active && part?.clip ? sampleAnimation(part.clip, (tick - active.start) / 60) : restPose;
-            transform(piece.surface.mesh, piece.pivot, motion);
-            const glow = active && part?.ability === 'Light up'
-                ? part.light
-                : pose.lit && !reduced
-                ? this.item.light
-                : 0;
-            piece.surface.mesh.material.emissive.set(glow);
+            motion.apply(piece);
         }
         this.face?.pose();
         this.growth?.pose();

@@ -1,3 +1,4 @@
+import { movesIndependently } from '../../parts/animation.ts';
 import type { BlockGrid } from '../../layers/block-projections.ts';
 import type { Drawing } from '../../layers/drawing-layers.ts';
 import { lockedDrawingBlocks } from '../../layers/locked-drawing-blocks.ts';
@@ -27,7 +28,7 @@ function protection(item: WorldObject, volume: Volume, source?: Drawing) {
     const locked = lockedDrawingBlocks(source, item, volume.cells);
     const parts = new Set<number>();
     for (const part of item.parts ?? []) {
-        if (part.locked || part.hidden || part.clip) {
+        if (part.locked || part.hidden || movesIndependently(part)) {
             for (const block of part.blocks) {
                 parts.add(block);
             }

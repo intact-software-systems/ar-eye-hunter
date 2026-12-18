@@ -87,6 +87,7 @@ export interface PlayFrame {
 
 export interface SoloFrame extends PlayFrame {
     readonly poses: readonly (Pose & {
+        readonly turnDegrees?: number;
         readonly parcel?: CompanionRoutine['parcel'];
         readonly swimTicks?: number;
         readonly travel?: { readonly flying: boolean; readonly metres: number; };

@@ -3,6 +3,7 @@ import { computeTravelSize } from '../abilities/travel-parts.ts';
 import { BLOCK_SIZE, blockCenter, computeSize, computeVolume } from '../drawing/extrusion.ts';
 import { fishProfile } from '../drawing/fish-profile.ts';
 import { animationRules } from '../parts/animation-rules.ts';
+import { TurnFollower } from '../parts/follow-turns.ts';
 import type { ObjectPart } from '../parts/part-selection.ts';
 import { supportAt } from '../terrain/voxel-world.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
@@ -20,6 +21,7 @@ import { resolveSwimHeading } from './swimming/resolve-swim-heading.ts';
 export class PlayObject {
     readonly item: WorldObject;
     readonly submarine: boolean;
+    readonly turn?: TurnFollower;
     readonly abilityRules;
     readonly material;
     readonly physics;
@@ -122,6 +124,9 @@ export class PlayObject {
             }
         }
         for (const part of item.parts ?? []) {
+            if (part.ability === 'Follow turns' && !part.hidden) {
+                this.turn ??= new TurnFollower(this.box.yaw);
+            }
             if (part.ability === 'Automatic') {
                 this.animations.set(part.id, 0);
             }

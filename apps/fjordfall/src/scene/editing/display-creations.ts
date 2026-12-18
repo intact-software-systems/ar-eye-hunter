@@ -59,7 +59,8 @@ function removeOutdated(stage: SceneStage, objects: readonly WorldObject[]) {
         const tool = stage.partTool?.object === id ? stage.partTool : undefined;
         if (
             entry.item !== current.get(id) || entry.tool?.blocks !== tool?.blocks ||
-            entry.tool?.isolate !== tool?.isolate || entry.tool?.part !== tool?.part
+            entry.tool?.isolate !== tool?.isolate || entry.tool?.part !== tool?.part ||
+            entry.tool?.turnPreview?.pivot !== tool?.turnPreview?.pivot
         ) {
             entry.dispose();
             stage.objects.delete(id);

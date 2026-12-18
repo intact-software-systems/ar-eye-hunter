@@ -4,6 +4,8 @@ import { PathControls } from './path-controls.tsx';
 
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import { saveAnimation, wholeCreation } from './animation-track.ts';
+import { turnPivot } from './assembly/attachment-fit.ts';
+import { turnLimit, turnPose } from './follow-turns.ts';
 import type { ObjectPart, PartTool } from './part-selection.ts';
 import { focusTool } from './selection-draft.ts';
 import { RecordingPreview, Timeline } from './timeline.tsx';
@@ -61,6 +63,10 @@ function MotionControls({ studio, item, part, tool }: MotionFocus) {
     if (part.hidden || part.locked) {
         return <p>Show and unlock this part in Parts to animate it.</p>;
     }
+    const canFollow = !studio.room && !part.whole && !part.clip && part.ability === 'Manual';
+    if (canFollow && tool.turnPreview && tool.part === part.id) {
+        return <TurnPreview studio={studio} item={item} part={part} tool={tool} />;
+    }
     function begin(gesture: PartTool['gesture']) {
         studio.partTool({ ...tool, pose: undefined, gesture });
     }
@@ -78,8 +84,24 @@ function MotionControls({ studio, item, part, tool }: MotionFocus) {
                 : <small>Place your creation to draw a path.</small>)}
             <small>Choose a motion or use Parts to select a tail, wing or wheel.</small>
 
-            <button onClick={() => begin({ kind: 'Record' })}>Record movement</button>
-            {!part.whole && <button onClick={() => begin({ kind: 'Record', axis: part.axis })}>Teach a joint</button>}
+            {canFollow && (
+                <button
+                    onClick={() =>
+                        studio.partTool({
+                            ...tool,
+                            pose: undefined,
+                            turnPreview: { pivot: turnPivot(item, part) }
+                        })}
+                >
+                    Follow turns
+                </button>
+            )}
+            {part.ability !== 'Follow turns' && (
+                <button onClick={() => begin({ kind: 'Record' })}>Record movement</button>
+            )}
+            {!part.whole && part.ability !== 'Follow turns' && (
+                <button onClick={() => begin({ kind: 'Record', axis: part.axis })}>Teach a joint</button>
+            )}
             {part.clip && <PartAbility part={part} save={save} animate />}
             {(part.clip || !part.whole) && <button onClick={() => begin({ kind: 'Pivot' })}>Pick pivot</button>}
             <Timeline key={part.id} studio={studio} part={part} save={save} />
@@ -136,4 +158,44 @@ function GestureReview({ studio, item, part, tool }: MotionFocus) {
         );
     }
     return null;
+}
+
+function TurnPreview({ studio, item, part, tool }: MotionFocus) {
+    const pivot = tool.turnPreview?.pivot;
+    function preview(degrees: number) {
+        studio.partTool({ ...tool, pose: turnPose(degrees) });
+    }
+    function close() {
+        studio.partTool({ ...tool, pose: undefined, turnPreview: undefined });
+    }
+    function keep() {
+        if (
+            pivot !== undefined &&
+            saveAnimation({ studio, item }, { ...part, pivot, ability: 'Follow turns', axis: 'y' })
+        ) {
+            close();
+        }
+    }
+    if (pivot === undefined) {
+        return (
+            <>
+                <small role="alert">Choose one connected piece that touches a fixed block.</small>
+                <button onClick={close}>Cancel</button>
+            </>
+        );
+    }
+    return (
+        <>
+            <small>{part.name} trails each turn by up to {turnLimit}° and settles straight in solo play.</small>
+            <div className="row">
+                <button onClick={() => preview(-turnLimit)}>Preview left</button>
+                <button onClick={() => preview(0)}>Straight</button>
+                <button onClick={() => preview(turnLimit)}>Preview right</button>
+            </div>
+            <div className="row">
+                <button onClick={close}>Cancel</button>
+                <button className="primary" onClick={keep}>Keep turn</button>
+            </div>
+        </>
+    );
 }

@@ -85,6 +85,9 @@ export function validateAnimation(part: ObjectPart) {
     if (clip && !matchesTransport(clip)) {
         issues.push('Refit this transport to match its motion.');
     }
+    if (part.ability === 'Follow turns') {
+        return clip || part.whole || part.axis !== 'y' ? ['Use an upright part without a clip to follow turns.'] : [];
+    }
     if (!clip && part.ability !== 'Manual' && part.ability !== 'Light up') {
         issues.push('Choose a clip for this part ability.');
     }
@@ -94,4 +97,8 @@ export function validateAnimation(part: ObjectPart) {
         issues.push('Choose distinct, increasing key times within the clip.');
     }
     return issues;
+}
+
+export function movesIndependently(part: ObjectPart) {
+    return !part.whole && (!!part.clip || part.ability === 'Follow turns');
 }
