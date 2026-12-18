@@ -76,3 +76,14 @@ the butterfly stays put so you can see the expression at rest.
 creation, use **Edit creation → Parts → Expression** to change it again.
 
 ![A smiling purple pebble in the Face workshop](first-play/smiling-pebble.png)
+
+## Move a smile
+
+A boot has more room for eyes above its heel than beside its toe.
+Use **Pick spot** to put the eyes where you want them. Choose **Details**
+and tap the four arrows beside a feature. Move the smile up and right.
+**Reset position** returns just that feature to the middle.
+**Done moving** lets you choose another detail. **Keep face** keeps
+the positions with the expression.
+
+![Adjusting the smile independently on a golden boot](first-play/boot-smile.png)

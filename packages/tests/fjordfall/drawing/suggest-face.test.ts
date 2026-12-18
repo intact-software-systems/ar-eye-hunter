@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
 
-import { suggestFace } from '../../../../apps/fjordfall/src/drawing/face-workshop.tsx';
+import { suggestFace } from '../../../../apps/fjordfall/src/drawing/suggest-face.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
@@ -41,4 +41,19 @@ it('keeps a chosen painted lid on the bottom row when reopening Face', () => {
 
 it('prefers the upper block of a tiny L even when the eye could fit on the ground row', () => {
     expect(suggestFace(drawing(3, 2))?.face).toBe(5);
+});
+
+it('leaves room for both eyes and brows on the shaft of a filled boot', () => {
+    const boot = drawing(35, 29);
+    const grid = boot.sketch.grid.map((_, point) => {
+        const row = Math.floor(point / 64);
+        return Number(row < 29 && point % 64 < (row < 19 ? 16 : 35));
+    });
+    const design = suggestFace({ ...boot, sketch: { ...boot.sketch, grid } })!;
+    const block = Math.floor(design.face / 6);
+    // A pair spans 11.2 blocks at this scale. Keep six supporting blocks either way.
+    const column = block % 64;
+    expect(column - 6).toBeGreaterThanOrEqual(0);
+    expect(column + 6).toBeLessThan(16);
+    expect(Math.floor(block / 64)).toBeLessThan(19);
 });

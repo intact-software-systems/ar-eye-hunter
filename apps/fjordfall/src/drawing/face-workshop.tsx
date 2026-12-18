@@ -7,16 +7,15 @@ import {
     useState
 } from 'react';
 
-import { PartColours, partColours } from '../abilities/part-colours.tsx';
-import { projectBlocks, resolveDrawingSide } from '../layers/block-projections.ts';
+import { PartColours } from '../abilities/part-colours.tsx';
 import { pipEyes } from '../scene/face/face-expression.ts';
 import type { FjordScene } from '../scene/fjord-scene.ts';
 import { PreviewCanvas } from '../scene/preview-canvas.tsx';
 import type { FaceDesign, WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
-import { isExposedFace } from './block-mount.ts';
-import { faceDetails } from './face-details.ts';
+import { ExpressionDetails } from './expression-details.tsx';
 import { MountPicker } from './mount-picker.tsx';
+import { newFace, suggestFace } from './suggest-face.ts';
 import './face-workshop.css';
 
 interface FaceProps {
@@ -28,43 +27,6 @@ interface SessionProps extends FaceProps {
     readonly close: () => void;
     readonly borrow?: (item: WorldObject) => void;
     readonly back?: () => void;
-}
-
-function newFace(face: number): FaceDesign {
-    return { version: 1, face, personality: 'Curious', style: 'Eye', tint: partColours.Aqua, flip: false };
-}
-
-export function suggestFace(source: WorldObject): FaceDesign | undefined {
-    if (source.faceDesign) {
-        return source.faceDesign;
-    }
-    const projections = projectBlocks(source);
-    const drawing = projections[resolveDrawingSide(source.forward)];
-    // Reserve half the larger single eye's span even when the visitor starts with a pair.
-    const radius = Math.max(drawing.width, drawing.height) * .1;
-    const clearance = Math.max(1, radius);
-    const view = drawing.height - .5 < radius ? projections.Top : drawing;
-    // A hidden upper part may leave only low supports. Keep the highest exposed row eligible.
-    const exposed = view.blocks.map((block) => isExposedFace(block * 6 + view.face, view.volume.cells));
-    const highestRow = Math.floor(exposed.indexOf(true) / view.width);
-    const lowestCenter = view === drawing ? Math.max(highestRow + .5, view.height - clearance) : view.height;
-    let best = Infinity;
-    let suggested: FaceDesign | undefined;
-    for (const [point, block] of view.blocks.entries()) {
-        const rowCenter = Math.floor(point / view.width) + .5;
-        const candidate = block * 6 + view.face;
-        if (rowCenter > lowestCenter || !exposed[point]) {
-            continue;
-        }
-        const x = point % view.width + .5 - view.width / 2;
-        const y = rowCenter - view.height * .4;
-        const distance = x * x + y * y;
-        if (distance < best) {
-            suggested = newFace(candidate);
-            best = distance;
-        }
-    }
-    return suggested;
 }
 
 export function EditFace(props: FaceProps) {
@@ -241,16 +203,7 @@ interface FaceAppearanceProps {
 function FaceAppearance({ design, change }: FaceAppearanceProps) {
     const [details, show] = useState(false);
     if (details) {
-        return (
-            <>
-                <button onClick={() => show(false)}>Back to eyes</button>
-                <div className="face-details">
-                    <DetailChoice name="brows" label="Brows" design={design} change={change} />
-                    <DetailChoice name="nose" label="Nose" design={design} change={change} />
-                    <DetailChoice name="mouth" label="Mouth" design={design} change={change} />
-                </div>
-            </>
-        );
+        return <ExpressionDetails design={design} change={change} back={() => show(false)} />;
     }
     return (
         <>
@@ -290,28 +243,5 @@ function FaceAppearance({ design, change }: FaceAppearanceProps) {
                 choose={(tint) => change({ ...design, tint })}
             />
         </>
-    );
-}
-
-interface DetailProps extends FaceAppearanceProps {
-    readonly name: keyof typeof faceDetails;
-    readonly label: string;
-}
-
-function DetailChoice({ name, label, design, change }: DetailProps) {
-    const choices = faceDetails[name];
-    function choose(value: string) {
-        const { [name]: previous, ...rest } = design;
-        const selected = choices.find((choice) => choice === value);
-        change(selected ? { ...rest, [name]: selected } : rest);
-    }
-    return (
-        <label>
-            {label}
-            <select value={design[name] ?? ''} onChange={(event) => choose(event.target.value)}>
-                <option value="">None</option>
-                {choices.map((choice) => <option key={choice}>{choice}</option>)}
-            </select>
-        </label>
     );
 }

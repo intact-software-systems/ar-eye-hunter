@@ -2,7 +2,7 @@ import { setAbility, type AbilitySettings } from '../abilities/ability.ts';
 import type { Gait } from '../abilities/travel-design.ts';
 import type { WorldEffect } from '../abilities/world-effect.ts';
 import { createSketch, type Sketch } from '../drawing/extrusion.ts';
-import type { faceDetails } from '../drawing/face-details.ts';
+import type { faceDetails, FeaturePosition } from '../drawing/face-details.ts';
 import type { PaintProperties, surfaceEffects } from '../drawing/palette.ts';
 import type { GameDefinition } from '../games/game-definition.ts';
 import { bakedSketch, type Drawing } from '../layers/drawing-layers.ts';
@@ -46,6 +46,7 @@ interface BlockMount {
     readonly tint: number;
 }
 export interface FaceDesign extends BlockMount {
+    readonly positions?: Readonly<Partial<Record<keyof typeof faceDetails, FeaturePosition>>>;
     readonly brows?: typeof faceDetails.brows[number];
     readonly nose?: typeof faceDetails.nose[number];
     readonly mouth?: typeof faceDetails.mouth[number];

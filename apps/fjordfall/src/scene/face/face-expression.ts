@@ -25,7 +25,10 @@ interface EyePose {
     readonly shy: boolean;
 }
 export namespace FaceExpression {
-    export type Design = Pick<FaceDesign, 'style' | 'personality' | 'tint' | 'flip' | 'brows' | 'nose' | 'mouth'>;
+    export type Design = Pick<
+        FaceDesign,
+        'style' | 'personality' | 'tint' | 'flip' | 'brows' | 'nose' | 'mouth' | 'positions'
+    >;
 }
 export class FaceExpression {
     readonly root = new THREE.Group();
