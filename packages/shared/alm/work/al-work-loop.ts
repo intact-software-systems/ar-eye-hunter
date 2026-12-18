@@ -478,8 +478,9 @@ export class ALWorkLoop<TSuccession = never> {
     }
 
     /**
-     * Aborts once this loop loses the claim of the row at `key` to a renewal that found it taken over: work that waits
-     * on the claim stops, and its outcome is discarded. Already aborted for a row the loop holds no claim on.
+     * Aborts once this loop loses the claim of the row at `key`, to a renewal that found it taken over, ended or
+     * expired: work that waits on the claim stops, and its outcome is discarded. Already aborted for a row the loop
+     * holds no claim on.
      */
     getClaimSignal(key: Key): AbortSignal {
         return this.leases.getSignal(key);
@@ -727,7 +728,7 @@ export class ALWorkLoop<TSuccession = never> {
             const attempt = grouped?.get(claim);
             await this.leases.renewIfDue();
             if (!this.leases.isHeld(claim) && attempt === undefined) {
-                // Its renewal found the row taken over: running it would run the row twice.
+                // Its renewal found the claim lost: running it could run the row twice, or run an ended row.
                 continue;
             }
             if (this.shutdown.signal.aborted && attempt === undefined) {

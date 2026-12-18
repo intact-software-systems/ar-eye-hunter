@@ -258,8 +258,9 @@ export class ALOutboundMessageEffects<TPrepared> {
     }
 
     /**
-     * An attempt its lost claim cancelled: the owner that reserved the row since runs it again, so the message is not
-     * over, and the outcome is discarded with the release the lost claim skips.
+     * An attempt its lost claim cancelled. The claim may have been taken over, ended or expired, so whether anyone runs
+     * the row again is not known here: this owner does not, and the outcome is discarded with the release the lost
+     * claim skips. The attempt does not end the message either; the row's state decides that.
      */
     private writeLostClaimAttempt(
         send: ALOutboundMessageEffects.PreparedSend<TPrepared>,
@@ -272,8 +273,9 @@ export class ALOutboundMessageEffects<TPrepared> {
             attemptId: send.attemptId,
             outcome: 'cancelled',
             submissionAttempted,
-            detail: 'The claim of its work row was lost; the owner that holds the row now runs it again.',
-            willRetry: true
+            detail:
+                'The claim of its work row was lost (taken over, ended or expired): this owner does not run it again.',
+            willRetry: false
         });
         return { status: 'not-ready', readyAtMs: this.readNowMs() };
     }

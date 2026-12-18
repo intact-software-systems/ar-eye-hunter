@@ -562,7 +562,7 @@ every session the page opens. The event's `data` is the event itself:
 - the outbound `effect-drain` also carries three of the inbound one's phases
   below, `claimDurationMs`, `runDurationMs` and `releaseDurationMs`, then
   `lostClaimCount`, and its `startedAtMs`. `lostClaimCount` is the claims the
-  work loop's renewals found taken over since the drain it last stated, a claim
+  work loop's renewals found lost (taken over, ended or expired) since the drain it last stated, a claim
   retained after its batch among them: each released nothing, and its outcome is
   in none of the counts. The inbound `effect-drain` does not carry it. It has no `selectionDurationMs` or `queueWaitMs`: the outbound
   owner reserves straight from the queue, so it reads no page and sees no row's

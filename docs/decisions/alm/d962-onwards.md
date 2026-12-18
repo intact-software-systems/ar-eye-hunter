@@ -4845,9 +4845,11 @@ The third question and its options, word for word as put to the maintainer on 20
     (`packages/shared/alm/receipt-record/al-receipt-record-worker.ts`, `diagnostics: undefined`). A
     lost claim's outcome leaves the batch's counts and the completed keys the readiness memory reads.
     A claim found lost before its turn in a batch is not run. A prepared send its loss cancels states
-    `attempt-settled` `cancelled` with `willRetry: true` and a detail naming the lost claim
+    `attempt-settled` `cancelled` with `willRetry: false` and a detail naming the lost claim
     (`packages/shared/alm/outbound/al-outbound-message-effects.ts`), not the disposal's or the
-    sender's cancel: the owner that holds the row runs it again. An application callback already
+    sender's cancel: a claim is lost when its row was taken over, ended or expired, so this owner
+    does not run it again and cannot say whether another does. The lost attempt watches no
+    held-send deadline (`al-outbound-held-send-deadlines.ts`). An application callback already
     running cannot be stopped; only its outcome is discarded.
   - **The registry.** Ruling 1's write is recorded in the `rows` of the three stores' entries of
     `docs/app-inbox-direct-write-registry.md`, with the question and answer; no store's review

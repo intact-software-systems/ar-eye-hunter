@@ -49,7 +49,8 @@ evidence test above is the proof that one loses its claim. The paths that can ge
   - For each row still RESERVED exactly as observed, it sets `dequeueAudit.startTs` to the store's
     own clock and returns the new snapshot. This uses the observed-entry comparison the release
     already uses (`hasSameResourceEntryValue`).
-  - A row left out of the answer is a lost claim.
+  - A row left out of the answer is a lost claim: taken over by another owner, or released,
+    removed or expired.
   - PostgreSQL does it in one `update ... set start_ts = now() at time zone 'UTC' ... returning *`,
     the clock expression its reservations write and its sweep compares against.
   - `replaceIfObserved` does not fit. It writes the caller's whole row with a start time from the
@@ -170,10 +171,13 @@ Where the build differs from the design above, or says more:
   touch. Nor is it visible on the receipt record, whose loop states no diagnostics
   (`al-receipt-record-worker.ts`, `diagnostics: undefined`). A lost claim's outcome is in none of
   the batch's outcome counts, nor in the completed keys the readiness memory reads.
-- **A lost claim's attempt says it will be retried.** Its signal aborts with its own reason
-  (`isALWorkClaimLost`). A prepared send it cancels states `attempt-settled` `cancelled` with
-  `willRetry: true` and a detail naming the lost claim, not the disposal's or the sender's cancel:
-  the owner that holds the row runs it again.
+- **A lost claim's attempt says this owner does not retry it.** Its signal aborts with its own
+  reason (`isALWorkClaimLost`). A prepared send it cancels states `attempt-settled` `cancelled`
+  with `willRetry: false` and a detail naming the lost claim, not the disposal's or the sender's
+  cancel. A claim is lost when its row was taken over, ended or expired, so whether anyone runs it
+  again is not known; `willRetry: false` is the statement true in all three (review round 2;
+  `willRetry` on a `cancelled` attempt changes no handle state). The lost attempt watches no
+  held-send deadline and leaves a later attempt's watch of its row in place.
 - **A batch that throws lets its claims lapse.** Its release drops every claim still held that it
   neither released nor retained; the row waits for its lease to end, as before renewal. Disposal
   joins the batch and the retained releases, so no renewal timer outlives it.

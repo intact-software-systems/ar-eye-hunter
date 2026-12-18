@@ -207,8 +207,8 @@ function createALReceiptRecordWorkPort(
 /**
  * Every release of the record's work passes here, the finalization sweep's among them, so an ended row the queue
  * gives up on is counted once its release is written. A release the queue drops because another instance recovered
- * that row is counted too. A claim the loop's renewal found lost never reaches here: the owner that holds its row
- * runs it again, and counts it on its own release.
+ * that row is counted too. A claim the loop's renewal found lost (taken over, ended or expired) never reaches
+ * here: an owner that took the row over counts it on its own release.
  */
 async function releaseALReceiptRecordWork(
     port: ALWorkQueuePort,

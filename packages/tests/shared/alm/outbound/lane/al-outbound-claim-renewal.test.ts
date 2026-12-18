@@ -131,7 +131,7 @@ describe('an outbound claim its work loop renews', () => {
     });
 
     it.each<LostPreparedSendStage>(['in-carrier', 'before-carrier'])(
-        'states a prepared send its lost claim aborted %s as cancelled with a retry by the row\'s owner, and releases nothing',
+        'states a prepared send its lost claim aborted %s as cancelled, not retried by its lost owner, and releases nothing',
         async (stage) => {
             const lost = await startLostPreparedSend(`send-lost-${stage}`, stage);
 
@@ -146,8 +146,8 @@ describe('an outbound claim its work loop renews', () => {
             }).toEqual({
                 settled: [{
                     outcome: 'cancelled',
-                    detail: 'The claim of its work row was lost; the owner that holds the row now runs it again.',
-                    willRetry: true
+                    detail: 'The claim of its work row was lost (taken over, ended or expired): this owner does not run it again.',
+                    willRetry: false
                 }],
                 drain: { completed: 0, lost: 1 },
                 status: EntityStatus.COMPLETED

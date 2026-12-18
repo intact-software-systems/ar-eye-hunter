@@ -6,8 +6,14 @@ import type { ALWorkClaim, ALWorkLease, ALWorkQueuePort, ALWorkRelease } from '.
 /** A failed renewal is tried again this share of the lease later: a few tries before the lease it renews ends. */
 const AL_WORK_RENEWAL_RETRY_LEASE_DIVISOR = 10;
 
-/** The reason a lost claim's signal aborts with: another owner reserved its row since, and runs it again. */
-const AL_WORK_CLAIM_LOST = new DOMException('The claim of its work row was lost to another owner.', 'AbortError');
+/**
+ * The reason a lost claim's signal aborts with: the renewal left its row out, because another owner reserved it since,
+ * or it was released, removed or expired.
+ */
+const AL_WORK_CLAIM_LOST = new DOMException(
+    'The claim of its work row was lost (taken over, ended or expired).',
+    'AbortError'
+);
 
 /** Whether the signal aborted because its claim was lost, not because its work was cancelled or its runtime disposed. */
 export function isALWorkClaimLost(signal: AbortSignal): boolean {

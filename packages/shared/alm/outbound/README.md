@@ -1957,10 +1957,11 @@ still terminates with its own `attempt-settled` (`outcome: 'cancelled'`, `willRe
 false`) -- stated directly when the abort lands before the carrier runs (inside the
 admission-store reads `writeAttemptedSend` makes first), or by the carrier's own
 settlement when it lands during or after the send. The loss of the attempt's work claim (a renewal found the
-row reserved by another owner) aborts the same signal, but that attempt states `outcome: 'cancelled'` with
-`willRetry: true` and a detail naming the lost claim, whether the abort lands before the carrier runs or the
-carrier answers `cancelled` to it: the owner that holds the row now runs it again, and the lost claim releases
-nothing. The page remembers the cancel for
+row taken over by another owner, ended or expired) aborts the same signal, and that attempt states `outcome:
+'cancelled'` with `willRetry: false` and a detail naming the lost claim, whether the abort lands before the carrier
+runs or the carrier answers `cancelled` to it: this owner does not run the row again, and whether another does is
+not known here. The lost claim releases nothing and watches no deadline: the row's owner, if any, settles the
+message. The page remembers the cancel for
 `DEFAULT_AL_REPOSITORY_TTL_MS` (60 minutes, D181), which is its own immediate guard, and the lane that holds
 the message ends it where it is stored, in a commit the cancel starts and `dispose` joins, so the next owner
 drains nothing for it (D752). `handOver(msgId)` aborts the same signal, ends the message the same way and
