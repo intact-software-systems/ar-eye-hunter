@@ -7,6 +7,7 @@ import {
 } from './studio-controls.ts';
 
 test('turn a violet oval into a dragon and keep the original on its own layer', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
     await button(page, 'Start drawing').click();
     await button(page, 'Draw mine').click();
@@ -74,10 +75,36 @@ test('turn a violet oval into a dragon and keep the original on its own layer', 
     await button(page, 'Make 3D').click();
     await expect(page.getByLabel('Creation workshop', { exact: true })).toBeVisible();
     await picture(page, 'dragon-3d');
+    await button(page, 'Shape').click();
+    await expect(button(page, 'Try round body')).toBeVisible();
+    await button(page, 'Try round body').click();
+    const depth = page.getByRole('slider', { name: /Depth limit/ });
+    await expect(depth).toHaveValue('16');
+    await button(page, 'Undo choice').click();
+    await expect(depth).toHaveValue('6');
+    await button(page, 'Round depth').click();
+    await expect(depth).toHaveValue('16');
+    await button(page, 'Use shape').click();
+    for (const angle of ['Front', 'Top', 'Side', '3D']) {
+        await button(page, 'Camera').click();
+        await button(page, angle).click();
+        await button(page, 'Done').click();
+        await picture(page, 'rounded-dragon-' + angle);
+    }
     const { world } = await worldFile(page);
     expect(world.sketch.layers).toHaveLength(2);
     const [oval, dragon] = world.sketch.layers!;
     expect(oval.grid).toEqual(original.grid);
     expect(dragon.name).toBe('Dragon');
     expect(dragon.grid.some(Boolean)).toBe(true);
+    await button(page, 'Close').click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.evaluate(async () => (await navigator.serviceWorker.ready).active?.state);
+    await page.context().setOffline(true);
+    await page.reload();
+    const placed = (await worldFile(page)).world.objects[0].sketch;
+    expect(placed.depth).toBe(16);
+    expect(placed.grid).toEqual(world.sketch.grid);
 });

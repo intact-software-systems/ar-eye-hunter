@@ -217,7 +217,7 @@ it('tapers a long dragon tail and keeps both feet joined to its broad torso', ()
     }
 });
 
-it('uses round depth only for unlayered Soft and keeps thin strokes thin at maximum depth', () => {
+it('keeps thin strokes thin at maximum depth on plain and uniform layered drawings', () => {
     const grid = createSketch().grid.slice();
     for (let width = 1; width <= 5; width++) {
         for (let y = 0; y < width; y++) {
@@ -231,12 +231,46 @@ it('uses round depth only for unlayered Soft and keeps thin strokes thin at maxi
         expect(previewSketch(drawing, [], { ...choice, profile }).depth).toBe(6);
     }
     const layered = composeDrawing([{ ...drawingLayer('edge', 1), depth: 3, grid }]);
-    expect(previewSketch(layered, [], { ...choice, profile: 'Soft' }).depth).toBe(3);
     const soft = previewSketch(drawing, [], { ...choice, profile: 'Soft' });
+    expect(previewSketch(layered, [], { ...choice, profile: 'Soft' })).toEqual(soft);
     const { cells } = computeVolume(soft);
     for (let width = 1; width <= 5; width++) {
         const middle = Math.floor(width / 2) * 64 + width * 10 + 3;
         expect(Math.abs(occupiedDepth(cells, middle) - width)).toBeLessThanOrEqual(1);
+    }
+});
+
+it('rounds a layered body with an open handle and preserves both walls of a hollow seam', () => {
+    const blank = createSketch().grid;
+    const body = blank.map((_, i) => i % 64 < 12 && i < 18 * 64 ? 5 : 0);
+    const wing = blank.map((_, i) => i % 64 >= 12 && i % 64 < 22 && i < 18 * 64 ? 9 : 0);
+    const handle = computeStroke(wing, { tool: 'Rectangle', points: [4 * 64 + 21, 12 * 64 + 31], ink: 9 });
+    const drawing = composeDrawing([
+        { ...drawingLayer('body', 1), grid: body },
+        { ...drawingLayer('wing', 2), grid: handle }
+    ]);
+    const before = structuredClone(drawing);
+    const regions = computeOutlineRegions(drawing);
+    const choice = { open: [regions[0].id], ink: 1, depth: computeRoundDepth(drawing.grid) };
+    const soft = previewSketch(drawing, regions, { ...choice, profile: 'Soft' });
+    expect(soft.depth).toBe(16);
+    const { cells } = computeVolume(soft);
+    expect(occupiedDepth(cells, 8 * 64 + 11)).toBe(16);
+    expect(occupiedDepth(cells, 8 * 64 + 31)).toBe(2);
+    expect(occupiedDepth(cells, 8 * 64 + 26)).toBe(0);
+    const hollow = previewSketch(drawing, regions, { ...choice, profile: 'Hollow' });
+    const seam = 12 * 4096 + 8 * 64 + 11;
+    expect([...computeVolume(hollow).cells.slice(seam - 1, seam + 3)]).toEqual([0, 5, 9, 0]);
+    expect(drawing).toEqual(before);
+});
+
+it('refuses to stretch layers with authored depth, hidden or locked content, or overlapping paint', () => {
+    const base = { ...drawingLayer('body', 1), grid: createSketch().grid.with(12, 4) };
+    const detail = { ...drawingLayer('detail', 2), grid: createSketch().grid.with(13, 2) };
+    for (const change of [{ depth: 3 }, { offset: 1 }, { visible: false }, { locked: true }, { grid: base.grid }]) {
+        const drawing = composeDrawing([base, { ...detail, ...change }]);
+        const soft = previewSketch(drawing, [], { profile: 'Soft', ink: 1, open: [], depth: 12 });
+        expect(soft.depth).toBe(drawing.depth);
     }
 });
 

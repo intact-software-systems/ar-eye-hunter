@@ -7,6 +7,7 @@ import {
 } from '../../drawing/outline-options.ts';
 import { computeOutlineRegions, type OutlineRegion } from '../../drawing/outline-regions.ts';
 import {
+    canAdjustOutlineDepth,
     resolveFillInk,
     type OutlineChoice
 } from '../../drawing/outline-volume.ts';
@@ -36,10 +37,14 @@ export function suggestOutline(item: WorldObject, drawing: Drawing) {
     if (!hasBody || protectionReason(item, drawing)) {
         return;
     }
-    return createOutlinePreview(item, drawing, regions);
+    return createOutlinePreview(item, drawing, { regions, round: false });
 }
 
-export function outline(session: StudioSession, action: OutlineEdit | 'open' | 'cancel' | 'accept') {
+export function canTryRoundBody(item: WorldObject, drawing: Drawing) {
+    return canAdjustOutlineDepth(drawing) && !protectionReason(item, drawing);
+}
+
+export function outline(session: StudioSession, action: OutlineEdit | 'open' | 'try-round' | 'cancel' | 'accept') {
     const { outline: preview, draft, draftSource, mode, busy, revision } = session.view;
     if (action === 'cancel') {
         session.publish({ outline: undefined, notice: '' });
@@ -48,9 +53,13 @@ export function outline(session: StudioSession, action: OutlineEdit | 'open' | '
     if (session.room || !draft || !draftSource || mode !== 'Create' || busy || revision || session.archiving) {
         return;
     }
-    if (action === 'open') {
+    if (action === 'open' || action === 'try-round') {
+        const round = action === 'try-round';
+        if (round && !canTryRoundBody(draft, draftSource)) {
+            return;
+        }
         const regions = computeOutlineRegions(draftSource);
-        const outline = createOutlinePreview(draft, draftSource, regions);
+        const outline = createOutlinePreview(draft, draftSource, { regions, round });
         session.publish({ outline, notice: '', tool: 'Orbit', partTool: undefined });
         return;
     }
@@ -73,11 +82,16 @@ export function outline(session: StudioSession, action: OutlineEdit | 'open' | '
     update(session, preview.model);
 }
 
-function createOutlinePreview(item: WorldObject, drawing: Drawing, regions: readonly OutlineRegion[]): OutlinePreview {
+interface OutlineStart {
+    readonly regions: readonly OutlineRegion[];
+    readonly round: boolean;
+}
+
+function createOutlinePreview(item: WorldObject, drawing: Drawing, { regions, round }: OutlineStart): OutlinePreview {
     const choice: OutlineChoice = {
         profile: 'Soft',
         ink: resolveFillInk(drawing),
-        open: regions.filter((region) => region.nested).map((region) => region.id)
+        open: regions.filter((region) => round || region.nested).map((region) => region.id)
     };
     const blocked = protectionReason(item, drawing);
     const options = computeOutlineOptions(drawing, regions, choice);
@@ -99,7 +113,17 @@ function createOutlinePreview(item: WorldObject, drawing: Drawing, regions: read
             sketch
         }
         : { ...item, sketch };
-    return { model, options, choice, regions, previous: [], repair: findRepair(drawing), joined: false, blocked };
+    const preview = {
+        model,
+        options,
+        choice,
+        regions,
+        previous: [],
+        repair: findRepair(drawing),
+        joined: false,
+        blocked
+    };
+    return round ? changeOutlineChoice(preview, drawing, 'round') : preview;
 }
 
 function protectionReason(item: WorldObject, drawing: Drawing) {

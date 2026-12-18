@@ -274,3 +274,26 @@ it('restores the hollow model when undoing an opening that removed its last cavi
     expect(studio.snapshot().outline!.model.sketch).toEqual(soft);
     await studio.dispose();
 });
+
+it('tries a rounded body without filling a handle or changing the source, even after undo', async () => {
+    const studio = await openStudio();
+    const body = drawing.grid.map((_, index) => {
+        const x = index % 64;
+        const y = Math.floor(index / 64);
+        return x < 20 && y < 20 || x >= 20 && x < 31 && (y === 6 || y === 12 || x === 30 && y > 6 && y < 12) ? 3 : 0;
+    });
+    studio.paint({ ...drawing, grid: body });
+    studio.create();
+    studio.outline('try-round');
+    const preview = studio.snapshot().outline!;
+    expect(preview.model.sketch.depth).toBe(16);
+    expect(preview.model.sketch.grid).toEqual(body);
+    studio.outline('undo');
+    expect(studio.snapshot().outline!.model.sketch.depth).toBe(drawing.depth);
+    expect(studio.snapshot().outline!.model.sketch.grid).toEqual(body);
+    studio.outline('round');
+    studio.outline('accept');
+    expect(studio.selection!.sketch.depth).toBe(16);
+    expect(studio.snapshot().world.sketch).toEqual({ ...drawing, grid: body });
+    await studio.dispose();
+});

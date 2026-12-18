@@ -93,3 +93,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ89](fjordfall/fj89.md#fj89) Show where an editable copy will go before starting play — In force
 - [FJ90](fjordfall/fj90.md#fj90) Keep small drawings readable in moonlit water — In force
 - [FJ91](fjordfall/fj91.md#fj91) Fit editable ideas around the player’s drawing — In force
+- [FJ92](fjordfall/fj92.md#fj92) Round uniform layers while keeping original ink and openings — In force

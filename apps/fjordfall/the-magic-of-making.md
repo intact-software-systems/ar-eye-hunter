@@ -19,3 +19,19 @@ oval, repaint a wing or undo. Choose **Make 3D** and turn your creation.
 Ideas need an unused layer and room around the drawing. Near a paper edge
 you may see fewer choices. With a full page try a smaller drawing. Use the
 wand before sculpting blocks or painting individual faces.
+
+## Give the dragon a round belly
+
+From **Make 3D**, open **Shape → Try round body**. Turn the dragon. Its
+belly fills out while the horns stay slim. The preview leaves openings
+alone. Try **Undo choice**, then **Round depth** or adjust the slider.
+Choose **Use shape** to keep it or **Cancel preview** to go back.
+
+| Front | Side | Top | Turned |
+| --- | --- | --- | --- |
+| ![Original outline](first-play/ideas-round-Front.png) | ![Rounded belly](first-play/ideas-round-Side.png) | ![Thin wings](first-play/ideas-round-Top.png) | ![Dragon at sixteen blocks](first-play/ideas-round-3D.png) |
+
+Try this before attaching moving parts or sculpting. Separate layers can
+round together when they are visible, unlocked, equally deep and have no
+offset or overlapping marks. For a hollow cup, choose **Preview shape**
+to decide which openings to fill. Your paper drawing remains editable.

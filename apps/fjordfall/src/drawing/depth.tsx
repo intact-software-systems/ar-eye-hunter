@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { ProjectionEditor } from '../layers/projection-editor.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
+import { canTryRoundBody } from '../world/studio/outline-preview.ts';
 import {
     computeSize,
     computeVolume,
@@ -124,6 +125,8 @@ function ShapeMenu({ choices, change }: ShapeMenuProps) {
 }
 
 function SurfaceChoice({ studio, item }: DepthProps) {
+    const { draftSource } = studio.snapshot();
+    const round = useMemo(() => draftSource && canTryRoundBody(item, draftSource), [item, draftSource]);
     function choose(smooth: boolean) {
         const { surface, ...blocky } = item;
         if ((surface === 'Smooth') === smooth || studio.snapshot().draft !== item) {
@@ -136,6 +139,7 @@ function SurfaceChoice({ studio, item }: DepthProps) {
             Surface
             <button aria-pressed={!item.surface} onClick={() => choose(false)}>Blocky</button>
             <button aria-pressed={item.surface === 'Smooth'} onClick={() => choose(true)}>Smooth</button>
+            {round && !studio.room && <button onClick={() => studio.outline('try-round')}>Try round body</button>}
         </div>
     );
 }

@@ -3,6 +3,7 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { computeOutlineOptions, toOutlineSketch } from '../../drawing/outline-options.ts';
 import { computeOutlineRegions } from '../../drawing/outline-regions.ts';
 import {
+    canAdjustOutlineDepth,
     computeRoundDepth,
     isOutlineDepth,
     type OutlineChoice
@@ -103,7 +104,7 @@ function resolveChoice(
 }
 
 function resolveDepthChoice(preview: OutlinePreview, source: Drawing, action: DepthChoice): OutlineChoice | undefined {
-    if (source.layers || preview.choice.profile !== 'Soft') {
+    if (preview.choice.profile !== 'Soft' || !canAdjustOutlineDepth(source)) {
         return;
     }
     const sketch = preview.model.sketch;

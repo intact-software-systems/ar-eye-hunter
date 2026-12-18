@@ -77,6 +77,23 @@ export function isOutlineDepth(depth: number) {
     return Number.isInteger(depth) && depth > 0 && depth <= MAX_DEPTH;
 }
 
+export function canAdjustOutlineDepth(drawing: Drawing): boolean {
+    if (!drawing.layers) {
+        return true;
+    }
+    const uniform = drawing.layers.every((layer) =>
+        layer.visible && !layer.locked && layer.offset === 0 && layer.depth === drawing.depth
+    );
+    // A stacked pixel appears once in the composite and once per painted layer.
+    const painted = drawing.layers.reduce((count, layer) => count + countMarks(layer.grid), 0);
+    return uniform && !drawing.faceInks && !drawing.faceFinishes && !Object.keys(drawing.overrides).length &&
+        painted === countMarks(drawing.grid);
+}
+
+function countMarks(grid: readonly number[]) {
+    return grid.reduce((total, ink) => total + Number(Boolean(ink)), 0);
+}
+
 export function computeOutlineVolume(
     drawing: Drawing,
     regions: readonly OutlineRegion[],
@@ -84,11 +101,17 @@ export function computeOutlineVolume(
 ): OutlineVolume {
     const open = new Set(choice.open);
     const filled = regions.filter((region) => !open.has(region.id));
-    const { drawing: body, owners } = fillRegions(drawing, filled, choice.ink);
+    const { drawing: body, owners: originalOwners } = fillRegions(drawing, filled, choice.ink);
     const blocky = bakedSketch(drawing);
     const solid = filled.length ? bakedSketch(body) : blocky;
     const depth = choice.depth ?? solid.depth;
-    const shape = !owners && depth !== solid.depth && isOutlineDepth(depth) ? { ...solid, depth } : solid;
+    const shape = depth !== solid.depth && isOutlineDepth(depth) && canAdjustOutlineDepth(drawing)
+        ? { ...solid, depth }
+        : solid;
+    // Every column on an adjustable layered drawing has the same owner at every depth.
+    const owners = originalOwners && shape !== solid
+        ? Array.from({ length: AREA * depth }, (_, index) => originalOwners[index % AREA])
+        : originalOwners;
     const columns = computeOutlineColumns(shape, owners, choice.thickness);
     return { blocky, solid, shape, owners, columns };
 }

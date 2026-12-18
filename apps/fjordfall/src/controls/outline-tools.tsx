@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { DepthSlider } from '../drawing/depth.tsx';
 import { GRID_SIZE } from '../drawing/extrusion.ts';
+import { canAdjustOutlineDepth } from '../drawing/outline-volume.ts';
 import { colourNames } from '../drawing/palette.ts';
 import { DrawingPixels } from '../layers/drawing-pixels.tsx';
 import type { Studio } from '../world/studio.ts';
@@ -17,6 +18,7 @@ interface OutlineProps {
 
 export function OutlineTools({ studio, preview }: OutlineProps) {
     const { choice, blocked, repair, joined, regions, previous } = preview;
+    const { draftSource } = studio.snapshot();
     const [panel, show] = useState<'preview' | 'region' | 'back'>('preview');
     if (panel === 'region' && choice.profile === 'Soft') {
         return <RegionThickness studio={studio} preview={preview} back={() => show('back')} />;
@@ -34,7 +36,7 @@ export function OutlineTools({ studio, preview }: OutlineProps) {
                     {blocked ? 'Preview copy · ' + blocked : 'Preview · Drag to turn your model'}
                 </strong>
                 <Profiles studio={studio} preview={preview} />
-                {choice.profile === 'Soft' && !studio.snapshot().draftSource?.layers && (
+                {choice.profile === 'Soft' && draftSource && canAdjustOutlineDepth(draftSource) && (
                     <div className="outline-depth">
                         <button onClick={() => studio.outline('round')}>Round depth</button>
                         <DepthSlider
