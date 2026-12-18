@@ -1,7 +1,13 @@
 import type { Temporal } from '@js-temporal/polyfill';
 
 import { hasSameResourceEntryValue } from './resource-entry-observations.ts';
-import { EntityStatus, isExpiredResourceEntry, toKeyAsString, type ResourceEntry } from './ResourceEntry.ts';
+import {
+    EntityStatus,
+    isExpiredResourceEntry,
+    toKeyAsString,
+    type ResourceEntry,
+    type ResourceEntryKeyString
+} from './ResourceEntry.ts';
 
 /** Each renewal names a distinct row: a claim holds one snapshot of its row. */
 export function toValidatedResourceInboxRenewals(observed: readonly ResourceEntry[]): readonly ResourceEntry[] {
@@ -30,4 +36,15 @@ export function computeResourceInboxRenewal(
         return undefined;
     }
     return { ...current, dequeueAudit: { ...current.dequeueAudit, startTs: renewedAt } };
+}
+
+/** Every observed row renewed at `renewedAt` that is still reserved as observed in the rows `getCurrent` holds. */
+export function computeResourceInboxRenewals(
+    observed: readonly ResourceEntry[],
+    getCurrent: (key: ResourceEntryKeyString) => ResourceEntry | undefined,
+    renewedAt: Temporal.Instant
+): readonly ResourceEntry[] {
+    return toValidatedResourceInboxRenewals(observed).flatMap((entry) =>
+        computeResourceInboxRenewal(getCurrent(toKeyAsString(entry.key)), entry, renewedAt) ?? []
+    );
 }

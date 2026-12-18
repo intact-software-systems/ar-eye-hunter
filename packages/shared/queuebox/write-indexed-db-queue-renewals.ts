@@ -39,7 +39,10 @@ export async function writeIndexedDbQueueRenewals(
         const request = store.get(toKeyAsString(observed.key));
         request.onsuccess = () => {
             try {
-                const renewal = computeIndexedDbQueueRenewal(request.result, observed, input.renewedAt);
+                const stored = request.result === undefined
+                    ? undefined
+                    : decodeStoredResourceEntryValue(request.result);
+                const renewal = computeIndexedDbQueueRenewal(stored, observed, input.renewedAt);
                 if (renewal !== undefined) {
                     store.put(renewal.value);
                     renewed.set(renewal.entry.key, renewal.entry);
@@ -60,16 +63,15 @@ export async function writeIndexedDbQueueRenewals(
     return renewed;
 }
 
-/** The stored row renewed at its next revision, or undefined where the claim is lost; a corrupt row throws. */
+/** The stored row renewed at its next revision, or undefined where the claim is lost; a row of another key throws. */
 function computeIndexedDbQueueRenewal(
-    value: unknown,
+    stored: StoredResourceEntry | undefined,
     observed: ResourceEntry,
     renewedAt: Temporal.Instant
 ): IndexedDbQueueRenewal | undefined {
-    if (value === undefined) {
+    if (stored === undefined) {
         return undefined;
     }
-    const stored = decodeStoredResourceEntryValue(value);
     if (stored.keyString !== toKeyAsString(observed.key)) {
         throw new TypeError('IndexedDB queue lookup returned a row for another key');
     }

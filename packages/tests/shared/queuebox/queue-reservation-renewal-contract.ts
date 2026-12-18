@@ -18,8 +18,8 @@ export interface RenewalQueue {
 }
 
 /** Temporal values compare by their text: `toEqual` sees no own fields on them and would call any two equal. */
-function toRecord(entry: ResourceEntry | undefined): unknown {
-    return entry === undefined ? undefined : JSON.parse(JSON.stringify(entry));
+function toRecord(entry: ResourceEntry | undefined): object | undefined {
+    return entry === undefined ? undefined : JSON.parse(JSON.stringify(entry)) as object;
 }
 
 function toResourceIds(entries: Iterable<ResourceEntry>): string[] {
