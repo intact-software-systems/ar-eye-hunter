@@ -1,8 +1,12 @@
 .play .shore-hop {
-    top: calc(max(8px, env(safe-area-inset-top)) + 52px);
-    left: 50%;
-    transform: translateX(-50%);
+    top: calc(max(8px, env(safe-area-inset-top)) - 4px);
+    --shore-left: calc(max(8px, env(safe-area-inset-left)) + 104px);
+    --shore-right: calc(max(8px, env(safe-area-inset-right)) + 104px);
+    left: var(--shore-left);
+    right: var(--shore-right);
+    margin-inline: auto;
     width: max-content;
+    max-width: calc(100% - var(--shore-left) - var(--shore-right));
     gap: 6px;
     padding: 4px;
     color: var(--mint);
@@ -10,3 +14,20 @@
 .shore-hop [role=status]:empty { display: none; }
 .shore-hop button:first-child { color: var(--mint); border-color: currentColor; }
 .shore-hop button:last-child { width: 44px; padding: 0; }
+@media (max-width: 640px) {
+    .play .shore-hop { gap: 4px; font-size: 13px; }
+    .shore-hop button { padding: 2px 6px; gap: 4px; line-height: 1.1; }
+}
+@media (max-width: 560px) {
+    .shore-hop button:first-child svg { display: none; }
+}
+@media (max-width: 378px), (min-width: 416px) and (max-width: 535px) {
+    .shore-hop .make-friends span { display: none; }
+}
+@media (max-width: 415px) {
+    .play .shore-hop {
+        top: calc(max(8px, env(safe-area-inset-top)) + 52px);
+        --shore-left: calc(max(8px, env(safe-area-inset-left)) + 52px);
+        --shore-right: max(8px, env(safe-area-inset-right));
+    }
+}

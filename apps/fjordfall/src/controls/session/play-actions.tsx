@@ -61,7 +61,15 @@ export function PlayActions(controls: PlayControls & { readonly occupied: WorldO
     return (
         <>
             <SwimActions {...controls} edit={edit} />
-            {hud.shore && <ShoreHop invitation={hud.shore} canvas={props.canvas} scene={props.scene} />}
+            {hud.shore && (
+                <ShoreHop
+                    studio={studio}
+                    input={input}
+                    invitation={hud.shore}
+                    canvas={props.canvas}
+                    scene={props.scene}
+                />
+            )}
             {!riding && mode !== 'Follow' && <Stick input={input} />}
             {canAdjust && !world.game && !hud.driving && !mode && (
                 <QuickBuild studio={studio} input={input} remember={remember} />

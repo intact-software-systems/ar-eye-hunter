@@ -43,3 +43,15 @@ preview the location before you visit.
 Tap the drawing itself or **Make it hop**. The hop count lets you play
 with sound and motion off. Walk away or dismiss the invitation to explore
 freely. The hop does not change the animation you taught the drawing.
+
+### Your first friend
+
+Tap the heart, **Make friends**, on the bank. Skim greets you if you
+meet residents. **Quiet world** hides the resident on this island. Use
+**Play menu → Show residents** to bring Skim back.
+
+Look for the thumbnail of your own drawing. **Come with me** invites
+that drawing to travel. **Stay here** makes the island its home and
+lets it rest there. Use **My companion → Send home** or **Come along**
+to change your mind. Another companion goes home and stays in My friends.
+Choose **Back** or dismiss the invitation to leave the drawing as it is.

@@ -115,8 +115,8 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
         setMode(view === 'Fly' ? view : view?.mode);
     }, [input]);
 
-    const resident = useSessionResident(props, solo);
     const [hud, setHud] = useState<Display>(idleDisplay);
+    const resident = useSessionResident(props, solo, hud.shore);
     useEffect(
         () => startSession({ audio, studio, canvas, scene, demo, returnToPlay, input, watch, publish: setHud, solo }),
         [
@@ -189,9 +189,18 @@ function createPlayActions(
     };
 }
 
-function useSessionResident({ studio, demo, scene, returnToPlay }: SessionProps, solo: SessionDependencies['solo']) {
-    const { visible } = useResidentChoice();
+function useSessionResident(
+    { studio, demo, scene, returnToPlay }: SessionProps,
+    solo: SessionDependencies['solo'],
+    shore: Display['shore']
+) {
+    const { visible, eligible, meet, busy, setWorld } = useResidentChoice();
     const world = studio.snapshot().world;
+    useEffect(() => {
+        if (shore && !busy && !eligible && world.objects.some((item) => item.id === shore.id)) {
+            setWorld(world.id, meet);
+        }
+    }, [shore, world, busy, eligible, meet, setWorld]);
     const resident = visible && !demo && !world.game ? residentFor(world.terrain) : undefined;
     useLayoutEffect(() => {
         if (resident) {
