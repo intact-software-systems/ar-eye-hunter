@@ -3,14 +3,14 @@ interface ControllerState {
     readonly axes: readonly number[];
     readonly buttons: readonly Pick<GamepadButton, 'pressed' | 'value'>[];
 }
-function axis(value: number) {
-    if (!Number.isFinite(value) || Math.abs(value) <= .16) {
-        return 0;
-    }
-    return Math.sign(value) * Math.min(1, (Math.abs(value) - .16) / .84);
-}
-function trigger(value: number) {
-    return Number.isFinite(value) && value > .05 ? Math.min(1, value) : 0;
+
+interface ControllerActions {
+    readonly lookX: number;
+    readonly lookY: number;
+    readonly interact: boolean;
+    readonly lights: boolean;
+    readonly honk: boolean;
+    readonly camera: boolean;
 }
 
 export class GameController {
@@ -20,13 +20,14 @@ export class GameController {
     private readonly edges = new Set<number>();
     sideways = 0;
     forward = 0;
-    pedals = 0;
+    pedals: number | undefined;
     lift = 0;
     lookX = 0;
     lookY = 0;
     get connected() {
         return this.slot !== undefined;
     }
+
     clear() {
         this.slot = undefined;
         this.ready = false;
@@ -34,11 +35,12 @@ export class GameController {
         this.edges.clear();
         this.sideways = 0;
         this.forward = 0;
-        this.pedals = 0;
+        this.pedals = undefined;
         this.lift = 0;
         this.lookX = 0;
         this.lookY = 0;
     }
+
     poll(seconds: number) {
         if (!navigator.getGamepads) {
             this.clear();
@@ -55,6 +57,7 @@ export class GameController {
         const pad = pads.find((device) => device?.connected && device.mapping === 'standard');
         this.update(pad ?? undefined, seconds);
     }
+
     update(pad: ControllerState | undefined, seconds: number) {
         if (!pad || pad.index !== this.slot) {
             this.clear();
@@ -64,8 +67,13 @@ export class GameController {
         }
         this.slot = pad.index;
         const { buttons, axes } = pad;
-        const x = axis(axes[0]), y = axis(axes[1]), right = axis(axes[2]), down = axis(axes[3]);
-        const brake = trigger(buttons[6]?.value), gas = trigger(buttons[7]?.value);
+        const x = computeAxis(axes[0]);
+        const y = computeAxis(axes[1]);
+        const right = computeAxis(axes[2]);
+        const down = computeAxis(axes[3]);
+        const brake = computeTrigger(buttons[6]?.value);
+        const gas = computeTrigger(buttons[7]?.value);
+
         // Returning to Play must never apply an input that was held in a menu.
         if (!this.ready) {
             this.ready = !(buttons.some((button, i) =>
@@ -73,6 +81,18 @@ export class GameController {
             ) || brake || gas || x || y || right || down);
             return;
         }
+
+        this.updateFaceButtons(buttons);
+        this.forward = -y;
+        this.sideways = x;
+        this.pedals = gas > 0 || brake > 0 ? gas - brake : undefined;
+        this.lift = Number(!!buttons[5]?.pressed) - Number(!!buttons[4]?.pressed);
+        const angle = Math.min(.1, Math.max(0, seconds)) * 2;
+        this.lookX = right * angle;
+        this.lookY = down * angle;
+    }
+
+    private updateFaceButtons(buttons: ControllerState['buttons']) {
         for (let i = 0; i < 4; i++) {
             if (!buttons[i]?.pressed) {
                 this.held.delete(i);
@@ -82,17 +102,13 @@ export class GameController {
                 this.edges.add(i);
             }
         }
-        this.forward = -y;
-        this.sideways = x;
-        this.pedals = gas - brake;
-        this.lift = Number(!!buttons[5]?.pressed) - Number(!!buttons[4]?.pressed);
-        const angle = Math.min(.1, Math.max(0, seconds)) * 2;
-        this.lookX = right * angle;
-        this.lookY = down * angle;
     }
-    take() {
-        const lookX = this.lookX, lookY = this.lookY;
-        this.lookX = this.lookY = 0;
+
+    take(): ControllerActions {
+        const lookX = this.lookX;
+        const lookY = this.lookY;
+        this.lookX = 0;
+        this.lookY = 0;
         return {
             lookX,
             lookY,
@@ -102,4 +118,15 @@ export class GameController {
             camera: this.edges.delete(3)
         };
     }
+}
+
+function computeAxis(value: number) {
+    if (!Number.isFinite(value) || Math.abs(value) <= .16) {
+        return 0;
+    }
+    return Math.sign(value) * Math.min(1, (Math.abs(value) - .16) / .84);
+}
+
+function computeTrigger(value: number) {
+    return Number.isFinite(value) && value > .05 ? Math.min(1, value) : 0;
 }

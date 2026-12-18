@@ -122,3 +122,21 @@ it('drives diagonally with a thumb free to interact and gives pedals priority', 
     input.clear();
     expect(input.sample(true, 1)).toMatchObject({ turn: 0, move: 0, interact: false });
 });
+
+it('keeps equal pedals neutral over touch throttle until release or controller reset', () => {
+    const input = new PlayerInput();
+    input.controller.update(pad(), 0);
+    input.stick(.5, .8);
+    const balanced = pad(undefined, [6, 7]);
+    input.controller.update(balanced, .02);
+    expect(input.sample(true, 1)).toMatchObject({ turn: .5, move: 0 });
+    input.controller.update(pad(), .02);
+    expect(input.sample(true, 1).move).toBe(.8);
+
+    balanced.buttons[6].value = .3;
+    balanced.buttons[7].value = .3;
+    input.controller.update(balanced, .02);
+    expect(input.sample(true, 1).move).toBe(0);
+    input.controller.clear();
+    expect(input.sample(true, 1).move).toBe(.8);
+});

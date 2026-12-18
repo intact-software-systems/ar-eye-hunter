@@ -94,8 +94,11 @@ export class PlayerInput {
     }
     private driveThrottle() {
         const pedals = this.controller.pedals;
-        if (pedals || this.keys.has(binding.forward) || this.keys.has(binding.backward)) {
+        if (pedals !== undefined) {
             return pedals;
+        }
+        if (this.keys.has(binding.forward) || this.keys.has(binding.backward)) {
+            return 0;
         }
         // Leave room for horizontal steering without accelerating. Reverse stays on Brake.
         return this.stickY > .5 ? this.stickY : 0;

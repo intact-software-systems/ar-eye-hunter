@@ -10,6 +10,8 @@
     position: absolute;
     left: 16px;
     bottom: 16px;
+}
+.show-controls > button {
     border-radius: 50%;
     background: var(--ui-panel, #101821de);
 }
