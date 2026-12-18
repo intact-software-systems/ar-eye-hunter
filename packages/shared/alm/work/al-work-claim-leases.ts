@@ -3,12 +3,20 @@ import type { Timers } from '../../resilience/timers.ts';
 import { toError } from '../../resilience/to-error.ts';
 import type { ALWorkClaim, ALWorkLease, ALWorkQueuePort, ALWorkRelease } from './al-work-queue-port.ts';
 
+/**
+ * The longest a claim holds its row, from its reservation: a renewal that would carry its lease past it is not asked
+ * for, and the claim lapses (ruled 2026-12-18, D1112). It is AppInbox's own reservation lease,
+ * `APP_INBOX_RESERVATION_LEASE_MS` (`packages/shared-server/rallar-system/app-inbox/app-inbox-options.ts:6`), which
+ * this package cannot import.
+ */
+export const AL_WORK_CLAIM_HOLD_CEILING_MS = 60_000;
+
 /** A failed renewal is tried again this share of the lease later: a few tries before the lease it renews ends. */
 const AL_WORK_RENEWAL_RETRY_LEASE_DIVISOR = 10;
 
 /**
  * The reason a lost claim's signal aborts with: the renewal left its row out, because another owner reserved it since,
- * or it was released, removed or expired.
+ * or it was released, removed or expired, or the claim lapsed at its hold ceiling.
  */
 const AL_WORK_CLAIM_LOST = new DOMException(
     'The claim of its work row was lost (taken over, ended or expired).',
@@ -45,6 +53,11 @@ interface ALWorkLiveClaim {
      * on its own clock, which may run apart from the loop's.
      */
     renewAtMs: number;
+    /**
+     * The latest a renewal of it may be asked for, on the loop's clock: its reservation's answer, plus the hold ceiling,
+     * less the lease a renewal asked for later would add past the ceiling.
+     */
+    readonly renewUntilMs: number;
     /** Whether its work outlives its batch: it stays held until its retained release takes it. */
     retained: boolean;
     readonly lost: AbortController;
@@ -56,7 +69,8 @@ interface ALWorkLiveClaim {
  * after its reservation answered. A claim keeps the
  * entry it was claimed with, so `leaseUntilMs` and every deadline taken from it stay at the first lease end; only its
  * release names the renewed row and lease end. A claim the renewal finds lost leaves the set, its signal aborts, it is
- * counted, and it owes no release.
+ * counted, and it owes no release. A claim a renewal would carry past its hold ceiling (`AL_WORK_CLAIM_HOLD_CEILING_MS`)
+ * lapses there, as a lost one does, and its row waits for its last lease to end.
  */
 export class ALWorkClaimLeases {
     private readonly dependencies: ALWorkClaimLeases.Dependencies;
@@ -73,13 +87,22 @@ export class ALWorkClaimLeases {
 
     hold(claims: readonly ALWorkClaim[]): void {
         const renewAtMs = this.readRenewAtMs();
+        const renewUntilMs = this.dependencies.clock.nowMs() + AL_WORK_CLAIM_HOLD_CEILING_MS -
+            this.dependencies.port.leaseMs;
         for (const claim of claims) {
             const key = toKeyAsString(claim.entry.key);
             const older = this.live.get(key);
             if (older !== undefined) {
                 this.lose(key, older);
             }
-            this.live.set(key, { claim, lease: claim, renewAtMs, retained: false, lost: new AbortController() });
+            this.live.set(key, {
+                claim,
+                lease: claim,
+                renewAtMs,
+                renewUntilMs,
+                retained: false,
+                lost: new AbortController()
+            });
         }
         this.arm();
     }
@@ -187,7 +210,10 @@ export class ALWorkClaimLeases {
      * renewal after it comes at most half a lease after that stamp on the loop's clock, however late the answer.
      */
     private async renew(): Promise<void> {
-        const held = [...this.live];
+        const held = this.takeUnlapsed();
+        if (held.length === 0) {
+            return;
+        }
         const renewAtMs = this.readRenewAtMs();
         let renewed: ReadonlyMap<string, ALWorkLease>;
         try {
@@ -209,6 +235,21 @@ export class ALWorkClaimLeases {
                 this.lose(key, live);
             }
         }
+    }
+
+    /** The live claims a renewal asked for now may renew; one it would carry past its hold ceiling lapses, as lost. */
+    private takeUnlapsed(): [string, ALWorkLiveClaim][] {
+        const nowMs = this.dependencies.clock.nowMs();
+        const held: [string, ALWorkLiveClaim][] = [];
+        for (const [key, live] of this.live) {
+            if (nowMs > live.renewUntilMs) {
+                this.lose(key, live);
+            }
+            else {
+                held.push([key, live]);
+            }
+        }
+        return held;
     }
 
     /** Thrown inside the renewal, a failing report would reject the releases that wait for it. */

@@ -188,6 +188,16 @@ Where the build differs from the design above, or says more:
   a claim that renewal lost is skipped and releases nothing.
 - **Releases wait for a renewal in flight.** `ALWorkClaimLeases.takeReleases` waits for a running
   renewal, then names each released row, and its lease end, as last renewed.
+- **The hold ceiling (ruling 8).** A claim is renewed only while the renewal's lease ends within
+  `AL_WORK_CLAIM_HOLD_CEILING_MS` (60 s, AppInbox's own reservation lease,
+  `packages/shared-server/rallar-system/app-inbox/app-inbox-options.ts:6`) of its reservation's
+  answer, read on the loop's clock (`ALWorkClaimLeases`, `renewUntilMs`). The ceiling is a total
+  hold time, not a lease count: the ruling names AppInbox's 60 s lease as its value, and it reads
+  so where it is used. At the renewal that would carry it past the ceiling the claim lapses, as a
+  lost one does: its release is skipped, its signal aborts, it is counted in `lostClaimCount`, and
+  its row waits for its last lease to end, which the lease sweep then recovers as on `main`. With
+  the 10 s lease a claim is renewed ten times, its signal aborts 55 s after its reservation and its
+  row's lease ends at 60 s.
 - **A failed renewal** (the store did not answer) is reported as a batch failure and tried again a
   tenth of the lease later; a report that throws is logged and cannot reject the releases.
 
@@ -218,6 +228,22 @@ word for word:
    state the limit (Recommended)".
 7. Scope. Options: "Browser and server (Recommended)", "Server only". Answer: "Browser and server
    (Recommended)".
+
+Later questions were asked on 2026-12-18, after #1203 was built, and answered the same day, word
+for word:
+
+8. The upper bound. The question: "Claim renewal (#1203): should renewal of a work claim have an
+   upper bound? Today on main a claim's lease is 10 s and nothing renews it, so a slow handler loses
+   its claim and another loop runs the same row again (the bug #1203 fixes). As built, #1203 renews
+   every held claim every 5 s with no limit: a handler that never returns keeps its row, and the
+   unstarted rows of its batch (up to 16), reserved for as long as the process or page lives, and
+   nobody else runs them."
+   - Options: "Ceiling of N leases (Recommended)" (renew only up to a ceiling, e.g. 6 leases = 60 s,
+     AppInbox's own lease; then the claim lapses, the sweep recovers it as today, and the lapsed
+     claim's signal aborts; one constant and one test, no extra writes; a handler slower than the
+     ceiling runs twice again), "No bound, state the limit", "Only the running claim renews",
+     "Ceiling plus handler abort".
+   - Answer: "Ceiling of N leases (Recommended)".
 
 The design above is the one approved. The pull request that builds it records the write in
 `docs/app-inbox-direct-write-registry.md` as ruling 1 says, and gives the second run that stays

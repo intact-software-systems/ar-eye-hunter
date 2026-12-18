@@ -1,7 +1,7 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import { ALWorkClaimLeases } from '@shared/alm/work/al-work-claim-leases.ts';
+import { AL_WORK_CLAIM_HOLD_CEILING_MS, ALWorkClaimLeases } from '@shared/alm/work/al-work-claim-leases.ts';
 import { AL_WORK_READINESS_MEMORY_MS, ALWorkLoop, type ALWorkBatchDiagnostics } from '@shared/alm/work/al-work-loop.ts';
 import { createALWorkQueuePort, type ALWorkClaim, type ALWorkLease, type ALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
 import { AL_WORK_UNDESCRIBED_COMMIT } from '@shared/alm/work/al-work-readiness-memory.ts';
@@ -246,6 +246,46 @@ describe('a work loop renewing its live claims', () => {
         });
     });
 
+    it('lets a claim at its hold ceiling lapse: it releases nothing, and a second loop\'s sweep takes its row', async () => {
+        const harness = await startRenewalHarness({ answers: { a: 'gated' } });
+        const batch = harness.runBatch();
+        await expect.poll(() => harness.log).toEqual(['run:a']);
+        const signal = harness.workLoop.getClaimSignal(newWorkEntry('AL_TEST', 'a').key);
+
+        await harness.advance(AL_WORK_CLAIM_HOLD_CEILING_MS - HALF_LEASE_MS);
+        harness.open('a');
+        const ended = await batch;
+        await harness.workLoop.dispose();
+        const lapsed = await harness.readRow('a');
+        // The row's last renewal, at the ceiling less a lease, ends its lease at the ceiling.
+        await harness.advance(HALF_LEASE_MS + 1);
+        const second = createALWorkQueuePort({
+            queue: harness.queue,
+            workTypes: AL_TEST_TYPES,
+            leaseMs: LEASE_MS,
+            nowMs: () => lapsed!.dequeueAudit.startTs!.epochMilliseconds + LEASE_MS + 1,
+            random: () => 0.5,
+            leaseRecovery: { kind: 'every-batch' }
+        });
+        const swept = await second.claim({ maxCount: 1, observedEntries: undefined, heldTypes: new Set() });
+
+        expect({
+            renewals: harness.log.filter((entry) => entry.startsWith('renew:')).length,
+            released: harness.log.some((entry) => entry.startsWith('release:')),
+            aborted: signal.aborted,
+            lost: ended.lostClaimCount,
+            lapsed: lapsed?.status,
+            swept: swept.map((claim) => ({ row: claim.entry.key.contextId, attempts: claim.attempts }))
+        }).toEqual({
+            renewals: AL_WORK_CLAIM_HOLD_CEILING_MS / HALF_LEASE_MS - 2,
+            released: false,
+            aborted: true,
+            lost: 1,
+            lapsed: EntityStatus.RESERVED,
+            swept: [{ row: 'a', attempts: 2 }]
+        });
+    });
+
     it('answers an aborted signal for a row it holds no claim on', () => {
         const harness = startIdleLoop();
 
@@ -335,6 +375,37 @@ describe('the live claims of a work loop', () => {
         const { owed } = await leases.claims.takeReleases([{ claim, outcome: { status: 'completed' } }]);
 
         expect(owed.map((release) => release.claim)).toEqual([claim]);
+    });
+
+    it('renews a claim while its lease ends within the hold ceiling, and lets it lapse at the renewal past it', async () => {
+        const leases = startClaimLeases({ answers: Array<ClaimLeasesAnswer>(2 * AL_WORK_CLAIM_HOLD_CEILING_MS / LEASE_MS).fill('renew') });
+        const claim = toTestClaim('a', LEASE_MS);
+        leases.hold([claim]);
+        const signal = leases.claims.getSignal(claim.entry.key);
+
+        await leases.timers.advance(AL_WORK_CLAIM_HOLD_CEILING_MS - LEASE_MS);
+        const atCeiling = { aborted: signal.aborted, lost: leases.claims.takeLostCount() };
+        await leases.timers.advance(HALF_LEASE_MS);
+        const { owed, lost } = await leases.claims.takeReleases([{ claim, outcome: { status: 'completed' } }]);
+
+        expect({
+            atCeiling,
+            renewedAtMs: leases.renewals.map((renewal) => renewal.atMs),
+            aborted: signal.aborted,
+            lost: leases.claims.takeLostCount(),
+            releases: { owed: owed.length, lost: lost.length },
+            pendingTimers: leases.timers.pendingCount()
+        }).toEqual({
+            atCeiling: { aborted: false, lost: 0 },
+            renewedAtMs: Array.from(
+                { length: (AL_WORK_CLAIM_HOLD_CEILING_MS - LEASE_MS) / HALF_LEASE_MS },
+                (_, index) => (index + 1) * HALF_LEASE_MS
+            ),
+            aborted: true,
+            lost: 1,
+            releases: { owed: 0, lost: 1 },
+            pendingTimers: 0
+        });
     });
 
     it('lets a newer claim of a row replace an older one: the older is lost once, aborts, and owes no release', async () => {

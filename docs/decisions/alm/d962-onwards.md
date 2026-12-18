@@ -4767,8 +4767,8 @@ The third question and its options, word for word as put to the maintainer on 20
 - Status: In force
 - Question: Readiness plan item 41 (R28): a handler or a batch that holds a work claim past the
   10 s lease has its row run again, and its own outcome is dropped. How should the ALM work loop
-  keep the claims it still holds? Seven questions were put, one at a time; each, with its options
-  and answer, is quoted word for word below.
+  keep the claims it still holds? Seven questions were put, one at a time, and two more after the
+  build; each, with its options and answer, is quoted word for word below.
 - Evidence: `packages/tests/shared/alm/work/al-work-claim-renewal.test.ts` runs two real
   `ALWorkLoop`s over one in-memory or IndexedDB queue, and the first handler outlives the lease. On
   `main` four of its five cases fail on both stores: the second loop sweeps the row and runs it
@@ -4782,7 +4782,7 @@ The third question and its options, word for word as put to the maintainer on 20
   `statement_timeout`, the browser's app consumer, `writeEndedReceipt`); and outbound claims
   retained after their batch, which run until the lease ends by design.
 - Options: as asked, below.
-- Decision: the seven answers, built in #1203.
+- Decision: the seven answers, and the two later ones (rulings 8 and 9), built in #1203.
   - **The store operation.** `QueueBoxResourceEntryRepository.renewReservations(observed)`
     (`packages/shared/queuebox/queue-box-types.ts`) on all three stores: each observed row still
     RESERVED exactly as observed, and live, gets its `dequeueAudit.startTs` set to the store's own
@@ -4851,6 +4851,16 @@ The third question and its options, word for word as put to the maintainer on 20
     does not run it again and cannot say whether another does. The lost attempt watches no
     held-send deadline (`al-outbound-held-send-deadlines.ts`). An application callback already
     running cannot be stopped; only its outcome is discarded.
+  - **The hold ceiling (ruling 8).** `AL_WORK_CLAIM_HOLD_CEILING_MS` (60 s,
+    `packages/shared/alm/work/al-work-claim-leases.ts`) is AppInbox's own reservation lease,
+    `APP_INBOX_RESERVATION_LEASE_MS` (`packages/shared-server/rallar-system/app-inbox/app-inbox-options.ts:6`),
+    which `packages/shared` cannot import; no shared constant carries it. A total hold time, not a
+    lease count: the ruling gives AppInbox's 60 s as the value. A claim is renewed only while the
+    renewal's lease, ending a lease after it is asked for, ends within the ceiling of its
+    reservation's answer on the loop's clock (`ALWorkClaimLeases.takeUnlapsed`). At the renewal
+    past it the claim lapses as a lost claim does (ruling 4): its release is skipped, its signal
+    aborts, it is counted, and the lease sweep recovers its row once its last lease ends. With the
+    10 s lease: ten renewals, the signal aborts at 55 s, the row's lease ends at 60 s.
   - **The registry.** Ruling 1's write is recorded in the `rows` of the three stores' entries of
     `docs/app-inbox-direct-write-registry.md`, with the question and answer; no store's review
     changes, and `alm-receipt-record` stays `under-review`. The browser and in-memory stores' write
@@ -4878,12 +4888,24 @@ The third question and its options, word for word as put to the maintainer on 20
      token; state the limit (Recommended)".
   7. Scope. Options: "Browser and server (Recommended)", "Server only". Answer: "Browser and server
      (Recommended)".
+  8. The upper bound, asked on 2026-12-18 after #1203 was built: "Claim renewal (#1203): should
+     renewal of a work claim have an upper bound? Today on main a claim's lease is 10 s and nothing
+     renews it, so a slow handler loses its claim and another loop runs the same row again (the bug
+     #1203 fixes). As built, #1203 renews every held claim every 5 s with no limit: a handler that
+     never returns keeps its row, and the unstarted rows of its batch (up to 16), reserved for as
+     long as the process or page lives, and nobody else runs them."
+     - Options: "Ceiling of N leases (Recommended)" (renew only up to a ceiling, e.g. 6 leases = 60
+       s, AppInbox's own lease; then the claim lapses, the sweep recovers it as today, and the
+       lapsed claim's signal aborts; one constant and one test, no extra writes; a handler slower
+       than the ceiling runs twice again), "No bound, state the limit", "Only the running claim
+       renews", "Ceiling plus handler abort".
+     - Answer: "Ceiling of N leases (Recommended)".
 - Limits (`docs/rallar-alm-limits.md`, "Delivery and repeats"): renewal makes a second run rare,
   not impossible. A crash, a missed renewal (a throttled or frozen browser page, an event loop
   blocked past the lease) or a renewal that loses to a sweep still redelivers; application dispatch,
-  carrier sends and `writeEndedReceipt` are not fenced. A hung handler now holds its row for as
-  long as its process lives, since nothing bounds the renewals and `ALWorkLoop.dispose` waits for
-  the handler, renewing meanwhile. Losses found after the loop's last stated batch are not stated.
+  carrier sends and `writeEndedReceipt` are not fenced. A handler slower than the 60 s hold
+  ceiling runs twice again (ruling 8): its claim lapses and the sweep gives its row to the next
+  owner; `ALWorkLoop.dispose` waits for the handler, renewing up to the ceiling meanwhile. Losses found after the loop's last stated batch are not stated.
 - Alternatives rejected:
   - A longer lease, 60 s like AppInbox: crash recovery becomes about six times slower, and the
     outbound holds tied to the lease grow with it.
