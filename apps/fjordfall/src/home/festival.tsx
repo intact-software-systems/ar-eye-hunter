@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
+import { PhotoAlbum } from '../controls/album/photo-album.tsx';
 import { useTrickPlayback } from '../controls/companion-tricks.tsx';
-import { TrickStage } from '../controls/trick-stage.tsx';
+import { LifeStage, TrickStage } from '../controls/trick-stage.tsx';
 import { events, festivalTrout, festivalWorld, type Festival } from '../games/festival.ts';
+import { versionHeads, type LibraryVersion } from '../library/library-version.ts';
 import { Thumbnail } from '../rules/target-picker.tsx';
 import { savedWorldName } from '../terrain/favourites/world-favourites.ts';
 import type { TrickMove } from '../world/companion-choice.ts';
@@ -22,23 +24,17 @@ interface Props {
 export function FestivalHall({ studio, enter, pending, setPending }: Props) {
     const view = studio.snapshot();
     const [event, select] = useState<Festival['event']>('Creature Show');
-    const [width, span] = useState(3);
+    const [settings, change] = useState<Settings>({ width: 3, power: 'Drive', offset: 0, quiet: true });
     const [art, choose] = useState<readonly WorldObject[]>([]);
     const [issue, report] = useState('');
     const cast = art.length ? art : [festivalTrout];
     const machine = event === 'Wonderful Machine';
     const course = event === 'Impossible Race' || event === 'Delivery Challenge';
-    const [power, ride] = useState<'Drive' | 'Fly' | 'Auto'>('Drive');
-    const [offset, aim] = useState(0);
-    const [quiet, mute] = useState(true);
-    const night = event === 'Night of Lights';
-    const exhibition = event === 'Grand Exhibition';
-    const parade = event === 'Great Flying Parade';
     async function open() {
         if (studio.room || pending || !canSwitchWorld(view) || studio.snapshot() !== view) {
             return;
         }
-        const world = festivalWorld({ quiet, event, width, power, offset, art: cast, id: studio.nextId() });
+        const world = festivalWorld({ ...settings, event, art: cast, id: studio.nextId() });
         const [error] = validateWorld(world);
         if (error) {
             report(error);
@@ -65,77 +61,15 @@ export function FestivalHall({ studio, enter, pending, setPending }: Props) {
             >
                 {events.map((name) => <option key={name} value={name}>{name} ▾</option>)}
             </select>
-            {machine
-                ? (
-                    <p>
-                        Link the feeder, follow the size sensor and send the loaded cart. Reset in Play to try again.
-                        Edit world to rearrange the machines.
-                    </p>
-                )
-                : course
-                ? (
-                    <>
-                        <small>First drawing rides. Practice has no clock. Stay low to touch each gate.</small>
-                        <div className="row">
-                            <select
-                                aria-label="Travel by"
-                                value={power}
-                                onChange={(e) => ride(e.target.value as typeof power)}
-                            >
-                                <option>Drive</option>
-                                <option>Fly</option>
-                                <option>Auto</option>
-                            </select>
-                            <select aria-label="Course direction" value={offset} onChange={(e) => aim(+e.target.value)}>
-                                <option value="-1">Left</option>
-                                <option value="0">Straight</option>
-                                <option value="1">Right</option>
-                            </select>
-                        </div>
-                    </>
-                )
-                : parade
-                ? (
-                    <label>
-                        Flight width · {width} m<input
-                            type="range"
-                            min="2"
-                            max="6"
-                            aria-label="Flight width"
-                            value={width}
-                            onChange={(e) => span(+e.target.value)}
-                        />
-                    </label>
-                )
-                : night
-                ? (
-                    <>
-                        <small>Walk up to a drawing. Interact to light the group or turn it off.</small>
-                        <select
-                            aria-label="Music"
-                            value={quiet ? 'Silent' : 'Tunes'}
-                            onChange={(e) => mute(e.target.value === 'Silent')}
-                        >
-                            <option value="Silent">Steady · silent</option>
-                            <option value="Tunes">Steady · play tunes</option>
-                        </select>
-                    </>
-                )
-                : exhibition
-                ? <Invitation cast={cast} />
-                : <Show cast={cast} />}
+            <EventSettings
+                level={studio.graphics.level}
+                event={event}
+                cast={cast}
+                settings={settings}
+                change={change}
+            />
             <button className="primary" disabled={pending || !canSwitchWorld(view)} onClick={() => void open()}>
-                {machine
-                    ? 'Start machine'
-                    : course
-                    ? 'Start practice'
-                    : parade
-                    ? 'Watch parade'
-                    : night
-                    ? 'Visit at night'
-                    : exhibition
-                    ? 'Visit solo'
-                    : 'Keep exhibits'}
+                {launch[event]}
             </button>
             {issue && <p role="alert">{issue}</p>}
             {!machine && <PerformerPicker studio={studio} art={art} choose={choose} />}
@@ -143,6 +77,74 @@ export function FestivalHall({ studio, enter, pending, setPending }: Props) {
     );
 }
 
+const launch = {
+    'Creature Show': 'Keep exhibits',
+    'Great Flying Parade': 'Watch parade',
+    'Impossible Race': 'Start practice',
+    'Delivery Challenge': 'Start practice',
+    'Wonderful Machine': 'Start machine',
+    'Night of Lights': 'Visit at night',
+    'Grand Exhibition': 'Visit solo'
+};
+
+interface Settings {
+    readonly width: number;
+    readonly power: 'Drive' | 'Fly' | 'Auto';
+    readonly offset: number;
+    readonly quiet: boolean;
+}
+interface EventProps {
+    readonly level: number;
+    readonly event: Festival['event'];
+    readonly cast: readonly WorldObject[];
+    readonly settings: Settings;
+    readonly change: (settings: Settings) => void;
+}
+function EventSettings({ level, event, cast, settings, change }: EventProps) {
+    switch (event) {
+        case 'Wonderful Machine':
+            return (
+                <p>
+                    Link the feeder, follow the size sensor and send the loaded cart. Reset in Play to try again. Edit
+                    world to rearrange the machines.
+                </p>
+            );
+        case 'Impossible Race':
+        case 'Delivery Challenge':
+            return <Practice settings={settings} change={change} />;
+        case 'Great Flying Parade':
+            return (
+                <label>
+                    Flight width · {settings.width} m<input
+                        type="range"
+                        min="2"
+                        max="6"
+                        aria-label="Flight width"
+                        value={settings.width}
+                        onChange={(e) => change({ ...settings, width: +e.target.value })}
+                    />
+                </label>
+            );
+        case 'Night of Lights':
+            return (
+                <>
+                    <small>Walk up to a drawing. Interact to light the group or turn it off.</small>
+                    <select
+                        aria-label="Music"
+                        value={settings.quiet ? 'Silent' : 'Tunes'}
+                        onChange={(e) => change({ ...settings, quiet: e.target.value === 'Silent' })}
+                    >
+                        <option value="Silent">Steady · silent</option>
+                        <option value="Tunes">Steady · play tunes</option>
+                    </select>
+                </>
+            );
+        case 'Grand Exhibition':
+            return <Invitation cast={cast} />;
+        case 'Creature Show':
+            return <Show cast={cast} level={level} />;
+    }
+}
 function Invitation({ cast }: { readonly cast: readonly WorldObject[]; }) {
     return (
         <>
@@ -166,55 +168,94 @@ interface PickerProps {
 }
 function PerformerPicker({ studio, art, choose }: PickerProps) {
     const view = studio.snapshot();
+    const [choices, setChoices] = useState<LibraryVersion[]>();
+    const [notice, report] = useState('');
+    async function read() {
+        const result = await studio.files.readVersions();
+        result.fold(
+            report,
+            (versions) =>
+                setChoices(
+                    versionHeads(
+                        versions.filter((v) => (v.kind === 'Creation' || v.kind === 'Draft') && v.world.objects.length)
+                    )
+                )
+        );
+    }
+    function option(item: WorldObject, key: string, name: string) {
+        const selected = art.includes(item);
+        return (
+            <button
+                key={key}
+                aria-pressed={selected}
+                disabled={art.length === 3 && !selected}
+                onClick={() =>
+                    choose(
+                        selected
+                            ? art.filter((i) => i !== item)
+                            : [...art, item]
+                    )}
+            >
+                {name}
+            </button>
+        );
+    }
     return (
         <>
             <small>Opens a new world with display copies. Your drawings stay at home.</small>
-
             <strong>
                 {art.length
                     ? art.map((item) => item.name).join(' · ')
                     : 'Try the trout or pick up to three saved drawings'}
             </strong>
+            {!choices && <button onClick={() => void read()}>Saved creations</button>}
+            {notice && <small>{notice}</small>}
+            {choices?.length === 0 && <small>Keep a creation in My library first.</small>}
+            {choices?.map(({ id, world, kind }) =>
+                option(world.objects[0], id, kind === 'Draft' ? 'Draft · ' + world.name : world.name)
+            )}
             {view.worlds.map((world) =>
                 world.objects.length > 0 && (
                     <details key={world.id}>
                         <summary>{savedWorldName(view.worlds, world)}</summary>
-                        <section>
-                            {world.objects.map((item) => (
-                                <button
-                                    key={item.id}
-                                    disabled={art.length >= 3 && !art.includes(item)}
-                                    aria-pressed={art.includes(item)}
-                                    onClick={() =>
-                                        choose(
-                                            art.includes(item)
-                                                ? art.filter((i) => i !== item)
-                                                : [...art, item]
-                                        )}
-                                >
-                                    {item.name}
-                                </button>
-                            ))}
-                        </section>
+                        <section>{world.objects.map((item) => option(item, item.id, item.name))}</section>
                     </details>
                 )
             )}
         </>
     );
 }
-function Show({ cast }: { readonly cast: readonly WorldObject[]; }) {
+function Show({ cast, level }: Pick<EventProps, 'cast' | 'level'>) {
+    const postcard = useRef<(() => HTMLCanvasElement | null) | null>(null);
+    const [greeting, greet] = useState(false);
+    const finish = useCallback(() => greet(false), []);
     const [acts, arrange] = useState<readonly TrickMove[]>([]);
     const { move, progress, cue, playMoves, replaying, step } = useTrickPlayback();
     const [reduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     return (
         <>
             <div className="festival-stage">
-                <TrickStage
-                    drawing={cast[replaying ? step % cast.length : 0]}
-                    move={move}
-                    progress={progress}
-                    reduced={reduced}
-                />
+                {greeting
+                    ? (
+                        <LifeStage
+                            drawing={cast[0]}
+                            replay={0}
+                            level={level}
+                            reduced={reduced}
+                            reaction="Awaken"
+                            onFinish={finish}
+                        />
+                    )
+                    : (
+                        <TrickStage
+                            level={level}
+                            postcard={postcard}
+                            drawing={cast[replaying ? step % cast.length : 0]}
+                            move={move}
+                            progress={progress}
+                            reduced={reduced}
+                        />
+                    )}
             </div>
             <strong role="status">{cue || acts.join(' · ') || 'Take turns · choose tricks in order'}</strong>
             <div className="row">
@@ -233,9 +274,41 @@ function Show({ cast }: { readonly cast: readonly WorldObject[]; }) {
                 <button disabled={!acts.length || replaying} onClick={() => arrange(acts.slice(0, -1))}>
                     Undo trick
                 </button>
-                <button disabled={!acts.length} onClick={() => playMoves(replaying ? [] : acts)}>
+                <button disabled={replaying} onClick={() => greet(!greeting)}>
+                    {greeting ? 'Skip greeting' : 'Wake up'}
+                </button>
+                <button disabled={greeting || !acts.length} onClick={() => playMoves(replaying ? [] : acts)}>
                     {replaying ? 'Stop show' : 'Perform'}
                 </button>
+            </div>
+            {!greeting && <PhotoAlbum postcard={postcard} />}
+        </>
+    );
+}
+
+function Practice({ settings, change }: Pick<EventProps, 'settings' | 'change'>) {
+    return (
+        <>
+            <small>First drawing rides. Practice has no clock. Stay low to touch each gate.</small>
+            <div className="row">
+                <select
+                    aria-label="Travel by"
+                    value={settings.power}
+                    onChange={(e) => change({ ...settings, power: e.target.value as Settings['power'] })}
+                >
+                    <option>Drive</option>
+                    <option>Fly</option>
+                    <option>Auto</option>
+                </select>
+                <select
+                    aria-label="Course direction"
+                    value={settings.offset}
+                    onChange={(e) => change({ ...settings, offset: +e.target.value })}
+                >
+                    <option value="-1">Left</option>
+                    <option value="0">Straight</option>
+                    <option value="1">Right</option>
+                </select>
             </div>
         </>
     );

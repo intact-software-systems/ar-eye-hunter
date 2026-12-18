@@ -70,33 +70,7 @@ export function festivalWorld(
         return event === 'Great Flying Parade' ? parade(item, width, index) : item;
     });
     if (event === 'Night of Lights') {
-        return {
-            ...world,
-            terrain: { ...createTerrain('Blank world', 256, 174), night: true },
-            objects: objects.map((item, index) => ({
-                ...item,
-                x: [0, -2, 2][index],
-                z: 7.6,
-                light: ['#ffbf52', '#8df8ff', '#ff99ca'][index],
-                rules: [{
-                    id: 'lights',
-                    trigger: 'Interact',
-                    actions: [
-                        ...objects.map((other) => ({
-                            kind: 'Light up' as const,
-                            target: other === item ? 'self' : other.id
-                        })),
-                        ...quiet
-                            ? []
-                            : [{
-                                kind: 'Play sound' as const,
-                                target: 'self',
-                                sound: [song(['C', 'D', 'E']), song(['G', 'E', 'C']), song(['D', 'G', 'A'])][index]
-                            }]
-                    ]
-                }]
-            }))
-        };
+        return nightWorld(world, objects, quiet);
     }
     if (course) {
         const delivery = event === 'Delivery Challenge';
@@ -121,4 +95,34 @@ export function festivalWorld(
         return { ...track, objects: [ride, ...markers], game: { ...track.game!, seconds: 0, quest: true } };
     }
     return { ...world, objects };
+}
+
+function nightWorld(world: FjordWorld, objects: readonly WorldObject[], quiet: boolean): FjordWorld {
+    return {
+        ...world,
+        terrain: { ...createTerrain('Blank world', 256, 174), night: true },
+        objects: objects.map((item, index) => ({
+            ...item,
+            x: [0, -2, 2][index],
+            z: 7.6,
+            light: ['#ffbf52', '#8df8ff', '#ff99ca'][index],
+            rules: [{
+                id: 'lights',
+                trigger: 'Interact',
+                actions: [
+                    ...objects.map((other) => ({
+                        kind: 'Light up' as const,
+                        target: other === item ? 'self' : other.id
+                    })),
+                    ...quiet
+                        ? []
+                        : [{
+                            kind: 'Play sound' as const,
+                            target: 'self',
+                            sound: [song(['C', 'D', 'E']), song(['G', 'E', 'C']), song(['D', 'G', 'A'])][index]
+                        }]
+                ]
+            }]
+        }))
+    };
 }

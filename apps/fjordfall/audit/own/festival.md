@@ -23,3 +23,11 @@ Interact with any lantern drawing to light the group. The default is steady and 
 Grand Exhibition starts with a preview of the invitation. **Visit solo** creates a local display world. To host, open **Edit world → Worlds → Together → Host**. Check the drawing names and images before inviting. Watch is the default. Build together explicitly permits edits to the shared copy. Guests can keep copies in either role. Share the code privately and end the visit through the existing room controls.
 
 Both new browser tests initially failed on missing festival choices. WebKit now verifies silent night rules and a private visit up to the explicit Share copy action. These tests create no live room and invite nobody.
+
+## From paper to performance
+
+Choose **Saved creations** in the festival to bring the latest drafts from Draw here or saved creations to the stage. Pick **Wake up** for a greeting, interrupt it with **Skip greeting** or watch it finish. The same drawing keeps its frame between greeting and performance. **Save** captures the current pose to the device album. No sharing happens here.
+
+![A trout saved from the stage on WebKit](stage-postcard.png)
+
+The first journey stopped at the missing library picker. WebKit and touch Chromium subsequently placed a trout, saved it, loaded the creation on stage, interrupted a greeting and found a nonblank PNG in the album. The test samples the saved pixels because a WebGL canvas can be blank after presentation. The capture redraws the current pose synchronously. Review prompted explicit Draft labels and using the player's chosen graphics quality for both views. The test uses an emulated viewport. Device frame time and unaided discovery remain unmeasured.

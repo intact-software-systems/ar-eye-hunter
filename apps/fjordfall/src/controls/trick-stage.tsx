@@ -13,7 +13,9 @@ import type { WorldObject } from '../world/fjord-world.ts';
 import { createTrickStage, type PreviewDrawing, type TrickPose, type TrickStageView } from './stage-renderer.ts';
 
 interface TrickStageProps {
+    readonly level?: number;
     readonly drawing: WorldObject;
+    readonly postcard?: RefObject<(() => HTMLCanvasElement | null) | null>;
     readonly move: TrickMove | undefined;
     readonly progress: RefObject<number>;
     readonly reduced: boolean;
@@ -69,8 +71,8 @@ export function HomePreview({ drawing, design }: { readonly drawing: WorldObject
     return failed ? <p>Preview unavailable</p> : <canvas ref={canvas} aria-label="Home preview" />;
 }
 
-export function TrickStage({ drawing, move, progress, reduced }: TrickStageProps) {
-    const { canvas, stage, failed } = useStage(drawing);
+export function TrickStage({ level, postcard, drawing, move, progress, reduced }: TrickStageProps) {
+    const { canvas, stage, failed } = useStage(drawing, level);
 
     useEffect(() => {
         const preview = stage.current;
@@ -85,8 +87,19 @@ export function TrickStage({ drawing, move, progress, reduced }: TrickStageProps
             }
         }
         tick();
-        return () => cancelAnimationFrame(frame);
-    }, [drawing, move, progress, reduced]);
+        if (postcard) {
+            postcard.current = () => {
+                preview.draw(computeTrickPose(move, progress.current, reduced));
+                return canvas.current;
+            };
+        }
+        return () => {
+            cancelAnimationFrame(frame);
+            if (postcard) {
+                postcard.current = null;
+            }
+        };
+    }, [drawing, level, move, progress, reduced, canvas, postcard]);
 
     return failed
         ? <p>Preview unavailable</p>
