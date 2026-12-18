@@ -89,12 +89,16 @@ export function toALSessionToldConversation(
 
 /**
  * Why a stored copy whose slot is gone was not delivered, by what ended the slot rather than by the clock the look
- * started at, which the store's own read may have passed: it was lost where the page's retention was to end it before
- * its lifetime, else it expired.
+ * started at, which the store's own read may have passed: unfinished where a claim that handed it to the app kept the
+ * slot past its lifetime, so the app may have it and the cause is unknown; lost where the page's retention was to end it
+ * before its lifetime; else it expired.
  */
 export function resolveALSessionGoneReason(
     stored: Readonly<{ expiresAtMs: number; deliverableUntilMs: number; }>
-): Extract<ALInboundOrderingSkipReason, 'held-message-expired' | 'held-message-lost'> {
+): Extract<ALInboundOrderingSkipReason, 'held-message-expired' | 'held-message-lost' | 'delivery-unfinished'> {
+    if (stored.deliverableUntilMs > stored.expiresAtMs) {
+        return 'delivery-unfinished';
+    }
     return stored.deliverableUntilMs < stored.expiresAtMs ? 'held-message-lost' : 'held-message-expired';
 }
 
