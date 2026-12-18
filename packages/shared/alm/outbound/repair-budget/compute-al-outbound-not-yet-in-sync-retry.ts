@@ -1,4 +1,5 @@
 import type { ALOutboundNotYetInSyncRetrySnapshot } from '../../al-runtime-state-snapshots.ts';
+import type { ALOutboundDurableEffect } from '../admission/al-outbound-admission-store.ts';
 import type { ALOutboundSettlementFact } from '../al-outbound-message-runtime.ts';
 import { toALOutboundEffectId } from '../to-al-outbound-effect-id.ts';
 
@@ -23,7 +24,7 @@ export interface ALOutboundNotYetInSyncRetryRead {
 
 export interface ALOutboundNotYetInSyncRetryEffectWrite {
     readonly effectId: string;
-    readonly payload: Readonly<{ kind: 'nack-retry'; msgId: string; reason: 'not-yet-in-sync'; }>;
+    readonly payload: Extract<ALOutboundDurableEffect<never>, { kind: 'nack-retry'; }>;
     readonly retryAtMs: number;
     readonly expireAtTimestamp: number | undefined;
 }
