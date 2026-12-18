@@ -570,6 +570,52 @@ describe('outbound control admission identity', () => {
         await expect.poll(async () => (await readRetainedWork(admissionStore, workQueue)).map((payload) => payload.kind)).toContain('nack-retry');
     });
 
+    it('schedules the not-yet-in-sync retry when a sender commit lands between the replayed NACK\'s commit and its schedule', async () => {
+        const { backend, admissionStore, workQueue } = createFixture();
+        await seedDirectObligation(admissionStore, { enabled: true, maxAttempts: 2, retryDelayMs: 5_000 });
+        const diagnostics: ALOutboundRuntimeDiagnosticsEvent[] = [];
+        const runtime = createOutboundTestRuntimeFor<ALOutboundTransportMessage>({
+            stores: { admissionStore, workQueue },
+            diagnostics: (event) => diagnostics.push(event),
+            decodePreparedMessage: decodeALOutboundTransportMessage,
+            planOutgoingMessage: (msg) => ({ msg, dropReasonCode: undefined, lane: 'durable', preparedMessages: [] }),
+            sendPreparedMessage: async () => ({ status: 'sent' as const, submissionAttempted: true })
+        });
+        await runtime.ready();
+        loseCommits(backend, AL_OUTBOUND_COMMIT_ATTEMPTS);
+        const nack = notYetInSyncNack();
+        expect(await runtime.acceptControlMessage(nack, 'peer')).toEqual({ kind: 'pending-control' });
+        const schedule = ALOutboundControlAdmission.prototype.scheduleNotYetInSyncRetry;
+        const scheduleCalls = vi.spyOn(ALOutboundControlAdmission.prototype, 'scheduleNotYetInSyncRetry')
+            .mockImplementationOnce(async function (this: ALOutboundControlAdmission<ALOutboundTransportMessage>, retry) {
+                // The sender admits a message on a track after the schedule read its version: that commit fences the
+                // sender and moves its version.
+                const sent = createSentMessage({ mode: 'unicast', toPeerId: 'receiver' }, { orderingKey: 'stream', epoch: 1, seq: 1 });
+                const other = await readOutboundTestAdmission({
+                    store: admissionStore,
+                    message: { ...sent, id: { ...sent.id, msgId: 'other' } },
+                    creationNow: () => Temporal.Now.instant(),
+                    clock: { nowMs: () => Date.now() },
+                    planner: (planned) => ({ msg: planned, dropReasonCode: undefined, lane: 'durable', preparedMessages: [] })
+                });
+                expect(await admissionStore.commitBundle(other)).toBe('committed');
+                return await schedule.call(this, retry);
+            });
+
+        await runOutboundWorkTask(runtime);
+
+        // The replay's commit landed and its schedule lost the sender fence: the claim retries.
+        await expect.poll(() => scheduleCalls.mock.results.length).toBeGreaterThan(0);
+        expect(await scheduleCalls.mock.results[0]!.value).toEqual({ status: 'conflict' });
+        // The claim's retry replays the NACK, whose commit already landed.
+        await expect.poll(
+            () => diagnostics.flatMap((event) => event.kind === 'control-admission' && event.msgId === nack.id.msgId ? [event.outcome] : []),
+            { timeout: 3_000 }
+        ).toEqual(['pending-control', 'committed', 'duplicate']);
+        // A NACK whose commit landed owes the retry its schedule lost; without it the not-yet-in-sync answer is lost.
+        expect((await readRetainedWork(admissionStore, workQueue)).map((payload) => payload.kind)).toContain('nack-retry');
+    }, 10_000);
+
     it('states the committed outcome of a gap NACK whose conflicted admission its replay commits', async () => {
         const { backend, admissionStore, workQueue } = createFixture();
         await seedOrderedObligation(admissionStore);
