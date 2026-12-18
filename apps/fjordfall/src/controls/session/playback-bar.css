@@ -34,3 +34,20 @@
         display: none;
     }
 }
+
+@media (orientation:landscape) and (max-height:380px) {
+    .play dialog.play-options[open]:has(.play-reset) {
+        width:min(96vw,560px);
+        max-width:96vw;
+        gap:3px;
+        padding:5px;
+    }
+    .play .play-options:has(.play-reset) button,
+    .play .play-options:has(.play-reset) select {
+        min-height:44px;
+        height:44px;
+        padding-block:2px;
+    }
+    .play .play-options .play-tools { grid-template-columns:repeat(auto-fit,minmax(103px,1fr)); }
+    .play-tools button {font-size:14px;}
+}

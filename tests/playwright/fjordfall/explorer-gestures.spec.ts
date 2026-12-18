@@ -20,7 +20,7 @@ test('see my explorer gesture on foot with reduced motion and return to the Play
     const overflow = await panel.evaluate((element) => element.scrollHeight - element.clientHeight);
     expect(overflow).toBeLessThanOrEqual(1);
     await expect(button(page, 'Reset')).toBeInViewport({ ratio: .99 });
-    const smallest = await panel.locator('button, select').evaluateAll((controls) =>
+    const smallest = await panel.locator('button:visible, select:visible').evaluateAll((controls) =>
         Math.min(...controls.map((control) => {
             const { width, height } = control.getBoundingClientRect();
             return Math.min(width, height);

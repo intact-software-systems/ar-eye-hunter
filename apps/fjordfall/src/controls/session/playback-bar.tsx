@@ -253,6 +253,24 @@ function PlayTools(controls: PlayOptionsProps & { readonly onFoot: boolean; }) {
     const { world } = props.studio.snapshot();
     return (
         <div className="play-tools">
+            {onFoot && explorer.greeting && (
+                <button
+                    onClick={() => {
+                        const pair = explorer.greeting;
+                        if (!pair) {
+                            return;
+                        }
+                        controls.session.gesture(pair.move);
+                        const companion = controls.session.companion;
+                        if (companion && !companion.forgetFailed && companion.visitor) {
+                            props.scene.greetCompanion(companion.visitor, pair.answer);
+                        }
+                        controls.close();
+                    }}
+                >
+                    My greeting
+                </button>
+            )}
             {onFoot && <FormButton {...controls} />}
             {onFoot && !world.game && explorer.wear?.Wings && !controls.session.currentForm() && (
                 <button

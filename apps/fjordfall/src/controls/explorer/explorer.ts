@@ -1,3 +1,4 @@
+import { explorerGestures, type ExplorerGesture } from '../../play/explorer-gesture.ts';
 import { isWear, type Wearable, type WearSlot } from './wearable.ts';
 
 export const explorerOptions = {
@@ -11,11 +12,22 @@ export const explorerOptions = {
     movement: ['Stride', 'Bounce', 'Glide']
 } as const;
 
+export const answers = ['Look', 'Bounce', 'Proud', 'Peek'] as const;
+interface Greeting {
+    readonly move: ExplorerGesture;
+    readonly answer: typeof answers[number];
+}
+function isGreeting(value: unknown): value is Greeting {
+    return !!value && typeof value === 'object' && Object.keys(value).length === 2 && 'move' in value &&
+        'answer' in value && explorerGestures.some((name) => name === value.move) &&
+        answers.some((name) => name === value.answer);
+}
+
 export type Explorer =
     & {
         readonly [Field in keyof typeof explorerOptions]: typeof explorerOptions[Field][number];
     }
-    & { readonly wear?: Partial<Record<WearSlot, Wearable>>; };
+    & { readonly greeting?: Greeting; readonly wear?: Partial<Record<WearSlot, Wearable>>; };
 
 export const explorerLooks = {
     Summit: {
@@ -62,14 +74,17 @@ export const explorerLooks = {
 
 export const defaultExplorer: Explorer = explorerLooks.Summit;
 
-function isExplorer(value: unknown): value is Explorer {
+export function isExplorer(value: unknown): value is Explorer {
     if (!value || typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) {
         return false;
     }
     const fields = Object.entries(explorerOptions);
     const saved = value as Record<string, unknown>;
     const worn = Object.hasOwn(saved, 'wear');
-    return Object.keys(saved).length === fields.length + Number(worn) && (!worn || isWear(saved.wear)) &&
+    const greeting = Object.hasOwn(saved, 'greeting');
+    return (!greeting || isGreeting(saved.greeting)) &&
+        Object.keys(saved).length === fields.length + Number(worn) + Number(greeting) &&
+        (!worn || isWear(saved.wear)) &&
         fields.every(([field, options]) =>
             Object.hasOwn(saved, field) && options.some((name) => name === saved[field])
         );

@@ -6,6 +6,7 @@ import type { Studio } from '../../world/studio.ts';
 import { useExplorer } from '../settings/device-settings.tsx';
 import { ExplorerPreview } from './explorer-preview.tsx';
 import { explorerLooks, explorerOptions, type Explorer } from './explorer.ts';
+import { Wardrobe } from './wardrobe.tsx';
 import { Wear } from './wear.tsx';
 import './explorer-editor.css';
 
@@ -16,6 +17,7 @@ export function ExplorerEditor({ studio, close }: { readonly studio: Studio; rea
     const [previous, remember] = useState<Explorer>();
     const [yaw, turn] = useState(-.35);
     const [walking, walk] = useState(false);
+    const [wardrobe, open] = useState(false);
     const [wearing, wear] = useState(false);
     const design = draft ?? explorer;
     const status = draft
@@ -35,12 +37,20 @@ export function ExplorerEditor({ studio, close }: { readonly studio: Studio; rea
                     <button aria-label="Turn right" onClick={() => turn(yaw + Math.PI / 4)}>
                         <RotateCw />
                     </button>
-                    <button className="wear-toggle" onClick={() => wear(!wearing)}>{wearing ? 'Looks' : 'Wear'}</button>
+                    <button
+                        className="wear-toggle"
+                        onClick={() => {
+                            open(false);
+                            wear(!wearing);
+                        }}
+                    >
+                        {wearing ? 'Looks' : 'Wear'}
+                    </button>
                 </div>
             </div>
-            {wearing
+            {wardrobe ? <Wardrobe design={design} change={change} close={() => open(false)} /> : wearing
                 ? <Wear studio={studio} design={design} change={change} turn={turn} />
-                : <ExplorerChoices design={design} change={change} />}
+                : <ExplorerChoices wardrobe={() => open(true)} design={design} change={change} />}
             <small role="status">{status}</small>
             <div className="explorer-actions">
                 {previous && !draft && (
@@ -73,13 +83,15 @@ export function ExplorerEditor({ studio, close }: { readonly studio: Studio; rea
 }
 
 interface Choices {
+    readonly wardrobe: () => void;
     readonly design: Explorer;
     readonly change: (value: Explorer) => void;
 }
-function ExplorerChoices({ design, change }: Choices) {
+function ExplorerChoices({ design, change, wardrobe }: Choices) {
     return (
         <>
             <div className="explorer-looks">
+                <button onClick={wardrobe}>Wardrobe</button>
                 {Object.entries(explorerLooks).map(([name, look]) => (
                     <button
                         key={name}

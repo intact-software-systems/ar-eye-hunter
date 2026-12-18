@@ -36,3 +36,25 @@ Free flight stays available separately for scenery shots.
 The first WebKit run stopped at the missing borrowing action. Three
 journeys then passed, including becoming the entire boot, fitting the
 outfit, flying above the windmill and returning to walking controls.
+
+## Express myself · 3E–F
+
+Set a stride in My explorer. **Wardrobe** pairs a gesture with a companion
+response. Keep the explorer and choose **My greeting** in Play menu. A
+visitor responds if present. Saved looks include the pair and all clothes.
+The device stores up to eight named copies, independently of current wear.
+**Save look**, **Rename**, **Replace** and **Delete look** act immediately.
+**Keep explorer** applies the current preview. Rooms show the standard
+avatar to others and keep your private wardrobe on this device.
+
+![Choosing a personal greeting and a saved outfit](wardrobe.png)
+
+The first browser test stopped at the missing Wardrobe button. In the
+combined run a 568 × 320 menu overflowed by 38 px. Compact rows and 44 px
+controls fixed the layout. The gesture test now measures only visible
+controls, excluding buttons in a closed nested photo dialog. All six
+phone WebKit journeys then passed including offline recall, rename,
+deletion, gesture and fitting. Review prompted a seventh test. A failed
+storage read leaves writes disabled to protect the collection, with
+**Back to looks** and **Done** still usable. That journey passed too.
+The app typecheck passed. Real phone testing remains open.
