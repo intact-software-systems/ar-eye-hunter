@@ -13,6 +13,7 @@ import {
 import { isStoredQueueEntryExpired } from './indexed-db-queue-box-entry.ts';
 import type { ResourceInboxWorkPage } from './queue-box-types.ts';
 import {
+    INDEXED_DB_QUEUE_FAIRNESS_INDEX_NAME,
     readCountedIndexedDbEntries,
     readNextIndexedDbDueEntries,
     toIndexedDbPendingDueIndex,
@@ -106,7 +107,6 @@ interface DeletableCompletedStoredQueueEntryScan {
     readonly pagesRead: number;
 }
 
-export const INDEXED_DB_QUEUE_FAIRNESS_INDEX_NAME = 'by-type-status-next-key';
 const INDEXED_DB_QUEUE_WORK_INDEX_NAME = 'by-type-status-key';
 /** Reserved rows only: no other row carries `reservationStartEpochMs`. */
 const INDEXED_DB_QUEUE_RESERVATION_START_INDEX_NAME = 'by-type-status-start-key';
