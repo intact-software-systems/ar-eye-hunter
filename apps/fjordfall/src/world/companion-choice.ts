@@ -39,9 +39,7 @@ export interface CompanionAffection {
     readonly Play: number;
 }
 
-export interface CompanionOuting extends GroundPoint {
-    readonly paused: boolean;
-}
+export type CompanionOuting = (GroundPoint | { readonly post: string; }) & { readonly paused: boolean; };
 
 export interface CompanionBond {
     readonly world: string;

@@ -669,3 +669,20 @@ it('keeps the bed and spare chair on their chosen sides after a visit', async ()
     expect(reopened.snapshot().bond?.house).toEqual(house);
     await reopened.dispose();
 });
+
+it('keeps a post destination by drawing identity and drops malformed addresses', async () => {
+    const store = memory();
+    const choice = new CompanionChoice(async () => store);
+    await choice.start();
+    const courier = { ...resting, outing: { post: 'boat', paused: true } };
+    await choice.choose(courier);
+    await choice.dispose();
+    const returned = new CompanionChoice(async () => store);
+    await returned.start();
+    expect(returned.snapshot().bond).toEqual(courier);
+    for (const post of ['', 'a b', 1]) {
+        const invalid = new CompanionChoice(async () => memory({ ...resting, outing: { post, paused: false } }));
+        await invalid.start();
+        expect(invalid.snapshot().bond).toEqual(resting);
+    }
+});

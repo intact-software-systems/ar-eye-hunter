@@ -8,12 +8,14 @@ import {
 } from 'react';
 
 import { adventureFor } from '../../games/create-adventure.ts';
+import type { RoutineStop } from '../../play/companion-routine.ts';
+import { rotateOffset } from '../../play/physics/transport-contact.ts';
 import type { SoloPlay } from '../../play/solo-play.ts';
 import { companionAppearance, restingFriends } from '../../scene/companion-homes.ts';
 import { companionEncounter, companionReaction } from '../../scene/companion-reaction.ts';
 import type { FjordScene } from '../../scene/fjord-scene.ts';
 import { growthStage, type CompanionBond, type CompanionChoice } from '../../world/companion-choice.ts';
-import type { GroundPoint, WorldObject } from '../../world/fjord-world.ts';
+import type { FjordWorld, WorldObject } from '../../world/fjord-world.ts';
 import type { Studio } from '../../world/studio.ts';
 
 interface CompanionSession {
@@ -117,6 +119,12 @@ function useGarden({ studio, scene }: CompanionSession, allowed: boolean, { bond
     }, [scene, world, friends, allowed]);
 }
 
+export function postHomes(world: FjordWorld, friends: readonly CompanionBond[]) {
+    return world.objects.filter((item) =>
+        friends.some((friend) => friend.house && friend.world === world.id && friend.object === item.id)
+    );
+}
+
 function useRoutines({ studio, solo, reset }: CompanionSession, allowed: boolean, memory: CompanionChoice.Roster) {
     const { bond } = memory;
     const { world } = studio.snapshot();
@@ -124,14 +132,24 @@ function useRoutines({ studio, solo, reset }: CompanionSession, allowed: boolean
         if (!allowed || !solo.current) {
             return;
         }
-        const places = new Map<string, GroundPoint>();
+        const places = new Map<string, RoutineStop>();
         const paused = new Set<string>();
-        for (const friend of bond ? [bond, ...memory.friends] : []) {
+        const roster = bond ? [bond, ...memory.friends] : [];
+        const homes = postHomes(world, roster);
+        for (const friend of roster) {
             if (friend.world !== world.id || friend.travelling || !friend.outing) {
                 continue;
             }
             if (friend.outing.paused) {
                 paused.add(friend.object);
+            }
+            else if ('post' in friend.outing) {
+                const { post } = friend.outing;
+                const home = homes.find((item) => item.id === post);
+                if (home) {
+                    const offset = rotateOffset(home.turns * Math.PI / 2, 0, 1);
+                    places.set(friend.object, { post, x: home.x + offset.x, z: home.z + offset.z });
+                }
             }
             else {
                 places.set(friend.object, friend.outing);
@@ -222,6 +240,9 @@ function companionStatus({ bond, busy, present, waiting }: CompanionStatus) {
     }
     if (!bond.travelling) {
         if (bond.outing) {
+            if ('post' in bond.outing) {
+                return bond.outing.paused ? 'Deliveries paused' : 'Post route';
+            }
             return bond.outing.paused ? 'Walks paused' : 'Walks near home';
         }
         return 'At home';

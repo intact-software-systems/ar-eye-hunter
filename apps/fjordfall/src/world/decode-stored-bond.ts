@@ -77,9 +77,13 @@ function isCoordinate(value: unknown): value is number {
 }
 
 function isOuting(value: unknown): value is CompanionOuting {
-    return !!value && typeof value === 'object' && Object.keys(value).length === 3 &&
-        'x' in value && isCoordinate(value.x) && 'z' in value && isCoordinate(value.z) &&
-        'paused' in value && typeof value.paused === 'boolean';
+    if (!value || typeof value !== 'object' || !('paused' in value) || typeof value.paused !== 'boolean') {
+        return false;
+    }
+    const count = Object.keys(value).length;
+    return 'post' in value
+        ? count === 2 && isId(value.post)
+        : count === 3 && 'x' in value && isCoordinate(value.x) && 'z' in value && isCoordinate(value.z);
 }
 
 const bondFields = [

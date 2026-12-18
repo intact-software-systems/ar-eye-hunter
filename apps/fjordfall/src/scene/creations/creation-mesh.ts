@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CraneMount } from './crane-mount.ts';
+import { creationFit } from './creation-fit.ts';
 import { createPieces, mountSurfaceArt, type Piece } from './creation-pieces.ts';
 
 import { BLOCK_SIZE, blockCenter, computeSize, computeVolume } from '../../drawing/extrusion.ts';
@@ -12,10 +13,12 @@ import type { ObjectPart, PartTool } from '../../parts/part-selection.ts';
 import type { SoloFrame } from '../../play/solo-play.ts';
 import type { GrowthStage } from '../../world/companion-choice.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
+import { disposeTree } from '../dispose-tree.ts';
 import { MountedFace } from '../face/mounted-face.ts';
 import { CompanionGrowth } from './companion-growth.ts';
 import { MountedFin } from './mounted-fin.ts';
 import { MountedTravelParts } from './mounted-travel-parts.ts';
+import { createPostParcel } from './post-parcel.ts';
 import { SwimWave } from './swim-wave.ts';
 
 function transform(mesh: THREE.Object3D, pivot: THREE.Vector3, pose: PartPose) {
@@ -38,6 +41,7 @@ export class CreationMesh {
     private readonly pivot = new THREE.Vector3();
     private readonly whole?: ObjectPart;
     private readonly crane = new CraneMount();
+    private parcel?: THREE.InstancedMesh;
     readonly pieces: Piece[];
     readonly item: WorldObject;
     readonly tool?: PartTool;
@@ -93,6 +97,7 @@ export class CreationMesh {
     }
     build(tool?: PartTool) {
         this.crane.update(this.root);
+        this.parcel?.removeFromParent();
         if (this.orientation) {
             this.orientation.rotation.y = 0;
         }
@@ -152,6 +157,24 @@ export class CreationMesh {
         this.growth?.pose();
         this.fin?.pose(reduced ? 0 : pose.swimTicks ?? 0);
         this.travel?.pose(pose.travel, tick, reduced);
+        if (pose.parcel) {
+            const { bounds, base } = creationFit(this.root);
+            const parcel = this.parcel ??= createPostParcel();
+            if (!parcel.parent) {
+                this.root.add(parcel);
+            }
+            const unit = 1 / (this.item.scale ?? 1);
+            parcel.scale.setScalar(unit);
+            if (pose.parcel === 'Carrying') {
+                parcel.position.set(base.x, bounds.max.y + .04 * unit, base.z);
+            }
+            else {
+                parcel.position.set(bounds.max.x + .29 * unit, 0, base.z);
+            }
+        }
+        else {
+            this.parcel?.removeFromParent();
+        }
     }
     computeContactPoint(target: THREE.Vector3) {
         if (!this.whole) {
@@ -175,6 +198,9 @@ export class CreationMesh {
     }
     dispose() {
         this.crane.update(this.root);
+        if (this.parcel) {
+            disposeTree(this.parcel);
+        }
         this.face?.dispose();
         this.growth?.dispose();
         this.fin?.dispose();

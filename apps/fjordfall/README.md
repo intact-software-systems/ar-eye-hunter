@@ -545,6 +545,18 @@ and its home alone.
 ![A trout sprout](first-play/garden-sprout.png)
 ![The same trout in bloom](first-play/garden-bloom.png)
 
+### My little village
+
+Build a house for a friend. In the same world, choose another friend as your
+courier. In **My friends**, choose **Post route** and a neighbour's portrait.
+Use **Forget place** first if the courier already has a favourite walk.
+Leave a clear straight path on land. Watch the present move from the courier
+to the ground when it arrives. If blocked, the courier turns back to try again.
+Pause and resume deliveries or **End route**. A saved route starts from home
+after reopening, including offline.
+
+![River carrying a parcel for Pebble](first-play/post-route.png)
+
 ### Fly or swim with a companion
 
 Open **My companion** to change movement whenever you like. Your choice survives rest, reload and visits to other solo worlds. A drawing with wings or a swimming ability starts with that suggestion. You can give a boot wings or teach a bird to swim.

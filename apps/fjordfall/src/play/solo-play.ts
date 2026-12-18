@@ -11,7 +11,7 @@ import type {
     WorldObject
 } from '../world/fjord-world.ts';
 import type { WorldPortal } from '../world/storage/workspace-slot.ts';
-import { setRoutines } from './companion-routine.ts';
+import { setRoutines, type CompanionRoutine, type RoutineStop } from './companion-routine.ts';
 import { explorerActivity } from './explorer-activity.ts';
 import type { ExplorerGesture, GesturePose } from './explorer-gesture.ts';
 import { nearestVisible } from './nearest-interaction.ts';
@@ -87,6 +87,7 @@ export interface PlayFrame {
 
 export interface SoloFrame extends PlayFrame {
     readonly poses: readonly (Pose & {
+        readonly parcel?: CompanionRoutine['parcel'];
         readonly swimTicks?: number;
         readonly travel?: { readonly flying: boolean; readonly metres: number; };
     })[];
@@ -152,7 +153,7 @@ export class SoloPlay {
         return this.session.companionTarget;
     }
     // Call after setCompanion with local drawing IDs. Paused friends stay put, omitted friends return home.
-    setRoutines(places: ReadonlyMap<string, GroundPoint>, paused: ReadonlySet<string> = new Set()) {
+    setRoutines(places: ReadonlyMap<string, RoutineStop>, paused: ReadonlySet<string> = new Set()) {
         setRoutines(this.session, places, paused);
     }
     setCompanion(choice: SoloPlay.SetCompanionInput) {

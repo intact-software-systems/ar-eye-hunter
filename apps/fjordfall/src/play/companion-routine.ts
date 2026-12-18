@@ -4,9 +4,13 @@ import { step } from './participant.ts';
 import type { PlayObject } from './play-object.ts';
 import type { SimulationState } from './session/simulation-state.ts';
 
+export interface RoutineStop extends GroundPoint {
+    readonly post?: string;
+}
+
 export function setRoutines(
     session: SimulationState,
-    places: ReadonlyMap<string, GroundPoint>,
+    places: ReadonlyMap<string, RoutineStop>,
     paused: ReadonlySet<string>
 ) {
     if (session.access || session.game || session.previewMode || session.previewId) {
@@ -14,19 +18,27 @@ export function setRoutines(
     }
     function assign(body: PlayObject) {
         const { id, x, z } = body.item;
-        if (paused.has(id)) {
-            body.routine = undefined;
+        const stopped = paused.has(id);
+        if (body.routine) {
+            body.routine.paused = stopped;
+        }
+        if (stopped) {
             return;
         }
         const place = places.get(id);
-        if (!place || !Number.isFinite(place.x) || !Number.isFinite(place.z)) {
+        const invalidPost = place?.post !== undefined &&
+            (place.post === id || !session.world.objects.some((item) => item.id === place.post));
+        if (!place || !Number.isFinite(place.x) || !Number.isFinite(place.z) || invalidPost) {
             body.routine = undefined;
             if (body.box.x !== x || body.box.z !== z) {
                 body.box = { ...body.box, x, z };
                 body.floor = session.terrain ? groundLevel(session.terrain, body.box) : 0;
             }
         }
-        else if (body.routine?.place.x !== place.x || body.routine.place.z !== place.z) {
+        else if (
+            body.routine?.place.x !== place.x || body.routine.place.z !== place.z ||
+            body.routine.place.post !== place.post
+        ) {
             body.routine = new CompanionRoutine(body.item, place);
         }
     }
@@ -39,14 +51,21 @@ export function setRoutines(
 }
 
 export class CompanionRoutine {
-    readonly place: GroundPoint;
+    readonly place: RoutineStop;
+    paused = false;
+    private delivery?: 'Carrying' | 'Delivered';
+
     private stops: GroundPoint[];
     private index = 0;
     private rest = 0;
 
-    constructor(home: GroundPoint, place: GroundPoint) {
+    constructor(home: GroundPoint, place: RoutineStop) {
         this.place = place;
         this.stops = [place, home];
+    }
+
+    get parcel() {
+        return this.paused ? undefined : this.delivery;
     }
 
     private startLap(position: GroundPoint, walker?: GroundPoint) {
@@ -66,17 +85,26 @@ export class CompanionRoutine {
     }
 
     destination(position: GroundPoint) {
+        if (this.paused) {
+            return;
+        }
         if (this.rest > 0) {
             this.rest--;
             return;
         }
         const target = this.stops[this.index];
+        if (this.place.post) {
+            this.delivery = this.index === 0 ? 'Carrying' : undefined;
+        }
         if (Math.hypot(position.x - target.x, position.z - target.z) > .00001) {
             return target;
         }
         if (this.index === 0) {
-            this.startLap(position);
-            return;
+            if (!this.place.post) {
+                this.startLap(position);
+                return;
+            }
+            this.delivery = 'Delivered';
         }
         this.index++;
         if (this.index === this.stops.length) {
@@ -89,12 +117,13 @@ export class CompanionRoutine {
     }
 
     blocked(position: GroundPoint, walker: GroundPoint | undefined) {
-        if (this.index === 0 && walker) {
+        if (!this.place.post && this.index === 0 && walker) {
             // Play on the near side of the player, starting at the last safe step.
             this.startLap(position, walker);
             return;
         }
         // Abandon the outing, then retry a blocked way home without forcing a passage.
+        this.delivery = undefined;
         this.index = this.stops.length - 1;
         this.rest = Math.round(.5 / step);
     }
