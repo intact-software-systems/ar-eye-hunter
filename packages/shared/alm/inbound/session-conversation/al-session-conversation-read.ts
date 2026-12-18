@@ -130,18 +130,28 @@ function decodeALSessionListedRow(
 }
 
 /**
- * Whether a session's delivery at `position.seq` has something below it in its conversation's record that the app has
- * not heard of: a notice, untold, or a copy stored above the completed progress, neither delivered nor told. The app
+ * `position.wait` when a session's delivery at `position.seq` has something below it in its conversation's record that
+ * the app has not heard of: a notice, untold, or a copy stored above the completed progress, neither delivered nor told. The app
  * hears of a skip in its place, before the deliveries after it, though the look that tells a gone copy's skip has not
  * stored it yet.
  */
-export async function readALSessionUntoldBelow(
+export async function readALSessionUntoldBelow<Wait>(
     database: Pick<ALAdmissionBackend, 'read'>,
     recordKey: string,
-    position: ALInboundDeliveryPosition
-): Promise<boolean> {
+    position: ALInboundDeliveryPosition & Readonly<{ wait: Wait; }>
+): Promise<Wait | undefined> {
     const record = await database.read(recordKey, decodeALInboundOrderingSnapshot);
-    return toALSessionNotices(record).some((notice) => notice.fromSeq < position.seq) ||
+    const untold = toALSessionNotices(record).some((notice) => notice.fromSeq < position.seq) ||
         isALSessionConversation(record) &&
             record.arrived.some((each) => each.seq > position.completedThrough && each.seq < position.seq);
+    return untold ? position.wait : undefined;
+}
+
+/** The track's record, read in the transaction of a completion that stores a notice in it; none to read otherwise. */
+export async function readALSessionNoticedRecord(
+    database: Pick<ALAdmissionBackend, 'read'>,
+    recordKey: string,
+    noticed: boolean
+): Promise<ALOrderingTrackSnapshot | undefined> {
+    return noticed ? await database.read(recordKey, decodeALInboundOrderingSnapshot) : undefined;
 }

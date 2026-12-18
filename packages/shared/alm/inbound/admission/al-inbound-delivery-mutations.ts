@@ -18,7 +18,7 @@ import type { ALInboundResolvedDeliverySnapshot } from '../al-inbound-ordering-v
 import { toALDeliveryCarrier } from '../al-inbound-source-validation.ts';
 import { computeALInboundLiveIdMarkerExpiryMs } from '../lane/al-inbound-live-id-marker.ts';
 import { isALSessionConversation } from '../session-conversation/al-session-conversation.ts';
-import { toALSessionDropped } from '../session-conversation/compute-al-session-conversation.ts';
+import { toALSessionDropped } from '../session-conversation/compute-al-session-telling.ts';
 import {
     computeALInboundSlotExpiryMs,
     toALInboundRecordedCopyMutation

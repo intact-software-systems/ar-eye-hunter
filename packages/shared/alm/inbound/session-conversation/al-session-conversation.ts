@@ -160,6 +160,22 @@ export function toALSessionConversationAt(
     };
 }
 
+/** A notice of `range` for `reason`, untold, named by the carrier and copy of the step that stores it. */
+export function toALSessionNotice(
+    range: ALSeqRange,
+    reason: ALInboundOrderingSkipReason,
+    cause: Readonly<{ carrier: ALDeliveryCarrier; message: ALInboundMessageReference; }>
+): ALSessionNotice {
+    return {
+        fromSeq: range.from,
+        throughSeq: range.to,
+        reason,
+        carrier: cause.carrier,
+        message: cause.message,
+        telling: null
+    };
+}
+
 /** The notices of a stored position: none for the WS server's snapshot. */
 export function toALSessionNotices(snapshot: ALOrderingTrackSnapshot | undefined): readonly ALSessionNotice[] {
     return isALSessionConversation(snapshot) ? snapshot.notices : [];

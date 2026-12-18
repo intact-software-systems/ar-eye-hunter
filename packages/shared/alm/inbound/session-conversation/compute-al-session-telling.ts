@@ -1,5 +1,8 @@
+import type { ALDeliveryCarrier } from '../../../al-contracts/al-control-value-codec.ts';
+import type { ALInboundMessageReference } from '../al-inbound-canonical-message.ts';
 import type { ALInboundResolvedDeliverySnapshot } from '../al-inbound-ordering-validation.ts';
-import type { ALSessionConversation, ALSessionNotice } from './al-session-conversation.ts';
+import type { ALInboundOrderingSkipReason } from './al-inbound-ordering-skip.ts';
+import { toALSessionNotice, type ALSessionConversation, type ALSessionNotice } from './al-session-conversation.ts';
 
 /** How long a lane that claimed notices tells them alone: past it, another lane or tab tells them. */
 export const AL_SESSION_TELLING_LEASE_MS = 5_000;
@@ -81,5 +84,36 @@ export function toALSessionToldConversation(
         ...conversation,
         updatedAtMs: nowMs,
         notices: conversation.notices.filter((notice) => !told.some((each) => each.fromSeq === notice.fromSeq))
+    };
+}
+
+/** Stored copies the page will not deliver, and why: a newer copy of their key replaced them, or it refused them. */
+export interface ALSessionDropped {
+    readonly dropped: readonly Readonly<{ seq: number; message: ALInboundMessageReference; }>[];
+    readonly reason: Extract<ALInboundOrderingSkipReason, `held-message-${string}`>;
+    readonly carrier: ALDeliveryCarrier;
+}
+
+/**
+ * The record after the page dropped stored copies: an arriving copy replaced held ones, whose slots it deletes, or the
+ * page refused one at its delivery, whose completion deletes its slot. Each is no longer owed, and is told in its place.
+ */
+export function toALSessionDropped(
+    conversation: ALSessionConversation,
+    input: ALSessionDropped
+): ALSessionConversation {
+    const seqs = new Set(input.dropped.map((each) => each.seq));
+    return {
+        ...conversation,
+        arrived: conversation.arrived.filter((each) => !seqs.has(each.seq)),
+        notices: [
+            ...conversation.notices,
+            ...input.dropped.map((each) =>
+                toALSessionNotice({ from: each.seq, to: each.seq }, input.reason, {
+                    carrier: input.carrier,
+                    message: each.message
+                })
+            )
+        ].sort((left, right) => left.fromSeq - right.fromSeq)
     };
 }

@@ -105,6 +105,7 @@ import {
 } from './lane/al-inbound-live-id-marker.ts';
 import {
     readALSessionConversationListings,
+    readALSessionNoticedRecord,
     type ALSessionConversationList,
     type ALSessionConversationStore
 } from './session-conversation/al-session-conversation-read.ts';
@@ -916,9 +917,11 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         const mutations = computeALInboundDeliveryCompletionMutations(completion, {
             slot: await this.readBufferedMessage(transaction, completion.trackKey, completion.seq),
             progress: (await this.readDeliveryProgress(transaction, completion.trackKey))?.value,
-            record: completion.refused === null
-                ? undefined
-                : await transaction.read(this.toOrderingKey(completion.trackKey), decodeALInboundOrderingSnapshot)
+            record: await readALSessionNoticedRecord(
+                transaction,
+                this.toOrderingKey(completion.trackKey),
+                completion.refused !== null
+            )
         }).fold(rejectALInboundDeliveryCompletion, (computed) => computed);
         for (const mutation of mutations) {
             await this.applyMutation(transaction, mutation);

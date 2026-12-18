@@ -8,13 +8,14 @@ import { computeALSeqRangeDifference, computeALSeqRangeUnion } from '../../../al
 import { isALOrderingInformativePrior } from '../admission/is-al-ordering-track-start-owed.ts';
 import type { ALInboundMessageReference } from '../al-inbound-canonical-message.ts';
 import type { ALInboundOrderingSkipReason } from './al-inbound-ordering-skip.ts';
-import type {
-    ALSessionArrived,
-    ALSessionConversation,
-    ALSessionConversationName,
-    ALSessionGap,
-    ALSessionGapAsk,
-    ALSessionNotice
+import {
+    toALSessionNotice,
+    type ALSessionArrived,
+    type ALSessionConversation,
+    type ALSessionConversationName,
+    type ALSessionGap,
+    type ALSessionGapAsk,
+    type ALSessionNotice
 } from './al-session-conversation.ts';
 
 /**
@@ -92,7 +93,7 @@ export function computeALSessionArrival(input: ComputeALSessionArrivalInput): AL
                 ...toALSessionNewConversation(input.name, nowMs),
                 lastContiguousSeq: copy.seq,
                 arrived,
-                notices: copy.seq > 1 ? [toNotice({ from: 1, to: copy.seq - 1 }, 'started-here', copy)] : []
+                notices: copy.seq > 1 ? [toALSessionNotice({ from: 1, to: copy.seq - 1 }, 'started-here', copy)] : []
             },
             openedGaps: [],
             releasableSeqs: [],
@@ -261,12 +262,12 @@ function toSkipNotices(
         return [];
     }
     if (conversation.lastContiguousSeq > 0) {
-        return skipped.map((gap) => toNotice(gap, 'gave-up', gap));
+        return skipped.map((gap) => toALSessionNotice(gap, 'gave-up', gap));
     }
     const startSeq = Math.min(...conversation.bufferedSeqs.filter((heldSeq) => heldSeq > lowest.to));
     return [
-        toNotice({ from: 1, to: startSeq - 1 }, 'started-here', lowest),
-        ...higher.map((gap) => toNotice(gap, 'gave-up', gap))
+        toALSessionNotice({ from: 1, to: startSeq - 1 }, 'started-here', lowest),
+        ...higher.map((gap) => toALSessionNotice(gap, 'gave-up', gap))
     ];
 }
 
@@ -384,7 +385,7 @@ export function toALSessionSettled(
         notices: [
             ...input.notices,
             ...expired.map((each) =>
-                toNotice(
+                toALSessionNotice(
                     { from: each.seq, to: each.seq },
                     each.expiresAtMs <= input.nowMs ? 'held-message-expired' : 'held-message-lost',
                     {
@@ -394,52 +395,5 @@ export function toALSessionSettled(
                 )
             )
         ].sort((left, right) => left.fromSeq - right.fromSeq)
-    };
-}
-
-/** Stored copies the page will not deliver, and why: a newer copy of their key replaced them, or it refused them. */
-export interface ALSessionDropped {
-    readonly dropped: readonly Readonly<{ seq: number; message: ALInboundMessageReference; }>[];
-    readonly reason: Extract<ALInboundOrderingSkipReason, `held-message-${string}`>;
-    readonly carrier: ALDeliveryCarrier;
-}
-
-/**
- * The record after the page dropped stored copies: an arriving copy replaced held ones, whose slots it deletes, or the
- * page refused one at its delivery, whose completion deletes its slot. Each is no longer owed, and is told in its place.
- */
-export function toALSessionDropped(
-    conversation: ALSessionConversation,
-    input: ALSessionDropped
-): ALSessionConversation {
-    const seqs = new Set(input.dropped.map((each) => each.seq));
-    return {
-        ...conversation,
-        arrived: conversation.arrived.filter((each) => !seqs.has(each.seq)),
-        notices: [
-            ...conversation.notices,
-            ...input.dropped.map((each) =>
-                toNotice({ from: each.seq, to: each.seq }, input.reason, {
-                    carrier: input.carrier,
-                    message: each.message
-                })
-            )
-        ].sort((left, right) => left.fromSeq - right.fromSeq)
-    };
-}
-
-/** A notice of `range` for `reason`, untold, named by the carrier and copy of the step that stores it. */
-export function toNotice(
-    range: ALSeqRange,
-    reason: ALInboundOrderingSkipReason,
-    cause: Readonly<{ carrier: ALDeliveryCarrier; message: ALInboundMessageReference; }>
-): ALSessionNotice {
-    return {
-        fromSeq: range.from,
-        throughSeq: range.to,
-        reason,
-        carrier: cause.carrier,
-        message: cause.message,
-        telling: null
     };
 }

@@ -38,7 +38,7 @@ import { resolveALInboundSignFailurePolicy } from './receipt-proof/is-al-inbound
 import { signALInboundReceiptControls } from './receipt-proof/sign-al-inbound-receipt-controls.ts';
 import { toALInboundDroppedSkipReason } from './session-conversation/al-inbound-ordering-skip.ts';
 import type { ALInboundConversationLook } from './session-conversation/al-session-conversation-look.ts';
-import type { ALSessionDropped } from './session-conversation/compute-al-session-conversation.ts';
+import type { ALSessionDropped } from './session-conversation/compute-al-session-telling.ts';
 
 /** One completion attempt: `conflict` when its write lost, so the next attempt reads and decides again. */
 type ALInboundCompletionAttempt = ALInboundOrderedDelivery.Completion | 'conflict';
