@@ -97,7 +97,6 @@ export function computeMissingRecipientRepair(input: ComputeMissingRecipientRepa
     };
 }
 
-/** Without an adjacency that places the recipient, any hop may reach it. */
 function isReachedThroughAny(
     hopPeerIds: readonly string[],
     adjacency: ALOverlayAdjacency | undefined,

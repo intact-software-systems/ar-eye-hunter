@@ -107,6 +107,18 @@ describe('computeMissingRecipientRepair', () => {
         })).toEqual({ nextHopPeerIds: expected });
     });
 
+    // Without an adjacency nothing says which completed hop leads to the missing recipient, so every one gets a copy:
+    // a bounded over-approximation, each completed hop answers with what it stored.
+    it('addresses every complete hop over a bootstrap overlay when no hop still owes the missing recipient', () => {
+        expect(computeMissingRecipientRepair({
+            frozen: ['r', 'x', 'c'],
+            confirmed: ['r', 'x'],
+            tree: { nextHopPeerIds: ['r', 'x'], completedHopPeerIds: ['r', 'x'] },
+            refusedHopPeerIds: [],
+            adjacency: undefined
+        })).toEqual({ nextHopPeerIds: ['r', 'x'] });
+    });
+
     it('addresses nobody once every frozen recipient is confirmed', () => {
         expect(computeMissingRecipientRepair({
             frozen: ['r', 'b'],
@@ -292,6 +304,77 @@ describe('the RTC origin retry of a receiver receipt', () => {
                 mode: 'receiver',
                 complete: true,
                 confirmedRecipientPeerIds: ['r', 'c'],
+                unconfirmedRecipientPeerIds: []
+            });
+        }
+    );
+
+    // The relay-authored NACK half of the same loss (D587): a recipient outside the audience whose `not-subscribed` NACK
+    // never reached its relay is recorded outside only by its own `subtree-complete-not-subscribed` hop-end, which the
+    // relay forwards. Lost on the r -> a leg beside the relay's own terminal ACK, the hop-end must come back on a retry
+    // that reaches the completed relay, which re-forwards it from its `acks` history.
+    it.each([
+        { layout: 'a bootstrap overlay', nextHopsBySessionId: undefined },
+        { layout: 'an accepted layout', nextHopsBySessionId: { a: ['r'], r: ['a', 'c'], c: ['r'] } }
+    ])(
+        'a forwarded not-subscribed hop-end lost beside the relay\'s terminal ACK is re-forwarded by the retry over $layout',
+        async ({ nextHopsBySessionId }) => {
+            const chain = await createRelayChain(['a', 'r', 'c'], {});
+            const fixture = createRtcOriginOverlayFixture({
+                snapshot: chain.snapshot,
+                nextHopPeerIds: ['r'],
+                nextHopsBySessionId,
+                publicationCrypto: chain.keys.a
+            });
+            const relay = createRtcRelayOverlayFixture({
+                selfPeerId: 'r',
+                snapshot: chain.snapshot,
+                neighbourPeerIds: ['a', 'c'],
+                publicationCrypto: chain.keys.r
+            });
+            const message = createOriginReceiverMulticast(`lost-not-subscribed-hop-end-${nextHopsBySessionId ? 'layout' : 'bootstrap'}`);
+            await enqueueAndDrain(fixture.manager, message);
+            await relay.receive(fixture.channels.r!.sent[0]!, 'a');
+            const hopEnd = await signTestALReceiptControl(chain.keys.c!, {
+                type: 'ack',
+                payload: toLeafAckPayload(message.id.msgId, 'subtree-complete-not-subscribed')
+            });
+            await relay.receive(toLeafControlMessage(hopEnd), 'c');
+            // `r` confirms itself, forwards `c`'s hop-end and ends its own hop; the r -> a leg loses only the forwarded one.
+            const first = (await relay.readSent('a')).filter(isAck);
+            expect(readAckTuples(first)).toEqual([
+                ['r', 'accepted'],
+                ['c', 'subtree-complete-not-subscribed'],
+                ['r', 'subtree-complete']
+            ]);
+            for (const ack of first.filter((candidate) => toControlSubject(candidate) === 'r')) {
+                await fixture.manager.acceptControlMessage(ack);
+            }
+            expect(fixture.settlements.filter((settlement) => settlement.kind === 'acknowledgement').at(-1)).toMatchObject({
+                confirmedHopPeerIds: ['r'],
+                unconfirmedRecipientPeerIds: ['c'],
+                complete: false
+            });
+
+            await vi.advanceTimersByTimeAsync(ACK_TIMEOUT_MS + 100);
+
+            expect(fixture.channels.r!.sent).toHaveLength(2);
+            await relay.receive(fixture.channels.r!.sent[1]!, 'a');
+            const answer = (await relay.readSent('a')).filter(isAck).slice(first.length);
+            expect(readAckTuples(answer).toSorted()).toEqual([
+                ['c', 'subtree-complete-not-subscribed'],
+                ['r', 'subtree-complete']
+            ]);
+            for (const ack of answer) {
+                await fixture.manager.acceptControlMessage(ack);
+            }
+            expect(await fixture.resources.admissionStore.readPendingAck({ originPeerId: 'a', msgId: message.id.msgId }))
+                .toBeUndefined();
+            expect(fixture.settlements.filter((settlement) => settlement.kind === 'acknowledgement').at(-1)).toMatchObject({
+                mode: 'receiver',
+                complete: true,
+                confirmedRecipientPeerIds: ['r'],
+                outsideAudienceRecipientPeerIds: ['c'],
                 unconfirmedRecipientPeerIds: []
             });
         }
