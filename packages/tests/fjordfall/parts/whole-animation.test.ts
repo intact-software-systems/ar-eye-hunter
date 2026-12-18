@@ -62,13 +62,13 @@ it('applies parent motion to the rendered body and the camera attached to a movi
     const play = new SoloPlay(bay, fish.id, { mode: 'camera' });
     const mesh = new CreationMesh(fish, new MeshLambertMaterial());
     const start = play.advance(0, idleInput);
-    mesh.play(start.poses[0], 0, false);
+    mesh.play({ pose: start.poses[0], tick: 0, reduced: false });
     const base = new Box3().setFromObject(mesh.root).min.y;
     let frame = start;
     for (let i = 0; i < 30; i++) {
         frame = play.advance(1 / 60, idleInput);
     }
-    mesh.play(frame.poses[0], frame.tick, false);
+    mesh.play({ pose: frame.poses[0], tick: frame.tick, reduced: false });
     expect(new Box3().setFromObject(mesh.root).min.y - base).toBeCloseTo(.4);
     expect(frame.camera.x - start.camera.x).toBeCloseTo(.2);
     expect(frame.camera.y - start.camera.y).toBeCloseTo(.4);

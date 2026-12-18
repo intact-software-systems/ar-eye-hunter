@@ -89,7 +89,7 @@ function expectOpenEyes(giant: WorldObject, play: SoloPlay) {
     const frame = play.advance(0, idleInput);
     const pose = frame.poses.find((item) => item.id === giant.id)!;
     for (const reduced of [false, true]) {
-        model.play(pose, frame.tick, reduced);
+        model.play({ pose, tick: frame.tick, reduced });
         expect(lids.surface.mesh.position.z).toBeLessThan(lids.pivot.z - BLOCK_SIZE);
     }
     model.dispose();

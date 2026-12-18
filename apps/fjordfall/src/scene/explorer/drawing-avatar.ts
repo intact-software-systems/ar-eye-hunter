@@ -69,11 +69,11 @@ export class DrawingAvatar extends THREE.Group {
         const tick = Math.round(time * 60);
         face?.look(undefined, tick, reduced);
         fin?.pose(tick);
-        travel?.pose(
-            { metres: metres / (this.scale.x * this.creation.root.scale.x), flying: !!context?.airborne },
+        travel?.pose({
+            travel: { metres: metres / (this.scale.x * this.creation.root.scale.x), flying: !!context?.airborne },
             tick,
             reduced
-        );
+        });
     }
 
     dispose() {

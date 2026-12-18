@@ -1,3 +1,4 @@
+import { TurnFollower } from '../../parts/follow-turns.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { Participant } from '../participant.ts';
 import type { PlayObject } from '../play-object.ts';
@@ -82,6 +83,10 @@ export function setCompanion(
     }
     session.companion = { body, source: home, original, travelling, movement, waiting: false };
     placeCompanion(session, session.companion, entry);
+    // Start from the arrival heading. Entering a new world is not a turn.
+    if (travelling && (movement === 'Fly' || movement === 'Swim' && item.swimDesign?.fin)) {
+        body.turn = new TurnFollower(body.box.yaw);
+    }
     return item;
 }
 

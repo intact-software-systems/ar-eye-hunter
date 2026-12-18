@@ -21,7 +21,7 @@ import { resolveSwimHeading } from './swimming/resolve-swim-heading.ts';
 export class PlayObject {
     readonly item: WorldObject;
     readonly submarine: boolean;
-    readonly turn?: TurnFollower;
+    turn?: TurnFollower;
     readonly abilityRules;
     readonly material;
     readonly physics;

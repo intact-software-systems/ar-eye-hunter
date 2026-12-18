@@ -32,7 +32,7 @@ const pose = {
 function sample(speed: number, yawRate: number, interval = 1) {
     const mesh = new CreationMesh(model, new MeshLambertMaterial());
     for (let tick = 0; tick <= 30; tick += interval) {
-        mesh.play({ ...pose, x: -speed * tick / 60, yaw: yawRate * tick / 60 }, tick, false);
+        mesh.play({ pose: { ...pose, x: -speed * tick / 60, yaw: yawRate * tick / 60 }, tick, reduced: false });
     }
     const fin = mesh.pieces.find((piece) => piece.part?.name === 'Dorsal fin')!.surface.mesh;
     const vertices = fin.geometry.getAttribute('position');
@@ -68,9 +68,9 @@ it('changes propulsion with measured travel and agrees across render rates', () 
 it('stops automatic swimming clips as well as body waves under reduced motion', () => {
     const mesh = new CreationMesh(model, new MeshLambertMaterial());
     const tail = mesh.pieces.find((piece) => piece.part?.name === 'Tail')!.surface.mesh;
-    mesh.play(pose, 15, false);
+    mesh.play({ pose, tick: 15, reduced: false });
     expect(tail.rotation.y).not.toBe(0);
-    mesh.play(pose, 15, true);
+    mesh.play({ pose, tick: 15, reduced: true });
     expect(tail.rotation.y).toBe(0);
     expect(tail.morphTargetInfluences!.every((w) => w === 0)).toBe(true);
     mesh.dispose();
@@ -79,19 +79,19 @@ it('stops automatic swimming clips as well as body waves under reduced motion', 
 it('keeps paused frames identical and drops the previous turn after restarts and edits', () => {
     const mesh = new CreationMesh(model, new MeshLambertMaterial());
     const weights = () => mesh.pieces[0].surface.mesh.morphTargetInfluences!.slice();
-    mesh.play(pose, 0, false);
+    mesh.play({ pose, tick: 0, reduced: false });
     const initial = weights();
     const turning = { ...pose, x: -.5, yaw: .25 };
-    mesh.play(turning, 10, false);
+    mesh.play({ pose: turning, tick: 10, reduced: false });
     const moving = weights();
     expect(moving[2]).toBeGreaterThan(0);
-    mesh.play(turning, 10, false);
+    mesh.play({ pose: turning, tick: 10, reduced: false });
     expect(weights()).toEqual(moving);
-    mesh.play(pose, 0, false);
+    mesh.play({ pose, tick: 0, reduced: false });
     expect(weights()).toEqual(initial);
-    mesh.play(turning, 10, false);
+    mesh.play({ pose: turning, tick: 10, reduced: false });
     mesh.build();
-    mesh.play(pose, 11, false);
+    mesh.play({ pose, tick: 11, reduced: false });
     expect(weights()[2]).toBe(0);
     mesh.dispose();
 });
@@ -100,7 +100,7 @@ it('respects reduced motion on a whole swimmer while keeping player-triggered cl
     const [tail, fin] = model.parts!;
     const whole = { ...fin, whole: true as const, blocks: [] };
     const mesh = new CreationMesh({ ...model, parts: [whole, { ...tail, ability: 'Interact' }] }, new MeshLambertMaterial());
-    mesh.play(pose, 15, true);
+    mesh.play({ pose, tick: 15, reduced: true });
     expect(mesh.root.children[0].rotation.x).toBe(0);
     expect(mesh.pieces[0].surface.mesh.rotation.y).not.toBe(0);
     mesh.dispose();
@@ -137,7 +137,7 @@ it('raises the nose on a jump and steers the tail in the same world direction fo
         const body = mesh.pieces[0].surface.mesh;
         const jump = { ...pose, rz: -.4 };
         mesh.root.rotation.set(0, 0, jump.rz, 'YXZ');
-        mesh.play(jump, 0, false);
+        mesh.play({ pose: jump, tick: 0, reduced: false });
         expect(body.localToWorld(new Vector3(flip ? 1 : -1, 0, 0)).y).toBeGreaterThan(0);
         mesh.root.rotation.set(0, 0, 0);
         const vertices = body.geometry.getAttribute('position');
@@ -148,10 +148,10 @@ it('raises the nose on a jump and steers the tail in the same world direction fo
             }
         }
         const tailZ = () => body.localToWorld(body.getVertexPosition(tail, new Vector3())).z;
-        mesh.play(pose, 10, false);
+        mesh.play({ pose, tick: 10, reduced: false });
         const straight = tailZ();
-        mesh.play({ ...pose, yaw: -.4 }, 0, false);
-        mesh.play(pose, 10, false);
+        mesh.play({ pose: { ...pose, yaw: -.4 }, tick: 0, reduced: false });
+        mesh.play({ pose, tick: 10, reduced: false });
         expect(tailZ() - straight).toBeGreaterThan(.05);
         mesh.dispose();
     }

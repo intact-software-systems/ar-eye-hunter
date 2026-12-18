@@ -10,6 +10,7 @@ import {
 } from '../../abilities/travel-parts.ts';
 import { computeSize, type Volume } from '../../drawing/extrusion.ts';
 import type { SoloFrame } from '../../play/solo-play.ts';
+import type { Terrain } from '../../terrain/landscapes.ts';
 import type { TravelDesign, TravelPart } from '../../world/fjord-world.ts';
 import type { VoxelMesh } from '../voxel-mesh.ts';
 import { JointedLegs } from './jointed-legs.ts';
@@ -32,6 +33,14 @@ interface Mount {
 }
 
 export namespace MountedTravelParts {
+    export interface PoseInput {
+        readonly travel?: SoloFrame['poses'][number]['travel'];
+        readonly tick: number;
+        readonly reduced?: boolean;
+        readonly turn?: number;
+        readonly terrain?: Terrain;
+    }
+
     export interface Drawing {
         readonly forward: number;
         readonly scale: number;
@@ -96,7 +105,7 @@ export class MountedTravelParts {
             this.fitFoldedWing(this.wings[0].marker);
         }
         this.connect(volume, pieces);
-        this.pose(undefined, 0);
+        this.pose({ tick: 0 });
     }
 
     // Align the inner edge of either the marker or the finished feather with the side of the drawing.
@@ -198,15 +207,23 @@ export class MountedTravelParts {
         }
     }
 
-    pose(travel: SoloFrame['poses'][number]['travel'], tick: number, reduced = false) {
+    pose({ travel, tick, reduced = false, turn = 0, terrain }: MountedTravelParts.PoseInput) {
         const motion = reduced ? undefined : travel;
-        this.legs?.pose((motion?.metres ?? 0) / this.scale, tick, motion?.flying ?? false);
+        this.legs?.pose({
+            distance: (motion?.metres ?? 0) / this.scale,
+            tick,
+            flying: travel?.flying ?? false,
+            terrain,
+            reduced
+        });
         const dual = !!this.wheels.length && !!this.wings.length;
         this.undercarriage.visible = !dual || !travel?.flying;
         const folded = dual && !travel?.flying;
-        const lift = motion?.flying ? .42 + .34 * Math.sin(tick * Math.PI / 18) : .08;
-        for (const { hinge } of this.wings) {
-            hinge.rotation.set(Math.PI / 2 - lift, folded ? foldAngle : 0, 0, 'YXZ');
+        // Trade some flap for bank so both tips stay inside the fitted wingspan.
+        const bank = motion?.flying ? THREE.MathUtils.degToRad(turn * .4) : 0;
+        const lift = motion?.flying ? .42 + (.34 - Math.abs(bank)) * Math.sin(tick * Math.PI / 18) : .08;
+        for (const { hinge, side } of this.wings) {
+            hinge.rotation.set(Math.PI / 2 - lift - side.scale.z * bank, folded ? foldAngle : 0, 0, 'YXZ');
             if (folded) {
                 hinge.position.copy(this.foldedOffset);
             }

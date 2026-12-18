@@ -31,7 +31,7 @@ it('steers the confirmed side first without mirroring a boot or changing its pla
         const material = new MeshLambertMaterial();
         const creation = new CreationMesh(item, material);
         creation.root.rotation.y = pose.yaw;
-        creation.play(pose, frame.tick, false);
+        creation.play({ pose, tick: frame.tick, reduced: false });
         const surface = creation.pieces[0].surface.mesh;
         expect(surface.localToWorld(new Vector3(1, 0, 0)).dot(forward)).toBeCloseTo(1);
         creation.dispose();

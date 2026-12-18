@@ -6,6 +6,8 @@ import { computeSize, computeVolume } from '../../../../apps/fjordfall/src/drawi
 import { starter } from '../../../../apps/fjordfall/src/drawing/guide/starters.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
+import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
+import { groundLevel } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
 import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const world = createWorld('steps');
@@ -50,7 +52,7 @@ it('walks on alternating feet without sliding, reverses and rests under reduced 
     const mesh = new CreationMesh(walker, material);
     const pose = new SoloPlay({ ...world, objects: [walker] }).advance(0, idleInput).poses[0];
     function step(metres: number, reduced = false) {
-        mesh.play({ ...pose, travel: { metres, flying: false } }, 20, reduced);
+        mesh.play({ pose: { ...pose, travel: { metres, flying: false } }, tick: 20, reduced });
         return contact(mesh);
     }
     try {
@@ -87,7 +89,7 @@ it.each([0, 1])('crawls on alternating tripods beneath a thin drawing facing %i'
     const side = forward === 0 ? 'x' : 'z';
     const direction = forward === 0 ? 'z' : 'x';
     function feet(metres: number, reduced = false) {
-        mesh.play({ ...pose, travel: { metres, flying: false } }, 30, reduced);
+        mesh.play({ pose: { ...pose, travel: { metres, flying: false } }, tick: 30, reduced });
         const prints: THREE.Box3[] = [];
         contact(mesh, prints);
         const outer = new THREE.Box3().setFromObject(mesh.root, true);
@@ -124,7 +126,7 @@ it.each(['Walk', 'Crawl'] as const)('%s settles after stopping, holds midair and
         readonly blocks?: THREE.Box3[];
     }
     function advance(tick: number, { flying = false, metres = distance, blocks }: AdvanceInput = {}) {
-        mesh.play({ ...pose, travel: { metres, flying } }, tick, false);
+        mesh.play({ pose: { ...pose, travel: { metres, flying } }, tick, reduced: false });
         const prints: THREE.Box3[] = [];
         contact(mesh, prints, blocks);
         return prints;
@@ -150,6 +152,35 @@ it.each(['Walk', 'Crawl'] as const)('%s settles after stopping, holds midair and
         }
         expect(advance(200)).toEqual(resting);
         expect(advance(201, { metres: -distance })).toHaveLength(feet / 2);
+    }
+    finally {
+        mesh.dispose();
+        material.dispose();
+    }
+});
+
+it.each(['Walk', 'Crawl'] as const)('%s settles all soles on its own step instead of clipping a higher ledge', (kind) => {
+    const item: WorldObject = { ...walker, travelDesign: { version: 1, gait: { kind, tint: 0xff3355 } } };
+    const material = new THREE.MeshLambertMaterial();
+    const mesh = new CreationMesh(item, material);
+    const pose = new SoloPlay({ ...world, objects: [item] }).advance(0, idleInput).poses[0];
+    const terrain = { ...createTerrain('Blank world', 256, 0), edits: { '-1,0,-1': 'Rock', '0,0,-1': 'Rock', '1,0,-1': 'Rock' } as const };
+    mesh.root.position.set(.5, 0, .05);
+    try {
+        for (let tick = 1; tick <= 24; tick++) {
+            mesh.play({ pose, tick, reduced: false, terrain });
+        }
+        const prints: THREE.Box3[] = [];
+        contact(mesh, prints);
+        expect(prints).toHaveLength(kind === 'Walk' ? 2 : 6);
+        for (const print of prints) {
+            expect(groundLevel(terrain, print.getCenter(new THREE.Vector3()))).toBeCloseTo(print.min.y);
+            expect(print.min.z).toBeGreaterThanOrEqual(0);
+        }
+        expect(mesh.root.position.toArray()).toEqual([.5, 0, .05]);
+        mesh.root.position.z = 2;
+        mesh.play({ pose, tick: 25, reduced: true, terrain });
+        expect(contact(mesh).getCenter(new THREE.Vector3()).z).toBeCloseTo(2);
     }
     finally {
         mesh.dispose();

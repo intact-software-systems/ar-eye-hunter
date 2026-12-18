@@ -1,3 +1,4 @@
+import { TurnFollower } from '../../parts/follow-turns.ts';
 import { swimmingWater } from '../../terrain/swimming-water.ts';
 import type { GroundPoint } from '../../world/fjord-world.ts';
 import { step } from '../participant.ts';
@@ -94,6 +95,10 @@ function findChannel(channel: CompanionChannel, reach: number) {
             };
             if (canSwim(body, space, { box, altitude: surface }) && clearBank(channel, box)) {
                 body.box = box;
+                // Reappearing in another channel is a placement, not a stroke.
+                if (body.turn) {
+                    body.turn = new TurnFollower(box.yaw);
+                }
                 body.floor = 0;
                 body.altitude = canSwim(body, space, { box, altitude: depth }) ? depth : surface;
                 return true;

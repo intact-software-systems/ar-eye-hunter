@@ -28,6 +28,15 @@ test('give a hand-drawn boot flight and remember its movement after reload', asy
     await expect(page.getByLabel('Flight height')).toHaveText(/^(?:[7-9]|[1-9]\d+) m$/);
     await page.mouse.up();
     await picture(page, 'aloft');
+    const { width, height } = page.viewportSize()!;
+    const y = height * .36;
+    await page.mouse.move(width / 2, y);
+    await page.mouse.down();
+    for (let i = 1; i <= 6; i++) {
+        await page.mouse.move(width / 2 + i * 16, y);
+    }
+    await page.mouse.up();
+    await picture(page, 'bank');
     await button(page, 'Return to avatar').click();
     await button(page, 'My companion').click();
     await expect(page.getByRole('dialog')).toContainText('Flying with you');

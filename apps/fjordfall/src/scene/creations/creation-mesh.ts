@@ -7,6 +7,7 @@ import { BLOCK_SIZE, blockCenter, computeSize, computeVolume } from '../../drawi
 import { restPose } from '../../parts/animation.ts';
 import type { ObjectPart, PartTool } from '../../parts/part-selection.ts';
 import type { SoloFrame } from '../../play/solo-play.ts';
+import type { Terrain } from '../../terrain/landscapes.ts';
 import type { GrowthStage } from '../../world/companion-choice.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { disposeTree } from '../dispose-tree.ts';
@@ -16,6 +17,15 @@ import { MountedFin } from './mounted-fin.ts';
 import { MountedTravelParts } from './mounted-travel-parts.ts';
 import { createPostParcel } from './post-parcel.ts';
 import { SwimWave } from './swim-wave.ts';
+
+export namespace CreationMesh {
+    export interface PlayInput {
+        readonly pose: SoloFrame['poses'][number];
+        readonly tick: number;
+        readonly reduced: boolean;
+        readonly terrain?: Terrain;
+    }
+}
 
 export class CreationMesh {
     readonly face?: MountedFace;
@@ -107,10 +117,10 @@ export class CreationMesh {
         this.growth?.pose();
         this.face?.look(undefined, 0, true);
         this.fin?.pose(0);
-        this.travel?.pose(undefined, 0);
+        this.travel?.pose({ tick: 0 });
         this.root.updateMatrixWorld(true);
     }
-    play(pose: SoloFrame['poses'][number], tick: number, reduced: boolean) {
+    play({ pose, tick, reduced, terrain }: CreationMesh.PlayInput) {
         this.crane.update(this.root, pose.hoist);
         if (this.orientation) {
             this.orientation.rotation.y = Math.PI;
@@ -123,8 +133,9 @@ export class CreationMesh {
         }
         this.face?.pose();
         this.growth?.pose();
-        this.fin?.pose(reduced ? 0 : pose.swimTicks ?? 0);
-        this.travel?.pose(pose.travel, tick, reduced);
+        const turn = reduced ? 0 : pose.turnDegrees ?? 0;
+        this.fin?.pose(reduced ? 0 : pose.swimTicks ?? 0, turn);
+        this.travel?.pose({ travel: pose.travel, tick, reduced, turn, terrain });
         if (pose.parcel) {
             const { bounds, base } = creationFit(this.root);
             const parcel = this.parcel ??= createPostParcel();

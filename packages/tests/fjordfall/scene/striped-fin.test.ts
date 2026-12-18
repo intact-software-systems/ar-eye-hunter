@@ -140,8 +140,8 @@ it('mounts the hinge on the animated, morphed face and flips the width around it
             expect(creation.fin).toBeDefined();
             await creation.fin!.load(models, () => {});
             creation.root.rotation.y = Math.PI / 2;
-            creation.play(pose, 0, false);
-            creation.play({ ...pose, yaw: pose.yaw + .4 }, 15, false);
+            creation.play({ pose, tick: 0, reduced: false });
+            creation.play({ pose: { ...pose, yaw: pose.yaw + .4 }, tick: 15, reduced: false });
             const owner = creation.pieces.find((piece) => piece.surface.faces.includes(0))!.surface;
             const corner = owner.faces.indexOf(0) * 4;
             const vertex = (offset: number) => owner.mesh.localToWorld(owner.mesh.getVertexPosition(corner + offset, new THREE.Vector3()));
@@ -255,7 +255,7 @@ it('frames the mounted tail in Follow and Become even before art arrives', async
             const pose = frame.poses[0];
             creation.root.position.set(pose.x, pose.y, pose.z);
             creation.root.rotation.y = pose.yaw;
-            creation.play(pose, frame.tick, false);
+            creation.play({ pose, tick: frame.tick, reduced: false });
             creation.root.updateMatrixWorld(true);
             expect.soft(projectedExtent(fluke, camera), mode).toBeLessThan(1);
         }
@@ -309,3 +309,29 @@ function projectedExtent(fluke: THREE.Mesh, camera: THREE.Camera) {
     }
     return extent;
 }
+
+it('steers a companion fin through turns without shifting the mount or relying on loaded art', () => {
+    const material = new THREE.MeshLambertMaterial();
+    const creation = new CreationMesh(boot, material);
+    const pose = new SoloPlay({ ...world, objects: [boot] }).advance(0, idleInput).poses[0];
+    const owner = creation.pieces[0].surface.mesh;
+    const hinge = owner.children[0];
+    function aim(turnDegrees: number, reduced = false) {
+        creation.play({ pose: { ...pose, turnDegrees }, tick: 3, reduced });
+        return new THREE.Vector3(0, 1, 0).applyQuaternion(hinge.quaternion);
+    }
+    try {
+        const ahead = aim(0);
+        const joint = hinge.position.clone();
+        const right = aim(30);
+        const left = aim(-30);
+        expect(right.angleTo(left)).toBeGreaterThan(.3);
+        expect(ahead.angleTo(right)).toBeCloseTo(ahead.angleTo(left));
+        expect(hinge.position.distanceTo(joint)).toBeCloseTo(0);
+        expect(aim(30, true)).toEqual(aim(0, true));
+    }
+    finally {
+        creation.dispose();
+        material.dispose();
+    }
+});

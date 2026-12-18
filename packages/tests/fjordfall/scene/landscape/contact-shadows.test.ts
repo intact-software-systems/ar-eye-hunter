@@ -95,7 +95,7 @@ it.each(['Bounce', 'Shake'] as const)('follows the rendered whole creation durin
     const drawing = new CreationMesh(item, new THREE.MeshLambertMaterial());
     const frame = new SoloPlay({ ...world, objects: [item] }).advance(0, idleInput);
     const pose = { ...frame.poses[0], animations: [{ id: whole.id, start: 0 }] };
-    drawing.play(pose, name === 'Bounce' ? 30 : 12, false);
+    drawing.play({ pose, tick: name === 'Bounce' ? 30 : 12, reduced: false });
     contacts.draw(ground, [drawing], camera);
     expect(drawing.drawingBounds().min[axis]).toBeGreaterThan(.9);
     expect(shadowHeight(contacts, -.05, .05)).toBeUndefined();

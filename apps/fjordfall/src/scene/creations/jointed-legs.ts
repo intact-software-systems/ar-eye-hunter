@@ -1,14 +1,27 @@
 import * as THREE from 'three';
 
 import type { Gait } from '../../abilities/travel-design.ts';
+import type { Terrain } from '../../terrain/landscapes.ts';
+import { StepSupport } from './step-support.ts';
 
 const sole = 0x26243c;
 const ivory = 0xfff5d1;
 const brass = 0xffb139;
 
+export namespace JointedLegs {
+    export interface PoseInput {
+        readonly distance: number;
+        readonly tick: number;
+        readonly flying: boolean;
+        readonly terrain?: Terrain;
+        readonly reduced: boolean;
+    }
+}
+
 // Work in units of leg height, with the floor at zero and the nose pointing down -X.
 export class JointedLegs {
     readonly hips: THREE.Vector3[] = [];
+    private readonly support: StepSupport;
     readonly mesh: THREE.InstancedMesh<THREE.BoxGeometry, THREE.MeshLambertMaterial>;
     private readonly crawling: boolean;
     private readonly hip = new THREE.Vector3();
@@ -54,11 +67,18 @@ export class JointedLegs {
                 this.hips.push(new THREE.Vector3(0, 0, sign * (side * .72 + height * .24)));
             }
         }
-        this.pose(0, 0, false);
+        this.support = new StepSupport(this.hips, height, this.crawling);
+        this.pose({ distance: 0, tick: 0, flying: false, reduced: false });
     }
 
-    pose(distance: number, tick: number, flying: boolean) {
-        if (distance === this.distance && (this.lift === 0 || tick === this.lastTick)) {
+    pose({ distance, tick, flying, terrain, reduced }: JointedLegs.PoseInput) {
+        const adjust = this.support.prepare({
+            mesh: this.mesh,
+            floor: flying ? undefined : terrain,
+            ticks: tick - this.lastTick,
+            reduced
+        });
+        if (!adjust && distance === this.distance && (this.lift === 0 || tick === this.lastTick)) {
             return;
         }
         if (distance !== this.distance || tick < this.lastTick) {
@@ -71,20 +91,21 @@ export class JointedLegs {
         // Wait for two simulation ticks before easing only the airborne feet onto the floor.
         const progress = Math.max(0, this.stoppedTicks - 2) / 10;
         const lift = distance === 0 ? 0 : 1 - progress * progress * (3 - 2 * progress);
-        if (distance === this.distance && lift === this.lift) {
+        if (!adjust && distance === this.distance && lift === this.lift) {
             return;
         }
 
         this.lift = lift;
         this.index = 0;
         const stride = this.crawling ? 1.04 : 1.36;
-        for (const [i, hip] of this.hips.entries()) {
+        for (const [i, hip] of this.support.stance.entries()) {
             const cycle = distance / (stride * this.height) + i * .5;
             const phase = cycle - Math.floor(cycle);
             const swing = Math.max(0, phase * 2 - 1);
             // The stance foot moves backwards exactly as far as the body moves forwards.
             const x = stride * (phase <= .5 ? phase - .25 : .25 * Math.cos(Math.PI * swing));
             const y = .18 + lift * .24 * Math.sin(Math.PI * swing) ** 2;
+            this.support.place(i, x);
             if (this.crawling) {
                 this.crawl(hip, x, y);
             }
@@ -102,15 +123,15 @@ export class JointedLegs {
         const hip = this.hip.copy(base).divideScalar(this.height);
         hip.y += 1;
         const sign = Math.sign(hip.z);
-        const foot = this.ankle.set(hip.x + offset, y, hip.z + sign * 1.07);
+        const foot = this.ankle.set(hip.x + offset, y, hip.z + sign * this.support.sole.reach);
         // Bend upwards in the vertical plane through the foot, keeping both links the same length.
         const reach = hip.distanceTo(foot);
-        const horizontal = Math.hypot(offset, 1.07);
+        const horizontal = Math.hypot(offset, this.support.sole.reach);
         const rise = Math.sqrt(.65 ** 2 - reach ** 2 / 4) / reach;
         const outward = (hip.y - y) * rise / horizontal;
         const knee = this.knee.lerpVectors(hip, foot, .5);
         knee.x += offset * outward;
-        knee.z += sign * 1.07 * outward;
+        knee.z += sign * this.support.sole.reach * outward;
         knee.y += horizontal * rise;
         this.block(hip.x, hip.y, hip.z, .32, .30, .28, sole);
         this.strut(hip, knee, .24, this.tint);
@@ -119,7 +140,7 @@ export class JointedLegs {
         this.block(knee.x, knee.y, knee.z + sign * .16, .16, .16, .05, brass);
         this.block(foot.x, foot.y + .02, foot.z, .30, .10, .27, ivory);
         this.block(foot.x, foot.y - .06, foot.z, .35, .12, .35, this.tint);
-        this.block(foot.x, foot.y - .15, foot.z, .38, .06, .38, sole);
+        this.block(foot.x, foot.y - .15, foot.z, this.support.sole.length, .06, this.support.sole.width, sole);
     }
 
     private strut(from: THREE.Vector3, to: THREE.Vector3, width: number, color: number) {
@@ -142,8 +163,16 @@ export class JointedLegs {
         this.block(kneeX, kneeY, z, .21, .21, .24, this.tint);
         this.block(kneeX, kneeY, z, .11, .11, .26, brass);
         this.block(x, y + .055, z, .26, .10, .29, ivory);
-        this.block(x - .065, y - .045, z, .45, .17, .31, this.tint);
-        this.block(x - .065, y - .145, z, .47, .07, .33, sole);
+        this.block(x - this.support.sole.toe, y - .045, z, .45, .17, .31, this.tint);
+        this.block(
+            x - this.support.sole.toe,
+            y - .145,
+            z,
+            this.support.sole.length,
+            .07,
+            this.support.sole.width,
+            sole
+        );
     }
 
     private link(x: number, y: number, endX: number, endY: number, z: number) {
@@ -156,6 +185,8 @@ export class JointedLegs {
     }
 
     private write(color: number) {
+        this.transform.elements[12] += this.support.shift.x;
+        this.transform.elements[14] += this.support.shift.z;
         this.mesh.setMatrixAt(this.index, this.transform);
         if (this.distance === undefined) {
             this.mesh.setColorAt(this.index, this.color.setHex(color));

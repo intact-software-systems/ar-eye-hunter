@@ -54,7 +54,7 @@ it('brings all three flowers to life by driving the drawing down the trail', () 
         const ray = new THREE.Raycaster(point, new THREE.Vector3(0, 0, -1));
         const snow = model.pieces.find((piece) => piece.part)?.surface.mesh;
         for (const frame of [fresh, final]) {
-            model.play(frame.poses.find((pose) => pose.id === flower.id)!, frame.tick, true);
+            model.play({ pose: frame.poses.find((pose) => pose.id === flower.id)!, tick: frame.tick, reduced: true });
             model.root.updateMatrixWorld();
             const hit = ray.intersectObject(model.root)[0];
             expect(hit.object === snow).toBe(frame === fresh);

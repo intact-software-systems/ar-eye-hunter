@@ -128,15 +128,15 @@ it('sweeps the tail further than the nose and restores the authored shape for ed
     }
     const sweep = [];
     for (let tick = 0; tick < 90; tick += 5) {
-        mesh.play(pose, tick, false);
+        mesh.play({ pose, tick, reduced: false });
         expect(Math.abs(offset(nose))).toBeLessThan(.05);
         sweep.push(offset(tail));
     }
     expect(Math.max(...sweep)).toBeGreaterThan(.15);
     expect(Math.min(...sweep)).toBeLessThan(-.15);
-    mesh.play(pose, 12, true);
+    mesh.play({ pose, tick: 12, reduced: true });
     expect(offset(tail)).toBeCloseTo(0);
-    mesh.play(pose, 20, false);
+    mesh.play({ pose, tick: 20, reduced: false });
     mesh.build();
     expect(offset(tail)).toBeCloseTo(0);
     mesh.dispose();
@@ -385,7 +385,7 @@ it.each([false, true])('swims nose first at every placement rotation with Become
         expect((frame.camera.x - next.x) * forward.x + (frame.camera.z - next.z) * forward.z).toBeLessThan(0);
         const mesh = new CreationMesh(item, new MeshLambertMaterial());
         mesh.root.rotation.set(next.rx, next.yaw, next.rz, 'YXZ');
-        mesh.play(next, frame.tick, true);
+        mesh.play({ pose: next, tick: frame.tick, reduced: true });
         const part = mesh.pieces[0].surface.mesh;
         expect(nose.clone().applyQuaternion(part.getWorldQuaternion(new Quaternion())).dot(forward)).toBeCloseTo(1);
         mesh.root.rotation.set(0, angle, 0);

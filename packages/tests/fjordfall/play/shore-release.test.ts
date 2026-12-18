@@ -63,7 +63,7 @@ function projectedExtent(frame: PlayFrame, mesh: CreationMesh, camera: Perspecti
     const pose = frame.poses[0];
     mesh.root.position.set(pose.x, pose.y, pose.z);
     mesh.root.rotation.set(pose.rx, pose.yaw, pose.rz, 'YXZ');
-    mesh.play(pose, frame.tick, false);
+    mesh.play({ pose, tick: frame.tick, reduced: false });
     mesh.root.updateMatrixWorld(true);
     const vertex = new Vector3();
     let extent = 0;

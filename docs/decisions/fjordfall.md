@@ -132,3 +132,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ128](fjordfall/fj128.md#fj128) Offer movable joints on editable wings, ears and feet — In force
 - [FJ129](fjordfall/fj129.md#fj129) Let a joint trail a turn while staying attached — In force
 - [FJ130](fjordfall/fj130.md#fj130) Let a curious companion point at a visible invention — In force
+- [FJ131](fjordfall/fj131.md#fj131) Ground steps and bank travelling parts — In force

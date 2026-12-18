@@ -141,3 +141,7 @@ to perform yourself, try [Teach a joint](the-magic-of-making.md#teach-a-joint).
 ### Follow a glance
 
 In solo play, pause on foot with a travelling Curious friend and a nearby invention in view. Watch for a trail of arrows from your friend to the invention. Walk away to interrupt it. Reduced motion keeps the arrows still. Quiet hides the invitation. Nothing starts the machine.
+
+### Watch a turn
+
+Try a walking or crawling friend at a ledge. Their feet tuck in to find support. Turn with a flying friend and watch one wing rise as the other drops. A mounted swimming fin steers into the turn.

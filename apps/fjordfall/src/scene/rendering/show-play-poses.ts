@@ -22,7 +22,7 @@ export function showPlayPoses(stage: SceneStage, frame: PlayFrame, focus: string
         mesh.position.set(pose.x, pose.y, pose.z);
         mesh.scale.setScalar(entry.item.scale ?? 1);
         mesh.rotation.set(pose.rx, pose.yaw, pose.rz, 'YXZ');
-        entry.play(pose, frame.tick, stage.reducedMotion.matches);
+        entry.play({ pose, tick: frame.tick, reduced: stage.reducedMotion.matches, terrain: stage.terrain });
         if (stage.lighthouse && pose.id === 'lighthouse') {
             stage.lighthouse.play({
                 powered: pose.lit,

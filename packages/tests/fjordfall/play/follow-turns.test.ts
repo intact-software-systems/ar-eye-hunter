@@ -85,7 +85,7 @@ it('turns the mesh and mounted camera together without moving the hinge, contact
             expect(pose).toMatchObject(control);
             mesh.root.position.set(pose.x, pose.y, pose.z);
             mesh.root.rotation.y = pose.yaw;
-            mesh.play(pose, frame.tick, false);
+            mesh.play({ pose, tick: frame.tick, reduced: false });
             expect(mesh.computeContactPoint(new THREE.Vector3())).toEqual(mesh.root.position);
             expect(piece.surface.mesh.position).toEqual(piece.pivot);
             const worldAngle = piece.surface.mesh.getWorldQuaternion(new THREE.Quaternion());
@@ -144,7 +144,11 @@ it('requires a fixed hinge for long tails, keeping preview and save attached at 
     try {
         for (const angle of [-30, 30]) {
             preview.build({ ...tool, pose: turnPose(angle) });
-            placed.play({ ...new SoloPlay({ ...world, objects: [saved] }).advance(0, idleInput).poses[0], turnDegrees: angle }, 0, false);
+            placed.play({
+                pose: { ...new SoloPlay({ ...world, objects: [saved] }).advance(0, idleInput).poses[0], turnDegrees: angle },
+                tick: 0,
+                reduced: false
+            });
             for (const mesh of [preview, placed]) {
                 mesh.root.updateMatrixWorld(true);
                 const moving = mesh.pieces.find((piece) => piece.part)!.surface.mesh;

@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { withGait } from '../../../../apps/fjordfall/src/abilities/travel-design.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { computeVolume } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { starter, starterPatterns } from '../../../../apps/fjordfall/src/drawing/guide/starters.ts';
 import { createAdventure } from '../../../../apps/fjordfall/src/games/create-adventure.ts';
 import { instantiate } from '../../../../apps/fjordfall/src/games/templates.ts';
@@ -10,6 +11,7 @@ import { HostPermissions } from '../../../../apps/fjordfall/src/multiplayer/host
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { companionModel } from '../../../../apps/fjordfall/src/play/travelling-companion.ts';
 import { frustum } from '../../../../apps/fjordfall/src/play/visibility.ts';
+import { stripedFin } from '../../../../apps/fjordfall/src/scene/creations/striped-fin.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
@@ -401,4 +403,31 @@ it('fits both a single pixel and a full canvas beside the boat without changing 
         expect(pose.y).toBeLessThan(0);
         expect(pose.lit).toBe(true);
     }
+});
+
+it.each(['Fly', 'Swim'] as const)('keeps the %s companion level on arrival, turns with the player and settles', (movement) => {
+    const play = new SoloPlay(channel());
+    const face = computeVolume(source.sketch).cells.findIndex(Boolean) * 6;
+    const fin = { ...stripedFin, face, flip: false, tint: 0xf022ac };
+    const swimmer = { ...source, swimDesign: { version: 1, heading: 'Right', fin } } as const;
+    play.setCompanion({
+        home: movement === 'Fly' ? source : swimmer,
+        movement,
+        here: false,
+        travelling: true,
+        entry: 'arrival'
+    });
+    const fly = (turn: number, move: number) => play.advance(1 / 60, { ...idleInput, move, lookX: turn * .04 }, 'Fly').poses[0];
+    let first;
+    for (let tick = 0; tick < 200; tick++) {
+        const pose = fly(0, 1);
+        first ??= pose;
+    }
+    expect(first?.turnDegrees).toBe(0);
+    const curve = Array.from({ length: 22 }, () => fly(1, 0));
+    expect(Math.abs(curve.at(-1)!.turnDegrees!)).toBeGreaterThan(20);
+    for (let tick = 0; tick < 90; tick++) {
+        fly(0, 0);
+    }
+    expect(fly(0, 0).turnDegrees).toBe(0);
 });

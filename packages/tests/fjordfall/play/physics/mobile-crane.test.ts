@@ -139,13 +139,13 @@ it('mounts a crane for the accepted pose and disposes it on release', () => {
     const mesh = new CreationMesh(hovering, material);
     const frame = play.advance(1 / 60, act);
     const pilot = frame.poses.find((p) => p.id === 'base')!;
-    mesh.play(pilot, frame.tick, false);
+    mesh.play({ pose: pilot, tick: frame.tick, reduced: false });
     const arm = mesh.root.getObjectByName('Crane arm');
     expect(arm).toBeDefined();
-    mesh.play(pilot, frame.tick, false);
+    mesh.play({ pose: pilot, tick: frame.tick, reduced: false });
     expect(mesh.root.getObjectByName('Crane arm')).toBe(arm);
     const released = play.advance(1 / 60, act);
-    mesh.play(released.poses.find((p) => p.id === 'base')!, released.tick, false);
+    mesh.play({ pose: released.poses.find((p) => p.id === 'base')!, tick: released.tick, reduced: false });
     expect(arm!.parent).toBeNull();
     mesh.dispose();
     material.dispose();

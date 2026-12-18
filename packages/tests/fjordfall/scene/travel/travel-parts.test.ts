@@ -79,9 +79,9 @@ it.each([[0, 2], [1, 4]])('keeps each wing and wheel connected on a reopened tro
     }
     function takeOffAndLand() {
         checkContact(wheelCount);
-        creation.play({ ...pose, travel: { flying: true, metres: 2 } }, 9, false);
+        creation.play({ pose: { ...pose, travel: { flying: true, metres: 2 } }, tick: 9, reduced: false });
         checkContact(0);
-        creation.play({ ...pose, travel: { flying: false, metres: 4 } }, 30, false);
+        creation.play({ pose: { ...pose, travel: { flying: false, metres: 4 } }, tick: 30, reduced: false });
         checkContact(wheelCount);
     }
     try {
@@ -120,7 +120,7 @@ it('rolls the real wheels in proportion to signed metres and flaps symmetrically
         };
         for (const direction of [1, -1, 0]) {
             const travel = { flying: false, metres: direction * radius };
-            creation.play({ ...pose, travel }, 50, false);
+            creation.play({ pose: { ...pose, travel }, tick: 50, reduced: false });
             creation.root.updateMatrixWorld(true);
             expect(bounds(wings[0]).max.y).toBeCloseTo(rest);
             for (const wheel of wheels) {
@@ -129,20 +129,20 @@ it('rolls the real wheels in proportion to signed metres and flaps symmetrically
             }
         }
         const flight = { ...pose, travel: { flying: true, metres: radius } };
-        creation.play(flight, 10, false);
+        creation.play({ pose: flight, tick: 10, reduced: false });
         creation.root.updateMatrixWorld(true);
         const peak = bounds(wings[0]).max.y;
         expect(peak).toBeGreaterThan(rest);
         expect(bounds(wings[1]).max.y).toBeCloseTo(peak);
-        creation.play(flight, 21, false);
+        creation.play({ pose: flight, tick: 21, reduced: false });
         creation.root.updateMatrixWorld(true);
         expect(bounds(wings[0]).max.y).not.toBeCloseTo(peak);
-        creation.play(flight, 10, true);
+        creation.play({ pose: flight, tick: 10, reduced: true });
         expect(visible(creation, travelParts.wheels.tint)).toHaveLength(0);
         creation.root.updateMatrixWorld(true);
         expect(bounds(wings[0]).max.y).toBeCloseTo(rest);
         expect(angle(wheels[0])).toBeCloseTo(0);
-        creation.play(pose, 10, false);
+        creation.play({ pose, tick: 10, reduced: false });
         creation.root.updateMatrixWorld(true);
         expect(bounds(wings[0]).max.y).toBeCloseTo(rest);
     }
@@ -235,7 +235,7 @@ it('keeps a sparse frame and its mounts together through an off-centre whole-mod
         expect(bounds(right).min.z).toBeCloseTo(before.max.z, 1);
         const pivot = new THREE.Vector3(-6.3, 12.7, 0);
         const initial = wings.concat(wheels).map((mesh) => mesh.getWorldPosition(new THREE.Vector3()));
-        creation.play(pose, 15, false);
+        creation.play({ pose, tick: 15, reduced: false });
         creation.root.updateMatrixWorld(true);
         for (const [i, mesh] of wings.concat(wheels).entries()) {
             const expected = initial[i].sub(pivot).applyEuler(new THREE.Euler(0, Math.PI / 3, 0)).add(pivot);
@@ -268,7 +268,7 @@ it('bridges a hole to occupied blocks as a hand-animated piece rises', () => {
     const creation = new CreationMesh(item, material);
     try {
         const pose = new SoloPlay({ ...world, objects: [item] }).advance(0, idleInput).poses[0];
-        creation.play(pose, 30, false);
+        creation.play({ pose, tick: 30, reduced: false });
         const body = creation.drawingBounds();
         expect(body.min.y).toBeCloseTo(1);
         const mounts: THREE.Box3[] = [];
@@ -334,7 +334,7 @@ it('opens folded wings and retracts the entire undercarriage until landing', asy
         const wings = visible(creation, travelParts.wings.tint);
         const span = () => bounds(wings[0]).union(bounds(wings[1])).getSize(new THREE.Vector3()).z;
         const folded = span();
-        creation.play({ ...pose, travel: { flying: true, metres: 4 } }, 0, false);
+        creation.play({ pose: { ...pose, travel: { flying: true, metres: 4 } }, tick: 0, reduced: false });
         expect(visible(creation, travelParts.wheels.tint)).toHaveLength(0);
         expect(span()).toBeGreaterThan(folded * 1.2);
         creation.travel!.root.traverseVisible((node) => {
@@ -342,13 +342,43 @@ it('opens folded wings and retracts the entire undercarriage until landing', asy
                 expect(bounds(node).min.y).toBeGreaterThanOrEqual(body.min.y - .001);
             }
         });
-        creation.play({ ...pose, travel: { flying: false, metres: 4 } }, 30, false);
+        creation.play({ pose: { ...pose, travel: { flying: false, metres: 4 } }, tick: 30, reduced: false });
         const wheels = visible(creation, travelParts.wheels.tint);
         expect(wheels).toHaveLength(4);
         for (const wheel of wheels) {
             expect(bounds(wheel).min.y).toBeCloseTo(0, 2);
         }
         expect(span()).toBeCloseTo(folded);
+    }
+    finally {
+        creation.dispose();
+        paint.dispose();
+    }
+});
+
+it('banks a companion’s wings into turns, levels out and respects reduced motion', () => {
+    const play = new SoloPlay({ ...world, objects: [boot] });
+    play.startAtCreation(boot.id, .46, { travelling: true, movement: 'Fly' });
+    const bird = play.setCompanion({ home: boot, travelling: true, here: true, movement: 'Fly' })!;
+    const paint = new THREE.MeshLambertMaterial();
+    const creation = new CreationMesh(bird, paint);
+    function bank(turn: number, reduced = false) {
+        for (let i = 0; i < 40; i++) {
+            play.advance(1 / 60, { ...idleInput, turn });
+        }
+        const frame = play.advance(0, idleInput);
+        const pose = frame.poses.find((entry) => entry.id === bird.id)!;
+        creation.play({ pose, tick: frame.tick, reduced });
+        const [a, b] = visible(creation, travelParts.wings.tint).map((mesh) => bounds(mesh).max.y);
+        return b - a;
+    }
+    try {
+        expect(bank(0)).toBeCloseTo(0);
+        const right = bank(1);
+        expect(Math.abs(right)).toBeGreaterThan(.05);
+        expect(bank(-1) * right).toBeLessThan(0);
+        expect(bank(0)).toBeCloseTo(0);
+        expect(bank(1, true)).toBeCloseTo(0);
     }
     finally {
         creation.dispose();

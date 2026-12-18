@@ -25,7 +25,7 @@ export class FacePreview {
         root.scale.setScalar(item.scale ?? 1);
         root.position.setScalar(0);
         root.rotation.set(0, 0, 0);
-        entry.play({ ...this.pose, animations: [] }, 0, true);
+        entry.play({ pose: { ...this.pose, animations: [] }, tick: 0, reduced: true });
         if (face) {
             root.quaternion.copy(face.root.getWorldQuaternion(new THREE.Quaternion()).invert());
         }
@@ -53,7 +53,7 @@ export class FacePreview {
         }
         const tick = this.seconds * 60;
         const { entry, size, center, camera, visitor } = this;
-        entry.play(this.pose, tick, reduced);
+        entry.play({ pose: this.pose, tick, reduced });
         const halfHeight = Math.max(size.y * .67, size.x * .7 / camera.aspect, .035);
         const distance = halfHeight / tangent + nearClip + size.z * .5;
         camera.position.copy(center);

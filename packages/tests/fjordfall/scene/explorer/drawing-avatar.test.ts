@@ -158,7 +158,7 @@ it('converts walking metres using the displayed size and restores full scale in 
     avatar.fit(.3);
     expect(avatar.scale.x).toBeLessThan(1);
     avatar.pose(0, { ...idle, metres: .4 });
-    const localMetres = travel.mock.calls[0][0]!.metres;
+    const localMetres = travel.mock.calls[0][0].travel!.metres;
     expect(localMetres * avatar.creation.root.getWorldScale(new THREE.Vector3()).x).toBeCloseTo(.4);
     avatar.fit(16 / 9);
     expect(avatar.scale.x).toBe(1);

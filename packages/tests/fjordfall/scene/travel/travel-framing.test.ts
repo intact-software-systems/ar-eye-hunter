@@ -34,7 +34,7 @@ function extent(creation: CreationMesh, frame: PlayFrame, aspect: number) {
     const pose = frame.poses.find((p) => p.id === boot.id)!;
     creation.root.position.set(pose.x, pose.y, pose.z);
     creation.root.rotation.y = pose.yaw;
-    creation.play(pose, frame.tick, false);
+    creation.play({ pose, tick: frame.tick, reduced: false });
     creation.root.updateMatrixWorld(true);
     let largest = 0;
     let top = -Infinity, bottom = Infinity;

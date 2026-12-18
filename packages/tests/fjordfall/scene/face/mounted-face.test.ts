@@ -91,7 +91,7 @@ it('follows a moving piece and whole Bob through a swimming morph and omits a co
     const surface = entry.pieces.find(({ surface }) => surface.faces.includes(5))!.surface;
     for (const tick of [0, 15, 30, 45]) {
         entry.root.rotation.set(.2, tick / 20, .1);
-        entry.play({ ...pose, yaw: pose.yaw + tick / 30 }, tick, false);
+        entry.play({ pose: { ...pose, yaw: pose.yaw + tick / 30 }, tick, reduced: false });
         const corner = surface.faces.indexOf(5) * 4;
         const vertex = (offset: number) => surface.mesh.localToWorld(surface.mesh.getVertexPosition(corner + offset, new THREE.Vector3()));
         const center = vertex(0).lerp(vertex(2), .5);
