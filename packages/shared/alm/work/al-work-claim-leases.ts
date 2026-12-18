@@ -30,9 +30,10 @@ interface ALWorkLiveClaim {
 
 /**
  * Every claim a work loop holds, from its reservation until its release is handed to the queue, and their renewal: one
- * `renewAll` renews them all once the store's answer for any is half a lease old on the loop's clock. A claim keeps the entry it was claimed with, so
- * `leaseUntilMs` and every deadline taken from it stay at the first lease end; only its release names the renewed row.
- * A claim the renewal finds lost leaves the set, its signal aborts, it is counted, and it owes no release.
+ * `renewAll` renews them all once the store's answer for any is half a lease old on the loop's clock. A claim keeps the
+ * entry it was claimed with, so `leaseUntilMs` and every deadline taken from it stay at the first lease end; only its
+ * release names the renewed row and lease end. A claim the renewal finds lost leaves the set, its signal aborts, it is
+ * counted, and it owes no release.
  */
 export class ALWorkClaimLeases {
     private readonly dependencies: ALWorkClaimLeases.Dependencies;
@@ -94,9 +95,9 @@ export class ALWorkClaimLeases {
             if (live === undefined) {
                 return [];
             }
-            return live.lease.entry === release.claim.entry
+            return live.lease === release.claim
                 ? [release]
-                : [{ claim: { ...release.claim, entry: live.lease.entry }, outcome: release.outcome }];
+                : [{ claim: { ...release.claim, ...live.lease }, outcome: release.outcome }];
         });
         this.arm();
         return owed;
@@ -139,7 +140,7 @@ export class ALWorkClaimLeases {
         catch (error) {
             const { clock, port } = this.dependencies;
             this.retryAtMs = clock.nowMs() + port.leaseMs / AL_WORK_RENEWAL_RETRY_LEASE_DIVISOR;
-            this.dependencies.reportFailure(toError(error));
+            this.reportFailure(toError(error));
             return;
         }
         const renewAtMs = this.readRenewAtMs();
@@ -152,6 +153,16 @@ export class ALWorkClaimLeases {
             else if (this.live.get(key) === live) {
                 this.lose(key, live);
             }
+        }
+    }
+
+    /** Thrown inside the renewal, a failing report would reject the releases that wait for it. */
+    private reportFailure(error: Error): void {
+        try {
+            this.dependencies.reportFailure(error);
+        }
+        catch (reportError) {
+            console.error('ALM claim renewal failure report failed', error, reportError);
         }
     }
 

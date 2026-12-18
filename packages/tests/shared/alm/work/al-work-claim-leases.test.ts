@@ -1,5 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { ALWorkClaimLeases } from '@shared/alm/work/al-work-claim-leases.ts';
 import { AL_WORK_READINESS_MEMORY_MS, ALWorkLoop, type ALWorkBatchDiagnostics } from '@shared/alm/work/al-work-loop.ts';
@@ -227,6 +227,36 @@ describe('the live claims of a work loop', () => {
         }
     );
 
+    it('releases a renewed claim with the row and the lease end the store last answered', async () => {
+        const leases = startClaimLeases({ answers: ['renew'] });
+        const claim = toTestClaim('a', LEASE_MS);
+        leases.hold([claim]);
+
+        await leases.timers.advance(HALF_LEASE_MS);
+        const [release] = await leases.claims.takeReleases([{ claim, outcome: { status: 'completed' } }]);
+
+        expect({ attempts: release.claim.attempts, leaseUntilMs: release.claim.leaseUntilMs, renewed: release.claim.entry !== claim.entry })
+            .toEqual({ attempts: claim.attempts, leaseUntilMs: HALF_LEASE_MS + LEASE_MS, renewed: true });
+    });
+
+    it('still releases its claims when stating a failed renewal throws', async () => {
+        const leases = startClaimLeases({
+            answers: ['reject'],
+            reportFailure: () => {
+                throw new Error('The failure report threw');
+            }
+        });
+        const claim = toTestClaim('a', LEASE_MS);
+        leases.hold([claim]);
+        const failures = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        onTestFinished(() => failures.mockRestore());
+
+        await leases.timers.advance(HALF_LEASE_MS);
+        const owed = await leases.claims.takeReleases([{ claim, outcome: { status: 'completed' } }]);
+
+        expect({ owed: owed.map((release) => release.claim), stated: failures.mock.calls.length }).toEqual({ owed: [claim], stated: 1 });
+    });
+
     it('lets a newer claim of a row replace an older one: the older is lost once, aborts, and owes no release', async () => {
         const leases = startClaimLeases({ answers: [] });
         const older = toTestClaim('a', LEASE_MS);
@@ -261,7 +291,14 @@ interface ClaimLeasesRun {
 }
 
 /** One loop's live claims over a store that stamps the lease on the loop's clock shifted by `storeClockOffsetMs`. */
-function startClaimLeases(input: { readonly answers: readonly ClaimLeasesAnswer[]; readonly storeClockOffsetMs?: number; }): ClaimLeasesRun {
+interface ClaimLeasesInput {
+    readonly answers: readonly ClaimLeasesAnswer[];
+    readonly storeClockOffsetMs?: number;
+    /** States a failed renewal; by default it collects it in `failures`. */
+    readonly reportFailure?: (error: Error) => void;
+}
+
+function startClaimLeases(input: ClaimLeasesInput): ClaimLeasesRun {
     const timers = createManualTimers(0);
     const renewals: { atMs: number; rows: string; }[] = [];
     const failures: Error[] = [];
@@ -281,7 +318,7 @@ function startClaimLeases(input: { readonly answers: readonly ClaimLeasesAnswer[
         },
         clock: timers,
         timers,
-        reportFailure: (error) => failures.push(error)
+        reportFailure: input.reportFailure ?? ((error) => failures.push(error))
     });
     return { claims, timers, renewals, failures, hold: (held) => claims.hold(held) };
 }

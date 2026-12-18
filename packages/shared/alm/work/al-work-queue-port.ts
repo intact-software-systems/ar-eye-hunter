@@ -42,6 +42,7 @@ export interface ALWorkClaim extends ALWorkLease {
 }
 
 export interface ALWorkRelease {
+    /** The claim, naming its row and lease end as the store last renewed them: the release's guard compares the row. */
     readonly claim: ALWorkClaim;
     readonly outcome: ALWorkOutcome;
 }
