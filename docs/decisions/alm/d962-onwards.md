@@ -4810,24 +4810,45 @@ The third question and its options, word for word as put to the maintainer on 20
     queue: selected, expedited, successor and finalization claims, and a claim retained after its
     batch. Every lane gets it with no lane code: inbound, outbound and receipt-record, browser and
     server.
-  - **Cadence.** One timer at half the lease after the oldest live claim's current start, and a
-    check before each claim of a batch (`ALWorkLoop.runClaimedWork` calls
-    `ALWorkClaimLeases.renewIfDue`), which costs no statement when nothing is due: a batch that awaits
-    one long handler after another may not yield to the timer in time. A renewal the store does not
-    answer is reported as a batch failure and tried again a tenth of the lease later.
+  - **Cadence.** A claim is due for renewal half the lease after the store's last answer for it
+    (its reservation or its renewal) reached the loop, read on the loop's own clock: the store
+    stamps the lease on its clock (ruling 3), which may run apart from the loop's, so a due time
+    taken from the stamp spun at 0 ms with the store's clock half a lease behind, and renewed after
+    the store's lease end with it ahead. One timer at the earliest due time, and a check before each
+    claim of a batch (`ALWorkLoop.runClaimedWork` calls `ALWorkClaimLeases.renewIfDue`), which costs
+    no statement when nothing is due: a batch that awaits one long handler after another may not
+    yield to the timer in time. A renewal the store does not answer is reported as a batch failure
+    and tried again a tenth of the lease after the failure reached the loop; a report that throws is
+    logged, so it cannot reject the releases waiting for the renewal.
   - **What a claim keeps.** A claim keeps the entry it was claimed with and its first lease end, so
     `leaseUntilMs` and every deadline taken from it (the outbound hold and the RTC send expiry) stay
-    at the first lease end. Only its release names the renewed snapshot, so the release still passes
-    its guard; `ALWorkClaimLeases.takeReleases` waits for a renewal in flight before it hands the
-    releases on.
+    at the first lease end. Only its release names the renewed snapshot and lease end, so the
+    release still passes its guard; `ALWorkClaimLeases.takeReleases` waits for a renewal in flight
+    before it hands the releases on.
+  - **A batch that throws.** A batch's release flush drops every claim still held that it neither
+    released nor retained (`ALWorkClaimLeases.dropUnretained`): a claim group, turn or successor
+    step that threw left them live, renewed for the process's life. They are not released, a throw
+    is not an outcome; each row waits for its lease to end, as before renewal. A retained claim stays
+    held until its release. `ALWorkLoop.dispose` joins the batch and the retained releases, so no
+    renewal timer outlives it.
   - **A lost claim.** Its release is skipped on purpose, not refused; its signal aborts
     (`ALWorkLoop.getClaimSignal`, which the outbound dequeue wait and the prepared RTC send take,
     `packages/shared/alm/outbound/lane/al-outbound-dequeued-admission.ts`,
-    `packages/shared/alm/outbound/lane/al-outbound-store-lane.ts`); and it is counted as
-    `lostClaimCount` in the `work-batch` diagnostic (`ALWorkBatchDiagnostics`) and in the outbound
-    `effect-drain` (`packages/shared/alm/outbound/lane/to-al-outbound-work-diagnostic.ts`). A claim
-    found lost before its turn in a batch is not run. An application callback already running cannot
-    be stopped; only its outcome is discarded.
+    `packages/shared/alm/outbound/lane/al-outbound-store-lane.ts`), with its own reason
+    (`isALWorkClaimLost`); and it is counted as `lostClaimCount` in the `work-batch` diagnostic
+    (`ALWorkBatchDiagnostics`) and in the outbound `effect-drain`
+    (`packages/shared/alm/outbound/lane/to-al-outbound-work-diagnostic.ts`). The count is taken only
+    by a batch that states a `work-batch`, so a batch that states none keeps it for the next. It is
+    not visible on the inbound `effect-drain`, built in #1195's
+    `packages/shared/alm/inbound/lane/al-inbound-store-lane.ts`, which this pull request does not
+    touch, nor on the receipt record, whose loop states no diagnostics
+    (`packages/shared/alm/receipt-record/al-receipt-record-worker.ts`, `diagnostics: undefined`). A
+    lost claim's outcome leaves the batch's counts and the completed keys the readiness memory reads.
+    A claim found lost before its turn in a batch is not run. A prepared send its loss cancels states
+    `attempt-settled` `cancelled` with `willRetry: true` and a detail naming the lost claim
+    (`packages/shared/alm/outbound/al-outbound-message-effects.ts`), not the disposal's or the
+    sender's cancel: the owner that holds the row runs it again. An application callback already
+    running cannot be stopped; only its outcome is discarded.
   - **The registry.** Ruling 1's write is recorded in the `rows` of the three stores' entries of
     `docs/app-inbox-direct-write-registry.md`, with the question and answer; no store's review
     changes, and `alm-receipt-record` stays `under-review`. The browser and in-memory stores' write
@@ -4859,8 +4880,8 @@ The third question and its options, word for word as put to the maintainer on 20
   not impossible. A crash, a missed renewal (a throttled or frozen browser page, an event loop
   blocked past the lease) or a renewal that loses to a sweep still redelivers; application dispatch,
   carrier sends and `writeEndedReceipt` are not fenced. A hung handler now holds its row for as
-  long as its process lives, since nothing bounds the renewals and `ALWorkLoop.dispose` does not
-  stop them. Losses found after the loop's last batch are not stated.
+  long as its process lives, since nothing bounds the renewals and `ALWorkLoop.dispose` waits for
+  the handler, renewing meanwhile. Losses found after the loop's last stated batch are not stated.
 - Alternatives rejected:
   - A longer lease, 60 s like AppInbox: crash recovery becomes about six times slower, and the
     outbound holds tied to the lease grow with it.
@@ -4884,6 +4905,7 @@ The third question and its options, word for word as put to the maintainer on 20
   `packages/shared-server/queuebox/postgres/replace-observed-resource-inbox-entry.ts`,
   `packages/shared/alm/outbound/lane/al-outbound-dequeued-admission.ts`,
   `packages/shared/alm/outbound/lane/al-outbound-store-lane.ts`,
+  `packages/shared/alm/outbound/al-outbound-message-effects.ts`,
   `packages/tests/shared/alm/work/al-work-claim-renewal.test.ts`,
   `packages/tests/shared/alm/work/al-work-claim-leases.test.ts`,
   `packages/tests/shared/alm/work/al-work-queue-port.test.ts`,

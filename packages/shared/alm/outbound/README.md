@@ -1912,8 +1912,9 @@ handle keeps the state it already had. A claim reserved just before the deadline
 starts just after the watch stated the message can state `expired` a second time, with no second
 diagnostic; so can each other copy's attempt that is in flight at the deadline. A copy the watch
 never held (its first attempt was running when the message was stated) that is then released
-`not-ready` or for a retry is held anew and stated again, with a second diagnostic. An attempt that
-outlives its 10 s work lease shares its row with the claim that takes the row next: when that claim
+`not-ready` or for a retry is held anew and stated again, with a second diagnostic. An attempt whose
+claim's 10 s work lease ran out unrenewed (its renewal missed or lost) shares its row with the claim
+that takes the row next: when that claim
 states the message `expired` and the stale attempt then throws or answers `not-ready`, its copy is
 held anew and stated again, with a second diagnostic; when the stale attempt answers for a retry
 and the next claim sends the copy before the deadline, the hold stays and the sent message is stated

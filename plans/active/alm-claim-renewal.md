@@ -156,18 +156,33 @@ Where the build differs from the design above, or says more:
 
 - **The port carries `leaseMs`.** `ALWorkQueuePort.leaseMs` is what the renewed lease end
   (`renewALWorkLeases`) and the renewal's due time are computed from.
+- **The cadence runs on the loop's clock.** A claim is due half the lease after the store's last
+  answer for it reached the loop, read on the loop's clock; the lease end stays the store's stamp
+  (ruling 3). A due time taken from the stamp spun at 0 ms when the store's clock ran more than
+  half a lease behind the loop's, and renewed after the store's lease end when it ran ahead.
 - **The live-claim owner** is `ALWorkClaimLeases` (`packages/shared/alm/work/al-work-claim-leases.ts`),
   one per `ALWorkLoop`. Its signal is read through `ALWorkLoop.getClaimSignal`.
 - **The count** is `lostClaimCount`, in the `work-batch` diagnostic and in the outbound
-  `effect-drain`; it is read once a batch has released. The inbound `effect-drain` does not carry
-  it: that event is built in #1195's file `packages/shared/alm/inbound/lane/al-inbound-store-lane.ts`, which
-  this pull request does not touch.
+  `effect-drain`; it is taken once a batch has released, and only by a batch that states a
+  `work-batch`, so one that states none keeps it for the next. It is not visible on the inbound
+  `effect-drain`: that event is built in #1195's file
+  `packages/shared/alm/inbound/lane/al-inbound-store-lane.ts`, which this pull request does not
+  touch. Nor is it visible on the receipt record, whose loop states no diagnostics
+  (`al-receipt-record-worker.ts`, `diagnostics: undefined`). A lost claim's outcome is in none of
+  the batch's outcome counts, nor in the completed keys the readiness memory reads.
+- **A lost claim's attempt says it will be retried.** Its signal aborts with its own reason
+  (`isALWorkClaimLost`). A prepared send it cancels states `attempt-settled` `cancelled` with
+  `willRetry: true` and a detail naming the lost claim, not the disposal's or the sender's cancel:
+  the owner that holds the row runs it again.
+- **A batch that throws lets its claims lapse.** Its release drops every claim still held that it
+  neither released nor retained; the row waits for its lease to end, as before renewal. Disposal
+  joins the batch and the retained releases, so no renewal timer outlives it.
 - **A claim found lost before its turn is not run.** The check before each claim renews if due, and
   a claim that renewal lost is skipped and releases nothing.
 - **Releases wait for a renewal in flight.** `ALWorkClaimLeases.takeReleases` waits for a running
-  renewal, then names each released row as last renewed.
+  renewal, then names each released row, and its lease end, as last renewed.
 - **A failed renewal** (the store did not answer) is reported as a batch failure and tried again a
-  tenth of the lease later.
+  tenth of the lease later; a report that throws is logged and cannot reject the releases.
 
 ## Rulings of 2026-12-18
 

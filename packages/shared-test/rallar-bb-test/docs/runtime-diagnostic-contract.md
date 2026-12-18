@@ -560,8 +560,11 @@ every session the page opens. The event's `data` is the event itself:
   its end is how long that batch held the lane. A batch that disposal stopped before its selection, or whose selection
   threw, states neither
 - the outbound `effect-drain` also carries three of the inbound one's phases
-  below, `claimDurationMs`, `runDurationMs` and `releaseDurationMs`, and its
-  `startedAtMs`. It has no `selectionDurationMs` or `queueWaitMs`: the outbound
+  below, `claimDurationMs`, `runDurationMs` and `releaseDurationMs`, then
+  `lostClaimCount`, and its `startedAtMs`. `lostClaimCount` is the claims the
+  work loop's renewals found taken over since the drain it last stated, a claim
+  retained after its batch among them: each released nothing, and its outcome is
+  in none of the counts. The inbound `effect-drain` does not carry it. It has no `selectionDurationMs` or `queueWaitMs`: the outbound
   owner reserves straight from the queue, so it reads no page and sees no row's
   due time. Then `claims`, one `{ payloadKind, effectId, expedited, run,
   durationMs }` for each run of a claim whose row's work decoded, in the order
@@ -606,6 +609,7 @@ every session the page opens. The event's `data` is the event itself:
     "claimDurationMs": 6,
     "runDurationMs": 18200,
     "releaseDurationMs": 190,
+    "lostClaimCount": 0,
     "startedAtMs": 1700000000006,
     "claims": [
       {
