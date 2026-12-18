@@ -12,6 +12,7 @@ import {
     projectName,
     type WorldObject
 } from '../world/fjord-world.ts';
+import { canSwitchWorld } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
 import {
     createAdventure,
@@ -47,7 +48,7 @@ export function useAdventureLaunch(props: LaunchProps): AdventureLaunch {
     const { studio, pending, setPending, startPlaying } = props;
     const [issue, report] = useState('');
     const view = studio.snapshot();
-    const locked = pending || view.busy || view.status !== 'Saved' || view.draftSaving;
+    const locked = pending || !canSwitchWorld(view);
     const launch = useRef<AbortController | undefined>(undefined);
     useLayoutEffect(() => () => launch.current?.abort(), []);
 
@@ -82,6 +83,13 @@ export function useAdventureLaunch(props: LaunchProps): AdventureLaunch {
                     : 'Your project changed. Check the ride and try again.'
             );
         }
+    }
+    if (view.draftSaveFailed) {
+        return {
+            issue: 'Close the chooser and retry your draft save before starting an adventure.',
+            locked: true,
+            start
+        };
     }
     return { issue, locked, start };
 }

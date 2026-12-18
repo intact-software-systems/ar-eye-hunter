@@ -61,6 +61,7 @@ export interface StudioView {
     readonly draftSource?: Drawing;
     readonly draftNotice: string;
     readonly draftSaving: boolean;
+    readonly draftSaveFailed: boolean;
     readonly terrainTool?: TerrainTool;
     readonly partTool?: PartTool;
     readonly tool: BuildTool;
@@ -72,6 +73,10 @@ export interface StudioView {
     readonly placement: PlacementKind;
     readonly pending: WorldObject | undefined;
     readonly invalid: string;
+}
+
+export function canSwitchWorld(view: StudioView) {
+    return !view.busy && view.status === 'Saved' && !view.draftSaving && !view.draftSaveFailed;
 }
 
 export function portalLabel(slot: FjordWorld, worlds: readonly FjordWorld[]) {
@@ -99,6 +104,7 @@ export function openStudioView(world: FjordWorld, playing = false): StudioView {
         draftSource: undefined,
         draftNotice: '',
         draftSaving: false,
+        draftSaveFailed: false,
         terrainTool: undefined,
         partTool: undefined,
         tool: 'Orbit',

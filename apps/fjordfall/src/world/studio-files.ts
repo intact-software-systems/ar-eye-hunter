@@ -11,7 +11,7 @@ import type { WorkingDraft } from '../library/working-drafts.ts';
 import type { FjordWorld } from './fjord-world.ts';
 import { createPlacementDraft } from './release-creation.ts';
 import type { WorkspaceState } from './storage/workspace-slot.ts';
-import type { StudioView } from './studio-view.ts';
+import { canSwitchWorld, type StudioView } from './studio-view.ts';
 import type { Studio } from './studio.ts';
 import { readWorldFile } from './world-file.ts';
 import type { WorldLibrary } from './world-library.ts';
@@ -20,6 +20,7 @@ export namespace StudioFiles {
     export interface SavedRelease extends WorldLibrary.Released {
         readonly worlds: readonly FjordWorld[];
         readonly draftNotice: string;
+        readonly draftSaveFailed: boolean;
     }
 }
 
@@ -28,6 +29,7 @@ export class StudioFiles {
     private readonly snapshot: () => StudioView;
     private readonly publish: (change: Partial<StudioView>, state?: WorkspaceState) => void;
     recovery: readonly string[] = [];
+    draftSave?: Promise<string>;
     private versionWrites = 0;
     get libraryRevision() {
         return this.versionWrites;
@@ -85,9 +87,13 @@ export class StudioFiles {
         destination: FjordWorld | string,
         via: 'menu' | 'portal' | { readonly adventure: AbortSignal; } = 'menu'
     ) {
+        const before = this.snapshot();
+        if (before.draftSaving) {
+            await this.draftSave;
+        }
         const source = this.snapshot();
         const launch = typeof via === 'object' ? via.adventure : undefined;
-        if (this.disposed || source.busy || source.status !== 'Saved' || launch?.aborted) {
+        if (this.disposed || source.world !== before.world || !canSwitchWorld(source) || launch?.aborted) {
             return;
         }
         // Global busy replaces the whole screen, including the unsaved drawing in the adventure dialog.
@@ -155,14 +161,15 @@ export class StudioFiles {
         const { world, notice } = result.right;
         const draftNotice = next ? await library.saveWorkspace(world, next) : '';
         const worlds = [world, ...view.worlds.filter((entry) => entry.id !== world.id)];
-        const saved = { world, worlds, notice, draftNotice: draftNotice ?? '' };
-        if (!here) {
-            if (!current()) {
-                this.publish({ worlds, notice: 'Copy saved. Your current edit is still open.', noticeKind: 'success' });
-                return;
-            }
-            this.publish({ ...saved, selected: item.id }, next);
+        const saved = { world, worlds, notice, draftNotice: draftNotice ?? '', draftSaveFailed: !!draftNotice };
+        if (here) {
+            return saved;
         }
+        if (!current() || !canSwitchWorld(this.snapshot())) {
+            this.publish({ worlds, notice: 'Copy saved. Your current edit is still open.', noticeKind: 'success' });
+            return;
+        }
+        this.publish({ ...saved, selected: item.id }, next);
         return saved;
     }
     newWorld() {

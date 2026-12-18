@@ -568,6 +568,9 @@ it('does not recover a stale draft when the newer world has a different source s
     expect(reopened.snapshot().draftNotice).toContain('outdated');
     expect(reopened.snapshot().draft).toBeUndefined();
     expect(reopened.sketch.depth).toBe(7);
+    const source = reopened.snapshot().world.id;
+    await reopened.files.newWorld();
+    expect(reopened.snapshot().world.id).not.toBe(source);
     await reopened.dispose();
 });
 
@@ -881,5 +884,34 @@ it('visits the remembered home drawing from a different project without a portal
     expect(studio.snapshot()).toMatchObject({ mode: 'Play', world: { id: source } });
     expect(studio.takeRelease()).toEqual({ visit: gate });
     expect(studio.companion.snapshot().bond?.travelling).toBe(false);
+    await studio.dispose();
+});
+
+it('keeps unsaved 3D edits through a failed write and adventure launch until retry succeeds', async () => {
+    const device = new Device();
+    const studio = await device.startDraft();
+    const { world } = studio.snapshot();
+    await expect.poll(() => studio.snapshot().draftSaving).toBe(false);
+    device.full = true;
+    studio.update({ ...studio.selection!, name: 'Pearl' });
+    expect(studio.snapshot().draftSaving).toBe(true);
+    await studio.files.newWorld();
+    expect(studio.snapshot().world.id).toBe(world.id);
+    await expect.poll(() => studio.snapshot().draftNotice).toContain('save');
+    expect(studio.snapshot().status).toBe('Saved');
+    const destination = device.library.create();
+    await studio.files.switchWorld(destination, { adventure: new AbortController().signal });
+    expect(studio.snapshot().world).toEqual(world);
+    await studio.files.newWorld();
+    expect(studio.selection?.name).toBe('Pearl');
+    expect(device.worlds.size).toBe(1);
+
+    device.full = false;
+    studio.retryWorkspace();
+    await expect.poll(() => studio.snapshot().draftNotice).toBe('');
+    await studio.files.newWorld();
+    expect(studio.snapshot().world.id).not.toBe(world.id);
+    await studio.files.switchWorld(world.id);
+    expect(studio.selection?.name).toBe('Pearl');
     await studio.dispose();
 });

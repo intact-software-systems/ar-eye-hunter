@@ -131,7 +131,25 @@ function Workspace({ studio, audio, view, returnToPlay, challengeState, home }: 
                 )}
                 <RevisionPreview studio={studio} />
                 {studio.room && view.mode !== 'Play' && <RoomNote room={studio.room} drawing={view.mode === 'Draw'} />}
-                {view.draftNotice && <div role="status" className="draft-warning">{view.draftNotice}</div>}
+                {view.draftNotice && (
+                    <div
+                        role="status"
+                        className="draft-warning"
+                        style={view.draftSaveFailed && view.mode === 'Create'
+                            ? { top: '24%', bottom: 'auto' }
+                            : undefined}
+                    >
+                        {view.draftNotice}
+                        {view.draftSaveFailed && !view.testing && view.status === 'Saved' && (
+                            <button
+                                disabled={view.draftSaving}
+                                onClick={() => studio.retryWorkspace()}
+                            >
+                                Retry draft save
+                            </button>
+                        )}
+                    </div>
+                )}
                 <StudioNotice studio={studio} workshop={false} />
             </div>
         </ChallengeGuide>

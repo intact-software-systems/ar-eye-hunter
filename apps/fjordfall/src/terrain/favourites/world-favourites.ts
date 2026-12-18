@@ -13,13 +13,30 @@ export function favouriteWorldIds(entries: readonly (readonly [string, ApiJsonVa
 }
 
 export function savedWorldName(worlds: readonly FjordWorld[], world: FjordWorld) {
-    // Recency changes on every open. Rank namesakes by identity before filtering or limiting the list.
     const matches = worlds.filter((slot) => slot.name === world.name);
-    if (matches.length < 2) {
+    // A title that looks like a generated label gets its own tag so it cannot impersonate another save.
+    if (matches.length < 2 && !/^Save \d+ · /.test(world.name)) {
         return world.name;
     }
-    const number = 1 + matches.filter((slot) => slot.id < world.id).length;
-    return 'Save ' + number + ' · ' + world.name;
+    const number = computeSaveNumber(world.id);
+    const collisions = matches.filter((slot) => computeSaveNumber(slot.id) === number);
+    if (collisions.length < 2) {
+        return 'Save ' + number + ' · ' + world.name;
+    }
+
+    // Retire the ambiguous number for everyone. Including the group size also retires the old
+    // extensions if another collision arrives, so no new world inherits a previous label.
+    const rank = 1 + collisions.filter((slot) => slot.id < world.id).length;
+    const extension = collisions.length + String(rank).padStart(String(collisions.length).length, '0');
+    return 'Save ' + extension + String(number).padStart(6, '0') + ' · ' + world.name;
+}
+
+function computeSaveNumber(id: string) {
+    let hash = 2166136261;
+    for (let index = 0; index < id.length; index++) {
+        hash = Math.imul(hash ^ id.charCodeAt(index), 16777619);
+    }
+    return 1 + (hash >>> 0) % 100000;
 }
 
 export function savedWorldLabel(worlds: readonly FjordWorld[], world: FjordWorld, current?: string) {

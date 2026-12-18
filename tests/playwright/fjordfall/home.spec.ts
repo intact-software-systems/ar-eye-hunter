@@ -12,6 +12,8 @@ import { openEditorSettings } from './worlds-controls.ts';
 test('open the lagoon and start a sketch or continue without replacing it', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Fjordfall' })).toBeVisible();
+    await expect(button(page, 'Create Start drawing')).toBeVisible();
+    await expect(button(page, 'Play Choose world')).toBeVisible();
     await expect(button(page, 'Start drawing')).toBeInViewport({ ratio: 1 });
     await expect(button(page, 'Choose world')).toBeInViewport({ ratio: 1 });
     await expect(button(page, 'Play together')).toBeVisible();
@@ -25,6 +27,7 @@ test('open the lagoon and start a sketch or continue without replacing it', asyn
     await button(page, 'Worlds').click();
     await button(page, 'Home').click();
     await expect(button(page, 'Continue')).toBeVisible();
+    await expect(button(page, 'Create Draw new')).toBeVisible();
     await page.reload();
     await expect(button(page, 'Continue')).toBeVisible();
     await picture(page, 'returning');

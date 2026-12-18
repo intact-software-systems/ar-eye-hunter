@@ -8,7 +8,12 @@ import { readFile } from 'node:fs/promises';
 import type { FjordWorld } from '../../../apps/fjordfall/src/world/fjord-world.ts';
 
 export function button(page: Page, name: string) {
-    return page.getByRole('button', { name, exact: true });
+    const control = page.getByRole('button', { name, exact: true });
+    if (name === 'Start drawing' || name === 'Draw new' || name === 'Choose world') {
+        const verb = name === 'Choose world' ? 'Play' : 'Create';
+        return control.or(page.getByRole('button', { name: verb + ' ' + name, exact: true }));
+    }
+    return control;
 }
 
 export async function drawInQuickWorld(page: Page, landscape: string) {

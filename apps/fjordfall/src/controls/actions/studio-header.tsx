@@ -115,7 +115,7 @@ function EnterWorld({ studio, audio, resume }: Pick<StudioHeaderProps, 'studio' 
 
 function SaveState({ studio, showWorlds }: { studio: Studio; showWorlds: () => void; }) {
     const room = studio.room;
-    const { status, draftSaving, mode, draftNotice, noticeKind } = studio.snapshot();
+    const { status, draftSaving, draftSaveFailed, mode, draftNotice, noticeKind } = studio.snapshot();
     if (room) {
         return (
             <button className="save" onClick={showWorlds}>
@@ -128,7 +128,7 @@ function SaveState({ studio, showWorlds }: { studio: Studio; showWorlds: () => v
         );
     }
     const creating = mode === 'Create';
-    const checking = status === 'Saved' && creating && !!draftNotice;
+    const checking = status === 'Saved' && (draftSaveFailed || creating && !!draftNotice);
     const saving = status === 'Saving' || status === 'Saved' && (draftSaving || studio.savingPlacement);
     const failed = status === 'Retry' || status === 'Conflict' || checking;
     const label = checking ? 'Check draft' : saving ? 'Saving' : status;

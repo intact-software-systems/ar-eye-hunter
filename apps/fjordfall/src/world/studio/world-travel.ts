@@ -55,7 +55,7 @@ async function travelTo(session: StudioSession, { destination, returnWorld, meet
         return;
     }
     if (view.draftSaving) {
-        await session.draftSave;
+        await session.files.draftSave;
     }
     if (
         session.disposed || session.room || session.view.world !== view.world || session.view.mode !== 'Play' ||

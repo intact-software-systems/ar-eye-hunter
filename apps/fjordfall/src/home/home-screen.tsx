@@ -35,6 +35,7 @@ import {
     projectName,
     type FjordWorld
 } from '../world/fjord-world.ts';
+import { canSwitchWorld } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
 import { LagoonDemo } from './lagoon-demo.tsx';
 import { LagoonLife } from './lagoon-life.tsx';
@@ -68,7 +69,7 @@ export function HomeScreen({ studio, audio, enter }: HomeProps) {
 
     const view = studio.snapshot();
     const returning = view.worlds.length > 0;
-    const locked = view.status !== 'Saved' || view.draftSaving;
+    const locked = !canSwitchWorld(view);
     function explore() {
         audio.unlock();
         setDemo(true);
@@ -92,7 +93,7 @@ export function HomeScreen({ studio, audio, enter }: HomeProps) {
                 enter={enter}
                 explore={explore}
             />
-            {returning && <RecentProjects worlds={view.worlds} current={view.world.id} locked={locked} open={open} />}
+            {returning && <RecentProjects studio={studio} locked={locked} open={open} />}
             {view.notice && (
                 <button className="notice" role="alert" onClick={() => studio.message('')}>
                     {view.notice}
@@ -274,7 +275,7 @@ function HomeMenu({ openPanel, returning, locked, drawNew, enter, explore }: Hom
                     <button
                         className={returning ? undefined : 'primary'}
                         disabled={returning && locked}
-                        aria-labelledby="home-draw"
+                        aria-labelledby="home-create home-draw"
                         onClick={returning ? drawNew : enter}
                     >
                         <strong id="home-create">
@@ -284,7 +285,10 @@ function HomeMenu({ openPanel, returning, locked, drawNew, enter, explore }: Hom
                     </button>
                 </div>
                 <div role="group" aria-labelledby="home-play">
-                    <button aria-labelledby="home-worlds" onClick={(event) => launchPanel(event, 'Choose world')}>
+                    <button
+                        aria-labelledby="home-play home-worlds"
+                        onClick={(event) => launchPanel(event, 'Choose world')}
+                    >
                         <strong id="home-play">
                             <Map />Play
                         </strong>
@@ -323,13 +327,29 @@ function HomeTools({ launchPanel }: HomeToolsProps) {
 }
 
 interface RecentProjectsProps {
-    readonly worlds: readonly FjordWorld[];
-    readonly current: string;
+    readonly studio: Studio;
     readonly locked: boolean;
     readonly open: (id: string) => void;
 }
 
-function RecentProjects({ worlds, current, locked, open }: RecentProjectsProps) {
+function RecentProjects({ studio, locked, open }: RecentProjectsProps) {
+    const { worlds, world, draftSaveFailed, draftSaving, status } = studio.snapshot();
+    if (draftSaveFailed && status === 'Saved') {
+        return (
+            <div className="projects" role="alert">
+                <button
+                    className="warning"
+                    disabled={draftSaving}
+                    onClick={() => studio.retryWorkspace()}
+                    aria-labelledby="retry-draft"
+                    aria-describedby="retry-hint"
+                >
+                    <strong id="retry-draft">Retry draft save</strong>
+                    <span id="retry-hint">Save before switching worlds</span>
+                </button>
+            </div>
+        );
+    }
     return (
         <section className="projects" aria-label="Recent projects">
             {worlds.slice(0, 3).map((slot) => {
@@ -338,7 +358,7 @@ function RecentProjects({ worlds, current, locked, open }: RecentProjectsProps) 
                 return (
                     <button
                         key={slot.id}
-                        disabled={locked && slot.id !== current}
+                        disabled={locked && slot.id !== world.id}
                         aria-label={'Open ' + name}
                         onClick={() => open(slot.id)}
                     >

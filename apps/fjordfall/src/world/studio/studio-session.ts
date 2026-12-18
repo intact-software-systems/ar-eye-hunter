@@ -24,7 +24,6 @@ export class StudioSession {
     room?: RoomSession;
     solo?: { view: StudioView; tabs: Workspaces; copies: RoomCopies; };
     tabs = new Workspaces();
-    draftSave?: Promise<string>;
     readonly companion = new CompanionChoice();
     readonly files: StudioFiles;
     disposed = false;
@@ -95,17 +94,18 @@ export class StudioSession {
         }
         const save = this.dependencies.library.saveWorkspace(world, this.tabs.snapshot(this.view));
         if (save) {
-            this.draftSave = save;
+            this.files.draftSave = save;
             this.view = { ...this.view, draftSaving: true };
             void save.then((draftNotice) => {
-                if (this.draftSave !== save) {
+                if (this.files.draftSave !== save) {
                     return;
                 }
+                const result = { draftSaving: false, draftNotice, draftSaveFailed: !!draftNotice };
                 if (this.solo) {
-                    this.solo.view = { ...this.solo.view, draftSaving: false, draftNotice };
+                    this.solo.view = { ...this.solo.view, ...result };
                 }
                 else if (this.view.world.id === world.id) {
-                    this.publish({ draftSaving: false, draftNotice });
+                    this.publish(result);
                 }
             });
         }

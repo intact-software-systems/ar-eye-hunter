@@ -182,6 +182,16 @@ export class Studio {
     testGame() {
         testGame(this.session);
     }
+    retryWorkspace() {
+        const view = this.snapshot();
+        if (
+            view.draftSaveFailed && !view.draftSaving && !view.busy && view.status === 'Saved' && !this.room &&
+            !view.testing
+        ) {
+            this.session.saveWorkspace();
+            this.session.publish({});
+        }
+    }
     get room() {
         return this.session.room;
     }
