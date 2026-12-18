@@ -56,6 +56,7 @@
   },
   {
     "id": "pebble-eye",
+    "fullDetailOnly": true,
     "budget": {
       "bytes": 49152,
       "triangles": 400,
@@ -64,6 +65,7 @@
   },
   {
     "id": "pip-kettle",
+    "fullDetailOnly": true,
     "budget": {
       "bytes": 147456,
       "triangles": 1600,

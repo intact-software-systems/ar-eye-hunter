@@ -79,6 +79,9 @@ test(
             });
             info.annotations.push({ type: 'Cold visit', description: bytes + ' gzip response bytes' });
             expect(assets).toEqual([...new Set(assets)]);
+            for (const model of ['pip-kettle', 'pebble-eye']) {
+                expect(assets.filter((path) => path.startsWith('/assets/' + model + '.')), model).toHaveLength(1);
+            }
             expect(bytes, 'complete offline installation').toBeLessThan(2_000_000);
             await context.setOffline(true);
             await page.reload();
