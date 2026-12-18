@@ -96,7 +96,7 @@ async function runForMs(ms: number): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function toGap(fromPosition: number, reason: string): unknown {
+function toGap(fromPosition: number, reason: string): ReturnType<typeof expect.objectContaining> {
     return expect.objectContaining({ kind: 'edge-order-gap', fromPosition, toPosition: fromPosition, reason });
 }
 
