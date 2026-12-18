@@ -341,7 +341,8 @@ describe('a session whose page cannot finish delivering a copy', () => {
 
 describe('a session whose page cannot finish delivering a copy that nothing follows yet', () => {
     // The stated limit of D1: only the delivery after a copy reads that its row ended for good. With none, the copy is
-    // told as its slot's end decides, by its lifetime, or lost once the page no longer keeps it.
+    // told as its slot's end decides: expired at its lifetime, lost once the page no longer keeps it, or unfinished where
+    // the claim that handed it to the app kept the slot past its lifetime. A claim made at 0 keeps it until 10 s.
     function createRefusingPage(name: string, storage: InboundTestStorage, retention?: ALRuntimeStoreRetentionConfig): NoticePage {
         return createNoticePage(name, storage, {
             ...(retention === undefined ? {} : { retention }),
@@ -353,16 +354,28 @@ describe('a session whose page cannot finish delivering a copy that nothing foll
         });
     }
 
-    it.each(STORAGES)('on %s, tells a copy with a lifetime expired at its lifetime\'s end', async (storage) => {
+    it.each(STORAGES)('on %s, tells a copy whose lifetime outlasts the claim expired at its lifetime\'s end', async (storage) => {
         const notices = createRefusingPage(`notices-unfinished-alone-lifetime-${storage}`, storage);
         await admit(notices.page, { seq: 1, priorSeq: 0 });
         await runUntil(notices.page, 0);
-        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: 10_000 });
-        await runUntil(notices.page, 9_750);
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: 15_000 });
+        await runUntil(notices.page, 14_750);
         expect(notices.heard).toEqual([1, 2]);
-        await runUntil(notices.page, 10_250);
+        await runUntil(notices.page, 15_250);
 
         expect(notices.heard).toEqual([1, 2, 'held-message-expired 2-2']);
+    });
+
+    it.each(STORAGES)('on %s, tells a copy whose lifetime ends inside the claim unfinished at the claim\'s end', async (storage) => {
+        const notices = createRefusingPage(`notices-unfinished-alone-claimed-${storage}`, storage);
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await runUntil(notices.page, 0);
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: 5_000 });
+        await runUntil(notices.page, AL_INBOUND_WORK_LEASE_MS - 250);
+        expect(notices.heard).toEqual([1, 2]);
+        await runUntil(notices.page, AL_INBOUND_WORK_LEASE_MS + 250);
+
+        expect(notices.heard).toEqual([1, 2, 'delivery-unfinished 2-2']);
     });
 
     it.each(STORAGES)('on %s, tells a copy with no lifetime unfinished when the copy after it arrives', async (storage) => {
@@ -379,7 +392,7 @@ describe('a session whose page cannot finish delivering a copy that nothing foll
     });
 
     it.each(STORAGES)('on %s, tells a copy with no lifetime lost at its slot\'s end when nothing follows', async (storage) => {
-        // The page keeps a delivery 5 s, its slot as long.
+        // The page keeps a delivery 5 s, its slot as long, and the claim on 2 keeps the slot until the claim ends.
         const notices = createRefusingPage(`notices-unfinished-alone-lost-${storage}`, storage, {
             durableEffectTtlMs: 5_000,
             bufferedMessageTtlMs: 20_000
@@ -387,9 +400,9 @@ describe('a session whose page cannot finish delivering a copy that nothing foll
         await admit(notices.page, { seq: 1, priorSeq: 0 });
         await runUntil(notices.page, 0);
         await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: null });
-        await runUntil(notices.page, 4_750);
+        await runUntil(notices.page, AL_INBOUND_WORK_LEASE_MS - 250);
         expect(notices.heard).toEqual([1, 2]);
-        await runUntil(notices.page, 6_000);
+        await runUntil(notices.page, AL_INBOUND_WORK_LEASE_MS + 250);
 
         expect(notices.heard).toEqual([1, 2, 'held-message-lost 2-2']);
     });
@@ -509,7 +522,8 @@ describe('a session whose page keeps a copy that names no lifetime for less time
         expect(notices.heard).toEqual(['started-here 1-1', 'held-message-lost 2-2']);
     });
 
-    // The look its rows' end brings forgets the delivered copy for good: no list after it looks again.
+    // The look its rows' end brings forgets the delivered copy for good: no list after it looks again. The claim that
+    // handed 1 to the app kept its rows until the claim's end, 10 s.
     it.each(STORAGES)('on %s, looks no more once a delivered copy is forgotten', async (storage) => {
         const reads = { trackKeys: [] as string[] };
         const notices = createNoticePage(`notices-delivered-forgotten-${storage}`, storage, {
@@ -522,9 +536,9 @@ describe('a session whose page keeps a copy that names no lifetime for less time
             }
         });
         await admit(notices.page, { seq: 1, priorSeq: 0, ttlMs: null });
-        await runUntil(notices.page, 2_000);
+        await runUntil(notices.page, AL_INBOUND_WORK_LEASE_MS + 2_000);
         reads.trackKeys.length = 0;
-        await runUntil(notices.page, 20_000);
+        await runUntil(notices.page, 30_000);
 
         expect(notices.heard).toEqual([1]);
         expect(reads.trackKeys).toEqual([]);
