@@ -35,14 +35,16 @@ import { EntityStatus, type ResourceEntry } from '../ResourceEntry.ts';
  * falls to the store's own order: insertion order in memory, key order in IndexedDB, which keeps the start to the
  * millisecond, and expiry then row id in PostgreSQL. A reserved row with no reservation start falls at its creation
  * instant in memory and in IndexedDB and after every started row in PostgreSQL. The page keeps no bound of expired
- * rows, as a page of any status but NEW and RETRY keeps none: no claim removes them, so it reads past every one.
+ * rows, as a page of any status but NEW and RETRY keeps none: no claim removes them, so it reads past every one. That
+ * is a cost without a bound in memory and in IndexedDB: a page behind many expired reservations reads all of them in
+ * one call. It lasts until the expiry sweep deletes them.
  *
  * IndexedDB differs from memory and PostgreSQL in three ways (D671), none of which a caller meets today. Its fairness
  * pass selects an undated RETRY row at its creation instant where the other stores leave it out; no writer produces
  * one, since a RETRY release requires a delay. A due claim reads only the statuses its due index holds, so a claim
- * naming RETRY with a non-pending status would read none of that status's rows; no caller names one. An undated
- * pending row whose creation instant is ahead of the store's clock is not read until the clock reaches it, though
- * this rule calls it due at once; only a writer whose clock runs ahead of the store's writes one.
+ * naming RETRY with a non-pending status would read none of that status's undated rows; no caller names one. An
+ * undated pending row whose creation instant is ahead of the store's clock is not read until the clock reaches it,
+ * though this rule calls it due at once; only a writer whose clock runs ahead of the store's writes one.
  */
 export type ResourceInboxClaimOrder = 'creation' | 'due';
 
