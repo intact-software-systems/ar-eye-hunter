@@ -53,7 +53,7 @@ describe('the telling of a session conversation\'s notices', () => {
         const telling = computeALSessionTelling({
             conversation: toConversation([8]),
             completedThrough: 7,
-            buffered: [{ seq: 8, delivery: { effectId: 'release-8' } }],
+            buffered: [{ seq: 8, delivery: { effectId: 'release-8', untilMs: NOW_MS + 60_000 } }],
             workerId: 'lane',
             nowMs: NOW_MS
         });

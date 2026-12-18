@@ -186,7 +186,7 @@ describe('validateALInboundAdmissionMutation delivery progress', () => {
                 carrier: 'ws',
                 copyCarriers: [{ carrier: 'ws', ackToPeerId: msg.id.senderId }],
                 completesThrough: seq,
-                delivery: { effectId: `release-${seq}` }
+                delivery: { effectId: `release-${seq}`, untilMs: 1_000 }
             },
             expireAtTimestamp: 1_000
         };

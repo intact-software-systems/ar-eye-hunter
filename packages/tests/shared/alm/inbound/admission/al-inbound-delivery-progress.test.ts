@@ -68,7 +68,7 @@ const OTHER_SLOT_CHANGES: readonly { readonly fact: string; readonly stored: ALI
     { fact: 'plan', stored: { ...ENTERED, plan: { ...ENTERED.plan, localDelivery: { ...ENTERED.plan.localDelivery, deferred: true } } } },
     { fact: 'carrier', stored: { ...ENTERED, carrier: 'ws' } },
     { fact: 'completesThrough', stored: { ...ENTERED, completesThrough: 4 } },
-    { fact: 'delivery', stored: { ...ENTERED, delivery: { effectId: 'release-effect' } } },
+    { fact: 'delivery', stored: { ...ENTERED, delivery: { effectId: 'release-effect', untilMs: 2_000 } } },
     { fact: 'ownerRetainUntilMs', stored: { ...ENTERED, ownerRetainUntilMs: 2_000 } }
 ];
 
@@ -172,7 +172,7 @@ describe('toALInboundBufferedPriorSeqs', () => {
 });
 
 describe('isALInboundDeliveryOwedBelow', () => {
-    const RELEASED = { delivery: { effectId: 'release-effect' } };
+    const RELEASED = { delivery: { effectId: 'release-effect', untilMs: 2_000 } };
     const POSITION = { seq: 8, completedThrough: 3 };
 
     it.each([
