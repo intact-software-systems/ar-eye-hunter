@@ -6,15 +6,15 @@ import type { EdgeOrderReceiverLimits } from '@shared-web/browser/messages/edge-
 import type { RallarMessageOrderGapReason } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 
 /**
- * What a stream does next. `hand-over` and `expire` both take the message at the stream's next position: `expire`
- * gives it up, because it is past its own deadline. `start` and `skip` both continue the stream at `nextPosition`;
- * `skip` also gives up the positions from `fromPosition` up to it.
+ * What a stream does next. `hand-over` and `expire` both take the message at the stream's next position, decided
+ * for `decidedAtMs`: `expire` gives it up, because it is past its own deadline then. `start` and `skip` both continue
+ * the stream at `nextPosition`; `skip` also gives up the positions from `fromPosition` up to it.
  */
 export type EdgeOrderStreamStep<Message> =
     | { readonly kind: 'rest'; }
     | { readonly kind: 'wait'; readonly untilMs: number; }
-    | { readonly kind: 'hand-over'; readonly held: EdgeOrderHeldMessage<Message>; }
-    | { readonly kind: 'expire'; readonly held: EdgeOrderHeldMessage<Message>; }
+    | { readonly kind: 'hand-over'; readonly held: EdgeOrderHeldMessage<Message>; readonly decidedAtMs: number; }
+    | { readonly kind: 'expire'; readonly held: EdgeOrderHeldMessage<Message>; readonly decidedAtMs: number; }
     | { readonly kind: 'start'; readonly nextPosition: number; }
     | {
         readonly kind: 'skip';
@@ -42,9 +42,15 @@ interface EdgeOrderHoldingStream<Message> {
  */
 const HAND_OVER_LEAD_MS = 1;
 
+/** A message is expired from its deadline on. */
+export function isEdgeOrderHeldMessageExpired<Message>(held: EdgeOrderHeldMessage<Message>, atMs: number): boolean {
+    return held.expiresAtMs <= atMs;
+}
+
 /**
  * The step decided for the instant `atMs`: the instant a wake of the stream was planned for, or now. A wake that runs
- * late is decided for its planned instant, so it gives what an on-time wake would have given.
+ * late is decided for its planned instant, so it gives what an on-time wake would have given. A message is never
+ * decided for an instant before it arrived.
  */
 export function computeEdgeOrderStreamStep<Message>(
     stream: Readonly<EdgeOrderReceivedStream<Message>>,
@@ -53,7 +59,10 @@ export function computeEdgeOrderStreamStep<Message>(
 ): EdgeOrderStreamStep<Message> {
     const next = stream.nextPosition === undefined ? undefined : stream.held.get(stream.nextPosition);
     if (next !== undefined) {
-        return next.expiresAtMs <= atMs ? { kind: 'expire', held: next } : { kind: 'hand-over', held: next };
+        const decidedAtMs = Math.max(atMs, next.heldSinceMs);
+        return isEdgeOrderHeldMessageExpired(next, decidedAtMs)
+            ? { kind: 'expire', held: next, decidedAtMs }
+            : { kind: 'hand-over', held: next, decidedAtMs };
     }
     const lowest = resolveLowestHeld(stream.held);
     const endedSkip = stream.nextPosition === undefined

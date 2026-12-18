@@ -4,6 +4,7 @@ import { scheduleAtDeadline } from '@shared/resilience/timing/schedule-at-deadli
 
 import {
     computeEdgeOrderStreamStep,
+    isEdgeOrderHeldMessageExpired,
     type EdgeOrderStreamStep
 } from '@shared-web/browser/messages/edge-order/compute-edge-order-stream-step.ts';
 import {
@@ -33,8 +34,8 @@ export namespace EdgeOrderReceiver {
     /**
      * Both ports are called inside `accept`, `settleDueWakes` or a wake, one stream's messages in position order, and
      * must not throw. `decidedAtMs` is the instant the step was decided for: the arrival's, or the instant the wake
-     * that took it was planned for, which a wake that runs late still decides for. A message handed over was not past
-     * its deadline at that instant.
+     * that took it was planned for, which a wake that runs late still decides for, but never before the message
+     * arrived. A message handed over was not past its deadline at that instant.
      */
     export interface Dependencies<Message> {
         readonly timers: Timers;
@@ -108,7 +109,6 @@ export class EdgeOrderReceiver<Message> {
         if (forgotten !== undefined) {
             forgotten.forgotten = true;
             this.release(forgotten, nowMs);
-            this.recordEvicted(forgotten);
         }
         return this.holdArrival(stream, arrival, nowMs);
     }
@@ -165,20 +165,22 @@ export class EdgeOrderReceiver<Message> {
             return 'duplicate';
         }
 
-        stream.held.set(stamp.position, {
+        const held: EdgeOrderHeldMessage<Message> = {
             stamp,
             expiresAtMs: arrival.expiresAtMs,
             byteLength: arrival.byteLength,
             heldSinceMs: nowMs,
             message: arrival.message
-        });
+        };
+        stream.held.set(stamp.position, held);
         stream.heldBytes += arrival.byteLength;
         this.heldMessages += 1;
-        const expiredPositions = this.release(stream, nowMs);
+        this.release(stream, nowMs);
         if (stream.held.has(stamp.position)) {
             return 'held';
         }
-        return expiredPositions.has(stamp.position) ? 'expired' : 'handed-over';
+        // Taken by this release, which decided it for its arrival: no instant it decides for comes before that.
+        return isEdgeOrderHeldMessageExpired(held, nowMs) ? 'expired' : 'handed-over';
     }
 
     /** At the stream cap: the least recently heard stream that holds nothing, or else the least recently heard. */
@@ -213,39 +215,37 @@ export class EdgeOrderReceiver<Message> {
     }
 
     /**
-     * Takes the stream's steps, and returns the positions it gave up as expired. One release per stream decides at a
-     * time: a stream that a port call reaches while it is being released is left to that release, which takes what
-     * the call held at the instant it decides for.
+     * Takes the stream's steps. One release per stream decides at a time: a stream that a port call reaches while it
+     * is being released is left to that release, which takes what the call held. A stream the stream cap pushed out
+     * is recorded once that release ends, at the position it reached.
      */
-    private release(stream: EdgeOrderReceivedStream<Message>, nowMs: number): ReadonlySet<number> {
-        const expiredPositions = new Set<number>();
+    private release(stream: EdgeOrderReceivedStream<Message>, nowMs: number): void {
         if (stream.releasing) {
-            return expiredPositions;
+            return;
         }
         stream.releasing = true;
         try {
-            this.takeSteps(stream, nowMs, expiredPositions);
+            this.takeSteps(stream, nowMs);
         }
         finally {
             stream.releasing = false;
         }
-        return expiredPositions;
+        if (stream.forgotten) {
+            this.recordEvicted(stream);
+        }
     }
 
     /**
      * From the instant the stream's wake was planned for, or from now when none is due, the wake used up: a wake
      * that runs late, or not at all before the next arrival, decides each step at its planned instant, in order.
      */
-    private takeSteps(stream: EdgeOrderReceivedStream<Message>, nowMs: number, expiredPositions: Set<number>): void {
+    private takeSteps(stream: EdgeOrderReceivedStream<Message>, nowMs: number): void {
         let atMs = Math.min(stream.wake?.atMs ?? nowMs, nowMs);
         clearWake(stream);
         let step = computeEdgeOrderStreamStep(stream, atMs, this.limits);
         while (step.kind !== 'rest') {
             if (step.kind !== 'wait') {
                 this.takeStep(stream, step, atMs);
-                if (step.kind === 'expire') {
-                    expiredPositions.add(step.held.stamp.position);
-                }
             }
             else if (step.untilMs > nowMs) {
                 this.armWake(stream, step.untilMs);
@@ -279,7 +279,7 @@ export class EdgeOrderReceiver<Message> {
             stream.nextPosition = step.nextPosition;
         }
         if (step.kind === 'hand-over') {
-            this.dependencies.handOver(step.held.message, stream.origin, atMs);
+            this.dependencies.handOver(step.held.message, stream.origin, step.decidedAtMs);
         }
         else if (step.kind === 'expire') {
             this.expiredMessages += 1;
@@ -287,7 +287,7 @@ export class EdgeOrderReceiver<Message> {
             this.reportGap(
                 stream,
                 { fromPosition: position, toPosition: position, reason: 'held-message-expired' },
-                atMs
+                step.decidedAtMs
             );
         }
         else if (step.kind === 'skip') {
