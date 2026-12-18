@@ -292,6 +292,21 @@ describe('the live claims of a work loop', () => {
         }
     );
 
+    it('renews half a lease after it asked for the last renewal, however late the store answered', async () => {
+        const answerDelayMs = 2_000;
+        const leases = startClaimLeases({ answers: ['renew', 'renew', 'renew'], answerDelayMs });
+        leases.hold([toTestClaim('a', LEASE_MS)]);
+
+        // The timers move, and the loop's clock is `answerDelayMs` further on once each answer reaches it.
+        await leases.timers.advance(HALF_LEASE_MS);
+        await leases.timers.advance(HALF_LEASE_MS - answerDelayMs - 1);
+        const beforeSecond = leases.renewals.length;
+        await leases.timers.advance(1);
+
+        expect({ beforeSecond, renewedAtMs: leases.renewals.map((renewal) => renewal.atMs) })
+            .toEqual({ beforeSecond: 1, renewedAtMs: [HALF_LEASE_MS, LEASE_MS] });
+    });
+
     it('releases a renewed claim with the row and the lease end the store last answered', async () => {
         const leases = startClaimLeases({ answers: ['renew'] });
         const claim = toTestClaim('a', LEASE_MS);
@@ -359,6 +374,11 @@ interface ClaimLeasesRun {
 interface ClaimLeasesInput {
     readonly answers: readonly ClaimLeasesAnswer[];
     readonly storeClockOffsetMs?: number;
+    /**
+     * How long after the store renewed its answer reaches the loop, on the loop's clock, which moves that far with no
+     * timer running on the way; by default at once.
+     */
+    readonly answerDelayMs?: number;
     /** States a failed renewal; by default it collects it in `failures`. */
     readonly reportFailure?: (error: Error) => void;
 }
@@ -368,20 +388,24 @@ function startClaimLeases(input: ClaimLeasesInput): ClaimLeasesRun {
     const renewals: { atMs: number; rows: string; }[] = [];
     const failures: Error[] = [];
     const answers = [...input.answers];
+    let answerDelaysMs = 0;
+    const clock = { nowMs: () => timers.nowMs() + answerDelaysMs };
     const claims = new ALWorkClaimLeases({
         port: {
             leaseMs: LEASE_MS,
             renewAll: async (leases) => {
-                renewals.push({ atMs: timers.nowMs(), rows: leases.map((lease) => lease.entry.key.contextId).join(',') });
+                renewals.push({ atMs: clock.nowMs(), rows: leases.map((lease) => lease.entry.key.contextId).join(',') });
                 const answer = answers.shift();
                 if (answer === 'reject') {
                     throw new Error('The store did not answer the renewal');
                 }
+                const storeNowMs = clock.nowMs() + (input.storeClockOffsetMs ?? 0);
+                answerDelaysMs += input.answerDelayMs ?? 0;
                 // Past its scripted answers, the store answers nothing: every lease is lost and renewal stops.
-                return answer === undefined ? new Map() : toRenewedLeases(leases, timers.nowMs() + (input.storeClockOffsetMs ?? 0));
+                return answer === undefined ? new Map() : toRenewedLeases(leases, storeNowMs);
             }
         },
-        clock: timers,
+        clock,
         timers,
         reportFailure: input.reportFailure ?? ((error) => failures.push(error))
     });

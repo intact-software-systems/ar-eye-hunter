@@ -157,8 +157,9 @@ Where the build differs from the design above, or says more:
 
 - **The port carries `leaseMs`.** `ALWorkQueuePort.leaseMs` is what the renewed lease end
   (`renewALWorkLeases`) and the renewal's due time are computed from.
-- **The cadence runs on the loop's clock.** A claim is due half the lease after the store's last
-  answer for it reached the loop, read on the loop's clock; the lease end stays the store's stamp
+- **The cadence runs on the loop's clock.** A claim is due half the lease after its last renewal
+  was asked for, or after its reservation's answer reached the loop, read on the loop's clock, so a
+  slow renewal answer does not shorten the margin (review round 2); the lease end stays the store's stamp
   (ruling 3). A due time taken from the stamp spun at 0 ms when the store's clock ran more than
   half a lease behind the loop's, and renewed after the store's lease end when it ran ahead.
 - **The live-claim owner** is `ALWorkClaimLeases` (`packages/shared/alm/work/al-work-claim-leases.ts`),

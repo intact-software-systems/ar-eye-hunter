@@ -4810,8 +4810,8 @@ The third question and its options, word for word as put to the maintainer on 20
     queue: selected, expedited, successor and finalization claims, and a claim retained after its
     batch. Every lane gets it with no lane code: inbound, outbound and receipt-record, browser and
     server.
-  - **Cadence.** A claim is due for renewal half the lease after the store's last answer for it
-    (its reservation or its renewal) reached the loop, read on the loop's own clock: the store
+  - **Cadence.** A claim is due for renewal half the lease after its last renewal was asked for,
+    or after its reservation's answer reached the loop, read on the loop's own clock: the store
     stamps the lease on its clock (ruling 3), which may run apart from the loop's, so a due time
     taken from the stamp spun at 0 ms with the store's clock half a lease behind, and renewed after
     the store's lease end with it ahead. One timer at the earliest due time, and a check before each
