@@ -43,14 +43,15 @@ export interface ALInboundDeliveryCompletion {
  * when the stored `completedThrough` or the stored slot is not the one the completion read, or when those facts place no
  * completion; nothing is written then. The slot's recorded copies are not compared: a held copy that arrives after the
  * release records its pair there, and that copy is answered at its next retry, so it must not undo a completion whose
- * message the application already holds.
+ * message the application already holds. A session's refused copy stores its notice in its conversation's record and
+ * leaves the progress where it stands: the lane that tells the notice moves it past, so no delivery after it goes first.
  */
 export function computeALInboundDeliveryCompletionMutations(
     completion: ALInboundDeliveryCompletion,
-    storedSlot: ALInboundResolvedDeliverySnapshot | undefined,
-    storedProgress: ALInboundDeliveryProgress | undefined
+    stored: ALInboundDeliveryCompletionStored
 ): Either<'conflict', readonly ALInboundAdmissionMutation[]> {
     const { trackKey, seq, observedProgress } = completion;
+    const { slot: storedSlot, progress: storedProgress, record } = stored;
     if (
         storedSlot === undefined || storedProgress === undefined ||
         storedProgress.completedThrough !== observedProgress.completedThrough ||
@@ -68,38 +69,31 @@ export function computeALInboundDeliveryCompletionMutations(
     if (completes === undefined) {
         return Either.ofLeft('conflict');
     }
+    const noticed = completion.refused !== null && isALSessionConversation(record)
+        ? toALSessionDropped(record, completion.refused)
+        : undefined;
     return Either.ofRight([
-        {
-            kind: 'set-delivery-progress',
-            trackKey,
-            value: {
-                completedThrough: completes,
-                expireAtTimestamp: Math.max(storedProgress.expireAtTimestamp, observedProgress.expireAtTimestamp)
+        noticed === undefined
+            ? {
+                kind: 'set-delivery-progress',
+                trackKey,
+                value: {
+                    completedThrough: completes,
+                    expireAtTimestamp: Math.max(storedProgress.expireAtTimestamp, observedProgress.expireAtTimestamp)
+                }
             }
-        },
+            : { kind: 'set-ordering', trackKey, snapshot: noticed },
         { kind: 'delete-buffered', trackKey, seq },
         ...(completion.undeliveredOwner === null ? [] : [completion.undeliveredOwner])
     ]);
 }
 
-/**
- * A refused session copy's completion: its notice stored in its conversation's record, and the progress left where it
- * stands, which the lane that tells the notice moves past it, so no delivery after it goes before it is told. With no
- * record, the completion as computed.
- */
-export function toALInboundRefusedCompletionMutations(
-    completed: readonly ALInboundAdmissionMutation[],
-    record: Readonly<{ trackKey: string; snapshot: ALOrderingTrackSnapshot | undefined; }>,
-    refused: ALSessionDropped
-): readonly ALInboundAdmissionMutation[] {
-    const { trackKey, snapshot } = record;
-    if (!isALSessionConversation(snapshot)) {
-        return completed;
-    }
-    return [
-        ...completed.filter((mutation) => mutation.kind !== 'set-delivery-progress'),
-        { kind: 'set-ordering', trackKey, snapshot: toALSessionDropped(snapshot, refused) }
-    ];
+/** What the completion's write compares and builds on: the store's slot and progress, and, for a refusal, its record. */
+export interface ALInboundDeliveryCompletionStored {
+    readonly slot: ALInboundResolvedDeliverySnapshot | undefined;
+    readonly progress: ALInboundDeliveryProgress | undefined;
+    /** The track's ordering record; read only for a refused copy, whose notice a session's record stores. */
+    readonly record: ALOrderingTrackSnapshot | undefined;
 }
 
 /** Every fact of the slot the completion's guard compares: all but the pairs held copies recorded. */

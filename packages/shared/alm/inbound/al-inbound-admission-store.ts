@@ -38,7 +38,6 @@ import { ALInboundDeliveredMarkerIndex } from './admission/al-inbound-delivered-
 import {
     computeALInboundDeliveryCompletionMutations,
     toALInboundDeliveredMarkers,
-    toALInboundRefusedCompletionMutations,
     type ALInboundDeliveryCompletion
 } from './admission/al-inbound-delivery-progress.ts';
 import { readALInboundOrderingTrackEvicted } from './admission/al-inbound-evicted-ordering-tracks.ts';
@@ -914,22 +913,13 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         transaction: ALAdmissionWorkWriteContext,
         completion: ALInboundDeliveryCompletion
     ): Promise<readonly ALInboundAdmissionMutation[]> {
-        const completed = computeALInboundDeliveryCompletionMutations(
-            completion,
-            await this.readBufferedMessage(transaction, completion.trackKey, completion.seq),
-            (await this.readDeliveryProgress(transaction, completion.trackKey))?.value
-        ).fold(rejectALInboundDeliveryCompletion, (computed) => computed);
-        const mutations = completion.refused === null ? completed : toALInboundRefusedCompletionMutations(
-            completed,
-            {
-                trackKey: completion.trackKey,
-                snapshot: await transaction.read(
-                    this.toOrderingKey(completion.trackKey),
-                    decodeALInboundOrderingSnapshot
-                )
-            },
-            completion.refused
-        );
+        const mutations = computeALInboundDeliveryCompletionMutations(completion, {
+            slot: await this.readBufferedMessage(transaction, completion.trackKey, completion.seq),
+            progress: (await this.readDeliveryProgress(transaction, completion.trackKey))?.value,
+            record: completion.refused === null
+                ? undefined
+                : await transaction.read(this.toOrderingKey(completion.trackKey), decodeALInboundOrderingSnapshot)
+        }).fold(rejectALInboundDeliveryCompletion, (computed) => computed);
         for (const mutation of mutations) {
             await this.applyMutation(transaction, mutation);
         }

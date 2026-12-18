@@ -54,8 +54,7 @@ function computeAgainstStored(
             refused: null,
             readyThrough
         },
-        storedSlot,
-        PROGRESS
+        { slot: storedSlot, progress: PROGRESS, record: undefined }
     );
 }
 
