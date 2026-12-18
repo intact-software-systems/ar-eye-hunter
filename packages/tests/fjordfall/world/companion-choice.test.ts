@@ -738,3 +738,22 @@ it('keeps a post destination by drawing identity and drops malformed addresses',
         expect(invalid.snapshot().bond).toEqual(resting);
     }
 });
+
+it('reads discoveries for the right friend and isolates malformed discoveries from other memories', async () => {
+    const store = memory({ ...fox, discoveries: ['Sunstone'], friends: [{ ...trained, object: 'twin', discoveries: ['other'] }] });
+    const first = new CompanionChoice(async () => store);
+    await first.start();
+    expect(first.snapshot().bond).toEqual({ ...fox, discoveries: ['Sunstone'] });
+    expect(first.snapshot().friends).toEqual([{ ...trained, object: 'twin' }]);
+    await first.choose({ ...fox, discoveries: ['Trout', 'Sunstone'] });
+    const reopened = new CompanionChoice(async () => store);
+    await reopened.start();
+    expect(reopened.snapshot().bond?.discoveries).toEqual(['Trout', 'Sunstone']);
+});
+
+it('retains a previous adventure when the first read arrives after another discovery', async () => {
+    const store = memory({ ...fox, discoveries: ['Trout'] });
+    const choice = new CompanionChoice(async () => store);
+    await Promise.all([choice.start(), choice.choose({ ...fox, discoveries: ['Sunstone'] })]);
+    expect(choice.snapshot().bond?.discoveries).toEqual(['Trout', 'Sunstone']);
+});

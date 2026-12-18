@@ -58,6 +58,11 @@ function isTrickBook(bond: object) {
         (!('favourite' in memory) || tricks.some((trick) => trick.name === memory.favourite));
 }
 
+function areDiscoveries(value: unknown) {
+    return Array.isArray(value) && value.length > 0 && value.length <= 2 &&
+        new Set(value).size === value.length && [...value].every((item) => item === 'Trout' || item === 'Sunstone');
+}
+
 function isDecoration(value: unknown): value is HomeDecoration {
     return decorations.some((item) => item === value);
 }
@@ -111,6 +116,7 @@ const bondFields = [
     'movement',
     'tricks',
     'trickPreference',
+    'discoveries',
     'house',
     'garden',
     'outing',
@@ -127,6 +133,7 @@ export function isBond(value: unknown): value is CompanionBond {
         (!('movement' in value) || value.movement === 'Ground' || value.movement === 'Fly' ||
             value.movement === 'Swim') &&
         isTrickBook(value) && (!('house' in value) || isHouse(value.house)) &&
+        (!('discoveries' in value) || areDiscoveries(value.discoveries)) &&
         (!('garden' in value) || isGarden(value.garden)) &&
         (!('outing' in value) || isOuting(value.outing)) &&
         (!('personality' in value) || isPersonality(value.personality)) &&
@@ -148,6 +155,9 @@ function decodeBond(value: unknown): CompanionBond | undefined {
         else {
             delete bond.met;
         }
+    }
+    if ('discoveries' in bond && !areDiscoveries(bond.discoveries)) {
+        delete bond.discoveries;
     }
     if (!isTrickBook(bond)) {
         if ('trickPreference' in bond) {

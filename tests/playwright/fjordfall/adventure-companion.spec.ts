@@ -49,6 +49,7 @@ test('my flying boot guides Rescue and returns for replay', async ({ page }) => 
     const guide = page.getByLabel('Companion guide');
     await expect(guide).toContainText(/Scout.*Trout.*Ahead/);
     await expect(guide).toBeInViewport({ ratio: 1 });
+    await expect(guide).not.toContainText('We found');
     await picture(page, 'rescue');
     await button(page, 'My companion').click();
     await expect(button(page, 'Go home')).toHaveCount(0);
@@ -68,11 +69,15 @@ test('my flying boot guides Rescue and returns for replay', async ({ page }) => 
     await expect(page.getByText('Trout rescued!')).toBeVisible({ timeout: 18000 });
     await page.keyboard.up('w');
     await button(page, 'Replay').click();
-    await expect(guide).toContainText('Trout');
+    await expect(guide).toContainText('We found the trout here!');
+    await picture(page, 'recalled-trout');
     await button(page, 'Edit world').click();
     await expect(button(page, 'Saved')).toBeVisible();
     const { world } = await worldFile(page);
     expect(world.objects).toHaveLength(5);
+    await page.reload();
+    await button(page, 'Enter world').click();
+    await expect(guide).toContainText('We found the trout here!');
     expect(world.objects.map((item) => item.name)).not.toContain('Scout');
 });
 
@@ -98,7 +103,7 @@ test('my swimming boot guides The Lost Lighthouse without becoming a course obje
     await page.keyboard.up('w');
     await picture(page, 'lit');
     await button(page, 'Replay').click();
-    await expect(guide).toContainText('Sunstone');
+    await expect(guide).toContainText('We found the Sunstone here!');
     await button(page, 'Edit world').click();
     await expect(button(page, 'Saved')).toBeVisible();
     const { world } = await worldFile(page);

@@ -3,6 +3,7 @@ import { lagoonLantern } from '../../home/lagoon.ts';
 import type { PlayFrame } from '../../play/solo-play.ts';
 import type { PlayerInput } from '../input/player-input.ts';
 import type { Display, Playback } from '../use-play-session.ts';
+import { createAdventureMemory } from './adventure-memory.ts';
 import { createDisplayReader } from './create-display-reader.ts';
 import { createSoundscape } from './create-soundscape.ts';
 
@@ -53,6 +54,7 @@ export function startRendering(playback: Playback, launch: string | undefined) {
     const { session, view, play, sandbox } = playback;
     const { studio, scene, input, publish, audio, demo } = session;
     const displayFor = createDisplayReader(playback);
+    const visit = play && !demo && !view.testing ? createAdventureMemory(playback.world, play, studio.companion) : undefined;
     const soundscape = play ? createSoundscape(audio, fantasyDestination(playback.world.game)) : undefined;
     let then = performance.now();
     let driving = false;
@@ -90,6 +92,10 @@ export function startRendering(playback: Playback, launch: string | undefined) {
         }
         soundscape?.(frame);
         const display = displayFor({ frame, presented, now, focus });
+        const recall = visit?.(frame, studio.snapshot().worlds);
+        if (recall && display.companionGuide) {
+            display.companionGuide += ' · ' + recall;
+        }
         if (
             travel && play && !demo && !view.testing && !input.view && !frame.occupied &&
             (display.portal || view.returnWorld)

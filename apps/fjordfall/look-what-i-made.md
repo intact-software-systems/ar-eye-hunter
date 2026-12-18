@@ -149,3 +149,7 @@ Try a walking or crawling friend at a ledge. Their feet tuck in to find support.
 ### Play that one again
 
 Choose the same trick twice in a row with **Show** or **Copy**. Open **Tricks** next time and your friend will offer a game with that trick. Choose another twice to switch. **Clear favourite** leaves every lesson in the book.
+
+### Remember this spot
+
+Bring a companion to **Rescue** or **The Lost Lighthouse**. Find the trout or Sunstone together. On a later approach with that guide, look beside the directions for a memory of the discovery. A friend who joined after the pickup won't remember finding it.

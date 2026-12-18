@@ -153,6 +153,12 @@ export class SoloPlay {
     get companionTarget() {
         return this.session.companionTarget;
     }
+    get adventureScout() {
+        const { companion, adventure, access } = this.session;
+        if (adventure && !access && companion?.travelling && !companion.waiting && !companion.body.broken) {
+            return companion.source;
+        }
+    }
     // Call after setCompanion with local drawing IDs. Paused friends stay put, omitted friends return home.
     setRoutines(places: ReadonlyMap<string, RoutineStop>, paused: ReadonlySet<string> = new Set()) {
         setRoutines(this.session, places, paused);

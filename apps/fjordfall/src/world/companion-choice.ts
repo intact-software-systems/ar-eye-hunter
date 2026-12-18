@@ -49,6 +49,7 @@ export interface CompanionBond {
     readonly movement?: CompanionMovement;
     readonly tricks?: readonly CompanionTrick[];
     readonly trickPreference?: TrickPreference;
+    readonly discoveries?: readonly ('Trout' | 'Sunstone')[];
     readonly house?: CompanionHouse;
     readonly garden?: GrowthStage;
     readonly outing?: CompanionOuting;
@@ -123,6 +124,9 @@ function openCompanions() {
 // A new trick book and its preference are one memory. An unseen favourite belongs to the old book.
 function remember(previous: CompanionBond | undefined, next: CompanionBond) {
     const memories = previous && next.tricks ? clearTrickPreference(previous) : previous;
+    if (memories?.discoveries && next.discoveries) {
+        return { ...memories, ...next, discoveries: [...new Set([...memories.discoveries, ...next.discoveries])] };
+    }
     return { ...memories, ...next };
 }
 
