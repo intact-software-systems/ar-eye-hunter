@@ -4,6 +4,7 @@ import type { ALAdmissionBackendEntry } from '../../al-admission-backend.ts';
 import type { ALAdmissionWorkBackend, ALAdmissionWorkWriteContext } from '../../al-admission-work-backend.ts';
 import { ALAdmissionBackendConflictError } from '../../ALAdmissionBackendConflictError.ts';
 import { decodeALInboundOrderingSnapshot } from '../al-inbound-ordering-validation.ts';
+import { computeALOrderingRecordEndMs } from '../session-conversation/is-al-ordering-record-live.ts';
 import {
     decodeALInboundEvictedOrderingTracks,
     toALInboundEvictedOrderingTracks
@@ -11,8 +12,8 @@ import {
 
 /**
  * The most ordering snapshots one of the browser's inbound stores keeps (D191); the server's stores pass no cap. The
- * next new track evicts the least recently updated one, so a departed sender's tracks leave under churn instead of an
- * hour after their last message.
+ * next new track evicts the one that ends first, so a departed sender's tracks leave under churn instead of an hour
+ * after their last message.
  */
 export const AL_INBOUND_MAX_ORDERING_TRACKS = 256;
 
@@ -32,8 +33,8 @@ export interface EvictALInboundOrderingTracksPastCapInput {
 }
 
 /**
- * Removes the least recently updated snapshots past the cap, each only if it is still the one read: a snapshot
- * updated in between is no longer the least recent, and its conflict leaves the eviction to the next new track.
+ * Removes the snapshots that end first past the cap, each only if it is still the one read: a snapshot updated in
+ * between may no longer end first, and its conflict leaves the eviction to the next new track.
  * Only the snapshot leaves; the track's delivered marker keeps the completion evidence its live work reads.
  * The same write records each track it removed in the evicted-track row until one ordering-track TTL after the pass,
  * so a recorded copy of that track enters at its own sequence instead of asking for sequences already delivered; a
@@ -51,7 +52,7 @@ export async function evictALInboundOrderingTracksPastCap(
         const held = await input.backend.readWithin((session) =>
             session.list(input.orderingPrefix, decodeALInboundOrderingSnapshot)
         );
-        const evicted = resolveLeastRecentlyUpdatedTracks(held, held.length - input.maxTracks);
+        const evicted = resolveFirstEndingTracks(held, held.length - input.maxTracks, input.orderingTrackTtlMs);
         const gone = evicted.length === 0 ? 0 : await removeUnchangedTracks(input, evicted);
         input.report?.(held.length - gone);
     }
@@ -111,12 +112,19 @@ async function writeEvictedTracks(
     await transaction.set(input.evictedTracksKey, tracks, Math.max(...tracks.map((track) => track.untilMs)));
 }
 
-/** Every snapshot expires one TTL after its update, so the least recently updated is also the next to expire. */
-function resolveLeastRecentlyUpdatedTracks(
+/**
+ * The snapshots that end first (`computeALOrderingRecordEndMs`): the WS server's one TTL after its update, a session's
+ * record not before the last copy it owes can be delivered, so the cap leaves a record whose copies are owed past the
+ * others' ends.
+ */
+function resolveFirstEndingTracks(
     held: readonly ALAdmissionBackendEntry<ALOrderingTrackSnapshot>[],
-    count: number
+    count: number,
+    orderingTrackTtlMs: number
 ): readonly ALAdmissionBackendEntry<ALOrderingTrackSnapshot>[] {
+    const endMs = (track: ALAdmissionBackendEntry<ALOrderingTrackSnapshot>) =>
+        computeALOrderingRecordEndMs(track.value, orderingTrackTtlMs);
     return [...held]
-        .sort((left, right) => left.value.updatedAtMs - right.value.updatedAtMs || left.key.localeCompare(right.key))
+        .sort((left, right) => endMs(left) - endMs(right) || left.key.localeCompare(right.key))
         .slice(0, Math.max(0, count));
 }
