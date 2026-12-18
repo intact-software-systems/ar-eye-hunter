@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { defaults } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { CompanionRoutine } from '../../../../apps/fjordfall/src/play/companion-routine.ts';
 import { chooseCorner, outingMood } from '../../../../apps/fjordfall/src/play/favourite-corner.ts';
@@ -59,4 +60,14 @@ it('matches showers and midnight sun on the sixty-tick sky clock', () => {
     expect(outingMood(weather, bond, 24)).toBe('Shelter');
     expect(outingMood({ ...terrain, dayCycleMinutes: 2, season: 'Summer' }, bond, 30)).toBeUndefined();
     expect(outingMood({ ...terrain, dayCycleMinutes: 2, night: true }, bond, 90)).toBe('Sunset');
+});
+it('prefers a resting spot near a lamp at night', () => {
+    const lamp = { ...createObject(world, 'lamp', { x: home.x - 6, z: home.z }), abilities: { ...defaults, enabled: ['Light up' as const] } };
+    const corner = chooseCorner({ ...world, terrain: { ...terrain, night: true }, objects: [home, lamp] }, home, 'Ground')!;
+    expect(Math.hypot(corner.x - lamp.x, corner.z - lamp.z)).toBeLessThan(3);
+});
+it('prefers shade beside leaves on a dry day', () => {
+    const shade = { ...terrain, edits: { '-5,1,0': 'Leaves' as const } };
+    const corner = chooseCorner({ ...world, terrain: shade, objects: [home] }, home, 'Ground')!;
+    expect(corner.x).toBeLessThan(-2);
 });

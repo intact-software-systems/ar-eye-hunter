@@ -94,7 +94,10 @@ export function useIntroductions(scene: FjordScene, state: ReturnType<typeof use
         if (idea && met.automatic && met.exchange) {
             return;
         }
+        const saved = met.guest.game;
+        const favourite = saved?.world === play.world.id && saved.peer === met.resident.object ? saved : undefined;
         const toy = scene.neighbourToy({
+            preferred: favourite?.toy,
             visitor: met.visitor,
             resident: met.resident.object,
             friends: play.friends.filter((friend) => friend.world === play.world.id).map((friend) => friend.object)
@@ -102,6 +105,7 @@ export function useIntroductions(scene: FjordScene, state: ReturnType<typeof use
         const shy = met.guest.personality === 'Shy' || met.resident.personality === 'Shy';
         invite({
             ...met,
+            favourite,
             origin: met.exchange && play.solo.current?.walkingView(),
             exchange: met.exchange?.trick.name,
             toy,

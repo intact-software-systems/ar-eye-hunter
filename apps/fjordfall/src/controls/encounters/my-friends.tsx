@@ -1,5 +1,6 @@
 import { Waves } from 'lucide-react';
 import { useState } from 'react';
+import { harmless } from '../../scene/neighbour-toy.ts';
 
 import { chooseCorner } from '../../play/favourite-corner.ts';
 import { Thumbnail } from '../../rules/target-picker.tsx';
@@ -95,6 +96,7 @@ function FriendCard({ state, friend, back, close, introduce }: FriendListProps &
                             {drawing ? 'Come along' : 'Select friend'}
                         </button>
                     )}
+                {current && !state.adventure && <FavouriteGame state={state} />}
                 {current && state.here && drawing && !state.adventure && (
                     <>
                         <Walks state={state} />
@@ -127,6 +129,39 @@ function Introduction({ state, friend, meet }: IntroductionProps) {
                     {away && <small role="status">Bring both friends close together with a clear view.</small>}
                 </>
             )}
+        </>
+    );
+}
+
+function FavouriteGame({ state }: Pick<FriendListProps, 'state'>) {
+    const { studio, bond, busy, world } = state;
+    const { game, ...without } = bond;
+    if (!game || game.world !== world.id) {
+        return null;
+    }
+    const toys = world.objects.filter((item) =>
+        item.id !== state.visitor && !(world.id === bond.world && item.id === bond.object) &&
+        !state.friends.some((peer) => peer.world === world.id && item.id === peer.object) && harmless(item)
+    );
+    const toy = toys.find((item) => item.id === game.toy);
+    return (
+        <>
+            <span>Favourite game · {game.kind} {toy?.name ?? 'the star'}</span>
+            {toys.length > 0 && (
+                <select
+                    aria-label="Favourite toy"
+                    value={toy?.id ?? ''}
+                    disabled={busy}
+                    onChange={(event) =>
+                        void studio.companion.choose({ ...bond, game: { ...game, toy: event.target.value || null } })}
+                >
+                    <option value="">Star</option>
+                    {toys.map((item) => (
+                        <option key={item.id} value={item.id}>{item.name} · {world.objects.indexOf(item) + 1}</option>
+                    ))}
+                </select>
+            )}
+            <button disabled={busy} onClick={() => void studio.companion.choose(without)}>Forget game</button>
         </>
     );
 }

@@ -125,7 +125,14 @@ function isOuting(value: unknown): value is CompanionOuting {
         : count === 3 && 'x' in value && isCoordinate(value.x) && 'z' in value && isCoordinate(value.z);
 }
 
+function validGame(game: unknown) {
+    return !!game && typeof game === 'object' && Object.keys(game).length === 4 && 'world' in game &&
+        isId(game.world) && 'peer' in game && isId(game.peer) && 'toy' in game &&
+        (game.toy === null || isId(game.toy)) && 'kind' in game && (game.kind === 'Pass' || game.kind === 'Hide');
+}
+
 const bondFields = [
+    'game',
     'world',
     'object',
     'travelling',
@@ -148,7 +155,7 @@ export function isBond(value: unknown): value is CompanionBond {
         'travelling' in value && typeof value.travelling === 'boolean' &&
         (!('movement' in value) || value.movement === 'Ground' || value.movement === 'Fly' ||
             value.movement === 'Swim') &&
-        isTrickBook(value) &&
+        isTrickBook(value) && (!('game' in value) || validGame(value.game)) &&
         (!('house' in value) || (isHouse(value.house) && checkSouvenir(value.house, value) === value.house)) &&
         (!('discoveries' in value) || areDiscoveries(value.discoveries)) &&
         (!('garden' in value) || isGarden(value.garden)) &&
@@ -165,6 +172,9 @@ function decodeBond(value: unknown): CompanionBond | undefined {
     }
     // Recover independent memories on read only. Reject malformed edits in full.
     const bond = { ...value };
+    if ('game' in bond && !validGame(bond.game)) {
+        delete bond.game;
+    }
     if ('met' in bond) {
         if (Array.isArray(bond.met)) {
             bond.met = bond.met.filter((id) => typeof id === 'string');
@@ -225,6 +235,10 @@ export function cleanIntroductions({ bond, friends }: CompanionChoice.Roster): C
     const known = new Set([bond, ...friends].map(companionId));
     const pairs = new Set<string>();
     function clean(entry: CompanionBond) {
+        const { game, ...other } = entry;
+        if (game && !known.has(game.world + ':' + game.peer)) {
+            entry = other;
+        }
         if (!entry.met) {
             return entry;
         }

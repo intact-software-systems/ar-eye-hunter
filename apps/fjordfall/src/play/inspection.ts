@@ -67,15 +67,16 @@ export function inspectStep(actor: PlayObject, space: PlaySpace, tick: number) {
         return;
     }
     const { target, origin, start, home } = visit;
+    const moved = target.broken || origin.x !== target.box.x || origin.z !== target.box.z;
     const age = tick - start;
     if (
-        actor.heldBy || actor.carrier || target.broken || origin.x !== target.box.x || origin.z !== target.box.z ||
+        actor.heldBy || actor.carrier || (moved && !home) ||
         age > 150
     ) {
         actor.inspection = undefined;
         return;
     }
-    const stop = home && age > 96 ? home : visit.stop;
+    const stop = home && (age > 96 || moved) ? home : visit.stop;
     if (age < (home ? 48 : 22)) {
         return;
     }

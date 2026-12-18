@@ -9,6 +9,11 @@ import type { CompanionMovement } from './travelling-companion.ts';
 export function chooseCorner(world: FjordWorld, home: WorldObject, movement: CompanionMovement) {
     const { terrain } = world;
     const bounds = computeFootprint(home);
+    const attractors = world.objects.filter((item) =>
+        movement === 'Swim'
+            ? item.abilities?.enabled.includes('Float')
+            : movement === 'Ground' && terrain?.night && item.abilities?.enabled.includes('Light up')
+    );
     let best = -Infinity;
     let spot: GroundPoint | undefined;
     for (const distance of [2, 3, 4, 5, 6]) {
@@ -23,7 +28,12 @@ export function chooseCorner(world: FjordWorld, home: WorldObject, movement: Com
             ) {
                 continue;
             }
-            const score = movement === 'Fly' ? y - distance / 10 : -distance;
+            const landmark = attractors.some((item) => Math.hypot(item.x - x, item.z - z) < 3);
+            const shade = movement === 'Ground' && terrain && !terrain.night &&
+                [[-1, 0], [1, 0], [0, 1], [0, -1]].some(([dx, dz]) =>
+                    terrainCell(terrain, { x: Math.floor(x) + dx, y: y + 1, z: Math.floor(z) + dz }) === 'Leaves'
+                );
+            const score = landmark || shade ? 10 - distance : movement === 'Fly' ? y - distance / 10 : -distance;
             if (score > best) {
                 spot = { x, z };
                 best = score;

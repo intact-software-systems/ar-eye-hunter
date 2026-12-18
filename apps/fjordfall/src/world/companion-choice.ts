@@ -42,7 +42,14 @@ export interface CompanionAffection {
 
 export type CompanionOuting = (GroundPoint | { readonly post: string; }) & { readonly paused: boolean; };
 
+export interface CompanionGame {
+    readonly world: string;
+    readonly peer: string;
+    readonly toy: string | null;
+    readonly kind: 'Pass' | 'Hide';
+}
 export interface CompanionBond {
+    readonly game?: CompanionGame;
     readonly world: string;
     readonly object: string;
     readonly travelling: boolean;

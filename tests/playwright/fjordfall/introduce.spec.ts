@@ -81,6 +81,10 @@ test('two friends offer a quiet game after their greeting', async ({ page }) => 
     await expect(game).toBeHidden();
     await button(page, 'My companion').click();
     await expect(button(page, 'Send home')).toBeEnabled();
+    await button(page, 'My friends').click();
+    await expect(page.getByText('Favourite game · Pass the star')).toBeVisible();
+    await button(page, 'Forget game').click();
+    await expect(button(page, 'Forget game')).toHaveCount(0);
 });
 
 test('quiet keeps a manual greeting and the companion controls available', async ({ page }) => {

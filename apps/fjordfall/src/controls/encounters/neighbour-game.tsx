@@ -15,6 +15,7 @@ export interface NeighbourPlay {
     readonly resident: CompanionBond;
     readonly visitor: string;
     readonly shy: boolean;
+    readonly favourite?: CompanionBond['game'];
     readonly toy?: WorldObject;
 }
 
@@ -27,6 +28,7 @@ interface NeighbourGameProps {
 export function NeighbourGame({ state, game, stop }: NeighbourGameProps) {
     const { shy, toy } = game;
     const { drawing, studio, bond } = state;
+    const [rounds, count] = useState(0);
     const [turn, pass] = useState<'watching' | 'player' | Recipient>('watching');
     const resident = state.world.objects.find((item) => item.id === game.resident.object);
     useEffect(() => {
@@ -47,8 +49,19 @@ export function NeighbourGame({ state, game, stop }: NeighbourGameProps) {
                 holder={turn === 'player' ? undefined : turn}
                 toy={token}
                 busy={state.busy}
-                pass={pass}
-                stop={stop}
+                pass={(side) => {
+                    count(rounds + 1);
+                    pass(side);
+                }}
+                stop={() => {
+                    stop();
+                    if (rounds >= 2 && !state.busy) {
+                        void studio.companion.choose({
+                            ...bond,
+                            game: { world: state.world.id, peer: resident.id, toy: toy?.id ?? null, kind: 'Pass' }
+                        });
+                    }
+                }}
                 home={() => {
                     stop();
                     void studio.companion.choose({ ...bond, travelling: false });

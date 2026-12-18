@@ -3,12 +3,13 @@ import { pin, visible } from './companion-interest.ts';
 import type { SceneStage } from './rendering/scene-stage.ts';
 
 export interface Neighbours {
+    readonly preferred?: string | null;
     readonly visitor: string;
     readonly resident: string;
     readonly friends: readonly string[];
 }
 
-function harmless(item: WorldObject) {
+export function harmless(item: WorldObject) {
     return !item.rules.length && !item.parts?.length && !item.abilities && !item.behavior &&
         !item.cargo && !item.physics && !item.worldEffect && !item.swim && !item.travelDesign &&
         !item.camera && !item.villagePart;
@@ -18,7 +19,7 @@ function harmless(item: WorldObject) {
 export function neighbourToy(view: Pick<SceneStage, 'scene' | 'camera' | 'objects'>, pair: Neighbours) {
     const guest = view.objects.get(pair.visitor);
     const host = view.objects.get(pair.resident);
-    if (!guest || !host) {
+    if (!guest || !host || pair.preferred === null) {
         return;
     }
     let best = 5;
@@ -32,7 +33,13 @@ export function neighbourToy(view: Pick<SceneStage, 'scene' | 'camera' | 'object
             root.position.distanceTo(guest.root.position),
             root.position.distanceTo(host.root.position)
         );
-        if (distance < best && pin(entry, view.camera) && visible(entry, view)) {
+        if (
+            (distance < best || (item.id === pair.preferred && distance < 5)) && pin(entry, view.camera) &&
+            visible(entry, view)
+        ) {
+            if (item.id === pair.preferred) {
+                return item;
+            }
             toy = item;
             best = distance;
         }

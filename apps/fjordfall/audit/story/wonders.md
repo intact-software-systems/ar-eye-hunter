@@ -20,3 +20,35 @@ checks passed across movement and rendering. The existing WebKit journey
 placed a wing, made a trout friend, saw the notice and interrupted by
 walking. The exported invention stayed unchanged. Typecheck passed.
 Physical phone timing and unaided interpretation remain open.
+
+## Come and see · 1B
+
+The new second walker test first stayed at its initial position. A
+familiar neighbour can now leave a separate resting spot a little later
+than the visitor, then walk back. A shy neighbour, resident of a furnished
+house or friend on an outing only watches. An obstructed view or unsafe
+path wins over walking. Eleven movement and gaze tests passed. Review
+prompted a return path even if the invention itself moved.
+
+## A toy and a good place · 1C–D
+
+Pass a toy twice and choose **Stop**. **My friends** shows the current
+traveller's favourite game in that world. Choose another drawing there
+or **Forget game**. A hidden or deleted toy cannot be played from
+memory. The game can use the star instead. The device remembers the
+world, peer and drawing IDs and game kind on the existing companion
+record. A malformed game is discarded alone. Forgetting the peer
+also drops the game. A guest receives no preferences.
+
+**Rest nearby** prefers shade by leaves during the day and a place by
+a light-capable drawing at night. **Find water** prefers a spot near a
+floating drawing. These are resting landmarks when choosing a place,
+even if a lamp is off. The spot stays put when a boat leaves. Choose
+**Come along** with a swimming friend and drive the boat to let the
+swimmer follow instead. Flyers keep their highest reachable perch.
+
+The first persistence tests lost the bond on an unknown field. The
+original corner tests chose an exposed spot and ignored the lamp.
+All 112 checks in four focused files passed after changes. The phone
+WebKit game test first missed the favourite label, then saved a shared
+game and cleared it. Review checked world identity and toy removal.
