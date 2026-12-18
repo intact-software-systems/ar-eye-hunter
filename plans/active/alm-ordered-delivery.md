@@ -179,6 +179,39 @@ Browser sessions only; nothing is written on the server.
 Done when the rule test is green over 50 seeds in each mode, every deliberate break of #1185's reviews still fails a
 committed test, the WS server's rows and answers are unchanged against `main`, and the full-scope lane passes hosted.
 
+#### Where slice 2 stands (2026-12-18)
+
+Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was reviewed ready at `e901e93796`.
+
+- **A message the app still holds when its lifetime ends.** Built as AppInbox does it: in the browser, an ordered
+  message's rows end at its lifetime plus one 10 s claim, set in the write that already stores it. The lifetime alone
+  decides claim and hand-out. A claim that ends without a recorded delivery is told `delivery-unfinished`. No write,
+  turn or timer is added; the lease timer of the earlier rounds is deleted; the WS server is unchanged.
+- **Left in slice 2.** Task 4: `rallar.messages.onOrderingTrackBreak`, `onOrderingSkip` wired on every carrier, and
+  at-most-once processing per tab in shared-web. ALM delivers at least once; the layer is a per-tab memory of message
+  ids checked right before the app's handler, which tracks "in progress" apart from "done" and frees the id when the
+  handler asks for a retry. Effects outside the tab stay the app's concern. Task 5: #1185's tests and breaks, the lane
+  scenarios, the documents and the hosted full scope.
+
+Limits of task 3, stated and not ruled:
+
+- A holding tab that dies with no other tab open until its rows end has the message told `held-message-expired` by
+  the next tab.
+- The memory of handed messages is per tab and capped at 256 conversations. Another tab, or the same tab after its
+  connection ended, tells `held-message-expired` unless it took over a lapsed claim.
+- A message no claim holds when its lifetime ends is told when its rows end, up to 10 s later, and only when nothing
+  follows it. Telling it at the lifetime would need an added write per message.
+- A message that failed with nothing after it is told only at its lifetime or when its rows end.
+- A hidden tab ends its connection and runs no stored delivery work.
+- Two tabs of one login are a takeover, not a supported way to share a conversation.
+
+Notes for slice 3, from this work and its neighbours:
+
+- Whether a NACK for a position before the conversation's entry (`before-entry`) is answered.
+- #1199 adds diagnostics for the slow gap cell; its cause is read from hosted runs after it merges.
+- #1200 puts the lost not-yet-in-sync retry schedule in one admission commit.
+- A failed local RTC offer is never renegotiated (three hosted occurrences in 354 runs); it belongs to no open slice.
+
 ### Later, outcome-shaped
 
 - **Its own pull request, now: the audience check.** On `main` the RTC sender re-sends a message meant for others to a
