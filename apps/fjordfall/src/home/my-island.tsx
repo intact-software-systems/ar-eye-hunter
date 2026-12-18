@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { isBrokenBridge } from '../games/broken-bridge.ts';
+import { challengeName } from '../games/creative/challenge.ts';
 import { Thumbnail } from '../rules/target-picker.tsx';
 import { savedWorldName } from '../terrain/favourites/world-favourites.ts';
 import { projectName, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
@@ -52,7 +52,7 @@ export function MyIsland({ studio, enter }: IslandProps) {
     const [exhibits, arrange] = useState<Exhibit[]>([]);
     const [saving, wait] = useState(false);
     const view = studio.snapshot();
-    const homes = view.worlds.filter((world) => world.objects.length && !world.game && !isBrokenBridge(world));
+    const homes = view.worlds.filter((world) => world.objects.length && !world.game && !challengeName(world));
     async function create() {
         wait(true);
         if (await openIsland(studio, exhibits)) {

@@ -5,10 +5,12 @@ import { withGait, withoutGait, type Gait } from '../abilities/travel-design.ts'
 import { computeSize, computeVolume } from '../drawing/extrusion.ts';
 import { starter } from '../drawing/guide/starters.ts';
 import { PlayObject } from '../play/play-object.ts';
+import { scoreOf } from '../rules/tunes.ts';
 import { createTerrain, type Terrain, type TerrainMaterial } from '../terrain/landscapes.ts';
 import { createObject, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
 import { validateWorld } from '../world/world-file.ts';
 import { brokenBridge } from './broken-bridge.ts';
+import { sleepingGiant } from './creative/sleeping-giant.ts';
 import { createCloudKingdom } from './fantasy/create-cloud-kingdom.ts';
 import { createDeepBlue } from './fantasy/create-deep-blue.ts';
 import { createDragonIsland } from './fantasy/create-dragon-island.ts';
@@ -20,6 +22,7 @@ import type { Objective } from './game-definition.ts';
 import { instantiate } from './templates.ts';
 
 export type Adventure =
+    | 'The Sleeping Giant'
     | 'Rescue'
     | 'The Lost Lighthouse'
     | 'The Broken Bridge'
@@ -92,20 +95,29 @@ export function createAdventure(
     const size = computeSize(volume);
     const scale = Math.max(.5, Math.min(2, 2.6 / Math.max(size.width, size.height, size.depth)));
     const ride = createRide(source, power, scale);
-    const project = buildCourse({ adventure, world, ride, rocky });
+    const project = buildCourse({ adventure, world, ride, rocky, source });
     const issue = validateWorld(project)[0];
     return issue ? Either.ofLeft(issue) : Either.ofRight(project);
 }
 
 interface CourseInput {
+    readonly source: WorldObject;
     readonly adventure: Adventure;
     readonly world: FjordWorld;
     readonly ride: WorldObject;
     readonly rocky: boolean;
 }
 
-function buildCourse({ adventure, world, ride, rocky }: CourseInput) {
+function buildCourse({ adventure, world, ride, rocky, source }: CourseInput) {
     switch (adventure) {
+        case 'The Sleeping Giant':
+            return sleepingGiant(
+                world,
+                ride,
+                source.abilities?.enabled.includes('Play sound') && scoreOf(source.abilities.sound)
+                    ? source.abilities.sound
+                    : undefined
+            );
         case 'Rescue':
             return createRescue(world, ride);
         case 'The Lost Lighthouse':

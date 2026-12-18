@@ -1,4 +1,4 @@
-import { SELF } from '../../rules/object-rule.ts';
+import { SELF, type RuleTrigger } from '../../rules/object-rule.ts';
 import { isAnimationAction, type RuleAction } from '../../rules/rule-actions.ts';
 import type { Participant } from '../participant.ts';
 import { blocksTransition } from '../physics/play-space.ts';
@@ -7,10 +7,14 @@ import type { SimulationState } from '../session/simulation-state.ts';
 import { controlAnimation } from './part-animation.ts';
 import { performAbility } from './perform-ability.ts';
 
-export function applyAction(
-    session: SimulationState,
-    { player, source, action }: { player: Participant; source: PlayObject; action: RuleAction; }
-) {
+interface ActionEvent {
+    readonly player: Participant;
+    readonly source: PlayObject;
+    readonly action: RuleAction;
+    readonly trigger?: RuleTrigger['trigger'];
+}
+
+export function applyAction(session: SimulationState, { player, source, action, trigger }: ActionEvent) {
     const target = action.target === SELF ? source : session.byId.get(action.target);
     if (!target) {
         return;
@@ -59,6 +63,9 @@ export function applyAction(
             break;
         case 'Play sound':
             session.cues.push(action.sound);
+            if (!session.access) {
+                session.challenge?.hear?.(target, action.sound, trigger);
+            }
             break;
         case 'Flash lights':
             if (session.tick - target.flashTick >= 60) {

@@ -43,7 +43,7 @@ export function frames(session: SimulationState, players: readonly Participant[]
         frames.set(player.id, {
             ...player.view({ ...view, inventions: solo && !session.access && !session.game }, session.tick),
             ...(session.game && !player.spectating ? { game: session.game.status(player, session.tick) } : {}),
-            ...(solo && !session.access && session.bridge ? { game: session.bridge.status() } : {}),
+            ...(solo && !session.access && session.challenge ? { game: session.challenge.status() } : {}),
             tick: session.completedTicks + session.tick,
             poses,
             sounds: session.cues,

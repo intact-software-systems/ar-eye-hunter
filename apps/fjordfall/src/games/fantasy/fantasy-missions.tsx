@@ -2,6 +2,17 @@ import type { Adventure } from '../create-adventure.ts';
 import { journeys } from './journey-for.ts';
 
 const paintings = {
+    'The Sleeping Giant': (
+        <svg viewBox="0 0 160 96" aria-hidden>
+            <path fill="#20395c" d="M0 0h160v96H0z" />
+            <circle cx="118" cy="22" r="15" fill="#fff4b3" />
+            <path fill="#365883" d="M0 65L30 24l23 21 24-18 50 29 23-16 10 9v47H0z" />
+            <path fill="#648d79" d="M0 72h18V44h11V24h54v10h16v21h13v19h48v22H0z" />
+            <path fill="#9fcd77" d="M20 35V22h15V12h26v7h22v9h12v8H72v-6H48v6z" />
+            <path fill="#132841" d="M37 47h6v5h12v-5h6v10H37zm32 0h6v5h12v-5h6v10H69z" />
+            <path fill="#ffcd5e" d="M119 51l25-6v28h-11v-9h6V53l-15 4v20h-12v-9h7z" />
+        </svg>
+    ),
     'The Enchanted Forest': (
         <svg viewBox="0 0 160 96" aria-hidden="true">
             <path fill="#24214e" d="M0 0h160v96H0z" />

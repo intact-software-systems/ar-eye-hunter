@@ -1,8 +1,8 @@
 import { FixedStepClock } from '@shared/resilience/timing/fixed-step-clock.ts';
 
 import { AbilityTrial } from '../../abilities/ability-trial.ts';
-import { BridgeDelivery, isBrokenBridge } from '../../games/broken-bridge.ts';
 import { adventureFor, type Adventure } from '../../games/create-adventure.ts';
+import { startChallenge } from '../../games/creative/challenge.ts';
 import { fantasyDestination } from '../../games/fantasy/destination.ts';
 import { GameSession } from '../../games/game-session.ts';
 import type { HostPermissions } from '../../multiplayer/host-permissions.ts';
@@ -46,7 +46,7 @@ export class SimulationState {
 
     readonly spawn;
     readonly game?: GameSession;
-    readonly bridge?: BridgeDelivery;
+    readonly challenge: ReturnType<typeof startChallenge>;
     readonly adventure?: Adventure;
     readonly lighthousePier?: GroundPoint;
     readonly passThroughMarkers?: ReadonlySet<string>;
@@ -103,8 +103,8 @@ export class SimulationState {
         this.clock.advance(0);
         this.objects = createPlayObjects(world);
         this.byId = new Map(this.objects.map((object) => [object.item.id, object]));
-        if (!previewId && !preview && isBrokenBridge(world)) {
-            this.bridge = BridgeDelivery.start(this.byId);
+        if (!previewId && !preview) {
+            this.challenge = startChallenge(world, this.byId);
         }
         const target = previewId ? this.byId.get(previewId) : undefined;
         if (target && !world.game && preview?.test === 'machine') {

@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { projectName, type FjordWorld } from '../world/fjord-world.ts';
 import { canSwitchWorld, portalLabel } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
-import { isBrokenBridge } from './broken-bridge.ts';
+import { challengeName } from './creative/challenge.ts';
 import { proposedCrossing, repairedVillage, timberCrossing } from './kept-crossing.ts';
 
 interface Proposal {
@@ -13,7 +13,7 @@ interface Proposal {
 
 export async function keepCrossing(studio: Studio, proposal?: Proposal) {
     const view = studio.snapshot();
-    if (studio.room || !canSwitchWorld(view) || !isBrokenBridge(view.world)) {
+    if (studio.room || !canSwitchWorld(view) || challengeName(view.world) !== 'The Broken Bridge') {
         return;
     }
     const village = proposal ? undefined : repairedVillage(studio.nextId());
@@ -35,7 +35,7 @@ export async function keepCrossing(studio: Studio, proposal?: Proposal) {
         return;
     }
     if (proposal?.span) {
-        const next = isBrokenBridge(world) ? undefined : timberCrossing(world, proposal.span);
+        const next = challengeName(world) ? undefined : timberCrossing(world, proposal.span);
         if (!next) {
             studio.message('The banks changed. No bridge was added.');
         }
@@ -49,7 +49,7 @@ export function KeepCrossing({ studio }: { studio: Studio; }) {
     const dialog = useRef<HTMLDialogElement>(null);
     const [choice, choose] = useState<Proposal>();
     const view = studio.snapshot();
-    const homes = view.worlds.filter((world) => world.terrain && !world.game && !isBrokenBridge(world));
+    const homes = view.worlds.filter((world) => world.terrain && !world.game && !challengeName(world));
     const span = choice?.span;
     return (
         <>

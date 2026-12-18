@@ -1,5 +1,5 @@
-import { isBrokenBridge } from '../../games/broken-bridge.ts';
 import { adventureFor } from '../../games/create-adventure.ts';
+import { challengeName } from '../../games/creative/challenge.ts';
 import { SoloPlay } from '../../play/solo-play.ts';
 import type { Studio } from '../../world/studio.ts';
 import type { Playback, SessionDependencies } from '../use-play-session.ts';
@@ -27,7 +27,7 @@ export function startSession(session: SessionDependencies) {
         input.navigation.spawn = sandbox.resetPoint();
     }
 
-    const adventure = soloPlay && (adventureFor(world) || (sandbox && isBrokenBridge(world)));
+    const adventure = soloPlay && (adventureFor(world) || (sandbox && challengeName(world)));
     const ride = adventure ? 'ride' : undefined;
     const entry = studio.takeRelease() ?? ride;
     const launch = sandbox && typeof entry === 'string' && entry !== ride ? entry : undefined;

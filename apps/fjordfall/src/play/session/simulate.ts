@@ -17,7 +17,7 @@ export function simulate(session: SimulationState, { elapsedSeconds, inputs, sol
 }): ReadonlyMap<string, PlayFrame> {
     session.cues = [];
     const soloSandbox = !!solo && !session.access && !session.game;
-    const soloFreePlay = soloSandbox && !session.previewId && !session.previewMode && !session.bridge;
+    const soloFreePlay = soloSandbox && !session.previewId && !session.previewMode && !session.challenge;
     let { everyone, players } = roster(session, inputs);
     if (!session.tick) {
         watchRelease(session);
@@ -91,7 +91,7 @@ function advanceObjectsAndRules(
     }
     if (inventions) {
         const message = moveTransports(session.space(), session.tick);
-        session.bridge?.advance();
+        session.challenge?.advance(session.tick);
         if (message) {
             leader?.hint(message, session.tick);
         }

@@ -18,7 +18,7 @@ export function effectControl(session: SimulationState, view?: SwimmerView | 'Fl
     const body = source ? session.byId.get(source) : undefined;
     const timed = session.effects.control(body, session.tick);
     if (
-        timed || view || player.driver || session.bridge ||
+        timed || view || player.driver || session.challenge ||
         !session.objects.some((object) => object.item.worldEffect === 'Rainbow bridge')
     ) {
         return timed;

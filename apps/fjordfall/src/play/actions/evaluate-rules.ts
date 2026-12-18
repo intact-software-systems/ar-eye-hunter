@@ -18,7 +18,7 @@ export function evaluateRules(session: SimulationState, source: PlayObject, play
         for (const { action, trigger } of session.timeline.actions(event)) {
             const wasOpen = source.open;
             const previousTeleport = player.teleportUntil;
-            const change = applyAction(session, { player, source, action });
+            const change = applyAction(session, { player, source, action, trigger });
             if (change && trigger === 'Cargo arrives') {
                 session.machineTrial?.switchPart(source, change.name, change.running);
             }
