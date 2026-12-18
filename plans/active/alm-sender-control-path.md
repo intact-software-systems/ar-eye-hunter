@@ -291,7 +291,8 @@ turn and no new await. `al-work-loop.ts` is unchanged.
 **Limits:**
 
 - A dequeue hold that ends at the work lease answers `retained`, not `not-ready`.
-- A control admission's `durationMs` excludes the retry schedule.
+- A control admission's `durationMs` excluded the retry schedule. Since #1200 (D1111) the not-yet-in-sync retry
+  commits in the NACK's own admission, so `durationMs` includes it.
 - A claim's conflict count is the store-wide change over the claim's run, so work running at the same time can land
   in it.
 - If the clock read for a claim's run fails, the run record is now dropped instead of thrown.

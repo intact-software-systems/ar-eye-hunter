@@ -512,8 +512,8 @@ export type ALOutboundRuntimeDiagnosticsEvent =
         end: ALWorkBatchEndKind;
         /**
          * Every write of the lane's store that lost since the store was built, by write and fence: the conflicts its
-         * commits return as `conflict` and its control admissions retry in the call, which no
-         * other event counts. Two drains' counts differ by the losses between them.
+         * commits return as `conflict` and its control admissions retry in the call, which no other event counts. Two
+         * drains' counts differ by the losses between them.
          */
         commitConflicts: readonly ALOutboundCommitConflictCount[];
     }>

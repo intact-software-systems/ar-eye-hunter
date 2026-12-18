@@ -624,7 +624,8 @@ every session the page opens. The event's `data` is the event itself:
   and the server's dequeue timing; the counts of the other two describe no rows
   they settled. Last, `commitConflicts` states every lost `bundle` and `control-admission` write of
   the lane's store since the store was built, in the claim entries' `{ write, fence, count }` shape and the order each
-  pair first lost: the only count of the losses no claim ran, such as a direct control admission's lost in-call attempts. Two conflicts are not counted: an ordering message end
+  pair first lost: the only count of losses outside any claim, such as the lost in-call attempts of a control
+  admitted directly. Two conflicts are not counted: an ordering message end
   (`commitOrderingMessageEnd`), which `track-index-end` reports, and a pending-admission retention that lost, which
   reads the winning owner instead.
   Two drains of a lane differ by the losses between them. The inbound lanes relay drained batches only and state no
@@ -848,7 +849,7 @@ every session the page opens. The event's `data` is the event itself:
   the trace pair every event states what its admission cost: `durationMs`, from
   the admission's start to its verdict (the repair-authority read, every
   in-call attempt and any parking). A not-yet-in-sync NACK commits the retry
-  it owes in its own admission commit, so that retry is in it. Then, present exactly when `admission` is `direct`,
+  it owes in its own admission commit, so `durationMs` includes it. Then, present exactly when `admission` is `direct`,
   `turnWaitMs`, how long the control waited from its arrival at its lane for the
   running batch's turn (`runInTurn`) before the admission started; a replay ran
   in a claim, which its `effect-drain` entry times:
