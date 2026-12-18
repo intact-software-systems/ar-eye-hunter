@@ -1096,8 +1096,9 @@ Notes on the rows that need them:
   receipt record is a stated limit for 1.0 (section 8, "R10, 2026-12-02"). On
   2026-11-28 the maintainer put the caps design first of the three (S7). Since 2026-12-02 queue
   item 11 also carries four leftovers of the triage, which #1027 does not build: a forwarded
-  hop-end lost on the way, the hint-dependent repair planner at the default budget, a first-hop
-  attempt charged with no frame written, and a buffered copy acknowledged at admission (5.9).
+  hop-end lost on the way (fixed in #1198), the hint-dependent repair planner at the default
+  budget, a first-hop attempt charged with no frame written, and a buffered copy acknowledged at
+  admission (5.9).
 - **R11.** Closed as a stated limit by ruling. Asked on 2026-12-02 with the double fault beside it
   (over RTC, a frame lost when a relay's layout changes twice inside one overlap window and the copy
   on the new path is also lost, derived from code and pinned by no test), the maintainer answered
@@ -3444,13 +3445,15 @@ and added one row to the matrix.
     2026-12-02"). Unblocked by: nothing. Joined on 2026-12-02
     and not built by #1027: a forwarded hop-end lost on the way, fixed in #1198 (the origin's retry
     sends a completed relay a copy when only its subtree holds a missing recipient, and the relay
-    re-forwards the child ACKs it stored, D587); a first-hop attempt charged with no frame written,
-    printed meanwhile as a limit; and, still open on this item, a buffered copy acknowledged at
-    admission, where #869 fixed the duplicate `delivered` half and a test settles the rest. The
-    hint-dependent repair planner at the default budget (D573) is answered: for numbered gap
-    requests, #1027's two-route case puts one request under one attempt identity with a changed copy and charges it once, through four numbers
-    and the fifth's `repair-exhausted`, since a number the requester's count covers is free, and a
-    second case pins two members on their own budgets at the default of 4; for an un-numbered
+    re-forwards the child ACKs it stored, D25, D587), with a narrower limit in `plans/backlog.md`:
+    over a bootstrap overlay the retry re-asks the completed relay only once no other hop still
+    owes; a first-hop attempt charged with no frame written, printed meanwhile as a limit; and,
+    still open on this item, a buffered copy acknowledged at admission, where #869 fixed the
+    duplicate `delivered` half and a test settles the rest. The hint-dependent repair planner at
+    the default budget (D573) is answered: for numbered gap requests, #1027's two-route case puts
+    one request under one attempt identity with a changed copy and charges it once, through four
+    numbers and the fifth's `repair-exhausted`, since a number the requester's count covers is
+    free, and a second case pins two members on their own budgets at the default of 4; for an un-numbered
     `retransmit` request, #1178 (T17, D1107) charges its attempt once whatever copy a hint run again
     across a layout change re-plans, and, as the maintainer ruled, sends a frame on each reporting
     route and caps only a hint's re-plans, at its first claim's copies and one rerun's
@@ -4168,7 +4171,9 @@ and added one row to the matrix.
     5c. Meets: `packages/shared-web/browser/messages/`. Not a bug (#1198): the carriers' send controls
     remember a cancel that lands while the admission commits, and every claimed send effect checks it
     before it sends (`al-outbound-send-controls.ts`, `readSettledBeforeEffect` in
-    `al-outbound-store-lane.ts`), pinned by `browser-message-cancel-during-admission.test.ts`.
+    `al-outbound-store-lane.ts`), pinned by `browser-message-cancel-during-admission.test.ts`. A
+    frame already handed to the transport can still leave after the cancel resolves: the stated R9
+    window (`docs/rallar-alm-limits.md`).
 
 ### Notes for the maintainer, not queued
 

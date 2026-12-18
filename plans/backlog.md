@@ -244,6 +244,14 @@ and it has no status list.
   `unsupported`, since no presence row can key its addressee; before Slice 8
   it was admitted. No product caller sends one; one that did degrades to WS
   under the fallback or is refused under `rtc` alone.
+- A forwarded hop-end lost behind a completed relay, narrowed by #1198 (D25,
+  D587): over a bootstrap overlay, or a layout that does not place the
+  recipient, the retry re-asks the completed relay only once no other hop
+  still owes, so while another next hop stays unconfirmed the recipient waits
+  on it, until the receipt's retry budget or deadline.
+- `packages/shared/alm/outbound/README.md` (around line 776) still says "a
+  completed hop never gets a copy (D25)", which #1198 changed (D25 as
+  amended). Its owner corrects it after #1198.
 - The flood of distinct forged statements at a relay (S8-ii, D600, D602): a
   child may send any number of distinct forged statements about a recipient,
   and each is stored, forwarded once and refused at the origin; each retried
