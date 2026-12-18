@@ -35,7 +35,8 @@ for (const name of ['Impossible Race', 'Delivery Challenge', 'Wonderful Machine'
         if (name === 'Wonderful Machine') {
             await button(page, 'Start machine').click();
             await button(page, 'Link factory').click();
-            await expect(button(page, 'Send cart')).toBeVisible({ timeout: 20000 });
+            await expect(page.getByText('Small · Cart full')).toBeVisible({ timeout: 45000 });
+            await expect(button(page, 'Send cart')).toBeInViewport({ ratio: 1 });
             return;
         }
         await page.getByLabel('Travel by').selectOption('Fly');

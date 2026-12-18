@@ -31,3 +31,7 @@ Choose **Saved creations** in the festival to bring the latest drafts from Draw 
 ![A trout saved from the stage on WebKit](stage-postcard.png)
 
 The first journey stopped at the missing library picker. WebKit and touch Chromium subsequently placed a trout, saved it, loaded the creation on stage, interrupted a greeting and found a nonblank PNG in the album. The test samples the saved pixels because a WebGL canvas can be blank after presentation. The capture redraws the current pose synchronously. Review prompted explicit Draft labels and using the player's chosen graphics quality for both views. The test uses an emulated viewport. Device frame time and unaided discovery remain unmeasured.
+
+## Regression checks
+
+All 25 focused festival, stage and arrival tests passed. Seven WebKit journeys passed after the stage review. A separate sweep of seven routes in two browser configurations passed 13 of 14. Touch Chromium was still sorting a shell at the initial 20-second assertion under software rendering. The festival check now uses the existing shell factory test's 45-second wait for **Small · Cart full** and verifies the entire Send cart button is visible. Both targeted reruns passed, in 5.4 seconds for WebKit and 44.4 seconds for touch Chromium including launch.
