@@ -486,3 +486,17 @@ dialog.play-options[open] {
     touch-action: pan-y;
     padding: 4px 8px;
 }
+
+.play-readouts .adventure-score:has(.keep-crossing) {
+    gap: 6px;
+    overflow-wrap: normal;
+}
+
+.keep-crossing {
+    width: min(360px, 90vw);
+    max-height: 82dvh;
+    overflow: auto;
+    pointer-events: auto;
+}
+.keep-crossing[open] { display: grid; gap: 8px; }
+.keep-crossing p { margin: 4px 0; }

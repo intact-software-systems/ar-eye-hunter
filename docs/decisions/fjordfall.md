@@ -108,3 +108,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ104](fjordfall/fj104.md#fj104) Fit friends to the furniture in a cabin — In force
 - [FJ105](fjordfall/fj105.md#fj105) Grow a flower in a drawing’s colours — In force
 - [FJ106](fjordfall/fj106.md#fj106) Take a parcel to a neighbour’s porch — In force
+- [FJ107](fjordfall/fj107.md#fj107) Take a repaired crossing home from an adventure — In force

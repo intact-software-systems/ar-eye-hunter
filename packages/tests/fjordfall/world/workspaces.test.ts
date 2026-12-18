@@ -5,7 +5,11 @@ import {
 } from 'vitest';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { bridgeTerrain, brokenBridge } from '../../../../apps/fjordfall/src/games/broken-bridge.ts';
+import { keepCrossing } from '../../../../apps/fjordfall/src/games/keep-crossing.tsx';
+import { proposedCrossing } from '../../../../apps/fjordfall/src/games/kept-crossing.ts';
 import { RoomSession } from '../../../../apps/fjordfall/src/multiplayer/room-session.ts';
+import { terrainCell } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
 import { validWorkspace, type WorkspaceSlot } from '../../../../apps/fjordfall/src/world/storage/workspace-slot.ts';
 import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
 import { Workspaces } from '../../../../apps/fjordfall/src/world/workspaces.ts';
@@ -85,6 +89,74 @@ class Device {
         return { studio, target };
     }
 }
+
+async function visitBridge(work: 'placement' | 'parked' | 'edit' | 'finished') {
+    const device = new Device();
+    const studio = await device.startDraft();
+    const ride = studio.selection!;
+    studio.mode('Build');
+    studio.commit({ ...studio.snapshot().world, terrain: bridgeTerrain() });
+    studio.beginPlacement('new');
+    studio.preview({ ...studio.snapshot().pending!, x: work === 'parked' ? 6 : 5 });
+    if (work === 'parked') {
+        studio.mode('Draw');
+    }
+    else if (work !== 'placement') {
+        studio.place();
+    }
+    if (work === 'edit') {
+        studio.editCreation();
+        studio.update({ ...studio.selection!, name: 'Unfinished trout' });
+    }
+    await studio.files.save();
+    const before = studio.snapshot();
+    const adventure = brokenBridge(device.library.create(), ride);
+    await studio.files.switchWorld(adventure);
+    studio.mode('Play');
+    await expect.poll(() => studio.snapshot().draftSaving).toBe(false);
+    expect(studio.snapshot().world).toEqual(adventure);
+    const home = before.world;
+    const span = proposedCrossing(home);
+    expect(span).toBeDefined();
+    await keepCrossing(studio, { home, span });
+    return { studio, before };
+}
+
+it('keeps a crossing in the chosen home as one reversible Build edit', async () => {
+    const { studio, before } = await visitBridge('finished');
+    const { mode, world } = studio.snapshot();
+    expect(mode).toBe('Build');
+    expect(world.id).toBe(before.world.id);
+    expect(terrainCell(world.terrain!, { x: 0, y: -1, z: 0 })).toBe('Wood');
+    studio.history(false);
+    expect(studio.snapshot().world).toEqual(before.world);
+    await studio.dispose();
+});
+
+it.each(['placement', 'edit'] as const)('keeps an unfinished %s intact instead of applying a crossing', async (work) => {
+    const { studio, before } = await visitBridge(work);
+    expect(work === 'placement' ? before.pending : before.editing).toBeDefined();
+    const restored = studio.snapshot();
+    expect(restored.mode).toBe(before.mode);
+    expect(restored.pending).toEqual(before.pending);
+    expect(restored.editing).toEqual(before.editing);
+    expect(restored.draft).toEqual(before.draft);
+    expect(restored.world).toEqual(before.world);
+    expect(restored.notice).toContain('No bridge was added');
+    await studio.dispose();
+});
+
+it('keeps a parked Build placement when the crossing target was last in Draw', async () => {
+    const { studio, before } = await visitBridge('parked');
+    expect(before.mode).toBe('Draw');
+    expect(before.pending).toBeUndefined();
+    const restored = studio.snapshot();
+    expect(restored.mode).toBe('Build');
+    expect(restored.pending).toMatchObject({ x: 6 });
+    expect(restored.world).toEqual(before.world);
+    expect(restored.notice).toContain('No bridge was added');
+    await studio.dispose();
+});
 
 it('reloads an isolated edit and restores the separate drawn creation when cancelled', async () => {
     const device = new Device();

@@ -1378,6 +1378,19 @@ start the chimneys. **Replay** lets you try the other road.
 
 Try **Edit world** for a different solution. Replace the plane with a crane at the pickup point. Set the crane to scale 2, choose **Travel axis → Z**, **Reach in blocks → 60** and **Reverse travel**. Snap the parcel to its deck and connect a **Cargo arrives** switch. Can you deliver without moving? Keep the original parcel and arch in the project. The drop zone stays on the original four-metre square of sand even if you move the arch.
 
+### Keep crossing
+
+After delivery choose **Keep crossing → Create Bridge Village** for the same
+landscape with a wooden deck and an empty building area. Or choose an existing
+landscape. Check the proposed endpoints, then confirm **Build in** that world.
+Use **Undo** in Build to restore the gap. Finish any pending placement or edit
+before trying to add a crossing. The original adventure stays replayable.
+
+Try [a post route](#my-little-village) with the courier on one bank and a house
+on the other. Line the route up with the middle of the deck.
+
+![The bridge in a new, editable village](first-play/bridge-village.png)
+
 ### Take a companion on an adventure
 
 1. [Give any drawing a home](#take-a-companion-between-worlds). Try a flying boot or a swimming fish.

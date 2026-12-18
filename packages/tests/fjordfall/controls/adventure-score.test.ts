@@ -40,3 +40,13 @@ it.each(
     expect(score).toContain('Replay');
     expect(score).not.toContain('0s');
 });
+
+it.each(['', 'Time is up', 'solo won'])('offers to keep only the completed crossing (%s)', (result) => {
+    const score = renderToStaticMarkup(createElement(AdventureScore, {
+        adventure: 'The Broken Bridge',
+        game: { ...game, result },
+        replay() {},
+        keepCrossing: 'Keep crossing'
+    }));
+    expect(score.includes('Keep crossing')).toBe(result === 'solo won');
+});

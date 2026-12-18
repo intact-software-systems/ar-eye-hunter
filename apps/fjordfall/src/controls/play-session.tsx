@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { isBrokenBridge } from '../games/broken-bridge.ts';
 import { adventureFor, type Adventure } from '../games/create-adventure.ts';
 import { standingLabel, type GameStatus } from '../games/game-definition.ts';
+import { KeepCrossing } from '../games/keep-crossing.tsx';
 import { HostControls } from '../multiplayer/host-controls.tsx';
 import { RoomNote } from '../multiplayer/quick-messages.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
@@ -25,6 +26,7 @@ export interface PlayControls {
 }
 
 interface AdventureScoreProps {
+    readonly keepCrossing?: ReactNode;
     readonly guide?: string;
     readonly companionName?: string;
     readonly adventure: Adventure;
@@ -111,7 +113,7 @@ function FrozenPlay({ props, mode, session, resume }: PlayControls & { readonly 
     );
 }
 
-export function AdventureScore({ adventure, game, replay, guide, companionName }: AdventureScoreProps) {
+export function AdventureScore({ keepCrossing, adventure, game, replay, guide, companionName }: AdventureScoreProps) {
     if (!game.result) {
         return (
             <section className="game-score adventure-score">
@@ -147,6 +149,7 @@ export function AdventureScore({ adventure, game, replay, guide, companionName }
                 {game.result === 'solo won' && <strong>{victory[adventure]}</strong>}
                 {adventure !== 'The Broken Bridge' && <div>{game.result} · {game.progress}</div>}
             </div>
+            {game.result === 'solo won' && adventure === 'The Broken Bridge' && keepCrossing}
             <button className="primary" onClick={replay}>Replay</button>
         </section>
     );
@@ -164,6 +167,7 @@ function PlayReadouts(controls: PlayControls) {
                 {hud.game && adventure && (
                     <AdventureScore
                         adventure={adventure}
+                        keepCrossing={<KeepCrossing studio={studio} />}
                         game={hud.game}
                         replay={replay}
                         guide={hud.companionGuide}

@@ -1,0 +1,93 @@
+import { expect, it } from 'vitest';
+
+import { bridgeTerrain } from '../../../../apps/fjordfall/src/games/broken-bridge.ts';
+import { proposedCrossing, repairedVillage, timberCrossing } from '../../../../apps/fjordfall/src/games/kept-crossing.ts';
+import { extrude } from '../../../../apps/fjordfall/src/library/village/village-drawing.ts';
+import { Participant } from '../../../../apps/fjordfall/src/play/participant.ts';
+import { walkingFootprint } from '../../../../apps/fjordfall/src/play/physics/collision.ts';
+import { computePlaySpace } from '../../../../apps/fjordfall/src/play/physics/play-space.ts';
+import { resolveRainbowBridge } from '../../../../apps/fjordfall/src/play/rainbow-bridge.ts';
+import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { restingCompanion } from '../../../../apps/fjordfall/src/play/travelling-companion.ts';
+import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
+import { terrainCell } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
+import { createObject, createWorld, type FjordWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
+
+const world = { ...createWorld('post'), sketch: extrude(['5555', '5555'], 3), terrain: bridgeTerrain() };
+const courier = createObject(world, 'post', { x: 0, z: 6 });
+const neighbour = createObject(world, 'friend', { x: 0, z: -5 });
+const route = { ...world, objects: [courier, neighbour] };
+
+function delivers(local: FjordWorld) {
+    const play = new SoloPlay(local);
+    play.setCompanion({ home: courier, travelling: false, here: true, resting: [restingCompanion(neighbour)] });
+    play.setRoutines(new Map([[courier.id, { x: 0, z: -4, post: neighbour.id }]]));
+    for (let i = 0; i < 600; i++) {
+        if (play.advance(1 / 60, idleInput).poses.some((pose) => pose.parcel === 'Delivered')) {
+            return true;
+        }
+    }
+    return false;
+}
+
+it('opens the broken span to a real post route in a fresh editable village', () => {
+    expect(delivers(route)).toBe(false);
+    const village = repairedVillage('saved');
+    expect(village).toMatchObject({ id: 'saved', name: 'Bridge Village', objects: [] });
+    expect(validateWorld(village)).toEqual([]);
+    for (let x = -2; x < 2; x++) {
+        for (let z = -2; z < 4; z++) {
+            expect(terrainCell(village.terrain, { x, y: -1, z })).toBe('Wood');
+            expect(terrainCell(village.terrain, { x, y: -2, z })).toBe('Water');
+        }
+    }
+    expect(delivers({ ...village, objects: route.objects })).toBe(true);
+});
+
+it('proposes a nearby gap and keeps a timber deck without changing other edits or objects', () => {
+    const before = structuredClone(route);
+    const proposal = proposedCrossing(route)!;
+    expect(proposal.start.x).toBe(0);
+    const repaired = timberCrossing(route, proposal)!;
+    expect(validateWorld(repaired)).toEqual([]);
+    expect(repaired.objects).toBe(route.objects);
+    expect(delivers(repaired)).toBe(true);
+    expect(terrainCell(repaired.terrain!, { x: 0, y: -1, z: -5 })).toBe('Sand');
+    expect(route).toEqual(before);
+    expect(timberCrossing(repaired, proposal)).toBeUndefined();
+});
+
+it('keeps a live eastbound bridge over an edited lake and rejects an occupied deck', () => {
+    const edits: Record<string, 'Water'> = {};
+    for (let x = 2; x < 6; x++) {
+        for (let z = -2; z < 3; z++) {
+            edits[[x, -1, z].join(',')] = 'Water';
+        }
+    }
+    const terrain = { ...createTerrain('Blank world', 256, 7), edits };
+    const player = new Participant('solo', { point: walkingFootprint({ x: 0, z: .25 }), floor: 0 });
+    player.yaw = -Math.PI / 2;
+    const bridge = resolveRainbowBridge(player, { ...computePlaySpace([], []), terrain }).bridge!;
+    const local = { ...world, terrain };
+    const repaired = timberCrossing(local, bridge)!;
+    expect(terrainCell(repaired.terrain!, { x: 3, y: -1, z: 0 })).toBe('Wood');
+    expect(terrainCell(repaired.terrain!, { x: 3, y: -1, z: 2 })).toBe('Water');
+    const object = createObject(local, 'boat', { x: 3.5, z: .5 });
+    expect(timberCrossing({ ...local, objects: [object] }, bridge)).toBeUndefined();
+    expect(timberCrossing(createWorld('cove'), bridge)).toBeUndefined();
+    expect(proposedCrossing({ ...world, terrain: createTerrain('Blank world', 256, 7) })).toBeUndefined();
+});
+
+it('starts at the nearest bank instead of suggesting a long approach across dry land', () => {
+    const edits: Record<string, 'Water'> = {};
+    for (let x = -2; x <= 2; x++) {
+        edits[[x, -1, -10].join(',')] = 'Water';
+    }
+    for (let z = -2; z <= 2; z++) {
+        edits[[3, -1, z].join(',')] = 'Water';
+    }
+    const terrain = { ...createTerrain('Blank world', 256, 7), edits };
+    const local = { ...world, terrain };
+    expect(proposedCrossing(local)).toMatchObject({ direction: 'East', start: { x: 2, z: 0 } });
+});

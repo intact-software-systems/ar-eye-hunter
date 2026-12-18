@@ -19,7 +19,7 @@ function onGold(x: number, z: number) {
     return x >= -2 && x < 2 && z >= -7 && z < -3;
 }
 
-function bridgeTerrain() {
+export function bridgeTerrain() {
     const edits: Record<string, TerrainMaterial> = {};
     for (let x = -12; x < 12; x++) {
         for (let z = -7; z < 9; z++) {

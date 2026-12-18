@@ -31,7 +31,7 @@ export interface RainbowBridgeAim {
 }
 
 export const bridgeReach = 24;
-const width = 2;
+export const rainbowWidth = 2;
 const directions = ['North', 'East', 'South', 'West'] as const;
 const axes = {
     North: { along: 'z', across: 'x', sign: -1 },
@@ -48,6 +48,7 @@ export function resolveRainbowBridge(player: Participant, space: PlaySpace): Rai
     const { x, z } = player.pedestrian;
     const start = { x, z };
     const floor = player.floor;
+    const width = rainbowWidth;
     const route = { start, floor, direction, width };
     const end = space.terrain ? resolveTerrainBank(route, space.terrain) : resolveCoveBank(start, direction);
     if (typeof end === 'string') {
@@ -93,6 +94,7 @@ export function canStopRainbowBridge(player: Participant, space: PlaySpace) {
 }
 
 function resolveCoveBank(start: GroundPoint, direction: RainbowBridge['direction']): GroundPoint | string {
+    const width = rainbowWidth;
     const [near, steel, far] = COVE_GROUND;
     if (start.x - width / 2 < near.minX || start.x + width / 2 > near.maxX) {
         return 'Step away from the edge of the world.';
@@ -113,7 +115,11 @@ function resolveCoveBank(start: GroundPoint, direction: RainbowBridge['direction
     return 'Face across the water.';
 }
 
-function resolveTerrainBank(route: BridgeRoute, terrain: Terrain): GroundPoint | string {
+export function resolveTerrainBank(
+    route: BridgeRoute,
+    terrain: Terrain,
+    search: 'Ahead' | 'Adjacent' = 'Ahead'
+): GroundPoint | string {
     const { start, direction } = route;
     const { along, sign } = axes[direction];
     const first = Math.floor(start[along]);
@@ -125,6 +131,9 @@ function resolveTerrainBank(route: BridgeRoute, terrain: Terrain): GroundPoint |
         }
         if (row === first && surface !== 'bank') {
             return 'Step back onto a wider bank.';
+        }
+        if (search === 'Adjacent' && row !== first && !gap && surface !== 'gap') {
+            return 'Stand at the edge of the gap.';
         }
         gap ||= surface === 'gap';
         if (gap && surface === 'bank') {
