@@ -287,6 +287,10 @@ function toALInboundArrivalHeldCopies(
     };
 }
 
+/**
+ * Counts every live slot of the track, a copy past its lifetime that a session keeps a claim longer included: the copy
+ * that closes their gap releases each in its one commit, which holds at most `collectionEntries` effects.
+ */
 function canRetainOrderedMessage(read: ALInboundPlannerSnapshot): boolean {
     if (read.bufferedSnapshots.length >= AL_MESSAGE_RESOURCE_LIMITS.bufferedMessages) {
         return false;

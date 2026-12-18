@@ -205,10 +205,11 @@ export function toALInboundDeliveryMutations(
 }
 
 /**
- * The older held slots of its supersedence key that a held newer message replaces; it deletes each. A slot is held while
- * no delivery row owns it. It is replaced only when the copy that waits on it is stored, or is the newer message: that
- * copy is rewritten to wait past it in this commit. A copy that arrived later would wait on a sequence no delivery
- * completes, so a held slot whose successor is not yet here is kept and delivered in its turn.
+ * The older held slots of its supersedence key that a held newer message replaces; it deletes each. A slot is held
+ * while no delivery row owns it, and replaceable while its copy lives (`isPastLifetime`). It is replaced
+ * only when the copy that waits on it is stored, or is the newer message: that copy is rewritten to wait past it in
+ * this commit. A copy that arrived later would wait on a sequence no delivery completes, so a held slot whose successor
+ * is not yet here is kept and delivered in its turn.
  */
 export function toALInboundReplacedHeldSlots(
     read: ALInboundMessageReadDto
@@ -227,10 +228,21 @@ export function toALInboundReplacedHeldSlots(
     return read.bufferedSnapshots.filter((buffered) =>
         buffered.seq !== seq &&
         buffered.delivery === undefined &&
+        !isPastLifetime(buffered, read.nowMs) &&
         waitedSeqs.has(buffered.seq) &&
         buffered.plan.supersedence.key === plan.supersedence.key &&
         isNewerMessage(read.msg, buffered.msg)
     );
+}
+
+/**
+ * Whether a held copy's lifetime has ended. A session keeps the copy's slot one claim longer
+ * (`computeALInboundSlotExpiryMs`), only so the copy is told: past its lifetime no newer copy of its key replaces it, as
+ * when its slot ended at the lifetime.
+ */
+function isPastLifetime(copy: ALInboundResolvedDeliverySnapshot, nowMs: number): boolean {
+    const expiresAtMs = resolveALMessageExpireAtMs(copy.msg, copy.plan.effective);
+    return expiresAtMs !== undefined && expiresAtMs <= nowMs;
 }
 
 /**

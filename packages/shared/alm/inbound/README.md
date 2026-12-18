@@ -338,41 +338,48 @@ stores it through `toALSessionNoticesAdded`, which adds nothing for a sequence a
 either reason, and keeps the notices apart as the record's decoder reads them. A copy whose end comes after a notice that
 already holds it, such as the start a conversation tells once a capped store evicted its record, is told by that notice.
 
-A session's copy is RESERVED while a claim holds it, as AppInbox holds a message (ruled 2026-12-18: "a message should
-be "RESERVED", exactly like in Appinbox while being handled" and "Let's do keep rows 10 seconds longer"). AppInbox's
-rule is rows that outlive the claim: a reservation lasts 60 s (`APP_INBOX_RESERVATION_LEASE_MS`,
-`app-inbox-options.ts:6`) and a row at least an hour past its ingress or completion (`app-inbox-options.ts:13-25`), and
-its sweep removes rows by expiry, not status. A session does the same in the writes that already store a copy: the
-delivery row of a copy whose delivery is next (`dispatch-local` or `release-buffered`) is written to end one claim's
-lease (`AL_INBOUND_WORK_LEASE_MS`, 10 s) after the copy's deliverable end, its lifetime or, with none, the page's
-retention of it (`toALSessionDeliveryWork`). The row keeps that end as `deliverableUntilMs`; its slot, message row,
-owner row, delivery progress and record follow the row's longer end. A copy held in a gap is stored with that end
-already: its admission writes the held slot, and so its owner row, message row and record, one claim past its lifetime
+A session's copy is RESERVED while a claim holds it, as AppInbox holds a message (ruled 2026-12-18: "a message should be
+"RESERVED", exactly like in Appinbox while being handled" and "Let's do keep rows 10 seconds longer"). AppInbox's rule
+is rows that outlive the claim: a reservation lasts 60 s (`APP_INBOX_RESERVATION_LEASE_MS`, `app-inbox-options.ts:6`)
+and a row at least an hour past its ingress or completion (`app-inbox-options.ts:13-25`), and its sweep removes rows by
+expiry, not status. A session does the same in the writes that already store a copy: the delivery row of a copy whose
+delivery is next (`dispatch-local` or `release-buffered`) is written to end one claim's lease
+(`AL_INBOUND_WORK_LEASE_MS`, 10 s) after the copy's deliverable end, its lifetime or, with none, the page's retention of
+it (`toALSessionDeliveryWork`). The row keeps that end as `deliverableUntilMs`; its slot, message row, owner row,
+delivery progress and record follow the row's longer end. A copy held in a gap is stored with that end already: its
+admission writes the held slot, and so its owner row, message row and record, one claim past its lifetime
 (`computeALInboundSlotExpiryMs`), since the release that later hands it on writes its slot and progress but not its
-owner row, which only the copy's own admission writes. No row is kept past that end, so no claim outlives the rows it holds; a renewed
-claim would need the rows to cover the renewed lease too.
+owner row, which only the copy's own admission writes. Past its lifetime such a copy is only waiting to be told: no
+newer copy of its key replaces it (`toALInboundReplacedHeldSlots`), so it is told `held-message-expired` as when its
+slot ended at the lifetime. It still counts against the buffer's 256 copies and its bytes for those 10 s, unlike then:
+the copy that closes its gap releases every live slot in one commit, which holds at most 256 effects, so the cap guards
+that commit. A full buffer of such copies refuses that copy `resync-required` up to 10 s longer than before
+(`al-session-expired-held-copy.test.ts`). No row is kept past that end, so no claim outlives the rows it holds; a
+renewed claim would need the rows to cover the renewed lease too.
 
 The lifetime is read from the row wherever a decision needs it (`resolve-al-session-delivery-end.ts`). A claim made at
 or after it hands the copy to no one. A copy the app may already have is told `delivery-unfinished`, never expired: one
 whose claim took the row over from an ended claim, and one this lane handed before with no delivery recorded, its
 handler having failed or asked for it again, or its completion's writes lost. No row records that a copy was handed (the
 attempt count also counts claims that handed nothing), so the lane remembers it (`ALSessionHandedCopies`): a later claim
-or look on that lane reads it. The memory drops a copy once the track's progress passes it or its record no longer
-lists it, and keeps at most 256 tracks. Any other claim tells `held-message-expired`, or `held-message-lost` with no
-lifetime, each in the completion it would have written. While a claim lasts nothing is told of the copy, another tab
-hands nothing after it, and the handler's return commits as usual, late or not. A handler that returns after its claim
-ended, or that fails, has the copy told `delivery-unfinished`, and the copy after it delivered; nothing is handed to
-anyone again and no row ends `FAILED`. A tab alone whose handler returned after the copy's rows ended finds nothing to
-complete: it tells the copy `delivery-unfinished` from the same memory, so an app can hear `handled 2` and then
-`delivery-unfinished 2-2`. That is true: the delivery was not recorded in time. A tab that dies holding a copy is told
-`delivery-unfinished` by another tab when its claim ends. The memory is the lane's own: another tab, or this tab after
-its connection ended (a hidden page ends it, and its runtime with it), that claims a copy handed before and not taken
-over from a claim tells it `held-message-expired`. Where no tab runs until the copy's rows end, the next one finds the
-copy gone and tells it `held-message-expired` (`held-message-lost` with no lifetime), as a copy no claim held
-([limits page](../../../../docs/rallar-alm-limits.md#delivery-and-repeats)). A copy no claim holds when its lifetime
-ends is told when its slot ends, up to 10 s after the lifetime: until then a claim may still find it, and a claim's
-completion tells it only while its slot is stored (`computeALInboundDeliveryCompletionMutations`), so the look tells
-only a copy whose slot is gone. The WS server hands a claimed copy on as before, with no turn added, and writes no longer row.
+or look on that lane reads it. The memory drops a copy once the track's progress passes it or its record no longer lists
+it, and keeps at most 256 tracks: a copy whose track the cap evicted is told as if this lane had not handed it,
+`held-message-expired` (or `held-message-lost`) where its claim did not take over a lapsed one. Any other claim tells
+`held-message-expired`, or `held-message-lost` with no lifetime, each in the completion it would have written. While a
+claim lasts nothing is told of the copy, another tab hands nothing after it, and the handler's return commits as usual,
+late or not. A handler that returns after its claim ended, or that fails after the lifetime or with its retry due after
+it, has the copy told `delivery-unfinished`; one that fails with its retry due before the lifetime has the copy handed
+again. Told unfinished, the copy after it is delivered; nothing is handed to anyone again and no row ends `FAILED`. A
+tab alone whose handler returned after the copy's rows ended finds nothing to complete: it tells the copy
+`delivery-unfinished` from the same memory, so an app can hear `handled 2` and then `delivery-unfinished 2-2`. That is
+true: the delivery was not recorded in time. A tab that dies holding a copy is told `delivery-unfinished` by another tab
+when its claim ends. The memory is the lane's own: another tab, or this tab after its connection ended (a hidden page
+ends it, and its runtime with it), that claims a copy handed before and not taken over from a claim tells it
+`held-message-expired`. Where no tab runs until the copy's rows end, the next one finds the copy gone and tells it
+`held-message-expired` (`held-message-lost` with no lifetime), as a copy no claim held ([limits page](../../../../docs/rallar-alm-limits.md#delivery-and-repeats)). A copy no claim holds when its lifetime ends is told
+when its slot ends, up to 10 s after the lifetime: until then a claim may still find it, and a claim's completion tells
+it only while its slot is stored (`computeALInboundDeliveryCompletionMutations`), so the look tells only a copy whose
+slot is gone. The WS server hands a claimed copy on as before, with no turn added, and writes no longer row.
 
 The rewrite of another message's slot is the `set-buffered` row of a slot on the observed track, in the commit that
 deletes the older slot and under its observation fence over the track's buffered slots, ruled on 2026-12-09 ("Approve,
