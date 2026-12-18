@@ -40,7 +40,7 @@ interface HeldCommit {
     /** Resolves when the commit reaches the hold, with the carriers then admitting the message. */
     readonly reached: Promise<readonly ALDeliveryCarrier[]>;
     release(): void;
-    /** Resolves once a work batch of the admitting carrier, selected after the commit landed, has settled what it claimed. */
+    /** Resolves once a work batch of the admitting carrier, reported after the commit landed, has settled a send of the message. */
     drained(): Promise<void>;
 }
 
@@ -87,8 +87,9 @@ const SESSION_ID = 'a';
  * real carriers, a volatile send, the wire frames themselves, an ordered track, and the RTC-to-WS fallback.
  *
  * Each case holds exactly the commit of its own message, and asserts which carrier's admission it held. A
- * negative assertion runs once a work batch of that carrier, selected after the commit landed, has settled: each
- * control holds and releases the same commit without a cancel and finds its frame on the wire by then.
+ * negative assertion runs once a work batch of that carrier, reported after the commit landed, has settled a send
+ * row of that same message: each control holds and releases the same commit without a cancel and finds its frame
+ * on the wire by then.
  */
 describe('a cancel that lands while a send is admitted to its carrier or waits for its track (queue item 40)', () => {
     it('writes a WS send to the socket by the time its admission has drained when nothing cancels it, the control for the case below', async () => {
@@ -366,47 +367,44 @@ function createCommitHolds(input: CommitHoldsInput): (message: ALMessage) => Hel
 }
 
 function createHeldCommit(input: CommitHoldsInput, msgId: string) {
-    let reach: (carriers: readonly ALDeliveryCarrier[]) => void = () => undefined;
-    let release: () => void = () => undefined;
-    let land: (landing: CommitLanding) => void = () => undefined;
-    const reached = new Promise<readonly ALDeliveryCarrier[]>((resolve) => {
-        reach = resolve;
-    });
-    const released = new Promise<void>((resolve) => {
-        release = resolve;
-    });
-    const landed = new Promise<CommitLanding>((resolve) => {
-        land = resolve;
-    });
+    const reached = Promise.withResolvers<readonly ALDeliveryCarrier[]>();
+    const released = Promise.withResolvers<void>();
+    const landed = Promise.withResolvers<CommitLanding>();
     const run = async (runCommit: () => Promise<void>): Promise<void> => {
         const carriers = input.admissions.read(msgId);
-        reach(carriers);
-        await released;
+        reached.resolve(carriers);
+        await released.promise;
         try {
             await runCommit();
         }
         finally {
             const diagnostics = input.readOutboundDiagnostics(carriers[0]!);
-            land({ diagnostics, landedAt: diagnostics.length });
+            landed.resolve({ diagnostics, landedAt: diagnostics.length });
         }
     };
     const drained = async (): Promise<void> => {
-        const { diagnostics, landedAt } = await landed;
-        await vi.waitFor(() => expect(hasSettledBatchSince(diagnostics, landedAt)).toBe(true));
+        const { diagnostics, landedAt } = await landed.promise;
+        await vi.waitFor(() => expect(hasSettledSendSince(diagnostics, landedAt, msgId)).toBe(true));
     };
-    const held: HeldCommit = { reached, release, drained };
+    const held: HeldCommit = { reached: reached.promise, release: () => released.resolve(), drained };
     return { held, run };
 }
 
-/** Whether a work batch whose selection started at or after `from`, and claimed work, has settled all it claimed. */
-function hasSettledBatchSince(diagnostics: readonly ALOutboundRuntimeDiagnosticsEvent[], from: number): boolean {
-    const later = diagnostics.slice(from);
-    const started = later.find((event) => event.kind === 'effect-drain-started' && event.claimedCount > 0);
-    return started?.kind === 'effect-drain-started' &&
-        later.some((event) =>
-            event.kind === 'effect-drain' && event.lane === started.lane && event.workerId === started.workerId &&
-            event.startedAtMs === started.startedAtMs
-        );
+/**
+ * Whether a work batch reported after `from` settled a send of the message: a send's effect id begins with its
+ * msgId (`toALOutboundAttemptSends`), so another message's batch on the same carrier, such as the earlier one of an
+ * ordered track, does not count. A cancelled send's row is still claimed, and settles as ended.
+ */
+function hasSettledSendSince(
+    diagnostics: readonly ALOutboundRuntimeDiagnosticsEvent[],
+    from: number,
+    msgId: string
+): boolean {
+    const sendPrefix = `send:${encodeURIComponent(msgId)}:`;
+    return diagnostics.slice(from).some((event) =>
+        event.kind === 'effect-drain' &&
+        event.claims.some((claim) => claim.payloadKind === 'send-prepared' && claim.effectId.startsWith(sendPrefix))
+    );
 }
 
 function readSocketMsgIds(fixture: CancelDuringAdmissionFixture): readonly string[] {

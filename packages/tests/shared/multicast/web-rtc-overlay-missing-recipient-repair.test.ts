@@ -258,30 +258,54 @@ describe('the RTC origin retry of a receiver receipt', () => {
     });
 
     // The lost forwarded hop-end (S8-i, D587): the relay's own terminal ACK completes its hop at the origin, so the
-    // origin's view of the tree calls `r` done while `c`, behind it, is still unconfirmed. D587 has a retried copy
+    // origin's view of the tree calls `r` done while `c`, behind it, is still unrecorded. `c`'s hop-end is either its
+    // confirming `delivered` ACK or, for a recipient outside the audience whose `not-subscribed` NACK never reached its
+    // relay, the `subtree-complete-not-subscribed` hop-end that alone records it outside. D587 has a retried copy
     // re-forward the stored child ACKs from the relay's `acks` history; the retry has to reach the completed relay for
     // that to happen, over a bootstrap overlay that carries no adjacency and over an accepted layout that places `c`.
-    it.each([
-        { layout: 'a bootstrap overlay', nextHopsBySessionId: undefined },
-        { layout: 'an accepted layout', nextHopsBySessionId: { a: ['r'], r: ['a', 'c'], c: ['r'] } }
-    ])(
-        'a forwarded hop-end lost on the relay-to-origin hop beside the relay\'s terminal ACK is re-forwarded by the retry over $layout',
-        async ({ nextHopsBySessionId }) => {
-            const snapshot = createOriginSnapshot(['a', 'r', 'c'], 4);
-            const fixture = createRtcOriginOverlayFixture({ snapshot, nextHopPeerIds: ['r'], nextHopsBySessionId });
-            const relay = createRtcRelayOverlayFixture({ selfPeerId: 'r', snapshot, neighbourPeerIds: ['a', 'c'] });
-            const leaf = createRtcRelayOverlayFixture({ selfPeerId: 'c', snapshot, neighbourPeerIds: ['r'] });
-            const message = createOriginReceiverMulticast(`lost-forwarded-hop-end-${nextHopsBySessionId ? 'layout' : 'bootstrap'}`);
+    it.each(
+        [
+            {
+                hopEnd: 'delivered' as const,
+                settled: { confirmedRecipientPeerIds: ['r', 'c'], outsideAudienceRecipientPeerIds: [] }
+            },
+            {
+                hopEnd: 'subtree-complete-not-subscribed' as const,
+                settled: { confirmedRecipientPeerIds: ['r'], outsideAudienceRecipientPeerIds: ['c'] }
+            }
+        ].flatMap((loss) => [
+            { ...loss, layout: 'a bootstrap overlay', nextHopsBySessionId: undefined },
+            { ...loss, layout: 'an accepted layout', nextHopsBySessionId: { a: ['r'], r: ['a', 'c'], c: ['r'] } }
+        ])
+    )(
+        're-forwards a `$hopEnd` hop-end lost beside the relay\'s terminal ACK on the retry over $layout',
+        async ({ hopEnd, settled, nextHopsBySessionId }) => {
+            const chain = await createRelayChain(['a', 'r', 'c'], {});
+            const fixture = createRtcOriginOverlayFixture({
+                snapshot: chain.snapshot,
+                nextHopPeerIds: ['r'],
+                nextHopsBySessionId,
+                publicationCrypto: chain.keys.a
+            });
+            const relay = createRtcRelayOverlayFixture({
+                selfPeerId: 'r',
+                snapshot: chain.snapshot,
+                neighbourPeerIds: ['a', 'c'],
+                publicationCrypto: chain.keys.r
+            });
+            const message = createOriginReceiverMulticast(`lost-forwarded-${hopEnd}-${nextHopsBySessionId ? 'layout' : 'bootstrap'}`);
             await enqueueAndDrain(fixture.manager, message);
             await relay.receive(fixture.channels.r!.sent[0]!, 'a');
-            await leaf.receive((await relay.readSent('c'))[0]!, 'r');
-            for (const ack of (await leaf.readSent('r')).filter(isAck)) {
-                await relay.receive(ack, 'c');
-            }
+            expect(await relay.readSent('c')).toHaveLength(1);
+            const signed = await signTestALReceiptControl(chain.keys.c!, {
+                type: 'ack',
+                payload: toLeafAckPayload(message.id.msgId, hopEnd)
+            });
+            await relay.receive(toLeafControlMessage(signed), 'c');
             // `r` confirms itself, forwards `c`'s hop-end and ends its own hop; the r -> a leg loses only the forwarded one.
             const first = (await relay.readSent('a')).filter(isAck);
-            expect(readAckTuples(first)).toEqual([['r', 'accepted'], ['c', 'delivered'], ['r', 'subtree-complete']]);
-            for (const ack of first.filter((candidate) => readAckTuples([candidate])[0]?.[0] === 'r')) {
+            expect(readAckTuples(first)).toEqual([['r', 'accepted'], ['c', hopEnd], ['r', 'subtree-complete']]);
+            for (const ack of first.filter((candidate) => toControlSubject(candidate) === 'r')) {
                 await fixture.manager.acceptControlMessage(ack);
             }
             expect(fixture.settlements.filter((settlement) => settlement.kind === 'acknowledgement').at(-1)).toMatchObject({
@@ -296,75 +320,7 @@ describe('the RTC origin retry of a receiver receipt', () => {
             expect(fixture.channels.r!.sent).toHaveLength(2);
             await relay.receive(fixture.channels.r!.sent[1]!, 'a');
             const answer = (await relay.readSent('a')).filter(isAck).slice(first.length);
-            expect(readAckTuples(answer).toSorted()).toEqual([['c', 'delivered'], ['r', 'subtree-complete']]);
-            for (const ack of answer) {
-                await fixture.manager.acceptControlMessage(ack);
-            }
-            expect(fixture.settlements.filter((settlement) => settlement.kind === 'acknowledgement').at(-1)).toMatchObject({
-                mode: 'receiver',
-                complete: true,
-                confirmedRecipientPeerIds: ['r', 'c'],
-                unconfirmedRecipientPeerIds: []
-            });
-        }
-    );
-
-    // The relay-authored NACK half of the same loss (D587): a recipient outside the audience whose `not-subscribed` NACK
-    // never reached its relay is recorded outside only by its own `subtree-complete-not-subscribed` hop-end, which the
-    // relay forwards. Lost on the r -> a leg beside the relay's own terminal ACK, the hop-end must come back on a retry
-    // that reaches the completed relay, which re-forwards it from its `acks` history.
-    it.each([
-        { layout: 'a bootstrap overlay', nextHopsBySessionId: undefined },
-        { layout: 'an accepted layout', nextHopsBySessionId: { a: ['r'], r: ['a', 'c'], c: ['r'] } }
-    ])(
-        'a forwarded not-subscribed hop-end lost beside the relay\'s terminal ACK is re-forwarded by the retry over $layout',
-        async ({ nextHopsBySessionId }) => {
-            const chain = await createRelayChain(['a', 'r', 'c'], {});
-            const fixture = createRtcOriginOverlayFixture({
-                snapshot: chain.snapshot,
-                nextHopPeerIds: ['r'],
-                nextHopsBySessionId,
-                publicationCrypto: chain.keys.a
-            });
-            const relay = createRtcRelayOverlayFixture({
-                selfPeerId: 'r',
-                snapshot: chain.snapshot,
-                neighbourPeerIds: ['a', 'c'],
-                publicationCrypto: chain.keys.r
-            });
-            const message = createOriginReceiverMulticast(`lost-not-subscribed-hop-end-${nextHopsBySessionId ? 'layout' : 'bootstrap'}`);
-            await enqueueAndDrain(fixture.manager, message);
-            await relay.receive(fixture.channels.r!.sent[0]!, 'a');
-            const hopEnd = await signTestALReceiptControl(chain.keys.c!, {
-                type: 'ack',
-                payload: toLeafAckPayload(message.id.msgId, 'subtree-complete-not-subscribed')
-            });
-            await relay.receive(toLeafControlMessage(hopEnd), 'c');
-            // `r` confirms itself, forwards `c`'s hop-end and ends its own hop; the r -> a leg loses only the forwarded one.
-            const first = (await relay.readSent('a')).filter(isAck);
-            expect(readAckTuples(first)).toEqual([
-                ['r', 'accepted'],
-                ['c', 'subtree-complete-not-subscribed'],
-                ['r', 'subtree-complete']
-            ]);
-            for (const ack of first.filter((candidate) => toControlSubject(candidate) === 'r')) {
-                await fixture.manager.acceptControlMessage(ack);
-            }
-            expect(fixture.settlements.filter((settlement) => settlement.kind === 'acknowledgement').at(-1)).toMatchObject({
-                confirmedHopPeerIds: ['r'],
-                unconfirmedRecipientPeerIds: ['c'],
-                complete: false
-            });
-
-            await vi.advanceTimersByTimeAsync(ACK_TIMEOUT_MS + 100);
-
-            expect(fixture.channels.r!.sent).toHaveLength(2);
-            await relay.receive(fixture.channels.r!.sent[1]!, 'a');
-            const answer = (await relay.readSent('a')).filter(isAck).slice(first.length);
-            expect(readAckTuples(answer).toSorted()).toEqual([
-                ['c', 'subtree-complete-not-subscribed'],
-                ['r', 'subtree-complete']
-            ]);
+            expect(readAckTuples(answer).toSorted()).toEqual([['c', hopEnd], ['r', 'subtree-complete']]);
             for (const ack of answer) {
                 await fixture.manager.acceptControlMessage(ack);
             }
@@ -373,8 +329,7 @@ describe('the RTC origin retry of a receiver receipt', () => {
             expect(fixture.settlements.filter((settlement) => settlement.kind === 'acknowledgement').at(-1)).toMatchObject({
                 mode: 'receiver',
                 complete: true,
-                confirmedRecipientPeerIds: ['r'],
-                outsideAudienceRecipientPeerIds: ['c'],
+                ...settled,
                 unconfirmedRecipientPeerIds: []
             });
         }
