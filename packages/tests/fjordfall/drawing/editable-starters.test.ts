@@ -1,8 +1,18 @@
 import { expect, it } from 'vitest';
+
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { AREA, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { composeDrawing, drawingLayer, validDrawing } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
-import { addStarter, starterNames, starterVariation } from '../../../../apps/fjordfall/src/layers/editable-starters.ts';
+import {
+    composeDrawing,
+    drawingLayer,
+    validDrawing
+} from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
+import {
+    addStarter,
+    starterNames,
+    starterVariation
+} from '../../../../apps/fjordfall/src/layers/editable-starters.ts';
+
 it('offers a repeatable set of editable silhouettes with varied outlines and colours', () => {
     expect(starterNames).toEqual(['Trout', 'Boat', 'Plane', 'Door', 'Car', 'House', 'Tree']);
     expect(starterVariation('Trout', 0)).toEqual(createTrout());
@@ -19,15 +29,17 @@ it('offers a repeatable set of editable silhouettes with varied outlines and col
 });
 it('keeps a blank drawing simple, and adds to existing ink on a new sheet without replacing the original', () => {
     const car = starterVariation('Car', 2);
-    expect(addStarter(createSketch(), car, 'id')).toEqual(car);
+    const named = { ...car, layerName: 'Rally car' };
+    expect(addStarter(createSketch(), named, 'id')).toStrictEqual(car);
     const original = { ...createTrout(), depth: 4 };
-    const drawing = addStarter(original, car, 'id');
+    const drawing = addStarter(original, named, 'id');
     if (typeof drawing === 'string') {
         throw new Error(drawing);
     }
     expect(drawing.layers?.[0].grid).toEqual(original.grid);
     expect(drawing.layers?.[0].depth).toBe(4);
     expect(drawing.layers?.[1].grid).toEqual(car.grid);
+    expect(drawing.layers?.[1].name).toBe('Rally car');
     expect(validDrawing(drawing)).toBe(true);
 });
 it('retains hidden layers and refuses to flatten block edits or exceed the layer limit', () => {

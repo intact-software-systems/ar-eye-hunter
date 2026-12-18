@@ -1,7 +1,13 @@
 import { createTrout } from '../drawing/create-trout.ts';
 import { GRID_SIZE, type Sketch } from '../drawing/extrusion.ts';
 import { starter, starterPatterns } from '../drawing/guide/starters.ts';
-import { composeDrawing, drawingLayer, layerLimit, type Drawing } from './drawing-layers.ts';
+import {
+    composeDrawing,
+    drawingLayer,
+    layerLimit,
+    type Drawing
+} from './drawing-layers.ts';
+
 export const starterNames = ['Trout', 'Boat', 'Plane', 'Door', 'Car', 'House', 'Tree'] as const;
 
 const patterns = {
@@ -30,6 +36,7 @@ const patterns = {
     ])
 };
 const colours = [9, 8, 6, 5, 7, 11, 10, 3, 4, 2];
+
 export function starterVariation(name: typeof starterNames[number], index: number): Sketch {
     const source = patterns[name];
     if (!index) {
@@ -52,7 +59,12 @@ export function starterVariation(name: typeof starterNames[number], index: numbe
     });
     return { ...source, grid };
 }
-export function addStarter(drawing: Drawing, pattern: Sketch, id: string): Drawing | string {
+
+interface StarterPattern extends Sketch {
+    readonly layerName?: string;
+}
+
+export function addStarter(drawing: Drawing, { layerName, ...pattern }: StarterPattern, id: string): Drawing | string {
     if (!drawing.layers) {
         if (Object.keys(drawing.overrides).length) {
             return 'Keep your block edits. Start another drawing to use a starter.';
@@ -68,6 +80,7 @@ export function addStarter(drawing: Drawing, pattern: Sketch, id: string): Drawi
     if (layers.some((layer) => layer.id === id)) {
         return 'Could not add a layer. Try again.';
     }
-    const layer = { ...drawingLayer(id, layers.length + 1), grid: pattern.grid, depth: pattern.depth };
+    const blank = drawingLayer(id, layers.length + 1);
+    const layer = { ...blank, grid: pattern.grid, depth: pattern.depth, name: layerName ?? blank.name };
     return composeDrawing([...layers, layer]);
 }

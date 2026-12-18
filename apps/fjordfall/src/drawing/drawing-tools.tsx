@@ -9,7 +9,8 @@ import {
     Minus,
     PaintBucket,
     Pencil,
-    Square
+    Square,
+    WandSparkles
 } from 'lucide-react';
 import {
     useContext,
@@ -34,6 +35,7 @@ import type { Studio } from '../world/studio.ts';
 import { DrawingBoard } from './board/drawing-board.tsx';
 import { tools } from './board/stroke.ts';
 import { createTrout } from './create-trout.ts';
+import { DrawingIdeas } from './drawing-ideas.tsx';
 import { createSketch, type Sketch } from './extrusion.ts';
 import { ChallengeGoalContext } from './guide/challenge-hints.tsx';
 import { colours, finishes } from './palette.ts';
@@ -67,6 +69,7 @@ interface SurfaceProps extends DrawingControls {
 }
 
 interface ActionsProps extends DrawingControls {
+    readonly ideas: () => void;
     readonly hideGuide: (() => void) | undefined;
     readonly select: (id: string) => void;
     readonly empty: boolean;
@@ -191,14 +194,14 @@ function ColourStrip({ studio, material, colour }: ColourStripProps) {
     );
 }
 
-export function DrawingTools({ studio }: { readonly studio: Studio; }) {
+function useDrawingTable(studio: Studio) {
     const [start, setStart] = useState<DrawingStart>();
     const [options, change] = useState<DrawingOptions>(defaultDrawingOptions);
-    const [starters, showStarters] = useState(false);
+    const [picker, showPicker] = useState<'starters' | 'ideas'>();
 
     const [frame, fit] = useState(0);
     const [selected, select] = useState('');
-    const { world, drawTool } = studio.snapshot();
+    const { world } = studio.snapshot();
     const layers = studio.selection ? undefined : world.sketch.layers;
     const guide = start?.world === world.id && !studio.selection ? start.guide : undefined;
     const active = layers?.find((layer) => layer.id === selected) ?? layers?.at(-1);
@@ -206,11 +209,11 @@ export function DrawingTools({ studio }: { readonly studio: Studio; }) {
 
     function traceStarter(guide: Sketch) {
         setStart({ world: studio.snapshot().world.id, guide });
-        showStarters(false);
+        showPicker(undefined);
     }
 
-    function finishStarter(id?: string) {
-        showStarters(false);
+    function finish(id?: string) {
+        showPicker(undefined);
         if (id) {
             select(id);
             setStart(undefined);
@@ -218,7 +221,22 @@ export function DrawingTools({ studio }: { readonly studio: Studio; }) {
         }
     }
 
-    const settings = { studio, options, change, fit: () => fit(frame + 1), starters: () => showStarters(true), empty };
+    const settings = {
+        studio,
+        options,
+        change,
+        fit: () => fit(frame + 1),
+        starters: () => showPicker('starters'),
+        empty
+    };
+    return { settings, active, select, guide, start, setStart, picker, showPicker, frame, traceStarter, finish };
+}
+
+export function DrawingTools({ studio }: { readonly studio: Studio; }) {
+    const { settings, active, select, guide, start, setStart, picker, showPicker, frame, traceStarter, finish } =
+        useDrawingTable(studio);
+    const { options, change } = settings;
+    const { world, drawTool } = studio.snapshot();
     return (
         <>
             <DrawingPins {...settings} />
@@ -234,6 +252,7 @@ export function DrawingTools({ studio }: { readonly studio: Studio; }) {
                 />
                 <DrawingActions
                     {...settings}
+                    ideas={() => showPicker('ideas')}
                     active={active}
                     select={select}
                     hideGuide={guide ? () => setStart(undefined) : undefined}
@@ -243,7 +262,8 @@ export function DrawingTools({ studio }: { readonly studio: Studio; }) {
                         <StrokeWidth compact options={options} change={change} />
                     )}
                 </Swatches>
-                {starters && <StarterPicker studio={studio} trace={traceStarter} finish={finishStarter} />}
+                {picker === 'starters' && <StarterPicker studio={studio} trace={traceStarter} finish={finish} />}
+                {picker === 'ideas' && <DrawingIdeas studio={studio} finish={finish} />}
             </main>
         </>
     );
@@ -335,7 +355,9 @@ function DrawingSurface(
     );
 }
 
-function DrawingActions({ studio, options, change, fit, active, starters, select, empty, hideGuide }: ActionsProps) {
+function DrawingActions(
+    { studio, options, change, fit, active, starters, select, empty, hideGuide, ideas }: ActionsProps
+) {
     const goal = useContext(ChallengeGoalContext);
     const sketch = studio.snapshot().world.sketch;
 
@@ -352,6 +374,12 @@ function DrawingActions({ studio, options, change, fit, active, starters, select
                 fit={fit}
             />
             {!studio.selection && <LayerPanel studio={studio} active={active?.id ?? ''} select={select} />}
+            {!studio.selection && !studio.room && !hideGuide && sketch.grid.some(Boolean) && (
+                <button className="try-ideas" aria-label="Make it magical" title="Make it magical" onClick={ideas}>
+                    <WandSparkles />
+                    <span>Make it magical</span>
+                </button>
+            )}
             {!studio.selection && !empty && !sketch.layers && (
                 <button onClick={() => studio.paint(createSketch())}>Clear</button>
             )}
