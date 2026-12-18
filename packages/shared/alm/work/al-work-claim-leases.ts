@@ -6,6 +6,14 @@ import type { ALWorkClaim, ALWorkLease, ALWorkQueuePort, ALWorkRelease } from '.
 /** A failed renewal is tried again this share of the lease later: a few tries before the lease it renews ends. */
 const AL_WORK_RENEWAL_RETRY_LEASE_DIVISOR = 10;
 
+/** The reason a lost claim's signal aborts with: another owner reserved its row since, and runs it again. */
+const AL_WORK_CLAIM_LOST = new DOMException('The claim of its work row was lost to another owner.', 'AbortError');
+
+/** Whether the signal aborted because its claim was lost, not because its work was cancelled or its runtime disposed. */
+export function isALWorkClaimLost(signal: AbortSignal): boolean {
+    return signal.aborted && signal.reason === AL_WORK_CLAIM_LOST;
+}
+
 export namespace ALWorkClaimLeases {
     export interface Dependencies {
         readonly port: Pick<ALWorkQueuePort, 'leaseMs' | 'renewAll'>;
@@ -79,7 +87,7 @@ export class ALWorkClaimLeases {
 
     /** Aborts once the claim of the row at `key` is lost; already aborted for a row this loop holds no claim on. */
     getSignal(key: Key): AbortSignal {
-        return this.live.get(toKeyAsString(key))?.lost.signal ?? AbortSignal.abort();
+        return this.live.get(toKeyAsString(key))?.lost.signal ?? AbortSignal.abort(AL_WORK_CLAIM_LOST);
     }
 
     /** Renews every live claim once any is due; joins a renewal already running. */
@@ -205,7 +213,7 @@ export class ALWorkClaimLeases {
     private lose(key: string, live: ALWorkLiveClaim): void {
         this.live.delete(key);
         this.lostCount += 1;
-        live.lost.abort();
+        live.lost.abort(AL_WORK_CLAIM_LOST);
     }
 
     /** The earliest renewal a live claim is due, or the retry of a failed renewal if later. */

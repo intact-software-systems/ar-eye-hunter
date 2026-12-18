@@ -655,7 +655,10 @@ export namespace ALOutboundMessageRuntime {
         readonly canonicalMessage: ALMessage;
         /** The positions the message's recording read, from which each copy's entry is derived; `null`: none. */
         readonly sentPositions: Readonly<Record<string, number>> | null;
-        /** This message's own signal: `cancel(msgId, traceId)` aborts it directly; disposal aborts every live one. */
+        /**
+         * This message's own signal: `cancel(msgId, traceId)` aborts it directly; disposal aborts every live one; on a
+         * claimed row, the claim's loss aborts it too (`isALWorkClaimLost`).
+         */
         readonly signal: AbortSignal;
         readonly expiresAtMs: number | undefined;
         readonly leaseUntilMs: number | undefined;

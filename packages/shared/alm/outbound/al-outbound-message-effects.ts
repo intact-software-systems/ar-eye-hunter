@@ -5,6 +5,7 @@ import { NonRetryableException } from '../../queuebox/resource-inbox/create-defa
 import { DEFAULT_RESOURCE_INBOX_RETRY_POLICY, retryAfterAttempt } from '../../queuebox/ResourceInboxRetryPolicy.ts';
 import { toError } from '../../resilience/to-error.ts';
 import type { ALDeliveryAdmissionVerdict } from '../delivery/al-delivery-lifecycle.ts';
+import { isALWorkClaimLost } from '../work/al-work-claim-leases.ts';
 import type { ALWorkAttemptResult } from '../work/al-work-loop.ts';
 import type { ALWorkOutcome } from '../work/al-work-queue-port.ts';
 import type {
@@ -240,6 +241,9 @@ export class ALOutboundMessageEffects<TPrepared> {
         send: ALOutboundMessageEffects.PreparedSend<TPrepared>,
         msgId: string
     ): ALWorkOutcome {
+        if (isALWorkClaimLost(send.lifecycle.signal)) {
+            return this.writeLostClaimAttempt(send, false);
+        }
         this.dependencies.settlements({
             kind: 'attempt-settled',
             msgId,
@@ -253,12 +257,36 @@ export class ALOutboundMessageEffects<TPrepared> {
         return { status: 'completed' };
     }
 
+    /**
+     * An attempt its lost claim cancelled: the owner that reserved the row since runs it again, so the message is not
+     * over, and the outcome is discarded with the release the lost claim skips.
+     */
+    private writeLostClaimAttempt(
+        send: ALOutboundMessageEffects.PreparedSend<TPrepared>,
+        submissionAttempted: boolean
+    ): ALWorkOutcome {
+        this.dependencies.settlements({
+            kind: 'attempt-settled',
+            msgId: send.payload.message.msgId,
+            traceId: send.lifecycle.canonicalMessage.id.traceId,
+            attemptId: send.attemptId,
+            outcome: 'cancelled',
+            submissionAttempted,
+            detail: 'The claim of its work row was lost; the owner that holds the row now runs it again.',
+            willRetry: true
+        });
+        return { status: 'not-ready', readyAtMs: this.readNowMs() };
+    }
+
     /** The carrier settled one attempt: its outcome is stated, then the deadline that may end the message. */
     private writeSettledSend(
         send: ALOutboundMessageEffects.PreparedSend<TPrepared>,
         settled: ALOutboundSettledSendResult,
         timing: ALOutboundSettlementTiming
     ): ALWorkOutcome {
+        if (settled.status === 'cancelled' && isALWorkClaimLost(send.lifecycle.signal)) {
+            return this.writeLostClaimAttempt(send, settled.submissionAttempted);
+        }
         const disposition = computeALOutboundSendDisposition(settled, timing);
         const msgId = send.payload.message.msgId;
         const traceId = send.lifecycle.canonicalMessage.id.traceId;

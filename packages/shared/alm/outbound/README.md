@@ -1955,7 +1955,11 @@ states none of its own. Either way, an attempt that already stated `attempt-star
 still terminates with its own `attempt-settled` (`outcome: 'cancelled'`, `willRetry:
 false`) -- stated directly when the abort lands before the carrier runs (inside the
 admission-store reads `writeAttemptedSend` makes first), or by the carrier's own
-settlement when it lands during or after the send. The page remembers the cancel for
+settlement when it lands during or after the send. The loss of the attempt's work claim (a renewal found the
+row reserved by another owner) aborts the same signal, but that attempt states `outcome: 'cancelled'` with
+`willRetry: true` and a detail naming the lost claim, whether the abort lands before the carrier runs or the
+carrier answers `cancelled` to it: the owner that holds the row now runs it again, and the lost claim releases
+nothing. The page remembers the cancel for
 `DEFAULT_AL_REPOSITORY_TTL_MS` (60 minutes, D181), which is its own immediate guard, and the lane that holds
 the message ends it where it is stored, in a commit the cancel starts and `dispose` joins, so the next owner
 drains nothing for it (D752). `handOver(msgId)` aborts the same signal, ends the message the same way and

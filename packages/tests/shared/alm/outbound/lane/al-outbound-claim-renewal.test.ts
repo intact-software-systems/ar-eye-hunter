@@ -9,6 +9,8 @@ import {
 } from 'vitest';
 
 import { newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
+import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import type { ALOutboundRuntimeDiagnosticsEvent } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { AL_OUTBOUND_WORK_LEASE_MS, toALOutboundWorkType } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { createDefaultALOutboundDequeueResilience } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
@@ -127,6 +129,31 @@ describe('an outbound claim its work loop renews', () => {
         expect({ reserved: reserved.entries.length, beforeRenewal, afterRenewal: sendSignals[0].aborted })
             .toEqual({ reserved: 1, beforeRenewal: false, afterRenewal: true });
     });
+
+    it.each<LostPreparedSendStage>(['in-carrier', 'before-carrier'])(
+        'states a prepared send its lost claim aborted %s as cancelled with a retry by the row\'s owner, and releases nothing',
+        async (stage) => {
+            const lost = await startLostPreparedSend(`send-lost-${stage}`, stage);
+
+            expect({
+                settled: lost.settlements.filter((settlement) => settlement.kind === 'attempt-settled').map((settlement) => ({
+                    outcome: settlement.outcome,
+                    detail: settlement.detail,
+                    willRetry: settlement.willRetry
+                })),
+                drain: lost.drains.map((drain) => ({ completed: drain.completedCount, lost: drain.lostClaimCount })).at(-1),
+                status: (await lost.readRow())?.status
+            }).toEqual({
+                settled: [{
+                    outcome: 'cancelled',
+                    detail: 'The claim of its work row was lost; the owner that holds the row now runs it again.',
+                    willRetry: true
+                }],
+                drain: { completed: 0, lost: 1 },
+                status: EntityStatus.COMPLETED
+            });
+        }
+    );
 });
 
 async function startHeldDequeue(text: string): Promise<HeldDequeue> {
@@ -168,4 +195,71 @@ async function startHeldDequeue(text: string): Promise<HeldDequeue> {
     const claimedAtMs = Date.now();
     await runOutboundWorkTask(runtime);
     return { outbox, entry, claimedAtMs, renewedAtMs, authorityReads: () => authorityReads };
+}
+
+/** Where the claim's loss reaches the attempt: in its carrier's send, or in the read before the carrier runs. */
+type LostPreparedSendStage = 'in-carrier' | 'before-carrier';
+
+interface LostPreparedSend {
+    readonly settlements: ALDeliverySettlement[];
+    readonly drains: Extract<ALOutboundRuntimeDiagnosticsEvent, { kind: 'effect-drain'; }>[];
+    readRow(): Promise<ResourceEntry | undefined>;
+}
+
+/**
+ * A prepared send in flight, held at `stage`, whose carrier answers `cancelled` once its signal aborts, as a carrier
+ * does; another owner completes its row, and the lane's renewal finds the claim lost.
+ */
+async function startLostPreparedSend(text: string, stage: LostPreparedSendStage): Promise<LostPreparedSend> {
+    const stores = createDefaultOutboundTestStores();
+    const guardRead = Promise.withResolvers<void>();
+    if (stage === 'in-carrier') {
+        guardRead.resolve();
+    }
+    const readSendGuards = stores.admissionStore.readSendGuards.bind(stores.admissionStore);
+    let guardsRead = false;
+    vi.spyOn(stores.admissionStore, 'readSendGuards').mockImplementation(async (message) => {
+        guardsRead = true;
+        await guardRead.promise;
+        return await readSendGuards(message);
+    });
+    const settlements: ALDeliverySettlement[] = [];
+    const drains: Extract<ALOutboundRuntimeDiagnosticsEvent, { kind: 'effect-drain'; }>[] = [];
+    let started = false;
+    const runtime = createDefaultOutboundTestRuntime({
+        stores,
+        settlements: (settlement) => settlements.push(settlement),
+        diagnostics: (event) => {
+            if (event.kind === 'effect-drain') {
+                drains.push(event);
+            }
+        },
+        planOutgoingMessage: (msg) => ({ msg, dropReasonCode: undefined, lane: 'durable', preparedMessages: [{ peer: 'receiver' }] }),
+        sendPreparedMessage: (_prepared, _phase, lifecycle) => {
+            started = true;
+            return new Promise((resolve) => {
+                lifecycle.signal.addEventListener(
+                    'abort',
+                    () => resolve({ status: 'cancelled', submissionAttempted: false, reason: 'RTC transport owner was disposed.' }),
+                    { once: true }
+                );
+            });
+        }
+    });
+    await runtime.enqueueIfAbsent(createOutboundMessage(text, { ttlMs: TTL_MS }));
+    const drained = runOutboundWorkTask(runtime);
+    await vi.waitFor(() => expect(stage === 'in-carrier' ? started : guardsRead).toBe(true));
+    const reserved = await stores.workQueue.readWorkPage({
+        typeId: toALOutboundWorkType(stores.admissionStore.namespace),
+        status: EntityStatus.RESERVED,
+        maxToRead: 1,
+        order: 'key',
+        cursor: null
+    });
+    const [entry] = reserved.entries;
+    await stores.workQueue.releaseEntries([{ entry, disposition: { status: EntityStatus.COMPLETED, delayMs: null } }]);
+    await vi.advanceTimersByTimeAsync(AL_OUTBOUND_WORK_LEASE_MS / 2 + 100);
+    guardRead.resolve();
+    await drained;
+    return { settlements, drains, readRow: () => stores.workQueue.getItem(entry.key) };
 }
