@@ -351,6 +351,13 @@
 }
 .effect-button span { color: var(--mint); grid-row: span 2; font-size: 14px; }
 .effect-button small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+
+@media (orientation: landscape) and (max-height: 440px) {
+    .play:has(.quick-build) .hud.top .effect-button {
+        left: 52px;
+        max-width: calc(100vw - 120px);
+    }
+}
 .world-effects { display: flex; flex-wrap: wrap; gap: 5px; }
 .inspector .world-effects button {
     flex: 1 1 22%;

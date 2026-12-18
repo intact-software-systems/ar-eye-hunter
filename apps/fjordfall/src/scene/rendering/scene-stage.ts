@@ -33,6 +33,7 @@ import { LostLighthouse } from '../landscape/lost-lighthouse.ts';
 import { alpinePack, readAlpinePack } from '../landscape/meadow/alpine-pack.ts';
 import { Meadow } from '../landscape/meadow/meadow.ts';
 import { Precipitation } from '../landscape/precipitation.ts';
+import type { RainPath } from '../landscape/rain-path.ts';
 import { TerrainMesh } from '../landscape/terrain-mesh.ts';
 import type { GardenPlant } from '../living-garden.ts';
 import { modelSource } from '../model-source.ts';
@@ -102,6 +103,7 @@ export class SceneStage {
     readonly weather = new Precipitation(this.scene);
     readonly markers = new BuildMarkers();
     readonly garden = new Set<GardenPlant>();
+    rainPath?: RainPath;
     readonly cabins = new Map<string, CabinVisit>();
     readonly objects = new Map<string, CreationMesh>();
     readonly atlas = new SurfaceAtlas();

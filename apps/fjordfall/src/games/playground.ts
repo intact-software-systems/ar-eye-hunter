@@ -6,6 +6,7 @@ import { song } from '../rules/tunes.ts';
 import { baseLevel, createTerrain, type TerrainMaterial } from '../terrain/landscapes.ts';
 import { createObject, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
 import { beneathTide } from './beneath-tide.ts';
+import { rainGarden } from './rain-garden.ts';
 
 function singingCove() {
     const island = createTerrain('Archipelago', 256, 715);
@@ -100,7 +101,7 @@ export function playground(world: FjordWorld): FjordWorld {
         sketch: starterVariation('Tree', 18 + index),
         scale: index % 2 ? .6 : 1
     }));
-    return beneathTide({
+    return rainGarden(beneathTide({
         ...world,
         terrain: singingCove(),
         objects: [
@@ -111,5 +112,5 @@ export function playground(world: FjordWorld): FjordWorld {
             ...trees,
             ...shellTrail(world)
         ]
-    });
+    }));
 }

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 
+import { gardenInRain, rainBloom } from '../../games/rain-garden.ts';
 import { ExplorerModel } from '../explorer/explorer-model.ts';
+import { RainPath } from '../landscape/rain-path.ts';
 import { resolveWalkerFeet } from '../landscape/weather-surfaces/snow-tracks.ts';
 
 import type { SceneStage } from './scene-stage.ts';
@@ -36,6 +38,7 @@ export function drawWildlife(stage: SceneStage, { depth, level, reduced }: Weath
     });
 }
 export function drawWeather(stage: SceneStage, { center, seconds, level, reduced, depth }: WeatherView) {
+    drawRainPath(stage);
     for (const plant of stage.garden) {
         plant.draw(stage.daylight.precipitation, seconds, reduced);
     }
@@ -55,4 +58,22 @@ export function drawWeather(stage: SceneStage, { center, seconds, level, reduced
         },
         stage.objects.values()
     );
+}
+
+function drawRainPath(stage: SceneStage) {
+    const lily = stage.playing && stage.objects.get(rainBloom.id)?.root;
+    if (
+        !stage.lastPlay || !lily || !lily.visible || lily.position.x !== rainBloom.x || lily.position.z !== rainBloom.z
+    ) {
+        if (stage.rainPath) {
+            stage.rainPath.visible = false;
+        }
+        return;
+    }
+    if (!stage.rainPath) {
+        stage.rainPath = new RainPath();
+        stage.scene.add(stage.rainPath);
+    }
+    stage.rainPath.visible = true;
+    stage.rainPath.show(gardenInRain(stage.lastPlay, stage.daylight.precipitation));
 }

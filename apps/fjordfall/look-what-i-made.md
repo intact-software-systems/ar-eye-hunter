@@ -169,3 +169,7 @@ Choose **Build → Games → Sandbox** in a spare world. Confirming replaces its
 ### Beneath the tide
 
 Keep going through Singing Cove. Swim straight ahead to ring the **Royal pearl**, pilot the editable **Pearl boat** on the left, or open **Dry stairs** on the right to walk below sea level. Reverse the boat to the landing before stepping out. The gold shells lead home.
+
+### Make it rain
+
+At Singing Cove turn left and follow the flower buds. Walk towards the little cloud and choose **Start Rain**. Look along the open flowers for a gold crown. Try **Stop Rain** after the shower passes. A drawing with the Rain effect can water the lily too.
