@@ -14,7 +14,8 @@ import type { Studio } from '../../world/studio.ts';
 import { createClip, sampleAnimation } from '../animation.ts';
 import { focusTool } from '../selection-draft.ts';
 import { assemble, sides, type Assembly } from './invention.ts';
-import { fitKitPart, workshopKit, type KitChoice } from './workshop-kit.ts';
+import { useJointDrag } from './joint-drag.ts';
+import { attachmentHint, fitKitPart, orientKitPart, workshopKit, type KitChoice } from './workshop-kit.ts';
 import './combine.css';
 
 export function Combine({ studio, item }: RuleFocus) {
@@ -33,7 +34,7 @@ function InventionWorkshop({ studio, item, close }: RuleFocus & { readonly close
     const dialog = useRef<HTMLDialogElement>(null);
     const [base] = useState(item);
     const library = useAvailableDrawings(studio);
-    const [kit] = useState(() => workshopKit(studio.snapshot().world));
+    const [kit] = useState(() => workshopKit(studio.snapshot().world, base));
     useLayoutEffect(() => dialog.current?.showModal(), []);
     return (
         <dialog ref={dialog} className="invention" aria-label="Combine drawings" onCancel={close}>
@@ -78,7 +79,7 @@ function useAssembly({ studio, base, choices, close }: AssemblyProps) {
     const [error, report] = useState('');
     const choice = choices[fit.index];
     const kit = 'kind' in choice ? choice : undefined;
-    const donor = choice.item;
+    const donor = useMemo(() => kit ? orientKitPart(kit, fit.side) : choice.item, [choice, kit, fit.side]);
     const model = useMemo(() => {
         const result = assemble({ base, donor, id, ...fit });
         return kit && typeof result !== 'string' ? fitKitPart(result, kit) : result;
@@ -112,24 +113,6 @@ function useAssembly({ studio, base, choices, close }: AssemblyProps) {
     return { kit, model, donor, error, keep, fit, adjust, test, pose };
 }
 
-function attachmentHint({ kit, fit }: ReturnType<typeof useAssembly>) {
-    switch (kit?.kind) {
-        case 'Door':
-            return 'Interact swings the door without cutting a hole.';
-        case 'Lamp':
-            return 'Interact switches the lamp on or off.';
-        case 'Seat':
-            return 'A decorative seat. Move it into place with the arrows.';
-        case 'Sail':
-            return 'A decorative sail. Try turning the view.';
-        case 'Roof':
-            return fit.divisor === 1 ? 'Move the roof with the arrows.' : 'Try Full for a wider roof.';
-        default:
-            return (fit.pivot === 'Hinge' ? 'Swing at the joint.' : 'Spin around the middle.') +
-                ' Smaller copies lose detail.';
-    }
-}
-
 function usePivotPreview({ model, test, fit }: ReturnType<typeof useAssembly>) {
     return useMemo(() => {
         if (!test || typeof model === 'string') {
@@ -151,6 +134,7 @@ function AssemblyEditor(props: AssemblyProps) {
     const { model, fit, adjust, donor, error, keep, test, pose } = assembly;
     const invalid = typeof model === 'string';
     const tool = usePivotPreview(assembly);
+    const { joint, ...drag } = useJointDrag({ fit, adjust, part: invalid ? undefined : model.parts?.at(-1)?.id });
     const issue = error || (invalid ? model : '');
     return (
         <>
@@ -165,9 +149,10 @@ function AssemblyEditor(props: AssemblyProps) {
                     {choices.map(({ label }, i) => <option key={i} value={i}>{label}</option>)}
                 </select>
             </label>
-            <div className="invention-model">
+            <div className="invention-model" {...drag}>
                 <ModelPreview
                     drawing={invalid ? donor : model}
+                    joint={joint}
                     level={studio.graphics.level}
                     label="Invention preview"
                     tool={tool}
@@ -180,7 +165,8 @@ function AssemblyEditor(props: AssemblyProps) {
             <NudgeCopy {...assembly} />
             {issue ? <small role="alert">{issue}</small> : (
                 <small role="status">
-                    {attachmentHint(assembly)} {studio.snapshot().editing && 'Save as new to keep the original.'}
+                    {attachmentHint(assembly.kit, fit)}{' '}
+                    {studio.snapshot().editing && 'Save as new to keep the original.'}
                 </small>
             )}
             <div className="invention-options">

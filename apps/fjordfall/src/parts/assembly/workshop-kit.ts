@@ -26,7 +26,35 @@ const sail = [
     '     BBB        '
 ];
 
-const pieces = ['Door', 'Roof', 'Lamp', 'Seat', 'Sail'] as const;
+const wing = [
+    '        1117',
+    '     111177 ',
+    '  111177771 ',
+    '7777776611  ',
+    '877766111   ',
+    ' 888666     '
+];
+const foot = [
+    '  22    ',
+    '  22    ',
+    '  33    ',
+    ' 233222 ',
+    '22332222',
+    'B333333B'
+];
+const ear = [
+    ' 55   ',
+    ' 515  ',
+    ' 515  ',
+    '51115 ',
+    '51415 ',
+    '51415 ',
+    ' 51555',
+    ' 5555 '
+];
+
+const pieces = ['Door', 'Roof', 'Lamp', 'Seat', 'Sail', 'Wing', 'Foot', 'Ear'] as const;
+const drawings = { Sail: sail, Ear: ear, Foot: foot };
 
 export interface KitChoice {
     readonly kind: typeof pieces[number];
@@ -36,16 +64,65 @@ export interface KitChoice {
     readonly divisor: Assembly['divisor'];
 }
 
-export function workshopKit(world: FjordWorld): readonly KitChoice[] {
-    return pieces.map((kind): KitChoice => ({
-        kind,
-        label: kind + ' · Kit',
-        item: kind === 'Sail'
-            ? { ...createObject(world, kind, { x: 0, z: 0 }), name: kind, sketch: extrude(sail, 2) }
-            : createVillageDrawing(world, kind),
-        side: kind === 'Door' ? 'Front' : 'Top',
-        divisor: kind === 'Sail' ? 1 : 2
-    }));
+export function attachmentHint(kit: KitChoice | undefined, fit: Pick<Assembly, 'pivot' | 'divisor'>) {
+    switch (kit?.kind) {
+        case 'Door':
+            return 'Interact swings the door without cutting a hole.';
+        case 'Lamp':
+            return 'Drag the joint. Interact switches the lamp on or off.';
+        case 'Wing':
+        case 'Ear':
+        case 'Foot':
+            return 'Drag the dot or use arrows to move the joint. Reset to try again.';
+        case 'Seat':
+            return 'A decorative seat. Move it into place with the arrows.';
+        case 'Sail':
+            return 'A decorative sail. Try turning the view.';
+        case 'Roof':
+            return fit.divisor === 1 ? 'Move the roof with the arrows.' : 'Try Full for a wider roof.';
+        default:
+            return (fit.pivot === 'Hinge' ? 'Swing at the joint.' : 'Spin around the middle.') +
+                ' Smaller copies lose detail.';
+    }
+}
+
+function wingSketch(side: Assembly['side']) {
+    return extrude(side === 'Left' ? wing.map((row) => [...row].reverse().join('')) : wing, 2);
+}
+
+export function workshopKit(world: FjordWorld, base: WorldObject): readonly KitChoice[] {
+    const { minX, maxX, minRow, maxRow } = computeVolume(base.sketch);
+    const span = Math.max(maxX - minX, maxRow - minRow) + 1;
+    const size = span >= 16 ? 1 : span >= 8 ? 2 : 4;
+    const rightSpace = GRID_SIZE - 1 - maxX;
+    const wingSide = rightSpace < wing[0].length / size && minX > rightSpace ? 'Left' : 'Right';
+    return pieces.map((kind): KitChoice => {
+        const label = kind + ' · Kit';
+        if (kind === 'Door' || kind === 'Roof' || kind === 'Lamp' || kind === 'Seat') {
+            return {
+                kind,
+                label,
+                item: createVillageDrawing(world, kind),
+                side: kind === 'Door' ? 'Front' : 'Top',
+                divisor: 2
+            };
+        }
+        const drawing = createObject(world, kind, { x: 0, z: 0 });
+        const sketch = kind === 'Wing' ? wingSketch(wingSide) : extrude(drawings[kind], 2);
+        return {
+            kind,
+            label,
+            item: { ...drawing, name: kind, sketch },
+            side: kind === 'Wing' ? wingSide : kind === 'Foot' ? 'Bottom' : 'Top',
+            divisor: kind === 'Sail' ? 1 : size
+        };
+    });
+}
+
+export function orientKitPart(choice: KitChoice, side: Assembly['side']) {
+    return choice.kind === 'Wing' && side !== choice.side
+        ? { ...choice.item, sketch: wingSketch(side) }
+        : choice.item;
 }
 
 export function fitKitPart(assembled: WorldObject, choice: KitChoice): WorldObject | string {

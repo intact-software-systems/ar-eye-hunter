@@ -113,3 +113,15 @@ look. A single eye or lens drops the separate offsets.
 Check the face against your own colours before you choose **Keep face**.
 For a tiny dot the preview shows more detail than you can see from the
 shore.
+
+### Find a place for wings
+
+Try **Parts → Combine** on a crooked boot. In **Copy from**, choose
+**Wing · Kit**, **Ear · Kit**, **Foot · Kit** or a lamp. The dot marks the
+joint. Drag it a little or use the arrows to change where the piece
+rests. It settles against the drawing when you let go.
+
+Use **Turn view** and **Test pivot** before you attach it. If there is
+no room, try a smaller size, another side or **Reset**. **Cancel**
+leaves the drawing alone. **Attach part** keeps the new piece editable.
+You can also choose one of your own saved drawings.

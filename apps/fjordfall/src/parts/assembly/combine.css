@@ -12,7 +12,21 @@ dialog.invention[open] {
 .invention label { display:flex; align-items:center; gap:8px; }
 .invention select { min-width:0; flex:1; height:44px; }
 .invention-model { position:relative; height:clamp(110px,100dvh - 438px,290px); border-radius:12px; overflow:hidden; background:radial-gradient(ellipse at 50% 60%, #315f79, #0b192f); }
+.invention-model { touch-action:none; cursor:grab; }
+.invention-model:active { cursor:grabbing; }
 .invention-model canvas { position:static; }
+.joint-marker {
+    position:absolute;
+    pointer-events:none;
+    width:14px;
+    height:14px;
+    border-radius:50%;
+    border:3px solid #fff;
+    background:#17d7b5;
+    box-shadow:0 0 0 2px #0b192f;
+    transform:translate(-50%,-50%);
+    translate:var(--joint-drag,0 0);
+}
 .invention-options { display:flex; gap:4px; }
 .invention .invention-options button { flex:1; min-width:0; min-height:44px; padding:2px; font-size:14px; }
 .invention-options button[aria-pressed=true] { background:#24564f; outline:2px solid var(--mint); outline-offset:-2px; }

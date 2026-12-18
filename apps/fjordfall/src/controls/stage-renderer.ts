@@ -19,7 +19,7 @@ export interface TrickPose {
 export type PreviewDrawing = WorldObject | readonly [WorldObject, WorldObject, WorldObject];
 
 export interface TrickStageView {
-    readonly life: LifeStageView;
+    readonly life: LifeStageView & { readonly model: CreationMesh; };
     readonly atlas: SurfaceAtlas;
     readonly animated: boolean;
     draw(pose: TrickPose, light?: 'Day' | 'Night'): void;

@@ -4,6 +4,7 @@ import {
     useState,
     type RefObject
 } from 'react';
+import type { Matrix4 } from 'three';
 
 import type { PartTool } from '../parts/part-selection.ts';
 import { startLifePerformance, type LifePerformance } from '../scene/life-performance.ts';
@@ -104,6 +105,7 @@ export function computeTrickPose(move: TrickMove | undefined, progress: number, 
 }
 
 interface ModelPreviewProps {
+    readonly joint?: { readonly id: string; readonly frame: RefObject<Matrix4 | undefined>; };
     readonly tool?: PartTool;
     readonly light?: 'Day' | 'Night';
     readonly label: string;
@@ -113,8 +115,9 @@ interface ModelPreviewProps {
     readonly paused: boolean;
 }
 
-export function ModelPreview({ drawing, level, paused, label, yaw = 0, light, tool }: ModelPreviewProps) {
+export function ModelPreview({ drawing, level, paused, label, yaw = 0, light, tool, joint }: ModelPreviewProps) {
     const { canvas, stage, failed } = useStage(drawing, level, tool);
+    const marker = useRef<HTMLSpanElement>(null);
     useEffect(() => {
         const preview = stage.current;
         if (!preview) {
@@ -130,5 +133,37 @@ export function ModelPreview({ drawing, level, paused, label, yaw = 0, light, to
             return () => window.clearInterval(timer);
         }
     }, [stage, drawing, paused, level, yaw, light, tool]);
-    return failed ? <p>Preview unavailable</p> : <canvas ref={canvas} aria-label={label} />;
+    useEffect(() => {
+        const view = stage.current?.life;
+        const pin = marker.current;
+        const node = canvas.current;
+        if (!view || !pin || !node || !joint) {
+            return;
+        }
+        const piece = view.model.pieces.find(({ part }) => part?.id === joint.id);
+        if (!piece) {
+            return;
+        }
+        // The piece mesh's local origin is its joint, including in the test pose.
+        const point = piece.pivot.clone();
+        const project = () => {
+            piece.surface.mesh.getWorldPosition(point).project(view.camera);
+            joint.frame.current = piece.surface.mesh.parent?.matrixWorld;
+            pin.style.left = (1 + point.x) * 50 + '%';
+            pin.style.top = (1 - point.y) * 50 + '%';
+        };
+        project();
+        const observer = new ResizeObserver(project);
+        observer.observe(node);
+        return () => {
+            joint.frame.current = undefined;
+            observer.disconnect();
+        };
+    }, [stage, canvas, drawing, level, yaw, tool, joint]);
+    return failed ? <p>Preview unavailable</p> : (
+        <>
+            <canvas ref={canvas} aria-label={label} />
+            {joint && <span ref={marker} role="img" aria-label="Suggested joint" className="joint-marker" />}
+        </>
+    );
 }

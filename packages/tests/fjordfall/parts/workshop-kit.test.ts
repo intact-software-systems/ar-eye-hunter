@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { AREA, computeVolume, MAX_DEPTH } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { adjacentCell, AREA, computeVolume, GRID_SIZE, MAX_DEPTH } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { extrude } from '../../../../apps/fjordfall/src/library/village/village-drawing.ts';
 import { sampleAnimation } from '../../../../apps/fjordfall/src/parts/animation.ts';
 import { assemble } from '../../../../apps/fjordfall/src/parts/assembly/invention.ts';
@@ -13,7 +13,7 @@ const world = createWorld('bay');
 const base = { ...createObject(world, 'house', { x: 0, z: 8 }), sketch: extrude(Array(20).fill('5'.repeat(20)), 6) };
 
 function attach(base: WorldObject, kind: KitChoice['kind']) {
-    const choice = workshopKit(world).find((option) => option.kind === kind)!;
+    const choice = workshopKit(world, base).find((option) => option.kind === kind)!;
     const assembled = assemble({ base, donor: choice.item, side: choice.side, divisor: choice.divisor, id: kind });
     const result = typeof assembled === 'string' ? assembled : fitKitPart(assembled, choice);
     if (typeof result === 'string') {
@@ -22,9 +22,9 @@ function attach(base: WorldObject, kind: KitChoice['kind']) {
     return result;
 }
 
-it('offers five editable attachments for a first drawing without changing its marks', () => {
-    const choices = workshopKit(world);
-    expect(choices.map(({ label }) => label)).toEqual(['Door · Kit', 'Roof · Kit', 'Lamp · Kit', 'Seat · Kit', 'Sail · Kit']);
+it('offers editable attachments for a first drawing without changing its marks', () => {
+    const choices = workshopKit(world, base);
+    expect(choices.map(({ kind }) => kind)).toEqual(['Door', 'Roof', 'Lamp', 'Seat', 'Sail', 'Wing', 'Foot', 'Ear']);
     const before = computeVolume(base.sketch);
     for (const { kind } of choices) {
         const model = attach(base, kind);
@@ -39,6 +39,34 @@ it('offers five editable attachments for a first drawing without changing its ma
     expect(world.objects).toEqual([]);
 });
 
+it.each([['Wing', 0], ['Foot', 2], ['Ear', 3], ['Lamp', 3]] as const)(
+    'seats a %s against a single dot and an asymmetric boot at an editable joint',
+    (kind, support) => {
+        const dot = extrude(['3'], 1);
+        const boot = extrude(['3     ', '3     ', '3     ', '333333'], 3);
+        for (const sketch of [dot, boot]) {
+            const body = { ...base, sketch };
+            const result = attach(body, kind);
+            const part = result.parts![0];
+            expect(part.blocks).toContain(part.pivot);
+            expect(computeVolume(sketch).cells[adjacentCell(part.pivot, support)]).toBe(3);
+            expect(validateWorld({ ...world, objects: [result] })).toEqual([]);
+            if (kind !== 'Lamp' && sketch === dot) {
+                expect(part.blocks.length).toBeLessThanOrEqual(6);
+            }
+        }
+    }
+);
+
+it('offers a left wing at the right edge, with its root against the body', () => {
+    const block = 31 * GRID_SIZE + GRID_SIZE - 1;
+    const edge = { ...base, sketch: { ...world.sketch, depth: 1, overrides: { [block]: 5 } } };
+    const model = attach(edge, 'Wing');
+    const part = model.parts![0];
+    expect(part.pivot).toBe(block - 1);
+    expect(Math.max(...part.blocks.map((b) => b % GRID_SIZE))).toBe(GRID_SIZE - 2);
+});
+
 it('hinges outward and lets the player operate both the door and lamp without replacing earlier parts', () => {
     const house = attach(base, 'Door');
     const door = house.parts![0];
@@ -46,7 +74,7 @@ it('hinges outward and lets the player operate both the door and lamp without re
     expect(door.pivot % 64).toBe(27);
     expect(computeVolume(base.sketch).cells[door.pivot - AREA]).toBe(5);
     expect(sampleAnimation(door.clip!, 1).rotation).toEqual([0, -90, 0]);
-    const lamp = workshopKit(world).find((option) => option.kind === 'Lamp')!;
+    const lamp = workshopKit(world, base).find((option) => option.kind === 'Lamp')!;
     expect(fitKitPart(house, lamp)).toMatch(/new kit part/i);
     const lit = attach(house, 'Lamp');
     expect(lit.parts![0]).toEqual(door);
@@ -68,7 +96,7 @@ it('uses the other edge if necessary and refuses a floating hinge on a narrow po
 });
 
 it('explains why even a quarter door cannot fit when every occupied column reaches the front limit', () => {
-    const donor = workshopKit(world).find((option) => option.kind === 'Door')!.item;
+    const donor = workshopKit(world, base).find((option) => option.kind === 'Door')!.item;
     const sketch = { ...base.sketch, depth: MAX_DEPTH };
     const request = { base: { ...base, sketch }, donor, side: 'Front', divisor: 4, id: 'door' } as const;
     expect(assemble(request)).toMatch(/less depth.*another piece/i);
