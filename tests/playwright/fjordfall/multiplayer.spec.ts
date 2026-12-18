@@ -322,6 +322,7 @@ test('view only invitation refuses edits until the owner grants builder access',
     await page.getByText(/Host controls/).click();
     const role = page.getByRole('combobox', { name: 'Role', exact: true });
     await expect(role).toHaveValue('Spectator');
+    await expect(role.getByRole('option', { name: /Builder.*drive.*carry/i })).toHaveCount(1, { timeout: 1500 });
     await role.selectOption('Builder');
     await page.keyboard.press('Escape');
     await drawDot(guest.page, -80);

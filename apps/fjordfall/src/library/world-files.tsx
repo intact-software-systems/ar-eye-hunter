@@ -13,6 +13,7 @@ import { downloadJson } from './download-json.ts';
 interface WorldFilesProps {
     readonly studio: Studio;
     readonly visible: boolean;
+    readonly failed: boolean;
 }
 
 interface ImportFailure {
@@ -26,11 +27,10 @@ interface WorldImport {
     readonly selectFile: (input: HTMLInputElement) => void;
 }
 
-export function WorldFiles({ studio, visible }: WorldFilesProps) {
+export function WorldFiles({ studio, visible, failed }: WorldFilesProps) {
     const { world, status } = studio.snapshot();
     const section = useRef<HTMLElement>(null);
     const { upload, failure, selectFile } = useWorldImport(studio);
-    const failed = status === 'Retry' || status === 'Conflict';
 
     useLayoutEffect(() => {
         if (visible && (failed || failure)) {
@@ -50,6 +50,7 @@ export function WorldFiles({ studio, visible }: WorldFilesProps) {
                 <button className={failed ? 'primary' : ''} onClick={() => downloadWorld(studio.snapshot().world)}>
                     <Download />Export
                 </button>
+                {status === 'Retry' && <button onClick={() => void studio.files.save()}>Retry</button>}
                 <button disabled={status !== 'Saved'} onClick={() => upload.current?.click()}>
                     <Upload />Import
                 </button>

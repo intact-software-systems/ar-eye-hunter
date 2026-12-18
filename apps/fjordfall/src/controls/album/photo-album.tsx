@@ -23,11 +23,12 @@ interface PhotoAlbumProps {
 interface GalleryProps {
     readonly cards: readonly Postcard[];
     readonly busy: boolean;
+    readonly dismiss: () => void;
     readonly update: (change: AlbumEdit) => Promise<boolean>;
 }
 
 export function PhotoAlbum({ preview, disabled }: PhotoAlbumProps) {
-    const { cards, busy, message, close, update } = useDeviceAlbum();
+    const { cards, busy, message, close, update, dismiss } = useDeviceAlbum();
     const gallery = useRef<HTMLDialogElement>(null);
     useLayoutEffect(() => {
         if ((cards || message) && !gallery.current?.open) {
@@ -61,7 +62,7 @@ export function PhotoAlbum({ preview, disabled }: PhotoAlbumProps) {
                 </div>
                 {message && <p role="status">{message}</p>}
                 {cards && (cards.length
-                    ? <Gallery key={cards[0].id} cards={cards} busy={busy} update={update} />
+                    ? <Gallery key={cards[0].id} cards={cards} busy={busy} dismiss={dismiss} update={update} />
                     : <p>No postcards yet.</p>)}
             </dialog>
         </section>
@@ -72,13 +73,16 @@ function useDeviceAlbum() {
     const [cards, show] = useState<readonly Postcard[]>();
     const [busy, setBusy] = useState(false);
     const [message, report] = useState('');
+    function dismiss() {
+        report('');
+    }
     function close() {
         show(undefined);
-        report('');
+        dismiss();
     }
     async function update(action: AlbumAction) {
         setBusy(true);
-        report('');
+        dismiss();
         try {
             const result = await openOrEditAlbum(action);
             if (result.right) {
@@ -106,7 +110,7 @@ function useDeviceAlbum() {
         }
         return false;
     }
-    return { cards, busy, message, close, update };
+    return { cards, busy, message, close, update, dismiss };
 }
 
 async function openOrEditAlbum(action: AlbumAction) {
@@ -131,7 +135,7 @@ function usePostcardUrl(card: Postcard) {
     return url;
 }
 
-function Gallery({ cards, busy, update }: GalleryProps) {
+function Gallery({ cards, busy, dismiss, update }: GalleryProps) {
     const [position, select] = useState(0);
     const [reading, read] = useState(false);
     const pages = storyPages(cards);
@@ -162,7 +166,17 @@ function Gallery({ cards, busy, update }: GalleryProps) {
             <img src={url} alt="Saved postcard" />
             {reading
                 ? <p className="story-caption">{card.page?.caption}</p>
-                : <PageTools url={url} key={card.id} card={card} count={pages.length} busy={busy} update={update} />}
+                : (
+                    <PageTools
+                        url={url}
+                        key={card.id}
+                        card={card}
+                        count={pages.length}
+                        busy={busy}
+                        dismiss={dismiss}
+                        update={update}
+                    />
+                )}
             {!!pages.length && (
                 <button disabled={busy} onClick={toggle}>{reading ? 'Back to postcards' : 'Read story'}</button>
             )}
@@ -176,7 +190,7 @@ interface PageToolsProps extends Omit<GalleryProps, 'cards'> {
     readonly url?: string;
 }
 
-function PageTools({ url, card, busy, count, update }: PageToolsProps) {
+function PageTools({ url, card, busy, count, dismiss, update }: PageToolsProps) {
     const [mode, show] = useState<'View' | 'Delete' | 'Edit'>('View');
     const { id, page } = card;
     async function change(action: StoryChange['action']) {
@@ -190,12 +204,21 @@ function PageTools({ url, card, busy, count, update }: PageToolsProps) {
     const confirm = mode === 'Delete';
     return (
         <>
+            {confirm && <p role="alert">Delete this postcard?</p>}
             <div className="row">
                 <a href={url} download="Fjordfall.png">Download PNG</a>
                 {confirm && <button disabled={busy} onClick={() => show('View')}>Cancel</button>}
                 <button
                     disabled={busy}
-                    onClick={() => confirm ? void update({ remove: id, expected: page }) : show('Delete')}
+                    onClick={() => {
+                        if (confirm) {
+                            void update({ remove: id, expected: page });
+                        }
+                        else {
+                            dismiss();
+                            show('Delete');
+                        }
+                    }}
                 >
                     {confirm ? 'Confirm delete' : 'Delete postcard'}
                 </button>

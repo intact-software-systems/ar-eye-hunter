@@ -8,6 +8,9 @@ import { chooseWorldFile } from './worlds-controls.ts';
 test('export unsaved edits from Worlds without scrolling and import them after reload', async ({ page }) => {
     await page.setViewportSize({ width: 568, height: 320 });
     await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
     await button(page, 'Worlds').click();
     await failDatabaseOpen(page, 'fjordfall', 'always');
     const name = page.getByLabel('Name', { exact: true });
@@ -21,7 +24,11 @@ test('export unsaved edits from Worlds without scrolling and import them after r
     const dialog = page.getByRole('dialog');
     await expect(dialog).not.toContainText('Saved in this browser');
     await expect(dialog).toContainText(/not saved/i);
-    await expect(button(page, 'Export')).toBeInViewport({ ratio: 1 });
+    await expect(button(page, 'Export')).toBeInViewport({ ratio: 1, timeout: 2500 });
+    await expect(dialog.getByRole('button', { name: 'Retry', exact: true })).toBeInViewport({
+        ratio: 1,
+        timeout: 2500
+    });
     const size = await button(page, 'Export').evaluate((button) => getComputedStyle(button).fontSize);
     expect(parseFloat(size)).toBeGreaterThanOrEqual(12);
     const download = page.waitForEvent('download');

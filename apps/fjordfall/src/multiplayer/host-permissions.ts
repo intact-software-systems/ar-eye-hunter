@@ -12,6 +12,9 @@ export const invitations = {
     'View only': { role: 'Spectator', hint: 'Friends can look around without editing, driving or scoring.' }
 } as const;
 export type Invitation = keyof typeof invitations;
+export function invitationLabel(name: string) {
+    return name === 'View only' ? 'Watch · can keep a copy' : name;
+}
 export interface Membership {
     readonly role: typeof roles[number];
     readonly team: string;
@@ -157,9 +160,9 @@ export class HostPermissions {
         }
         this.permissionsChanged?.();
     }
-    possessionAllowed(id: string) {
+    possessionAllowed(id: string, proposed?: Membership['role']) {
         const member = this.members.get(id);
-        return !!member && member.role !== 'Spectator' && !this.restrictedPlayers.has(member.principalId);
+        return !!member && (proposed ?? member.role) !== 'Spectator' && !this.restrictedPlayers.has(member.principalId);
     }
     canDrive(id: string, object: string) {
         return this.canPossess(id, object, 'drive');

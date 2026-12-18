@@ -15,7 +15,7 @@ import type { FjordWorld } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { ChooseDrawings } from './choose-drawings.tsx';
 import type { Login } from './connect-room.ts';
-import { invitations, type Invitation } from './host-permissions.ts';
+import { invitationLabel, invitations, type Invitation } from './host-permissions.ts';
 import { MakeGift } from './make-gift.tsx';
 import { RoomSession } from './room-session.ts';
 import './together.css';
@@ -223,6 +223,7 @@ function HostSettings({ stage, world, invitation, setInvitation, capacity, setCa
                 )}
             <label>
                 Invitation preset<select
+                    className="invitation-preset"
                     autoFocus
                     value={invitation}
                     onChange={(event) => {
@@ -232,11 +233,13 @@ function HostSettings({ stage, world, invitation, setInvitation, capacity, setCa
                         }
                     }}
                 >
-                    {Object.keys(invitations).map((name) => <option key={name}>{name}</option>)}
+                    {Object.keys(invitations).map((name) => (
+                        <option key={name} value={name}>{invitationLabel(name)}</option>
+                    ))}
                 </select>
             </label>
             <small aria-live="polite">New friends start as {role}. {hint}</small>
-            <small>Guests can save an editable copy, even with View only.</small>
+            <small>Guests can save an editable copy, even while watching.</small>
             {!stage && (
                 <>
                     <label>

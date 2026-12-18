@@ -14,6 +14,7 @@ test('host choices survive a trip to Join and clearing the code cannot host', as
     const preset = page.getByLabel('Invitation preset');
     const capacity = page.getByLabel('Room capacity');
     await expect(preset).toHaveValue('View only');
+    await expect(preset.locator('option:checked')).toContainText(/watch.*copy/i, { timeout: 1500 });
     const include = page.getByLabel('Include my drawing canvas');
     await expect(include).not.toBeChecked();
     await expect(page.getByText(/Guests can save an editable copy/)).toBeVisible();

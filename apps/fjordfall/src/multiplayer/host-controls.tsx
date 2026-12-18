@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Thumbnail } from '../rules/target-picker.tsx';
 import { buildAreas } from './build-area.ts';
 import {
+    invitationLabel,
     roles,
     type Membership,
     type ObjectAccess
@@ -43,7 +44,7 @@ export function HostControls({ room }: { room: RoomSession; }) {
     return (
         <details>
             <summary>Host controls · {access.members.size}/{access.capacity}</summary>
-            <p>You are the owner. New guests join with {access.invitation}.</p>
+            <p>You are the owner. New guests join with {invitationLabel(access.invitation)}.</p>
             <label>
                 Review workshop changes<input
                     type="checkbox"
@@ -102,7 +103,11 @@ function GuestControls({ room, refresh }: PermissionProps) {
         return (
             <fieldset key={id}>
                 <legend>Guest {index + 1} · {id.slice(-6)}</legend>
-                <GuestRole role={member.role} change={change} />
+                <GuestRole
+                    role={member.role}
+                    canPossess={(role) => access.possessionAllowed(id, role)}
+                    change={change}
+                />
                 <GuestArea
                     room={room}
                     refresh={refresh}
@@ -140,10 +145,11 @@ function GuestControls({ room, refresh }: PermissionProps) {
 
 interface GuestRoleProps {
     readonly role: Membership['role'] | 'Owner';
+    canPossess(role: Membership['role']): boolean;
     change(patch: Partial<Membership>): void;
 }
 
-function GuestRole({ role, change }: GuestRoleProps) {
+function GuestRole({ role, canPossess, change }: GuestRoleProps) {
     return (
         <label>
             Role<select
@@ -155,7 +161,11 @@ function GuestRole({ role, change }: GuestRoleProps) {
                     }
                 }}
             >
-                {roles.map((role) => <option key={role}>{role}</option>)}
+                {roles.map((role) => (
+                    <option key={role} value={role}>
+                        {role} · {canPossess(role) ? 'drive and carry' : 'no driving or carrying'}
+                    </option>
+                ))}
             </select>
         </label>
     );

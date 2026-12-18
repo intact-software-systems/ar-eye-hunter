@@ -30,6 +30,8 @@ dialog[open]:has(.room-setup, .room-choice) {
 }
 
 .together select, .together input { width: 56%; padding-inline: 8px; }
+.together label:has(.invitation-preset) { display: grid; grid-template-columns: minmax(0, 1fr); }
+.together .invitation-preset { width: 100%; }
 .room-setup input[type=checkbox] { width: 44px; }
 .together label { min-height: 48px; }
 .room-actions { display: flex; gap: 8px; }

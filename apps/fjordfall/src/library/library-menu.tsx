@@ -60,6 +60,9 @@ function WorldsDialog({ studio, menu, home }: LibraryMenuProps) {
     const back = useRef<HTMLButtonElement>(null);
     const close = () => menu.current?.close();
     const room = studio.room;
+    const { status } = studio.snapshot();
+    const failed = status === 'Retry' || status === 'Conflict';
+    const files = !room && <WorldFiles key="files" studio={studio} visible={visible} failed={failed} />;
     const title = room ? 'Shared world' : 'Local worlds';
 
     return (
@@ -87,6 +90,7 @@ function WorldsDialog({ studio, menu, home }: LibraryMenuProps) {
                     <WorldsHeading close={close} title={title}>
                         {!room && <button onClick={home}>Home</button>}
                     </WorldsHeading>
+                    {failed && files}
                     <WorldList
                         studio={studio}
                         close={close}
@@ -94,6 +98,7 @@ function WorldsDialog({ studio, menu, home }: LibraryMenuProps) {
                         filtered={filtered}
                         filter={filter}
                     />
+                    {!failed && files}
                     {room
                         ? <SharedWorld studio={studio} room={room} close={close} />
                         : <LocalWorlds studio={studio} visible={visible} close={close} />}
@@ -156,7 +161,6 @@ function LocalWorlds({ studio, visible, close }: LocalWorldsProps) {
     const locked = studio.snapshot().status !== 'Saved';
     return (
         <>
-            <WorldFiles studio={studio} visible={visible} />
             <LibraryPanel visible={visible} studio={studio} close={close}>
                 <Together studio={studio} />
             </LibraryPanel>
