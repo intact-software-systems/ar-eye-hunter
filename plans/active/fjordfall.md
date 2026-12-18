@@ -1,5 +1,9 @@
 # Fjordfall • draw something, then step inside
 
+[The Living Storybook](fjordfall-the-living-storybook.md) follows a curious
+friend from a crooked windmill to a bridge the player builds and an
+adventure they can make for someone else.
+
 [The Magic Workshop](../../apps/fjordfall/magic-workshop.md) lets a player
 watch a drawing rise from paper, turn it on a phone, compare shapes and
 keep selected holes. Thin one wing, taper a boat from above, paint around

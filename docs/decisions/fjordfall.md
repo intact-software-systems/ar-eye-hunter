@@ -162,3 +162,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ158](fjordfall/fj158.md#fj158) Refine the existing surface and keep guides temporary — In force
 - [FJ159](fjordfall/fj159.md#fj159) Let familiar friends inspire a second drawing in solo play — In force
 - [FJ160](fjordfall/fj160.md#fj160) Protect the original through drawing, exhibition and performance — In force
+- [FJ161](fjordfall/fj161.md#fj161) Lead The Living Storybook with a curious friend and a discovered crossing — In force
