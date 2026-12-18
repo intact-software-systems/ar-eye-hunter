@@ -29,6 +29,7 @@ import {
     swimTrial,
     type SwimRecipe
 } from './prepare-island.ts';
+import { LoopEditor } from './swim-path.tsx';
 import { useWorkshopNavigation } from './use-workshop-navigation.ts';
 import {
     Awakening,
@@ -237,13 +238,13 @@ function WorkshopSession(props: SessionProps) {
                 <button onClick={close}>Cancel</button>
             </div>
             {area || recipes ? <WorkshopChoices {...workshop} /> : (
-                <>
+                <LoopEditor>
                     {welcome && greeting
                         ? <Awakening studio={studio} item={source} finish={finish} />
                         : <WorkshopPreview {...workshop} replay={welcome ? replay : undefined} />}
 
                     <WorkshopControls {...workshop} finish={finish} />
-                </>
+                </LoopEditor>
             )}
         </WorkshopFeedback>
     );

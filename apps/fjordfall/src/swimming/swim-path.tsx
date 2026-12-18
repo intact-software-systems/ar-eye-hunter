@@ -1,5 +1,19 @@
+import { createContext, useContext, useState, type ReactNode } from 'react';
+
 import type { SwimPoint } from '../play/swimming/swim.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
+
+interface Selection {
+    readonly selected: number | undefined;
+    readonly select: (index: number | undefined) => void;
+}
+
+export const LoopSelection = createContext<Selection | undefined>(undefined);
+
+export function LoopEditor({ children }: { readonly children: ReactNode; }) {
+    const [selected, select] = useState<number>();
+    return <LoopSelection.Provider value={{ selected, select }}>{children}</LoopSelection.Provider>;
+}
 
 const directions = [
     { label: 'Add left', x: -1, z: 0 },
@@ -38,18 +52,11 @@ export function SwimPath({ fish, route, change, undo, editing, setEditing }: Pat
 export function SwimLoop({ fish, route, change, clear, undo }: LoopProps) {
     const last = route.at(-1) ?? { x: fish.x, z: fish.z, depth: .12 };
     const full = route.length >= 32;
-    const radius = Math.max(1, ...route.map((point) => Math.hypot(point.x - fish.x, point.z - fish.z)));
-    const scale = 6 / radius;
-    const points = [fish, ...route, fish].map((p) => (p.x - fish.x) * scale + ',' + (p.z - fish.z) * scale).join(' ');
     return (
         <fieldset>
             <legend>Swim loop · {route.length}/32 points</legend>
             <div className="row">
-                <svg aria-label="Path from above" viewBox="-8 -8 16 16" width="90" height="90">
-                    <polyline points={points} stroke="var(--mint)" strokeWidth=".5" fill="none" />
-                    <circle r=".75" fill="white" />
-                    <circle cx={(last.x - fish.x) * scale} cy={(last.z - fish.z) * scale} r=".6" fill="orange" />
-                </svg>
+                <PathMap fish={fish} route={route} />
                 <span>
                     {full ? 'Remove the last point to add another.' : 'Tap to add.'}{' '}
                     Drag a point or select it and tap to move. Depth {last.depth} m
@@ -75,5 +82,53 @@ export function SwimLoop({ fish, route, change, clear, undo }: LoopProps) {
                 <button disabled={!clear} onClick={clear}>Clear path</button>
             </div>
         </fieldset>
+    );
+}
+
+function PathMap({ fish, route }: Pick<LoopProps, 'fish' | 'route'>) {
+    const [expanded, expand] = useState(false);
+    const selected = useContext(LoopSelection)?.selected;
+    const radius = Math.max(1, ...route.map((point) => Math.hypot(point.x - fish.x, point.z - fish.z)));
+    const scale = 60 / radius;
+    const points = route.map((p) => ({ x: (p.x - fish.x) * scale, y: (p.z - fish.z) * scale }));
+    const marker = selected === undefined ? undefined : points[selected];
+    return (
+        <button
+            className="path-map"
+            aria-label={expanded ? 'Shrink path map' : 'Enlarge path map'}
+            aria-expanded={expanded}
+            onClick={() => expand(!expanded)}
+        >
+            <svg aria-label="Path from above" viewBox="-80 -80 160 160">
+                <polyline
+                    points={'0,0 ' + points.map((p) => p.x + ',' + p.y).join(' ') + ' 0,0'}
+                    stroke="var(--mint)"
+                    strokeWidth="4"
+                    fill="none"
+                />
+                <circle r="7" fill="white" />
+                {points.map((point, index) => (
+                    <circle
+                        key={index}
+                        cx={point.x}
+                        cy={point.y}
+                        r="5"
+                        fill={index === points.length - 1 ? 'orange' : 'white'}
+                    />
+                ))}
+                {marker && selected !== undefined && (
+                    <g transform={'translate(' + marker.x + ' ' + marker.y + ')'}>
+                        <circle r="13" fill="orange" stroke="white" strokeWidth="2" />
+                        <text y="5" fontSize="15" textAnchor="middle" fill="#102033">{selected + 1}</text>
+                    </g>
+                )}
+                <path
+                    d={expanded ? 'M49 -69v20h20M49 -49L72 -72' : 'M52 -72h20v20M72 -72L49 -49'}
+                    fill="none"
+                    stroke="white"
+                    strokeWidth="4"
+                />
+            </svg>
+        </button>
     );
 }

@@ -64,18 +64,18 @@ function suggestedMovement(source: WorldObject): CompanionMovement {
 
 function launchHint(kind: LaunchKind | undefined, model: WorldObject, companion: CompanionMovement | undefined) {
     if (companion === 'Swim') {
-        return 'Choose a home near open water. Try Archipelago. Your companion waits until you reach water.';
+        return 'Meet your companion near open water. Try Archipelago. It waits until you reach water.';
     }
     if (companion === 'Ground' && jsonEquals(model.sketch.grid, starterVariation('Trout', 0).grid)) {
-        return 'Try swimming with your trout. Choose Swim, then Archipelago.';
+        return 'Meet your trout. Try swimming together. Choose Swim, then Archipelago.';
     }
     if (companion) {
-        return 'Choose how your companion follows you. The original keeps its rules.';
+        return 'Meet a copy that follows you between worlds. Your original stays here.';
     }
     if (kind === 'Vehicle' && model.travelDesign?.gait) {
-        return model.travelDesign.gait.kind;
+        return model.travelDesign.gait.kind + ' as a copy of your drawing.';
     }
-    return kind ?? 'Choose how to enter the world with a copy.';
+    return kind ? launches[kind].hint : 'Choose how to enter the world with a copy.';
 }
 
 interface PlacementInput {

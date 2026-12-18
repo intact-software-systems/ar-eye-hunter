@@ -24,26 +24,26 @@ export const launches = {
         ability: 'Fly',
         surface: 'Air',
         action: 'Take flight',
-        hint: 'Start in the air. Steer and descend to land.'
+        hint: 'Fly a copy. Steer and descend to land.'
     },
     Vehicle: {
         ability: 'Drive',
         surface: 'Road',
         action: 'Start driving',
-        hint: 'Start behind the wheel. Steer and accelerate.'
+        hint: 'Drive a copy. Steer and accelerate.'
     },
-    Boat: { ability: 'Float', surface: 'Water', action: 'Set sail', hint: 'Start aboard. Steer across open water.' },
+    Boat: { ability: 'Float', surface: 'Water', action: 'Set sail', hint: 'Sail a copy across open water.' },
     Companion: {
         ability: 'Follow',
         surface: 'Land',
         action: 'Meet companion',
-        hint: 'Follows you in this world only.'
+        hint: 'Meet a copy that follows you in this world only.'
     },
     Building: {
         ability: undefined,
         surface: 'Land',
         action: 'Visit building',
-        hint: 'Start on foot facing your building.'
+        hint: 'Visit a copy of your building on foot.'
     }
 } as const;
 

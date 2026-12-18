@@ -8,9 +8,10 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 
 import { swimIssue } from '../play/swimming/swim-issue.ts';
 import { swimModes, type Swimming, type SwimPoint } from '../play/swimming/swim.ts';
+import { MovementSpeed } from '../world/build/physical-properties.tsx';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
-import { SwimLoop } from './swim-path.tsx';
+import { LoopEditor, SwimLoop } from './swim-path.tsx';
 import { SwimPreview } from './swim-preview.tsx';
 import './swim-workshop.css';
 import './edit-swimming.css';
@@ -30,6 +31,7 @@ interface SwimEdit {
     readonly issue: string;
     readonly notice: string;
     readonly change: (points: readonly SwimPoint[]) => void;
+    readonly setSpeed: (speed: number) => void;
     readonly undo: (() => void) | undefined;
     readonly done: () => void;
     readonly choose: (mode: Swimming['mode']) => void;
@@ -54,7 +56,11 @@ export function EditSwimming({ studio, item }: SwimmingProps) {
                 className="swim-workshop edit-swimming"
                 onClose={() => open(undefined)}
             >
-                {draft && <SwimmingSession studio={studio} item={draft} close={() => dialog.current?.close()} />}
+                {draft && (
+                    <LoopEditor>
+                        <SwimmingSession studio={studio} item={draft} close={() => dialog.current?.close()} />
+                    </LoopEditor>
+                )}
             </dialog>
         </>
     );
@@ -68,6 +74,7 @@ export function toSwimEditWorld(source: FjordWorld, fish: WorldObject): FjordWor
 function useSwimEdit({ studio, item, close }: SessionProps): SwimEdit {
     const [source] = useState(() => studio.snapshot().world);
     const [mode, choose] = useState(item.swim!.mode);
+    const [speed, setSpeed] = useState(item.speed);
     const [history, record] = useState<readonly (readonly SwimPoint[])[]>([item.swim!.route]);
     const [notice, report] = useState('');
     const route = history.at(-1)!;
@@ -78,8 +85,8 @@ function useSwimEdit({ studio, item, close }: SessionProps): SwimEdit {
             mode,
             route: mode === 'Follow path' ? route : mode === original.mode ? original.route : []
         };
-        return { ...item, swim };
-    }, [item, mode, route]);
+        return { ...item, swim, speed };
+    }, [item, mode, route, speed]);
     const world = useMemo(() => toSwimEditWorld(source, fish), [source, fish]);
     const issue = swimIssue(fish, source);
     function change(points: readonly SwimPoint[]) {
@@ -95,7 +102,8 @@ function useSwimEdit({ studio, item, close }: SessionProps): SwimEdit {
             report('This draft changed. Cancel and reopen swimming.');
             return;
         }
-        if (!issue && (jsonEquals(item.swim, fish.swim) || studio.update(fish))) {
+        const unchanged = speed === item.speed && jsonEquals(item.swim, fish.swim);
+        if (!issue && (unchanged || studio.update(fish))) {
             close();
         }
         else {
@@ -103,11 +111,11 @@ function useSwimEdit({ studio, item, close }: SessionProps): SwimEdit {
         }
     }
     const undo = history.length > 1 ? () => record(history.slice(0, -1)) : undefined;
-    return { fish, world, issue, notice, change, undo, done, choose };
+    return { fish, world, issue, notice, change, undo, done, choose, setSpeed };
 }
 
 function SwimmingSession(props: SessionProps) {
-    const { fish, world, issue, notice, change, undo, done, choose } = useSwimEdit(props);
+    const { fish, world, issue, notice, change, undo, done, choose, setSpeed } = useSwimEdit(props);
     const { mode, route } = fish.swim;
     const following = mode === 'Follow path';
     const [paused, pause] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -151,6 +159,7 @@ function SwimmingSession(props: SessionProps) {
                         undo={undo}
                     />
                 )}
+                <MovementSpeed speed={fish.speed} change={setSpeed} />
             </div>
         </>
     );

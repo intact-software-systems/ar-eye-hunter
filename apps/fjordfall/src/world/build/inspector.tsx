@@ -28,7 +28,7 @@ import { BrushTools } from './brush-tools.tsx';
 import { BuildTray } from './build-tray.tsx';
 import { GroupTools, toggleMember } from './group-tools.tsx';
 import { MachineConnections, MachineTrace } from './machine-connections.tsx';
-import { PhysicalProperties } from './physical-properties.tsx';
+import { MovementSpeed, PhysicalProperties } from './physical-properties.tsx';
 import { signalPick, TraceSignal } from './trace-signal.tsx';
 
 function Properties({ studio, item }: RuleFocus) {
@@ -42,15 +42,7 @@ function Properties({ studio, item }: RuleFocus) {
                     onChange={() => studio.update({ ...item, solid: !item.solid })}
                 />
             </label>
-            <label>
-                Speed · {item.speed} m/s<input
-                    type="range"
-                    min="1"
-                    max="16"
-                    value={item.speed}
-                    onChange={(event) => studio.update({ ...item, speed: Number(event.target.value) })}
-                />
-            </label>
+            <MovementSpeed speed={item.speed} change={(speed) => studio.update({ ...item, speed })} />
             <label>
                 Forward<select
                     value={item.forward}

@@ -74,6 +74,27 @@ function CargoSettings({ item, studio }: RuleFocus) {
     );
 }
 
+interface MovementSpeedProps {
+    readonly speed: number;
+    readonly max?: number;
+    readonly change: (speed: number) => void;
+}
+
+export function MovementSpeed({ speed, max = 16, change }: MovementSpeedProps) {
+    return (
+        <label>
+            Speed · {speed} m/s<input
+                type="range"
+                min={1}
+                max={max}
+                value={speed}
+                aria-valuetext={speed + ' m/s'}
+                onChange={(event) => change(event.target.valueAsNumber)}
+            />
+        </label>
+    );
+}
+
 export function PhysicalProperties({ item, studio }: RuleFocus) {
     const { physics: override, ...preset } = item;
     const { material, ...automatic } = preset;

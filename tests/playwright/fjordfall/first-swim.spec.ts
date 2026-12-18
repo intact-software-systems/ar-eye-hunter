@@ -77,6 +77,8 @@ test('adjust speed without replacing the preview graphics context', async ({ pag
     await button(page, 'Make 3D').click();
     await button(page, 'Bring to life').click();
     await button(page, 'Swim').click();
+    await expect(page.getByText(/Your copy needs water/)).toBeInViewport({ timeout: 1600 });
+    await picture(page, 'why-world');
     const canvas = page.getByLabel('Swimming preview');
     await canvas.evaluate((node: HTMLCanvasElement) => {
         const getContext = node.getContext.bind(node);

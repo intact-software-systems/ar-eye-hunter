@@ -93,7 +93,10 @@ export function LoopHandle({ index, position, selected, choose, nudge, move, dro
             }}
         >
             <rect x="-12" y="-12" width="24" height="24" fill="transparent" />
-            <circle r="7" stroke="white" strokeWidth="2" fill={selected ? 'orange' : 'var(--mint)'} />
+            <circle r={selected ? 11 : 7} stroke="white" strokeWidth="2" fill={selected ? 'orange' : 'var(--mint)'} />
+            {selected && (
+                <text y="4" fontSize="12" fontWeight="bold" textAnchor="middle" fill="#102033">{index + 1}</text>
+            )}
         </g>
     );
 }

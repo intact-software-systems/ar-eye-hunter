@@ -49,6 +49,19 @@ dialog.swim-workshop {
 .swim-workshop fieldset span {
     flex: 1;
 }
+.swim-workshop fieldset .path-map {
+    flex: none;
+    padding: 0;
+    margin-inline: auto;
+}
+.swim-workshop fieldset .path-map[aria-expanded=true] svg {
+    width: min(60vw, 220px);
+    height: min(60vw, 220px);
+}
+.swim-workshop fieldset:has(.path-map[aria-expanded=true]) .row:first-of-type {
+    display: grid;
+    justify-items: center;
+}
 
 .release-controls output {
     display: block;

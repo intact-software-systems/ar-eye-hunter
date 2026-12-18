@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { RecipeEditor } from '../abilities/recipes/recipe-editor.tsx';
 import { LifeStage } from '../controls/trick-stage.tsx';
 import { WorldChoices } from '../terrain/world-choices.tsx';
+import { MovementSpeed } from '../world/build/physical-properties.tsx';
 import type { FjordWorld } from '../world/fjord-world.ts';
 import { FinEditor, startFinEdit } from './fin-editor.tsx';
 import { MotionPicker } from './motion-picker.tsx';
@@ -179,17 +180,7 @@ function SwimSettings({ source, editFin, design, setDesign, recipe, change, setS
                 choose={(personality) => change({ ...recipe, personality })}
             />
             <RestControls schedule={recipe.schedule} change={(schedule) => change({ ...recipe, schedule })} />
-            <label>
-                Speed{' '}
-                <input
-                    type="range"
-                    min={1}
-                    max={8}
-                    value={recipe.speed}
-                    onChange={(event) => change({ ...recipe, speed: event.target.valueAsNumber })}
-                />
-                {recipe.speed} m/s
-            </label>
+            <MovementSpeed speed={recipe.speed} max={8} change={(speed) => change({ ...recipe, speed })} />
             <div className="row">
                 <button aria-pressed={!recipe.nearby} onClick={() => change({ ...recipe, nearby: false })}>
                     Free swim
@@ -198,6 +189,7 @@ function SwimSettings({ source, editFin, design, setDesign, recipe, change, setS
                     Stay nearby
                 </button>
             </div>
+            <small>Your copy needs water to swim. Pick a world with room for its path.</small>
             <button className="primary" onClick={() => setStep(2)}>Choose world</button>
         </div>
     );

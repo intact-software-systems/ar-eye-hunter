@@ -1,4 +1,5 @@
 import {
+    useContext,
     useEffect,
     useRef,
     useState
@@ -10,6 +11,7 @@ import type { SwimPoint } from '../play/swimming/swim.ts';
 import { nearClip, verticalFovDegrees } from '../play/visibility.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import { LoopHandle } from './loop-handle.tsx';
+import { LoopSelection } from './swim-path.tsx';
 
 export function loopView(fish: WorldObject) {
     const radius = Math.max(3, ...fish.swim!.route.map((p) => Math.hypot(p.x - fish.x, p.z - fish.z, p.depth)));
@@ -50,13 +52,13 @@ function useLoopEditor({ world, change }: LoopProps) {
 
     const route = fish.swim!.route;
     const { overlay, size, camera, start } = useLoopCamera(fish);
-    const [selected, select] = useState<number>();
+    const { selected, select } = useContext(LoopSelection)!;
     const [drag, preview] = useState<{ index: number; x: number; y: number; }>();
     useEffect(() => {
         setNotice('');
         select(undefined);
         preview(undefined);
-    }, [fish]);
+    }, [fish, select]);
     function commit(point: SwimPoint, index?: number) {
         if (index === undefined && route.length >= 32) {
             setNotice('Remove the last point to make room.');

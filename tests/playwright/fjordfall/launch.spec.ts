@@ -19,9 +19,14 @@ for (
     test('launch as ' + kind + ' from a drawing', async ({ page }) => {
         await page.goto('/#studio');
         for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Launch as…', kind]) {
-            await button(page, name).click({ timeout: 3500 });
+            await button(page, name).click();
         }
         const destination = kind === 'Boat' ? 'Archipelago' : 'Fjordfall · 0 objects';
+        if (kind === 'Vehicle' || kind === 'Companion') {
+            await expect(page.getByText(kind === 'Vehicle' ? /Drive a copy/ : /Meet a copy/).filter({ visible: true }))
+                .toBeInViewport({ timeout: 1800 });
+            await picture(page, 'copy-' + kind);
+        }
         await button(page, destination).click();
         await expect(page.getByLabel(kind + ' placement preview')).toBeVisible();
         await button(page, 'Turn creation').click();

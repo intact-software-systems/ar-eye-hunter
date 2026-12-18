@@ -68,6 +68,9 @@ test('revise the selected swimmer’s loop, recover an invalid path and resume a
     expect(await dialog.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
     await expect(page.getByLabel('Edit loop in 3D')).toBeVisible();
     await picture(page, 'edit-loop');
+    const speed = page.getByRole('slider', { name: /Speed/ });
+    await expect(speed).toHaveValue('3', { timeout: 1600 });
+    await speed.fill('5');
     await button(page, 'Done').click();
     await button(page, 'Apply changes').click();
     await expect(button(page, 'Saved')).toBeVisible();
@@ -81,7 +84,7 @@ test('revise the selected swimmer’s loop, recover an invalid path and resume a
     ];
     expect((await worldFile(page)).world).toEqual({
         ...before,
-        objects: [{ ...fish, swim: { ...fish.swim, route } }, obstacle]
+        objects: [{ ...fish, speed: 5, swim: { ...fish.swim, route } }, obstacle]
     });
 });
 
@@ -141,6 +144,17 @@ test('move points by drag and tap on a narrow screen, keeping the preview and un
     await expect.poll(async () => (await handle.boundingBox())!.x).toBeCloseTo(origin.x, 0);
     const picker = page.getByLabel('Point to move');
     await picker.selectOption({ label: 'Point 1 · 0.12 m' });
+    await expect.soft(handle.locator('text')).toHaveText('1', { timeout: 1600 });
+    await expect(button(page, 'Enlarge path map')).toBeInViewport({ ratio: .98, timeout: 1600 });
+    await button(page, 'Enlarge path map').click();
+    const map = page.getByLabel('Path from above');
+    await expect(map).toBeInViewport({ ratio: .98 });
+    expect((await map.boundingBox())!.width).toBeGreaterThanOrEqual(184);
+    await expect(map.locator('text')).toHaveText('1');
+    await expect(handle).toBeInViewport({ ratio: .98 });
+    await picture(page, 'expanded-path');
+    await button(page, 'Shrink path map').click();
+    await expect(button(page, 'Undo point')).toBeInViewport({ ratio: .98 });
     const box = (await overlay.boundingBox())!;
     // Tap clear water beyond the first handle's touch target.
     const position = { x: box.width / 2 + box.height / 10, y: box.height / 2 };
