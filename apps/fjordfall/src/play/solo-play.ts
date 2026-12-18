@@ -5,7 +5,7 @@ import { visibleSurface } from '../drawing/sculpt/block-stroke.ts';
 import type { GameStatus } from '../games/game-definition.ts';
 import type { HostPermissions } from '../multiplayer/host-permissions.ts';
 import type { sounds } from '../rules/rule-actions.ts';
-import { hasShellBank } from '../terrain/shell-bank.ts';
+import { hasShellBank, shellBank } from '../terrain/shell-bank.ts';
 import type {
     FjordWorld,
     GroundPoint,
@@ -34,7 +34,7 @@ import { SimulationState } from './session/simulation-state.ts';
 import { FishMeal } from './swimming/fish-meal.ts';
 import type { SwimmerView } from './swimming/swimmer-view.ts';
 import { exitVehicle } from './travel/vehicle-interaction.ts';
-import type { CompanionMovement } from './travelling-companion.ts';
+import { flightReach, type CompanionMovement } from './travelling-companion.ts';
 import { TripCamera } from './trip-camera.ts';
 import { visibleDistance } from './visible-distance.ts';
 
@@ -180,6 +180,27 @@ export class SoloPlay {
     }
     get invitation() {
         return this.session.invitation;
+    }
+    get shoreFriend() {
+        const { companion, players, shellBank: exploring } = this.session;
+        if (!exploring || !companion?.travelling || companion.waiting || companion.body.broken) {
+            return;
+        }
+        const player = players.get('solo');
+        if (!player || player.spectating || (player.driver?.bottom ?? player.altitude) > 2) {
+            return;
+        }
+        const point = player.driver?.box ?? player.pedestrian;
+        const friend = companion.body.box;
+        const range = companion.movement === 'Fly'
+            ? flightReach(companion.body)
+            : companion.body.item.behavior?.spacing ?? 5;
+        if (
+            Math.hypot(point.x - shellBank.x, point.z - shellBank.z) <= 2.5 &&
+            Math.hypot(friend.x - point.x, friend.z - point.z) <= range + 1.5
+        ) {
+            return companion.source;
+        }
     }
     get companionTarget() {
         return this.session.companionTarget;

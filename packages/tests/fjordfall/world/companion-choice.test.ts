@@ -757,3 +757,30 @@ it('retains a previous adventure when the first read arrives after another disco
     await Promise.all([choice.start(), choice.choose({ ...fox, discoveries: ['Sunstone'] })]);
     expect(choice.snapshot().bond?.discoveries).toEqual(['Trout', 'Sunstone']);
 });
+
+it('keeps a single shell with the friend who found it, including after taking it off the porch', async () => {
+    const store = memory(housed);
+    const choice = new CompanionChoice(async () => store);
+    await choice.start();
+    const house = { ...cabin, right: 'Shell' } as const;
+    await choice.choose({ ...housed, house });
+    expect(choice.snapshot().bond).toEqual(housed);
+    const found = { ...housed, house, discoveries: ['Trout', 'Sunstone', 'Shell'] } as const;
+    await choice.choose(found);
+    await choice.choose({ ...found, house: { ...house, left: 'Shell' } });
+    const again = new CompanionChoice(async () => store);
+    await again.start();
+    expect(again.snapshot().bond).toEqual(found);
+    await again.choose({ ...found, house: cabin });
+    expect(again.snapshot().bond).toEqual({ ...found, house: cabin });
+    await again.choose({ ...fox, object: 'twin' });
+    expect(again.snapshot().bond?.discoveries).toBeUndefined();
+    expect(again.snapshot().friends[0]).toEqual({ ...found, house: cabin });
+});
+
+it('recovers a cabin with an orphan shell without discarding a learned trick', async () => {
+    const store = memory({ ...housed, house: { ...cabin, left: 'Shell' } });
+    const choice = new CompanionChoice(async () => store);
+    await choice.start();
+    expect(choice.snapshot().bond).toEqual({ ...housed, house: { ...cabin, left: 'Empty' } });
+});

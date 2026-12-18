@@ -8,6 +8,7 @@ import type { Display, Playback } from '../use-play-session.ts';
 import { createAdventureMemory } from './adventure-memory.ts';
 import { createDisplayReader } from './create-display-reader.ts';
 import { createSoundscape } from './create-soundscape.ts';
+import { createShellMemory } from './shell-memory.ts';
 
 export const idleDisplay: Display = { prompt: '', message: '', driving: false, lit: false, glow: undefined, speed: 0 };
 
@@ -71,6 +72,7 @@ export function startRendering(playback: Playback, launch: ReturnType<Studio['ta
     const displayFor = createDisplayReader(playback);
     const localPlay = play && !demo && !view.testing;
     const visit = localPlay ? createAdventureMemory(playback.world, play, studio.companion) : undefined;
+    const shore = localPlay && sandbox ? createShellMemory(play, studio.companion) : undefined;
     const soundscape = play ? createSoundscape(audio, fantasyDestination(playback.world.game)) : undefined;
     let then = performance.now();
     let driving = false;
@@ -112,6 +114,10 @@ export function startRendering(playback: Playback, launch: ReturnType<Studio['ta
         soundscape?.(frame);
         const display = displayFor({ frame, presented, now, focus });
         const recall = visit?.(frame, studio.snapshot().worlds);
+        if (shore && !input.view && 'shellBank' in frame) {
+            const found = shore(frame, studio.snapshot().worlds);
+            display.message ||= found ?? '';
+        }
         if (recall && display.companionGuide) {
             display.companionGuide += ' · ' + recall;
         }

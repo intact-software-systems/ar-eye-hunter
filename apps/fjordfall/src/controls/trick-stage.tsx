@@ -19,7 +19,7 @@ interface TrickStageProps {
     readonly reduced: boolean;
 }
 
-function useStage(drawing: PreviewDrawing, level = 3, tool?: PartTool) {
+export function useStage(drawing: PreviewDrawing, level = 3, tool?: PartTool) {
     const canvas = useRef<HTMLCanvasElement>(null);
     const stage = useRef<TrickStageView | undefined>(undefined);
     const [failed, setFailed] = useState(false);

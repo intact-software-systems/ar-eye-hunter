@@ -113,9 +113,13 @@ interface FlyAlongsideInput {
     readonly arrival: boolean;
 }
 
-export function flyAlongside({ body, leader, terrain, arrival }: FlyAlongsideInput) {
+export function flightReach(body: PlayObject) {
     const size = body.travelSize ?? body.box;
-    const reach = Math.max(7, Math.hypot(size.width, size.depth) * 3.4);
+    return Math.max(7, Math.hypot(size.width, size.depth) * 3.4);
+}
+
+export function flyAlongside({ body, leader, terrain, arrival }: FlyAlongsideInput) {
+    const reach = flightReach(body);
     const right = reach * .045;
     const dx = leader.x - reach * Math.sin(leader.yaw) + right * Math.cos(leader.yaw) - body.box.x;
     const dz = leader.z - reach * Math.cos(leader.yaw) - right * Math.sin(leader.yaw) - body.box.z;

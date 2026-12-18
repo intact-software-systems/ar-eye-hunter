@@ -1,8 +1,9 @@
 import { shellBank } from '../../terrain/shell-bank.ts';
 import { groundLevel, terrainCell } from '../../terrain/voxel-world.ts';
 import type { FjordWorld, GroundPoint } from '../../world/fjord-world.ts';
-import { overlaps } from '../../world/geometry/footprint.ts';
+import { overlaps, projectedRadius, type Footprint } from '../../world/geometry/footprint.ts';
 import type { PlayObject } from '../play-object.ts';
+import { collisionStride } from './collision.ts';
 
 export const fallenBranch = { x: shellBank.x, z: 13.5, width: 3.6, depth: .6, yaw: 0 };
 // Allow the last clear step before collision from either side or either end.
@@ -25,6 +26,23 @@ export function branchFits(terrain: FjordWorld['terrain'], objects: readonly Pla
         }
     }
     return true;
+}
+
+// Follow the face to its nearer end, then slide along the end until the direct path opens.
+// The regular sweep still checks this step against terrain, drawings and the branch itself.
+export function aroundBranch(from: Footprint, to: Footprint) {
+    // Leave one sweep sample clear so a diagonal step cannot clip the corner midway.
+    const corner = { ...to, width: to.width + 2 * collisionStride, depth: to.depth + 2 * collisionStride };
+    if (!overlaps(corner, fallenBranch)) {
+        return to;
+    }
+    const step = Math.hypot(to.x - from.x, to.z - from.z);
+    const edge = projectedRadius(from, Math.PI / 2) + fallenBranch.depth / 2;
+    if (Math.abs(from.z - fallenBranch.z) >= edge - 1e-8) {
+        const side = from.x < fallenBranch.x ? -1 : 1;
+        return { ...from, x: from.x + side * step };
+    }
+    return { ...from, z: from.z + Math.sign(to.z - from.z) * step };
 }
 
 // A drawing noses up to the fork and lifts it. Leave the way open until this visit ends.

@@ -191,3 +191,23 @@ sail farther up the ridge. Flooding the route disables it. A close pass
 used to fill the lens with a seed, so nearby seeds shrink. The wind
 route passed three browser profiles and the branch passed nine cases
 across the same profiles. Whether players notice the connection is open.
+
+## 4A · Take the shell home
+
+[At the cove](shell-found.png) · [Welcome home](welcome.png) · [A taught hop](hop.png)
+
+A boot that reached the cove initially had no Shell option. Now the friend
+travelling with you remembers it. The check matches the actual drawing in
+its own world. Only one side of its porch can hold that shell. Removing
+it leaves the discovery and tricks intact. The welcome is optional.
+It pairs the saved explorer with the favourite or latest taught trick.
+Skip closes the menu, and reduced motion gives a still.
+
+The first five-metre check excluded flyers and large drawings. The test
+now uses the drawing's usual following distance while the explorer must
+reach the bank. Smaller followers could jam at the fork. They now step
+around its end, with collision checks on every step. Two widths reproduce
+the original jam. The WebKit browser walk used a flying boot and verified
+placement, offline welcome, replay, removal and the retained Skip trick.
+This proves persistence within a browser profile. Recognition after a
+break is an open player question.

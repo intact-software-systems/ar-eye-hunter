@@ -49,7 +49,7 @@ export interface CompanionBond {
     readonly movement?: CompanionMovement;
     readonly tricks?: readonly CompanionTrick[];
     readonly trickPreference?: TrickPreference;
-    readonly discoveries?: readonly ('Trout' | 'Sunstone')[];
+    readonly discoveries?: readonly ('Trout' | 'Sunstone' | 'Shell')[];
     readonly house?: CompanionHouse;
     readonly garden?: GrowthStage;
     readonly outing?: CompanionOuting;

@@ -2,6 +2,7 @@ import { supportAt } from '../terrain/voxel-world.ts';
 import { destinationFor } from './autonomy.ts';
 import { step, type Participant } from './participant.ts';
 import { intersects, overlapsWalker } from './physics/collision.ts';
+import { aroundBranch } from './physics/fallen-branch.ts';
 import { followHoist } from './physics/hoist.ts';
 import type { PlaySpace } from './physics/play-space.ts';
 import { sweep } from './physics/sweep.ts';
@@ -14,6 +15,7 @@ export function moveObjects(
     players: readonly Participant[],
     space: PlaySpace & {
         readonly call?: PlayObject;
+        readonly companion?: PlayObject;
         readonly steering?: Steering;
         readonly feeding?: SwimContext['feeding'];
     },
@@ -54,7 +56,7 @@ export function moveObjects(
             swim(body, { school, space, tick, step, players, steering: space.steering, feeding: space.feeding });
             continue;
         }
-        moveAutonomous(body, { players, space, tick, call: space.call });
+        moveAutonomous(body, { players, space, tick, call: space.call }, space.companion === body);
     }
     attachCargo(space);
 }
@@ -83,7 +85,7 @@ function attachCargo(space: PlaySpace) {
     }
 }
 
-function moveAutonomous(body: PlayObject, movement: Parameters<typeof destinationFor>[1]) {
+function moveAutonomous(body: PlayObject, movement: Parameters<typeof destinationFor>[1], companion: boolean) {
     const { space } = movement;
     const options = body.item.abilities;
     const { x, z, yaw } = body.box;
@@ -100,6 +102,9 @@ function moveAutonomous(body: PlayObject, movement: Parameters<typeof destinatio
         const speed = body.routine ? 1.8 : body.item.speed;
         const fraction = Math.min(1, step * speed / range);
         to = { ...to, x: x + (goal.x - x) * fraction, z: z + (goal.z - z) * fraction };
+        if (companion && space.branch && space.branch.lift < 1) {
+            to = aroundBranch(body.box, to);
+        }
     }
     if (to !== body.box) {
         const { box, stopped } = sweep({

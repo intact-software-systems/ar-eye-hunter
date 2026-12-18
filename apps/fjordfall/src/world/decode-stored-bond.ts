@@ -59,8 +59,9 @@ function isTrickBook(bond: object) {
 }
 
 function areDiscoveries(value: unknown) {
-    return Array.isArray(value) && value.length > 0 && value.length <= 2 &&
-        new Set(value).size === value.length && [...value].every((item) => item === 'Trout' || item === 'Sunstone');
+    return Array.isArray(value) && value.length > 0 && value.length <= 3 &&
+        new Set(value).size === value.length &&
+        [...value].every((item) => item === 'Trout' || item === 'Sunstone' || item === 'Shell');
 }
 
 function isDecoration(value: unknown): value is HomeDecoration {
@@ -72,6 +73,21 @@ function isHouse(value: unknown): value is CompanionHouse {
         'roof' in value && (value.roof === 'Gable' || value.roof === 'Round' || value.roof === 'Flat') &&
         'paint' in value && (value.paint === 'Berry' || value.paint === 'Lagoon' || value.paint === 'Honey') &&
         'left' in value && isDecoration(value.left) && 'right' in value && isDecoration(value.right);
+}
+
+function checkSouvenir(house: CompanionHouse, bond: object): CompanionHouse {
+    if (house.left !== 'Shell' && house.right !== 'Shell') {
+        return house;
+    }
+    const found = 'discoveries' in bond && Array.isArray(bond.discoveries) && bond.discoveries.includes('Shell');
+    if (found && house.left !== house.right) {
+        return house;
+    }
+    return {
+        ...house,
+        left: house.left === 'Shell' && !found ? 'Empty' : house.left,
+        right: house.right === 'Shell' ? 'Empty' : house.right
+    };
 }
 
 function isGarden(value: unknown): value is GrowthStage {
@@ -132,7 +148,8 @@ export function isBond(value: unknown): value is CompanionBond {
         'travelling' in value && typeof value.travelling === 'boolean' &&
         (!('movement' in value) || value.movement === 'Ground' || value.movement === 'Fly' ||
             value.movement === 'Swim') &&
-        isTrickBook(value) && (!('house' in value) || isHouse(value.house)) &&
+        isTrickBook(value) &&
+        (!('house' in value) || (isHouse(value.house) && checkSouvenir(value.house, value) === value.house)) &&
         (!('discoveries' in value) || areDiscoveries(value.discoveries)) &&
         (!('garden' in value) || isGarden(value.garden)) &&
         (!('outing' in value) || isOuting(value.outing)) &&
@@ -167,8 +184,13 @@ function decodeBond(value: unknown): CompanionBond | undefined {
             delete bond.tricks;
         }
     }
-    if ('house' in bond && !isHouse(bond.house)) {
-        delete bond.house;
+    if ('house' in bond) {
+        if (isHouse(bond.house)) {
+            bond.house = checkSouvenir(bond.house, bond);
+        }
+        else {
+            delete bond.house;
+        }
     }
     if ('garden' in bond && !isGarden(bond.garden)) {
         delete bond.garden;

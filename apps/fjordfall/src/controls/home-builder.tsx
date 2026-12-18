@@ -23,10 +23,11 @@ const sides = ['left', 'right'] as const;
 
 interface HomeDesignProps {
     readonly design: CompanionHouse;
+    readonly options: Record<typeof sides[number], typeof decorations[number][]>;
     readonly change: (design: CompanionHouse) => void;
 }
 
-function Porch({ design, change }: HomeDesignProps) {
+function Porch({ design, change, options }: HomeDesignProps) {
     return (
         <div className="home-porch">
             {sides.map((side) => (
@@ -35,13 +36,13 @@ function Porch({ design, change }: HomeDesignProps) {
                     <select
                         value={design[side]}
                         onChange={(event) => {
-                            const decoration = decorations.find((item) => item === event.target.value);
+                            const decoration = options[side].find((item) => item === event.target.value);
                             if (decoration) {
                                 change({ ...design, [side]: decoration });
                             }
                         }}
                     >
-                        {decorations.map((item) => <option key={item}>{item}</option>)}
+                        {options[side].map((item) => <option key={item} value={item}>{item}</option>)}
                     </select>
                 </label>
             ))}
@@ -51,6 +52,11 @@ function Porch({ design, change }: HomeDesignProps) {
 
 export function HomeBuilder({ drawing, choice, bond, busy, back }: HomeBuilderProps) {
     const [design, change] = useState(bond.house ?? cabin);
+    const found = bond.discoveries?.includes('Shell');
+    const options = {
+        left: decorations.filter((item) => item !== 'Shell' || found && design.right !== 'Shell'),
+        right: decorations.filter((item) => item !== 'Shell' || found && design.left !== 'Shell')
+    };
     function save() {
         void choice.choose({ ...bond, house: design });
         back();
@@ -69,7 +75,8 @@ export function HomeBuilder({ drawing, choice, bond, busy, back }: HomeBuilderPr
             <div className="home-preview">
                 <HomePreview drawing={drawing} design={design} />
                 {sides.map((side) => {
-                    const next = decorations[(decorations.indexOf(design[side]) + 1) % decorations.length];
+                    const choices = options[side];
+                    const next = choices[(choices.indexOf(design[side]) + 1) % choices.length];
                     return (
                         <button
                             key={side}
@@ -83,7 +90,7 @@ export function HomeBuilder({ drawing, choice, bond, busy, back }: HomeBuilderPr
                     );
                 })}
             </div>
-            <HomeOptions design={design} change={change} travelling={bond.travelling} />
+            <HomeOptions design={design} options={options} change={change} travelling={bond.travelling} />
             <div className="companion-tools">
                 {bond.house && <button disabled={busy} onClick={remove}>Remove house</button>}
                 <button className="primary" disabled={busy} onClick={save}>Save home</button>
@@ -96,7 +103,7 @@ interface HomeOptionsProps extends HomeDesignProps {
     readonly travelling: boolean;
 }
 
-function HomeOptions({ design, change, travelling }: HomeOptionsProps) {
+function HomeOptions({ design, change, travelling, options }: HomeOptionsProps) {
     return (
         <div className="home-options">
             <div role="group" aria-label="Roof" className="companion-tools">
@@ -122,9 +129,13 @@ function HomeOptions({ design, change, travelling }: HomeOptionsProps) {
                     </button>
                 ))}
             </div>
-            <Porch design={design} change={change} />
-            <small>
-                {travelling
+            <Porch design={design} options={options} change={change} />
+            <small aria-live="polite">
+                {design.left === 'Shell' || design.right === 'Shell'
+                    ? 'We found this shell together at Shell Cove.'
+                    : options.left.includes('Shell')
+                    ? 'Choose Shell on either side to remember Shell Cove.'
+                    : travelling
                     ? 'Send your companion home to rest.'
                     : 'Your companion is resting at home.'}
             </small>

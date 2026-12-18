@@ -78,7 +78,14 @@ function advanceObjectsAndRules(
     const call = session.effects.advance(session.tick, session.byId);
     moveObjects(
         players,
-        { ...space, inventions, steering, call, feeding: session.meal?.diner(session.tick) },
+        {
+            ...space,
+            inventions,
+            steering,
+            call,
+            feeding: session.meal?.diner(session.tick),
+            companion: session.companion?.body
+        },
         session.tick
     );
     const leader = session.players.get('solo');

@@ -16,6 +16,10 @@ const paint = { Berry: 0xd63a56, Lagoon: 0x15989b, Honey: 0xf59d25 };
 const porch = 1.24;
 const bed = { y: .28, z: .3, span: .68 };
 const chair = { y: .42, z: .4, span: .62 };
+const windowGlow = { intensity: .92, distance: 2, y: 1.19, z: -.38 };
+const lanternGlow = { intensity: 1.35, distance: 2.4, y: .79, z: .84 };
+const deckPlanks = [0xde9c63, 0xc98655];
+const backPlanks = [0xa56154, 0x945254];
 
 export function cabinFurniture({ left, right }: CompanionHouse) {
     const beds = [];
@@ -54,7 +58,7 @@ export function setCabinGate(house: THREE.Group, openness: number) {
     const angle = THREE.MathUtils.clamp(openness, 0, 1) * Math.PI / 2;
     for (const leaf of house.children) {
         if (leaf.name === 'Cabin gate') {
-            leaf.rotation.y = leaf.position.x < 0 ? angle : -angle;
+            leaf.rotation.y = -Math.sign(leaf.position.x) * angle;
         }
     }
 }
@@ -70,10 +74,10 @@ function hasLantern(design: CompanionHouse, side: number) {
 export function fitHouseLights(design: CompanionHouse, lights: THREE.PointLight[]) {
     lights.forEach((light, index) => {
         const side = index === 0 ? -1 : 1;
-        const lantern = hasLantern(design, side);
-        light.intensity = lantern ? 1.35 : .92;
-        light.distance = lantern ? 2.4 : 2;
-        light.position.set(side * 1.11, lantern ? .79 : 1.19, lantern ? .84 : -.38);
+        const glow = hasLantern(design, side) ? lanternGlow : windowGlow;
+        light.intensity = glow.intensity;
+        light.distance = glow.distance;
+        light.position.set(side * 1.11, glow.y, glow.z);
     });
 }
 
@@ -114,10 +118,10 @@ export function createCompanionHouse(design: CompanionHouse, lighting: 'preview'
 function addCabin(blocks: LandscapeBlocks, colour: number) {
     blocks.add([0, -.085, 0], [3.8, .07, 2.4], timber);
     for (let i = 0; i < 10; i++) {
-        blocks.add([0, -.03, i * .24 - 1.08], [3.8, .06, .228], i % 2 ? 0xc98655 : 0xde9c63);
+        blocks.add([0, -.03, i * .24 - 1.08], [3.8, .06, .228], deckPlanks[i % 2]);
     }
     for (let i = 0; i < 9; i++) {
-        blocks.add([0, .112 + i * .224, -1.06], [3.5, .224, .16], i % 2 ? 0x945254 : 0xa56154);
+        blocks.add([0, .112 + i * .224, -1.06], [3.5, .224, .16], backPlanks[i % 2]);
     }
     for (const side of [-1, 1]) {
         for (const z of [-1, .93]) {
@@ -157,6 +161,9 @@ function addDecoration(blocks: LandscapeBlocks, decoration: HomeDecoration, side
     switch (decoration) {
         case 'Empty':
             return;
+        case 'Shell':
+            addShell(blocks, x);
+            return;
         case 'Bed':
             addBed(blocks, side * porch);
             return;
@@ -188,6 +195,19 @@ function addDecoration(blocks: LandscapeBlocks, decoration: HomeDecoration, side
     }
 }
 
+function addShell(blocks: LandscapeBlocks, x: number) {
+    blocks.add([x, .12, .68], [.58, .24, .44], 0x556576);
+    blocks.add([x, .27, .68], [.4, .08, .24], 0xd67b24);
+    for (let rib = -3; rib <= 3; rib++) {
+        const offset = rib * .088;
+        const z = .68 + offset * .08;
+        const top = .89 - rib ** 2 * .024;
+        const bottom = .31 + Math.abs(rib) * .087;
+        blocks.add([x + offset, (top + bottom) / 2, z], [.09, top - bottom, .16], rib % 2 ? 0xffac26 : 0xffdf71);
+        blocks.add([x + offset, top, z], [.088, .06, .18], 0xffefad);
+    }
+}
+
 function addBed(blocks: LandscapeBlocks, x: number) {
     blocks.add([x, .08, bed.z], [.72, .16, 1.25], timber);
     blocks.add([x, bed.y - .06, bed.z], [.72, .12, 1.2], 0x188c92);
@@ -214,9 +234,7 @@ function addChair(blocks: LandscapeBlocks, x: number) {
 function addFlowers(blocks: LandscapeBlocks, x: number) {
     blocks.add([x, .16, .68], [.45, .32, .45], 0xc9563e);
     blocks.add([x, .32, .68], [.53, .1, .53], 0xf48658);
-    for (const offset of [-.2, 0, .2]) {
-        const tip = offset ? .61 : .85;
-        const petals = offset ? 0xff5595 : 0xfff7dc;
+    for (const [offset, tip, petals] of [[-.2, .61, 0xff5595], [0, .85, 0xfff7dc], [.2, .61, 0xff5595]]) {
         blocks.add([x + offset, tip / 2 + .14, .68], [.055, tip - .28, .055], 0x4bb24c);
         blocks.add([x + offset, tip, .68], [.12, .32, .12], petals);
         blocks.add([x + offset, tip, .68], [.32, .12, .1], petals);

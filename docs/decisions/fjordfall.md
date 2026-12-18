@@ -154,3 +154,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ150](fjordfall/fj150.md#fj150) Light the visible contour and raise one patch — In force
 - [FJ151](fjordfall/fj151.md#fj151) Keep replies temporary and carry a pose into play or a postcard — In force
 - [FJ152](fjordfall/fj152.md#fj152) Keep the shore crossing local to a solo visit — In force
+- [FJ153](fjordfall/fj153.md#fj153) Remember the shell with the friend who visited — In force

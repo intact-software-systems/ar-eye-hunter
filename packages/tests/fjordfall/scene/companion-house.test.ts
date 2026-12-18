@@ -40,7 +40,7 @@ it('fits the same plot and leaves the centre open under three distinct rooflines
 });
 
 it('puts each decoration on the chosen side of the deck without covering the drawing', () => {
-    for (const decoration of ['Flowers', 'Lantern', 'Tree', 'Cushion'] as const) {
+    for (const decoration of ['Flowers', 'Lantern', 'Tree', 'Cushion', 'Shell'] as const) {
         for (const side of ['left', 'right'] as const) {
             const house = createCompanionHouse({ ...cabin, [side]: decoration });
             const x = side === 'left' ? -1.22 : 1.22;
@@ -117,4 +117,14 @@ it('swings both leaves from the front edge into the cabin without hiding the own
             expect(front(house, x, .9)).toBeLessThan(-.8);
         }
     }
+});
+
+it('shows a gold fan above the stand without blocking the gate or displacing the other chair', () => {
+    const design = { ...cabin, left: 'Shell', right: 'Chair' } as const;
+    const house = createCompanionHouse(design);
+    expect(front(house, -1.22, .8)).toBeGreaterThan(.5);
+    expect(front(house, -.98, .6)).toBeGreaterThan(.5);
+    expect(front(house, -.98, .8)).toBeLessThan(-.8);
+    expect(front(house, -.79, .6)).toBeLessThan(-.8);
+    expect(cabinFurniture(design).owner!.x).toBeGreaterThan(0);
 });

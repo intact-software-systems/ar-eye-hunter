@@ -21,6 +21,7 @@ import { MovementPicker } from '../../world/launch/movement-picker.tsx';
 import { portalLabel } from '../../world/studio-view.ts';
 import { CompanionTricks } from '../companion-tricks.tsx';
 import { HomeBuilder } from '../home-builder.tsx';
+import { HomeWelcome, homeWelcome } from '../home-welcome.tsx';
 import type { usePlayCompanion } from '../session/use-play-companion.ts';
 import { CompanionFriend } from './companion-friend.tsx';
 import { MyFriends } from './my-friends.tsx';
@@ -30,7 +31,7 @@ import { registerActorTap } from './register-actor-tap.ts';
 import { sharedGreeting, useIntroductions } from './use-introductions.ts';
 import './companion-menu.css';
 
-type CareTool = 'friends' | 'play' | 'friend' | 'tricks' | 'home' | 'forget';
+type CareTool = 'friends' | 'play' | 'friend' | 'tricks' | 'home' | 'welcome' | 'forget';
 interface ProfileProps {
     readonly state: Extract<NonNullable<ReturnType<typeof usePlayCompanion>>, { bond: CompanionBond; }>;
     readonly close: () => void;
@@ -218,6 +219,22 @@ function CarePanel({ state, panel, back, close, open, introduce }: CarePanelProp
     if (panel === 'home') {
         return <HomeBuilder {...props} />;
     }
+    if (panel === 'welcome') {
+        const welcome = !state.adventure && homeWelcome(bond);
+        return welcome
+            ? (
+                <HomeWelcome
+                    drawing={display}
+                    {...welcome}
+                    back={back}
+                    skip={() => {
+                        close();
+                        back();
+                    }}
+                />
+            )
+            : <CompanionProfile state={state} close={close} open={open} />;
+    }
     return (
         <CompanionFriend
             {...props}
@@ -242,6 +259,14 @@ function CompanionProfile({ state, close, open }: ProfileProps) {
                 ? (
                     <>
                         <CareActions state={state} open={open} />
+                        {!state.adventure && homeWelcome(bond) && (
+                            <button
+                                data-care="welcome"
+                                onClick={() => open('welcome')}
+                            >
+                                Welcome home
+                            </button>
+                        )}
                         <TravelStatus state={state} />
                         <p>Home · {portalLabel(home, worlds)}</p>
                         <div className="companion-tools">
