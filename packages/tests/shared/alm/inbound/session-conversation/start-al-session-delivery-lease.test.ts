@@ -16,8 +16,15 @@ describe('a session claim\'s lease run', () => {
     it('settles the handing as it settled when the clock throws after the lease\'s write is lost', async () => {
         const timers = createManualTimers(0);
         const clock = { reads: 0 };
+        const writes = { made: 0 };
         const run = await startALSessionDeliveryLease({
-            admissionStore: { commitDeliveryLease: async () => 'conflict' },
+            // Lost three times, one write's attempts; then `gone`, so a run that kept writing ends.
+            admissionStore: {
+                commitDeliveryLease: async () => {
+                    writes.made += 1;
+                    return writes.made <= 3 ? 'conflict' : 'gone';
+                }
+            },
             timers,
             lease: LEASE,
             slotEndsAtMs: SLOT_ENDS_AT_MS,
@@ -38,7 +45,7 @@ describe('a session claim\'s lease run', () => {
         await timers.advanceTo(SLOT_ENDS_AT_MS - AL_SESSION_DELIVERY_LEASE_MARGIN_MS);
         handing.resolve('returned');
 
-        expect(clock.reads).toBe(2);
+        expect([clock.reads, writes.made]).toEqual([2, 3]);
         await expect(stopped).resolves.toBe('returned');
     });
 });
