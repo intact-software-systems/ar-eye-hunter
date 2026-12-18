@@ -2,10 +2,10 @@ import {
     EntityStatus,
     NOT_COMPLETED_RETRYABLE_STATUSES,
     type ResourceEntry
-} from '../../queuebox/ResourceEntry.ts';
-import type { ALOrderingObserver } from './admission/resolve-al-ordering-observer-role.ts';
-import type { ALInboundDeliveryPredecessor } from './al-inbound-durable-effect-store.ts';
-import type { ALInboundOrderedDeliverySnapshot } from './al-inbound-ordering-validation.ts';
+} from '../../../queuebox/ResourceEntry.ts';
+import type { ALOrderingObserver } from '../admission/resolve-al-ordering-observer-role.ts';
+import type { ALInboundDeliveryPredecessor } from '../al-inbound-durable-effect-store.ts';
+import type { ALInboundOrderedDeliverySnapshot } from '../al-inbound-ordering-validation.ts';
 
 /** The ends of a delivery row no attempt follows: the attempts ran out, or one ended unretryable. */
 const AL_SESSION_UNFINISHED_STATUSES: ReadonlySet<EntityStatus> = new Set([

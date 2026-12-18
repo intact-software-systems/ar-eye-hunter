@@ -1,11 +1,11 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { describe, expect, it } from 'vitest';
 
-import { resolveALInboundRowPredecessor } from '@shared/alm/inbound/resolve-al-inbound-row-predecessor.ts';
+import { resolveALInboundRowPredecessor } from '@shared/alm/inbound/session-conversation/resolve-al-inbound-row-predecessor.ts';
 import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
-import { createInboundTestMessage } from '../inbound-runtime-test-fixture.ts';
+import { createInboundTestMessage } from '../../inbound-runtime-test-fixture.ts';
 
 const SLOT = { trackKey: 'track', seq: 2, effectId: 'delivery-2' };
 

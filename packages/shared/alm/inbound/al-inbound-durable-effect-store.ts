@@ -38,8 +38,8 @@ import {
     toALInboundWorkKey,
     type ALInboundDurableEffectWrite
 } from './al-inbound-work-entry.ts';
-import { resolveALInboundRowPredecessor } from './resolve-al-inbound-row-predecessor.ts';
 import { readALSessionUntoldWait } from './session-conversation/al-session-conversation-read.ts';
+import { resolveALInboundRowPredecessor } from './session-conversation/resolve-al-inbound-row-predecessor.ts';
 
 /** A delivery on its track, and which tracks the runtime reading it observes. */
 interface ALInboundOrderedDeliveryInput {
