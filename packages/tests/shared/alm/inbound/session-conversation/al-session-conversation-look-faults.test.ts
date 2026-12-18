@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
-import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { toALInboundWorkType } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import { AL_WORK_UNDESCRIBED_COMMIT } from '@shared/alm/work/al-work-readiness-memory.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
+import { Either } from '@shared/resilience/Either.ts';
 
 import '../../../../setup-browser-indexeddb.ts';
 import {
@@ -118,7 +118,7 @@ describe('with the engine started, a conversation its lane cannot look at', { ti
     // The gap is opened by a second runtime over the same stores, which tells the looking one nothing: only its list
     // finds the gap, and the list holds the row that does not decode.
     it.each(STORAGES)(
-        'on %s, lists every other conversation past an ordering row that does not decode, whose own admissions are refused as before',
+        'on %s, lists every other conversation past an ordering row that does not decode, which it drops, so that conversation\'s next copy is admitted',
         async (storage) => {
             const { backend, stores } = createInboundTestBackendStores({
                 namespace: 'faults-corrupt',
@@ -140,9 +140,8 @@ describe('with the engine started, a conversation its lane cannot look at', { ti
             expect(readLookFailures(looking)).toContainEqual(
                 expect.objectContaining({ stage: 'listed-row', trackKey: trackKeyOf('bad') })
             );
-            await expect(
-                looking.runtime.admitIncomingMessage(session({ orderingKey: 'bad', seq: 2, priorSeq: 1 }), INBOUND_TEST_SOURCE)
-            ).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+            expect(await looking.runtime.admitIncomingMessage(session({ orderingKey: 'bad', seq: 2, priorSeq: 1 }), INBOUND_TEST_SOURCE))
+                .toEqual(Either.ofRight({ kind: 'admitted' }));
         }
     );
 });

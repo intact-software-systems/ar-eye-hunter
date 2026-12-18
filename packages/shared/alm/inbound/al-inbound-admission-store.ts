@@ -58,6 +58,7 @@ import type { ALInboundMessageRuntime } from './al-inbound-message-runtime.ts';
 import {
     decodeALInboundBufferedSnapshot,
     decodeALInboundDeliveryProgress,
+    decodeALInboundOrderingRecord,
     decodeALInboundOrderingSnapshot,
     readALInboundBufferedMessage,
     toALInboundBufferedSlot,
@@ -94,6 +95,7 @@ import {
 import {
     readALSessionConversationListings,
     readALSessionNoticedRecord,
+    toALSessionBrokenConversation,
     type ALSessionConversationList,
     type ALSessionConversationStore
 } from './session-conversation/al-session-conversation-read.ts';
@@ -178,6 +180,8 @@ export interface ALInboundAdmissionObservations {
             snapshot: ALOrderingTrackSnapshot | undefined;
             buffered: readonly ALInboundResolvedDeliverySnapshot[];
             evicted: boolean;
+            /** Read for a session's track only: whether its record does not decode, and is to be dropped. */
+            unreadable: boolean;
         }>
         | undefined;
     readonly buffered: ALInboundResolvedDeliverySnapshot | undefined;
@@ -597,6 +601,15 @@ export namespace ProviderBackedALInboundAdmissionStore {
         readonly buffered: readonly ALInboundResolvedDeliverySnapshot[];
         /** Whether the cap evicted the track's snapshot; read only for a track with no live snapshot. */
         readonly evicted: boolean;
+        /** Whether the track's record does not decode: its snapshot then reads as none. */
+        readonly unreadable: boolean;
+    }
+
+    export interface OrderingStateInput {
+        readonly trackKey: string | undefined;
+        readonly nowMs: number;
+        /** What a record that does not decode does: thrown, or observed as `unreadable`. */
+        readonly unreadable: 'throw' | 'observe';
     }
 
     export interface Dependencies {
@@ -655,7 +668,12 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
             const messageOwner = await readALInboundMessageOwner(rows);
             const dedupExpiresAt = await session.read(this.toDedupKey(prePlan.dedupKey), decodeALAdmissionNumber);
             const claim = await this.readClaim(session, toALInboundClaimKey(input));
-            const ordering = await this.readOrderingState(session, toALOrderingTrackKey(msg), input.nowMs);
+            // The WS server keeps its record and refuses the copy, as before; a session drops a record it cannot read.
+            const ordering = await this.readOrderingState(session, {
+                trackKey: toALOrderingTrackKey(msg),
+                nowMs: input.nowMs,
+                unreadable: input.orderingObserver === 'every-track' ? 'throw' : 'observe'
+            });
             const supersedence = await this.readSupersedenceState(session, {
                 senderId: msg.id.senderId,
                 key: prePlan.supersedence.key,
@@ -708,13 +726,17 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
 
     private async readOrderingState(
         database: Pick<ALAdmissionBackend, 'read' | 'list'>,
-        trackKey: string | undefined,
-        nowMs: number
+        input: ProviderBackedALInboundAdmissionStore.OrderingStateInput
     ): Promise<ProviderBackedALInboundAdmissionStore.OrderingRead> {
+        const { trackKey, nowMs } = input;
         if (trackKey === undefined) {
-            return { trackKey, snapshot: undefined, buffered: [], evicted: false };
+            return { trackKey, snapshot: undefined, buffered: [], evicted: false, unreadable: false };
         }
-        const snapshot = await database.read(this.toOrderingKey(trackKey), decodeALInboundOrderingSnapshot);
+        const record = await database.read(this.toOrderingKey(trackKey), decodeALInboundOrderingRecord);
+        if (record?.left !== undefined && input.unreadable === 'throw') {
+            throw record.left;
+        }
+        const snapshot = record?.right;
         // A live snapshot was never evicted.
         const evicted = !isALOrderingRecordLive(snapshot, this.orderingTrackTtlMs, nowMs) &&
             this.caps.hasOrderingTrackCap() && await this.caps.readTrackEvicted(database, trackKey, nowMs);
@@ -734,7 +756,13 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
             )
         );
         const buffered = resolved.filter((snapshot) => snapshot !== undefined);
-        return { trackKey, snapshot, buffered: buffered.sort((left, right) => left.seq - right.seq), evicted };
+        return {
+            trackKey,
+            snapshot,
+            buffered: buffered.sort((left, right) => left.seq - right.seq),
+            evicted,
+            unreadable: record?.left !== undefined
+        };
     }
 
     /** The session holding the exclusive claim on `claimKey`, read beside the dedup key and guarded at the commit. */
@@ -935,6 +963,35 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         return await readALSessionConversationListings(this.backend, input);
     }
 
+    async dropUnreadableConversation(trackKey: string, nowMs: number): Promise<void> {
+        const key = this.toOrderingKey(trackKey);
+        const prefix = toALInboundBufferedTrackPrefix(this.namespace, trackKey);
+        // A conflict means another tab or lane wrote the track meanwhile: whoever reads it next sees what it left.
+        await this.writeConditionally(async (transaction) => {
+            const record = await transaction.read(key, decodeALInboundOrderingRecord);
+            if (record?.left === undefined) {
+                return;
+            }
+            const slots = await transaction.list(
+                prefix,
+                (value, slotKey) => decodeALInboundBufferedSnapshot(value, { trackKey, prefix, key: slotKey })
+            );
+            const dropped = toALSessionBrokenConversation({
+                slots: slots.map((slot) => slot.value),
+                deliveryProgress: (await this.readDeliveryProgress(transaction, trackKey))?.value,
+                nowMs
+            });
+            for (const seq of dropped.heldSeqs) {
+                await this.applyMutation(transaction, { kind: 'delete-buffered', trackKey, seq });
+            }
+            await transaction.setFence(
+                key,
+                dropped.record,
+                computeALOrderingRecordEndMs(dropped.record, this.orderingTrackTtlMs)
+            );
+        }, null);
+    }
+
     async readDeliveredMarkerCount(nowMs: number): Promise<number> {
         const held = await this.backend.readWithin((session) =>
             session.list(this.toDeliveredPrefix(), decodeALInboundDeliveryProgress)
@@ -1019,7 +1076,11 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
             },
             claim: await this.readClaim(database, rows.claim?.key),
             ordering: ordering && {
-                ...await this.readOrderingState(database, ordering.trackKey, nowMs),
+                ...await this.readOrderingState(database, {
+                    trackKey: ordering.trackKey,
+                    nowMs,
+                    unreadable: 'observe'
+                }),
                 trackKey: ordering.trackKey
             },
             buffered: buffered && await this.readBufferedMessage(database, buffered.trackKey, buffered.seq),

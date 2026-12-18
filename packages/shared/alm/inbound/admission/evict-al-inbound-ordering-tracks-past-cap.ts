@@ -3,7 +3,7 @@ import { jsonEquals } from '../../../repository/state-utils.ts';
 import type { ALAdmissionBackendEntry } from '../../al-admission-backend.ts';
 import type { ALAdmissionWorkBackend, ALAdmissionWorkWriteContext } from '../../al-admission-work-backend.ts';
 import { ALAdmissionBackendConflictError } from '../../ALAdmissionBackendConflictError.ts';
-import { decodeALInboundOrderingSnapshot } from '../al-inbound-ordering-validation.ts';
+import { decodeALInboundOrderingRecord } from '../al-inbound-ordering-validation.ts';
 import { computeALOrderingRecordEndMs } from '../session-conversation/is-al-ordering-record-live.ts';
 import {
     decodeALInboundEvictedOrderingTracks,
@@ -41,16 +41,20 @@ export interface EvictALInboundOrderingTracksPastCapInput {
  * snapshot it did not remove, because it changed or was already gone, is not recorded.
  * States how many snapshots the store holds after the pass to `report`.
  *
- * The pass runs after the admission that opened the track committed, so it is best-effort: a snapshot or row that
- * does not decode, a failed removal write or a throwing `report` ends the pass without a count and leaves the eviction
- * to the next new track. The admission's own read of a corrupt snapshot still fails where it decodes that snapshot.
+ * A snapshot that does not decode is neither counted nor evicted: a session's look drops it. The pass runs after the
+ * admission that opened the track committed, so it is best-effort: an evicted-track row that does not decode, a failed
+ * removal write or a throwing `report` ends the pass without a count and leaves the eviction to the next new track.
  */
 export async function evictALInboundOrderingTracksPastCap(
     input: EvictALInboundOrderingTracksPastCapInput
 ): Promise<void> {
     try {
-        const held = await input.backend.readWithin((session) =>
-            session.list(input.orderingPrefix, decodeALInboundOrderingSnapshot)
+        const listed = await input.backend.readWithin((session) =>
+            session.list(input.orderingPrefix, decodeALInboundOrderingRecord)
+        );
+        // A session's record that does not decode is left to the look that drops it (`dropUnreadableConversation`).
+        const held = listed.flatMap((track) =>
+            track.value.right === undefined ? [] : [{ key: track.key, value: track.value.right }]
         );
         const evicted = resolveFirstEndingTracks(held, held.length - input.maxTracks, input.orderingTrackTtlMs);
         const gone = evicted.length === 0 ? 0 : await removeUnchangedTracks(input, evicted);
@@ -71,7 +75,7 @@ async function removeUnchangedTracks(
             const removedTrackKeys: string[] = [];
             let gone = 0;
             for (const track of evicted) {
-                const current = await transaction.read(track.key, decodeALInboundOrderingSnapshot);
+                const current = (await transaction.read(track.key, decodeALInboundOrderingRecord))?.right;
                 const unchanged = current !== undefined && jsonEquals(current, track.value);
                 if (unchanged) {
                     await transaction.remove(track.key);

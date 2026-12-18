@@ -7,10 +7,13 @@ import type { ALInboundRuntimeDiagnosticsSink } from '../al-inbound-runtime-diag
  * Why a session tells its app it moved past sequences it will never deliver: it gave up a gap; a held message's lifetime
  * ended; the page held a message and lost it, its own retention of the copy ending before the message's lifetime; a
  * newer message of its key replaced it; the page refused it at its delivery; the page could not finish its delivery, so
- * the app may have received it; or, for a page with no record of the conversation, the conversation starts here, after
- * `throughSeq`.
+ * the app may have received it; for a page with no record of the conversation, the conversation starts here, after
+ * `throughSeq`; or the page found a record of the conversation it could not read and dropped it with the messages held
+ * under it, so the conversation starts again after `throughSeq` and the app may lack any of the range, which runs from
+ * after the last message the page delivered.
  */
 export type ALInboundOrderingSkipReason =
+    | 'conversation-broken'
     | 'delivery-unfinished'
     | 'gave-up'
     | 'held-message-expired'

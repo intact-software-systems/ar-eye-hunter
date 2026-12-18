@@ -1,11 +1,13 @@
 import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-codec.ts';
 import { decodeALMessageValue, type ALMessageRejection } from '../../al-contracts/al-message-persistence-validation.ts';
+import type { PersistedALRecord } from '../../al-contracts/al-message-persistence/persisted-al-value-validation.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../al-contracts/al-message-resource-limits.ts';
 import type { ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
 import { toALOrderingTrackKey, type ALOrderingTrackSnapshot } from '../../al-contracts/al-runtime.ts';
 import { computeUtf8ByteLength } from '../../encoding/compute-utf8-byte-length.ts';
+import { Either } from '../../resilience/Either.ts';
 import type { ALAdmissionBackend } from '../al-admission-backend.ts';
-import { ALAdmissionCorruptionError } from '../al-admission-decoder.ts';
+import { ALAdmissionCorruptionError, decodeALAdmissionValue } from '../al-admission-decoder.ts';
 import {
     decodeALAdmissionArray,
     decodeALAdmissionCarrier,
@@ -31,7 +33,9 @@ import { decodeALInboundPlan } from './decode-al-inbound-plan.ts';
 import {
     AL_SESSION_CONVERSATION_FIELDS,
     decodeALSessionConversationFields,
+    isALSessionBrokenConversation,
     isALSessionConversation,
+    type ALSessionBrokenConversation,
     type ALSessionConversation
 } from './session-conversation/al-session-conversation.ts';
 
@@ -113,12 +117,15 @@ export function toALInboundBufferedSlot(namespace: string, trackKey: string, seq
     return { trackKey, prefix, key: `${prefix}${seq}` };
 }
 
-/** A track's stored position: the WS server's snapshot, or a session's conversation, which also lists its gaps. */
+/**
+ * A track's stored position: the WS server's snapshot, a session's conversation, which also lists its gaps, or the
+ * broken record a session left where it dropped one it could not read (`ALSessionBrokenConversation`).
+ */
 export function decodeALInboundOrderingSnapshot(value: unknown): ALOrderingTrackSnapshot | ALSessionConversation {
     const snapshot = decodeALAdmissionRecord(
         value,
         ['lastContiguousSeq', 'bufferedSeqs', 'updatedAtMs'],
-        AL_SESSION_CONVERSATION_FIELDS
+        [...AL_SESSION_CONVERSATION_FIELDS, 'broken']
     );
     const lastContiguousSeq = decodeALAdmissionNumber(snapshot.lastContiguousSeq);
     const updatedAtMs = decodeALAdmissionNumber(snapshot.updatedAtMs);
@@ -130,9 +137,42 @@ export function decodeALInboundOrderingSnapshot(value: unknown): ALOrderingTrack
         throw new TypeError('Persisted buffered sequences must be unique and above the contiguous sequence');
     }
     const position = { lastContiguousSeq, updatedAtMs, bufferedSeqs };
+    if (isALSessionBrokenConversation(snapshot)) {
+        return decodeBrokenConversation(snapshot, position);
+    }
     return isALSessionConversation(snapshot)
         ? { ...position, ...decodeALSessionConversationFields(snapshot, position) }
         : position;
+}
+
+/** A broken record is a bare position that says so, and holds nothing else. */
+function decodeBrokenConversation(
+    snapshot: PersistedALRecord,
+    position: ALOrderingTrackSnapshot
+): ALSessionBrokenConversation {
+    if (snapshot['broken'] !== true || isALSessionConversation(snapshot) || position.bufferedSeqs.length > 0) {
+        throw new TypeError('Persisted broken conversation must be a bare position');
+    }
+    return { ...position, broken: true };
+}
+
+/**
+ * A track's stored position, or the corruption of one that does not decode, as a value: where a session reads its
+ * conversation's record, so a record it cannot read is dropped (`dropUnreadableConversation`) instead of thrown.
+ */
+export function decodeALInboundOrderingRecord(
+    value: unknown,
+    key: string
+): Either<ALAdmissionCorruptionError, ALOrderingTrackSnapshot | ALSessionConversation> {
+    try {
+        return Either.ofRight(decodeALAdmissionValue(value, key, decodeALInboundOrderingSnapshot));
+    }
+    catch (error) {
+        if (error instanceof ALAdmissionCorruptionError) {
+            return Either.ofLeft(error);
+        }
+        throw error;
+    }
 }
 
 export function decodeALInboundDeliveryProgress(value: unknown): ALInboundDeliveryProgress {

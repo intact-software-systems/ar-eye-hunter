@@ -97,6 +97,7 @@ function expectArrival(arrival: ArrivalCase): void {
         copy: toArrival(arrival.copy),
         completedThrough: 0,
         startOwed: arrival.startOwed ?? false,
+        brokenThrough: null,
         liveHeldWaitedSeqs: arrival.liveHeldWaitedSeqs ??
             Object.fromEntries((arrival.before?.bufferedSeqs ?? []).map((seq) => [seq, seq - 1])),
         nowMs: NOW_MS
@@ -357,6 +358,7 @@ describe('a stored copy the position passes whose slot is gone is told why the p
             copy: toArrival({ seq: 3, priorSeq: 2 }),
             completedThrough: 0,
             startOwed: false,
+            brokenThrough: null,
             liveHeldWaitedSeqs: {},
             nowMs: NOW_MS
         });
@@ -373,6 +375,7 @@ describe('an arrival keeps the terms of each gap it cuts', () => {
             copy: toArrival({ seq: 6, priorSeq: 4 }),
             completedThrough: 0,
             startOwed: false,
+            brokenThrough: null,
             liveHeldWaitedSeqs: { 10: 9 },
             nowMs: NOW_MS + 500
         });
@@ -705,6 +708,7 @@ describe('the limits an arrival is refused at', () => {
             copy: toArrival({ seq: 300, priorSeq: undefined }),
             completedThrough: 0,
             startOwed: false,
+            brokenThrough: null,
             liveHeldWaitedSeqs: {},
             nowMs: NOW_MS
         })).toEqual({ status: 'resync-required' });
@@ -720,6 +724,7 @@ describe('the limits an arrival is refused at', () => {
             copy: toArrival({ seq: 4, priorSeq: 3 }),
             completedThrough: 0,
             startOwed: false,
+            brokenThrough: null,
             liveHeldWaitedSeqs: Object.fromEntries(held.map((seq) => [seq, seq - 1])),
             nowMs: NOW_MS
         })).toEqual({ status: 'resync-required' });

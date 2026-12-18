@@ -101,6 +101,72 @@ export function isALSessionConversation(snapshot: object | undefined): snapshot 
 }
 
 /**
+ * What a session stores in place of a conversation record it could not read, once it dropped it and the copies held
+ * under it: no conversation, so the next copy enters as a first contact, and tells its app the conversation broke from
+ * the sequence after `lastContiguousSeq`, the last the page delivered or released, instead of that it started there.
+ */
+export interface ALSessionBrokenConversation extends ALOrderingTrackSnapshot {
+    readonly broken: true;
+}
+
+export function isALSessionBrokenConversation(snapshot: object | undefined): snapshot is ALSessionBrokenConversation {
+    return snapshot !== undefined && 'broken' in snapshot;
+}
+
+/** The position a live broken record holds at a session (`ALSessionBrokenConversation`); `null` for any other read. */
+export function toALSessionBrokenThrough(
+    snapshot: ALOrderingTrackSnapshot | undefined,
+    observer: ALOrderingObserver
+): number | null {
+    return observer === 'addressed' && isALSessionBrokenConversation(snapshot) ? snapshot.lastContiguousSeq : null;
+}
+
+/** A copy that may open a record of a conversation the session holds none of, and what it knows of before it. */
+export interface ALSessionFirstContact {
+    readonly name: ALSessionConversationName;
+    readonly copy: Readonly<{
+        seq: number;
+        /** `undefined` where no record names one. */
+        priorSeq: number | undefined;
+        carrier: ALDeliveryCarrier;
+        message: ALInboundMessageReference;
+    }>;
+    readonly arrived: readonly ALSessionArrived[];
+    /** Whether the copy owes this session the conversation's start (`isALOrderingTrackStartOwed`). */
+    readonly startOwed: boolean;
+    /** The position of the broken record the copy found (`toALSessionBrokenThrough`). */
+    readonly brokenThrough: number | null;
+    readonly nowMs: number;
+}
+
+/**
+ * The record a first contact opens at its own sequence, or `undefined` where it opens none: a copy that owes the start
+ * or that no authority recorded opens its gap from 1 instead. It tells its app the conversation started there, or, after
+ * a broken record, that it broke after the record's position: one notice, since both say the app may lack those
+ * sequences; none where none lies between.
+ */
+export function toALSessionEnteredConversation(contact: ALSessionFirstContact): ALSessionConversation | undefined {
+    const { copy, brokenThrough } = contact;
+    if (brokenThrough === null && (copy.priorSeq === undefined || contact.startOwed)) {
+        return undefined;
+    }
+    const before = brokenThrough === null
+        ? toALSessionNotice({ from: 1, to: copy.seq - 1 }, 'started-here', copy)
+        : toALSessionNotice({ from: brokenThrough + 1, to: copy.seq - 1 }, 'conversation-broken', copy);
+    return {
+        ...toALSessionNewConversation(contact.name, contact.nowMs),
+        lastContiguousSeq: copy.seq,
+        arrived: contact.arrived,
+        notices: before.fromSeq <= before.throughSeq ? [before] : []
+    };
+}
+
+/** A record of a conversation the session holds nothing of yet: at position 0. */
+export function toALSessionNewConversation(name: ALSessionConversationName, nowMs: number): ALSessionConversation {
+    return { ...name, lastContiguousSeq: 0, bufferedSeqs: [], updatedAtMs: nowMs, gaps: [], arrived: [], notices: [] };
+}
+
+/**
  * The track as the observer reads it from the store: a session holds only its conversation's record, so a position the
  * version before stored without gaps is no record, and the conversation starts anew.
  */

@@ -15,6 +15,7 @@ import {
 import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
 import { decodeALAdmissionControlValue } from '@shared/alm/al-admission-value-validation.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
+import type { ALOrderingObserver } from '@shared/alm/inbound/admission/resolve-al-ordering-observer-role.ts';
 import {
     createALInboundAdmissionStore,
     type ALInboundAdmissionObservations,
@@ -124,10 +125,10 @@ function readOwner(
     });
 }
 
-function readIncoming(store: ALInboundAdmissionStore, candidate: ALMessage) {
+function readIncoming(store: ALInboundAdmissionStore, candidate: ALMessage, orderingObserver: ALOrderingObserver = 'addressed') {
     const source = { kind: 'ws-client' as const, peerId: candidate.id.senderId, authenticatedScope: { applicationId: 'app', workspaceId: 'workspace' } };
     const nowMs = Date.now();
-    return store.readIncomingMessage({ selfPeerId: 'receiver', orderingObserver: 'addressed', msg: candidate, source, nowMs, prePlan: planMessage(candidate) });
+    return store.readIncomingMessage({ selfPeerId: 'receiver', orderingObserver, msg: candidate, source, nowMs, prePlan: planMessage(candidate) });
 }
 
 function createBufferedSnapshot(): ALStoredInboundBufferedSnapshot {
@@ -487,13 +488,15 @@ describe('inbound admission persisted values', () => {
         { lastContiguousSeq: 1, bufferedSeqs: [2, 2], updatedAtMs: 1 },
         { lastContiguousSeq: 1, bufferedSeqs: [1], updatedAtMs: 1 },
         { lastContiguousSeq: 1, bufferedSeqs: [2], updatedAtMs: Number.NaN }
-    ])('rejects malformed ordering snapshots instead of treating them as expired', async (value) => {
+    ])('rejects malformed ordering snapshots at the WS server instead of treating them as expired', async (value) => {
         const { backend, store } = createFixture();
         await backend.write(async (transaction) => {
             await transaction.set(`inbound:ordering:${toALOrderingTrackKey(message)}`, value);
         });
 
-        await expect(readIncoming(store, message)).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+        await expect(readIncoming(store, message, 'every-track')).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+        const read = await readIncoming(store, message, 'addressed');
+        expect(read.observations.ordering).toMatchObject({ snapshot: undefined, unreadable: true });
     });
 
     it('rejects malformed pending acknowledgement state', async () => {

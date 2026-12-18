@@ -8,6 +8,8 @@ import { computeALSeqRangeDifference, computeALSeqRangeUnion } from '../../../al
 import { isALOrderingInformativePrior } from '../admission/is-al-ordering-track-start-owed.ts';
 import type { ALInboundMessageReference } from '../al-inbound-canonical-message.ts';
 import {
+    toALSessionEnteredConversation,
+    toALSessionNewConversation,
     toALSessionNotice,
     type ALSessionArrived,
     type ALSessionConversation,
@@ -44,6 +46,8 @@ export interface ComputeALSessionArrivalInput {
     readonly completedThrough: number;
     /** Whether the copy owes this session the conversation's start (`isALOrderingTrackStartOwed`); read without a record. */
     readonly startOwed: boolean;
+    /** The position of a broken record the copy found in place of one (`toALSessionBrokenThrough`). */
+    readonly brokenThrough: number | null;
     /**
      * Each copy whose slot is still live, held or released, by its sequence, and the sequence its delivery waits on
      * (`computeALInboundWaitedSeq`). An arrived sequence absent here has no slot: it was delivered, it expired, or a
@@ -75,8 +79,8 @@ const RESYNC_REQUIRED: ALSessionArrivalStep = { status: 'resync-required' };
  * the rest was sent only to others. A gap an arrival splits keeps its terms in both parts. What lies between the
  * highest sequence known below the copy and its prior, and no open gap covers, opens a gap. The prior is the record's
  * where it names sends above the position (`isALOrderingInformativePrior`), else the sequence before the copy. With no
- * record held, a recorded copy that owes no start is entered at, and the conversation is told it starts there; any
- * other first copy opens its gap from 1.
+ * record held, a recorded copy that owes no start, or any copy after a broken record, is entered at
+ * (`toALSessionEnteredConversation`); any other first copy opens its gap from 1.
  *
  * The position is then the highest known sequence below the lowest gap. The live held copies it passes are released,
  * but for those a delivered copy's prior steps over: they contradict its record, which says they were sent to others,
@@ -92,22 +96,11 @@ export function computeALSessionArrival(input: ComputeALSessionArrivalInput): AL
             message: copy.message
         }]
         : [];
-    if (conversation === undefined && copy.priorSeq !== undefined && !input.startOwed) {
-        return {
-            status: 'entered',
-            next: {
-                ...toALSessionNewConversation(input.name, nowMs),
-                lastContiguousSeq: copy.seq,
-                arrived,
-                notices: toALSessionNoticesAdded(
-                    [],
-                    copy.seq > 1 ? [toALSessionNotice({ from: 1, to: copy.seq - 1 }, 'started-here', copy)] : []
-                )
-            },
-            openedGaps: [],
-            releasableSeqs: [],
-            missingRanges: []
-        };
+    const entered = conversation === undefined
+        ? toALSessionEnteredConversation({ ...input, arrived })
+        : undefined;
+    if (entered !== undefined) {
+        return { status: 'entered', next: entered, openedGaps: [], releasableSeqs: [], missingRanges: [] };
     }
     const before = conversation ?? toALSessionNewConversation(input.name, nowMs);
     const prior = { priorSeq: copy.priorSeq, lastContiguousSeq: before.lastContiguousSeq, seq: copy.seq };
@@ -154,11 +147,6 @@ export function computeALSessionArrival(input: ComputeALSessionArrivalInput): AL
         ),
         missingRanges: held ? ranges.filter((gap) => gap.to < copy.seq) : []
     };
-}
-
-/** A record of a conversation the session holds nothing of yet: at position 0. */
-function toALSessionNewConversation(name: ALSessionConversationName, nowMs: number): ALSessionConversation {
-    return { ...name, lastContiguousSeq: 0, bufferedSeqs: [], updatedAtMs: nowMs, gaps: [], arrived: [], notices: [] };
 }
 
 export interface ComputeALSessionDueInput {

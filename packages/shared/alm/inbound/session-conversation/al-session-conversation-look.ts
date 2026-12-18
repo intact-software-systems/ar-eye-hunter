@@ -52,6 +52,7 @@ export namespace ALSessionConversationLook {
             | 'readOrderingTrack'
             | 'commitConversationStep'
             | 'readDeliverySurface'
+            | 'dropUnreadableConversation'
         >;
         /** The carrier of the lane that looks: only its own gaps ask, and either lane may skip. */
         readonly carrier: ALDeliveryCarrier;
@@ -211,7 +212,11 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
             return { wroteWork: false, nextLookAtMs: nowMs };
         }
         let wroteWork = false;
-        for (const [trackKey, look] of await this.memory.readDueLooks(nowMs)) {
+        const due = await this.memory.readDueLooks(nowMs);
+        for (const trackKey of this.memory.takeUnreadableTrackKeys()) {
+            await this.dropUnreadable(trackKey, nowMs);
+        }
+        for (const [trackKey, look] of due) {
             try {
                 wroteWork = await this.lookAt(trackKey, look, nowMs) || wroteWork;
             }
@@ -254,6 +259,16 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
         this.memory.rememberRecord(trackKey, step.next, nowMs);
         this.handedUnrecorded.deleteUnlisted(trackKey, step.next);
         return true;
+    }
+
+    /** A record the list could not read is dropped; its next copy tells the app the conversation broke. */
+    private async dropUnreadable(trackKey: string, nowMs: number): Promise<void> {
+        try {
+            await this.dependencies.admissionStore.dropUnreadableConversation(trackKey, nowMs);
+        }
+        catch (error) {
+            this.memory.reportFailure(trackKey, toError(error));
+        }
     }
 
     private computeTelling(read: ALSessionConversationRead): ALSessionTelling {
