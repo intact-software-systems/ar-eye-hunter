@@ -28,6 +28,12 @@ export interface EdgeOrderHeldMessage<Message> {
     readonly message: Message;
 }
 
+/** The release timer a stream armed: the instant it planned to decide at, and how to call it off. */
+export interface EdgeOrderStreamWake {
+    readonly atMs: number;
+    cancel(): void;
+}
+
 /** One sender's stream as its receiver keeps it. `EdgeOrderReceiver` owns every write. */
 export interface EdgeOrderReceivedStream<Message> {
     readonly origin: EdgeOrderStreamOrigin;
@@ -40,7 +46,7 @@ export interface EdgeOrderReceivedStream<Message> {
     endedBelowPosition: number;
     heldBytes: number;
     forgotten: boolean;
-    cancelWake: (() => void) | undefined;
+    wake: EdgeOrderStreamWake | undefined;
     readonly held: Map<number, EdgeOrderHeldMessage<Message>>;
 }
 
@@ -61,7 +67,7 @@ export function createEdgeOrderReceivedStream<Message>(
         endedBelowPosition: 0,
         heldBytes: 0,
         forgotten: false,
-        cancelWake: undefined,
+        wake: undefined,
         held: new Map()
     };
 }

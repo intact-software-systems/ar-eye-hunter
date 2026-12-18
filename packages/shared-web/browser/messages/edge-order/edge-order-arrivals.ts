@@ -111,8 +111,8 @@ export class EdgeOrderArrivals {
                 nowMs: () => dependencies.timers.nowMs(),
                 schedule: (run, delayMs) => dependencies.timers.schedule(() => this.runWake(run), delayMs)
             },
-            handOver: (handOver, origin) => {
-                this.runInStreamTurn(origin, async () => await this.handOverInTurn(origin, handOver));
+            handOver: (handOver, origin, lateByMs) => {
+                this.runInStreamTurn(origin, async () => await this.handOverInTurn(origin, handOver, lateByMs));
             },
             reportGap: (gap) => this.reportGap(gap)
         });
@@ -207,10 +207,15 @@ export class EdgeOrderArrivals {
 
     /**
      * A message's turn in its stream. It waited behind the listeners of the messages before it, so its deadline is
-     * judged again here, as the inbound runtime judges a hand-over: past it, the position is a gap.
+     * judged again here, as the inbound runtime judges a hand-over: past it, the position is a gap. The time its
+     * release wake ran late is forgiven, and only that: the sorter decided for the instant the wake was planned for.
      */
-    private async handOverInTurn(origin: EdgeOrderStreamOrigin, handOver: EdgeOrderArrivals.HandOver): Promise<void> {
-        if (!this.isPastDeadline(handOver.message)) {
+    private async handOverInTurn(
+        origin: EdgeOrderStreamOrigin,
+        handOver: EdgeOrderArrivals.HandOver,
+        lateByMs: number
+    ): Promise<void> {
+        if (!this.isPastDeadline(handOver.message, lateByMs)) {
             await this.dependencies.handOver(handOver);
             return;
         }
@@ -226,13 +231,13 @@ export class EdgeOrderArrivals {
     }
 
     /** With the connect gone no clock judges the message: the sorter released it in time, so it is handed over. */
-    private isPastDeadline(message: ALMessage): boolean {
+    private isPastDeadline(message: ALMessage, lateByMs: number): boolean {
         const expiresAtMs = message.constraints?.expiresAtMs;
         if (expiresAtMs === undefined) {
             return false;
         }
         try {
-            return expiresAtMs <= this.dependencies.timers.nowMs();
+            return expiresAtMs <= this.dependencies.timers.nowMs() - lateByMs;
         }
         catch {
             return false;

@@ -6,13 +6,15 @@ import type { EdgeOrderReceiverLimits } from '@shared-web/browser/messages/edge-
 import type { RallarMessageOrderGapReason } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 
 /**
- * What a stream does next. `start` and `skip` both continue the stream at `nextPosition`; `skip` also gives up the
- * positions from `fromPosition` up to it.
+ * What a stream does next. `hand-over` and `expire` both take the message at the stream's next position: `expire`
+ * gives it up, because it is past its own deadline. `start` and `skip` both continue the stream at `nextPosition`;
+ * `skip` also gives up the positions from `fromPosition` up to it.
  */
 export type EdgeOrderStreamStep<Message> =
     | { readonly kind: 'rest'; }
     | { readonly kind: 'wait'; readonly untilMs: number; }
     | { readonly kind: 'hand-over'; readonly held: EdgeOrderHeldMessage<Message>; }
+    | { readonly kind: 'expire'; readonly held: EdgeOrderHeldMessage<Message>; }
     | { readonly kind: 'start'; readonly nextPosition: number; }
     | {
         readonly kind: 'skip';
@@ -31,20 +33,27 @@ interface EdgeOrderHoldingStream<Message> {
     readonly stream: Readonly<EdgeOrderReceivedStream<Message>>;
     readonly lowest: EdgeOrderHeldMessage<Message>;
     readonly release: EdgeOrderHeldRelease;
-    readonly nowMs: number;
+    readonly atMs: number;
 }
 
-/** A message is handed over at the latest this long before its deadline, the first instant it would be expired. */
+/**
+ * A message is expired from its deadline on, so a wait its own deadline ends is planned to end this long before it:
+ * the last instant at which the message can still be handed over.
+ */
 const HAND_OVER_LEAD_MS = 1;
 
+/**
+ * The step decided for the instant `atMs`: the instant a wake of the stream was planned for, or now. A wake that runs
+ * late is decided for its planned instant, so it gives what an on-time wake would have given.
+ */
 export function computeEdgeOrderStreamStep<Message>(
     stream: Readonly<EdgeOrderReceivedStream<Message>>,
-    nowMs: number,
+    atMs: number,
     limits: EdgeOrderReceiverLimits
 ): EdgeOrderStreamStep<Message> {
     const next = stream.nextPosition === undefined ? undefined : stream.held.get(stream.nextPosition);
     if (next !== undefined) {
-        return { kind: 'hand-over', held: next };
+        return next.expiresAtMs <= atMs ? { kind: 'expire', held: next } : { kind: 'hand-over', held: next };
     }
     const lowest = resolveLowestHeld(stream.held);
     const endedSkip = stream.nextPosition === undefined
@@ -56,7 +65,7 @@ export function computeEdgeOrderStreamStep<Message>(
     if (lowest === undefined) {
         return { kind: 'rest' };
     }
-    const holding = { stream, lowest, release: computeHeldRelease(stream, limits), nowMs };
+    const holding = { stream, lowest, release: computeHeldRelease(stream, limits), atMs };
     return stream.nextPosition === undefined
         ? computeEntryStep(holding)
         : computeGapStep(holding, stream.nextPosition);
@@ -103,13 +112,13 @@ function computeFirstOpenPosition<Message>(
 }
 
 function computeEntryStep<Message>(holding: EdgeOrderHoldingStream<Message>): EdgeOrderStreamStep<Message> {
-    const { stream, lowest, nowMs } = holding;
+    const { stream, lowest, atMs } = holding;
     const entryEndsAtMs = Math.min(
         stream.firstSeenAtMs + stream.waits.orderEntryWindowMs,
-        lowest.stamp.earlierCanArriveUntilMs ?? nowMs,
+        lowest.stamp.earlierCanArriveUntilMs ?? atMs,
         holding.release.atMs
     );
-    return entryEndsAtMs > nowMs && lowest.stamp.position > stream.endedBelowPosition
+    return entryEndsAtMs > atMs && lowest.stamp.position > stream.endedBelowPosition
         ? { kind: 'wait', untilMs: entryEndsAtMs }
         : { kind: 'start', nextPosition: lowest.stamp.position };
 }
@@ -119,11 +128,11 @@ function computeGapStep<Message>(
     fromPosition: number
 ): EdgeOrderStreamStep<Message> {
     const arrivalEnd: EdgeOrderHeldRelease = {
-        atMs: holding.lowest.stamp.earlierCanArriveUntilMs ?? holding.nowMs,
+        atMs: holding.lowest.stamp.earlierCanArriveUntilMs ?? holding.atMs,
         reason: 'cannot-arrive'
     };
     const waitEnd = holding.release.atMs < arrivalEnd.atMs ? holding.release : arrivalEnd;
-    return waitEnd.atMs > holding.nowMs
+    return waitEnd.atMs > holding.atMs
         ? { kind: 'wait', untilMs: waitEnd.atMs }
         : { kind: 'skip', fromPosition, nextPosition: holding.lowest.stamp.position, reason: waitEnd.reason };
 }

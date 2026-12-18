@@ -30,11 +30,15 @@ interface ReceiverFixture {
     readonly waits: EdgeOrderStreamWaits;
     readonly handedOver: string[];
     readonly handedOverAtMs: number[];
+    /** How late the wake ran for each hand-over, as the receiver states it. */
+    readonly handedOverLateByMs: number[];
     readonly gaps: RallarMessageOrderGap[];
     /** Run inside the hand-over port, so a test can act as an application that reacts in the same turn. */
     readonly handOverListeners: Array<(message: string) => void>;
     /** How far the receiver's clock runs ahead of its timers: a throttled tab fires a timer this late. */
     readonly timerLag: { ms: number; };
+    /** How many times each timer runs when it fires: a timer that fires twice must change nothing. */
+    readonly timerRuns: { times: number; };
 }
 
 function createReceiverFixture(
@@ -46,12 +50,21 @@ function createReceiverFixture(
     const handedOverAtMs: number[] = [];
     const gaps: RallarMessageOrderGap[] = [];
     const handOverListeners: Array<(message: string) => void> = [];
+    const handedOverLateByMs: number[] = [];
     const timerLag = { ms: 0 };
+    const timerRuns = { times: 1 };
+    const schedule = (run: () => void | Promise<void>, delayMs: number): () => void =>
+        timers.schedule(async () => {
+            for (let time = 0; time < timerRuns.times; time += 1) {
+                await run();
+            }
+        }, delayMs);
     const receiver = new EdgeOrderReceiver<string>({ ...EDGE_ORDER_RECEIVER_DEFAULT_LIMITS, ...limits }, {
-        timers: { nowMs: () => timers.nowMs() + timerLag.ms, schedule: timers.schedule },
-        handOver: (message) => {
+        timers: { nowMs: () => timers.nowMs() + timerLag.ms, schedule },
+        handOver: (message, _origin, lateByMs) => {
             handedOver.push(message);
             handedOverAtMs.push(timers.nowMs());
+            handedOverLateByMs.push(lateByMs);
             for (const listener of handOverListeners) {
                 listener(message);
             }
@@ -66,9 +79,11 @@ function createReceiverFixture(
         waits: { ...EDGE_ORDER_DEFAULT_STREAM_WAITS, ...waits },
         handedOver,
         handedOverAtMs,
+        handedOverLateByMs,
         gaps,
         handOverListeners,
-        timerLag
+        timerLag,
+        timerRuns
     };
 }
 
@@ -426,7 +441,7 @@ describe('EdgeOrderReceiver: holes a stamp states', () => {
 });
 
 describe('EdgeOrderReceiver: deadlines and dropped holds', () => {
-    it('drops a held message its release timer reaches after its deadline, and reports its position', async () => {
+    it('hands over a held message its release timer reaches after its deadline, as it would on time', async () => {
         const fixture = createReceiverFixture();
         accept(fixture, stamp(1));
         accept(fixture, stampBehind(3, 2, 90_000), { expiresAtMs: 4_000 });
@@ -436,12 +451,12 @@ describe('EdgeOrderReceiver: deadlines and dropped holds', () => {
         fixture.timerLag.ms = 50;
         await fixture.timers.advanceTo(4_000);
 
-        expect(fixture.handedOver).toEqual(['m1', 'm4']);
+        expect(fixture.handedOver).toEqual(['m1', 'm3', 'm4']);
+        expect(fixture.handedOverLateByMs).toEqual([0, 50, 50]);
         expect(fixture.gaps).toEqual([
-            { ...ORIGIN, stream: 'A', fromPosition: 2, toPosition: 2, reason: 'held-message-deadline' },
-            { ...ORIGIN, stream: 'A', fromPosition: 3, toPosition: 3, reason: 'held-message-expired' }
+            { ...ORIGIN, stream: 'A', fromPosition: 2, toPosition: 2, reason: 'held-message-deadline' }
         ]);
-        expect(fixture.receiver.getCounts()).toMatchObject({ heldMessages: 0, expiredMessages: 1 });
+        expect(fixture.receiver.getCounts()).toMatchObject({ heldMessages: 0, expiredMessages: 0 });
     });
 
     it('drops an arrival that is already past its deadline and goes on with the next position', () => {
@@ -754,13 +769,14 @@ describe('EdgeOrderReceiver: a stream the stream cap pushed out', () => {
     });
 });
 
-/** Evidence: a release wake that runs late changes what the application receives. */
+/** The timer only wakes the receiver: a wake that runs late gives the application what an on-time one would, later. */
 describe('EdgeOrderReceiver: a release wake that runs late', () => {
     /** The gap wait for missing 4 ends at 5 000; message 5 lives until 5 500. */
     const GAP_END_MS = 5_000;
     const MESSAGE_5_EXPIRES_AT_MS = 5_500;
 
-    async function runGapEnd(lateByMs: number, heldBeyond: boolean): Promise<ReceiverFixture> {
+    /** Stream A has handed over 1 to 3, waits for 4 until 5 000, and holds 5, and 6 when `heldBeyond`. */
+    function startGapWait(heldBeyond: boolean): ReceiverFixture {
         const fixture = createReceiverFixture();
         accept(fixture, stamp(1));
         accept(fixture, stamp(2));
@@ -769,10 +785,19 @@ describe('EdgeOrderReceiver: a release wake that runs late', () => {
         if (heldBeyond) {
             accept(fixture, stampBehind(6, 4, GAP_END_MS));
         }
+        return fixture;
+    }
+
+    async function runGapEnd(lateByMs: number, heldBeyond: boolean): Promise<ReceiverFixture> {
+        const fixture = startGapWait(heldBeyond);
         // A hidden tab fires the wake armed for 5 000 this much later.
         fixture.timerLag.ms = lateByMs;
         await fixture.timers.advanceTo(GAP_END_MS);
         return fixture;
+    }
+
+    function toOutcome(fixture: ReceiverFixture): Pick<ReceiverFixture, 'handedOver' | 'gaps'> {
+        return { handedOver: fixture.handedOver, gaps: fixture.gaps };
     }
 
     it('control: on time, the gap is given up at its end and 5 is handed over inside its lifetime', async () => {
@@ -781,25 +806,22 @@ describe('EdgeOrderReceiver: a release wake that runs late', () => {
         expect(fixture.gaps.map((gap) => [gap.fromPosition, gap.toPosition, gap.reason])).toEqual([
             [4, 4, 'cannot-arrive']
         ]);
+        expect(fixture.handedOverLateByMs).toEqual([0, 0, 0, 0]);
     });
 
     it('hands 5 over as on time when the wake runs past 5\'s deadline (x = 500 ms, late by 501 ms)', async () => {
         const onTime = await runGapEnd(0, false);
         const late = await runGapEnd(MESSAGE_5_EXPIRES_AT_MS - GAP_END_MS + 1, false);
-        expect({ handedOver: late.handedOver, gaps: late.gaps }).toEqual({
-            handedOver: onTime.handedOver,
-            gaps: onTime.gaps
-        });
+        expect(toOutcome(late)).toEqual(toOutcome(onTime));
     });
 
-    it('variation: with 6 held behind 5, a late wake keeps the order and reports 5, nothing silent', async () => {
+    it('variation: with 6 held behind 5, a late wake hands 5 and then 6 over, as on time', async () => {
         const late = await runGapEnd(MESSAGE_5_EXPIRES_AT_MS - GAP_END_MS + 1, true);
-        expect(late.handedOver).toEqual(['m1', 'm2', 'm3', 'm6']);
+        expect(late.handedOver).toEqual(['m1', 'm2', 'm3', 'm5', 'm6']);
         expect(late.gaps.map((gap) => [gap.fromPosition, gap.toPosition, gap.reason])).toEqual([
-            [4, 4, 'cannot-arrive'],
-            [5, 5, 'held-message-expired']
+            [4, 4, 'cannot-arrive']
         ]);
-        expect(late.receiver.getCounts()).toMatchObject({ heldMessages: 0, expiredMessages: 1, lateMessages: 0 });
+        expect(late.receiver.getCounts()).toMatchObject({ heldMessages: 0, expiredMessages: 0, lateMessages: 0 });
     });
 
     it('variation: a wake ended by 5\'s own deadline has 1 ms of slack: 1 ms late hands 5 over as on time', async () => {
@@ -814,9 +836,131 @@ describe('EdgeOrderReceiver: a release wake that runs late', () => {
         const onTime = await run(0);
         const late = await run(1);
         expect(onTime.handedOver).toEqual(['m1', 'm3']);
-        expect({ handedOver: late.handedOver, gaps: late.gaps }).toEqual({
-            handedOver: onTime.handedOver,
-            gaps: onTime.gaps
-        });
+        expect(toOutcome(late)).toEqual(toOutcome(onTime));
+    });
+
+    it.each([1, 1_000, 60_000])('hands over and gives up what an on-time wake would when it runs %i ms late', async (lateByMs) => {
+        const onTime = await runGapEnd(0, true);
+        const late = await runGapEnd(lateByMs, true);
+
+        expect(toOutcome(late)).toEqual(toOutcome(onTime));
+        expect(late.handedOverLateByMs).toEqual([0, 0, 0, lateByMs, lateByMs]);
+        expect(late.receiver.getCounts()).toMatchObject({ heldMessages: 0, expiredMessages: 0 });
+        expect(late.timers.pendingCount()).toBe(0);
+    });
+
+    it('settles the due wake first when an arrival runs before the late timer: the skipped position is late', async () => {
+        const fixture = startGapWait(false);
+        await fixture.timers.advanceTo(GAP_END_MS - 1);
+        // The wake for 5 000 has not run when 4 arrives at 5 400.
+        fixture.timerLag.ms = 401;
+
+        expect(accept(fixture, stampBehind(4, 4))).toBe('late');
+        expect(fixture.handedOver).toEqual(['m1', 'm2', 'm3', 'm5']);
+        expect(fixture.handedOverLateByMs).toEqual([0, 0, 0, 400]);
+        expect(fixture.gaps.map((gap) => [gap.fromPosition, gap.toPosition, gap.reason])).toEqual([
+            [4, 4, 'cannot-arrive']
+        ]);
+
+        // The late timer runs at last and finds nothing left to do.
+        await fixture.timers.advanceTo(GAP_END_MS);
+        expect(fixture.handedOver).toEqual(['m1', 'm2', 'm3', 'm5']);
+        expect(fixture.gaps).toHaveLength(1);
+        expect(fixture.receiver.getCounts()).toMatchObject({ heldMessages: 0, lateMessages: 1 });
+    });
+
+    it('hands nothing over twice and reports no gap twice when the late timer runs twice', async () => {
+        const onTime = await runGapEnd(0, true);
+        const fixture = startGapWait(true);
+        fixture.timerRuns.times = 2;
+        fixture.timerLag.ms = 600;
+
+        await fixture.timers.advanceTo(GAP_END_MS);
+
+        expect(toOutcome(fixture)).toEqual(toOutcome(onTime));
+        expect(fixture.timers.pendingCount()).toBe(0);
+    });
+
+    it('settles a wake whose timer never ran when the stream\'s next message arrives', async () => {
+        const onTime = await runGapEnd(0, true);
+        await onTime.timers.advanceTo(11_000);
+        accept(onTime, stampBehind(7, 7));
+        const fixture = startGapWait(true);
+        // The clock reaches 11 000 and the wake for 5 000 has still not run.
+        fixture.timerLag.ms = 10_000;
+
+        expect(accept(fixture, stampBehind(7, 7))).toBe('handed-over');
+
+        expect(toOutcome(fixture)).toEqual(toOutcome(onTime));
+        expect(fixture.handedOverLateByMs).toEqual([0, 0, 0, 6_000, 6_000, 0]);
+    });
+
+    it('decides each of several due wakes at its own planned time, in order', async () => {
+        const run = async (lateByMs: number): Promise<ReceiverFixture> => {
+            const fixture = createReceiverFixture();
+            accept(fixture, stamp(1));
+            // Messages 2, 4 and 6 are lost; 3, 5 and 7 each end the wait just before their own deadlines.
+            accept(fixture, stampBehind(3, 2, 90_000), { expiresAtMs: 4_000 });
+            accept(fixture, stampBehind(5, 2, 90_000), { expiresAtMs: 6_000 });
+            accept(fixture, stampBehind(7, 2, 90_000), { expiresAtMs: 8_000 });
+            fixture.timerLag.ms = lateByMs;
+            await fixture.timers.advanceTo(lateByMs === 0 ? 8_000 : 3_999);
+            return fixture;
+        };
+        const onTime = await run(0);
+        // The first wake, planned for 3 999, runs at 20 000: past all three deadlines.
+        const late = await run(16_001);
+
+        expect(onTime.handedOver).toEqual(['m1', 'm3', 'm5', 'm7']);
+        expect(toOutcome(late)).toEqual(toOutcome(onTime));
+        expect(late.handedOverLateByMs).toEqual([0, 16_001, 14_001, 12_001]);
+        expect(late.gaps.map((gap) => [gap.fromPosition, gap.reason])).toEqual([
+            [2, 'held-message-deadline'],
+            [4, 'held-message-deadline'],
+            [6, 'held-message-deadline']
+        ]);
+        expect(late.timers.pendingCount()).toBe(0);
+    });
+
+    it('still gives up a message past its deadline at the time its turn was planned: here, on arrival', async () => {
+        const fixture = startGapWait(false);
+        await fixture.timers.advanceTo(GAP_END_MS - 1);
+        fixture.timerLag.ms = 401;
+
+        // At 5 400 the wake for 5 000 is due and has not run; 6 arrives already past its deadline of 5 300.
+        expect(accept(fixture, stampBehind(6, 4, GAP_END_MS), { expiresAtMs: 5_300 })).toBe('expired');
+
+        expect(fixture.handedOver).toEqual(['m1', 'm2', 'm3', 'm5']);
+        expect(fixture.gaps.map((gap) => [gap.fromPosition, gap.toPosition, gap.reason])).toEqual([
+            [4, 4, 'cannot-arrive'],
+            [6, 6, 'held-message-expired']
+        ]);
+        expect(fixture.receiver.getCounts()).toMatchObject({ heldMessages: 0, expiredMessages: 1 });
+    });
+
+    it('chooses the stream to forget at the stream cap as on-time wakes would have left the streams', async () => {
+        const run = async (lateByMs: number): Promise<ReceiverFixture> => {
+            const fixture = createReceiverFixture({ maxStreams: 2 });
+            accept(fixture, stamp(1, { stream: 'A' }), { message: 'a1' });
+            accept(fixture, stampBehind(3, 2, GAP_END_MS), { message: 'a3' });
+            accept(fixture, stamp(1, { stream: 'B' }), { message: 'b1' });
+            // At 6 000 a new stream arrives; stream A's wake for 5 000 has run on time, or not yet.
+            fixture.timerLag.ms = lateByMs;
+            await fixture.timers.advanceTo(6_000 - lateByMs);
+            accept(fixture, stamp(1, { stream: 'C' }), { message: 'c1' });
+            await fixture.timers.advanceTo(6_000);
+            return fixture;
+        };
+        const onTime = await run(0);
+        const late = await run(1_500);
+
+        // On time stream A holds nothing at 6 000 and was heard from least recently: it is the one forgotten.
+        expect(onTime.handedOver).toEqual(['a1', 'b1', 'a3', 'c1']);
+        expect(toOutcome(late)).toEqual(toOutcome(onTime));
+        expect(late.gaps.map((gap) => [gap.stream, gap.fromPosition, gap.reason])).toEqual([['A', 2, 'cannot-arrive']]);
+        expect(accept(late, stamp(2, { stream: 'B', lowestOpenPosition: 1, earlierCanArriveUntilMs: FAR_DEADLINE_MS }), {
+            message: 'b2'
+        })).toBe('handed-over');
+        expect(late.receiver.getCounts()).toMatchObject({ streams: 2, evictedStreams: 1 });
     });
 });
