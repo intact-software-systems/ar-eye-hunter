@@ -100,7 +100,7 @@ describe('Postgres inbound ordered work recovery', () => {
             observedSlot: observed.snapshot,
             observedProgress: observed.observations.deliveryProgress!.value!,
             undeliveredOwner: null,
-            refused: null
+            dropped: null
         };
         expect(await first.commitDeliveryCompletion(completion)).toBe('committed');
         expect(await second.commitDeliveryCompletion(completion)).toBe('conflict');
@@ -135,7 +135,7 @@ describe('Postgres inbound ordered work recovery', () => {
                 observedSlot: observed.snapshot,
                 observedProgress: original,
                 undeliveredOwner: null,
-                refused: null
+                dropped: null
             })
         ).toBe('committed');
         expect(await first.readBufferedRelease({ trackKey, seq: 1, nowMs: Date.now() })).toBeUndefined();
@@ -146,7 +146,8 @@ describe('Postgres inbound ordered work recovery', () => {
         });
     });
 
-    postgresIt('terminalizes a malformed predecessor, requests resynchronization and delivers unrelated work', async () => {
+    // D1: a session cannot tell why a delivery ended for good, so it tells the copy in its place and goes on.
+    postgresIt('terminalizes a malformed predecessor, tells it unfinished and delivers the message after it and unrelated work', async () => {
         const [firstStores, secondStores] = await createStores();
         const first = firstStores.admissionStore;
         const second = secondStores.admissionStore;
@@ -166,7 +167,8 @@ describe('Postgres inbound ordered work recovery', () => {
             .not.toBeNull();
         const received: string[] = [];
         const controls: ALMessage[] = [];
-        const runtime = createRuntime(secondStores, received, controls);
+        const skips: string[] = [];
+        const runtime = createRuntime(secondStores, received, controls, skips);
         await runtime.ready();
         expect(await firstStores.workQueue.getItem(predecessor.key)).toMatchObject({
             status: EntityStatus.NON_RETRYABLE,
@@ -175,13 +177,12 @@ describe('Postgres inbound ordered work recovery', () => {
         const blocked = createMessage('blocked', 2);
         await runtime.admitIncomingMessage(blocked, SCOPED_WS_SOURCE);
         await runtime.admitIncomingMessage(createMessage('independent'), SCOPED_WS_SOURCE);
-        await expect.poll(() => received).toEqual(['independent']);
-        await expect.poll(() =>
-            controls.flatMap((message) => {
-                const parsed = parseALControlMessage(message);
-                return parsed?.type === 'nack' && parsed.payload.reason === 'resync-required' ? [parsed.payload.msgId] : [];
-            })
-        ).toContain(blocked.id.msgId);
+        await expect.poll(() => received.toSorted()).toEqual(['blocked', 'independent']);
+        expect(skips).toEqual(['delivery-unfinished 1-1']);
+        expect(controls.flatMap((message) => {
+            const parsed = parseALControlMessage(message);
+            return parsed?.type === 'nack' && parsed.payload.reason === 'resync-required' ? [parsed.payload.msgId] : [];
+        })).toEqual([]);
     });
 });
 
@@ -249,7 +250,7 @@ async function createStores(): Promise<readonly [ALInboundRuntimeStores, ALInbou
     ];
 }
 
-function createRuntime(stores: ALInboundRuntimeStores, received: string[], controls: ALMessage[] = []) {
+function createRuntime(stores: ALInboundRuntimeStores, received: string[], controls: ALMessage[] = [], skips: string[] = []) {
     const runtime = new ALInboundMessageRuntime({
         ...createDefaultALInboundRuntimeResources({
             selfPeerId: 'receiver',
@@ -274,6 +275,9 @@ function createRuntime(stores: ALInboundRuntimeStores, received: string[], contr
         },
         sendControlMessages: async (messages) => {
             controls.push(...messages);
+        },
+        onOrderingSkip: (skip) => {
+            skips.push(`${skip.reason} ${skip.fromSeq}-${skip.throughSeq}`);
         },
         diagnostics: undefined
     });

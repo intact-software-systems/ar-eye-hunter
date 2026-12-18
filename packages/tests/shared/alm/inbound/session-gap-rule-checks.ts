@@ -349,6 +349,9 @@ function isReasonTrue(
             return conversation.replaceable.has(seq);
         case 'held-message-refused':
             return conversation.refusedAtDelivery.has(seq);
+        // No stage ends a delivery for good yet, so a copy told unfinished is a fault.
+        case 'delivery-unfinished':
+            return false;
     }
 }
 
