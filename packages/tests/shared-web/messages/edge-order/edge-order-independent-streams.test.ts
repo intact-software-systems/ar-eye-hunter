@@ -55,7 +55,7 @@ function movesOf(receiver: Receiver): readonly number[] {
     return receiver.seen.map((move) => move.n);
 }
 
-/** How much later than planned a sleeping tab runs the release wake. */
+/** How much later than planned a visible page busy with long tasks runs the release wake. */
 const WAKE_LATE_BY_MS = 1_500;
 
 interface AroundLostMove {
@@ -330,7 +330,7 @@ describe('edge order: hand-over, one stream at a time', () => {
         await bob.page.deliver('ws', late.first);
         await bob.page.deliver('rtc', late.third);
 
-        // The tab sleeps: the wake planned just before 3's deadline runs 1 500 ms late.
+        // The page is busy: the wake planned just before 3's deadline runs 1 500 ms late.
         vi.setSystemTime(Date.now() + WAKE_LATE_BY_MS);
         await vi.advanceTimersByTimeAsync(late.thirdExpiresAtMs - 1 + WAKE_LATE_BY_MS - Date.now());
 
