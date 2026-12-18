@@ -57,7 +57,12 @@ test('discard then keep a drag as a single undoable animation', async ({ page })
     await button(page, 'Actions').click();
     await button(page, 'Animate').click();
     for (const action of ['Discard recording', 'Keep recording']) {
+        await button(page, 'Camera').click();
+        await button(page, 'Side').click();
+        await button(page, 'Done').click();
         await button(page, 'Record movement').click();
+        await button(page, 'Front').click({ timeout: 1500 });
+        await expect(page.getByLabel('Motion surface')).toBeVisible();
         const box = (await page.getByLabel('Motion surface').boundingBox())!;
         const x = box.x + box.width / 2, y = box.y + box.height / 2;
         await page.mouse.move(x, y);

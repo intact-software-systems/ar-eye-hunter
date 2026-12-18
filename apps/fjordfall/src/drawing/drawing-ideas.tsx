@@ -2,9 +2,7 @@ import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 
 import { layerLimit } from '../layers/drawing-layers.ts';
-import { DrawingPixels } from '../layers/drawing-pixels.tsx';
 import { addStarter } from '../layers/editable-starters.ts';
-import { inkBounds } from '../layers/selection/drawing-selection.ts';
 import type { FjordWorld } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { ColourPicker } from './colour-picker.tsx';
@@ -16,6 +14,8 @@ import {
     type DrawingMix
 } from './compute-drawing-ideas.ts';
 import { createSketch, type Sketch } from './extrusion.ts';
+import type { DrawingJoint, JointPositions } from './fit-drawing-part.ts';
+import { IdeaPicture, Joint } from './idea-picture.tsx';
 import { surpriseMix } from './surprise-mix.ts';
 import './drawing-ideas.css';
 
@@ -25,25 +25,61 @@ interface DrawingIdeasProps {
     readonly finish: (id?: string) => void;
 }
 
-function useIdeas(studio: Studio, finish: DrawingIdeasProps['finish']) {
-    const [base] = useState(studio.snapshot().world);
-    const drawing = base.sketch;
+function useIdeas(drawing: Sketch) {
     const [ideas] = useState(() => computeDrawingIdeas(drawing.grid));
     const [selected, select] = useState<DrawingIdea | undefined>(ideas[0]);
     const [mix, setMix] = useState<DrawingMix>();
-    const choice = mix ? computeDrawingMix(drawing.grid, mix) : selected;
+    const [positions, position] = useState<JointPositions>({});
+    const [choice, preview] = useState<DrawingIdea | undefined>(selected);
     const [error, warn] = useState('');
 
     function choose(next: DrawingIdea) {
         warn('');
         select(next);
+        position({});
+        preview(next);
     }
 
     function change(next?: DrawingMix) {
         warn('');
         setMix(next);
+        preview(next ? computeDrawingMix(drawing.grid, next, positions) : selected);
+        if (!next) {
+            position({});
+        }
     }
 
+    function move(edge: DrawingJoint['edge'], value: number) {
+        if (!choice) {
+            return;
+        }
+        const moved = { ...positions, [edge]: value };
+        const next = computeDrawingMix(drawing.grid, choice.mix, moved);
+        if (next) {
+            position(moved);
+            preview(mix ? next : { ...next, name: choice.name });
+        }
+    }
+    function surprise() {
+        const next = surpriseMix(drawing.grid, choice?.mix);
+        if (next) {
+            position({});
+            setMix(next);
+            preview(computeDrawingMix(drawing.grid, next));
+            warn('');
+        }
+        else {
+            warn('No other mix fits. Try a smaller shape.');
+        }
+    }
+    return { mix, change, choice, ideas, selected, choose, move, surprise, warn, error };
+}
+
+function useIdeaPreview(studio: Studio, finish: DrawingIdeasProps['finish']) {
+    const [base] = useState(studio.snapshot().world);
+    const drawing = base.sketch;
+    const ideas = useIdeas(drawing);
+    const { choice, warn } = ideas;
     function stale() {
         const world = studio.snapshot().world;
         return world.id !== base.id || world.sketch !== drawing || studio.selection || studio.room
@@ -68,28 +104,16 @@ function useIdeas(studio: Studio, finish: DrawingIdeasProps['finish']) {
         }
     }
 
-    function surprise() {
-        const next = surpriseMix(drawing.grid, choice?.mix);
-        if (next) {
-            change(next);
-        }
-        else {
-            warn('No other mix fits. Try a smaller shape.');
-        }
-    }
-
     const reason = stale() || resolveIdeaObstacle(base);
-    return { drawing, mix, change, choice, ideas, selected, choose, stale, reason, keep, error, surprise };
+    return { ...ideas, drawing, stale, reason, keep };
 }
 
 export function DrawingIdeas({ studio, finish, layer }: DrawingIdeasProps) {
     const panel = useRef<HTMLDialogElement>(null);
     const [palettes, show] = useState(false);
     useLayoutEffect(() => panel.current?.showModal(), []);
-    const { drawing, mix, change, choice, ideas, selected, choose, stale, reason, keep, error, surprise } = useIdeas(
-        studio,
-        finish
-    );
+    const preview = useIdeaPreview(studio, finish);
+    const { drawing, stale } = preview;
     return (
         <dialog className="drawing-ideas" aria-label="Make it magical" ref={panel} onClose={() => finish()}>
             {palettes
@@ -103,39 +127,57 @@ export function DrawingIdeas({ studio, finish, layer }: DrawingIdeasProps) {
                         finish={finish}
                     />
                 )
-                : (
-                    <>
-                        <div className="row">
-                            <strong>{mix ? 'Mix parts' : 'Ideas'}</strong>
-                            <button onClick={surprise}>Surprise me</button>
-                            <button onClick={() => show(true)}>Palettes</button>
-                        </div>
-                        <IdeaPicture drawing={choice ? { ...drawing, grid: choice.grid } : drawing} />
-                        {mix
-                            ? <PartChoices mix={mix} change={change} />
-                            : <Gallery drawing={drawing} ideas={ideas} selected={selected} choose={choose} />}
-                        <small role="status">
-                            {reason || error || (choice
-                                ? 'Your drawing stays underneath on its own layer.'
-                                : mix
-                                ? 'Pick a part that fits, or try a different combination.'
-                                : 'No whole idea fits. Mix parts or draw a smaller shape near the middle.')}
-                        </small>
-                        <div className="selection-controls">
-                            <button onClick={() => finish()}>Cancel</button>
-                            <button
-                                onClick={() =>
-                                    change(
-                                        mix ? undefined : selected?.mix ?? { top: 'None', sides: 'None', feet: 'None' }
-                                    )}
-                            >
-                                {mix ? 'Ideas' : 'Mix parts'}
-                            </button>
-                            <button className="primary" disabled={!!reason || !choice} onClick={keep}>Keep idea</button>
-                        </div>
-                    </>
-                )}
+                : <IdeaControls preview={preview} show={() => show(true)} finish={finish} />}
         </dialog>
+    );
+}
+
+function IdeaControls({ preview, show, finish }: {
+    readonly preview: ReturnType<typeof useIdeaPreview>;
+    readonly show: () => void;
+    readonly finish: DrawingIdeasProps['finish'];
+}) {
+    const { drawing, mix, change, choice, ideas, selected, choose, reason, keep, error, surprise, move } = preview;
+    return (
+        <>
+            <div className="row">
+                <strong>{mix ? 'Mix parts' : 'Ideas'}</strong>
+                <button onClick={surprise}>Surprise me</button>
+                <button onClick={show}>Palettes</button>
+            </div>
+            <IdeaPicture drawing={choice ? { ...drawing, grid: choice.grid } : drawing}>
+                {choice?.joints.map((joint) => (
+                    <Joint
+                        grid={drawing.grid}
+                        key={joint.edge}
+                        joint={joint}
+                        move={move}
+                    />
+                ))}
+            </IdeaPicture>
+            {mix
+                ? <PartChoices mix={mix} change={change} />
+                : <Gallery drawing={drawing} ideas={ideas} selected={selected} choose={choose} />}
+            <small role="status">
+                {reason || error || (choice
+                    ? 'Drag gold joints or use arrow keys. Your layer stays.'
+                    : mix
+                    ? 'Pick a part that fits, or try a different combination.'
+                    : 'No whole idea fits. Mix parts or draw a smaller shape near the middle.')}
+            </small>
+            <div className="selection-controls">
+                <button onClick={() => finish()}>Cancel</button>
+                <button
+                    onClick={() =>
+                        change(
+                            mix ? undefined : selected?.mix ?? { top: 'None', sides: 'None', feet: 'None' }
+                        )}
+                >
+                    {mix ? 'Ideas' : 'Mix parts'}
+                </button>
+                <button className="primary" disabled={!!reason || !choice} onClick={keep}>Keep idea</button>
+            </div>
+        </>
     );
 }
 
@@ -210,13 +252,4 @@ function resolveIdeaObstacle(base: FjordWorld) {
         return 'Keep your 3D edits. Try the wand on a new drawing.';
     }
     return '';
-}
-
-function IdeaPicture({ drawing }: { readonly drawing: Sketch; }) {
-    const { left, top, width, height } = inkBounds(drawing.grid);
-    return (
-        <svg aria-hidden viewBox={`${left - 2} ${top - 2} ${width + 4} ${height + 4}`}>
-            <DrawingPixels drawing={drawing} />
-        </svg>
-    );
 }

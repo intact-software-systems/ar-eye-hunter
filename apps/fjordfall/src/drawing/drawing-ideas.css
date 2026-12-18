@@ -21,7 +21,6 @@ dialog.drawing-ideas[open] {
 .drawing-ideas small { color: var(--soft); }
 .drawing-ideas svg { shape-rendering: crispEdges; }
 .drawing-ideas > svg {
-    background: var(--ui-surface, #0b121a);
     width: 100%;
     height: min(29dvh, 256px);
     border-radius: 12px;
@@ -52,6 +51,7 @@ dialog.drawing-ideas[open] {
     dialog.drawing-ideas[open] {
         display: grid;
         width: min(96vw, 760px);
+        padding-block: 5px;
         grid-template-columns: 30% 1fr;
         grid-template-rows: auto minmax(76px, 1fr) auto auto;
         gap: 5px;
@@ -87,3 +87,6 @@ dialog.drawing-ideas[open] {
 
 .drawing-ideas > .row button { padding-inline: 8px; font-size: 14px; }
 .drawing-ideas > .row strong { font-size: 16px; }
+.drawing-ideas > svg, .idea-list svg:first-child { background: #ced8df; border-radius: 8px; }
+.idea-joint { cursor: grab; touch-action: none; shape-rendering: geometricPrecision; }
+.idea-joint:focus-visible circle:last-child { stroke: #1267bf; stroke-width: 1px; }

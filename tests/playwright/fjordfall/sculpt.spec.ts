@@ -83,7 +83,7 @@ test('mirror two rounded ears and keep both after offline reload', async ({ page
     await button(page, 'Puff').click();
     await expect(page.getByLabel('Brush size')).toHaveValue('5');
     await expect(page.getByLabel('Sculpt strength')).toHaveValue('3');
-    await page.getByLabel('Mirror across').selectOption({ label: 'Both ears' });
+    await page.getByLabel('Mirror across').selectOption({ label: 'Width' });
     await picture(page, 'ears');
     await button(page, 'Hide tools').click();
     const rect = (await stage.boundingBox())!;

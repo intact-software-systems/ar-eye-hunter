@@ -1,5 +1,13 @@
 import { inkBounds } from '../layers/selection/drawing-selection.ts';
-import { AREA, GRID_SIZE } from './extrusion.ts';
+import { AREA } from './extrusion.ts';
+import {
+    computeAnchors,
+    fitPart,
+    moveJoint,
+    type DrawingJoint,
+    type JointPositions,
+    type Motif
+} from './fit-drawing-part.ts';
 
 export interface DrawingMix {
     readonly top: string;
@@ -11,34 +19,12 @@ export interface DrawingIdea {
     readonly mix: DrawingMix;
     readonly name: string;
     readonly grid: readonly number[];
+    readonly joints: readonly DrawingJoint[];
 }
 
-interface Decoration {
+interface Decoration extends Motif {
     readonly mix: DrawingMix;
-    readonly top?: readonly string[];
-    readonly bottom?: readonly string[];
-    readonly left?: readonly string[];
-    readonly right?: readonly string[];
 }
-
-type Edge = 'top' | 'bottom' | 'left' | 'right';
-
-const inks: Readonly<Record<string, number>> = {
-    W: 1,
-    Y: 2,
-    O: 3,
-    R: 4,
-    V: 5,
-    B: 6,
-    S: 7,
-    M: 8,
-    G: 9,
-    L: 10,
-    T: 11,
-    A: 12,
-    N: 14,
-    H: 16
-};
 
 interface GalleryIdea extends Decoration {
     readonly name: string;
@@ -396,15 +382,21 @@ export function computeDrawingIdeas(grid: readonly number[]): readonly DrawingId
     return ideas;
 }
 
-export function computeDrawingMix(grid: readonly number[], mix: DrawingMix): DrawingIdea | undefined {
+export function computeDrawingMix(
+    grid: readonly number[],
+    mix: DrawingMix,
+    positions: JointPositions = {}
+): DrawingIdea | undefined {
     if (grid.length !== AREA || !grid.some(Boolean)) {
         return;
     }
     const bounds = inkBounds(grid);
     const scale = Math.min(3, Math.max(1, Math.round(Math.min(bounds.width, bounds.height) / 10)));
-    const edges = computeAnchors(grid, bounds, scale);
+    // Keep space for the tallest pair of wings even before it is chosen.
+    const wingHeight = Math.max(...decorations.map((part) => part.left?.length ?? 0)) * scale;
+    const edges = computeAnchors(grid, bounds, wingHeight);
     let canvas = grid;
-    let decorated = false;
+    const joints: DrawingJoint[] = [];
     for (const slot of ['top', 'sides', 'feet'] as const) {
         if (mix[slot] === 'None') {
             continue;
@@ -414,102 +406,13 @@ export function computeDrawingMix(grid: readonly number[], mix: DrawingMix): Dra
             return;
         }
         const anchors = slot === 'sides' ? [edges.left, edges.right] : [slot === 'feet' ? edges.bottom : edges.top];
-        const fitted = fitPart(canvas, part, { anchors, scale });
+        const moved = anchors.map((joint) => moveJoint(grid, joint, positions[joint.edge]));
+        const fitted = fitPart(canvas, part, { anchors: moved, scale });
         if (!fitted) {
             return;
         }
         canvas = fitted;
-        decorated = true;
+        joints.push(...moved);
     }
-    return decorated ? { name: 'My creature', grid: canvas, mix } : undefined;
-}
-
-interface PartFit {
-    readonly anchors: readonly Anchor[];
-    readonly scale: number;
-}
-
-function fitPart(canvas: readonly number[], part: Decoration, { anchors, scale }: PartFit) {
-    for (let size = scale; size > 0; size--) {
-        const trial = [...canvas];
-        const fits = anchors.every(({ edge, anchor, stem }) => {
-            const rows = part[edge] ?? part.left;
-            return rows && addMotif(trial, rows, { edge, anchor, stem, size, mirror: edge === 'right' && !part.right });
-        });
-        if (fits) {
-            return trial;
-        }
-    }
-    return undefined;
-}
-
-interface Anchor {
-    readonly edge: Edge;
-    readonly anchor: number;
-    readonly stem: number;
-}
-
-function computeAnchors(
-    grid: readonly number[],
-    bounds: ReturnType<typeof inkBounds>,
-    scale: number
-): Record<Edge, Anchor> {
-    const { left, top, width, height } = bounds;
-    const right = left + width - 1;
-    const bottom = top + height - 1;
-    const columns = Array.from({ length: width }, (_, i) => left + i);
-    const rows = Array.from({ length: height }, (_, i) => top + i);
-    columns.sort((a, b) => Math.abs(a * 2 - left - right) - Math.abs(b * 2 - left - right));
-    rows.sort((a, b) => Math.abs(a * 2 - top - bottom) - Math.abs(b * 2 - top - bottom));
-    const leftY = rows.find((y) => grid[y * GRID_SIZE + left])!;
-    const rightY = rows.find((y) => grid[y * GRID_SIZE + right])!;
-    // Keep space for the tallest pair of wings even before it is chosen.
-    const wingHeight = Math.max(...decorations.map((part) => part.left?.length ?? 0)) * scale;
-    const above = Math.floor(wingHeight / 2);
-    const below = wingHeight - above - 1;
-    return {
-        top: {
-            edge: 'top',
-            stem: Math.max(0, top + above - Math.min(leftY, rightY)),
-            anchor: top * GRID_SIZE + columns.find((x) => grid[top * GRID_SIZE + x])!
-        },
-        bottom: {
-            edge: 'bottom',
-            stem: Math.max(0, Math.max(leftY, rightY) + below - bottom),
-            anchor: bottom * GRID_SIZE + columns.find((x) => grid[bottom * GRID_SIZE + x])!
-        },
-        left: { edge: 'left', stem: 0, anchor: leftY * GRID_SIZE + left },
-        right: { edge: 'right', stem: 0, anchor: rightY * GRID_SIZE + right }
-    };
-}
-
-interface Placement extends Anchor {
-    readonly size: number;
-    readonly mirror: boolean;
-}
-
-function addMotif(canvas: number[], rows: readonly string[], placement: Placement): boolean {
-    const { edge, anchor, stem, size, mirror } = placement;
-    const width = Math.max(...rows.map((row) => row.length)) * size;
-    const height = rows.length * size;
-    const left = anchor % GRID_SIZE + (edge === 'left' ? -width : edge === 'right' ? 1 : -Math.floor(width / 2));
-    const top = Math.floor(anchor / GRID_SIZE) +
-        (edge === 'top' ? -height - stem : edge === 'bottom' ? 1 + stem : -Math.floor(height / 2));
-    if (left < 0 || top < 0 || left + width > GRID_SIZE || top + height > GRID_SIZE) {
-        return false;
-    }
-    const step = edge === 'top' ? -GRID_SIZE : GRID_SIZE;
-    for (let p = 1; p <= stem; p++) {
-        canvas[anchor + p * step] = canvas[anchor];
-    }
-    for (let y = 0; y < height; y++) {
-        const row = rows[Math.floor(y / size)];
-        for (let x = 0; x < width; x++) {
-            const ink = inks[row[Math.floor((mirror ? width - 1 - x : x) / size)]];
-            if (ink) {
-                canvas[(top + y) * GRID_SIZE + left + x] = ink;
-            }
-        }
-    }
-    return true;
+    return joints.length ? { name: 'My creature', grid: canvas, mix, joints } : undefined;
 }

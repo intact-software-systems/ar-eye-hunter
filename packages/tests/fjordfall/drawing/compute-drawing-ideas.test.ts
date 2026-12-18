@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
 
+import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+
 import { computeDrawingIdeas, computeDrawingMix } from '../../../../apps/fjordfall/src/drawing/compute-drawing-ideas.ts';
 import { createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { floodPixels } from '../../../../apps/fjordfall/src/drawing/outline-regions.ts';
@@ -104,4 +106,22 @@ it('refuses a whole pair when one side would clip, without resizing other parts 
     const leftEdge = oval.map((_, index) => index % 64 < 43 ? oval[index + 21] : 0);
     expect(computeDrawingMix(leftEdge, tidal)).toBeUndefined();
     expect(computeDrawingMix(leftEdge, { ...tidal, sides: 'None' })).toBeDefined();
+});
+
+it('keeps the dragon neck visible above the black rim of the trout', () => {
+    const { grid, palette } = createTrout();
+    const dragon = computeDrawingIdeas(grid).find((idea) => idea.name === 'Dragon')!;
+    const neck = dragon.grid[23 * 64 + 31];
+    expect(['#398776', '#aec263']).toContain(palette[neck - 1]?.colour);
+    const moved = computeDrawingMix(grid, dragon.mix, { top: 24 })!;
+    expect(moved.grid[23 * 64 + 24]).toBe(neck);
+    expect(moved.grid[23 * 64 + 31]).toBe(0);
+    expect(moved.grid.filter((_, i) => grid[i])).toEqual(grid.filter(Boolean));
+});
+
+it('moves the left wing to the nearest painted row on a hollow body without jumping back to the middle', () => {
+    const ring = blank.map((_, i) => Number(Math.abs(i % 64 - 32) + Math.abs(Math.floor(i / 64) - 32) === 8));
+    const bat = computeDrawingMix(ring, { ...none, sides: 'Bat wings' }, { left: 16 })!;
+    expect(bat.joints.find(({ edge }) => edge === 'left')?.anchor).toBe(24 * 64 + 32);
+    expect(bat.grid[32 * 64 + 32]).toBe(0);
 });

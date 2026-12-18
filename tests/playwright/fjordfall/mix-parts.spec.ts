@@ -93,3 +93,49 @@ test('add arms to a tall line that has no room for a complete idea', async ({ pa
     expect(arms.grid.some((ink, i) => ink && i % 64 < 32)).toBe(true);
     expect(arms.grid.some((ink, i) => ink && i % 64 > 32)).toBe(true);
 });
+
+test('drag a joint on the trout, nudge it with keys and keep the original layer intact', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    const paper = (await worldFile(page)).world.sketch;
+    await button(page, 'Close').click();
+    await button(page, 'Make it magical').click();
+    const joint = page.getByRole('slider', { name: 'Top joint' });
+    await expect(joint).toBeVisible({ timeout: 1500 });
+    await picture(page, 'joints');
+    const { x, y, width, height } = (await joint.boundingBox())!;
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + width / 2 - 32, y + height / 2, { steps: 5 });
+    await page.mouse.up();
+    const position = Number(await joint.getAttribute('aria-valuenow'));
+    expect(position).toBeLessThan(31);
+    await joint.press('ArrowRight');
+    await expect(joint).toHaveAttribute('aria-valuenow', String(position + 1));
+    await button(page, 'Mix parts').click();
+    await page.getByLabel('Feet', { exact: true }).selectOption('Rain boots');
+    await expect(joint).toHaveAttribute('aria-valuenow', String(position + 1));
+    await picture(page, 'adjusted');
+    await button(page, 'Keep idea').click();
+    const { world } = await worldFile(page);
+    expect(world.sketch.layers![0].grid).toEqual(paper.grid);
+    expect(world.sketch.layers![1].grid[23 * 64 + position + 1]).toBeTruthy();
+});
+
+test('keyboard joints jump across blank columns to the next painted island', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Draw mine').click();
+    const paper = page.getByLabel('Drawing canvas');
+    const box = (await paper.boundingBox())!;
+    const cell = Math.min(box.width, box.height) / 64;
+    for (const x of [24, 39]) {
+        await paper.click({ position: { x: box.width / 2 + (x - 31.5) * cell, y: box.height / 2 + cell / 2 } });
+    }
+    await button(page, 'Make it magical').click();
+    const joint = page.getByRole('slider', { name: 'Top joint' });
+    await expect(joint).toHaveAttribute('aria-valuenow', '24');
+    await joint.press('ArrowRight');
+    await expect(joint).toHaveAttribute('aria-valuenow', '39', { timeout: 1500 });
+    await joint.press('ArrowLeft');
+    await expect(joint).toHaveAttribute('aria-valuenow', '24');
+});

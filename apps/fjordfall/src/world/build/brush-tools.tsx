@@ -193,14 +193,14 @@ function BrushSettingsFields({ brush, choose, showSize }: BrushFields) {
                 ? <div className="sculpt-settings">{size}{strength}</div>
                 : size}
             <label>
-                {local && (brush.mirror === 'Off' || brush.mirror === 'Width') ? 'Mirror both ears' : 'Mirror across'}
+                Mirror across
                 <select
                     aria-label="Mirror across"
                     value={brush.mirror}
                     onChange={(event) => choose({ ...brush, mirror: mirrorAxes[event.target.selectedIndex] })}
                 >
                     {mirrorAxes.map((axis) => (
-                        <option key={axis} value={axis}>{local && axis === 'Width' ? 'Both ears' : axis}</option>
+                        <option key={axis} value={axis}>{axis}</option>
                     ))}
                 </select>
             </label>
