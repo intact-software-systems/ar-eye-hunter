@@ -30,11 +30,11 @@ import {
     type ALReplacementSupersedenceValue,
     type ALSupersedenceAcceptance
 } from '../compute-al-supersedence-observation.ts';
-import { ALInboundStoreCaps } from './admission/al-inbound-store-caps.ts';
 import {
     computeALInboundDeliveryCompletionMutations,
     type ALInboundDeliveryCompletion
 } from './admission/al-inbound-delivery-progress.ts';
+import { ALInboundStoreCaps } from './admission/al-inbound-store-caps.ts';
 import type { ALInboundDeliveredMarkersReport } from './admission/evict-al-inbound-delivered-markers-past-cap.ts';
 import type { ALInboundOrderingTracksReport } from './admission/evict-al-inbound-ordering-tracks-past-cap.ts';
 import type { ALOrderingObserver } from './admission/resolve-al-ordering-observer-role.ts';
