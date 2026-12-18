@@ -1,5 +1,8 @@
 # Fjordfall
 
+[Fly King Fin](effortless-creativity.md) takes you from a blank drawing to
+a flying fish, a companion with a cabin and a working switch for a delivery belt.
+
 [Graphics and atmosphere · A living Nordic world](graphics-and-atmosphere.md)
 describes the twelve phases, with playable examples and visual comparisons.
 
@@ -42,7 +45,15 @@ offline. Its **Cold visit** attachment lists each transfer.
 
 ## From Home
 
-Choose **Start drawing** to open your canvas or **Continue** to resume. **Worlds → Home** brings you back. You can also open [the editor directly](http://localhost:5181/#studio). Select a recent project or use **Choose world** to see saved worlds and start a new landscape. Each new landscape has its own save. The small illustrations sample terrain heights and surface colours. Trees and sky are decorative. [Compare the seven landscapes](first-play/desktop-landscapes.png)
+Choose **Create** (Start drawing on your first visit, Draw new when returning)
+to open a canvas. Tap a recent project or **Continue** to resume.
+**Worlds → Home** brings you back. You can also open [the editor directly](http://localhost:5181/#studio).
+
+Choose **Play** (Choose world) for adventures, saved worlds and new landscapes.
+**My worlds** filters the list to your saves. **Quick world** brings landscapes
+forward. Each new landscape has its own save. The small illustrations sample
+terrain heights and surface colours. Trees and sky are decorative.
+[Compare the seven landscapes](first-play/desktop-landscapes.png)
 
 Tap the trout or choose **Explore lagoon** to try swimming. **Back home** exits the demo without saving a project. Tap the bird to choose a world. For a still scene, select **Settings → Graphics quality → Low** or turn on reduced motion on your device.
 
@@ -87,9 +98,9 @@ If the path is blocked, Pip can move to another clear spot or stay away. Blank w
 
 ### Sound
 
-Use **Home → Settings → Sound** or **Worlds → Sound**. **All sounds** adds short tones when you switch between Draw, Create and Build or release a swimmer. **Game sounds only** keeps sounds from creations and their previews. **Muted** silences both. Your choice stays on this device.
+Use **Home → Settings → Sound** or **Worlds → Settings → Sound**. **All sounds** adds short tones when you switch between Draw, Create and Build or release a swimmer. **Game sounds only** keeps sounds from creations and their previews. **Muted** silences both. Your choice stays on this device.
 
-In Play, tap the speaker to mute or restore your last sound choice. In **Play sound**, choose **Unmute and listen** to restore sound and preview the selected tone. This leaves the ability unsaved until you choose **Keep ability**.
+In solo play, open **Play menu** and tap the speaker to mute or restore your last sound choice. In a room the speaker is on the top row. In **Play sound**, choose **Unmute and listen** to restore sound and preview the selected tone. This leaves the ability unsaved until you choose **Keep ability**.
 
 [Desktop sound settings](first-play/desktop-sound-settings.png) · [Phone sound settings](first-play/phone-sound-settings.png)
 
@@ -166,8 +177,8 @@ ripples still. Try **Photo mode** to compare the waterline at different times.
 
 ### Follow a wake
 
-Set graphics to **High**, then choose **Adventures → The Lost Lighthouse →
-Use starter → Boat**. Sail through the Sunstone and turn right. Look behind
+Set graphics to **High**, then choose **Play → The Lost Lighthouse by boat**
+from Home. Sail through the Sunstone and turn right. Look behind
 the boat. Two lines of foam curve back towards the gate. Freeze the scene
 and take a photo, then resume and let the boat coast to a stop.
 
@@ -870,7 +881,7 @@ During an adventure, tap the objective at the top for instructions and inventory
 
 In solo Play, open **Play menu → Play speed**. The menu also has **Mute** and **Reset**. Use **Close** or Escape to return to play. Choose **¼× Slow** to watch movement closely or **Freeze** to stop the simulation. **Resume** returns to normal speed. You can also select a speed while frozen. Reset restores normal speed. These controls do not change multiplayer rooms or ability trials. [Desktop](first-play/desktop-frozen.png) · [Phone](first-play/phone-frozen.png)
 
-To save a picture, choose **1× → Freeze → Photo mode**. Use the original view or choose a square, portrait or landscape frame. Zoom in and adjust the horizontal and vertical positions. The numbers beside the shape show the exported pixel dimensions. **Save PNG** saves the framed image on this device. It includes the underwater tint and omits the controls and screen overlays such as weather particles. **Back to freeze** returns to the paused game. [Desktop](first-play/desktop-photo-mode.png) · [Phone](first-play/phone-photo-mode.png)
+To save a picture, choose **Play menu → Play speed → Freeze**, then **Photo mode**. Use the original view or choose a square, portrait or landscape frame. Zoom in and adjust the horizontal and vertical positions. The numbers beside the shape show the exported pixel dimensions. **Save PNG** saves the framed image on this device. It includes the underwater tint and omits the controls and screen overlays such as weather particles. **Back to freeze** returns to the paused game. [Desktop](first-play/desktop-photo-mode.png) · [Phone](first-play/phone-photo-mode.png)
 
 ### My Fjordfall Album
 
@@ -1222,7 +1233,8 @@ this device once their changes are saved.
 ### Build a gate with a friend
 
 Choose **Help → Start collaboration**. You can inspect the course alone.
-To host, use **Worlds → Together → Play together → Share copy**. Both
+To host, use **Worlds → Together → Host**, pick **Play together** as the
+invitation and choose **Share copy**. Both
 players need an account. Share the code privately with a friend and wait
 for them to join before choosing **Enter world**.
 
@@ -1234,7 +1246,7 @@ shared copy. Export before leaving to keep those changes.
 
 [Desktop collaboration](first-play/desktop-collaboration-guide.png) · [Phone collaboration](first-play/phone-collaboration-guide.png)
 
-Hold a creation or focus the canvas and press **Shift + F10** for actions. **Worlds → Graphics quality** offers Automatic and four manual levels. Automatic adapts during play. Recovering WebGL starts at Low in Automatic. The cove uses approximate reflections of the environment.
+Hold a creation or focus the canvas and press **Shift + F10** for actions. **Worlds → Settings → Graphics quality** offers Automatic and four manual levels. Automatic adapts during play. Recovering WebGL starts at Low in Automatic. The cove uses approximate reflections of the environment.
 
 A local draft stays with its world on this device. Export includes placed creations and the drawing, excluding the private workshop. An already loaded solo session works without a network connection. Reloading requires the app assets to be available. Export before switching builds. Older readers may reject height, groups or disabled rules. Keep backups and roll back related client and room changes together.
 
@@ -1249,7 +1261,15 @@ the original scene. A new rule can address any creation.
 
 ## Bring a creation into an adventure
 
-Choose **Home → Choose world → Adventures** or **Build → Games → Adventures**. In Build, deselect the current object first. Pick **Rescue**, **The Lost Lighthouse**, **The Broken Bridge** or a fantasy landscape below.
+From Home, tap **Play → Rescue in a car** to drive straight to the trout.
+**The Lost Lighthouse by boat** and **The Broken Bridge by plane** also
+start immediately. Each starts a separate solo project.
+
+For more choices, tap **Choose my ride** beside a mission in **Play**.
+In Rescue, **Start with Car** puts you behind the wheel. **Customise starter**
+opens the setup where you can change how you travel. For the full list,
+including fantasy landscapes, choose **Play → Adventures** or deselect the
+current object and open **Build → Games → Adventures**.
 
 | Pick a mission | Fly a boot in Rescue | Find the Sunstone | Light the beacon |
 | --- | --- | --- | --- |
@@ -1257,7 +1277,7 @@ Choose **Home → Choose world → Adventures** or **Build → Games → Adventu
 
 - **Draw something new** opens a small drawing pad. Draw with a finger or mouse, or use arrows and Enter. Choose **Use drawing**.
 - **My drawing** uses the current canvas. **My 3D draft** uses the model you last worked on. **In this world** lets you take a single placed creation.
-- **My creations** offers saved creations and drafts from this device. **Use starter** supplies a drawing for that mission.
+- **My creations** offers saved creations and drafts from this device. In the full **Adventures** list, **Use starter** supplies a drawing for that mission.
 
 Choose a travel mode if offered and press **Start adventure**. You start aboard a copy in a new solo project. The copy keeps the artwork and attached parts. The course sets its size, speed and controls. It leaves behind the original rules, custom physics and behaviour. **Cancel** before launch to leave the project alone.
 
@@ -1497,11 +1517,13 @@ Reduced motion keeps the ripples still.
    Open [Fjordfall](http://127.0.0.1:5181) in separate browser profiles.
    The dev server proxies API and WebSocket requests to the in-memory API on port 18189.
    Use a different temporary account per player. Restarting this API clears rooms and accounts.
-2. Select **Worlds → Together**, enter credentials and check **Create account** on first use.
-   Leave the code blank, choose 2–16 seats including yourself and pick an invitation.
+2. Open **Play together** on Home or **Worlds → Together** in the editor.
+   Each player enters their credentials after choosing **Host** or **Join**
+   and checks **Create account** on first use.
+   The host chooses 2–16 seats including themselves and picks an invitation.
    **Build together** starts guests as Builders, **Play together** as Players and
    **View only** as Spectators. Select **Share copy** and open **Host** to copy the code.
-   Friends enter it under **Together → Join room**.
+   Share it privately. Friends choose **Join**, enter the code and select **Join room**.
    [Desktop](first-play/desktop-invitation.png) · [Phone](first-play/phone-invitation.png)
 3. Draw together. The badge shows the revision. Independent edits merge. A conflicting
    edit rolls back with a notice. **Enter world**, **Reset** and **Edit world** affect
@@ -1779,7 +1801,7 @@ To compare, run the same 49-chunk loop above with `starterTerrain('Archipelago')
 
 ### Island shadows
 
-Choose **Worlds → Graphics quality → High** or **Ultra** to see the cabin roof shade the wall and the trout cast a moving shadow on the lagoon floor. Water receives shadows and lets sunlight reach the seabed. Low and Medium keep corner shading and depth colours without the shadow pass.
+Choose **Worlds → Settings → Graphics quality → High** or **Ultra** to see the cabin roof shade the wall and the trout cast a moving shadow on the lagoon floor. Water receives shadows and lets sunlight reach the seabed. Low and Medium keep corner shading and depth colours without the shadow pass.
 
 | Screen | Low | High |
 | --- | --- | --- |
