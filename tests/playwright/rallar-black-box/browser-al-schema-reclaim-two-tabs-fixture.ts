@@ -60,7 +60,6 @@ export interface VersionBumpObservation {
     readonly requestedAt: number;
     readonly blockedAt: number | null;
     readonly upgradeneededAt: number | null;
-    readonly successAt: number;
     readonly oldVersion: number | null;
 }
 
@@ -128,7 +127,7 @@ export function closeHeldDatabase(dbName: string): void {
  * keeps its transaction busy with a chain of puts for `busyMs`, then calls `close()` on the connection while that
  * transaction is still in flight.
  */
-export function startClosingWithWriteInFlight(dbName: string, store: 'admission' | 'work', busyMs: number): number {
+export function startClosingWithWriteInFlight(dbName: string, store: 'admission' | 'work', busyMs: number): void {
     const storeName = store === 'admission' ? BROWSER_AL_RUNTIME_STORE_NAME : AL_ADMISSION_WORK_STORE_NAME;
     const held = requireHeldDatabase(dbName);
     HELD_DATABASES.delete(dbName);
@@ -152,7 +151,6 @@ export function startClosingWithWriteInFlight(dbName: string, store: 'admission'
         waitForIndexedDbTransaction(transaction).then(() => ({ completedAt: Date.now(), committedPuts: puts }))
     );
     held.db.close();
-    return Date.now();
 }
 
 export async function readClosingWrite(dbName: string): Promise<ClosingWrite> {
@@ -179,18 +177,17 @@ export async function openRawVersionBump(dbName: string, version: number): Promi
     };
     const db = await readIndexedDbRequest(request);
     db.close();
-    return { requestedAt, blockedAt, upgradeneededAt, successAt: Date.now(), oldVersion };
+    return { requestedAt, blockedAt, upgradeneededAt, oldVersion };
 }
 
 /** A raw database with one store, held open by this page, for the raw closing-write observation. */
-export async function openRawDatabase(dbName: string): Promise<number> {
+export async function openRawDatabase(dbName: string): Promise<void> {
     const request = indexedDB.open(dbName, 1);
     request.onupgradeneeded = () => {
         request.result.createObjectStore(BROWSER_AL_RUNTIME_STORE_NAME, { keyPath: 'key' });
     };
     const db = await readIndexedDbRequest(request);
     holdDatabase(dbName, db);
-    return db.version;
 }
 
 async function openAdmissionDatabase(dbName: string, schemaId: string): Promise<OpenOutcome> {
@@ -282,18 +279,16 @@ async function readDatabaseState(db: IDBDatabase): Promise<DatabaseState> {
         return { version: db.version, storeNames, records: 0, schemaId: null };
     }
     const transaction = db.transaction(storeNames, 'readonly');
-    const counts = await readIndexedDbTransaction(
-        transaction,
-        () => Promise.all(storeNames.map((name) => readIndexedDbRequest(transaction.objectStore(name).count())))
-    );
-    const schemaId = storeNames.includes(BROWSER_AL_RUNTIME_STORE_NAME)
-        ? await readSchemaId(db)
-        : null;
+    const [counts, schemaId] = await readIndexedDbTransaction(transaction, () =>
+        Promise.all([
+            Promise.all(storeNames.map((name) => readIndexedDbRequest(transaction.objectStore(name).count()))),
+            storeNames.includes(BROWSER_AL_RUNTIME_STORE_NAME) ? readSchemaId(transaction) : null
+        ]));
     return { version: db.version, storeNames, records: counts.reduce((sum, count) => sum + count, 0), schemaId };
 }
 
-async function readSchemaId(db: IDBDatabase): Promise<string | null> {
-    const store = db.transaction(BROWSER_AL_RUNTIME_STORE_NAME, 'readonly').objectStore(BROWSER_AL_RUNTIME_STORE_NAME);
+async function readSchemaId(transaction: IDBTransaction): Promise<string | null> {
+    const store = transaction.objectStore(BROWSER_AL_RUNTIME_STORE_NAME);
     const row: { readonly value: string; } | undefined = await readIndexedDbRequest(store.get(AL_ADMISSION_SCHEMA_KEY));
     return row?.value ?? null;
 }

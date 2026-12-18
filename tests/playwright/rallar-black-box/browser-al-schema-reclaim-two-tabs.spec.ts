@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import path from 'node:path';
 
 import { AL_ADMISSION_SCHEMA_ID } from '../../../packages/shared/alm/open-indexed-db-admission-database.ts';
+import { OLD_BUILD_SCHEMA_ID } from './browser-al-schema-reclaim-two-tabs-fixture.ts';
 
 type Fixture = typeof import('./browser-al-schema-reclaim-two-tabs-fixture.ts');
 type FixtureCall = {
@@ -11,7 +12,6 @@ type FixtureCall = {
 const FIXTURE_URL = `/@fs${
     path.resolve('tests/playwright/rallar-black-box/browser-al-schema-reclaim-two-tabs-fixture.ts')
 }`;
-const OLD_BUILD_SCHEMA_ID = 'rallar-alm-old-build';
 /** Long enough that the second page's opens are made while the first page's write is still in flight. */
 const CLOSING_WRITE_BUSY_MS = 3_000;
 
@@ -118,9 +118,9 @@ test.describe('ALM schema reclaim across two pages of one origin', () => {
             .toMatchObject(toSchemaMismatchReset(dbName, null, 4));
     });
 
-    // Chromium and WebKit report `blocked` for a connection that is closing with a transaction in flight; Firefox
-    // does not, and runs the upgrade once that transaction ends. This case asserts Chromium's answer.
-    test('a version bump is blocked by a connection closing with a write in flight', async ({ page }) => {
+    // A pin of Chromium's own behaviour, not of the opener's: Chromium and WebKit report `blocked` for a connection
+    // that is closing with a transaction in flight; Firefox does not, and runs the upgrade once that transaction ends.
+    test('Chromium pin: a version bump is blocked by a connection closing with a write in flight', async ({ page }) => {
         const [closing, bumping] = await openTwoPages(page);
         const dbName = `playwright-alm-closing-raw-${crypto.randomUUID()}`;
         await callFixture(closing, 'openRawDatabase', dbName);

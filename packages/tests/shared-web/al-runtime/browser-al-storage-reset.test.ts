@@ -1,9 +1,9 @@
 import 'fake-indexeddb/auto';
 import {
+    afterEach,
     describe,
     expect,
     it,
-    onTestFinished,
     vi
 } from 'vitest';
 
@@ -24,6 +24,10 @@ import { startWebKitClosingConnectionBlocks } from '../../shared/persistence/web
 import { importAdmissionOpenerOfAnotherDocument, openAdmissionDatabaseInAnotherDocument } from './open-admission-database-in-another-document.ts';
 
 const STORE_NAME = 'entries';
+
+afterEach(() => {
+    vi.restoreAllMocks();
+});
 
 function createDefaultAdmissionStorageInput(dbName: string, events: ALStorageResetEvent[]): OpenIndexedDbAdmissionDatabaseInput {
     return { dbName, storeName: STORE_NAME, schemaId: AL_ADMISSION_SCHEMA_ID, onStorageReset: (event: ALStorageResetEvent) => events.push(event) };
@@ -224,9 +228,6 @@ describe('browser ALM observed storage lifecycle', () => {
         const input = createDefaultAdmissionStorageInput(`al-only-page-reclaim-${crypto.randomUUID()}`, events);
         (await openAdmissionDatabaseInAnotherDocument({ ...input, schemaId: 'older-schema' })).close();
         startWebKitClosingConnectionBlocks();
-        onTestFinished(() => {
-            vi.restoreAllMocks();
-        });
 
         const reclaimed = await openIndexedDbAdmissionStorage(input);
 
