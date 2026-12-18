@@ -217,7 +217,7 @@ function AccountFields() {
                 />
             </label>
             <small>
-                Keep the host online. The host can change roles. Save a local copy before leaving to keep changes.
+                Keep the host online. The host can change roles. Want to remix? Choose Save local copy before leaving.
             </small>
         </>
     );
@@ -254,6 +254,17 @@ function HostSettings({ stage, world, invitation, setInvitation, capacity, setCa
                                     : world.objects.length + ' placed creations'}
                             </small>
                         </div>
+                        {world.game?.quest && (
+                            <small role="group" aria-label="Adventure preview" style={{ overflowWrap: 'anywhere' }}>
+                                {world.game.objectives.filter((step) =>
+                                    step.kind !== 'Hazard' && step.kind !== 'Spawn'
+                                ).map((step) =>
+                                    world.objects.find((item) =>
+                                        item.id === step.object
+                                    )?.name
+                                ).join(' → ')}
+                            </small>
+                        )}
                         <small>The original stays on this device. Only give friends the code.</small>
                     </div>
                 )}

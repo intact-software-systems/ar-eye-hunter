@@ -70,6 +70,12 @@ export function readStory(world: FjordWorld): StoryCards | undefined {
     }
     const theme = game.instructions as StoryCards['theme'];
     const steps = game.objectives;
+    if (steps.length === 3 && theme === 'Underwater search') {
+        const order = steps.map((step) => storyIdeas[theme].findIndex((name) => name === step.item));
+        if (!order.includes(-1) && new Set(order).size === 3) {
+            return { theme, order, ids: [0, 1, 2].map((slot) => steps[order.indexOf(slot)].object) };
+        }
+    }
     if (steps.length === 3 && (theme === 'Cloud race' || theme === 'Underwater search')) {
         return { theme, ids: steps.map((step) => step.object), order: [0, 1, 2] };
     }
@@ -140,4 +146,20 @@ export function pictureStory(world: FjordWorld, { theme, ids, order, anyRoute }:
             objectives
         }
     };
+}
+
+export function rehearseFrom(world: FjordWorld, start: number): FjordWorld {
+    const game = world.game;
+    if (!game?.quest || start <= 0 || !game.objectives[start]) {
+        return world;
+    }
+    const objectives = game.objectives.slice(start);
+    const delivery = objectives.find((step) => step.kind === 'Deliver');
+    if (delivery && !objectives.some((step) => step.kind === 'Collect')) {
+        const pickup = game.objectives.find((step) => step.kind === 'Collect' && step.item === delivery.item);
+        if (pickup) {
+            objectives.unshift(pickup);
+        }
+    }
+    return { ...world, game: { ...game, objectives } };
 }

@@ -23,6 +23,7 @@ import {
 import './photo-mode.css';
 
 interface PhotoModeProps {
+    readonly label?: string;
     readonly scene: FjordScene;
     readonly canvas: HTMLCanvasElement;
     readonly from?: 'menu' | PlayerInput;
@@ -82,7 +83,7 @@ export function PhotoMode(props: PhotoModeProps) {
     return (
         <>
             <button ref={trigger} onClick={open} aria-haspopup="dialog">
-                Photo mode
+                {props.label ?? 'Photo mode'}
             </button>
             <dialog
                 ref={dialog}

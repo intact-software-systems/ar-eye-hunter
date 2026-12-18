@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { Thumbnail } from '../rules/target-picker.tsx';
 import type { Studio } from '../world/studio.ts';
-import { pictureStory, readStory, storyIdeas, storyStarter, type StoryCards } from './picture-story.ts';
+import { pictureStory, readStory, rehearseFrom, storyIdeas, storyStarter, type StoryCards } from './picture-story.ts';
 
 import './story-board.css';
 
@@ -35,6 +35,7 @@ export function StoryBoard({ studio, close }: Props) {
             studio.pickTarget();
         }
     }, [studio]);
+    const [start, practise] = useState(1);
     const story = pictureStory(source, { theme, ids, order, anyRoute });
     function move(index: number) {
         const next = order.slice();
@@ -81,6 +82,7 @@ export function StoryBoard({ studio, close }: Props) {
                         checked={anyRoute}
                         aria-label="Any route"
                         onChange={(e) => {
+                            practise(1);
                             allow(e.target.checked);
                             arrange([0, 1, 2]);
                         }}
@@ -139,6 +141,26 @@ export function StoryBoard({ studio, close }: Props) {
             <button disabled={selecting !== undefined || busy || typeof story === 'string'} onClick={keep}>
                 Keep story
             </button>
+            {typeof story !== 'string' && story.game && (
+                <>
+                    <label>
+                        Practise from<select value={start} onChange={(e) => practise(Number(e.target.value))}>
+                            {story.game.objectives.map((step, index) => (
+                                <option key={step.object} value={index}>
+                                    {index + 1}. {objects.find((o) => o.id === step.object)?.name}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    <small>Start at spawn. Skip earlier goals except a required pickup.</small>
+                    <button
+                        disabled={selecting !== undefined || busy}
+                        onClick={() => studio.testGame(rehearseFrom(story, start))}
+                    >
+                        Practise scene
+                    </button>
+                </>
+            )}
         </section>
     );
 }

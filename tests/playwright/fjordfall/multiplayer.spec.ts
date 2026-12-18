@@ -42,7 +42,7 @@ async function startPlayer(page: Page): Promise<Player> {
 async function together(
     player: Player,
     code: string,
-    { register = true, preset = 'Build together', previewHost = false } = {}
+    { register = true, preset = 'Build together', previewHost = false, adventure = '' } = {}
 ) {
     const { page } = player;
     await button(page, 'Worlds').click();
@@ -58,6 +58,9 @@ async function together(
     await page.getByLabel('Username').fill(player.username);
     await page.getByLabel('Password').fill(player.password);
     const invitation = page.getByLabel('Invitation preset');
+    if (adventure) {
+        await expect(page.getByLabel('Adventure preview')).toContainText(adventure);
+    }
     if (code) {
         await page.getByLabel('Room code').fill(code);
         await expect(invitation).toHaveCount(0);
@@ -71,8 +74,8 @@ async function together(
     await expect(page.getByRole('dialog')).toBeHidden();
 }
 
-async function share(host: Player, preset = 'Build together') {
-    await together(host, '', { preset });
+async function share(host: Player, preset = 'Build together', adventure = '') {
+    await together(host, '', { preset, adventure });
     await button(host.page, 'Host · 1').click();
     const code = await host.page.getByLabel('Room code').inputValue();
     expect(code).not.toHaveLength(0);
@@ -1307,4 +1310,24 @@ test('Home lets a host cancel in Edit or confirm leaving from Play', async ({ pa
     await expect(button(page, 'Continue')).toBeVisible();
     await button(page, 'Continue').click();
     await expect(button(page, 'Saved')).toBeVisible();
+});
+
+test('preview a picture story and let a guest play the copy without taking home a remix', async ({ page, peer, baseURL }) => {
+    const host = await startPlayer(page);
+    const guest = await startPlayer(await peer.newPage({ baseURL }));
+    const local = await exported(guest.page);
+    for (const name of ['Build', 'Games', 'My story', 'Keep story']) {
+        await button(page, name).click();
+    }
+    await expect(button(page, 'Saved')).toBeVisible();
+    const authored = await exported(page);
+    await together(guest, await share(host, 'Play together', 'Helper → Parcel → Destination'));
+    await expect(button(guest.page, 'Guest · 1')).toBeVisible();
+    await button(page, 'Enter world').click();
+    await expect(guest.page.getByText(/Quest 0 \/ 3/)).toBeVisible();
+    await button(page, 'Edit world').click();
+    await leave(guest.page);
+    await leave(page);
+    expect(await exported(guest.page)).toEqual(local);
+    expect(await exported(page)).toEqual(authored);
 });

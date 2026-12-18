@@ -193,7 +193,8 @@ function GameScore({ controls, game, adventure }: {
     const { props, session, replay } = controls;
     const { studio } = props;
     const { hud } = session;
-    const { world } = props.demo ?? studio.snapshot();
+    const state = props.demo ?? studio.snapshot();
+    const world = state.testing?.world ?? state.world;
     if (adventure) {
         return (
             <AdventureScore
@@ -221,6 +222,9 @@ function GameScore({ controls, game, adventure }: {
         <section className="game-score">
             {hud.underwater && <div>{hud.flightHeight}</div>}
             <strong>{game.result || game.instruction}</strong>
+            {!studio.room && world.game?.quest && game.result === 'solo won' && (
+                <PhotoMode label="Ending postcard" from={session.input} canvas={props.canvas} scene={props.scene} />
+            )}
             <div>{standingLabel(game)}</div>
             {hud.canReplay && <button className="primary" onClick={replay}>Play again</button>}
             <Leaderboard game={game} />

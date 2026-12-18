@@ -38,3 +38,35 @@ The board now recovers the cast from saved objectives. Reordering gates
 or finds is unrestricted. Twelve focused tests passed including all
 starter validations. Three WebKit journeys passed including a private
 offline rehearsal followed by a saved underwater search.
+
+## 4E · Dress rehearsal
+
+Choose **Practise from** and **Practise scene** below the cards. Start at
+the normal spawn so that moving a drawing in Build cannot put the player
+inside an obstacle. Skip completed goals and keep the pickup when the
+ending needs its item. For a saved course, move a goal in Build and
+reopen **My story** to try the new arrangement. **Play my adventure**
+always starts a fresh full run. On winning, choose **Ending postcard**
+to frame the scene. Saving a picture is an explicit album action.
+
+A new failing test reproduced review's finding that swapping the first
+two finds changed their names when reopening an underwater search.
+Restore their roles from the saved items. Fourteen quest and card tests
+passed. WebKit played the last two steps, opened the postcard preview
+and returned to a full three-step story. Review checked that the HUD
+and simulation read the same temporary world.
+
+## 4F · Your turn
+
+Keep the story first. In **Worlds → Together → Host** check the route
+and invitation before sharing a copy. View only remains the default.
+Choose **Play together** to run it. Guests who want to remix can choose
+**Save local copy** before leaving. Sharing uses the existing online
+room. No drawing is published by a rehearsal or sent on opening Host.
+
+The first host check found no preview. Four two-client Chromium tests
+passed against local services, covering the route preview, quest entry,
+declining a remix, leaving, rejoining after edits and the different
+rights of a viewer, designer and builder. Both originals compared equal
+after the story visit. Driving and flying to the same destination were
+tested separately in solo simulation. Unaided discovery remains open.

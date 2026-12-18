@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { festivalTrout, festivalWorld } from '../../../../apps/fjordfall/src/games/festival.ts';
-import { pictureStory, readStory, storyStarter } from '../../../../apps/fjordfall/src/games/picture-story.ts';
+import { pictureStory, readStory, rehearseFrom, storyStarter } from '../../../../apps/fjordfall/src/games/picture-story.ts';
 import { instantiate } from '../../../../apps/fjordfall/src/games/templates.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
@@ -90,4 +90,24 @@ it('remembers the chosen cast in a saved race and permits reordering its gates f
         throw Error(saved);
     }
     expect(readStory(saved)).toMatchObject({ theme: 'Cloud race', ids: [markers[2], markers[0], markers[1]] });
+});
+
+it('keeps the parcel in a final rehearsal without shortening the real story', () => {
+    const story = pictureStory(world, { theme: 'Delivery', ids, order: [0, 1, 2] });
+    if (typeof story === 'string') {
+        throw Error(story);
+    }
+    const trial = rehearseFrom(story, 2);
+    expect(trial.game?.objectives.map((o) => o.kind)).toEqual(['Collect', 'Deliver']);
+    expect(story.game?.objectives).toHaveLength(3);
+    expect(validateWorld(trial)).toEqual([]);
+});
+it('recovers reordered search roles on reopening', () => {
+    const source = storyStarter(createWorld('sea'), 'Underwater search');
+    const story = pictureStory(source, { theme: 'Underwater search', ids: source.objects.slice(0, 3).map((o) => o.id), order: [1, 0, 2] });
+    if (typeof story === 'string') {
+        throw Error(story);
+    }
+    expect(readStory(story)?.order).toEqual([1, 0, 2]);
+    expect(rehearseFrom(story, 2).game?.objectives).toHaveLength(1);
 });
