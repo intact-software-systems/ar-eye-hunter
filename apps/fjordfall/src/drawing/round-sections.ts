@@ -5,8 +5,10 @@ interface RoundColumn {
     readonly diameter: number;
 }
 
+export const strokeEffects = ['Spray', 'Light rays', 'Paper only'] as const;
+
 export type ColumnThickness =
-    | { readonly kind: 'Thin' | 'Puff' | 'Sharp'; }
+    | { readonly kind: 'Thin' | 'Puff' | 'Sharp' | typeof strokeEffects[number]; }
     | (RoundColumn & { readonly kind: 'Tube'; });
 
 interface RoundSections {

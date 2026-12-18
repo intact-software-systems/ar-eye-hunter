@@ -23,7 +23,14 @@ export function OutlineTools({ studio, preview }: OutlineProps) {
     const adjustable = !!draftSource && canAdjustOutlineDepth(draftSource);
     const [panel, show] = useState<'preview' | 'region' | 'back'>('preview');
     if (panel === 'region' && choice.profile === 'Soft') {
-        return <RegionThickness studio={studio} preview={preview} back={() => show('back')} />;
+        return (
+            <RegionThickness
+                effects={adjustable && !blocked}
+                studio={studio}
+                preview={preview}
+                back={() => show('back')}
+            />
+        );
     }
     return (
         <aside className="inspector workshop-panel outline-tools" aria-label="Shape preview">

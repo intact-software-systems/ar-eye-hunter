@@ -6,8 +6,10 @@ import {
     type Sketch,
     type Volume
 } from '../drawing/extrusion.ts';
+import { strokeEffects } from '../drawing/round-sections.ts';
 import {
     computeThicknessSelection,
+    type ThicknessAction,
     type ThicknessSelectionEdit
 } from '../drawing/thickness-selection.ts';
 import type { BlockGrid } from '../layers/block-projections.ts';
@@ -16,12 +18,13 @@ import type { Studio } from '../world/studio.ts';
 import type { OutlinePreview } from '../world/studio/outline-preview.ts';
 
 interface RegionThicknessProps {
+    readonly effects: boolean;
     readonly studio: Studio;
     readonly preview: OutlinePreview;
     readonly back: () => void;
 }
 
-export function RegionThickness({ studio, preview, back }: RegionThicknessProps) {
+export function RegionThickness({ studio, preview, back, effects }: RegionThicknessProps) {
     const [mode, choose] = useState<ThicknessSelectionEdit['mode']>('Pick');
     const [selection, select] = useState<readonly number[]>([]);
     const { model, choice, previous } = preview;
@@ -30,6 +33,12 @@ export function RegionThickness({ studio, preview, back }: RegionThicknessProps)
     if (pixels.length !== selection.length) {
         select(pixels);
     }
+
+    const selected = new Set(pixels);
+    const allInk = effects && !!pixels.length &&
+        !model.sketch.grid.some((ink, pixel) =>
+            ink && !selected.has(pixel) && choice.thickness?.[pixel]?.kind !== 'Paper only'
+        );
 
     function undo() {
         if (previous.at(-1)?.profile !== 'Soft') {
@@ -70,7 +79,7 @@ export function RegionThickness({ studio, preview, back }: RegionThicknessProps)
                         : 'Tap or drag a box. Arrows + Enter for one cell.'}
                 </small>
                 <ThicknessSelection preview={preview} mode={mode} pixels={pixels} select={select} />
-                <ThicknessButtons studio={studio} choice={choice} pixels={pixels} />
+                <ThicknessButtons allInk={allInk} effects={effects} studio={studio} choice={choice} pixels={pixels} />
             </div>
         </aside>
     );
@@ -85,8 +94,10 @@ interface ThicknessSelectionProps {
 
 function ThicknessSelection({ preview, mode, pixels, select }: ThicknessSelectionProps) {
     const { sketch } = preview.model;
-    const bounds = useMemo(() => computeVolume(sketch), [sketch]);
-    const shape = useMemo(() => computeSelectionGrid(sketch, pixels, bounds), [sketch, pixels, bounds]);
+    // Keep paper-only pixels selectable even after removing the entire outer edge.
+    const bounds = preview.options[0].base;
+    const paper = useMemo(() => computeVolume(bounds), [bounds]);
+    const shape = useMemo(() => computeSelectionGrid(sketch, pixels, paper), [sketch, pixels, paper]);
     function apply(points: number[]) {
         const start = shape.locations[points[0]];
         const end = shape.locations[points[points.length - 1]];
@@ -113,27 +124,46 @@ function ThicknessSelection({ preview, mode, pixels, select }: ThicknessSelectio
 }
 
 interface ThicknessButtonsProps {
+    readonly allInk: boolean;
+    readonly effects: boolean;
     readonly studio: Studio;
     readonly choice: OutlinePreview['choice'];
     readonly pixels: readonly number[];
 }
 
-function ThicknessButtons({ studio, choice, pixels }: ThicknessButtonsProps) {
+function ThicknessButtons({ studio, choice, pixels, effects, allInk }: ThicknessButtonsProps) {
+    function option(thickness: ThicknessAction['thickness']) {
+        return (
+            <button
+                key={thickness}
+                disabled={!pixels.length || (allInk && thickness === 'Paper only')}
+                aria-pressed={thickness === 'Reset'
+                    ? undefined
+                    : !!pixels.length && pixels.every((pixel) => choice.thickness?.[pixel]?.kind === thickness)}
+                onClick={() => studio.outline({ pixels, thickness })}
+            >
+                {thickness}
+            </button>
+        );
+    }
     return (
-        <div className="thickness-options" role="group" aria-label="Shape selected region">
-            {(['Thin', 'Puff', 'Tube', 'Sharp', 'Reset'] as const).map((thickness) => (
-                <button
-                    key={thickness}
-                    disabled={!pixels.length}
-                    aria-pressed={thickness === 'Reset'
-                        ? undefined
-                        : !!pixels.length && pixels.every((pixel) => choice.thickness?.[pixel]?.kind === thickness)}
-                    onClick={() => studio.outline({ pixels, thickness })}
-                >
-                    {thickness}
-                </button>
-            ))}
-        </div>
+        <>
+            <div className="thickness-options" role="group" aria-label="Shape selected region">
+                {(['Thin', 'Puff', 'Tube', 'Sharp', 'Reset'] as const).map(option)}
+            </div>
+            {effects && (
+                <>
+                    <div className="row" role="group" aria-label="Stroke effects">
+                        {strokeEffects.map(option)}
+                    </div>
+                    <small role="status">
+                        {allInk
+                            ? 'Keep some ink in 3D. Select a smaller area.'
+                            : 'Paper only leaves scenery out of 3D. Reset keeps your ink.'}
+                    </small>
+                </>
+            )}
+        </>
     );
 }
 

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { computeStroke } from '../../../../apps/fjordfall/src/drawing/board/stroke.ts';
-import { computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { AREA, computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
 import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
 import { WorldLibrary } from '../../../../apps/fjordfall/src/world/world-library.ts';
@@ -325,5 +325,41 @@ it('tries a rounded body without filling a handle or changing the source, even a
     studio.outline('accept');
     expect(studio.selection!.sketch.depth).toBe(16);
     expect(studio.snapshot().world.sketch).toEqual({ ...drawing, grid: body });
+    await studio.dispose();
+});
+
+it('keeps spray and light on selected strokes only and leaves scenery on the original paper', async () => {
+    const studio = await openStudio();
+    const source = drawing.grid.map((_, pixel) => [65, 67, 69, 71].includes(pixel) ? 7 : 0);
+    studio.paint({ ...drawing, grid: source });
+    studio.create();
+    studio.outline('open');
+    const original = studio.snapshot().outline!.model.sketch;
+    studio.outline({ pixels: [65, 67, 69, 71], thickness: 'Paper only' });
+    expect(studio.snapshot().outline!.model.sketch).toEqual(original);
+    studio.outline({ pixels: [65], thickness: 'Spray' });
+    studio.outline({ pixels: [67], thickness: 'Light rays' });
+    studio.outline({ pixels: [71], thickness: 'Paper only' });
+    studio.outline({ depth: 9 });
+    const preview = studio.snapshot().outline!.model.sketch;
+    const { cells } = computeVolume(preview);
+    const column = (pixel: number) => Array.from(cells.keys()).filter((i) => i % AREA === pixel && cells[i]);
+    for (const [pixel, effect] of [[65, 'Water'], [67, 'Lights']] as const) {
+        const blocks = column(pixel);
+        expect(blocks).toHaveLength(1);
+        const finish = preview.faceFinishes?.[blocks[0] * 6];
+        expect(finish?.effect).toBe(effect);
+        expect(finish?.properties.transparency).toBeGreaterThan(0);
+    }
+    expect(preview.faceFinishes?.[column(69)[0] * 6]).toBeUndefined();
+    expect(column(71)).toHaveLength(0);
+    studio.outline({ pixels: [71], thickness: 'Reset' });
+    expect(computeVolume(studio.snapshot().outline!.model.sketch).count).toBeGreaterThan(computeVolume(preview).count);
+    studio.outline('undo');
+    studio.outline('accept');
+    expect(studio.snapshot().world.sketch.grid).toEqual(source);
+    studio.beginPlacement('new');
+    studio.place();
+    expect(studio.snapshot().world.objects[0].sketch).toEqual(preview);
     await studio.dispose();
 });

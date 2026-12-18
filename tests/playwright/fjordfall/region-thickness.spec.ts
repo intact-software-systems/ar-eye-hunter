@@ -80,6 +80,13 @@ test('give a butterfly independent wings and antennae', async ({ page, hasTouch 
     }
 
     await choose(16, 22);
+    for (const effect of ['Spray', 'Light rays', 'Paper only']) {
+        await button(page, effect).click({ timeout: 3000 });
+        await expect(button(page, effect)).toHaveAttribute('aria-pressed', 'true');
+        await picture(page, effect);
+    }
+    await button(page, 'Reset').click();
+    await expect(button(page, 'Paper only')).toHaveAttribute('aria-pressed', 'false');
     await button(page, 'Thin').click();
     await expect(button(page, 'Thin')).toHaveAttribute('aria-pressed', 'true');
     await picture(page, 'one-wing');
@@ -189,4 +196,17 @@ test('undoing a fill clears the selection within that opening', async ({ page, h
     await button(page, 'Undo choice').click();
     await expect(page.getByText('0 selected', { exact: true })).toBeVisible();
     await expect(button(page, 'Thin')).toBeDisabled();
+});
+
+test('a drawing needs at least one stroke to keep in 3D', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Draw mine').click();
+    await page.getByLabel('Drawing canvas').click();
+    for (const name of ['Make 3D', 'Shape', 'Preview shape', 'Shape a region']) {
+        await button(page, name).click({ timeout: 4000 });
+    }
+    await page.getByLabel('Region blocks').click();
+    await expect(button(page, 'Paper only')).toBeDisabled({ timeout: 1500 });
+    await expect(page.getByText('Keep some ink in 3D. Select a smaller area.')).toBeVisible();
+    await expect(button(page, 'Spray')).toBeEnabled();
 });

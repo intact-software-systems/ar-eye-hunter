@@ -8,6 +8,7 @@ import {
     isOutlineDepth,
     type OutlineChoice
 } from '../../drawing/outline-volume.ts';
+import { strokeEffects } from '../../drawing/round-sections.ts';
 import { computeThickness, type ThicknessAction } from '../../drawing/thickness-selection.ts';
 import type { Drawing } from '../../layers/drawing-layers.ts';
 import type { OutlinePreview } from './outline-preview.ts';
@@ -40,6 +41,9 @@ export function changeOutlineChoice(
     const options = typeof action === 'object' && 'profile' in action
         ? preview.options
         : computeOutlineOptions(drawing, preview.regions, next);
+    if (!options[0].volume.count) {
+        return preview;
+    }
     // Opening a region can remove the only cavity and retire the Hollow choice.
     const selected = options.find((option) => option.profile === next.profile) ?? options[0];
     return {
@@ -66,6 +70,9 @@ function toggleJoin(preview: OutlinePreview, source: Drawing): OutlinePreview {
     ).map((region) => region.id);
     const next: OutlineChoice = { ...choice, profile: 'Soft', open };
     const options = computeOutlineOptions(drawing, regions, next);
+    if (!options[0].volume.count) {
+        return preview;
+    }
     const sketch = toOutlineSketch(options[0]);
     return { ...preview, options, regions, joined, choice: next, previous: [], model: { ...preview.model, sketch } };
 }
@@ -80,7 +87,11 @@ function resolveChoice(
         return resolveDepthChoice(preview, source, action);
     }
     if ('thickness' in action) {
-        if (choice.profile !== 'Soft') {
+        if (
+            choice.profile !== 'Soft' ||
+            (strokeEffects.some((effect) => effect === action.thickness) &&
+                (preview.blocked || !canAdjustOutlineDepth(source)))
+        ) {
             return;
         }
         return {
