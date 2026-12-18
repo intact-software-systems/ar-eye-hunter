@@ -21,7 +21,7 @@ interface Release {
     readonly model: WorldObject;
     readonly item: WorldObject;
     readonly companion?: CompanionMovement;
-    readonly play: boolean | 'Become';
+    readonly play: boolean | 'Become' | 'Ashore';
 }
 
 export async function releaseCreation(
@@ -66,7 +66,7 @@ export async function releaseCreation(
             const home = { world: saved.id, object: item.id, travelling: true };
             void studio.companion.choose(companion === 'Ground' ? home : { ...home, movement: companion });
         }
-        studio.mode('Play', play === 'Become' ? { visit: item.id, become: true } : item.id);
+        studio.mode('Play', play === true ? item.id : { visit: item.id, action: play });
     }
 }
 

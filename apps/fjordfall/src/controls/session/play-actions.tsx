@@ -8,6 +8,7 @@ import type { PlayerInput } from '../input/player-input.ts';
 import { stickMotion } from '../input/touch-layout.ts';
 import { MeetResident } from '../meet-resident.tsx';
 import type { PlayControls } from '../play-session.tsx';
+import { ShoreHop } from './shore-hop.tsx';
 
 function SwimActions(
     { props, session, mode, swimmer, watch, edit }: PlayControls & { readonly edit: (id: string) => void; }
@@ -60,6 +61,7 @@ export function PlayActions(controls: PlayControls & { readonly occupied: WorldO
     return (
         <>
             <SwimActions {...controls} edit={edit} />
+            {hud.shore && <ShoreHop invitation={hud.shore} canvas={props.canvas} scene={props.scene} />}
             {!riding && mode !== 'Follow' && <Stick input={input} />}
             {canAdjust && !world.game && !hud.driving && !mode && (
                 <QuickBuild studio={studio} input={input} remember={remember} />

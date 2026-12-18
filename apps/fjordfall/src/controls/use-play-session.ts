@@ -35,6 +35,7 @@ export interface SessionProps {
 }
 
 export interface Display {
+    shore?: { readonly id: string; readonly dismiss: () => void; };
     trip?: { readonly shot: TripShot; readonly available: readonly TripShot[]; };
     effect?: WorldEffectControl;
     transformation?: SoloPlay['transformation'];
@@ -70,6 +71,7 @@ export interface SessionDependencies extends SessionProps {
 }
 
 export interface Playback {
+    readonly shore?: string;
     readonly session: SessionDependencies;
     readonly world: StudioView['world'];
     readonly view: StudioView;

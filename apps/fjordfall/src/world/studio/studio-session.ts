@@ -136,7 +136,7 @@ export class StudioSession {
     message(notice: string, noticeKind?: StudioView['noticeKind']) {
         this.publish({ notice, noticeKind });
     }
-    released?: string | { readonly visit: string; readonly become?: true; };
+    released?: string | { readonly visit: string; readonly action?: 'Become' | 'Ashore'; };
     takeRelease() {
         const released = this.released;
         this.released = undefined;

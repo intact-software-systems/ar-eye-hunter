@@ -1,0 +1,12 @@
+.play .shore-hop {
+    top: calc(max(8px, env(safe-area-inset-top)) + 52px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    gap: 6px;
+    padding: 4px;
+    color: var(--mint);
+}
+.shore-hop [role=status]:empty { display: none; }
+.shore-hop button:first-child { color: var(--mint); border-color: currentColor; }
+.shore-hop button:last-child { width: 44px; padding: 0; }

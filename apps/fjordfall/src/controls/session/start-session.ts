@@ -5,21 +5,21 @@ import type { Studio } from '../../world/studio.ts';
 import type { Playback, SessionDependencies } from '../use-play-session.ts';
 import { startRendering } from './start-rendering.ts';
 
+function previewSettings(testing: Playback['view']['testing']) {
+    if (testing?.kind === 'object') {
+        return {
+            mode: testing.label === 'Camera' ? 'camera' : testing.candidate ? 'workshop' : 'trial',
+            test: testing.label
+        } as const;
+    }
+}
+
 export function startSession(session: SessionDependencies) {
     const { studio, canvas, input, audio, demo, solo } = session;
     const view = demo ?? studio.snapshot();
     const { testing } = view;
     const world = testing?.world ?? view.world;
-    const play = studio.room && !testing ? undefined : new SoloPlay(
-        world,
-        testing?.source,
-        testing?.kind === 'object'
-            ? {
-                mode: testing.label === 'Camera' ? 'camera' : testing.candidate ? 'workshop' : 'trial',
-                test: testing.label
-            }
-            : undefined
-    );
+    const play = studio.room && !testing ? undefined : new SoloPlay(world, testing?.source, previewSettings(testing));
     solo.current = play;
     const soloPlay = !testing && !demo ? play : undefined;
     const sandbox = world.game ? undefined : soloPlay;
@@ -34,7 +34,8 @@ export function startSession(session: SessionDependencies) {
     const filming = adventure ? undefined : sandbox;
     const motion = sandbox ? window.matchMedia('(prefers-reduced-motion: reduce)') : undefined;
     const stopWatching = () => sandbox?.stopWatchingRelease();
-    const playback = { session, view, world, play, sandbox, motion, filming };
+    const shore = sandbox && typeof entry === 'object' && entry.action === 'Ashore' ? entry.visit : undefined;
+    const playback = { shore, session, view, world, play, sandbox, motion, filming };
     startAtEntry(playback, entry, stopWatching);
     const detach = input.bind(canvas);
     const stop = startRendering(playback, launch);
@@ -72,7 +73,7 @@ function startAtEntry(playback: Playback, entry: ReturnType<Studio['takeRelease'
         sandbox.startAtCreation(released, aspect < 1 ? aspect * .68 : aspect, bond);
     }
     else if (world.objects.some((item) => item.id === released && item.swim)) {
-        if (sandbox && typeof entry === 'object' && entry.become) {
+        if (sandbox && typeof entry === 'object' && entry.action === 'Become') {
             session.watch({ id: released, mode: 'Become' });
         }
         else if (sandbox && motion && !motion.matches) {

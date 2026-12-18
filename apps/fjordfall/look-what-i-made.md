@@ -37,3 +37,9 @@ island. Changes there belong to the island alone.
 For a different destination choose **Bring to life → Launch as…**.
 **Building** lets you visit the copy on foot. Choose a world and
 preview the location before you visit.
+
+### Play on the bank
+
+Tap the drawing itself or **Make it hop**. The hop count lets you play
+with sound and motion off. Walk away or dismiss the invitation to explore
+freely. The hop does not change the animation you taught the drawing.

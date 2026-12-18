@@ -31,7 +31,8 @@ export function QuickMoves(props: QuickMovesProps) {
     const locked = !!stale || busy || view.status !== 'Saved';
     function launch(offer: MoveOffer) {
         if (!locked) {
-            void releaseCreation(studio, { ...offer, source, play: offer.move === 'Swim' ? 'Become' : true });
+            const play = offer.move === 'Swim' ? 'Become' : offer.move === 'Step ashore' ? 'Ashore' : true;
+            void releaseCreation(studio, { ...offer, source, play });
         }
     }
     return (

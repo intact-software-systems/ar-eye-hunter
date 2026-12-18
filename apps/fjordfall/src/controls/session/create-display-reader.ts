@@ -68,10 +68,43 @@ export function createGuideReader({ world, play }: Pick<Playback, 'world' | 'pla
     };
 }
 
+function shoreInvitation({ sandbox, shore, session }: Playback) {
+    if (!sandbox || !shore) {
+        return;
+    }
+    let dismissed = false;
+    let range: number | undefined;
+    const invitation = {
+        id: shore,
+        dismiss: () => {
+            dismissed = true;
+        }
+    };
+    return (frame: PlayFrame) => {
+        if (dismissed) {
+            return;
+        }
+        const walker = sandbox.walkingView();
+        const copy = frame.poses.find((pose) => pose.id === shore);
+        if (!walker || !copy || session.input.view) {
+            invitation.dismiss();
+            return;
+        }
+        const distance = Math.hypot(walker.x - copy.x, walker.z - copy.z);
+        // The arrival camera starts farther back for wide drawings and portrait screens.
+        range ??= distance + 2;
+        if (distance <= range) {
+            return invitation;
+        }
+        invitation.dismiss();
+    };
+}
+
 export function createDisplayReader(playback: Playback) {
     const { session, view, world, sandbox, play } = playback;
     const { input, demo } = session;
     const guide = createGuideReader(playback);
+    const shore = shoreInvitation(playback);
     const colours = new Map(world.objects.map((item) => [item.id, item.light]));
     let lightUntil = 0;
     let glow: string | undefined;
@@ -81,6 +114,7 @@ export function createDisplayReader(playback: Playback) {
         display.transformation = sandbox?.transformation;
         display.invitedTo = sandbox?.invitation.invitedTo;
         display.companionGuide = guide(frame);
+        display.shore = shore?.(frame);
         if (display.lit) {
             lightUntil = now + 550;
             glow = display.glow;
