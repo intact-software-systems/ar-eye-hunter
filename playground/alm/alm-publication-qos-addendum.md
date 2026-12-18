@@ -1359,8 +1359,10 @@ dequeue judges it and ends it `rejected` (D585, D597). When a not-subscribed rec
 reaches the relay before its NACK, the relay forwards the hop-end and refuses
 the later NACK, so the child's reason never reaches the origin, which records
 the recipient outside in either order. A forwarded hop-end lost on the
-relay-to-origin hop while the relay's terminal ACK arrives strands that
-recipient until the deadline, as the relay-authored NACK could before. An honest
+relay-to-origin hop while the relay's terminal ACK arrived stranded that
+recipient until the deadline, as the relay-authored NACK could before; fixed in
+#1198, where the retry reaches the completed relay, which re-forwards it (D25,
+D587), with a narrower limit left (`plans/backlog.md`). An honest
 relay verifies nothing, and S8-i keyed "already forwarded" and "outside" by the
 recipient alone, so a child hop that named another recipient with a proof that
 does not verify pre-empted that recipient's true control at the relay; S8-ii
