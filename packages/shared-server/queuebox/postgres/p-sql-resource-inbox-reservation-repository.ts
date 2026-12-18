@@ -158,21 +158,17 @@ export class PSqlResourceInboxReservationRepository {
      * status by next time.
      */
     private async readDueWorkPage(request: ResourceInboxWorkPage.Request): Promise<ResourceInboxWorkPage> {
-        const rows = request.status === EntityStatus.RESERVED
-            ? await this.sql<ResourceInboxRow[]>`
-                select * from resource_inbox
-                where ri_type_id = ${request.typeId} and ri_status = ${request.status}
-                  and expire_ts > (now() at time zone 'UTC')
-                order by start_ts asc, expire_ts asc, ri_row_id asc
-                limit ${request.maxToRead}
-            `
-            : await this.sql<ResourceInboxRow[]>`
-                select * from resource_inbox
-                where ri_type_id = ${request.typeId} and ri_status = ${request.status}
-                  and expire_ts > (now() at time zone 'UTC')
-                order by next_ts asc nulls first, ri_row_id asc
-                limit ${request.maxToRead}
-            `;
+        const orderBy = request.status === EntityStatus.RESERVED
+            ? PSqlFragment.of`start_ts asc, expire_ts asc, ri_row_id asc`
+            : PSqlFragment.of`next_ts asc nulls first, ri_row_id asc`;
+        const statement = PSqlFragment.of`
+            select * from resource_inbox
+            where ri_type_id = ${request.typeId} and ri_status = ${request.status}
+              and expire_ts > (now() at time zone 'UTC')
+            order by ${orderBy}
+            limit ${request.maxToRead}
+        `;
+        const rows = await this.sql<ResourceInboxRow[]>(...statement.toStatement());
         return { entries: rows.map(toDomain), nextCursor: null, expiredBoundDueTs: null };
     }
 
