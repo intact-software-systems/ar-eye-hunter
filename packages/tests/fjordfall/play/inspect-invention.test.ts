@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { restingCompanion } from '../../../../apps/fjordfall/src/play/travelling-companion.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const world = { ...createWorld('bay'), sketch: createTrout() };
@@ -28,14 +29,18 @@ it('does not enter a proximity trigger to inspect a machine', () => {
     expect(approach(false, { ...toy, rules: [{ id: 'light', trigger: 'Proximity', radius: 4, actions: [{ kind: 'Flash lights', target: 'toy' }] }] })).toBe(0);
 });
 
-it('lets an idle neighbour use a separate viewing spot, then return home',()=>{
- const peer={...guest,id:'peer',x:toy.x,z:toy.z-4.5};
- const play=new SoloPlay({...world,objects:[guest,toy,peer]});
- play.setCompanion({home:guest,travelling:true,here:true,entry:'meeting',resting:[restingCompanion(peer)]});
- play.inspectInvention('toy','Curious','peer');
- const next=()=>play.advance(1/60,idleInput).poses.find(p=>p.id==='peer')!.z;
- for(let i=0;i<65;i++)next();
- expect(next()).toBeGreaterThan(peer.z);
- for(let i=0;i<110;i++)next();
- expect(next()).toBeCloseTo(peer.z);
+it('lets an idle neighbour use a separate viewing spot, then return home', () => {
+    const peer = { ...guest, id: 'peer', x: toy.x, z: toy.z - 4.5 };
+    const play = new SoloPlay({ ...world, objects: [guest, toy, peer] });
+    play.setCompanion({ home: guest, travelling: true, here: true, entry: 'meeting', resting: [restingCompanion(peer)] });
+    play.inspectInvention('toy', 'Curious', 'peer');
+    const next = () => play.advance(1 / 60, idleInput).poses.find((p) => p.id === 'peer')!.z;
+    for (let i = 0; i < 65; i++) {
+        next();
+    }
+    expect(next()).toBeGreaterThan(peer.z);
+    for (let i = 0; i < 110; i++) {
+        next();
+    }
+    expect(next()).toBeCloseTo(peer.z);
 });

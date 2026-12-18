@@ -28,7 +28,7 @@ interface Pause {
 
 export interface Attention {
     readonly personality: CompanionPersonality;
-    readonly inspect: (target?: string) => void;
+    readonly inspect: (target?: string, peer?: string) => void;
 }
 export class InventionInterest extends EffectMarks {
     attention?: Attention;
@@ -109,7 +109,7 @@ export class InventionInterest extends EffectMarks {
         }
         if (!this.seen.has(toy.item.id)) {
             this.seen.add(toy.item.id);
-            this.attention?.inspect(toy.item.id);
+            this.attention?.inspect(toy.item.id, pause.peer);
         }
         this.visible = true;
         this.description = 'Your companion noticed ' + toy.item.name;

@@ -14,6 +14,7 @@ export interface Inspection {
     readonly start: number;
     readonly stop: Footprint;
     readonly origin: Footprint;
+    readonly home?: Footprint;
 }
 function radius(box: Footprint) {
     return Math.hypot(box.width, box.depth) / 2;
@@ -65,7 +66,7 @@ export function inspectStep(actor: PlayObject, space: PlaySpace, tick: number) {
     if (!visit) {
         return;
     }
-    const { target, origin, start, stop } = visit;
+    const { target, origin, start, home } = visit;
     const age = tick - start;
     if (
         actor.heldBy || actor.carrier || target.broken || origin.x !== target.box.x || origin.z !== target.box.z ||
@@ -74,7 +75,8 @@ export function inspectStep(actor: PlayObject, space: PlaySpace, tick: number) {
         actor.inspection = undefined;
         return;
     }
-    if (age < 22) {
+    const stop = home && age > 96 ? home : visit.stop;
+    if (age < (home ? 48 : 22)) {
         return;
     }
     const area = { ...space, floor: actor.floor, objects: space.objects.filter((other) => other !== actor) };

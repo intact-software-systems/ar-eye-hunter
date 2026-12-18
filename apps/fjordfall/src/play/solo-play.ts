@@ -271,10 +271,21 @@ export class SoloPlay {
     visitCreation(id: string, aspect: number) {
         startAtCreation(this.session, { id, aspect, visit: true });
     }
-    inspectInvention(target: string | undefined, personality: CompanionPersonality) {
+    inspectInvention(target: string | undefined, personality: CompanionPersonality, neighbour?: string) {
         const { companion, byId, tick } = this.session;
         if (companion?.travelling && companion.movement === 'Ground' && !companion.waiting) {
             const toy = target ? byId.get(target) : undefined;
+            for (const peer of this.session.restingOriginals.keys()) {
+                if (toy && peer.item.id === neighbour && !peer.routine) {
+                    const walk = beginInspection(peer, toy, { tick, personality: 'Curious' });
+                    if (walk) {
+                        peer.inspection = { ...walk, home: peer.box };
+                    }
+                }
+                else if (peer.inspection) {
+                    peer.inspection = { ...peer.inspection, start: tick - 96 };
+                }
+            }
             companion.body.inspection = toy ? beginInspection(companion.body, toy, { tick, personality }) : undefined;
         }
     }

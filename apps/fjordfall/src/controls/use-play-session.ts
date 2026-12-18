@@ -171,7 +171,13 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
             return scene.noticeInventions(visitor, {
                 neighbours: neighbours.map((peer) => peer.object),
                 personality,
-                inspect: (target) => play?.inspectInvention(target, personality)
+                inspect: (target, id) => {
+                    const peer = neighbours.find((other) =>
+                        other.object === id && !other.house && other.personality !== 'Shy' &&
+                        (other.movement ?? 'Ground') === 'Ground'
+                    );
+                    play?.inspectInvention(target, personality, peer?.object);
+                }
             });
         }
     }, [scene, visitor, curious, reset, friend?.friends, friend?.bond, friend?.world]);

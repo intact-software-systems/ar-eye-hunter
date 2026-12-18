@@ -84,6 +84,12 @@ export function destinationFor(body: PlayObject, context: Context): GroundPoint 
         )[0];
     const kind = settings?.kind ??
         (options?.enabled.includes('Follow') ? 'Follow' : options?.enabled.includes('Move') ? 'Patrol' : undefined);
+    if (body.inspection) {
+        if (!context.call) {
+            return inspectStep(body, context.space, context.tick);
+        }
+        body.inspection = undefined;
+    }
     if (!kind) {
         return;
     }
@@ -99,10 +105,6 @@ export function destinationFor(body: PlayObject, context: Context): GroundPoint 
         return point;
     }
     if (kind === 'Follow') {
-        if (body.inspection && !context.call) {
-            return inspectStep(body, context.space, context.tick);
-        }
-        body.inspection = undefined;
         const call = context.call;
         if (call && call !== body && !call.broken && distance(call.box) <= effectRadius) {
             return distance(call.box) > 1 ? call.box : undefined;
