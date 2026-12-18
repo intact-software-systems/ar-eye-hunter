@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { AREA } from '../../drawing/extrusion.ts';
 import type { ProfileComputed, ProfileGuide } from '../../drawing/sculpt/profile.ts';
@@ -75,4 +75,13 @@ function OriginalView({ item, lost }: { item: ProfileGuide['item']; lost: readon
         return () => observer.disconnect();
     }, [item, view, lost]);
     return <canvas ref={ref} role="img" aria-label="Original side" />;
+}
+
+export function PlaneSize() {
+    const [large, expand] = useState(false);
+    return (
+        <button className="plane-size" data-large={large} onClick={() => expand(!large)}>
+            {large ? 'Show preview' : 'Enlarge plane'}
+        </button>
+    );
 }

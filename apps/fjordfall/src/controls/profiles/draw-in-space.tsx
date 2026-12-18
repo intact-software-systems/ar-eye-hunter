@@ -8,6 +8,7 @@ import { focusTool } from '../../parts/selection-draft.ts';
 import type { RuleFocus } from '../../rules/rule-editor.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { ModelPreview } from '../trick-stage.tsx';
+import { PlaneSize } from './profile-views.tsx';
 import { useShapePreview, type ShapeDialogProps } from './use-shape-preview.ts';
 import './draw-in-space.css';
 
@@ -108,6 +109,7 @@ function SpaceDialog(props: ShapeDialogProps) {
                                     {axis}
                                 </button>
                             ))}
+                            <PlaneSize />
                         </div>
                         <DepthPlane
                             guide={highlight?.view ?? guide}

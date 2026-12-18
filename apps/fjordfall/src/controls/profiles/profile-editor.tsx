@@ -12,7 +12,7 @@ import {
 } from '../../drawing/sculpt/profile.ts';
 import type { RuleFocus } from '../../rules/rule-editor.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
-import { ProfileViews } from './profile-views.tsx';
+import { PlaneSize, ProfileViews } from './profile-views.tsx';
 import { useShapePreview, type ShapeDialogProps } from './use-shape-preview.ts';
 import './profile-editor.css';
 
@@ -124,6 +124,7 @@ function ProfileDialog(props: ShapeDialogProps) {
                     </button>
                 ))}
                 <button onClick={() => turn(yaw + Math.PI / 4)}>Turn view</button>
+                <PlaneSize />
             </div>
             <ProfileViews
                 guide={guide}

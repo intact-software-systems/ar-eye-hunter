@@ -210,3 +210,6 @@ dialog.companion-menu {
 @media (max-height: 360px) {
     .shared-greeting svg { width: 30px; height: 30px; }
 }
+
+.friend-landscape { display:inline-block; width:48px; height:24px; margin-right:5px; vertical-align:middle; }
+.friend-card .friend-landscape :is(canvas,svg) { position:static; width:100%; height:100%; border-radius:5px; color: var(--mint); }

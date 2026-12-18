@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 import { AreaPicker } from '../controls/area-picker.tsx';
 import type { SwimPoint } from '../play/swimming/swim.ts';
-import { lagoonSearchRadius } from '../terrain/swimming-water.ts';
+import { lagoonSearchRadius, swimmingWater } from '../terrain/swimming-water.ts';
 import type {
     FjordWorld,
     GroundPoint,
@@ -43,6 +43,7 @@ export function ReleaseControls({ world, history, chooseArea, change }: Position
     const [map, setMap] = useState(false);
     const current = history.at(-1)!;
     const { sites } = current.fit;
+    const open = world.terrain && swimmingWater(world.terrain, current, { radius: 4, height: 1 });
     const next = (current.site + 1) % sites.length;
     function place(position: ReleasePosition) {
         change([...history.slice(-31), position]);
@@ -52,7 +53,7 @@ export function ReleaseControls({ world, history, chooseArea, change }: Position
             <div className="row">
                 <output aria-label="Release position">
                     {current.site < 0 ? 'Custom spot' : 'Spot ' + (current.site + 1) + ' of ' + sites.length} ·{' '}
-                    {current.x}, {current.z} · {current.turns * 90}°
+                    {open ? 'Open water' : 'Near shore'} · {current.x}, {current.z} · {current.turns * 90}°
                 </output>
                 {chooseArea && <button onClick={chooseArea}>Choose area</button>}
                 <button aria-expanded={map} onClick={() => setMap(!map)}>{map ? 'Close map' : 'Choose spot'}</button>

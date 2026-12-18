@@ -1,9 +1,11 @@
+import { Waves } from 'lucide-react';
 import { useState } from 'react';
 
 import { Thumbnail } from '../../rules/target-picker.tsx';
+import { savedWorldName } from '../../terrain/favourites/world-favourites.ts';
+import { LandscapePreview } from '../../terrain/landscape-preview.tsx';
 import { haveMet, waterGarden, type CompanionBond } from '../../world/companion-choice.ts';
 import { companionId } from '../../world/decode-stored-bond.ts';
-import { portalLabel } from '../../world/studio-view.ts';
 import { postHomes, type usePlayCompanion } from '../session/use-play-companion.ts';
 import { sharedGreeting } from './use-introductions.ts';
 
@@ -49,6 +51,7 @@ function FriendCard({ state, friend, back, close, introduce }: FriendListProps &
         ? world
         : worlds.find((slot) => slot.id === friend.world && !slot.game);
     const drawing = home?.objects.find((item) => item.id === friend.object);
+    const homeName = home ? savedWorldName(worlds, home) : 'Home unavailable';
     const current = friend === bond;
     function select() {
         void studio.companion.choose({ ...friend, travelling: !!drawing });
@@ -61,11 +64,14 @@ function FriendCard({ state, friend, back, close, introduce }: FriendListProps &
                 <strong>{drawing?.name ?? 'Drawing unavailable'}</strong>
                 {home && (
                     <b>
+                        <span className="friend-landscape" role="img" aria-label={'Home in ' + homeName}>
+                            {home.terrain ? <LandscapePreview terrain={home.terrain} /> : <Waves />}
+                        </span>
                         {home.id === world.id ? 'Lives here' : current && state.visitor ? 'Visiting' : 'Other world'}
                     </b>
                 )}
                 <span>
-                    {friend.personality ?? 'Curious'} · {home ? portalLabel(home, worlds) : 'Home unavailable'}
+                    {friend.personality ?? 'Curious'} · {homeName}
                 </span>
                 {!current && drawing && !state.adventure && (
                     <Introduction

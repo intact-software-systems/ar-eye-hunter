@@ -90,7 +90,8 @@
 }
 .starter-picker small { text-align: center; color: var(--soft); }
 .starter-list { display: grid; grid-template-columns: repeat(4,1fr); gap: 4px; }
-.starter-list button { font-size: 14px; padding-inline: 3px; }
+.starter-list button { font-size: 13px; padding: 1px; flex-direction: column; gap:1px; }
+.starter-list svg:first-child { width: 38px; height: 23px; shape-rendering: crispEdges; }
 @media(max-height: 540px) and (orientation:landscape) {
     .starter-picker[open] { display:grid; grid-template-columns: minmax(0,1fr) 285px; width: min(96vw,740px); padding:8px; gap:5px; }
     .starter-picker > svg { grid-column:1; grid-row:1/6; width:100%; max-height:80dvh; }
@@ -263,3 +264,7 @@
     .drawing > .swatches:has(.brush-width) .open-materials { grid-column: 3; }
     .drawing > .swatches:has(.brush-width) select { min-width: 0; padding-inline: 2px; font-size: 13px; }
 }
+
+.layer-side { display:flex; align-items:center; gap:2px; font-size:13px; }
+.layer-side i { flex:1; height:18px; border-radius:3px; border:1px solid var(--soft); }
+.layer-side i[data-active=true] { background:var(--mint); border-color:var(--mint); height:24px; }

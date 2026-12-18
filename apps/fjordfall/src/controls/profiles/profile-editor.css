@@ -78,3 +78,18 @@ dialog.profile-editor[open] {
 @media(max-width:360px), (orientation:landscape) and (max-height:590px) {
     .profile-editor .profile-row button {font-size:13px;}
 }
+
+.profile-editor:has(.plane-size[data-large=true]) .profile-views > :not(.profile-board) { display:none; }
+.profile-editor:has(.plane-size[data-large=true]) .profile-board { grid-area:1/1/3/3; }
+.profile-editor:has(.plane-size[data-large=true]) .profile-row:first-child button:has(+ .plane-size) { display:none; }
+/* Keep critical conflicts and multi-view warnings. Fold the ordinary tip for more working height. */
+@media (orientation:portrait) {
+    .profile-editor:has(.plane-size[data-large=true]) > small:has(.profile-keys) {
+        position:absolute;
+        width:1px;
+        height:1px;
+        min-height:0;
+        overflow:hidden;
+        clip-path:inset(50%);
+    }
+}

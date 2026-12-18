@@ -261,6 +261,7 @@ test('move a swim loop to a clear spot and undo a turn before release', async ({
         await button(page, action).click();
     }
     const original = await page.getByLabel('Release position').innerText();
+    expect(original).toMatch(/Near shore|Open water/);
     await button(page, 'Next spot').click();
     const next = await page.getByLabel('Release position').innerText();
     expect(next).not.toBe(original);

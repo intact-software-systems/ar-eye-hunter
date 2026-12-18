@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 
 import type { Sketch } from '../drawing/extrusion.ts';
+import { IdeaPicture } from '../drawing/idea-picture.tsx';
 import type { Studio } from '../world/studio.ts';
 import { DrawingPixels } from './drawing-pixels.tsx';
 import {
@@ -86,6 +87,7 @@ function StarterList({ name, choose }: StarterListProps) {
                     aria-pressed={name === n}
                     onClick={() => choose(n)}
                 >
+                    <IdeaPicture drawing={starterVariation(n, 0)} />
                     {n}
                 </button>
             ))}

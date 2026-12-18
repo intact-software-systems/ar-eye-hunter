@@ -6,6 +6,8 @@ import {
     directions,
     drawingLayer,
     layerLimit,
+    layerSpan,
+    layerStart,
     offsetLimit,
     type DrawingLayer
 } from './drawing-layers.ts';
@@ -130,6 +132,7 @@ export function LayerPanel({ studio, active, select }: LayerProps) {
                                     )}
                                 </select>
                             </label>
+                            <LayerSide layer={layer} depth={drawing.depth} />
                             <small>
                                 {layer.direction === 'Centre'
                                     ? 'Positive offsets shift toward the front.'
@@ -163,5 +166,22 @@ export function LayerPanel({ studio, active, select }: LayerProps) {
                     )}
             </dialog>
         </>
+    );
+}
+
+function LayerSide({ layer, depth }: { readonly layer: DrawingLayer; readonly depth: number; }) {
+    const blocks = Math.max(depth, layerSpan(layer));
+    const start = layerStart(layer, blocks);
+    const end = start + layer.depth;
+    return (
+        <div
+            role="img"
+            aria-label={'Side view · blocks ' + (start + 1) + ' to ' + end + ' of ' + blocks}
+            className="layer-side"
+        >
+            Back
+            {Array.from({ length: blocks }, (_, i) => <i key={i} data-active={i >= start && i < end} />)}
+            Front
+        </div>
     );
 }

@@ -31,7 +31,14 @@ export function drawingLayer(id: string, number: number): DrawingLayer {
     };
 }
 
-function span(layer: DrawingLayer) {
+export function layerStart(layer: DrawingLayer, depth: number) {
+    return layer.direction === 'Centre'
+        ? Math.floor((depth - layer.depth) / 2) + layer.offset
+        : layer.direction === 'Back'
+        ? layer.offset
+        : depth - layer.depth - layer.offset;
+}
+export function layerSpan(layer: DrawingLayer) {
     return layer.depth + (layer.direction === 'Centre' ? 2 * Math.abs(layer.offset) : layer.offset);
 }
 export function offsetLimit(depth: number, direction: DrawingLayer['direction']) {
@@ -44,7 +51,7 @@ interface DrawingComposition {
 export function composeDrawing(layers: readonly DrawingLayer[]): Drawing;
 export function composeDrawing(layers: readonly DrawingLayer[], include: 'owners'): DrawingComposition;
 export function composeDrawing(layers: readonly DrawingLayer[], include?: 'owners'): Drawing | DrawingComposition {
-    const depth = Math.max(1, ...layers.filter((layer) => layer.visible && layer.grid.some(Boolean)).map(span));
+    const depth = Math.max(1, ...layers.filter((layer) => layer.visible && layer.grid.some(Boolean)).map(layerSpan));
     const cells = new Uint8Array(depth * AREA);
     const owners = include === 'owners' ? new Array<DrawingLayer | undefined>(cells.length) : undefined;
     const grid = Array<number>(AREA).fill(0);
@@ -52,11 +59,7 @@ export function composeDrawing(layers: readonly DrawingLayer[], include?: 'owner
         if (!layer.visible) {
             continue;
         }
-        const start = layer.direction === 'Centre'
-            ? Math.floor((depth - layer.depth) / 2) + layer.offset
-            : layer.direction === 'Back'
-            ? layer.offset
-            : depth - layer.depth - layer.offset;
+        const start = layerStart(layer, depth);
         layer.grid.forEach((ink, i) => {
             if (!ink) {
                 return;
@@ -94,7 +97,7 @@ export function validDrawing(drawing: Drawing) {
     if (new Set(layers.map((l) => l.id)).size !== layers.length) {
         return false;
     }
-    if (layers.some((l) => span(l) > MAX_DEPTH || (l.direction !== 'Centre' && l.offset < 0))) {
+    if (layers.some((l) => layerSpan(l) > MAX_DEPTH || (l.direction !== 'Centre' && l.offset < 0))) {
         return false;
     }
     return jsonEquals(drawing, composeDrawing(layers));
