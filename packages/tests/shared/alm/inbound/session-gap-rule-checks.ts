@@ -306,6 +306,8 @@ function isReasonTrue(
             return !arrived;
         case 'held-message-expired':
             return arrived && nowMs >= conversation.arrivedAtMs.get(seq)! + conversation.ttlMsBySeq.get(seq)!;
+        case 'held-message-lost':
+            return arrived;
         case 'held-message-replaced':
             return conversation.replaceable.has(seq);
         case 'held-message-refused':

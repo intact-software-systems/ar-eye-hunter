@@ -78,7 +78,7 @@ const RESYNC_REQUIRED: ALSessionArrivalStep = { status: 'resync-required' };
  *
  * The position is then the highest known sequence below the lowest gap. The live held copies it passes are released,
  * but for those a delivered copy's prior steps over: they contradict its record, which says they were sent to others,
- * and are let go. An arrived copy it passes whose slot is gone is told expired, in its place (`toALSessionSettled`).
+ * and are let go. An arrived copy it passes whose slot is gone is told why, in its place (`toALSessionSettled`).
  */
 export function computeALSessionArrival(input: ComputeALSessionArrivalInput): ALSessionArrivalStep {
     const { conversation, copy, nowMs } = input;
@@ -358,7 +358,8 @@ interface SettledConversationInput {
 
 /**
  * The record at `position`. A stored copy the position passed whose slot is gone, which no delivery completed, nothing
- * told and no record let go, expired: it is told so in its place. A copy the progress reached is no longer listed.
+ * told and no record let go, is told in its place: expired once its lifetime ended, else lost, the page's retention of
+ * it having ended first. A copy the progress reached is no longer listed.
  */
 export function toALSessionSettled(
     before: ALSessionConversation,
@@ -383,10 +384,14 @@ export function toALSessionSettled(
         notices: [
             ...input.notices,
             ...expired.map((each) =>
-                toNotice({ from: each.seq, to: each.seq }, 'held-message-expired', {
-                    carrier: input.carrier,
-                    message: each.message
-                })
+                toNotice(
+                    { from: each.seq, to: each.seq },
+                    each.expiresAtMs <= input.nowMs ? 'held-message-expired' : 'held-message-lost',
+                    {
+                        carrier: input.carrier,
+                        message: each.message
+                    }
+                )
             )
         ].sort((left, right) => left.fromSeq - right.fromSeq)
     };

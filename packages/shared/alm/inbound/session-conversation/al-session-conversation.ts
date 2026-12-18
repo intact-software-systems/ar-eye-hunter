@@ -229,6 +229,7 @@ const NOTICE_FIELDS = ['fromSeq', 'throughSeq', 'reason', 'carrier', 'message', 
 const NOTICE_REASONS: ReadonlySet<string> = new Set<ALInboundOrderingSkipReason>([
     'gave-up',
     'held-message-expired',
+    'held-message-lost',
     'held-message-replaced',
     'held-message-refused',
     'started-here'
