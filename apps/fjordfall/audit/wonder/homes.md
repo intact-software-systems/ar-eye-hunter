@@ -23,3 +23,20 @@ built from a trout drawing and undid the change. Simulation walked through
 a doorway in both directions. Review exposed an unprotected game start
 and a wide bed too close to the wall. The revised checks cover both.
 All 16 focused room and resting-place checks passed, as did app typecheck.
+
+## 3C–D · Up to a treehouse or down to a cellar
+
+Choose a 6, 8 or 12 m room, check the fit of a placed drawing and make
+the doorway wider if needed. The check uses the drawing's upright body
+size, excluding motion attachments. Treehouse adds a raised deck and
+Cellar cuts into the ground. Both have a broad three-step approach.
+Castle adds stone turrets. Use **Landscape → Landmarks** for Arch,
+Turret and Balcony. Repaint or save these drawings in the usual library.
+The decorative arch is passable across its full width, including columns.
+
+The first simulations stayed at ground level, lacked turrets and missed
+the oversized occupant. Three more walks now reach the expected heights
+and return outside. Separate arch copies have independent paint. All 23
+focused tests passed. Two phone WebKit journeys passed including a
+treehouse reload. Reload already returned to the editor on this path,
+so the test now checks the saved world there directly.

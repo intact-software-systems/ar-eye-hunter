@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import type { Studio } from '../../world/studio.ts';
-import { defaultRoom, roomPlan, type Room } from './room-plan.ts';
+import { defaultRoom, roomPlan, roomStyles, type Room } from './room-plan.ts';
 import { TerrainChoice } from './terrain-choice.tsx';
 
 const colours = {
@@ -34,8 +34,9 @@ export function RoomBuilder({ studio }: { readonly studio: Studio; }) {
                 Tap the map for the front wall. The room extends 6 m away from you toward −Z. Pick a flat plot.
             </small>
             <Front {...{ world, plan, room, set }} />
-            <Features {...{ room, set, world, plan }} />{' '}
-            <small>{plan.issue || 'Wood floor · 3 m headroom · open skylight'}</small>
+            <Dimensions {...{ room, set, world, plan }} />
+            <Features {...{ room, set, world, plan }} />
+            <small>{plan.issue || (room.width === 12 ? '5' : '3') + ' m headroom · open skylight'}</small>
             <div className="row">
                 <button onClick={() => toggle(false)}>Cancel house</button>
                 <button
@@ -100,7 +101,7 @@ function Features({ world, room, set }: Design) {
         <>
             <TerrainChoice
                 label="Door width"
-                choices={[1, 2, 3, 4]}
+                choices={room.width === 12 ? [1, 2, 3, 4, 5, 6] : room.width === 6 ? [1, 2] : [1, 2, 3, 4]}
                 value={room.door}
                 change={(door) => set({ ...room, door })}
                 unit=" m"
@@ -132,6 +133,32 @@ function Features({ world, room, set }: Design) {
                     </select>
                 </label>
             )}
+        </>
+    );
+}
+
+function Dimensions({ room, set, world }: Design) {
+    return (
+        <>
+            <TerrainChoice
+                label="Room style"
+                choices={roomStyles}
+                value={room.style}
+                change={(style) => set({ ...room, style })}
+            />
+            <TerrainChoice
+                label="Room width"
+                choices={[6, 8, 12]}
+                value={room.width}
+                change={(width) => set({ ...room, width, door: Math.min(room.door, width - 4) })}
+                unit=" m"
+            />
+            <label>
+                Check fit<select value={room.occupant} onChange={(e) => set({ ...room, occupant: e.target.value })}>
+                    <option value="">Explorer</option>
+                    {world.objects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
+            </label>
         </>
     );
 }

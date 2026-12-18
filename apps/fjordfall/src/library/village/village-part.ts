@@ -8,7 +8,10 @@ export const villageParts = [
     'Lamp',
     'Seat',
     'Garden',
-    'Path'
+    'Path',
+    'Arch',
+    'Balcony',
+    'Turret'
 ] as const;
 
 export type VillagePart = typeof villageParts[number];

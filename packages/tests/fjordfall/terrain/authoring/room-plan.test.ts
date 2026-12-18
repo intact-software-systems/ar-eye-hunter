@@ -3,7 +3,7 @@ import { starter, starterPatterns } from '../../../../../apps/fjordfall/src/draw
 import { idleInput, SoloPlay } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
 import { defaultRoom, roomPlan } from '../../../../../apps/fjordfall/src/terrain/authoring/room-plan.ts';
 import { createTerrain } from '../../../../../apps/fjordfall/src/terrain/landscapes.ts';
-import { createWorld } from '../../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { createObject, createWorld } from '../../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../../apps/fjordfall/src/world/world-file.ts';
 
 const world = { ...createWorld('home'), sketch: starter(starterPatterns.House), terrain: createTerrain('Grasslands', 256, 715) };
@@ -50,4 +50,32 @@ it('respects the custom spawn and keeps even a wide bed in the room', () => {
     expect(roomPlan({ ...world, game }, center, defaultRoom).issue).toBeTruthy();
     const bed = roomPlan(world, center, { ...defaultRoom, bed: true }).world.objects[0];
     expect(bed.x).toBeGreaterThanOrEqual(-1);
+});
+
+it.each(['Treehouse', 'Cellar', 'Castle'] as const)('walks up or down to a %s and back', (style) => {
+    const plan = roomPlan(world, center, { ...defaultRoom, style, width: 12 });
+    expect(plan.issue).toBe('');
+    expect(validateWorld(plan.world)).toEqual([]);
+    const play = new SoloPlay(plan.world);
+    let frame = play.advance(0, idleInput);
+    for (let i = 0; i < 150; i++) {
+        frame = play.advance(1 / 60, { ...idleInput, move: 1 });
+    }
+    expect(frame.camera.z).toBeLessThan(4);
+    expect(frame.camera.y).toBeCloseTo(style === 'Treehouse' ? 4.6 : style === 'Cellar' ? -1.4 : 1.6, 0);
+    for (let i = 0; i < 160; i++) {
+        frame = play.advance(1 / 60, { ...idleInput, move: -1 });
+    }
+    expect(frame.camera.z).toBeGreaterThan(8);
+    if (style === 'Castle') {
+        expect(plan.world.terrain?.edits['-6,10,-2']).toBe('Rock');
+    }
+});
+it('shows how to widen the front door for a giant', () => {
+    const wide = starter(['Y'.repeat(12)]);
+    const owl = { ...createObject({ ...world, sketch: wide }, 'owl', { x: 9, z: 4 }), name: 'Owl' };
+    const plot = { ...world, objects: [owl] };
+    const room = { ...defaultRoom, occupant: 'owl' };
+    expect(roomPlan(plot, center, room).issue).toMatch(/wider/);
+    expect(roomPlan(plot, center, { ...room, door: 4 }).issue).toBe('');
 });

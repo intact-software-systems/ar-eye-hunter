@@ -36,7 +36,7 @@ export function createVillageDrawing(world: FjordWorld, part: VillagePart): Worl
         ...createObject({ ...world, sketch }, part, { x: 0, z: 6 }),
         villagePart: part,
         name: part,
-        solid: part !== 'Path'
+        solid: part !== 'Path' && part !== 'Arch'
     };
     switch (part) {
         case 'Door':
@@ -52,6 +52,28 @@ export function createVillageDrawing(world: FjordWorld, part: VillagePart): Worl
 
 function computeVillageSketch(part: VillagePart): Sketch {
     switch (part) {
+        case 'Arch':
+            return extrude(
+                Array.from({ length: 32 }, (_, row) =>
+                    row < 3
+                        ? 'D'.repeat(30)
+                        : 'EEE' + '4'.repeat(Math.max(0, 9 - row)) + ' '.repeat(24 - 2 * Math.max(0, 9 - row)) +
+                            '4'.repeat(Math.max(0, 9 - row)) + 'EEE'),
+                5
+            );
+        case 'Turret':
+            return extrude([
+                'CCC   CCC   CCC',
+                'CCC   CCC   CCC',
+                'DDDDDDDDDDDDDDD',
+                ...Array(22).fill('CCDDCCCCCCCDDCC')
+            ], 15);
+        case 'Balcony':
+            return extrude([
+                '44444444444444444444444',
+                ...Array(7).fill('BB  BB  BB  BB  BB   BB'),
+                'BBBBBBBBBBBBBBBBBBBBBBB'
+            ], 12);
         case 'Wall':
             return extrude(wall, 4);
         case 'Window':

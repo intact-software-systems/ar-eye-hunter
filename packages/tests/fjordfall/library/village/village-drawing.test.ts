@@ -54,3 +54,11 @@ it('lets a builder repaint one cottage window independently of borrowed copies',
     expect(computeVolume(sketch).cells[block]).toBe(7);
     expect(computeVolume(createVillageDrawing(blank, 'Window').sketch).cells[block]).toBe(2);
 });
+
+it('keeps the castle arch open and each copy independently repaintable', () => {
+    const arch = createVillageDrawing(blank, 'Arch');
+    expect(arch.solid).toBe(false);
+    expect(computeVolume(arch.sketch).count).toBeGreaterThan(400);
+    expect(arch.sketch.grid[32 * 64 + 32]).toBe(0);
+    expect(createVillageDrawing(blank, 'Arch').sketch.grid).not.toBe(arch.sketch.grid);
+});
