@@ -67,8 +67,11 @@ export interface NoticePageInput {
     readonly orderingTrackTtlMs?: number;
     /** Absent opens a durable store. */
     readonly storeDurability?: 'volatile';
-    /** Absent, the app takes every copy it is handed; called once the copy is heard, so a throw fails the delivery. */
-    readonly receive?: (msg: ALMessage) => Promise<void>;
+    /**
+     * Absent, the app takes every copy it is handed; called once the copy is heard, with what the app heard, so a throw
+     * fails the delivery.
+     */
+    readonly receive?: (msg: ALMessage, heard: Heard[]) => Promise<void>;
     readonly verifyPublicationProof?: CreateInboundTestRuntimeInput['verifyPublicationProof'];
     /** Absent opens a page on its own stores; else a second tab of this page, on its stores, its app hearing as it does. */
     readonly tabOf?: NoticePage;
@@ -98,7 +101,7 @@ export function createNoticePage(name: string, storage: InboundTestStorage, inpu
         canDispatchMessage: () => state.listening,
         gateDispatch: async (msg: ALMessage) => {
             heard.push(msg.ordering!.seq!);
-            await input.receive?.(msg);
+            await input.receive?.(msg, heard);
         },
         onResyncRequired: () => {
             heard.push('resync');

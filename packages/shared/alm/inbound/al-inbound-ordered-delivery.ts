@@ -39,7 +39,6 @@ import { resolveALInboundSignFailurePolicy } from './receipt-proof/is-al-inbound
 import { signALInboundReceiptControls } from './receipt-proof/sign-al-inbound-receipt-controls.ts';
 import { toALInboundDroppedSkipReason } from './session-conversation/al-inbound-ordering-skip.ts';
 import type { ALInboundConversationLook } from './session-conversation/al-session-conversation-look.ts';
-import type { ALSessionDeliveryLease } from './session-conversation/compute-al-session-delivery-lease.ts';
 import type { ALSessionDropped } from './session-conversation/compute-al-session-telling.ts';
 import { tellALInboundUnfinishedPredecessor } from './session-conversation/tell-al-inbound-unfinished-predecessor.ts';
 
@@ -131,14 +130,6 @@ export namespace ALInboundOrderedDelivery {
     }
 
     export type ReleaseResult = Completion | Undelivered | NonNullable<ALInboundBufferedRelease['localDelivery']>;
-
-    /** The claim about to hand a message to the app: its row, when its lease ends, and when the message expires. */
-    export interface Claim {
-        readonly effectId: string;
-        readonly leaseUntilMs: number | undefined;
-        /** `undefined` for a message that names no lifetime. */
-        readonly expiresAtMs: number | undefined;
-    }
 }
 
 /** The answer of a completed delivery that is on no ordering track: a forward, or an unordered message. */
@@ -501,35 +492,6 @@ export class ALInboundOrderedDelivery {
             this.dependencies.conversationLook.noteNotice(trackKey, message);
         }
         return toALInboundCompleted(trackKey, completes);
-    }
-
-    /**
-     * The lease a session's copy must last, where the claim about to hand it to the app ends after the lifetime the copy
-     * names; `undefined` for any other copy and on the WS server, which hand it on as they did, with no further turn.
-     */
-    resolveClaimLease(msg: ALMessage, claim: ALInboundOrderedDelivery.Claim): ALSessionDeliveryLease | undefined {
-        const trackKey = toALOrderingTrackKey(msg);
-        const seq = msg.ordering?.seq;
-        if (
-            this.dependencies.orderingObserver !== 'addressed' || trackKey === undefined || seq === undefined ||
-            claim.leaseUntilMs === undefined || claim.expiresAtMs === undefined ||
-            claim.leaseUntilMs <= claim.expiresAtMs
-        ) {
-            return undefined;
-        }
-        return { trackKey, seq, effectId: claim.effectId, untilMs: claim.leaseUntilMs };
-    }
-
-    /**
-     * Keeps a session's copy as long as its claim's lease (`computeALSessionDeliveryLeaseMutations`): `kept` once the copy
-     * lasts the claim, `retry` when the write is lost each time it is tried.
-     */
-    async keepForClaim(lease: ALSessionDeliveryLease): Promise<'kept' | 'retry'> {
-        const written = await retryALInboundLostWrite({
-            attempt: () => this.dependencies.admissionStore.commitDeliveryLease(lease),
-            isLostWrite: (attempt) => attempt === 'conflict'
-        });
-        return written === 'conflict' ? 'retry' : 'kept';
     }
 
     /** Tells a session's predecessor whose delivery ended for good in its place (`tellALInboundUnfinishedPredecessor`). */

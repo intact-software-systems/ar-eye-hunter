@@ -32,7 +32,10 @@ import {
 } from './al-inbound-runtime-diagnostics.ts';
 import { isAuthorizedStoredWsClientDelivery, toALDeliveryCarrier } from './al-inbound-source-validation.ts';
 import type { ALPersistedInboundEffect } from './al-inbound-work-entry.ts';
-import type { ALSessionDeliveryLease } from './session-conversation/compute-al-session-delivery-lease.ts';
+import {
+    keepALSessionCopyForClaim,
+    resolveALSessionClaimLease
+} from './session-conversation/keep-al-session-copy-for-claim.ts';
 
 /** The stored surface one eligibility read decided on, so the delivery that follows reads none of it again. */
 export interface ALInboundDeliveryObservation {
@@ -69,6 +72,9 @@ const AL_INBOUND_NOT_DELIVERED_REASONS: Readonly<
     'send-control': 'A control send runs in the control round of its batch, not in delivery',
     'renew-gap': 'A gap renewal runs in its lane, not in delivery'
 };
+
+/** The rows whose dispatch decisions are recorded: those that hand a message to the app. */
+const AL_INBOUND_DISPATCHING_KINDS: ReadonlySet<string> = new Set(['dispatch-local', 'release-buffered']);
 
 const NOT_READY: ALInboundDeliveryReadiness = { ready: false, observed: undefined };
 const READY_WITHOUT_OBSERVATION: ALInboundDeliveryReadiness = { ready: true, observed: undefined };
@@ -371,12 +377,17 @@ export class ALInboundAdmittedDelivery {
             return 'retry';
         }
         this.requireDispatchTime(entry.audit.expiryTs.epochMilliseconds, effect, observed);
-        const lease = this.orderedDelivery.resolveClaimLease(observed.msg, {
-            effectId: effect.effectId,
-            leaseUntilMs: effect.leaseUntilMs,
-            expiresAtMs: resolveALMessageExpireAtMs(observed.msg, observed.plan.effective)
+        const lease = resolveALSessionClaimLease({
+            orderingObserver: this.dependencies.orderingObserver,
+            msg,
+            claim: {
+                effectId: effect.effectId,
+                leaseUntilMs: effect.leaseUntilMs,
+                expiresAtMs: resolveALMessageExpireAtMs(msg, plan.effective)
+            }
         });
-        if (lease !== undefined && !await this.isKeptForClaim(effect, observed.msg, lease)) {
+        if (lease !== undefined && await keepALSessionCopyForClaim(this.admissionStore, lease) === 'retry') {
+            this.recordDispatchDecision(effect, msg, 'ordering-retry');
             return 'retry';
         }
         let dispatched: void | 'completed' | 'retry';
@@ -393,19 +404,6 @@ export class ALInboundAdmittedDelivery {
         }
         this.recordDispatchDecision(effect, observed.msg, 'port-returned');
         return await this.completeDispatch(msg, 'delivered', ordered.readyThrough);
-    }
-
-    /** Whether the copy lasts the claim about to hand it to the app (`ALInboundOrderedDelivery.keepForClaim`). */
-    private async isKeptForClaim(
-        effect: ALPersistedInboundEffect,
-        msg: ALMessage,
-        lease: ALSessionDeliveryLease
-    ): Promise<boolean> {
-        const kept = await this.orderedDelivery.keepForClaim(lease);
-        if (kept === 'retry') {
-            this.recordDispatchDecision(effect, msg, 'ordering-retry');
-        }
-        return kept === 'kept';
     }
 
     /** A message on no ordering track completes with no position; one on a track at the progress it was ready at. */
@@ -435,7 +433,7 @@ export class ALInboundAdmittedDelivery {
         msg: ALMessage | undefined,
         disposition: ALInboundDispatchDisposition
     ): void {
-        if (effect.payload.kind !== 'dispatch-local' && effect.payload.kind !== 'release-buffered') {
+        if (!AL_INBOUND_DISPATCHING_KINDS.has(effect.payload.kind)) {
             return;
         }
         recordALInboundDiagnostic(this.dependencies.diagnostics, {

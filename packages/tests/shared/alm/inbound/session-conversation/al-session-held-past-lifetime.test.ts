@@ -62,10 +62,7 @@ function createHold(seq: number): Hold {
 
 /** A page whose app holds the copy at `seq`; the handler is ended when the case ends, so the page can be disposed. */
 function createHoldingPage(name: string, storage: InboundTestStorage, hold: Hold, input: NoticePageInput = {}): NoticePage {
-    const notices: NoticePage = createNoticePage(name, storage, {
-        ...input,
-        receive: (msg) => hold.receive(msg, notices.heard)
-    });
+    const notices = createNoticePage(name, storage, { ...input, receive: hold.receive });
     onTestFinished(() => hold.end(new Error('The case ended')));
     return notices;
 }
@@ -325,8 +322,8 @@ describe('a session whose app fails a copy that a claim keeps past its lifetime'
     it.each(STORAGES)('on %s, completes the retry the handler returns after the lifetime, then delivers 3', async (storage) => {
         const handed = { attempts: 0 };
         const hold = createHold(2);
-        const failing: NoticePage = createNoticePage(`held-retry-${storage}`, storage, {
-            receive: async (msg) => {
+        const failing = createNoticePage(`held-retry-${storage}`, storage, {
+            receive: async (msg, heard) => {
                 if (msg.ordering?.seq !== 2) {
                     return;
                 }
@@ -334,7 +331,7 @@ describe('a session whose app fails a copy that a claim keeps past its lifetime'
                 if (handed.attempts === 1) {
                     throw new Error('The app failed on this message');
                 }
-                await hold.receive(msg, failing.heard);
+                await hold.receive(msg, heard);
             }
         });
         onTestFinished(() => hold.end(new Error('The case ended')));
@@ -357,13 +354,13 @@ describe('a session whose app fails a copy that a claim keeps past its lifetime'
     it.each(STORAGES)('on %s, hands a copy its handler fails after its lifetime to no one again, and tells it expired', async (storage) => {
         const handed = { attempts: 0 };
         const hold = createHold(2);
-        const failing: NoticePage = createNoticePage(`held-fails-late-${storage}`, storage, {
-            receive: async (msg) => {
+        const failing = createNoticePage(`held-fails-late-${storage}`, storage, {
+            receive: async (msg, heard) => {
                 if (msg.ordering?.seq !== 2) {
                     return;
                 }
                 handed.attempts += 1;
-                await hold.receive(msg, failing.heard);
+                await hold.receive(msg, heard);
                 throw new Error('The app failed on this message');
             }
         });
