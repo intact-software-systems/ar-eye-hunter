@@ -167,3 +167,18 @@ it('bounds tracks over repeated traversals, respects quality changes and clears 
     surface.draw(snow, { ...view, tick: 561, weather: 'Snow' });
     expect(surface.tracks.count).toBe(0);
 });
+
+it('keeps a visible explorer sheltered from the breeze under solid drawings on clear days', () => {
+    const weather = new Precipitation(new THREE.Scene());
+    const drawing = createDrawing();
+    drawing.root.position.y = 2;
+    const explorer = new THREE.Vector3(0, 1, 9);
+    const sunny = { ...view, weather: 'Clear' as const, seconds: 0, explorer };
+    weather.draw(rain, sunny, [drawing]);
+    weather.draw(rain, sunny, [drawing]);
+    expect(weather.shelter.covers(explorer)).toBe(true);
+    drawing.root.position.x = 2;
+    weather.draw(rain, sunny, [drawing]);
+    expect(weather.shelter.covers(explorer)).toBe(false);
+    drawing.dispose();
+});

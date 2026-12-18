@@ -9,6 +9,7 @@ import type {
     WorldObject
 } from '../world/fjord-world.ts';
 import type { WorldPortal } from '../world/storage/workspace-slot.ts';
+import { explorerActivity } from './explorer-activity.ts';
 import type { ExplorerGesture, GesturePose } from './explorer-gesture.ts';
 import { nearestVisible } from './nearest-interaction.ts';
 import { defaultWalkingPitch, Participant } from './participant.ts';
@@ -274,6 +275,10 @@ export class SoloPlay {
         player.thirdPerson = true;
         player.pitch = defaultWalkingPitch;
         this.performance = { name, start: this.session.completedTicks + this.session.tick };
+    }
+
+    get explorerActivity() {
+        return explorerActivity(this.session);
     }
 
     get gesturePose(): GesturePose | undefined {

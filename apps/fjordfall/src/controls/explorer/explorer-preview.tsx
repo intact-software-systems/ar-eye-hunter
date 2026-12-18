@@ -68,10 +68,10 @@ function startPreview(canvas: HTMLCanvasElement, latest: { readonly current: Pre
         model.rotation.y = Math.PI + next.yaw;
         if (next.walking && motion.matches) {
             // Show a single mid-stride pose when the player explicitly asks to see movement.
-            model.pose(.17, true, false);
+            model.pose(.17, { walking: true, reduced: false });
         }
         else {
-            model.pose(now / 1000, next.walking, motion.matches);
+            model.pose(now / 1000, { walking: next.walking, reduced: motion.matches });
         }
         renderer.render(scene, camera);
         frame = requestAnimationFrame(paint);

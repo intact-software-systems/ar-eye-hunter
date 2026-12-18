@@ -22,7 +22,7 @@ for (const template of ['Sandbox', 'Rescue', 'Treasure'] as const) {
         avatars.show(visiblePlayers(frame, undefined), {
             seconds: frame.tick / 60,
             reduced: false,
-            walking: options.localOnFoot
+            activity: options.activity
         });
         expect(avatars.getObjectByName('solo')).toBeInstanceOf(ExplorerModel);
     });
@@ -30,22 +30,23 @@ for (const template of ['Sandbox', 'Rescue', 'Treasure'] as const) {
 
 it('uses my explorer for walking and riding without dressing other visitors', () => {
     const avatars = new PlayerAvatars(disposeTree);
+    const activity = { airborne: false, swimming: false, diving: false, carrying: false, riding: false, look: 0 };
     const me = { id: 'solo', x: 1, y: 2, z: 3, yaw: .7 };
     const visitor = { ...me, id: 'friend' };
     avatars.dress(explorerLooks.Fox);
-    avatars.show([me, visitor], { seconds: 1, reduced: false, walking: true });
+    avatars.show([me, visitor], { seconds: 1, reduced: false, activity });
     const [fox, friend] = avatars.children;
     expect(fox).toBeInstanceOf(ExplorerModel);
     expect(fox.position.toArray()).toEqual([1, 2, 3]);
     expect(fox.rotation.y).toEqual(.7);
     expect(friend).not.toBeInstanceOf(ExplorerModel);
     avatars.dress(explorerLooks.Diver);
-    avatars.show([{ ...me, id: '@local-rider' }, visitor], { seconds: 2, reduced: true, walking: false });
+    avatars.show([{ ...me, id: '@local-rider' }, visitor], { seconds: 2, reduced: true, activity: { ...activity, riding: true } });
     expect(avatars.children).toContain(friend);
     expect(avatars.children).not.toContain(fox);
     expect(avatars.getObjectByName('@local-rider')).toBeInstanceOf(ExplorerModel);
     const room = sceneOptions({ play: undefined, sandbox: undefined, filming: undefined });
-    avatars.show([me], { seconds: 3, reduced: false, walking: room.localOnFoot });
+    avatars.show([me], { seconds: 3, reduced: false, activity: room.activity });
     expect(avatars.children[0]).not.toBeInstanceOf(ExplorerModel);
     avatars.show([]);
     expect(avatars.children).toHaveLength(0);

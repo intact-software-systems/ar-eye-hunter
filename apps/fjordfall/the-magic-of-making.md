@@ -212,3 +212,15 @@ pose for each gesture. Tap **Camera** to return to first person.
 | Wave | Crouch | Celebrate |
 | --- | --- | --- |
 | ![One hand raised](first-play/wave.png) | ![A crouching fox](first-play/crouch.png) | ![A two-handed cheer](first-play/celebrate.png) |
+
+## Follow the river
+
+In **Fjordfall**, tap **Camera** and move straight ahead. Try a little
+pressure on the stick, then push all the way. Watch your explorer step
+down the bank and start swimming. Try waving from the water. Return to
+shore and pick up a creation to see how your hands change.
+
+Your explorer glances at a companion in sight. The scarf catches the
+breeze outdoors. In snow, try stepping under a roof.
+
+![A fox swimming in a violet coat](first-play/explorer-swim.png)

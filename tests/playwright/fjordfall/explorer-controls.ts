@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 
 import { button } from './studio-controls.ts';
 
-export async function enterGrasslandsAsFox(page: Page) {
+export async function enterAsFox(page: Page, landscape: 'Grasslands' | 'Fjordfall') {
     await page.goto('/');
     await button(page, 'My explorer').click();
     await button(page, 'Fox').click();
@@ -11,8 +11,14 @@ export async function enterGrasslandsAsFox(page: Page) {
     await expect(page.getByText('Explorer saved on this device.')).toBeVisible();
     await button(page, 'Done').click();
     await button(page, 'Choose world').click();
-    await button(page, 'Grasslands').click();
+    await button(page, landscape).click();
     await expect(button(page, 'Camera')).toBeVisible();
+}
+
+interface CoatSample {
+    readonly violet: number;
+    readonly row: number;
+    readonly overWater: boolean;
 }
 
 export function measureCoat(page: Page) {
@@ -22,7 +28,7 @@ export function measureCoat(page: Page) {
         capture.width = 180;
         capture.height = 240;
         const context = capture.getContext('2d')!;
-        return new Promise<{ violet: number; row: number; }>((resolve) =>
+        return new Promise<CoatSample>((resolve) =>
             requestAnimationFrame(() => {
                 context.drawImage(source, 0, 0, 180, 240);
                 const pixels = context.getImageData(55, 90, 70, 140).data;
@@ -34,7 +40,16 @@ export function measureCoat(page: Page) {
                         rows += Math.floor(i / 4 / 70);
                     }
                 }
-                resolve({ violet, row: rows / violet });
+                // Watch the ground to the right of the avatar, away from its swinging arms.
+                const ground = context.getImageData(150, 198, 24, 20).data;
+                let water = 0;
+                for (let i = 0; i < ground.length; i += 4) {
+                    const [r, g, b] = ground.subarray(i, i + 3);
+                    if (g > 1.5 * r && b > 1.5 * r && b > g * .8) {
+                        water++;
+                    }
+                }
+                resolve({ violet, row: rows / violet, overWater: water > 24 * 20 * .75 });
             })
         );
     });

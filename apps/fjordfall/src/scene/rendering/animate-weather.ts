@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 
+import { ExplorerModel } from '../explorer/explorer-model.ts';
 import { resolveWalkerFeet } from '../landscape/weather-surfaces/snow-tracks.ts';
 
 import type { SceneStage } from './scene-stage.ts';
@@ -45,6 +46,7 @@ export function drawWeather(stage: SceneStage, { center, seconds, level, reduced
             sky: stage.daylight.sky,
             tick: stage.lastPlay?.tick ?? 0,
             weather: stage.daylight.precipitation,
+            explorer: stage.avatars.children.find((avatar) => avatar instanceof ExplorerModel)?.position,
             walker: resolveWalkerFeet(stage.lastPlay, stage.walker),
             companion: stage.greeting ? stage.objects.get(stage.greeting.id) : undefined
         },

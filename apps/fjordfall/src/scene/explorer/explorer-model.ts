@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 
 import type { Explorer } from '../../controls/explorer/explorer.ts';
-import type { ExplorerGesture } from '../../play/explorer-gesture.ts';
+import type { ExplorerActivity } from '../../play/explorer-activity.ts';
+import type { GesturePose } from '../../play/explorer-gesture.ts';
 import { eyeHeight } from '../../play/visibility.ts';
 import { LandscapeBlocks } from '../landscape/landscape-blocks.ts';
 import { createExplorerHead } from './explorer-head.ts';
@@ -9,6 +10,13 @@ import { gold, ice, ink, leather, wool } from './explorer-palette.ts';
 
 const coats = { Teal: 0x169e99, Coral: 0xed5247, Violet: 0x935ad9, Gold: 0xf2a322, Navy: 0x334877 };
 const sides = [-1, 1];
+
+export interface ExplorerResponse extends ExplorerActivity {
+    readonly running: boolean;
+    readonly climbing: boolean;
+    readonly snow: boolean;
+    readonly breeze: number;
+}
 
 // Forty small blocks from the soles to the eyes, in every body shape.
 const proportions = {
@@ -18,29 +26,31 @@ const proportions = {
 };
 
 export class ExplorerModel extends THREE.Group {
+    private readonly figure = new THREE.Group();
     private readonly torso = new THREE.Group();
+    private readonly scarf = scarfTail();
     private readonly head: THREE.InstancedMesh;
     private readonly gaze: THREE.InstancedMesh;
     private readonly arms: THREE.InstancedMesh[] = [];
     private readonly legs: ReturnType<typeof trousers>[] = [];
     private readonly hip: number;
     private readonly movement: Explorer['movement'];
-    private time = 0;
-    private moving = false;
 
     constructor(design: Explorer) {
         super();
         const { hip, head, width } = proportions[design.body];
         this.hip = hip;
         this.movement = design.movement;
-        const figure = new THREE.Group();
+        const figure = this.figure;
         figure.scale.setScalar(eyeHeight / 40);
         this.add(figure);
         figure.add(this.torso);
         const coat = coats[design.coat];
         const jacket = parka(design.gear, coat, hip);
         jacket.scale.x = width;
-        this.torso.add(jacket);
+        this.scarf.name = 'Scarf';
+        this.scarf.position.set(-5.8 * width, 30, 5.5);
+        this.torso.add(jacket, this.scarf);
         const { head: headMesh, gaze } = createExplorerHead(design, coat);
         this.head = headMesh;
         this.gaze = gaze;
@@ -49,6 +59,7 @@ export class ExplorerModel extends THREE.Group {
         this.torso.add(headMesh);
         for (const side of sides) {
             const arm = sleeve(coat, 31 - hip);
+            arm.name = 'Sleeve';
             arm.position.set(side * 7.7 * width, 30, 0);
             this.arms.push(arm);
             this.torso.add(arm);
@@ -57,61 +68,138 @@ export class ExplorerModel extends THREE.Group {
             this.legs.push(leg);
             figure.add(leg.thigh);
         }
+        this.pose(0, { walking: false, reduced: true });
     }
 
-    pose(seconds: number, walking: boolean, reduced: boolean) {
-        this.time = reduced ? 0 : seconds;
-        this.moving = walking && !reduced;
-        this.animate();
-    }
-
-    gesture(name: ExplorerGesture, progress: number) {
-        if (progress > 0 && progress < 1) {
-            this.animate(name, progress);
+    pose(
+        seconds: number,
+        options: { walking: boolean; reduced: boolean; context?: ExplorerResponse; gesture?: GesturePose; }
+    ) {
+        const { walking, reduced, context, gesture } = options;
+        const time = reduced ? 0 : seconds;
+        const action = sampleGesture(gesture, reduced);
+        const wind = context?.breeze ?? 0;
+        this.scarf.rotation.set(-.72 - Math.abs(wind) * .45, 0, wind * (.9 + .15 * Math.sin(time * 5)));
+        this.gaze.scale.y = Math.min(1, .12 + Math.abs(time % 3.7 - 2.8) * 11);
+        if (context?.swimming) {
+            this.swim(context, time, action);
         }
         else {
-            this.animate();
+            this.walk(context, { time, walking: walking && !reduced }, action);
+        }
+        if (context?.carrying) {
+            // The left hand supports the drawing while the right rises from the same hold.
+            const tilt = -this.figure.rotation.x;
+            const hold = tilt + 1.36;
+            this.arms[0].rotation.set(hold, 0, 0);
+            this.arms[1].rotation.set(
+                THREE.MathUtils.lerp(hold, tilt, action.wave + action.cheer),
+                0,
+                action.armLift[1]
+            );
         }
     }
 
-    private animate(name?: ExplorerGesture, progress = 0) {
-        const { time, moving } = this;
+    private walk(
+        context: ExplorerResponse | undefined,
+        { time, walking }: { time: number; walking: boolean; },
+        action: ReturnType<typeof sampleGesture>
+    ) {
+        const { wave, weight, crouch, cheer, hop } = action;
+        this.figure.rotation.x = 0;
+        this.figure.position.set(0, 0, 0);
+        const moving = walking && !context?.riding && !context?.airborne;
         const glide = moving && this.movement === 'Glide';
         const bounce = moving && this.movement === 'Bounce';
-        const phase = time * (bounce ? 10 : 7.5);
+        const phase = time * (context?.running ? 13 : bounce ? 10 : 7.5);
         const swing = moving && !glide ? Math.sin(phase) : 0;
-        const weight = Math.sin(Math.PI * progress) ** 2;
-        // Lift in the first quarter, hold the shoulder high for two sweeps, then lower.
-        const wave = name === 'Wave' ? THREE.MathUtils.smoothstep(Math.min(progress, 1 - progress), 0, .25) : 0;
-        const crouch = name === 'Crouch' ? weight : 0;
-        const cheer = name === 'Celebrate' ? weight : 0;
-        const hop = name === 'Celebrate' ? Math.max(0, 1 - ((progress - .5) / .28) ** 2) : 0;
-        const bend = crouch * .98 + (cheer - hop) * .9;
+        const brace = context?.riding ? .58 : context?.snow ? .25 : 0;
+        const bend = crouch * .98 + (cheer - hop) * .9 + brace;
         const drop = (this.hip - 5) * (1 - Math.cos(bend));
         const gait = 1 - weight;
-        const rise = (glide ? 2 + Math.sin(time * 3) : bounce ? 3 * swing ** 2 : 0) * gait + 5 * hop;
-        this.gaze.scale.y = Math.min(1, .12 + Math.abs(time % 3.7 - 2.8) * 11);
+        const hover = 2 + Math.sin(time * (context?.running ? 5 : 3));
+        const rise = (glide ? hover : bounce ? 3 * swing ** 2 : 0) * gait + 5 * hop;
         this.torso.position.set(-wave, rise - drop + .26 * Math.sin(time * 2.6), -crouch);
         this.torso.rotation.y = swing * .09 * gait - wave * .12;
-        this.head.rotation.set(-crouch * .16 + cheer * .28, -wave * .26, wave * .12);
+        this.head.rotation.set(
+            -crouch * .16 + cheer * .28 - brace * .32,
+            (context?.look ?? 0) - wave * .26,
+            wave * .12
+        );
+        const armSwing = context?.running ? .98 : .55;
+        const spread = context?.airborne ? 1.2 : context?.riding ? .65 : context?.running ? .24 : 0;
         for (let i = 0; i < sides.length; i++) {
             const side = sides[i];
             const step = swing * side;
-            const greeting = side > 0 ? wave * (2.4 + .32 * Math.sin(progress * Math.PI * 8)) : 0;
-            this.arms[i].rotation.x = (glide ? -.25 : -step * .55) * gait + crouch * .95;
-            this.arms[i].rotation.z = side * ((glide ? 1.1 : bounce ? .3 : 0) * gait + cheer * 2.35 + greeting);
+            this.arms[i].rotation.x = (glide ? -.25 : -step * armSwing) * gait + crouch * .95 + brace;
+            this.arms[i].rotation.z = side * ((glide ? 1.1 : bounce ? .3 : spread) * gait + action.armLift[i]);
             const { thigh, shin, boot } = this.legs[i];
-            const angle = (glide ? -.24 : step * .42) * gait;
+            const angle = (glide ? -.24 : step * (context?.running ? .62 : .42)) * gait;
+            const leading = moving ? Math.max(0, Math.cos(phase) * side) : Number(side > 0);
+            const tuck = context?.airborne ? 1 + side * .17 : context?.climbing ? .84 * leading : 0;
             // Equal leg segments fold in opposite directions so the sole stays level.
-            thigh.rotation.x = angle + bend;
-            shin.rotation.x = -2 * bend;
-            boot.rotation.x = bend;
+            thigh.rotation.x = angle + bend + tuck;
+            shin.rotation.x = -2 * (bend + tuck);
+            boot.rotation.x = bend + tuck;
             // The boot spans z = -5 to +4. Plant the lowest corner and lift the swinging foot.
             const heel = Math.sin(angle) * (angle > 0 ? 4 : -5);
-            const lift = moving && !glide ? Math.max(0, Math.cos(phase) * sides[i]) * 1.4 : 0;
+            const lift = moving && !glide ? leading * (context?.running ? 3 : 1.4) : 0;
             thigh.position.y = rise + lift * gait + (this.hip - drop) * Math.cos(angle) + heel;
         }
     }
+
+    private swim({ diving, look }: ExplorerResponse, time: number, action: ReturnType<typeof sampleGesture>) {
+        const { wave, cheer, crouch } = action;
+        // Lean forward about the collar, with the face above water and feet trailing behind.
+        const tilt = 1.16;
+        const unit = this.figure.scale.y;
+        this.figure.rotation.x = -tilt;
+        this.figure.position.set(
+            0,
+            (diving ? 1.15 : -.08 * crouch) - 30 * Math.cos(tilt) * unit,
+            24 * Math.sin(tilt) * unit
+        );
+        this.torso.position.set(0, 0, 0);
+        this.torso.rotation.y = 0;
+        this.head.rotation.set(tilt - .08 * crouch + .12 * cheer, look - wave * .26, wave * .12);
+        this.scarf.rotation.set(-.32, 0, 0);
+        const stroke = time * 4;
+        for (let i = 0; i < sides.length; i++) {
+            const side = sides[i];
+            const pull = side * Math.cos(stroke);
+            const raise = side > 0 ? wave + cheer : cheer;
+            const spread = .35 + .6 * Math.sin(stroke) ** 2;
+            this.arms[i].rotation.x = THREE.MathUtils.lerp(1.6 + pull * 1.18, tilt, raise);
+            this.arms[i].rotation.z = side * (spread * (1 - raise) + action.armLift[i]);
+            const { thigh, shin, boot } = this.legs[i];
+            thigh.position.y = this.hip;
+            thigh.rotation.x = .25 * side * Math.cos(stroke * 2);
+            shin.rotation.x = -.28 + .2 * side * Math.sin(stroke * 2);
+            boot.rotation.x = -.33;
+        }
+    }
+}
+
+function sampleGesture(gesture: GesturePose | undefined, reduced: boolean) {
+    const name = gesture?.name;
+    const active = gesture && gesture.progress > 0 && gesture.progress < 1;
+    const progress = active ? (reduced ? .5 : gesture.progress) : 0;
+    const weight = Math.sin(Math.PI * progress) ** 2;
+    // Lift in the first quarter, hold the shoulder high for two sweeps, then lower.
+    const wave = name === 'Wave' ? THREE.MathUtils.smoothstep(Math.min(progress, 1 - progress), 0, .25) : 0;
+    const crouch = name === 'Crouch' ? weight : 0;
+    const cheer = name === 'Celebrate' ? weight : 0;
+    const hop = name === 'Celebrate' ? Math.max(0, 1 - ((progress - .5) / .28) ** 2) : 0;
+    const greeting = wave * (2.4 + .32 * Math.sin(progress * Math.PI * 8));
+    const lift = cheer * 2.35;
+    return { weight, wave, crouch, cheer, hop, armLift: [lift, lift + greeting] };
+}
+
+function scarfTail() {
+    const tail = new LandscapeBlocks();
+    tail.add([0, -6, 0], [3, 12, 1.2], 0xe84a33);
+    tail.add([0, -10, 0], [3.1, 1.2, 1.3], wool);
+    return tail.createMesh(null);
 }
 
 function parka(gear: Explorer['gear'], coat: number, hip: number) {

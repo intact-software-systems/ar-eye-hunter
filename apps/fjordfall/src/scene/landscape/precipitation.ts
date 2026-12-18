@@ -11,6 +11,7 @@ const diameter = 2 * Math.max(...radii) + 1;
 const layers = 5;
 interface View extends SurfaceView {
     readonly seconds: number;
+    readonly explorer?: THREE.Vector3;
 }
 
 // Each world column keeps its own phase as the player crosses cell boundaries.
@@ -52,11 +53,13 @@ export class Precipitation {
             this.terrain = terrain;
         }
         const needsShelter = terrain && (view.weather !== 'Clear' || this.surfaces.puddles.visible);
-        this.shelter.update(
-            needsShelter ? objects : [],
-            view.center,
-            Math.max(view.level ? 12 : 8, radii[view.level] + 1)
-        );
+        if (needsShelter) {
+            this.shelter.update(objects, view.center, Math.max(view.level ? 12 : 8, radii[view.level] + 1));
+        }
+        else {
+            // A single column suffices for the visible explorer's scarf on a clear day.
+            this.shelter.update(terrain && view.explorer ? objects : [], view.explorer ?? view.center, 0);
+        }
         this.surfaces.draw(terrain, view);
         if (!terrain || view.weather === 'Clear') {
             if (this.mesh) {

@@ -9,8 +9,10 @@ export interface MeadowWind {
     readonly focus: THREE.Uniform<THREE.Vector2>;
 }
 
+export const breeze = { x: .96, z: -.28 } as const;
+
 export const meadowWind = `
-const vec2 breeze = vec2(.96,-.28);
+const vec2 breeze = vec2(${breeze.x},${breeze.z});
 float gust(vec2 root, float t){
     float front = 1.65*t - .46*dot(root,breeze);
     float pulse = smoothstep(-.48,.94,sin(front));

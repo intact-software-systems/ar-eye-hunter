@@ -1,4 +1,5 @@
 import type { GroundPoint } from '../../world/fjord-world.ts';
+import { isSwimming } from '../explorer-activity.ts';
 import type { Participant } from '../participant.ts';
 import type { PlayObject } from '../play-object.ts';
 import {
@@ -84,8 +85,12 @@ function presentSolo(
     if (!view && player?.thirdPerson && !player.driver && !player.spectating) {
         const { x, z } = player.pedestrian;
         if (Math.hypot(x - display.camera.x, z - display.camera.z) > .75) {
+            // Surface swimmers trail their boots below and behind the walking position.
+            const { camera } = display;
+            const surface = !session.game?.diving && isSwimming(session, player);
             display = {
                 ...display,
+                camera: surface ? { ...camera, pitch: Math.max(-Math.PI / 2, camera.pitch - .18) } : camera,
                 players: [{ id: player.id, x, z, y: player.floor + player.altitude, yaw: player.yaw }]
             };
         }

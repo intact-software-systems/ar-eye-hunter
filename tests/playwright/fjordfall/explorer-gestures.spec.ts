@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test';
 
-import { enterGrasslandsAsFox, measureCoat } from './explorer-controls.ts';
+import { enterAsFox, measureCoat } from './explorer-controls.ts';
 import { button, picture } from './studio-controls.ts';
 
 test('see my explorer gesture on foot with reduced motion and return to the Play menu', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 320, height: 568 });
-    await enterGrasslandsAsFox(page);
+    await enterAsFox(page, 'Grasslands');
     const menu = button(page, 'Play menu');
     const speed = page.getByRole('combobox', { name: 'Play speed' });
     await menu.click();
