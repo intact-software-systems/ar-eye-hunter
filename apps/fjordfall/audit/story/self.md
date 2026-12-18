@@ -16,3 +16,23 @@ also stopped at the missing Jacket choice. After adding the mounts,
 offline recovery of the old boots and one-step outfit undo. Wearables
 remain small copies of the front paint. Size changes keep the aspect
 ratio and holes. Existing clothes default to full size.
+
+## Wear what I can do · 3C–D
+
+Open **Play menu → Become a drawing** and select the source. **Borrow a
+feature** previews its paint on a tail, fins or wings. Keep the feature
+for your regular look. Switching to the full drawing and back preserves
+that choice. Remove it at Home. The companion and its lessons stay intact.
+
+![My explorer flying on a pair of drawn boots](wings.png)
+
+**Fly with wings** starts a solo flight from Play menu when wearing wings.
+Steer and rise using the existing flight controls. **Land at start**
+returns to the launch walker. The flight uses the free-flight view and
+a trailing camera, so it cannot move inventory, skip a puzzle or strand
+the explorer above water. It never grants flight in a room or game.
+Free flight stays available separately for scenery shots.
+
+The first WebKit run stopped at the missing borrowing action. Three
+journeys then passed, including becoming the entire boot, fitting the
+outfit, flying above the windmill and returning to walking controls.

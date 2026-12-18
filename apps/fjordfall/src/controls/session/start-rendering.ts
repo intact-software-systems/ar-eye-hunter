@@ -105,7 +105,19 @@ export function startRendering(playback: Playback, launch: ReturnType<Studio['ta
         if (play || studio.room?.host || lastFrame?.tick !== frame.tick) {
             const options = sceneOptions(playback, focus);
             atEntry &&= !manual && !!options.focus && view.portals.some((link) => link.object === options.focus);
-            scene.play(presented, elapsed, atEntry ? { ...options, framePortal: true } : options);
+            const wings = sandbox && input.winged && input.view === 'Fly' && !playback.world.game &&
+                sandbox.explorerActivity;
+            if (wings) {
+                scene.play(wingFlight(presented), elapsed, {
+                    ...options,
+                    form: undefined,
+                    walker: undefined,
+                    activity: { ...wings, airborne: true, swimming: false, look: 0 }
+                });
+            }
+            else {
+                scene.play(presented, elapsed, atEntry ? { ...options, framePortal: true } : options);
+            }
             lastFrame = frame;
         }
         for (const sound of frame.sounds) {
@@ -129,6 +141,24 @@ export function startRendering(playback: Playback, launch: ReturnType<Studio['ta
     }
     let handle = requestAnimationFrame(render);
     return () => cancelAnimationFrame(handle);
+}
+
+// Keep the free-flight position as the pilot. The walker remains at the safe departure point.
+function wingFlight(frame: PlayFrame): PlayFrame {
+    const { x, y, z, yaw, pitch } = frame.camera;
+    const angle = Math.max(-1.15, Math.min(.65, pitch - .2));
+    const reach = 5 * Math.cos(angle);
+    return {
+        ...frame,
+        players: [{ id: 'solo', x, y: y - .25, z, yaw }],
+        camera: {
+            x: x + reach * Math.sin(yaw),
+            z: z + reach * Math.cos(yaw),
+            y: y + .8 - 5 * Math.sin(angle),
+            yaw,
+            pitch: angle
+        }
+    };
 }
 
 function createPublisher(publish: Playback['session']['publish']) {

@@ -32,6 +32,7 @@ export class PlayerInput {
     }
     readonly navigation = new Navigation();
     previewing = false;
+    winged = false;
     // A tap or a view change can start and finish between two simulation samples.
     private manualControl = false;
     takeControl() {
@@ -45,6 +46,7 @@ export class PlayerInput {
     }
     set view(view: SwimmerView | 'Fly' | undefined) {
         this.manualControl = true;
+        this.winged = false;
         this.selectedView = view;
     }
     private readonly keys = new Map<string, Set<number | 'keyboard'>>();

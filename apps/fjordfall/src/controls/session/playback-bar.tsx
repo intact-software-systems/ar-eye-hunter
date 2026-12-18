@@ -21,7 +21,7 @@ import { DrawingInvitation } from '../encounters/draw-together.tsx';
 import { InviteResident } from '../encounters/invite-resident.tsx';
 import { ExplorationMap } from '../map/exploration-map.tsx';
 import type * as PlaySession from '../play-session.tsx';
-import { useSoundSettings } from '../settings/device-settings.tsx';
+import { useExplorer, useSoundSettings } from '../settings/device-settings.tsx';
 import { DrawingForm } from './drawing-form.tsx';
 import { usePlayDialog } from './use-play-dialog.ts';
 import './playback-bar.css';
@@ -249,10 +249,22 @@ function FormButton({ session, close, show }: PlayOptionsProps) {
 function PlayTools(controls: PlayOptionsProps & { readonly onFoot: boolean; }) {
     const { props, onFoot } = controls;
     const residents = useResidentChoice();
+    const { explorer } = useExplorer();
     const { world } = props.studio.snapshot();
     return (
         <div className="play-tools">
             {onFoot && <FormButton {...controls} />}
+            {onFoot && !world.game && explorer.wear?.Wings && !controls.session.currentForm() && (
+                <button
+                    onClick={() => {
+                        controls.watch('Fly');
+                        controls.session.input.winged = true;
+                        controls.close();
+                    }}
+                >
+                    Fly with wings
+                </button>
+            )}
             {residents.eligible && (
                 <button
                     disabled={residents.busy}

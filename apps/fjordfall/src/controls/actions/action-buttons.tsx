@@ -43,7 +43,7 @@ export function ActionButtons(props: ActionButtonsProps) {
                 <strong aria-label="Flight height">{hud.flightHeight}</strong>
                 {actionButton(input, 'KeyR', 'Ascend')}
                 {actionButton(input, 'KeyQ', 'Descend')}
-                <button onClick={flight}>Return to avatar</button>
+                <button onClick={flight}>{input.winged ? 'Land at start' : 'Return to avatar'}</button>
             </div>
         );
     }
