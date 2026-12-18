@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 
 import { ProjectionCanvas } from '../layers/projection-canvas.tsx';
 import { computeStroke } from './board/stroke.ts';
@@ -7,7 +7,7 @@ import { colourNames, colours } from './palette.ts';
 import './quick-sketch.css';
 
 interface SketchProps {
-    readonly label: string;
+    readonly label: ReactNode;
     readonly sketch: Sketch;
     readonly change: (drawing: Sketch) => void;
     readonly next: () => void;

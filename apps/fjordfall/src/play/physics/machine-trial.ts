@@ -29,15 +29,19 @@ export class MachineTrial {
         }
     }
 
-    switchPart(sensor: PlayObject, name: string, running: boolean) {
+    switchPart(sensor: PlayObject, target: PlayObject, running: boolean) {
         if (sensor === this.source && this.firstPulse) {
-            this.activation.push(name + (running ? ' on' : ' off'));
+            this.activation.push(
+                target === sensor
+                    ? running ? '▶ Start' : '■ Stop'
+                    : target.item.name + (running ? ' on' : ' off')
+            );
         }
     }
 
     convey(machine: PlayObject, cargo: PlayObject) {
         if (this.parcel === cargo) {
-            this.movement = machine.item.name + ' moved ' + cargo.item.name;
+            this.movement = (machine === this.source ? '➜ Move ' : machine.item.name + ' moved ') + cargo.item.name;
             this.obstacle = '';
         }
     }
@@ -70,7 +74,7 @@ export class MachineTrial {
         if (!this.parcel) {
             return name + ' · Waiting for cargo contact';
         }
-        const detection = name + ' detected ' + this.parcel.item.name;
+        const detection = name + ' · ◉ Detect ' + this.parcel.item.name;
         return [detection, ...this.activation, this.movement, this.gripResult, this.obstacle].filter(Boolean).join(
             ' → '
         );

@@ -27,7 +27,7 @@ it('follows only the selected line while another parcel moves and reaches a hook
     const scene = { ...world, objects: [...parallel, station, parcel, wall] };
     expect(validateWorld(scene)).toEqual([]);
     const play = new SoloPlay(scene, station.id, { mode: 'trial', test: 'machine' });
-    expect(play.advance(1 / 60, idleInput).machineTrace).toContain('Belt moved Post');
+    expect(play.advance(1 / 60, idleInput).machineTrace).toContain('Belt · ◉ Detect Post → ▶ Start → ➜ Move Post');
     for (let tick = 1; tick < 80; tick++) {
         play.advance(1 / 60, idleInput);
     }
@@ -59,7 +59,7 @@ it('shows both activated outputs when a sensor starts more than one belt', () =>
     const play = new SoloPlay(scene, station.id, { mode: 'trial', test: 'machine' });
     const frame = play.advance(1 / 60, idleInput);
     expect(frame.machineTrace).toContain('Relay on');
-    expect(frame.machineTrace).toContain('Belt on');
+    expect(frame.machineTrace).toContain('▶ Start');
     expect(frame.machineTrace).not.toContain('Relay moved');
 });
 
@@ -91,5 +91,5 @@ it('traces a cargo-triggered Start animation without adding a switch hint to ord
 
     const trial = new SoloPlay(scene, sensor.id, { mode: 'trial', test: 'machine' });
     const frame = trial.advance(1 / 60, idleInput);
-    expect(frame.machineTrace).toContain('Sensor detected Post → Relay on');
+    expect(frame.machineTrace).toContain('Sensor · ◉ Detect Post → Relay on');
 });

@@ -3,7 +3,7 @@ import { step } from '../participant.ts';
 import type { PlayObject } from '../play-object.ts';
 
 interface AnimationChange {
-    readonly name: string;
+    readonly target: PlayObject;
     readonly running: boolean;
 }
 
@@ -18,14 +18,14 @@ export function controlAnimation(
         case 'Toggle animation': {
             const running = !target.animations.has(action.name);
             animate(target, action.name, { play: running, tick });
-            return { name: target.item.name, running };
+            return { target, running };
         }
         case 'Start animation':
             animate(target, action.name, { play: true, tick });
-            return { name: target.item.name, running: true };
+            return { target, running: true };
         case 'Stop animation':
             if (target.animations.delete(action.name)) {
-                return { name: target.item.name, running: false };
+                return { target, running: false };
             }
             break;
     }
@@ -43,7 +43,7 @@ function switchOn(target: PlayObject, name: string, tick: number): AnimationChan
         return;
     }
     animate(target, name, { play: true, tick });
-    return { name: target.item.name, running: true };
+    return { target, running: true };
 }
 
 export function animate(target: PlayObject, name: string, { play, tick }: { play: boolean; tick: number; }) {

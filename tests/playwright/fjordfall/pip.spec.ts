@@ -34,6 +34,8 @@ test('keep Pip’s shy eyes on a new drawing, then place and hide separately', a
     await startFjordfall(page);
     await approachResident(page, hasTouch, 'Pip');
     await button(page, 'Draw something new').click();
+    await expect(button(page, 'Try the eyes').locator('svg')).toBeInViewport({ ratio: .98, timeout: 1600 });
+    await picture(page, 'pip-sketch');
     const drawing = page.getByLabel('New drawing blocks');
     if (hasTouch) {
         await drawing.tap();

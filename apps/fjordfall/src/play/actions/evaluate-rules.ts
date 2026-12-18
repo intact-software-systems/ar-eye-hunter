@@ -20,7 +20,7 @@ export function evaluateRules(session: SimulationState, source: PlayObject, play
             const previousTeleport = player.teleportUntil;
             const change = applyAction(session, { player, source, action, trigger });
             if (change && trigger === 'Cargo arrives') {
-                session.machineTrial?.switchPart(source, change.name, change.running);
+                session.machineTrial?.switchPart(source, change.target, change.running);
             }
 
             if (trigger === 'Interact' && action.kind === 'Flash lights') {
@@ -31,7 +31,7 @@ export function evaluateRules(session: SimulationState, source: PlayObject, play
             }
             const showSwitch = events.Interact || trigger === 'Cargo arrives' || trigger === 'Creation arrives';
             if (change && showSwitch && action.kind !== 'Start animation') {
-                switched = change.name;
+                switched = change.target.item.name;
                 if (change.running) {
                     on++;
                 }

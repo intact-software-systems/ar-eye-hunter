@@ -6,7 +6,28 @@ import { transportClip } from '../../../apps/fjordfall/src/parts/transport/trans
 import { SELF } from '../../../apps/fjordfall/src/rules/object-rule.ts';
 import { createObject, createWorld } from '../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../apps/fjordfall/src/world/world-file.ts';
-import { button, worldFile } from './studio-controls.ts';
+import { button, picture, worldFile } from './studio-controls.ts';
+
+test('follow a self-starting belt without repeating its name', async ({ page }) => {
+    await page.goto('/#studio');
+    for (
+        const name of [
+            'Build',
+            'Landmarks',
+            'Village',
+            'Add delivery line',
+            'Machines',
+            'Delivery line',
+            'Test machine'
+        ]
+    ) {
+        await button(page, name).click();
+    }
+    const trace = page.getByRole('status', { name: 'Machine trial' });
+    await picture(page, 'belt-steps');
+    await expect(trace).toContainText(/Detect Parcel.*Start.*Move Parcel/, { timeout: 3000 });
+    expect((await trace.innerText()).match(/Delivery line/g)).toHaveLength(1);
+});
 
 for (const route of ['clear', 'blocked']) {
     test('machine trial with ' + route + ' belt', async ({ page }) => {
@@ -69,12 +90,12 @@ for (const route of ['clear', 'blocked']) {
         await expect(button(page, 'Test machine')).toBeVisible();
         await button(page, 'Test machine').press('Enter');
         const trace = page.getByRole('status', { name: 'Machine trial' });
-        await expect(trace).toContainText('Sensor detected Parcel');
+        await expect(trace).toContainText('Sensor · ◉ Detect Parcel');
         await expect(trace).toContainText('Belt on → Belt moved Parcel');
         await expect(trace).toContainText(route === 'clear' ? 'Crane gripped Parcel' : 'Parcel blocked by Wall', {
             timeout: 30000
         });
-        await expect(trace).toContainText('Sensor detected Parcel');
+        await expect(trace).toContainText('Sensor · ◉ Detect Parcel');
         await expect(button(page, 'Camera')).toHaveCount(0);
         await expect(trace).toBeInViewport({ ratio: 1 });
         await expect(button(page, 'Keep ability')).toHaveCount(0);

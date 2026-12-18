@@ -11,6 +11,8 @@
     padding: 4px 12px 4px 6px;
 }
 .resident-prompt svg { width: 36px; height: 34px; }
+.resident-visit .quick-sketch button:has(svg) { flex: 2; }
+.resident-visit .quick-sketch svg { width: 30px; height: 28px; flex: none; }
 dialog.resident-visit:not(:has(.face-workshop)) { width: min(94vw, 420px); }
 .resident-visit > .row { justify-content: space-between; }
 .resident-visit p { margin: 0; line-height: 1.4; }

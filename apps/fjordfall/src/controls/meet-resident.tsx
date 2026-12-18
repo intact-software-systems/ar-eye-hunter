@@ -182,7 +182,13 @@ function DrawingChoice({ studio, name, close, propose, drawing, draw }: ChoicePr
                         sketch={drawing}
                         change={draw}
                         next={() => tryDrawing(drawing)}
-                        label={name === 'Pip' ? 'Try the eyes' : 'Try the trick'}
+                        label={name === 'Pip'
+                            ? (
+                                <>
+                                    <ResidentPortrait name={name} /> Try the eyes
+                                </>
+                            )
+                            : 'Try the trick'}
                     />
                 )
                 : (
