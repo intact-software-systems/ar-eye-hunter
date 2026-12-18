@@ -90,3 +90,36 @@ repeated the exact still frame. It now changes the pose while keeping
 the chosen side. The touch and keyboard tests also catch an opaque
 hover state that hid half the model. Replies are preview gestures.
 Keep movement stores the selected movement, without recording taps.
+
+## Twelve drawings without repairs
+
+[Open the full comparison](twelve.jpg). Each row follows the same
+[paper recipe](../creations.md) through Painted side, the first Make 3D
+view, three camera turns and play. The browser used 390 × 844, reduced
+motion and equal 216 × 273 crops. The working build included the contour
+fix and concurrent Wake work. Five drawings flew, walked, crawled, swam
+or drove. Seven used Step ashore. No manual repairs or missing marks
+were observed. Turning can still hide a mark behind the drawing.
+
+![Twelve rows of paper, painted side, first shape, three turns and play](twelve.jpg)
+
+| Drawing | Strongest cue | Weakest view |
+| --- | --- | --- |
+| Cinder | Split cheeks and ears | Far eye disappears on the turn |
+| Luma | Four tapered strands | Short dark seams on the lower bell in play |
+| Orchard moth | Antennae against the sky | Bulky wings on the turn |
+| Mossback | Ridge and tooth | Straight slab from the side |
+| Clawdia | Smile | Claws overlap the eyes and legs crowd together |
+| Blueberry | Spray and flipper in the water | Eye compresses edge-on and the tail is harder to identify |
+| Warm heart | Heart and open handle | Low contrast steam |
+| Sun key | Two clear openings | Solid edges hide both openings on the turn |
+| Cherry racer | Tyres and hubs against grass | Extra driving wheels at the ends |
+| Tangerine sail | Flag and windows | Thick wake reads as a second hull |
+| Peppermint light | Stripes around the body | Rays crowd the lamp |
+| Relay | Heart hands and square face | One forearm masks a heart on the turn |
+
+A second agent matched 12 of 12 shuffled turns to paper. The agent
+had previously seen the racer and jellyfish colours. The crab and whale
+were the least certain. This exercise checks visual continuity. It
+cannot tell us whether a new player recognises their own work or wants
+to show it to someone. Mossback is the next side profile to investigate.
