@@ -573,8 +573,8 @@ export class ALOutboundStoreLane<TPrepared> {
             if (settled.kind === 'threw') {
                 throw settled.error;
             }
-            heldSendDeadlines?.settleAttempt(workKey, settlement.observed.heldSend, settled.outcome);
-            return settled.outcome;
+            heldSendDeadlines?.settleAttempt(workKey, settlement.observed.heldSend, settled.result);
+            return settled.result;
         }
         catch (error) {
             heldSendDeadlines?.settleAttempt(

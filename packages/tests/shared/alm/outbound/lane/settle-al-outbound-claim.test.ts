@@ -62,7 +62,7 @@ it.each([
 
     const settled = await settle(Promise.resolve({ status: 'completed' }), timed, readNowMs);
 
-    expect(settled).toEqual({ kind: 'answered', outcome: { status: 'completed' }, runs });
+    expect(settled).toEqual({ kind: 'answered', result: { status: 'completed' }, runs });
     expect(clockReads).toHaveLength(clockReadCount);
 });
 
@@ -76,14 +76,14 @@ describe('the reason a claim run states for not completing', () => {
     )('states $retryReason for a claim that answered $outcome', async ({ answer, outcome, retryReason }) => {
         const settled = await settle(Promise.resolve(answer), true);
 
-        expect(settled).toMatchObject({ kind: 'answered', outcome: answer });
+        expect(settled).toMatchObject({ kind: 'answered', result: answer });
         expect(settled.runs).toMatchObject([{ outcome, retryReason, thrownMessage: 'none' }]);
     });
 
     it('states a planner still waiting for authority apart from a claim that answered not-ready', async () => {
         const settled = await settle(Promise.reject(new NotReadyException(25, 'Authority is not ready')), true);
 
-        expect(settled).toMatchObject({ kind: 'answered', outcome: { status: 'not-ready', readyAtMs: 1_025 } });
+        expect(settled).toMatchObject({ kind: 'answered', result: { status: 'not-ready', readyAtMs: 1_025 } });
         expect(settled.runs).toMatchObject([{
             outcome: 'not-ready',
             retryReason: 'awaiting-authority',
@@ -142,6 +142,22 @@ describe('the lost writes a claim run states', () => {
                 { write: 'retry-schedule', fence: 'sender-version', count: 1 }
             ]
         }]);
+    });
+
+    it('hands the work loop what a claim answered when a read for its run throws after the answer', async () => {
+        // The run is emission only: a diagnostic read that fails drops the run, never turns the answer into a throw.
+        let reads = 0;
+        const readCommitConflicts = (): readonly ALOutboundCommitConflictCount[] => {
+            reads += 1;
+            if (reads > 1) {
+                throw new Error('lost-write tally unreadable');
+            }
+            return [];
+        };
+
+        const settled = await settle(Promise.resolve({ status: 'completed' }), true, () => 1_000, readCommitConflicts);
+
+        expect(settled).toEqual({ kind: 'answered', result: { status: 'completed' }, runs: [] });
     });
 
     it('reads no lost writes for a claim whose timing is not wanted', async () => {

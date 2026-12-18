@@ -64,7 +64,7 @@ export interface ALOutboundClaimRun extends ALOutboundClaimWork, ALWorkClaimRun,
  * run.
  */
 export type ALOutboundSettledClaim =
-    | Readonly<{ kind: 'answered'; outcome: ALWorkAttemptResult; runs: readonly ALOutboundClaimRun[]; }>
+    | Readonly<{ kind: 'answered'; result: ALWorkAttemptResult; runs: readonly ALOutboundClaimRun[]; }>
     | Readonly<{ kind: 'threw'; error: Error; runs: readonly ALOutboundClaimRun[]; }>;
 
 /** The work attempt and physical claim identity handed from the lane or group to settlement. */
@@ -143,37 +143,85 @@ export function createALOutboundClaimEvidence<TPrepared>(
 
 /**
  * A claim runs from the moment its settlement is awaited: at once alone, and from the group's start in a group. A claim
- * that threw states its run too, and hands its error back for its lane to rethrow.
+ * that threw states its run too, and hands its error back for its lane to rethrow. The run is built only once the
+ * answer is decided, so a read for it can never turn an answer into a throw.
  */
 export async function settleALOutboundClaim<TPrepared>(
     settlement: ALOutboundClaimSettlement<TPrepared>
 ): Promise<ALOutboundSettledClaim> {
-    const startedAtMs = settlement.timed ? settlement.readNowMs() : undefined;
-    const conflictsBefore = settlement.timed ? settlement.readCommitConflicts() : [];
-    const toRuns = (outcome: ALOutboundClaimRunOutcome): readonly ALOutboundClaimRun[] => {
-        const { work } = settlement.observed;
-        return startedAtMs === undefined || work === undefined
-            ? []
-            : [{
-                ...work,
-                ...settlement.claimRun,
-                startedAtMs,
-                durationMs: Math.max(0, settlement.readNowMs() - startedAtMs),
-                ...outcome,
-                commitConflicts: computeALOutboundCommitConflictDelta(
-                    conflictsBefore,
-                    settlement.readCommitConflicts()
-                )
-            }];
-    };
+    const started = settlement.timed ? readALOutboundClaimRunStart(settlement) : undefined;
+    const decided = await decideALOutboundClaim(settlement);
+    const runs = started === undefined ? [] : toALOutboundClaimRuns(settlement, started, decided.runOutcome);
+    return decided.kind === 'answered'
+        ? { kind: 'answered', result: decided.result, runs }
+        : { kind: 'threw', error: decided.error, runs };
+}
+
+/** When a timed claim run started, and its store's lost writes at that moment. */
+interface ALOutboundClaimRunStart {
+    readonly startedAtMs: number;
+    readonly conflictsBefore: readonly ALOutboundCommitConflictCount[];
+}
+
+/** What the claim answers or throws, and how its run states that; nothing here reads for the run. */
+type ALOutboundDecidedClaim =
+    | Readonly<{ kind: 'answered'; result: ALWorkAttemptResult; runOutcome: ALOutboundClaimRunOutcome; }>
+    | Readonly<{ kind: 'threw'; error: Error; runOutcome: ALOutboundClaimRunOutcome; }>;
+
+async function decideALOutboundClaim<TPrepared>(
+    settlement: ALOutboundClaimSettlement<TPrepared>
+): Promise<ALOutboundDecidedClaim> {
     try {
         const answered = await settleALOutboundAttempt(settlement);
-        const outcome = toALOutboundAnsweredClaimRunOutcome(answered.result, answered.awaitingAuthority);
-        return { kind: 'answered', outcome: answered.result, runs: toRuns(outcome) };
+        return {
+            kind: 'answered',
+            result: answered.result,
+            runOutcome: toALOutboundAnsweredClaimRunOutcome(answered.result, answered.awaitingAuthority)
+        };
     }
     catch (thrown) {
         const error = toError(thrown);
-        return { kind: 'threw', error, runs: toRuns(toALOutboundThrownClaimRunOutcome(error)) };
+        return { kind: 'threw', error, runOutcome: toALOutboundThrownClaimRunOutcome(error) };
+    }
+}
+
+function readALOutboundClaimRunStart<TPrepared>(
+    settlement: ALOutboundClaimSettlement<TPrepared>
+): ALOutboundClaimRunStart | undefined {
+    try {
+        return { startedAtMs: settlement.readNowMs(), conflictsBefore: settlement.readCommitConflicts() };
+    }
+    catch {
+        // A run is emission only: a read for it that fails drops the run, never the claim.
+        return undefined;
+    }
+}
+
+function toALOutboundClaimRuns<TPrepared>(
+    settlement: ALOutboundClaimSettlement<TPrepared>,
+    started: ALOutboundClaimRunStart,
+    runOutcome: ALOutboundClaimRunOutcome
+): readonly ALOutboundClaimRun[] {
+    const { work } = settlement.observed;
+    if (work === undefined) {
+        return [];
+    }
+    try {
+        return [{
+            ...work,
+            ...settlement.claimRun,
+            startedAtMs: started.startedAtMs,
+            durationMs: Math.max(0, settlement.readNowMs() - started.startedAtMs),
+            ...runOutcome,
+            commitConflicts: computeALOutboundCommitConflictDelta(
+                started.conflictsBefore,
+                settlement.readCommitConflicts()
+            )
+        }];
+    }
+    catch {
+        // A run is emission only: a read for it that fails drops the run, never the claim's answer.
+        return [];
     }
 }
 
