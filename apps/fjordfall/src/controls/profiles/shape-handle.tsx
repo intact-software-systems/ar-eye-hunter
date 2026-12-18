@@ -247,16 +247,16 @@ function ShapeDialog(props: ShapeDialogProps) {
             <div className="row">
                 <button onClick={close}>Cancel</button>
                 <button
-                    disabled={!patch || amount <= -4}
+                    disabled={!patch || amount <= (settings.gesture === 'Scarf' ? 0 : -4)}
                     onClick={() => patch && select({ ...patch, amount: amount - 1 })}
                 >
-                    Push
+                    {settings.gesture === 'Scarf' ? 'Narrow' : 'Push'}
                 </button>
                 <button
                     disabled={!patch || amount >= 4}
                     onClick={() => patch && select({ ...patch, amount: amount + 1 })}
                 >
-                    Pull
+                    {settings.gesture === 'Scarf' ? 'Widen' : 'Pull'}
                 </button>
                 <button className="primary" disabled={next === item} onClick={() => apply(next)}>Keep edit</button>
             </div>

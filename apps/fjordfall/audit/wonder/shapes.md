@@ -98,3 +98,8 @@ A chair can wear a scarf without acquiring a face.
 WebKit first failed to find both new controls. Three journeys then
 passed including the existing manual face placement check. This checks
 interaction and saved output. Visual preference still needs players.
+
+Review caught a stripe stopping at a narrowing neck. A regression test
+first found a bare second row. Following the nearest connected block
+below each ring now colours the neck and preserves a painted mouth and
+detached ear. A fully protected model explains how to unlock a colour.

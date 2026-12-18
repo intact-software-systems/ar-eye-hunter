@@ -60,6 +60,7 @@ function FinishDialog(props: ShapeDialogProps) {
                 />
             </section>
             {notice && <span role="alert">{notice}</span>}
+            {!targets.length && <span role="status">Unlock a painted colour to try a finish.</span>}
             <div>
                 <button aria-pressed={!choice} onClick={() => pick(undefined)}>Original</button>
                 {Object.keys(finishes).map((name) => (

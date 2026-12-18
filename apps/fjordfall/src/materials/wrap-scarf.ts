@@ -36,7 +36,14 @@ export function wrapScarf(item: WorldObject, source: Drawing | undefined, { bloc
                 }
             }
         }
-        start = adjacentCell(start, 3);
+        start = -1;
+        for (const current of ring) {
+            const below = adjacentCell(current, 3);
+            if (cells[below] && !excluded.has(below) && (!owned || owned.has(below))) {
+                start = below;
+                break;
+            }
+        }
     }
     const sketch = paintFaces(item.sketch, cells, { hits, ink });
     return sketch === item.sketch ? 'Try a different colour or an unpainted spot.' : { ...item, sketch };
