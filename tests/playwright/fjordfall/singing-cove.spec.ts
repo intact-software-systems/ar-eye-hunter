@@ -83,8 +83,7 @@ async function approachGate(page: Page, action: string) {
     await page.keyboard.up('w');
 }
 
-test('a boot lifts the tide gate and reset leaves my switch intact', async ({ page }) => {
-    test.slow();
+async function connectBoot(page: Page) {
     await page.setViewportSize({ width: 844, height: 390 });
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
@@ -98,6 +97,28 @@ test('a boot lifts the tide gate and reset leaves my switch intact', async ({ pa
     await button(page, 'Connect drawing').click();
     await button(page, 'Resume play').click();
     await expect(button(page, 'Interact with Tide switch')).toBeVisible();
+}
+
+test('thread a pulley, lift my gate and release it safely', async ({ page }) => {
+    await connectBoot(page);
+    await button(page, 'Thread rope').click();
+    await expect(page.getByText(/Slack ·/)).toBeVisible();
+    await picture(page, 'slack');
+    await button(page, 'Pull rope').click();
+    await expect(page.getByText(/Taut ·/)).toBeVisible();
+    await button(page, 'Raise gate').click();
+    await expect(page.getByText(/Upper limit ·/)).toBeVisible();
+    await picture(page, 'lift');
+    await button(page, 'Lower gate').click();
+    await expect(page.getByText(/Lower limit ·/)).toBeVisible();
+    await button(page, 'Detach').click();
+    await expect(button(page, 'Thread rope')).toBeVisible();
+    await expect(button(page, 'Tide gate help')).toBeVisible();
+});
+
+test('a boot lifts the tide gate and reset leaves my switch intact', async ({ page }) => {
+    test.slow();
+    await connectBoot(page);
     await picture(page, 'switch');
     await button(page, 'Interact with Tide switch').click();
     await expect(button(page, 'Keep open')).toBeVisible();

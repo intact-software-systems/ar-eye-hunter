@@ -117,8 +117,10 @@ export function createDisplayReader(playback: Playback) {
         display.invitedTo = sandbox?.invitation.invitedTo;
         display.companionGuide = guide(frame);
         display.shore = shore?.(frame);
-        if (tide && sandbox && !input.view && !display.shore) {
-            display.tide = tide.action(sandbox, frame);
+        if (sandbox && !input.view && !display.shore) {
+            display.pulley = sandbox.pulley.control;
+            const action = tide?.action(sandbox, frame);
+            display.tide = display.pulley?.status && action !== 'Keep open' ? undefined : action;
         }
         if (display.lit) {
             lightUntil = now + 550;

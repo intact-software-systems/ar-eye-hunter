@@ -10,6 +10,7 @@ import type { TravelForm } from '../abilities/travel-design.ts';
 import type { WorldEffectControl } from '../abilities/world-effect.ts';
 import type { GateAction } from '../games/tide-gate.ts';
 import type { ExplorerGesture } from '../play/explorer-gesture.ts';
+import type { PulleyControl, RopeAction } from '../play/physics/pulley.ts';
 import { SoloPlay, type PlayFrame } from '../play/solo-play.ts';
 import type { TripShot } from '../play/trip-camera.ts';
 import type { FjordScene } from '../scene/fjord-scene.ts';
@@ -37,6 +38,7 @@ export interface SessionProps {
 
 export interface Display {
     tide?: GateAction;
+    pulley?: PulleyControl;
     shore?: { readonly id: string; readonly dismiss: () => void; };
     trip?: { readonly shot: TripShot; readonly available: readonly TripShot[]; };
     effect?: WorldEffectControl;
@@ -92,6 +94,7 @@ interface PlaySessionState {
     readonly gesture: (name: ExplorerGesture) => void;
     readonly selectShot: (shot: TripShot, subject?: string) => void;
     readonly changeEffect: (control: WorldEffectControl) => void;
+    readonly rope: (action: RopeAction) => void;
     readonly exitVehicle: (id: string) => void;
     readonly transform: (id: string, form: TravelForm) => void;
     readonly companion: ReturnType<typeof usePlayCompanion>;
@@ -193,6 +196,7 @@ function createPlayActions(
         gesture: (name: ExplorerGesture) => solo.current?.gesture(name),
         selectShot: (shot: TripShot, subject?: string) => solo.current?.tripCamera.select(shot, subject),
         changeEffect,
+        rope: (action: RopeAction) => solo.current?.pulley.use(action),
         invite: (id: string | undefined) => solo.current?.invitation.invite(id),
         remember,
         feed,

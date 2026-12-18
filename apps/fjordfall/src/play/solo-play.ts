@@ -17,6 +17,7 @@ import type { ExplorerGesture, GesturePose } from './explorer-gesture.ts';
 import { nearestVisible } from './nearest-interaction.ts';
 import { defaultWalkingPitch, Participant } from './participant.ts';
 import type { CartPose } from './physics/cart.ts';
+import type { Pulley } from './physics/pulley.ts';
 import { resolveSpawn } from './physics/walking-position.ts';
 import type { PlayObject } from './play-object.ts';
 import type { RainbowBridge } from './rainbow-bridge.ts';
@@ -88,6 +89,7 @@ export interface PlayFrame {
 
 export interface SoloFrame extends PlayFrame {
     readonly poses: readonly (Pose & {
+        readonly pulley?: Pulley['pose'];
         readonly turnDegrees?: number;
         readonly parcel?: CompanionRoutine['parcel'];
         readonly swimTicks?: number;
@@ -141,6 +143,9 @@ export class SoloPlay {
     private readonly session: SimulationState;
     constructor(world: FjordWorld, previewId?: string, preview?: SoloPlay.Preview) {
         this.session = new SimulationState(world, previewId, preview);
+    }
+    get pulley() {
+        return this.session.pulley;
     }
     get access() {
         return this.session.access;

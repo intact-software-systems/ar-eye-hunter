@@ -76,7 +76,7 @@ export function PlayActions(controls: PlayControls & { readonly occupied: WorldO
                 <QuickBuild studio={studio} input={input} remember={remember} />
             )}
             <ResidentAction {...controls} />
-            {hud.tide && <TideControl controls={controls} action={hud.tide} />}
+            {(hud.tide || hud.pulley) && <TideControl controls={controls} />}
             {occupied && <TransformAction session={session} occupied={occupied} />}
             <ActionButtons
                 input={input}

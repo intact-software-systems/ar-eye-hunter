@@ -50,41 +50,53 @@ function GateDialog({ controls, action, close }: GateProps & { readonly close: (
                 <strong>Tide gate</strong>
                 <button onClick={close}>Back</button>
             </div>
-            {action === 'Make a switch' ? (
-                <>
-                    <span>Use a small copy of a drawing to lift the gate. Your original stays put.</span>
-                    <DrawingSource {...source} />
-                    {notice && <span role="alert">{notice}</span>}
-                    <button
-                        className="primary"
-                        disabled={!item}
-                        onClick={() => changeGate({ controls, action }, item)}
-                    >
-                        Connect drawing
-                    </button>
-                </>
-            ) : (
-                <p>Stand between the springboard and the gate. Face your drawing and choose Interact with Tide switch.</p>
-            )}
+            {action === 'Make a switch'
+                ? (
+                    <>
+                        <span>Use a small copy of a drawing to lift the gate. Your original stays put.</span>
+                        <DrawingSource {...source} />
+                        {notice && <span role="alert">{notice}</span>}
+                        <button
+                            className="primary"
+                            disabled={!item}
+                            onClick={() => changeGate({ controls, action }, item)}
+                        >
+                            Connect drawing
+                        </button>
+                    </>
+                )
+                : (
+                    <p>
+                        Stand between the springboard and the gate. Face your drawing and choose Interact with Tide
+                        switch.
+                    </p>
+                )}
         </dialog>
     );
 }
 
-export function TideControl(props: GateProps) {
+export function TideControl({ controls }: { readonly controls: PlayControls; }) {
     const [open, show] = useState(false);
-    const { action } = props;
+    const { hud, rope } = controls.session;
+    const { tide: action, pulley } = hud;
     const dialog = action === 'Make a switch' || action === 'Tide gate help';
+    const pull = pulley?.action;
     return (
         <>
             <div className="hud tide-control">
-                <button
-                    aria-haspopup={dialog ? 'dialog' : undefined}
-                    onClick={() => dialog ? show(true) : changeGate(props)}
-                >
-                    {action}
-                </button>
+                {pulley?.status && <span>{pulley.status} · {pulley.metres} m</span>}
+                {pull && <button onClick={() => rope(pull)}>{pull}</button>}
+                {action && (
+                    <button
+                        aria-haspopup={dialog ? 'dialog' : undefined}
+                        onClick={() => dialog ? show(true) : changeGate({ action, controls })}
+                    >
+                        {action}
+                    </button>
+                )}
+                {pulley?.status && <button onClick={() => rope('Detach')}>Detach</button>}
             </div>
-            {open && <GateDialog {...props} close={() => show(false)} />}
+            {open && action && <GateDialog controls={controls} action={action} close={() => show(false)} />}
         </>
     );
 }

@@ -145,3 +145,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ141](fjordfall/fj141.md#fj141) Give Puffin Spires its own skyline and a return signal — In force
 - [FJ142](fjordfall/fj142.md#fj142) Keep the hinge shown during fitting — In force
 - [FJ143](fjordfall/fj143.md#fj143) Compare a sprung trailer on the same rough road — In force
+- [FJ144](fjordfall/fj144.md#fj144) Lift a real gate with a removable live pulley — In force

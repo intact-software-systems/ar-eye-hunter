@@ -193,3 +193,7 @@ Place your first drawing, draw another and open **Parts → Combine**. Choose th
 ### Drive a loaded cart
 
 Open **Parts → Wheels → Attach trailer**. In **Test cart**, hold Gas or W over the raised plank. Watch which wheel lifts and how the little copy of your drawing tips. Choose **Try soft springs** and drive the same route. **Keep cart** saves your choice with the wheels. Leave room behind the vehicle for the trailer when you drive in the world.
+
+### Thread a rope
+
+Stand near your tide switch and choose **Thread rope**. Watch the loose line as you **Pull rope**, then **Raise gate**. The counter shows the lift and its limits. **Lower gate** sends it back. **Detach** releases the load. Move out of the way if it is blocked. Walking returns the camera to you. You can also use a stationary switch with an Interact rule that opens a separate stationary gate in solo free play.

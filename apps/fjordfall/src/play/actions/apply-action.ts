@@ -77,7 +77,7 @@ function changeGate(
     session: SimulationState,
     { player, target, open }: { player: Participant; target: PlayObject; open: boolean; }
 ) {
-    if (target.open === open) {
+    if (target.open === open || target.settling || session.pulley.holds(target)) {
         return;
     }
     const space = session.space();

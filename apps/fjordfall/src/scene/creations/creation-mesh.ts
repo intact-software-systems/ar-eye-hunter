@@ -3,6 +3,7 @@ import { CartTrailer } from './cart-trailer.ts';
 import { CraneMount } from './crane-mount.ts';
 import { creationFit } from './creation-fit.ts';
 import { createPieces, mountSurfaceArt, pieceMotion, transform, type Piece } from './creation-pieces.ts';
+import { MountedPulley } from './mounted-pulley.ts';
 
 import { BLOCK_SIZE, blockCenter, computeSize, computeVolume } from '../../drawing/extrusion.ts';
 import { restPose } from '../../parts/animation.ts';
@@ -41,6 +42,7 @@ export class CreationMesh {
     private readonly pivot = new THREE.Vector3();
     private readonly whole?: ObjectPart;
     private readonly crane = new CraneMount();
+    private pulley?: MountedPulley;
     private parcel?: THREE.InstancedMesh;
     private trailer?: CartTrailer;
     readonly pieces: Piece[];
@@ -97,6 +99,7 @@ export class CreationMesh {
         }
     }
     build(tool?: PartTool) {
+        this.pulley?.root.removeFromParent();
         this.trailer?.root.removeFromParent();
         this.crane.update(this.root);
         this.parcel?.removeFromParent();
@@ -125,6 +128,16 @@ export class CreationMesh {
     }
     play({ pose, tick, reduced, terrain }: CreationMesh.PlayInput) {
         this.crane.update(this.root, pose.hoist);
+        if (pose.pulley) {
+            this.pulley ??= new MountedPulley(this.root.scale.x);
+            if (!this.pulley.root.parent) {
+                this.root.add(this.pulley.root);
+            }
+            this.pulley.update(pose.pulley, reduced);
+        }
+        else {
+            this.pulley?.root.removeFromParent();
+        }
         if (this.orientation) {
             this.orientation.rotation.y = Math.PI;
         }
@@ -189,6 +202,9 @@ export class CreationMesh {
         return bounds;
     }
     dispose() {
+        if (this.pulley) {
+            disposeTree(this.pulley.root);
+        }
         if (this.trailer) {
             disposeTree(this.trailer.root);
         }

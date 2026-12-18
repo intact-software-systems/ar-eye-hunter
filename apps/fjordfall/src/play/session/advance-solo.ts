@@ -70,6 +70,10 @@ export function advanceSolo(
         display = { ...frame, ...next, prompt: '' };
     }
 
+    const camera = session.pulley.camera(input, !!view);
+    if (camera) {
+        display = { ...display, camera, prompt: '' };
+    }
     return presentSolo(session, display, { input, view });
 }
 

@@ -16,6 +16,7 @@ import type {
 import { Participant, step } from '../participant.ts';
 import { MachineTrial } from '../physics/machine-trial.ts';
 import { computePlaySpace } from '../physics/play-space.ts';
+import { Pulley } from '../physics/pulley.ts';
 import { resolveSpawn, type WalkingPosition } from '../physics/walking-position.ts';
 import type { PlayObject } from '../play-object.ts';
 import { RainbowCrossing } from '../rainbow-crossing.ts';
@@ -28,6 +29,7 @@ import { WorldEffectSession } from '../world-effect-session.ts';
 import { createPlayObjects } from './create-play-objects.ts';
 
 export class SimulationState {
+    readonly pulley = new Pulley(this);
     readonly invitation: ResidentInvitation;
     access?: HostPermissions;
     // One nanosecond of tolerance keeps exact frame splits from losing a step to rounding.
