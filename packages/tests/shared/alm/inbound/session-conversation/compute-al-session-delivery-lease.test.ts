@@ -184,9 +184,10 @@ describe('the end of a stored ordering record', () => {
 
     it('ends a session\'s record no sooner than the last copy it names can still be delivered', () => {
         const record = { ...RECORD, arrived: [{ ...RECORD.arrived[0]!, deliverableUntilMs: T + 10_000 }] };
+        const nameless: ALSessionConversation = { ...record, arrived: [] };
 
         expect(computeALOrderingRecordEndMs(record, 1_000)).toBe(T + 10_000);
-        expect(computeALOrderingRecordEndMs({ ...record, arrived: [] }, 1_000)).toBe(T + 1_000);
+        expect(computeALOrderingRecordEndMs(nameless, 1_000)).toBe(T + 1_000);
         expect(isALOrderingRecordLive(record, 1_000, T + 9_999)).toBe(true);
         expect(isALOrderingRecordLive(record, 1_000, T + 10_000)).toBe(false);
         expect(isALOrderingRecordLive(undefined, 1_000, T)).toBe(false);
