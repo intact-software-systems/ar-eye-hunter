@@ -40,3 +40,20 @@ dialog.wake-drawing[open] {
     .drawing-actions > button.primary { grid-column: 3; }
     .drawing-actions > button.wake { width: 100%; }
 }
+
+.paper-invitation {
+    position: absolute;
+    pointer-events: none;
+    z-index: 1;
+    top: 5%;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 5px 10px;
+    border-radius: 12px;
+    color: white;
+    background: #173549ec;
+    white-space: nowrap;
+    font-size: 13px;
+}
+.ink-area:has(.drawing-board:focus-visible) .paper-invitation { display: none; }
+.drawing-actions button.wake { background: var(--mint); color: #102532; font-weight: 700; }

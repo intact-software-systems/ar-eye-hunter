@@ -46,8 +46,13 @@ test('a first mark needs no setup and comes back with the corner dot offline', a
     await expect(paint).toHaveAttribute('aria-pressed', 'true');
     await expect(paint).toBeInViewport();
     await picture(page, 'first-paper');
+    await expect(page.getByText('Draw anything here')).toBeInViewport({ timeout: 1400 });
 
     await mark(page, 32, 36);
+    await expect(page.getByText('Draw anything here')).toHaveCount(0);
+    const clear = (await button(page, 'Clear').boundingBox())!;
+    const wake = (await button(page, 'Wake up').boundingBox())!;
+    expect(Math.hypot(clear.x - wake.x, clear.y - wake.y)).toBeGreaterThan(85);
     const undo = button(page, 'Undo');
     await expect(undo).toBeEnabled({ timeout: 3000 });
     await mark(page, 0, 0);

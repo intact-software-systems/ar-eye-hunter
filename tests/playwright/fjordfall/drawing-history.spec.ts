@@ -5,7 +5,9 @@ test('undo and redo a traced stroke across reloads without exporting history', a
     await page.goto('/');
     await button(page, 'Start drawing').click();
     await button(page, 'Trace one').click();
+    await expect(page.getByText('Trace over me')).toBeInViewport({ timeout: 1400 });
     await page.getByLabel('Drawing canvas').click();
+    await expect(page.getByText('Trace over me')).toHaveCount(0);
     await button(page, 'Hide guide').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await page.reload();

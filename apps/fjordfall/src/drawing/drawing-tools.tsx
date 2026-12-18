@@ -326,9 +326,10 @@ function DrawingSurface(
     return (
         <div className="board">
             <div className="ink-area">
-                {!studio.room && (
-                    <span className="paper-keys" id="paper-keys">Arrows to move · Space to draw</span>
+                {empty && !studio.room && !studio.selection && (
+                    <span className="paper-invitation">{guide ? 'Trace over me' : 'Draw anything here'}</span>
                 )}
+                {!studio.room && <span className="paper-keys" id="paper-keys">Arrows to move · Space to draw</span>}
                 <DrawingBoard
                     feed={feed}
                     key={world + ':' + frame}
@@ -374,6 +375,9 @@ function DrawingActions(
         <div className="drawing-actions">
             <span>{studio.selection?.name ?? active?.name ?? 'New sketch'} · 64 × 64</span>
             {hideGuide && <button className="hide-guide" onClick={hideGuide}>Hide guide</button>}
+            {!studio.selection && !empty && !sketch.layers && (
+                <button onClick={() => studio.paint(createSketch())}>Clear</button>
+            )}
             <DrawingOptionsMenu
                 starters={starters}
                 studio={studio}
@@ -388,9 +392,6 @@ function DrawingActions(
                     <WandSparkles />
                     <span>Make it magical</span>
                 </button>
-            )}
-            {!studio.selection && !empty && !sketch.layers && (
-                <button onClick={() => studio.paint(createSketch())}>Clear</button>
             )}
             {original && <button className="wake" onClick={wake}>Wake up</button>}
             <button

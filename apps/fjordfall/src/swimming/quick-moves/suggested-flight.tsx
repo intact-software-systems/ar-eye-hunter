@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { proposeTravel } from '../../abilities/travel-design.ts';
+import { Thumbnail } from '../../rules/target-picker.tsx';
 import { releaseCreation } from '../../world/release-creation.ts';
 import { prepareLaunch } from '../../world/release/launch.ts';
 import type { QuickMovesProps } from './propose-moves.ts';
@@ -25,7 +26,12 @@ export function SuggestedFlight(props: QuickMovesProps) {
             disabled={locked}
             onClick={() => void releaseCreation(studio, flight)}
         >
-            Fly copy
+            <span className="flight-title">
+                <span role="img" aria-label="Flight preview">
+                    <Thumbnail item={flight.source} fit />
+                </span>
+                Fly copy
+            </span>
             <small>in {flight.destination.name}</small>
         </button>
     );

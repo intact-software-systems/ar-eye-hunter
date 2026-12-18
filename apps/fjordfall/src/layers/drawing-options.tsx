@@ -101,8 +101,11 @@ function DrawingSettingsPanel({ studio, layer, options, change, fit, starters, e
                     </button>
                 )}
             </div>
-            <DrawingAssists tool={tool} options={options} change={change} />
-            <StrokeOptions options={options} change={change} />
+            <fieldset>
+                <legend>{tool}</legend>
+                <DrawingAssists tool={tool} options={options} change={change} />
+                <StrokeOptions options={options} change={change} />
+            </fieldset>
             <BoardOptions options={options} change={change} />
             <div className="layer-pair">
                 <button onClick={() => edit('selection')}>Select area</button>
@@ -161,8 +164,7 @@ function DrawingAssists({ tool, options, change }: AssistProps) {
         return <small>Choose Brush, Line or Fill for help with shaky strokes, curves or gaps.</small>;
     }
     return (
-        <fieldset>
-            <legend>{tool}</legend>
+        <>
             {tool === 'Brush'
                 ? (
                     <>
@@ -206,7 +208,7 @@ function DrawingAssists({ tool, options, change }: AssistProps) {
                 />
             </label>
             <small>Connect Brush and Line ends to nearby matching ink.</small>
-        </fieldset>
+        </>
     );
 }
 

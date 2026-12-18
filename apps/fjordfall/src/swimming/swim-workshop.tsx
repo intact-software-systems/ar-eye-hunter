@@ -81,12 +81,16 @@ export function SwimWorkshop(props: WorkshopProps) {
                 : (
                     <button
                         className="primary"
+                        aria-label="Bring to life"
                         onClick={(event) => {
                             event.currentTarget.focus();
                             show();
                         }}
                     >
-                        <Waves />Bring to life
+                        <Waves />
+                        <span>
+                            Bring to life<small className="change-move">Change move</small>
+                        </span>
                     </button>
                 )}
             <dialog

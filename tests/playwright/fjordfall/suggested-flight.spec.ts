@@ -6,6 +6,7 @@ import {
     holdWorldSave,
     worldFile
 } from './studio-controls.ts';
+import { textContrast } from './text-contrast.ts';
 
 test('fly a copy from Create in four taps with the destination visible', async ({ page, hasTouch }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -16,6 +17,14 @@ test('fly a copy from Create in four taps with the destination visible', async (
     ) {
         await expect(control).toBeInViewport({ ratio: 1 });
         if (control === flight) {
+            await expect(control.getByRole('img', { name: 'Flight preview' })).toBeInViewport({ timeout: 1400 });
+            const moves = button(page, 'Bring to life');
+            const hint = moves.getByText('Change move', { exact: true });
+            await expect(hint).toBeInViewport({ ratio: 1 });
+            expect(await moves.evaluate(textContrast)).toBeGreaterThanOrEqual(4.5);
+            await expect(hint).toHaveCSS('color', await moves.evaluate((node) => getComputedStyle(node).color), {
+                timeout: 1500
+            });
             await expect(control).toContainText('Fjordfall');
             await expect(control).toHaveAccessibleDescription(/editable copy.*removable wings/i);
         }

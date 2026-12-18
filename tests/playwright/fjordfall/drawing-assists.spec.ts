@@ -63,6 +63,9 @@ test('steady a shaky brush, taper its tips and keep the pencil exact', async ({ 
     await button(page, 'Close').click();
     await button(page, 'Drawing options').click();
     const steady = page.getByLabel('Steady', { exact: true });
+    await expect(page.getByRole('group', { name: 'Brush', exact: true }).getByLabel('Pen pressure')).toBeVisible({
+        timeout: 1300
+    });
     await expect(steady).not.toBeChecked();
     await expect(page.getByLabel('Taper', { exact: true })).not.toBeChecked();
     const dialog = page.getByRole('dialog', { name: 'Drawing options' });

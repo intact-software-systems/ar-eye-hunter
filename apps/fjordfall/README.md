@@ -1666,7 +1666,7 @@ These are small, simplified versions. Faces become painted marks where
 they fit. Private names, mounts, world links, behaviours, canvas and
 companion memories stay behind. **Back** lets you change the cast.
 
-Start with **View only** for an audience or choose **Play together** for
+Start with **Watch · can keep a copy** for an audience or choose **Play together** for
 a duet. Choose **Host show** and share the room code privately. Wait for
 your friend before **Enter world**. Interact with **Star** for a dance
 and a tune. **Moon** answers with a swing and a chime. Guests can save
@@ -1701,14 +1701,14 @@ A gift grants no permission to edit the original or join a room.
    Each player enters their credentials after choosing **Host** or **Join**
    and checks **Create account** on first use.
    The host chooses 2–16 seats including themselves and picks an invitation.
-   **View only** is the default. Visitors can save an editable copy in every role.
+   **Watch · can keep a copy** is the default. Visitors can save an editable copy in every role.
    Anyone with the code can try to join, so give it only to people you trust.
    The room includes placed creations and their names. Its drawing canvas starts
    blank unless you tick [Include my drawing canvas](first-play/visit-canvas.png).
    This includes the drawing and its layers. Local portals, story pages and
    companion memories stay on your device.
    **Build together** starts guests as Builders, **Play together** as Players and
-   **View only** as Spectators. Select **Share copy** and open **Host** to copy the code.
+   **Watch · can keep a copy** as Spectators. Select **Share copy** and open **Host** to copy the code.
    Share it privately. Friends choose **Join**, enter the code and select **Join room**.
    [Desktop](first-play/desktop-invitation.png) · [Phone](first-play/phone-invitation.png)
 3. Draw together. The badge shows the revision. Independent edits merge. A conflicting
