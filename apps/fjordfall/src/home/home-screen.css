@@ -199,3 +199,26 @@
 @media(max-height: 440px) {
     .home-intro .resume { padding-block: 4px; }
 }
+
+.home-screen :is(.resume, .projects) canvas {
+    position: static;
+    pointer-events: none;
+    width: 56px;
+    height: 32px;
+    border-radius: 6px;
+    flex: none;
+}
+.home-intro .resume > span { min-width: 0; }
+.home-intro .resume bdi {
+    display: inline-block;
+    max-width: min(42vw, 184px);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: bottom;
+}
+@media(max-height:440px) {
+    .home-screen :is(.resume, .projects) canvas { width: 36px; height: 24px; }
+    .home-intro .resume { padding-inline: 4px; gap: 4px; }
+    .home-intro .resume bdi { max-width: 106px; }
+}

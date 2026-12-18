@@ -77,3 +77,6 @@
     .touch-layout .play .show-controls { top: 114px; }
     .touch-layout .play .key-hint { top: 70px; max-width: calc(100% - 120px); }
 }
+
+.device-settings > nav {display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 4px;}
+.device-settings > nav button {padding-inline: 4px;}

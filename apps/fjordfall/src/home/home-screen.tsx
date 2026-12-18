@@ -25,6 +25,7 @@ import { LibraryPanel } from '../library/library-panel.tsx';
 import { Together } from '../multiplayer/together.tsx';
 import { Thumbnail } from '../rules/target-picker.tsx';
 import { savedWorldName } from '../terrain/favourites/world-favourites.ts';
+import { LandscapePreview } from '../terrain/landscape-preview.tsx';
 import type { Terrain } from '../terrain/landscapes.ts';
 import { useResidentChoice } from '../terrain/resident-choice.tsx';
 import { residentFor } from '../terrain/residents.ts';
@@ -305,7 +306,7 @@ function HomeMenu({ studio, openPanel, returning, locked, drawNew, enter, explor
                         <strong id="home-play">
                             <Map />Play
                         </strong>
-                        <span id="home-worlds">Choose world</span>
+                        <span id="home-worlds">Choose world or adventure</span>
                     </button>
                 </div>
                 <button className="explore" onClick={explore}>
@@ -323,19 +324,24 @@ function Continue({ studio, enter }: Pick<HomeMenuProps, 'studio' | 'enter'>) {
         : mode === 'Create'
         ? draft
         : pending ?? world.objects.find((object) => object.id === selected) ?? world.objects.at(-1);
+    const name = savedWorldName(worlds, world);
     const cue = mode === 'Build' && pending ? 'Place in world' : mode;
     return (
         <button
             className="primary resume"
             onClick={enter}
             aria-label="Continue"
-            aria-description={cue + ' · ' + savedWorldName(worlds, world)}
+            aria-description={cue + ' · ' + name}
         >
             {item && (item.sketch.grid.some(Boolean) || Object.keys(item.sketch.overrides).length)
                 ? <Thumbnail item={item} fit />
+                : world.terrain
+                ? <LandscapePreview terrain={world.terrain} />
                 : <Play />}
             <span>
-                Continue<small>{cue}</small>
+                Continue<small>
+                    <bdi>{name}</bdi> · <span>{cue}</span>
+                </small>
             </span>
         </button>
     );
@@ -405,7 +411,11 @@ function RecentProjects({ studio, locked, open }: RecentProjectsProps) {
                         aria-label={'Open ' + name}
                         onClick={() => open(slot.id)}
                     >
-                        {item.sketch.grid.some(Boolean) ? <Thumbnail item={item} fit /> : <Image />}
+                        {item.sketch.grid.some(Boolean)
+                            ? <Thumbnail item={item} fit />
+                            : slot.terrain
+                            ? <LandscapePreview terrain={slot.terrain} />
+                            : <Image />}
                         <span>{name}</span>
                     </button>
                 );

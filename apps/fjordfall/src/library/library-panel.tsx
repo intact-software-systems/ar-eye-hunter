@@ -190,7 +190,18 @@ function Collection({ versions, actions, ready }: CollectionProps) {
                 </div>
             )}
             {result && !result.incomplete && !count && (
-                <p>Draw in Create, tap Make 3D, then open Worlds → My library → Save draft.</p>
+                <>
+                    <button
+                        className="primary"
+                        onClick={() => {
+                            actions.studio.mode('Draw');
+                            actions.close();
+                        }}
+                    >
+                        Draw
+                    </button>
+                    <p>Make a drawing, tap Make 3D, then open Worlds → My library → Save draft.</p>
+                </>
             )}
             <Folders heads={heads} versions={versions} actions={actions} />
             {result && (result.drafts.length > 0 || result.incomplete) && (

@@ -55,14 +55,14 @@ function useAlpinePackStatus() {
     return { status, busy, notice, change };
 }
 
-export function SceneryPack() {
+export function SceneryPack({ section }: { readonly section: React.RefObject<HTMLFieldSetElement | null>; }) {
     const { status, busy, notice, change } = useAlpinePackStatus();
     if (!alpinePack) {
         return null;
     }
     const offline = status ? offlineMessages[status] : 'Checking offline storage…';
     return (
-        <fieldset disabled={busy || !status}>
+        <fieldset ref={section} tabIndex={-1} disabled={busy || !status}>
             <legend>Alpine Flowers · {(alpinePack.bytes / 1000).toFixed(1)} kB</legend>
             <small>Optional scenery for Grasslands and spring meadows.</small>
             <small role="status">{busy ? 'Working…' : offline}</small>

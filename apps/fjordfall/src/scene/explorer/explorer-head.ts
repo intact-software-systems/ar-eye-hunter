@@ -1,8 +1,7 @@
 import type { Explorer } from '../../controls/explorer/explorer.ts';
 import { LandscapeBlocks } from '../landscape/landscape-blocks.ts';
-import { gold, ice, ink, leather, wool } from './explorer-palette.ts';
+import { gold, ice, ink, leather, skins, wool } from './explorer-palette.ts';
 
-const skins = { Honey: 0xe8a25e, Chestnut: 0xa5603e, Peach: 0xffbf99, Umber: 0x693d32, Mint: 0x73dcc1 };
 const sides = [-1, 1];
 
 export function createExplorerHead(design: Explorer, coat: number) {

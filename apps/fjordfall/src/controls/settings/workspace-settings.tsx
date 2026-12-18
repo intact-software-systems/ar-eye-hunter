@@ -37,6 +37,7 @@ export function WorkspaceSettings({ current, busy, apply }: Props) {
             {origin && (
                 <PanelStep origin={origin} className="workspace-settings" label="Workspace layout" close={close}>
                     <h2>Workspace layout</h2>
+                    <p>Simple keeps the usual tools. Advanced adds three shortcuts each to Draw, Create and Build.</p>
                     <div className="layout-options">
                         <button aria-pressed={!draft.advanced} onClick={() => edit({ ...draft, advanced: false })}>
                             Simple
@@ -47,7 +48,7 @@ export function WorkspaceSettings({ current, busy, apply }: Props) {
                     </div>
                     {draft.advanced
                         ? <AdvancedPins draft={draft} edit={edit} />
-                        : <p>Keep the usual controls. Your pins stay saved until you reset the layout.</p>}
+                        : <p>Your pins stay saved until you reset the layout.</p>}
                     <button onClick={() => edit(defaultWorkspace)}>Reset layout</button>
                     <div className="layout-options layout-confirm">
                         <button onClick={close}>Cancel layout</button>

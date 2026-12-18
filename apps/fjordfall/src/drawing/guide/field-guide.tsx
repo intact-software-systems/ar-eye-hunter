@@ -5,8 +5,11 @@ import {
     useState
 } from 'react';
 
+import { ModelPreview } from '../../controls/trick-stage.tsx';
+import { createObject, createWorld } from '../../world/fjord-world.ts';
 import type { StudioView } from '../../world/studio-view.ts';
 import type { Studio } from '../../world/studio.ts';
+import { createTrout } from '../create-trout.ts';
 import { palette } from '../palette.ts';
 import { AdventureDemo } from './adventure-demo.tsx';
 import {
@@ -156,6 +159,7 @@ function GuideContents({ studio, challengeState, close }: ContentsProps) {
                 <small>Tour · {step + 1} of 3</small>
                 <h3>{tips[step][0]}</h3>
                 <p>{tips[step][1]}</p>
+                {step === 1 && <OrbitPractice />}
                 <div className="row">
                     <button onClick={close}>Skip tour</button>
                     <button className="primary" onClick={() => tour(step === 2 ? undefined : step + 1)}>
@@ -293,4 +297,41 @@ function AdventureList({ matches, completed, disabled, studio, challengeState, c
                 </div>
             </article>
         ));
+}
+
+function OrbitPractice() {
+    const [drawing] = useState(() =>
+        createObject({ ...createWorld('tour'), sketch: createTrout() }, 'trout', { x: 0, z: 0 })
+    );
+    const [yaw, turn] = useState(0);
+    const drag = useRef<{ pointer: number; x: number; start: number; } | undefined>(undefined);
+    return (
+        <>
+            <div
+                className="orbit-practice"
+                onPointerDown={(event) => {
+                    if (!event.isPrimary || event.button !== 0) {
+                        return;
+                    }
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                    drag.current = { pointer: event.pointerId, x: event.clientX, start: yaw };
+                }}
+                onPointerMove={(event) => {
+                    const held = drag.current;
+                    if (held?.pointer === event.pointerId) {
+                        turn(held.start + (event.clientX - held.x) * Math.PI / event.currentTarget.clientWidth);
+                    }
+                }}
+                onLostPointerCapture={() => {
+                    drag.current = undefined;
+                }}
+            >
+                <ModelPreview drawing={drawing} level={1} paused label="Practice trout" yaw={yaw} />
+            </div>
+            <div className="row">
+                <small>Drag to turn</small>
+                <button onClick={() => turn(yaw + Math.PI / 4)}>Turn trout</button>
+            </div>
+        </>
+    );
 }

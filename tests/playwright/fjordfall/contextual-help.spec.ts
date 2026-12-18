@@ -28,6 +28,11 @@ test('current tool hints and skipping the tour preserve a handmade drawing', asy
         await expect(button(page, 'Start door')).toHaveCount(0);
         await button(page, 'Play quick tour').click();
         await button(page, 'Next').click();
+        const fish = guide.getByLabel('Practice trout');
+        await expect(fish).toBeVisible({ timeout: 1800 });
+        const view = await fish.screenshot();
+        await button(page, 'Turn trout').click();
+        await expect.poll(async () => view.equals(await fish.screenshot())).toBe(false);
         await button(page, 'Skip tour').click();
         await expect(guide).toBeHidden();
         if (await canvas.isVisible()) {

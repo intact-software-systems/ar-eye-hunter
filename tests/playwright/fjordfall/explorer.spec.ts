@@ -54,6 +54,9 @@ test('try a fox, turn it around and keep my own explorer offline', async ({ page
     }
     await expect(face).toHaveValue('Fox');
     await page.getByRole('combobox', { name: 'Coat' }).selectOption('Gold');
+    await expect(page.getByRole('img', { name: 'Gold coat' })).toHaveCSS('background-color', 'rgb(242, 163, 34)', {
+        timeout: 1500
+    });
     const front = await preview.screenshot();
     await button(page, 'Turn right').click();
     await expect.poll(async () => front.equals(await preview.screenshot())).toBe(false);
@@ -69,6 +72,7 @@ test('try a fox, turn it around and keep my own explorer offline', async ({ page
     await save.click();
     const status = page.getByRole('dialog', { name: 'My explorer' }).getByRole('status');
     await expect(status).toHaveText('Explorer saved on this device.');
+    await expect(save).toBeDisabled();
     await button(page, 'Robot').click();
     await expect(save).toBeEnabled();
     await expect(status).toHaveText(/unsaved/i, { timeout: 1500 });

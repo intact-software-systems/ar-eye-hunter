@@ -7,9 +7,8 @@ import { eyeHeight } from '../../play/visibility.ts';
 import { LandscapeBlocks } from '../landscape/landscape-blocks.ts';
 import { dressExplorer } from './explorer-clothing.ts';
 import { createExplorerHead } from './explorer-head.ts';
-import { gold, ice, ink, leather, wool } from './explorer-palette.ts';
+import { coats, gold, ice, ink, leather, wool } from './explorer-palette.ts';
 
-const coats = { Teal: 0x169e99, Coral: 0xed5247, Violet: 0x935ad9, Gold: 0xf2a322, Navy: 0x334877 };
 const sides = [-1, 1];
 
 export interface ExplorerPose {

@@ -11,8 +11,8 @@ import type { FjordWorld } from '../../../apps/fjordfall/src/world/fjord-world.t
 export function button(page: Page, name: string) {
     const control = page.getByRole('button', { name, exact: true });
     if (name === 'Start drawing' || name === 'Draw new' || name === 'Choose world') {
-        const verb = name === 'Choose world' ? 'Play' : 'Create';
-        return control.or(page.getByRole('button', { name: verb + ' ' + name, exact: true }));
+        const label = name === 'Choose world' ? 'Play Choose world or adventure' : 'Create ' + name;
+        return control.or(page.getByRole('button', { name: label, exact: true }));
     }
     return control;
 }

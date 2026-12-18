@@ -13,7 +13,7 @@ test('open the lagoon and start a sketch or continue without replacing it', asyn
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Fjordfall' })).toBeVisible();
     await expect(button(page, 'Create Start drawing')).toBeVisible();
-    await expect(button(page, 'Play Choose world')).toBeVisible();
+    await expect(button(page, 'Play Choose world or adventure')).toBeVisible({ timeout: 1800 });
     await expect(button(page, 'Start drawing')).toBeInViewport({ ratio: 1 });
     await expect(button(page, 'Choose world')).toBeInViewport({ ratio: 1 });
     await expect(button(page, 'Play together')).toBeVisible();
@@ -82,6 +82,18 @@ test('choose an island world before creating and see the project on Home', async
     await button(page, 'Worlds').click();
     await button(page, 'Home').click();
     await expect(button(page, 'Open Archipelago')).toBeVisible();
+    const resume = button(page, 'Continue');
+    await expect.soft(resume.getByText('Archipelago', { exact: true })).toBeInViewport({ ratio: 1, timeout: 1400 });
+    for (const card of [resume, button(page, 'Open Archipelago')]) {
+        const frame = (await card.boundingBox())!;
+        const preview = card.getByRole('img', { name: 'Archipelago landscape' });
+        await expect(preview).toBeInViewport({ ratio: 1 });
+        const picture = (await preview.boundingBox())!;
+        expect.soft(picture.x).toBeGreaterThanOrEqual(frame.x);
+        expect.soft(picture.y).toBeGreaterThanOrEqual(frame.y);
+        expect.soft(picture.x + picture.width).toBeLessThanOrEqual(frame.x + frame.width);
+        expect.soft(picture.y + picture.height).toBeLessThanOrEqual(frame.y + frame.height);
+    }
     await button(page, 'Open Archipelago').click();
     await expect(button(page, 'Worlds')).toContainText('Archipelago');
 });
@@ -462,4 +474,23 @@ test('three recent projects fit beside lagoon shortcuts in both orientations', a
         await first.click({ position });
     }
     await expect(button(page, 'Worlds')).toContainText('Blank world 2');
+});
+
+test('empty library leads straight to Draw and settings link to offline scenery', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/');
+    await button(page, 'Settings').click();
+    const pack = button(page, 'Offline');
+    await expect(pack).toBeInViewport({ ratio: 1, timeout: 1500 });
+    await pack.click();
+    await expect(button(page, 'Download Alpine Flowers')).toBeInViewport({ ratio: 1 });
+    await button(page, 'Workspace layout').click();
+    await expect(page.getByText(/Simple.*Advanced.*shortcuts/)).toBeVisible();
+    await button(page, 'Cancel layout').click();
+    await button(page, 'Close').click();
+    await button(page, 'My library').click();
+    const draw = page.getByRole('dialog').getByRole('button', { name: 'Draw', exact: true });
+    await expect(draw).toBeInViewport({ ratio: 1, timeout: 1800 });
+    await draw.click();
+    await expect(button(page, 'Try the trout')).toBeVisible();
 });

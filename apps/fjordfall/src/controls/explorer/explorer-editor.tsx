@@ -1,6 +1,7 @@
 import { RotateCcw, RotateCw } from 'lucide-react';
 import { useState } from 'react';
 
+import { coats, skins } from '../../scene/explorer/explorer-palette.ts';
 import type { Studio } from '../../world/studio.ts';
 import { useExplorer } from '../settings/device-settings.tsx';
 import { ExplorerPreview } from './explorer-preview.tsx';
@@ -81,8 +82,21 @@ function ExplorerChoices({ design, change }: Choices) {
             <div className="explorer-choices">
                 {Object.entries(explorerOptions).map(([key, options]) => (
                     <label key={key}>
-                        {key[0].toUpperCase() + key.slice(1)}
+                        <span>
+                            {key[0].toUpperCase() + key.slice(1)}
+                            {(key === 'coat' || key === 'skin') && (
+                                <span
+                                    role="img"
+                                    aria-label={design[key] + ' ' + key}
+                                    style={{
+                                        backgroundColor: '#' +
+                                            (key === 'coat' ? coats[design.coat] : skins[design.skin]).toString(16)
+                                    }}
+                                />
+                            )}
+                        </span>
                         <select
+                            aria-label={key[0].toUpperCase() + key.slice(1)}
                             value={design[key as keyof typeof explorerOptions]}
                             onChange={(event) => change({ ...design, [key]: event.target.value })}
                         >

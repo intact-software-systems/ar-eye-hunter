@@ -8,6 +8,7 @@ import {
 } from 'react';
 
 import { qualities } from '../../scene/graphics-quality.ts';
+import { alpinePack } from '../../scene/landscape/meadow/alpine-pack.ts';
 import type { Studio } from '../../world/studio.ts';
 import { defaultExplorer, type Explorer } from '../explorer/explorer.ts';
 import {
@@ -173,11 +174,23 @@ export function DevicePreferences({ children, audio }: DevicePreferencesProps) {
 
 export function DeviceSettings({ studio }: { readonly studio: Studio; }) {
     const settings = useContext(DeviceContext);
+    const controls = useRef<HTMLFieldSetElement>(null);
+    const workspace = useRef<HTMLFieldSetElement>(null);
+    const scenery = useRef<HTMLFieldSetElement>(null);
+    function jump(target: HTMLFieldSetElement | null) {
+        target?.focus({ preventScroll: true });
+        target?.scrollIntoView({ block: 'start' });
+    }
     if (!settings) {
         throw new Error('Settings need device preferences.');
     }
     return (
         <div className="device-settings">
+            <nav aria-label="Settings sections">
+                <button onClick={() => jump(controls.current)}>Touch</button>
+                <button onClick={() => jump(workspace.current)}>Layout</button>
+                {alpinePack && <button onClick={() => jump(scenery.current)}>Offline</button>}
+            </nav>
             <GraphicsSettings studio={studio} settings={settings} />
             <fieldset>
                 <legend>Sound</legend>
@@ -195,8 +208,8 @@ export function DeviceSettings({ studio }: { readonly studio: Studio; }) {
                     </select>
                 </label>
             </fieldset>
-            <TouchSettings />
-            <fieldset>
+            <TouchSettings section={controls} />
+            <fieldset ref={workspace} tabIndex={-1}>
                 <legend>Workspace</legend>
                 <WorkspaceSettings
                     current={settings.workspace}
@@ -205,7 +218,7 @@ export function DeviceSettings({ studio }: { readonly studio: Studio; }) {
                 />
             </fieldset>
             {settings.notice && <small role="status">{settings.notice}</small>}
-            <SceneryPack />
+            <SceneryPack section={scenery} />
         </div>
     );
 }
@@ -328,7 +341,7 @@ function FullScreen() {
         </>
     );
 }
-function TouchSettings() {
+function TouchSettings({ section }: { readonly section: React.RefObject<HTMLFieldSetElement | null>; }) {
     const settings = useContext(DeviceContext);
     if (!settings) {
         return null;
@@ -336,7 +349,7 @@ function TouchSettings() {
     const { touch: layout, busy } = settings;
     const save = (touch: TouchLayout) => settings.save({ key: 'touch', value: touch });
     return (
-        <fieldset disabled={busy}>
+        <fieldset ref={section} tabIndex={-1} disabled={busy}>
             <legend>Touch controls</legend>
             <label>
                 Left-handed play<input
