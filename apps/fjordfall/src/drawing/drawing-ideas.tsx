@@ -7,6 +7,7 @@ import { addStarter } from '../layers/editable-starters.ts';
 import { inkBounds } from '../layers/selection/drawing-selection.ts';
 import type { FjordWorld } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
+import { ColourPicker } from './colour-picker.tsx';
 import {
     computeDrawingIdeas,
     computeDrawingMix,
@@ -18,12 +19,12 @@ import { createSketch, type Sketch } from './extrusion.ts';
 import './drawing-ideas.css';
 
 interface DrawingIdeasProps {
+    readonly layer: string;
     readonly studio: Studio;
     readonly finish: (id?: string) => void;
 }
 
-export function DrawingIdeas({ studio, finish }: DrawingIdeasProps) {
-    const panel = useRef<HTMLDialogElement>(null);
+function useIdeas(studio: Studio, finish: DrawingIdeasProps['finish']) {
     const [base] = useState(studio.snapshot().world);
     const drawing = base.sketch;
     const [ideas] = useState(() => computeDrawingIdeas(drawing.grid));
@@ -31,10 +32,15 @@ export function DrawingIdeas({ studio, finish }: DrawingIdeasProps) {
     const [mix, change] = useState<DrawingMix>();
     const choice = mix ? computeDrawingMix(drawing.grid, mix) : selected;
     const [error, warn] = useState('');
-    useLayoutEffect(() => panel.current?.showModal(), []);
 
+    function stale() {
+        const world = studio.snapshot().world;
+        return world.id !== base.id || world.sketch !== drawing || studio.selection || studio.room
+            ? 'Drawing changed. Reopen the wand.'
+            : '';
+    }
     function keep() {
-        if (!choice || resolveIdeaObstacle(studio, base)) {
+        if (!choice || stale() || resolveIdeaObstacle(base)) {
             return;
         }
         const id = studio.nextId();
@@ -51,27 +57,60 @@ export function DrawingIdeas({ studio, finish }: DrawingIdeasProps) {
         }
     }
 
-    const reason = resolveIdeaObstacle(studio, base) || (!choice && (mix
+    const reason = stale() || resolveIdeaObstacle(base) || (!choice && (mix
         ? 'Pick a part that fits, or try a different combination.'
         : 'No whole idea fits. Mix parts or draw a smaller shape near the middle.'));
+    return { drawing, mix, change, choice, ideas, selected, choose, stale, reason, keep, error };
+}
+
+export function DrawingIdeas({ studio, finish, layer }: DrawingIdeasProps) {
+    const panel = useRef<HTMLDialogElement>(null);
+    const [palettes, show] = useState(false);
+    useLayoutEffect(() => panel.current?.showModal(), []);
+    const { drawing, mix, change, choice, ideas, selected, choose, stale, reason, keep, error } = useIdeas(
+        studio,
+        finish
+    );
     return (
         <dialog className="drawing-ideas" aria-label="Make it magical" ref={panel} onClose={() => finish()}>
-            <strong>{mix ? 'Mix parts' : 'Make it magical'}</strong>
-            <IdeaPicture drawing={choice ? { ...drawing, grid: choice.grid } : drawing} />
-            {mix
-                ? <PartChoices mix={mix} change={change} />
-                : <Gallery drawing={drawing} ideas={ideas} selected={selected} choose={choose} />}
-            <small role="status">{reason || error || 'Your drawing stays underneath on its own layer.'}</small>
-            <div className="selection-controls">
-                <button onClick={() => finish()}>Cancel</button>
-                <button
-                    onClick={() =>
-                        change(mix ? undefined : selected?.mix ?? { top: 'None', sides: 'None', feet: 'None' })}
-                >
-                    {mix ? 'Ideas' : 'Mix parts'}
-                </button>
-                <button className="primary" disabled={!!reason} onClick={keep}>Keep idea</button>
-            </div>
+            {palettes
+                ? (
+                    <ColourPicker
+                        studio={studio}
+                        layer={layer}
+                        drawing={drawing}
+                        stale={stale}
+                        cancel={() => show(false)}
+                        finish={finish}
+                    />
+                )
+                : (
+                    <>
+                        <div className="row">
+                            <strong>{mix ? 'Mix parts' : 'Make it magical'}</strong>
+                            <button onClick={() => show(true)}>Palettes</button>
+                        </div>
+                        <IdeaPicture drawing={choice ? { ...drawing, grid: choice.grid } : drawing} />
+                        {mix
+                            ? <PartChoices mix={mix} change={change} />
+                            : <Gallery drawing={drawing} ideas={ideas} selected={selected} choose={choose} />}
+                        <small role="status">
+                            {reason || error || 'Your drawing stays underneath on its own layer.'}
+                        </small>
+                        <div className="selection-controls">
+                            <button onClick={() => finish()}>Cancel</button>
+                            <button
+                                onClick={() =>
+                                    change(
+                                        mix ? undefined : selected?.mix ?? { top: 'None', sides: 'None', feet: 'None' }
+                                    )}
+                            >
+                                {mix ? 'Ideas' : 'Mix parts'}
+                            </button>
+                            <button className="primary" disabled={!!reason} onClick={keep}>Keep idea</button>
+                        </div>
+                    </>
+                )}
         </dialog>
     );
 }
@@ -138,12 +177,8 @@ function Gallery({ drawing, ideas, selected, choose }: GalleryProps) {
     );
 }
 
-function resolveIdeaObstacle(studio: Studio, base: FjordWorld) {
-    const world = studio.snapshot().world;
+function resolveIdeaObstacle(base: FjordWorld) {
     const drawing = base.sketch;
-    if (world.id !== base.id || world.sketch !== drawing || studio.selection || studio.room) {
-        return 'Drawing changed. Reopen the wand.';
-    }
     if (drawing.layers?.length === layerLimit) {
         return 'All eight layers are in use. Free a layer first.';
     }

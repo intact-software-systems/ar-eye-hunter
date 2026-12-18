@@ -102,3 +102,18 @@ for a pulse of light.
 | ![Plain trout](first-play/trout-Original.png) | ![Overlapping scales](first-play/trout-Scales.png) | ![Fine fur](first-play/trout-Fur.png) |
 | **Feathers** | **Flowers** | **Plates** |
 | ![Feather shafts](first-play/trout-Feathers.png) | ![Pink flowers](first-play/trout-Flowers.png) | ![Riveted panels](first-play/trout-Plates.png) |
+
+## Give just one wing a new colour
+
+Keep a dragon, then reopen the wand and choose **Palettes**. Try **Sunset**
+on the whole drawing, the Dragon layer or just one wing. For **Part**,
+tap the wing in the preview. If another layer covers the marks you are
+editing, the preview shows your active layer by itself. **Keep colours**
+applies the preview in one undoable edit.
+
+A theme preserves material and the differences between colours. It leaves
+locked and hidden layers alone. On a very colourful drawing, some of the
+original shades stay so two distinct marks never merge. A drawing that
+already uses every available colour can look the same in every theme.
+
+![One red and gold wing beside a green wing](first-play/wing-sunset.png)

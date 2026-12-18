@@ -263,7 +263,7 @@ export function DrawingTools({ studio }: { readonly studio: Studio; }) {
                     )}
                 </Swatches>
                 {picker === 'starters' && <StarterPicker studio={studio} trace={traceStarter} finish={finish} />}
-                {picker === 'ideas' && <DrawingIdeas studio={studio} finish={finish} />}
+                {picker === 'ideas' && <DrawingIdeas layer={active?.id ?? ''} studio={studio} finish={finish} />}
             </main>
         </>
     );
