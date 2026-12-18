@@ -2,7 +2,6 @@ import type { ALOrderingTrackSnapshot } from '../../../al-contracts/al-runtime.t
 import type { ALOrderingAcceptance } from '../../compute-al-ordering-observation.ts';
 import {
     isALSessionConversation,
-    toALSessionConversationAt,
     type ALSessionConversation,
     type ALSessionConversationName
 } from './al-session-conversation.ts';
@@ -82,5 +81,20 @@ export function toALSessionWitnessAcceptance(
         nextSnapshot: track.apply
             ? toALSessionConversationAt(conversation, { lastContiguousSeq, bufferedSeqs, updatedAtMs: nowMs })
             : track.snapshot
+    };
+}
+
+/** The record once its position moved to `snapshot`'s: what the position passed is no longer a gap. */
+function toALSessionConversationAt(
+    conversation: ALSessionConversation,
+    snapshot: ALOrderingTrackSnapshot
+): ALSessionConversation {
+    const position = snapshot.lastContiguousSeq;
+    return {
+        ...conversation,
+        ...snapshot,
+        gaps: conversation.gaps.flatMap((gap) =>
+            gap.to <= position ? [] : [{ ...gap, from: Math.max(gap.from, position + 1) }]
+        )
     };
 }

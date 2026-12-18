@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
+import { decodeALInboundOrderingSnapshot } from '@shared/alm/inbound/al-inbound-ordering-validation.ts';
 import { AL_SESSION_TELLING_LEASE_MS } from '@shared/alm/inbound/session-conversation/compute-al-session-telling.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
-
 import '../../../../setup-browser-indexeddb.ts';
 import {
     createInboundTestBackendStores,
@@ -104,7 +104,7 @@ const RECORD_ROW_END_MS = 60_000;
  */
 async function writeUnreadableRecord(backend: UnreadablePage['backend'], kind: UnreadableKind): Promise<void> {
     await backend.write(async (transaction) => {
-        const stored = await transaction.read(RECORD_KEY, (value) => value as Record<string, unknown>);
+        const stored = await transaction.read(RECORD_KEY, decodeALInboundOrderingSnapshot);
         const value = kind === 'damaged' ? { ...stored, lastContiguousSeq: 'not a sequence' } : { ...stored, version: 2 };
         await transaction.set(RECORD_KEY, value, T0 + RECORD_ROW_END_MS);
     });
@@ -128,8 +128,9 @@ function readListedRowFailures(page: InboundTestRuntime): number {
     return page.diagnostics.filter((event) => event.kind === 'session-look-failed' && event.stage === 'listed-row').length;
 }
 
-function readTrackRecord(backend: UnreadablePage['backend']): Promise<unknown> {
-    return backend.readWithin((read) => read.read(RECORD_KEY, (value) => value));
+/** The record's stored value as it is, read without decoding it. */
+function readTrackRecord(backend: UnreadablePage['backend']): Promise<object | undefined> {
+    return backend.readWithin((read) => read.read(RECORD_KEY, (value) => value as object));
 }
 
 /** 1 delivered; 3 and 4 held behind the gap at 2; then the record is made unreadable. */

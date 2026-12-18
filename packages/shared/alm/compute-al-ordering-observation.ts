@@ -62,7 +62,7 @@ export interface ComputeALOrderingObservationInput {
 /** What a session's record keeps of an arriving copy and its track (`ComputeALSessionArrivalInput`). */
 export interface ALSessionCopyFacts {
     readonly completedThrough: number;
-    /** The position of the broken record the track holds in place of a conversation (`toALSessionBrokenThrough`). */
+    /** The position of the broken record the track holds in place of a conversation (`ALInboundPlannerSnapshot.orderingBrokenThrough`). */
     readonly brokenThrough: number | null;
     /** Whether the admission stores the copy for delivery. */
     readonly stored: boolean;

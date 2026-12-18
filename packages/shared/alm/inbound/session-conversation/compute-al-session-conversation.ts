@@ -46,7 +46,7 @@ export interface ComputeALSessionArrivalInput {
     readonly completedThrough: number;
     /** Whether the copy owes this session the conversation's start (`isALOrderingTrackStartOwed`); read without a record. */
     readonly startOwed: boolean;
-    /** The position of a broken record the copy found in place of one (`toALSessionBrokenThrough`). */
+    /** The position of a broken record the copy found in place of one (`ALInboundPlannerSnapshot.orderingBrokenThrough`). */
     readonly brokenThrough: number | null;
     /**
      * Each copy whose slot is still live, held or released, by its sequence, and the sequence its delivery waits on

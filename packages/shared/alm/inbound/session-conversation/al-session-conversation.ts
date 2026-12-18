@@ -113,14 +113,6 @@ export function isALSessionBrokenConversation(snapshot: object | undefined): sna
     return snapshot !== undefined && 'broken' in snapshot;
 }
 
-/** The position a live broken record holds at a session (`ALSessionBrokenConversation`); `null` for any other read. */
-export function toALSessionBrokenThrough(
-    snapshot: ALOrderingTrackSnapshot | undefined,
-    observer: ALOrderingObserver
-): number | null {
-    return observer === 'addressed' && isALSessionBrokenConversation(snapshot) ? snapshot.lastContiguousSeq : null;
-}
-
 /** A copy that may open a record of a conversation the session holds none of, and what it knows of before it. */
 export interface ALSessionFirstContact {
     readonly name: ALSessionConversationName;
@@ -134,7 +126,7 @@ export interface ALSessionFirstContact {
     readonly arrived: readonly ALSessionArrived[];
     /** Whether the copy owes this session the conversation's start (`isALOrderingTrackStartOwed`). */
     readonly startOwed: boolean;
-    /** The position of the broken record the copy found (`toALSessionBrokenThrough`). */
+    /** The position of the broken record the copy found (`ALInboundPlannerSnapshot.orderingBrokenThrough`). */
     readonly brokenThrough: number | null;
     readonly nowMs: number;
 }
@@ -219,21 +211,6 @@ export function toALSessionArmedConversation(
     };
 }
 
-/** The record once its position moved to `snapshot`'s: what the position passed is no longer a gap. */
-export function toALSessionConversationAt(
-    conversation: ALSessionConversation,
-    snapshot: ALOrderingTrackSnapshot
-): ALSessionConversation {
-    const position = snapshot.lastContiguousSeq;
-    return {
-        ...conversation,
-        ...snapshot,
-        gaps: conversation.gaps.flatMap((gap) =>
-            gap.to <= position ? [] : [{ ...gap, from: Math.max(gap.from, position + 1) }]
-        )
-    };
-}
-
 /** A notice of `range` for `reason`, untold, named by the carrier and copy of the step that stores it. */
 export function toALSessionNotice(
     range: ALSeqRange,
@@ -290,7 +267,7 @@ export function decodeALSessionConversationFields(
 }
 
 /** A stored record's gaps, which lie above its position, hold none of its buffered sequences and are fully timed. */
-export function decodeALSessionConversationGaps(
+function decodeALSessionConversationGaps(
     value: unknown,
     snapshot: ALOrderingTrackSnapshot
 ): readonly ALSessionGap[] {
