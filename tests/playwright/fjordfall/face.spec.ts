@@ -275,3 +275,22 @@ test('apply an expression to a placed creation without changing its drawing', as
     expect(world.objects[0].sketch).toEqual(original.sketch);
     expect(world.objects[0].faceDesign).toMatchObject({ style: 'Pair', personality: 'Shy' });
 });
+
+test('keep the single eye over the trout’s painted eye and leave its ink intact', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Start drawing').click();
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await openFace(page);
+    await picture(page, 'painted-eye');
+    await button(page, 'Keep face').click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    const { world } = await worldFile(page);
+    const trout = world.objects[0];
+    const eye = trout.faceDesign!;
+    expect(eye.style).toBe('Eye');
+    const pixel = Math.floor(eye.face / 6) % 4096;
+    expect(pixel).toBe(33 * 64 + 14);
+    expect(trout.sketch.grid[pixel]).toBe(1);
+});

@@ -2,6 +2,7 @@ import { partColours } from '../abilities/part-colours.tsx';
 import { projectBlocks, resolveDrawingSide } from '../layers/block-projections.ts';
 import type { FaceDesign, WorldObject } from '../world/fjord-world.ts';
 import { isExposedFace } from './block-mount.ts';
+import { colours } from './palette.ts';
 
 export function newFace(face: number): FaceDesign {
     return { version: 1, face, personality: 'Curious', style: 'Eye', tint: partColours.Aqua, flip: false };
@@ -46,6 +47,22 @@ export function suggestFace(source: WorldObject): FaceDesign | undefined {
         const x = point % view.width + .5 - view.width / 2;
         const y = rowCenter - view.height * .4;
         candidates.push({ point, face: block * 6 + view.face, distance: x * x + y * y });
+    }
+    // A single light glint surrounded by a dark pupil is a stronger cue than the centre of a flank.
+    if (view === drawing) {
+        const ink = (pixel: number) => source.sketch.palette[view.inks[pixel] - 1]?.colour;
+        const eyes = candidates.filter(({ point }) => {
+            const x = point % view.width;
+            if (x === 0 || x === view.width - 1 || (ink(point) !== colours[0] && ink(point) !== colours[15])) {
+                return false;
+            }
+            return [point - 1, point + 1, point - view.width, point + view.width].every((pixel) =>
+                ink(pixel) === colours[14] || ink(pixel) === colours[13]
+            );
+        });
+        if (eyes.length === 1) {
+            return newFace(eyes[0].face);
+        }
     }
     candidates.sort((a, b) => a.distance - b.distance);
     const mount = candidates.find(({ point }) => fits(point)) ?? candidates[0];
