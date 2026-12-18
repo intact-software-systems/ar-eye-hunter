@@ -24,6 +24,7 @@ const FAULTS = {
     'passed-untold': 'the position passed one of its own sequences that was neither delivered nor told',
     'stored-untold': 'a stored copy was neither delivered nor told while the app listened for 10.5 s and nothing arrived',
     'refused-untold': 'a sequence refused at delivery was never told',
+    'unfinished-untold': 'a sequence whose delivery ended for good was never told',
     'start-untold': 'a store life started above 1 without telling where',
     'wrong-start': 'a start named other sequences than 1 through the one before the start',
     'gave-up-before-start': 'a sequence below the start was given up',
@@ -89,6 +90,8 @@ export interface Conversation {
     readonly openedAtMs: Map<number, number>;
     readonly open: Map<number, OpenGap>;
     readonly refusedAtDelivery: Set<number>;
+    /** Each sequence the app was handed whose delivery then ended for good: it may have taken it, and is told so. */
+    readonly unfinishedAtDelivery: Set<number>;
     /** Each sequence whose completion commit was refused, once per refusal. */
     readonly refusedCompletions: number[];
     readonly told: ToldEvent[];
@@ -142,6 +145,7 @@ export function createConversation(orderingKey: string, trackKey: string): Conve
         openedAtMs: new Map(),
         open: new Map(),
         refusedAtDelivery: new Set(),
+        unfinishedAtDelivery: new Set(),
         refusedCompletions: [],
         told: [],
         lives: [createStoreLife()]
@@ -349,9 +353,8 @@ function isReasonTrue(
             return conversation.replaceable.has(seq);
         case 'held-message-refused':
             return conversation.refusedAtDelivery.has(seq);
-        // No stage ends a delivery for good yet, so a copy told unfinished is a fault.
         case 'delivery-unfinished':
-            return false;
+            return conversation.unfinishedAtDelivery.has(seq);
     }
 }
 
@@ -415,8 +418,13 @@ function toToldFaults(conversation: Conversation, deliveries: readonly Delivery[
     const delivered = new Set(deliveries.map((delivery) => delivery.seq));
     const skips = conversation.told.filter((event) => event.reason !== 'started-here');
     const isDeliveredInLife = (event: ToldEvent) => deliveries.some((delivery) => delivery.life === event.life && delivery.seq === event.seq);
-    if (skips.some((event) => isDeliveredInLife(event) && !conversation.refusedCompletions.includes(event.seq))) {
+    const isTellable = (event: ToldEvent) =>
+        conversation.refusedCompletions.includes(event.seq) || (conversation.unfinishedAtDelivery.has(event.seq) && event.reason === 'delivery-unfinished');
+    if (skips.some((event) => isDeliveredInLife(event) && !isTellable(event))) {
         faults.push('delivered-and-told');
+    }
+    if ([...conversation.unfinishedAtDelivery].some((seq) => !skips.some((event) => event.seq === seq))) {
+        faults.push('unfinished-untold');
     }
     if (skips.some((event, index) => skips.slice(0, index).some((other) => other.seq === event.seq && other.life === event.life))) {
         faults.push('told-twice');

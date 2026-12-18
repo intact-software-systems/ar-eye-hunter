@@ -5,6 +5,7 @@ import type { ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-adm
 import type { ALInboundMessageRuntime, ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { AL_SESSION_LOOK_RETRY_MS } from '@shared/alm/inbound/session-conversation/al-session-look-memory.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
+import { NonRetryableException } from '@shared/queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 
 import { readInboundTestDueLooks, readInboundTestWorkDueAtMs } from '../../wait-for-al-inbound-work.ts';
 import {
@@ -35,6 +36,7 @@ import { toToldSkipListener } from './told-skip-port.ts';
 
 export const START_MS = Date.UTC(2026, 11, 16, 12);
 export const REFUSED_KEY = 'chat-refused';
+export const UNFINISHED_KEY = 'chat-unfinished';
 const RTC_SOURCE: ALInboundMessageRuntime.Source = { kind: 'rtc-peer', peerId: 'sender' };
 
 /** One lane of a page: its carrier, which page and store it belongs to, and the draw that sets its stretch. */
@@ -58,6 +60,8 @@ export interface CaseRun {
     readonly sent: readonly Conversation[];
     /** Messages the page refuses at their delivery, from once they were admitted. */
     readonly fenced: Set<string>;
+    /** The messages the app's handler takes and then refuses for good, under `delivery-ends`. */
+    readonly unfinished: Set<string>;
     /** The copies handed to the page that no commit has stored yet, by message: each arrives when one does. */
     readonly handed: Map<string, HandedCopy>;
     readonly laneDraw: () => number;
@@ -74,6 +78,9 @@ export function createCaseRun(input: SessionGapRuleCase, staging: Staging): Case
     if (staging.stages.has('refused-at-delivery')) {
         state.conversations.push(createConversation(REFUSED_KEY, toTrackKey(REFUSED_KEY)));
     }
+    if (staging.stages.has('delivery-ends')) {
+        state.conversations.push(createConversation(UNFINISHED_KEY, toTrackKey(UNFINISHED_KEY)));
+    }
     const stores = toStores(input, staging, 0);
     const lanes: Lane[] = [{ carrier: 'ws', page: 0, stretchDraw: 0, pageLife: 0, fixture: undefined }];
     if (input.receivers !== 'one') {
@@ -87,6 +94,7 @@ export function createCaseRun(input: SessionGapRuleCase, staging: Staging): Case
         stores: [stores, input.receivers === 'pages' ? toStores(input, staging, 0) : stores],
         sent,
         fenced: new Set(),
+        unfinished: new Set(),
         handed: new Map(),
         laneDraw: createRandom(input.seed + 31),
         commitDraw: createRandom(input.seed + 61),
@@ -170,6 +178,11 @@ function createLane(run: CaseRun, lane: Lane): InboundTestRuntime {
             recordDelivered(state, { orderingKey, seq: msg.ordering!.seq!, page: lane.pageLife, life });
             if (orderingKey === 'chat-2') {
                 state.fired.add('two-conversations');
+            }
+            if (run.unfinished.has(msg.id.msgId)) {
+                state.conversations.find((each) => each.orderingKey === UNFINISHED_KEY)!.unfinishedAtDelivery.add(msg.ordering!.seq!);
+                state.fired.add('delivery-ends');
+                throw new NonRetryableException('The app cannot take this message');
             }
         },
         onResyncRequired: () => {

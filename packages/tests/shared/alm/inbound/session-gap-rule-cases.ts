@@ -17,6 +17,7 @@ import {
     settleAndLook,
     START_MS,
     toStores,
+    UNFINISHED_KEY,
     type CaseRun
 } from './session-gap-rule-page.ts';
 import { stageSessionGapRuleCase, type Arrival, type Away, type SessionGapRuleCase } from './session-gap-rule-staging.ts';
@@ -50,6 +51,10 @@ export async function runSessionGapRuleCase(input: SessionGapRuleCase): Promise<
         // Read first: the stage runs past the track lifetime of the conversations before it.
         await runRefusedAtDelivery(run);
         await readFinalPositions(run, 'case', run.state.conversations.filter((each) => each.orderingKey === REFUSED_KEY));
+    }
+    if (staging.stages.has('delivery-ends')) {
+        await runDeliveryEnds(run);
+        await readFinalPositions(run, 'case', run.state.conversations.filter((each) => each.orderingKey === UNFINISHED_KEY));
     }
     return { faults: toOutcomeFaults(run.state, staging.stages) };
 }
@@ -309,6 +314,28 @@ async function runRefusedAtDelivery(run: CaseRun): Promise<void> {
     }
     conversation.lastSeq = 2;
     conversation.ownLastSeq = 2;
+    for (let second = 0; second * 1_000 <= GAP_END_LIMIT_MS; second += 1) {
+        vi.setSystemTime(Date.now() + 1_000);
+        await settleAndLook(run);
+    }
+}
+
+/**
+ * A conversation of three copies in order, the app's handler refusing the second for good once handed it; then lane
+ * runs for as long as a gap may wait, as for a copy refused at delivery.
+ */
+async function runDeliveryEnds(run: CaseRun): Promise<void> {
+    const conversation = run.state.conversations.find((each) => each.orderingKey === UNFINISHED_KEY)!;
+    for (const seq of [1, 2, 3]) {
+        const msg = session({ orderingKey: UNFINISHED_KEY, seq, priorSeq: seq - 1, durability: run.staging.durability });
+        conversation.ttlMsBySeq.set(seq, 60_000);
+        if (seq === 2) {
+            run.unfinished.add(msg.id.msgId);
+        }
+        await admitCopy(run, { lane: run.lanes[0]!, conversation, msg, foundThrough: seq - 1 });
+    }
+    conversation.lastSeq = 3;
+    conversation.ownLastSeq = 3;
     for (let second = 0; second * 1_000 <= GAP_END_LIMIT_MS; second += 1) {
         vi.setSystemTime(Date.now() + 1_000);
         await settleAndLook(run);

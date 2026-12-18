@@ -25,6 +25,8 @@ import { session, withoutRepair, type SessionCopy } from './session-copies.ts';
  *   - `failing`: every call to the page's store fails, until twenty have, before the store recovers.
  * - `refused-at-delivery`: a conversation of its own, whose first copy the page refuses for good at its delivery, as a
  *   plan fences a sender's membership (`membership-fenced`).
+ * - `delivery-ends`: a conversation of its own, three copies in order, whose second the app's handler takes and then
+ *   refuses for good: the page cannot finish its delivery.
  * - `two-conversations`: a second key, its copies lost, late and repeated by draws of their own.
  * - `late-join`: the page joins at 5; the sender sent 1 to 4 before it, so the record of 5 names 0 as its prior.
  * - `closed-while-telling`: every copy is `local-inbox`, and the page closes while it tells its app of its first skip,
@@ -48,6 +50,7 @@ export type Stage =
     | 'away-failing'
     | 'reload-during-away'
     | 'refused-at-delivery'
+    | 'delivery-ends'
     | 'two-conversations'
     | 'late-join'
     | 'closed-while-telling';
@@ -333,6 +336,7 @@ export function drawStages(seed: number, storage: InboundTestStorage): readonly 
         ...draw(0.2, 'refused-at-delivery'),
         ...draw(0.15, 'two-conversations'),
         ...draw(0.15, 'late-join'),
-        ...(storage === 'indexeddb' ? draw(0.3, 'closed-while-telling') : [])
+        ...(storage === 'indexeddb' ? draw(0.3, 'closed-while-telling') : []),
+        ...draw(0.2, 'delivery-ends')
     ];
 }

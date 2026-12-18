@@ -32,7 +32,7 @@ const CASES: readonly SessionGapRuleCase[] = [
     { ...ONE, seed: 1, stages: ['quiet', 'refuses-commits', 'wake-ups-removed-while-closed', 'away-throttled', 'replaced'] },
     { ...ONE, seed: 2, stages: ['reload-fresh', 'wake-ups-expired-while-asleep', 'away-sender', 'reload-during-away', 'refused-at-delivery'] },
     { ...ONE, seed: 3, stages: ['reload-kept', 'away-listener', 'two-conversations'] },
-    { ...ONE, seed: 4, stages: ['late-join'] },
+    { ...ONE, seed: 4, stages: ['late-join', 'delivery-ends'] },
     { ...ONE, seed: 6, stages: ['away-sender', 'reload-during-away'] },
     { ...ONE, seed: 7, stages: ['retention-ends'] },
     { ...LANES_FOR_OTHERS, seed: 1, stages: ['sleep', 'wake-ups-removed-while-asleep', 'refuses-commits', 'away-failing'] },
@@ -45,7 +45,7 @@ const CASES: readonly SessionGapRuleCase[] = [
     { ...PAGES, seed: 1, stages: ['wake-ups-removed-while-closed', 'reload-kept', 'away-failing', 'replaced'] },
     { ...PAGES, seed: 2, stages: ['sleep', 'wake-ups-expired-while-asleep', 'away-throttled', 'reload-during-away'] },
     { ...PAGES, seed: 3, stages: ['refuses-commits', 'away-sender', 'refused-at-delivery', 'closed-while-telling'] },
-    { ...PAGES, seed: 4, stages: ['quiet', 'away-listener', 'two-conversations'] },
+    { ...PAGES, seed: 4, stages: ['quiet', 'away-listener', 'two-conversations', 'delivery-ends'] },
     { ...PAGES, seed: 5, stages: ['quiet', 'refuses-commits', 'away-listener', 'refused-at-delivery', 'two-conversations'] },
     { ...PAGES, seed: 6, stages: ['retention-ends'] }
 ];
