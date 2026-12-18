@@ -6,6 +6,7 @@ import {
 export const GRID_SIZE = 64;
 export const AREA = GRID_SIZE ** 2;
 export const MAX_DEPTH = 16;
+export const DEFAULT_DEPTH = 6;
 export const BLOCK_SIZE = 0.1;
 export interface Sketch {
     readonly grid: readonly number[];
@@ -31,7 +32,7 @@ export interface Volume extends VolumeCells {
     readonly maxZ: number;
 }
 export function createSketch(): Sketch {
-    return { grid: Array(AREA).fill(0), depth: 6, palette, overrides: {} };
+    return { grid: Array(AREA).fill(0), depth: DEFAULT_DEPTH, palette, overrides: {} };
 }
 function computeSketchCells(sketch: Sketch): VolumeCells {
     const cells = new Uint8Array(AREA * sketch.depth);

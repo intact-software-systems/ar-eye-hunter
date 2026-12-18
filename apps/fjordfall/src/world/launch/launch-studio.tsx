@@ -1,11 +1,10 @@
-import { jsonEquals } from '@shared/repository/state-utils.ts';
 import {
     useLayoutEffect,
     useRef,
     useState
 } from 'react';
 
-import { starterVariation } from '../../layers/editable-starters.ts';
+import { originalStarter } from '../../layers/editable-starters.ts';
 import type { CompanionMovement } from '../../play/travelling-companion.ts';
 import { Thumbnail } from '../../rules/target-picker.tsx';
 import type { Terrain } from '../../terrain/landscapes.ts';
@@ -66,7 +65,7 @@ function launchHint(kind: LaunchKind | undefined, model: WorldObject, companion:
     if (companion === 'Swim') {
         return 'Meet your companion near open water. Try Archipelago. It waits until you reach water.';
     }
-    if (companion === 'Ground' && jsonEquals(model.sketch.grid, starterVariation('Trout', 0).grid)) {
+    if (companion === 'Ground' && originalStarter(model.sketch.grid) === 'Trout') {
         return 'Meet your trout. Try swimming together. Choose Swim, then Archipelago.';
     }
     if (companion) {

@@ -37,6 +37,10 @@ const patterns = {
 };
 const colours = [9, 8, 6, 5, 7, 11, 10, 3, 4, 2];
 
+export function originalStarter(grid: readonly number[]) {
+    return starterNames.find((name) => patterns[name].grid.every((ink, pixel) => ink === grid[pixel]));
+}
+
 export function starterVariation(name: typeof starterNames[number], index: number): Sketch {
     const source = patterns[name];
     if (!index) {

@@ -125,7 +125,7 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ121](fjordfall/fj121.md#fj121) Invite a hop beside the landed drawing — In force
 - [FJ122](fjordfall/fj122.md#fj122) Make friends with the landed drawing and honour quiet islands — In force
 - [FJ123](fjordfall/fj123.md#fj123) Revisit one creation and save a private postcard — In force
-- [FJ124](fjordfall/fj124.md#fj124) Compare depth while waking and preserve selected sharp corners — In force
+- [FJ124](fjordfall/fj124.md#fj124) Compare depth while waking and preserve selected sharp corners — In force, amended by FJ149
 - [FJ125](fjordfall/fj125.md#fj125) Show the depth of a local pull or taper in the working view — In force
 - [FJ126](fjordfall/fj126.md#fj126) Brush a directional finish across existing colours — In force
 - [FJ127](fjordfall/fj127.md#fj127) Give a face its own gaze, depth, highlights and individual eye positions — In force
@@ -150,3 +150,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ146](fjordfall/fj146.md#fj146) Teach a movement route by showing it — In force
 - [FJ147](fjordfall/fj147.md#fj147) Make a replayable race from the existing shell trail — In force
 - [FJ148](fjordfall/fj148.md#fj148) Preserve the drawing before animating it — In force
+- [FJ149](fjordfall/fj149.md#fj149) Share a reversible first shape and preserve painted openings — In force

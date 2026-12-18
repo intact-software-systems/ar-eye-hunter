@@ -1,0 +1,35 @@
+# Worth Showing · Try the changes
+
+Follow the [original recipes](../creations.md) on blank paper. Try the
+first result in **Wake up**, go back to drawing and tap **Make 3D**.
+Use Camera → Right for the whale. Look through the openings on the other
+two objects before changing any controls.
+
+## The first turn
+
+These comparisons used Chromium at 390 × 844 with reduced motion. Each
+pair follows the same recipe at the same camera angle. The images record
+the first shape experiment. They are browser captures, separate from any
+observations by players.
+
+| Drawing | Before | First shape experiment |
+| --- | --- | --- |
+| Blueberry, right side | ![Two slabs with equal depth](old-06-whale-side.jpg) | ![Tapered body and narrow spray](first-06-whale-side.jpg) |
+| Warm heart | ![Dark fill in the mug handle](old-07-mug-first.jpg) | ![Open mug handle](first-07-mug-first.jpg) |
+| Sun key | ![Filled key openings](old-08-key-first.jpg) | ![View through both openings](first-08-key-first.jpg) |
+| Relay | ![Original stepped robot](old-12-bot-turn.jpg) | ![Preserved square panels](first-12-bot-turn.jpg) |
+
+- Blueberry took 24 drawing actions. The body and spray each measured
+  60 screen pixels deep from the side. The new body spans 160 and the
+  spray stem spans 20. Check the flipper again from Painted side.
+- Relay kept the same corners. Seven matched images from paper to the
+  turned view were byte-identical. A detached square accent on a curved
+  drawing no longer determines the profile of the whole creation.
+- A closed line can still be a body. A handle attached to a painted body
+  stays open, including after Preview join. If a thick outline was meant
+  to be solid, open Shape → Preview shape → Openings and try filling it.
+  Undo choice changes just that decision. Cancel preview restores the draft.
+- Untouched starter drawings keep their authored depth. A new dot begins
+  one block deep. In Wake up, switch Round body off to compare with the
+  original block depth. Keeping the movement uses the selected shape.
+  Source ink stays on paper until placement.

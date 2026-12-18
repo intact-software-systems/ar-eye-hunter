@@ -1,12 +1,12 @@
+import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { saveAnimation } from '../parts/animation-track.ts';
 import { sampleAnimation } from '../parts/animation.ts';
 import { motionLimit, motionPreview, motions, type QuickMotion } from '../swimming/motion-picker.tsx';
 import { SwimPreview } from '../swimming/swim-preview.tsx';
-import { createObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
-import { previewRoundBody } from '../world/studio/outline-preview.ts';
+import { canTryRoundBody, previewRoundBody } from '../world/studio/outline-preview.ts';
 import './wake-drawing.css';
 
 interface WakeDrawingProps {
@@ -16,13 +16,20 @@ interface WakeDrawingProps {
 
 function useWakeShape(studio: Studio) {
     const [base] = useState(() => studio.snapshot());
-    const [original] = useState(() =>
-        base.draft && studio.draftMatchesDrawing
-            ? base.draft
-            : createObject(base.world, 'wake-preview', { x: 0, z: 7.6 })
-    );
-    const [soft] = useState(() => previewRoundBody(original, base.world.sketch)?.model);
-    const [round, setRound] = useState(soft?.sketch.depth === 1);
+    const [{ original, soft, rounded }] = useState(() => {
+        const { block, model } = studio.previewCreation();
+        const draft = studio.draftMatchesDrawing ? base.draft : undefined;
+        const selected = draft ?? model;
+        if (
+            model !== block && (!draft || jsonEquals(draft.sketch, model.sketch)) &&
+            (!draft || canTryRoundBody(draft, base.world.sketch))
+        ) {
+            return { original: { ...selected, sketch: block.sketch }, soft: selected, rounded: true };
+        }
+        const soft = previewRoundBody(selected, base.world.sketch)?.model;
+        return { original: selected, soft, rounded: false };
+    });
+    const [round, setRound] = useState(rounded);
     return { base, model: round && soft ? soft : original, soft, round, setRound };
 }
 
@@ -62,7 +69,7 @@ function useWakePreview(studio: Studio) {
         if (studio.snapshot().outline) {
             studio.outline('cancel');
         }
-        saveAnimation({ studio, item }, quick.motion, round ? model.sketch : item.sketch);
+        saveAnimation({ studio, item }, quick.motion, model.sketch);
     }
 
     return {

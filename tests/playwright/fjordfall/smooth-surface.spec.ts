@@ -24,7 +24,7 @@ async function drawKey(page: Page) {
     await button(page, 'Colour #5d83da').click();
     await stroke([41, 32], [52, 32]);
     await button(page, 'Make 3D').click();
-    await button(page, 'Cancel preview').click();
+    await expect(button(page, 'Cancel preview')).toHaveCount(0);
 }
 
 async function view(page: Page, angle: string, name: string) {

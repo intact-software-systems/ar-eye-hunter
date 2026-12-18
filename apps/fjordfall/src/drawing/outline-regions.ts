@@ -9,6 +9,7 @@ export interface OutlineRegion {
     readonly id: number;
     readonly pixels: readonly number[];
     readonly nested: boolean;
+    readonly keepOpen: boolean;
 }
 
 export function computeOutlineRegions(drawing: Drawing): readonly OutlineRegion[] {
@@ -19,6 +20,7 @@ export function computeOutlineRegions(drawing: Drawing): readonly OutlineRegion[
         boundary.push(...neighbours(pixel));
     }
     const outerInk = floodPixels(boundary, (pixel) => Boolean(grid[pixel]));
+    const body = computePaintedBody(grid);
     const regions: OutlineRegion[] = [];
     for (let id = 0; id < AREA; id++) {
         if (grid[id] || visited.has(id)) {
@@ -28,10 +30,28 @@ export function computeOutlineRegions(drawing: Drawing): readonly OutlineRegion[
         for (const pixel of pixels) {
             visited.add(pixel);
         }
-        const nested = !pixels.some((pixel) => neighbours(pixel).some((next) => outerInk.has(next)));
-        regions.push({ id, pixels, nested });
+        const rim = pixels.flatMap(neighbours);
+        const nested = !rim.some((pixel) => outerInk.has(pixel));
+        const keepOpen = nested || rim.some((pixel) => body.has(pixel));
+        regions.push({ id, pixels, nested, keepOpen });
     }
     return regions;
+}
+
+// A solid brush footprint distinguishes a painted body with openings from a thin outline.
+// Follow the attached ink so a one-pixel handle stays open even far from the body.
+function computePaintedBody(grid: readonly number[]) {
+    const seeds: number[] = [];
+    for (let pixel = GRID_SIZE; pixel < AREA - GRID_SIZE; pixel++) {
+        const x = pixel % GRID_SIZE;
+        if (!grid[pixel] || x === 0 || x === GRID_SIZE - 1) {
+            continue;
+        }
+        if ([pixel - GRID_SIZE, pixel, pixel + GRID_SIZE].every((i) => grid[i - 1] && grid[i] && grid[i + 1])) {
+            seeds.push(pixel);
+        }
+    }
+    return floodPixels(seeds, (pixel) => Boolean(grid[pixel]));
 }
 
 export function neighbours(i: number) {

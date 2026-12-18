@@ -10,7 +10,7 @@ import {
     placeAt
 } from './placement/start-placement.ts';
 import { saveRelease } from './release/save-release.ts';
-import { create, mode } from './studio/creation-mode.ts';
+import { create, mode, prepareCreation } from './studio/creation-mode.ts';
 import { depth, resolveRevision } from './studio/drawing-revision.ts';
 import {
     paint,
@@ -214,6 +214,9 @@ export class Studio {
     }
     get canRedo() {
         return this.session.canRedo;
+    }
+    previewCreation() {
+        return prepareCreation(this.session, 'wake-preview');
     }
     get draftMatchesDrawing() {
         return this.session.draftMatchesDrawing;

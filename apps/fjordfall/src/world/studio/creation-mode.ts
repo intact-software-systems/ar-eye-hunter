@@ -1,7 +1,9 @@
 import { computeVolume } from '../../drawing/extrusion.ts';
-import { createObject } from '../fjord-world.ts';
+import { firstShape } from '../../drawing/first-shape.ts';
+import { createObject, placeObject } from '../fjord-world.ts';
+import { fitsDraftWorkspace } from '../storage/workspace-size.ts';
 import { type StudioMode } from '../studio-view.ts';
-import { validateWorld } from '../world-file.ts';
+import { inspectWorld, validateWorld } from '../world-file.ts';
 import { suggestOutline } from './outline-preview.ts';
 import { previewRevision } from './revision-preview.ts';
 import { select } from './selection-tools.ts';
@@ -57,14 +59,33 @@ export function create(session: StudioSession) {
         return;
     }
     session.tabs.resetCreation();
-    const item = createObject(world, session.nextId(), { x: 0, z: 7.6 });
+    const { model, outline } = prepareCreation(session, session.nextId());
     session.publish({
         ...session.tabs.open('Create', session.view),
-        selected: item.id,
-        draft: item,
-        outline: session.room ? undefined : suggestOutline(item, world.sketch),
+        selected: model.id,
+        draft: model,
+        outline,
         draftSource: world.sketch
     });
+}
+
+export function prepareCreation(session: StudioSession, id: string) {
+    const { world } = session.view;
+    const block = createObject(world, id, { x: 0, z: 7.6 });
+    const outline = session.room ? undefined : suggestOutline(block, world.sketch);
+    if (!session.room && !outline) {
+        const sketch = firstShape(world.sketch, block.sketch);
+        if (sketch !== block.sketch) {
+            const model = { ...block, sketch };
+            const workspace = { ...session.tabs.snapshot(session.view), draftSource: world.sketch };
+            if (
+                inspectWorld(placeObject(world, model, 'new')).world && fitsDraftWorkspace(workspace, world.id, model)
+            ) {
+                return { block, model, outline };
+            }
+        }
+    }
+    return { block, model: block, outline };
 }
 
 function reportSubmission(session: StudioSession) {

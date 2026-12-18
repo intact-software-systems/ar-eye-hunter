@@ -66,7 +66,7 @@ function toggleJoin(preview: OutlinePreview, source: Drawing): OutlinePreview {
     const open = regions.filter((region) =>
         preview.regions.some((r) => r.id === region.id)
             ? choice.open.includes(region.id)
-            : region.nested
+            : region.keepOpen
     ).map((region) => region.id);
     const next: OutlineChoice = { ...choice, profile: 'Soft', open };
     const options = computeOutlineOptions(drawing, regions, next);

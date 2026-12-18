@@ -61,7 +61,7 @@ it('keeps Make 3D edits private and restores tools and each workspace history', 
     studio.create();
     expect(studio.snapshot().mode).toBe('Create');
     const draft = studio.selection!;
-    expect(draft.sketch).toEqual(source.sketch);
+    expect(draft.sketch).toEqual({ ...source.sketch, depth: 1 });
     expect(studio.canUndo).toBe(false);
     studio.ink(8);
     studio.tool('Paint');
@@ -129,6 +129,11 @@ it('retains Build selection and edits when drawing and undoing an independent sk
     await studio.dispose();
 });
 
+function createColumn(studio: Studio) {
+    studio.create();
+    studio.depth(6);
+}
+
 const wheel: ObjectPart = {
     id: 'wheel',
     name: 'Wheel',
@@ -145,7 +150,7 @@ const wheel: ObjectPart = {
 
 it('accepts shifted part and camera indices as one pull without allowing edits to a locked block', async () => {
     const studio = await openStudio();
-    studio.create();
+    createColumn(studio);
     const before = {
         ...studio.selection!,
         camera: { block: 5 * AREA, yaw: 15, pitch: 0 },
@@ -170,7 +175,7 @@ it('accepts shifted part and camera indices as one pull without allowing edits t
 
 it('changes depth in the interior, keeping both painted faces, the camera and a locked animated wheel', async () => {
     const studio = await openStudio();
-    studio.create();
+    createColumn(studio);
     const car = {
         ...studio.selection!,
         sketch: { ...studio.sketch, overrides: { 0: 2, [5 * AREA]: 5 } },
@@ -193,7 +198,7 @@ it('changes depth in the interior, keeping both painted faces, the camera and a 
 
 it('previews destructive depth changes and lets Cancel leave the draft and history untouched', async () => {
     const studio = await openStudio();
-    studio.create();
+    createColumn(studio);
     const before = {
         ...studio.selection!,
         sketch: { ...studio.sketch, overrides: { 0: 2, [2 * AREA]: 6, [5 * AREA]: 5 } },
@@ -217,7 +222,7 @@ it('previews destructive depth changes and lets Cancel leave the draft and histo
 
 it('previews a redraw, preserves compatible attributes and undoes its source together with the draft', async () => {
     const studio = await openStudio();
-    studio.create();
+    createColumn(studio);
     const before = {
         ...studio.selection!,
         name: 'Car',
@@ -298,7 +303,7 @@ it('saves the unmodified original before making a separate redraw with working l
     const gate = studio.selection!;
     studio.mode('Draw');
     studio.paint(gate.sketch);
-    studio.create();
+    createColumn(studio);
     const original = {
         ...studio.selection!,
         parts: [wheel],
@@ -339,7 +344,7 @@ it('saves the unmodified original before making a separate redraw with working l
 
 it.each(['locked', 'hidden'] as const)('protects %s paint against reset during placement', async (flag) => {
     const studio = await openStudio();
-    studio.create();
+    createColumn(studio);
     studio.paint({ ...studio.sketch, overrides: { [5 * AREA]: 4 } });
     const draft = { ...studio.selection!, parts: [{ ...wheel, [flag]: true }] };
     expect(studio.update(draft)).toBe(true);
@@ -369,6 +374,7 @@ it('consumes a new sketch exactly once even after preview depth edits', async ()
 });
 it('duplicates a single creation with fresh rule and part IDs and redirects explicit self targets', async () => {
     const studio = await openStudio();
+    createColumn(studio);
     studio.beginPlacement('new');
     studio.place();
     const source = studio.selection!;
@@ -403,6 +409,7 @@ it('duplicates a single creation with fresh rule and part IDs and redirects expl
 
 it('rejects overlap, sculpts a duplicate independently and restores external links on undo', async () => {
     const studio = await openStudio();
+    createColumn(studio);
     studio.beginPlacement('new');
     studio.place();
     const original = studio.selection!;
@@ -1134,7 +1141,7 @@ it('does not archive shared placements in a private library', async () => {
 
 it('removes painted faces with the picked block and restores both on undo', async () => {
     const studio = await openStudio();
-    studio.create();
+    createColumn(studio);
     studio.paint({ ...studio.sketch, faceInks: { 4: 3 } });
     studio.tool('Remove');
     studio.sculpt({ id: studio.selection!.id, block: 0, face: 4 });

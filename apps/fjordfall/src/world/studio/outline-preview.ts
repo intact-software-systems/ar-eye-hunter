@@ -1,4 +1,5 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
+import { firstShape } from '../../drawing/first-shape.ts';
 
 import {
     computeOutlineOptions,
@@ -31,9 +32,9 @@ export interface OutlinePreview {
 
 export function suggestOutline(item: WorldObject, drawing: Drawing) {
     const regions = computeOutlineRegions(drawing);
-    // Separate windows don't form a single body. Nested openings stay empty by default.
+    // Separate windows don't form a single body.
     const painted = drawing.grid.filter(Boolean).length;
-    const hasBody = regions.some((region) => !region.nested && region.pixels.length * 10 >= painted);
+    const hasBody = regions.some((region) => !region.keepOpen && region.pixels.length * 10 >= painted);
     if (!hasBody || protectionReason(item, drawing)) {
         return;
     }
@@ -96,7 +97,7 @@ function createOutlinePreview(item: WorldObject, drawing: Drawing, { regions, ro
     const choice: OutlineChoice = {
         profile: 'Soft',
         ink: resolveFillInk(drawing),
-        open: regions.filter((region) => round || region.nested).map((region) => region.id)
+        open: regions.filter((region) => round || region.keepOpen).map((region) => region.id)
     };
     const blocked = protectionReason(item, drawing);
     const options = computeOutlineOptions(drawing, regions, choice);
@@ -138,7 +139,11 @@ function protectionReason(item: WorldObject, drawing: Drawing) {
     if (item.sketch.faceInks || item.sketch.faceFinishes || item.paintProperties || item.surfaceEffects) {
         return 'Paint could move to another face. Compare the drawing here. Cancel to keep your paint.';
     }
-    if ((!drawing.layers && Object.keys(drawing.overrides).length) || !jsonEquals(item.sketch, bakedSketch(drawing))) {
+    const block = bakedSketch(drawing);
+    if (
+        (!drawing.layers && Object.keys(drawing.overrides).length) ||
+        (!jsonEquals(item.sketch, block) && !jsonEquals(item.sketch, firstShape(drawing, block)))
+    ) {
         return 'Rebuilding could replace block edits. Cancel to keep them or undo those edits first.';
     }
     return '';

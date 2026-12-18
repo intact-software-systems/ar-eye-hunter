@@ -363,3 +363,141 @@ it('keeps spray and light on selected strokes only and leaves scenery on the ori
     expect(studio.snapshot().world.objects[0].sketch).toEqual(preview);
     await studio.dispose();
 });
+
+it('makes the body fuller than fine strokes on first turn without losing any coloured marks', async () => {
+    for (const [x, y, ink] of [[20, 18, 3], [43, 45, 7]]) {
+        const studio = await openStudio();
+        const grid = drawing.grid.map((_, pixel) => {
+            const dx = pixel % 64 - x;
+            const dy = Math.floor(pixel / 64) - y;
+            if ((dx / 14) ** 2 + (dy / 9) ** 2 <= 1) {
+                return dx === -4 && dy === -3 ? 1 : ink;
+            }
+            return dx === 1 && dy < -8 && dy >= -15 || dx === -6 && dy === -16 ? 5 : 0;
+        });
+        const paper = { ...drawing, grid };
+        studio.paint(paper);
+        studio.create();
+        const draft = studio.selection!;
+        const { cells } = computeVolume(draft.sketch);
+        const at = (pixel: number) => Array.from({ length: draft.sketch.depth }, (_, z) => cells[z * AREA + pixel]).filter(Boolean);
+        const centre = y * 64 + x;
+        expect(at(centre).length).toBeGreaterThan(at(centre + 13).length);
+        expect(at(centre + 13).length).toBeGreaterThan(at(centre - 12 * 64 + 1).length);
+        expect(grid.map((_, pixel) => at(pixel)[0] ?? 0)).toEqual(grid);
+        expect(studio.snapshot().world.sketch).toEqual(paper);
+        studio.outline('open');
+        expect(studio.snapshot().outline?.blocked).toBe('');
+        studio.outline('cancel');
+        expect(studio.selection).toEqual(draft);
+        await studio.dispose();
+    }
+});
+
+it('leaves stepped corners and explicit paper depth intact on the first turn', async () => {
+    const studio = await openStudio();
+    const grid = drawing.grid.map((_, i) => {
+        const x = i % 64, y = Math.floor(i / 64);
+        return x >= 10 && x <= (y < 25 ? 28 : 37) && y >= 10 && y < 40 ? 2 : 0;
+    });
+    studio.paint({ ...drawing, grid });
+    studio.create();
+    expect(studio.selection!.sketch).toEqual({ ...drawing, grid });
+    await studio.dispose();
+    const custom = await openStudio();
+    const oval = drawing.grid.map((_, i) => Math.hypot(i % 64 - 31, Math.floor(i / 64) - 31) < 10 ? 2 : 0);
+    custom.paint({ ...drawing, grid: oval, depth: 4 });
+    custom.create();
+    expect(custom.selection!.sketch).toEqual({ ...drawing, grid: oval, depth: 4 });
+    await custom.dispose();
+});
+
+it('keeps a mug handle clear through the body on first creation and when revisiting the shape', async () => {
+    const studio = await openStudio();
+    const mug = drawing.grid.map((_, pixel) => {
+        const x = pixel % 64;
+        const y = Math.floor(pixel / 64);
+        if (x < 20 && y < 20) {
+            return 3;
+        }
+        return x <= 32 && y >= 3 && y <= 16 && (x === 32 || y === 3 || y === 16) ? 6 : 0;
+    });
+    studio.paint({ ...drawing, grid: mug });
+    studio.create();
+    expect(studio.snapshot().outline).toBeUndefined();
+    studio.outline('open');
+    const preview = studio.snapshot().outline!;
+    expect(preview.choice.open).toHaveLength(1);
+    expect(preview.model.sketch.grid).toEqual(mug);
+    const hole = 10 * 64 + 28;
+    const volume = computeVolume(preview.model.sketch);
+    for (let z = 0; z < preview.model.sketch.depth; z++) {
+        expect(volume.cells[z * AREA + hole]).toBe(0);
+    }
+    studio.outline({ region: preview.choice.open[0], fill: true });
+    expect(studio.snapshot().outline!.model.sketch.grid[hole]).toBeGreaterThan(0);
+    studio.outline('undo');
+    expect(studio.snapshot().outline!.model.sketch).toEqual(preview.model.sketch);
+    studio.outline('cancel');
+    expect(studio.snapshot().world.sketch.grid).toEqual(mug);
+    await studio.dispose();
+
+    const broken = await openStudio();
+    const gap = 10 * 64 + 32;
+    const paper = { ...drawing, grid: mug.with(gap, 0) };
+    broken.paint(paper);
+    broken.create();
+    broken.outline('open');
+    expect(broken.snapshot().outline!.repair?.gaps).toEqual([gap]);
+    broken.outline('join');
+    expect(broken.snapshot().outline!.model.sketch.grid).toEqual(mug);
+    broken.outline('join');
+    expect(broken.snapshot().outline!.model.sketch.grid).toEqual(paper.grid);
+    await broken.dispose();
+});
+
+it('preserves both spaces in a key with joined loops, independently filling one around a painted centre', async () => {
+    const studio = await openStudio();
+    const key = drawing.grid.map((_, pixel) => {
+        const x = pixel % 64;
+        const y = Math.floor(pixel / 64);
+        if (x >= 27 && x <= 56 && y >= 20 && y <= 24) {
+            return 2;
+        }
+        if (x === 21 && y === 22) {
+            return 8;
+        }
+        return x >= 3 && x <= 27 && y >= 16 && y <= 28 &&
+                (x === 3 || x === 15 || x === 27 || y === 16 || y === 28)
+            ? 4
+            : 0;
+    });
+    studio.paint({ ...drawing, grid: key });
+    studio.create();
+    expect(studio.snapshot().outline).toBeUndefined();
+    studio.outline('open');
+    const preview = studio.snapshot().outline!;
+    expect(preview.choice.open).toHaveLength(2);
+    studio.outline({ region: preview.choice.open[1], fill: true });
+    const filled = studio.snapshot().outline!.model.sketch;
+    expect(filled.grid[22 * 64 + 21]).toBe(8);
+    expect(filled.grid[22 * 64 + 20]).toBeGreaterThan(0);
+    expect(filled.grid[22 * 64 + 10]).toBe(0);
+    studio.outline('accept');
+    expect(studio.snapshot().world.sketch.grid).toEqual(key);
+    studio.beginPlacement('new');
+    studio.place();
+    expect(studio.snapshot().world.objects[0].sketch).toEqual(filled);
+    await studio.dispose();
+});
+
+it('keeps a lone dot one block deep in Create, just like Wake up', async () => {
+    const studio = await openStudio();
+    const grid = drawing.grid.slice();
+    grid[57] = 4;
+    studio.paint({ ...drawing, grid });
+    studio.create();
+    expect(computeVolume(studio.selection!.sketch).count).toBe(1);
+    expect(studio.snapshot().world.sketch.depth).toBe(6);
+    await studio.dispose();
+});
