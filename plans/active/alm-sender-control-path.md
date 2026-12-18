@@ -316,3 +316,28 @@ effect in the NACK's own admission transaction, fenced by `msg-version`. That dr
 sender-version check and bump. A smaller alternative is to also run the schedule when a not-yet-in-sync NACK is
 answered `duplicate`. It keeps the second commit and the sender fence the schedule does not need. Waiting on agreement
 from the #1195 session.
+
+### Lane re-run at the merged head, and bundles
+
+`origin/main` 699da2ef40 (#1184) was merged in at `2cb05088ad`, taking main's values in both budget files.
+
+**The lane.** The three-agent family over `rtc` passed in 10.0 min at 0.19 ms/op.
+
+- Every reading is in the artifact:
+  - `readyAtMs`: 7 values, on `send-prepared` claims that answered `not-ready`;
+  - `retryReason`: 665 `not-ready`, 1,384 `none`;
+  - `commitConflicts`, by write: 467 `control-admission`, 180 `bundle`;
+  - fence labels: 351 `backend`, 191 `message-version`, 105 `sender-version`. These counts are of readings of the
+    running tallies, not of distinct conflicts.
+  - 190 `turnWaitMs` readings.
+- `canonical-fact` does not appear: no commit lost on that fence in this run. The label is pinned by unit tests.
+- The red test is no longer here; it moved to #1200.
+
+**Bundles at the merged head.** Both fit main's budgets, so neither budget changes:
+
+| Bundle              | Measured    | Budget  |
+| ------------------- | ----------- | ------- |
+| `browser/rallar.ts` | 360.985 KiB | 361 KiB |
+| Headless agent      | 466.854 KiB | 467 KiB |
+
+The lost retry schedule moved to its own draft PR, #1200.
