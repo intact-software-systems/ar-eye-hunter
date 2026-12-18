@@ -4,6 +4,7 @@ import type { Terrain } from '../../../terrain/landscapes.ts';
 import type { Plant } from './compute-meadow.ts';
 
 export interface MeadowWind {
+    readonly pressure: THREE.Uniform<THREE.Vector4>;
     readonly season: THREE.Uniform<number>;
     readonly drift: THREE.IUniform<number>;
     readonly focus: THREE.Uniform<THREE.Vector2>;
@@ -49,6 +50,12 @@ transformed*=1.-smoothstep(reach-8.,reach,distance(root,focus));
 float force=gust(root, drift-lag);
 float tip=max(transformed.y-stem,0.);
 vec2 lean=breeze*force*tip*flex;
+if (grass && pressure.z>0. && abs(instanceMatrix[3].y-pressure.w)<.1) {
+    vec2 offset=root-pressure.xy;
+    float press=(1.-smoothstep(.08,.53,length(offset)))*pressure.z;
+    transformed.y-=tip*.74*press;
+    lean+=offset*tip*press*2.;
+}
 if (loose) {
     float age=fract((drift-.46/1.65*dot(root,breeze))*1.65/6.283185);
     transformed*=smoothstep(0.,.09,age)*(1.-smoothstep(.76,1.,age));
@@ -66,6 +73,8 @@ export function createMeadowMaterial(kind: Plant, wind: MeadowWind, reach: THREE
     material.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, {
             drift: wind.drift,
+            pressure: wind.pressure,
+            grass: { value: kind === 'Grass' },
             leafSeason: wind.season,
             blossom: { value: kind === 'Flowers' },
             tree: { value: pine },
@@ -77,7 +86,7 @@ export function createMeadowMaterial(kind: Plant, wind: MeadowWind, reach: THREE
             loose: { value: kind === 'Leaf' }
         });
         shader.vertexShader = meadowWind +
-            'uniform int leafSeason; uniform bool tree, blossom; uniform vec2 focus; uniform float reach, drift, lag, stem, flex; uniform bool loose;\n' +
+            'uniform vec4 pressure; uniform bool grass; uniform int leafSeason; uniform bool tree, blossom; uniform vec2 focus; uniform float reach, drift, lag, stem, flex; uniform bool loose;\n' +
             shader.vertexShader.replace('#include <color_vertex>', foliage).replace('#include <begin_vertex>', bend);
     };
     return material;

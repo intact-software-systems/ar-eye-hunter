@@ -256,3 +256,17 @@ it('keeps pine shadows on the same gust and fade as the crowns and releases thei
         dispose();
     }
 });
+
+it('bends grass only at grounded feet and lets the trail recover', () => {
+    const { meadow } = openMeadow();
+    const world = createTerrain('Grasslands', 256, 715);
+    meadow.open(world, SPAWN);
+    const feet = { x: 2, z: 3, y: groundLevel(world, { x: 2, z: 3 }) };
+    meadow.step(feet, 10);
+    expect(meadow.pressure.value.z).toBe(1);
+    meadow.step({ ...feet, y: feet.y + 1 }, 40);
+    expect(meadow.pressure.value.z).toBeCloseTo(.5);
+    meadow.step(undefined, 71);
+    expect(meadow.pressure.value.z).toBe(0);
+    meadow.dispose();
+});

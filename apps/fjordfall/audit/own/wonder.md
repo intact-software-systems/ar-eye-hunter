@@ -29,3 +29,18 @@ change, checked that returning to the original restored the picture, then
 kept both edits and reversed them with one Undo. Existing checks covered
 Low and High quality, portrait and landscape, offline day and night
 previews, and saving the applied finish. Review found no blocking issue.
+
+## 5D–E · Ground and shelter
+
+A test for grass underfoot found no way to press the blades. The shader
+now uses one grounded step, its elevation and a one-second recovery.
+Airborne feet release the blades. Snow retains its capped instanced
+footprints and water its existing ripples. Review prompted immediate
+clearing on pause or reduced motion. None of these effects edits terrain.
+
+The cabin test originally found no cutaway. During a seated greeting the
+roof lifts out of view. Two pools of warm light are baked into vertex
+colours just above the floor, including on Low. The view uses the same
+window positions, chairs and camera. No new light slots or automatic
+camera movement. The roof returns when the visit ends. All 31 checks
+across the five affected scene files passed before the pause refinement.

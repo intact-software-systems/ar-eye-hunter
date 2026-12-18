@@ -85,12 +85,17 @@ export function createCompanionHouse(design: CompanionHouse, lighting: 'preview'
     const blocks = new LandscapeBlocks();
     const colour = paint[design.paint];
     addCabin(blocks, colour);
-    addRoof(blocks, design.roof, colour);
+
     addDecoration(blocks, design.left, -1);
     addDecoration(blocks, design.right, 1);
 
     const house = new THREE.Group();
     house.add(blocks.createMesh(null));
+    const tiles = new LandscapeBlocks();
+    addRoof(tiles, design.roof, colour);
+    const roof = tiles.createMesh(null);
+    roof.name = 'Cabin roof';
+    house.add(roof, windowLight());
     house.add(gateLeaf(-1, colour), gateLeaf(1, colour));
     setCabinGate(house, 1);
     house.updateMatrixWorld();
@@ -113,6 +118,31 @@ export function createCompanionHouse(design: CompanionHouse, lighting: 'preview'
     }
     house.add(panes);
     return house;
+}
+
+// Bake two pools of window light into the floor. No extra light slots on Low.
+function windowLight() {
+    const floor = new THREE.PlaneGeometry(3.6, 2, 18, 10).rotateX(-Math.PI / 2);
+    const vertices = floor.getAttribute('position');
+    const colours = [];
+    for (let i = 0; i < vertices.count; i++) {
+        const radius = Math.hypot((Math.abs(vertices.getX(i)) - 1.11) / .72, (vertices.getZ(i) + .48) / 1.23);
+        const light = .4 * Math.max(0, 1 - radius) ** 2;
+        colours.push(light, .55 * light, .16 * light);
+    }
+    floor.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+    const glow = new THREE.Mesh(
+        floor,
+        new THREE.MeshBasicMaterial({
+            vertexColors: true,
+            transparent: true,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending
+        })
+    );
+    glow.name = 'Window light';
+    glow.position.y = .007;
+    return glow;
 }
 
 function addCabin(blocks: LandscapeBlocks, colour: number) {

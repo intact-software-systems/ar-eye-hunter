@@ -9,6 +9,7 @@ type Sitter = Pick<CreationMesh, 'root' | 'item'>;
 
 export class CabinVisit {
     private readonly house: THREE.Group;
+    private readonly roof: THREE.Object3D | undefined;
     private readonly furniture: ReturnType<typeof cabinFurniture>;
     private readonly away: boolean;
     private readonly point = new THREE.Vector3();
@@ -16,6 +17,7 @@ export class CabinVisit {
 
     constructor(house: THREE.Group, design: CompanionHouse, away: boolean) {
         this.house = house;
+        this.roof = house.getObjectByName('Cabin roof');
         this.furniture = cabinFurniture(design);
         this.away = away;
     }
@@ -26,6 +28,9 @@ export class CabinVisit {
         const distance = Math.hypot(x - home.x, z - home.z);
         const opening = this.away ? 1 : Math.max(greeting, Math.min(1, distance / .42));
         setCabinGate(this.house, opening);
+        if (this.roof) {
+            this.roof.visible = this.away || !guest || greeting < .5 || distance >= .42;
+        }
         if (this.away || distance >= .42) {
             return;
         }

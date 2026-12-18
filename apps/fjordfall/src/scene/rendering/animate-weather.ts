@@ -46,6 +46,8 @@ export function drawWeather(stage: SceneStage, { center, seconds, level, reduced
     for (const plant of stage.garden) {
         plant.draw(stage.daylight.precipitation, seconds, reduced);
     }
+    const walker = resolveWalkerFeet(stage.lastPlay, stage.walker);
+    stage.meadow.step(walker, stage.playing && !depth && !reduced ? stage.lastPlay?.tick : undefined);
     stage.weather.draw(
         stage.playing && !depth ? stage.terrain : undefined,
         {
@@ -57,7 +59,7 @@ export function drawWeather(stage: SceneStage, { center, seconds, level, reduced
             tick: stage.lastPlay?.tick ?? 0,
             weather: stage.daylight.precipitation,
             explorer: stage.avatars.children.find((avatar) => avatar instanceof ExplorerModel)?.position,
-            walker: resolveWalkerFeet(stage.lastPlay, stage.walker),
+            walker,
             companion: stage.greeting ? stage.objects.get(stage.greeting.id) : undefined
         },
         stage.objects.values()

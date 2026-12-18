@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { groundLevel, type Cell } from '../../../terrain/voxel-world.ts';
 
 import type { ThreeRigidModels } from '../../../../../../packages/game-assets/three/three-rigid-models.ts';
 
@@ -52,6 +53,26 @@ export class Meadow {
         return this.blooms;
     }
     private readonly models: ThreeRigidModels;
+    readonly pressure = new THREE.Uniform(new THREE.Vector4(0, 0, 0, 0));
+    private contact = -Infinity;
+    step(feet: Cell | undefined, tick: number | undefined) {
+        const spot = this.pressure.value;
+        if (tick === undefined) {
+            this.contact = -Infinity;
+            spot.z = 0;
+            return;
+        }
+        if (this.world && feet && Math.abs(groundLevel(this.world, feet) - feet.y) < .015) {
+            this.contact = tick;
+            spot.set(feet.x, feet.z, 1, feet.y);
+        }
+        else {
+            if (tick < this.contact) {
+                this.contact = -Infinity;
+            }
+            spot.z = Math.max(0, 1 - (tick - this.contact) / 60);
+        }
+    }
     private readonly wind: MeadowWind;
     private readonly refresh: () => void;
     private readonly patches = new Map<string, ReturnType<typeof computeMeadow>>();
@@ -67,6 +88,7 @@ export class Meadow {
 
     constructor(daylight: Daylight, models: ThreeRigidModels, refresh: () => void) {
         this.wind = {
+            pressure: this.pressure,
             drift: daylight.atmosphere.material.uniforms.drift,
             season: new THREE.Uniform(0),
             focus: new THREE.Uniform(new THREE.Vector2())
@@ -80,6 +102,8 @@ export class Meadow {
             return;
         }
         this.world = world;
+        this.contact = -Infinity;
+        this.pressure.value.z = 0;
         this.spawn = spawn;
         this.patches.clear();
         this.chunks = undefined;

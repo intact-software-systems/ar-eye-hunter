@@ -81,3 +81,14 @@ it('moving the chair moves the sitter and walking away opens the gate', () => {
     expect(owner.root.position.x).toBe(7);
     expect(Math.abs(gate.rotation.y)).toBeCloseTo(Math.PI / 2);
 });
+
+it('reveals the lit floor when friends meet, then restores the painted roof', () => {
+    const { house, owner, guest } = setup();
+    const visit = new CabinVisit(house, design, false);
+    const roof = house.getObjectByName('Cabin roof');
+    visit.present(owner, guest, 1);
+    expect(roof?.visible).toBe(false);
+    expect(house.getObjectByName('Window light')?.visible).toBe(true);
+    visit.present(owner, undefined, 0);
+    expect(roof?.visible).toBe(true);
+});
