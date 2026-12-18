@@ -32,10 +32,10 @@ export interface RallarMessageOrder {
  * message is dropped as late if it still arrives: `held-message-deadline`, a later message could be held no longer
  * without passing its own deadline; `channel-wait-cap`, `held-message-cap` and `held-byte-cap`, a later message was
  * held as long, or the stream held as much, as the page allows; `stream-cap`, the page follows no more streams.
- * `held-message-expired`: the position arrived past its own deadline, or its deadline passed while it waited behind its
- * stream's listeners and gap handlers, so it was not handed over. The sorter's decision never depends on when its
- * release timer ran; a listener's run time counts as the page's own clock measures it, which includes other page work
- * that runs while it awaits, such as another stream's listener.
+ * `held-message-expired`: the position arrived past its own deadline, or its deadline passed while it waited for its
+ * turn, so it was not handed over. The wait does not count the time its release timer ran late; it counts its stream's
+ * listeners and gap handlers, and the page work before its turn started, as the page's own clock measures them, which
+ * includes other page work that runs while a listener awaits, such as another stream's listener.
  */
 export type RallarMessageOrderGapReason =
     | 'ended-at-sender'

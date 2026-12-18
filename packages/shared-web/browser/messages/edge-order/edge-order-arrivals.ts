@@ -88,7 +88,7 @@ export namespace EdgeOrderArrivals {
          * it throws once that connect is gone. Its timers are the page's.
          */
         readonly timers: Timers;
-        /** The page's own monotonic clock: a turn's run time is a duration, so it needs no server clock. */
+        /** The page's own monotonic clock: a turn's wait and run time are durations, so they need no server clock. */
         nowMonotonicMs(): number;
         readInboundDiagnostics(): ALInboundRuntimeDiagnosticsSink;
         /** Runs the listeners of the carrier the message came over. Never rejects. */

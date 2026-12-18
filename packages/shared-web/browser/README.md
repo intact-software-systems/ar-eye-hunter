@@ -480,9 +480,10 @@ Message ownership is concentrated under [`messages/`](./messages/):
     released message goes to the listeners of the carrier it arrived on. One stream's messages are handed over
     one at a time, through [KeyedSerialRuns](../../shared/resilience/keyed-serial-runs.ts): an async listener
     finishes a message before any listener is given the next of that stream, and another stream's turns do not
-    wait for it. A message whose deadline passes while it waits behind its stream's listener is not handed over:
-    its position is a `held-message-expired` gap. The receiver decides each release for the instant it planned
-    it, never before the message arrived, and judges each turn on that planned timeline, with its run time
+    wait for it. A message whose deadline passes while it waits for its turn is not handed over: its position is
+    a `held-message-expired` gap. The receiver decides each release for the instant it planned it, never before
+    the message arrived, and [computeEdgeOrderTurnStart](./messages/edge-order/compute-edge-order-turn-start.ts)
+    places each turn on that planned timeline, with the turns before it and the page work before it started
     measured on the page's own monotonic clock: a release timer that runs late gives the application what an
     on-time one would have, only later. What that still leaves is in the
     [API reference, Edge Order](../../../docs/rallar-api-reference.md#edge-order) ("A release timer that runs

@@ -2447,16 +2447,16 @@ is per channel, sender and room, so one stream id that reaches the page in two
 rooms is two streams. A stamped arrival whose envelope names no room belongs
 to no stream and is dropped as `unwrapped`.
 
-| Reason                  | What happened                                                                                                                                                          |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ended-at-sender`       | The sender said the send is over: refused, cancelled, past its deadline or acknowledged by the recipients it had, or nothing retries it and a later message came first |
-| `cannot-arrive`         | The time the sender gave the message to arrive has passed                                                                                                              |
-| `held-message-deadline` | A later message could wait no longer without passing its own deadline                                                                                                  |
-| `channel-wait-cap`      | A later message was held for the channel's `orderGapWaitMs`                                                                                                            |
-| `held-message-cap`      | The stream held more than 256 messages waiting                                                                                                                         |
-| `held-byte-cap`         | The stream held more than 1 MiB of messages waiting                                                                                                                    |
-| `stream-cap`            | The page followed 256 streams and a new one pushed this one out while it held messages                                                                                 |
-| `held-message-expired`  | The message arrived past its own deadline, or its deadline passed while it waited behind its stream's listeners and gap handlers                                       |
+| Reason                  | What happened                                                                                                                                                               |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ended-at-sender`       | The sender said the send is over: refused, cancelled, past its deadline or acknowledged by the recipients it had, or nothing retries it and a later message came first      |
+| `cannot-arrive`         | The time the sender gave the message to arrive has passed                                                                                                                   |
+| `held-message-deadline` | A later message could wait no longer without passing its own deadline                                                                                                       |
+| `channel-wait-cap`      | A later message was held for the channel's `orderGapWaitMs`                                                                                                                 |
+| `held-message-cap`      | The stream held more than 256 messages waiting                                                                                                                              |
+| `held-byte-cap`         | The stream held more than 1 MiB of messages waiting                                                                                                                         |
+| `stream-cap`            | The page followed 256 streams and a new one pushed this one out while it held messages                                                                                      |
+| `held-message-expired`  | The message arrived past its own deadline, or its deadline passed while it waited for its turn: behind its stream's listeners, gap handlers and page work, not a late timer |
 
 After any reason but `held-message-expired`, a skipped message that still
 arrives is dropped as late.
@@ -2469,26 +2469,36 @@ message arrives or the connect ends while its clock can be read, gives the
 application what an on-time one would have, only later: a message or gap it
 releases is given to the listeners and gap handler in its place in the stream
 when its turn runs. Each turn of a stream's listeners and gap handler is placed
-on that planned timeline: it starts at the instant it was decided for, or where
-the stream's turn before it ended, and lasts as long as the listener or handler
-ran on the page's own monotonic clock (`performance.now()`), whatever the
-connect's clock does meanwhile. The sorter's decision never depends on when the
-timer ran; a turn's judgement forgives the timer's lateness and counts listener
-run time as measured, so a message whose deadline passes behind a slow listener
-is still `held-message-expired`. A turn that starts once the connect's clock is
-gone is judged on the same timeline, as neither its start nor its run time
-needs that clock. The application can so be handed a message past its deadline
-by at most the time the stream's release timers ran late, as long as the
-connect's clock keeps pace with the page's own; a refresh that steps the
-connect's clock forward meanwhile adds that step. An application that must not
-act on a message past its deadline compares
+on that planned timeline. It starts at the instant it was decided for, or where
+the stream's turn before it ended if that is later, plus the time the page took
+to start it once it was queued and the turn before had ended; it lasts as long
+as the listener or handler ran. Both times are measured on the page's own
+monotonic clock (`performance.now()`), so page work between two turns counts as
+a listener's own run does. The turn before is placed no later than the
+connect's clock read when the turn was queued, carried on the page's clock to
+the instant the turn was ready: a refresh that steps that clock back while the
+stream is idle does not leave the stream's next turn on the old clock's
+timeline, and a step back after the turn was queued is not read, so it moves no
+turn earlier. The sorter's decision never depends on when the timer ran; a
+turn's judgement forgives the timer's lateness and counts the rest of its wait,
+so a message whose deadline passes behind a slow listener is still
+`held-message-expired`. A turn that starts once the connect's clock is gone is
+judged on the same timeline, as neither its start nor its run time needs that
+clock. The application can so be handed a message past its deadline by at most
+the time the stream's release timers ran late, as long as the connect's clock
+keeps pace with the page's own from the turn's decision on. A refresh that steps
+the connect's clock forward meanwhile adds that step; a step back never does. An
+application that must not act on a message past its deadline compares
 `message.raw.constraints.expiresAtMs` with its own clock in its listener.
 
-What remains. Run time is measured on the page's own clock, so page work that
-runs while a stream's listener is awaiting counts as that listener's: another
-stream's listener, or the backlog left by the long task that made the timer
-late. A message an on-time timer would have handed over can then be
-`held-message-expired`. A page that is hidden, frozen or starved past the
+What remains. Run time and waits are measured on the page's own clock, so page
+work that runs while a stream's listener is awaiting, or between two of its
+turns, counts against that stream: another stream's listener, or the backlog
+left by the long task that made the timer late. A message an on-time timer
+would have handed over can then be `held-message-expired`. A step back of the
+connect's clock after a turn was queued is not read either, so that turn's
+message can be `held-message-expired` although the stepped clock says its
+deadline has not passed. A page that is hidden, frozen or starved past the
 clock's validity loses its connect's clock: the connect ends and what the page
 held is dropped (`edge-order-held-dropped`) without its due timers settled. A
 disconnect the application calls, or a socket another page of the session
