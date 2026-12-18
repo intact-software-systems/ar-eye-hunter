@@ -217,6 +217,47 @@ describe('a session whose app holds a copy past the copy\'s lifetime', () => {
     });
 });
 
+describe('a session whose app holds a copy that names no lifetime past its slot\'s end', () => {
+    // The page keeps a copy that names no lifetime for 5 s: its slot ends then, inside the claim on 2 made at 0, and the
+    // claim keeps it until the lease ends, as it keeps a copy's lifetime. 3 is admitted at 4.5 s, so its slot outlives 2's.
+    const retention = { durableEffectTtlMs: 5_000 };
+
+    it.each(STORAGES)('on %s, with one tab, completes the copy the handler returns after its slot\'s end, then delivers 3', async (storage) => {
+        const hold = createHold(2);
+        const notices = createHoldingPage(`held-no-lifetime-one-tab-${storage}`, storage, hold, { retention });
+        await admit(notices.page, { seq: 1, priorSeq: 0, ttlMs: null });
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: null });
+        await runUntil(notices.page, 4_500);
+        await admit(notices.page, { seq: 3, priorSeq: 2, ttlMs: null });
+        await runUntil(notices.page, 7_500);
+        expect(hold.claimedAtMs()).toBe(0);
+        expect(notices.heard).toEqual([1, 2]);
+        hold.end();
+        await runUntil(notices.page, 12_000);
+
+        expect(notices.heard).toEqual([1, 2, 'handled 2', 3]);
+    });
+
+    it.each(STORAGES)('on %s, with two tabs, tells nothing of the copy and hands 3 to no one while the claim lasts', async (storage) => {
+        const hold = createHold(2);
+        const holding = createHoldingPage(`held-no-lifetime-two-tabs-${storage}`, storage, hold, { retention });
+        await admit(holding.page, { seq: 1, priorSeq: 0, ttlMs: null });
+        await admit(holding.page, { seq: 2, priorSeq: 1, ttlMs: null });
+        await runUntil(holding.page, 0);
+        const admitting = createNoticePage(`held-no-lifetime-two-tabs-admitting-${storage}`, storage, {
+            tabOf: holding
+        });
+        setPageTime(admitting.page, 4_500);
+        await admit(admitting.page, { seq: 3, priorSeq: 2, ttlMs: null });
+        await runTabsUntil([admitting.page, holding.page], 7_500);
+        expect(holding.heard).toEqual([1, 2]);
+        hold.end();
+        await runTabsUntil([admitting.page, holding.page], 12_000);
+
+        expect(holding.heard).toEqual([1, 2, 'handled 2', 3]);
+    });
+});
+
 describe('a session whose app holds a copy for longer than the page\'s lease on it', () => {
     // The stated limit of D3, as on main: a claim is never renewed, so a handler slower than the lease is not waited for
     // past it, and its return, 15 s after the claim, changes nothing. The copy's lifetime ended inside the lease. A second
