@@ -26,8 +26,8 @@ export class ALOutboundServerControlAdmission {
         this.#input = input;
     }
 
-    async admit(control: ALMessage): Promise<ALOutboundControlAdmissionResult> {
-        return await this.toOwner(control).admit(control);
+    async admit(control: ALMessage, arrivedAtMs: number): Promise<ALOutboundControlAdmissionResult> {
+        return await this.toOwner(control).admit(control, arrivedAtMs);
     }
 
     async replay(payload: ALOutboundPendingControl, claimRun: ALWorkClaimRun): Promise<ALWorkOutcome> {
