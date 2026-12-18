@@ -26,7 +26,7 @@ interface Receiver {
 /** A page that listens on both carriers and records what its listeners were given, in order. */
 function createReceiver(
     sessionId: string,
-    handle: (move: EdgeOrderTestMove) => void | Promise<void> = () => {},
+    handle: (move: EdgeOrderTestMove, page: EdgeOrderPage) => void | Promise<void> = () => {},
     onOrderGap: RallarRoomMessageChannelDefinition['onOrderGap'] = undefined
 ): Receiver {
     const page = createEdgeOrderPage({ sessionId });
@@ -34,7 +34,7 @@ function createReceiver(
     const channel = page.messages.room<EdgeOrderTestMove>({ ...EDGE_ORDER_TEST_MOVES, onOrderGap });
     const record = async (payload: EdgeOrderTestMove, message: { order?: { stream: string; position: number; }; }) => {
         seen.push({ n: payload.n, stream: message.order?.stream, position: message.order?.position });
-        await handle(payload);
+        await handle(payload, page);
     };
     channel.onWs(record);
     channel.onRtc(record);
@@ -97,20 +97,17 @@ async function runForMs(ms: number): Promise<void> {
 }
 
 /**
- * How deep after a listener returns the page work it does not await can start and still run before the stream's next
- * turn: to 10 it runs inside the listener's turn, from 11 to 16 between the two turns; deeper, the next turn has
- * started.
+ * Page work that runs `ms` on the page's clock between a listener's turn and its stream's next one. The listener
+ * starts it as it returns: the page's first read of its own clock after that is where the listener's turn ends.
  */
-const PAGE_WORK_DEPTHS = Array.from({ length: 17 }, (_, depth) => depth);
+function runPageWorkAfterTurn(page: EdgeOrderPage, ms: number): void {
+    page.afterNextOwnClockRead(() => vi.setSystemTime(Date.now() + ms));
+}
 
-/** Page work a listener starts and does not await: `depth` microtasks later, it runs `ms` on the page's clock. */
-function startPageWorkLater(depth: number, ms: number): void {
-    void (async () => {
-        for (let hop = 0; hop < depth; hop += 1) {
-            await Promise.resolve();
-        }
-        vi.setSystemTime(Date.now() + ms);
-    })();
+/** Page work a listener awaits: it runs `ms` on the page's clock inside the listener's turn. */
+async function runPageWorkInTurn(ms: number): Promise<void> {
+    await Promise.resolve();
+    vi.setSystemTime(Date.now() + ms);
 }
 
 function toGap(fromPosition: number, reason: string): ReturnType<typeof expect.objectContaining> {
@@ -362,27 +359,30 @@ describe('edge order: hand-over, one stream at a time', () => {
         expect(readEdgeOrderDrops(bob.page)).toEqual([toGap(2, 'held-message-expired')]);
     });
 
-    it.each(PAGE_WORK_DEPTHS)(
-        'counts page work that runs between a stream\'s turns: it starts %i microtasks after the listener returns',
-        async (depth) => {
-            const bob = createReceiver('bob-session', (move) => {
-                if (move.n === 1) {
-                    startPageWorkLater(depth, 3_000);
-                }
-            });
-            const alice = createEdgeOrderPage({ sessionId: 'alice-session' });
-            const channel = alice.messages.room<EdgeOrderTestMove>(EDGE_ORDER_TEST_MOVES);
-            await channel.sendWs({ n: 1 });
-            await channel.sendWs({ n: 2 }, { ttlMs: 2_000 });
+    it('counts page work that runs between a stream\'s turns', async () => {
+        const release = Promise.withResolvers<void>();
+        const bob = createReceiver('bob-session', async (move, page) => {
+            if (move.n === 1) {
+                await release.promise;
+                runPageWorkAfterTurn(page, 3_000);
+            }
+        });
+        const alice = createEdgeOrderPage({ sessionId: 'alice-session' });
+        const channel = alice.messages.room<EdgeOrderTestMove>(EDGE_ORDER_TEST_MOVES);
+        await channel.sendWs({ n: 1 });
+        await channel.sendWs({ n: 2 }, { ttlMs: 2_000 });
+        const delivered = [bob.page.deliver('ws', alice.sent.ws[0]), bob.page.deliver('ws', alice.sent.ws[1])];
+        await settleTurns();
 
-            // Both arrive at 1 000 000, and no timer is involved: 2's turn comes 3 s on, past its deadline.
-            await Promise.all([bob.page.deliver('ws', alice.sent.ws[0]), bob.page.deliver('ws', alice.sent.ws[1])]);
-            await settleTurns();
+        // Both arrived at 1 000 000, and no timer is involved: 1's listener returns at once, and the page then works
+        // 3 s before 2's turn, past its deadline.
+        release.resolve();
+        await Promise.all(delivered);
+        await settleTurns();
 
-            expect(movesOf(bob)).toEqual([1]);
-            expect(readEdgeOrderDrops(bob.page)).toEqual([toGap(2, 'held-message-expired')]);
-        }
-    );
+        expect(movesOf(bob)).toEqual([1]);
+        expect(readEdgeOrderDrops(bob.page)).toEqual([toGap(2, 'held-message-expired')]);
+    });
 
     it('hands over a message that waited behind nothing after the server clock stepped back while the stream was idle', async () => {
         const bob = createReceiver('bob-session');
@@ -402,15 +402,20 @@ describe('edge order: hand-over, one stream at a time', () => {
         expect(readEdgeOrderDrops(bob.page)).toEqual([]);
     });
 
-    it.each(PAGE_WORK_DEPTHS)(
-        'judges a turn decided after a step back by the stepped clock, wherever the page work before it lands: %i microtasks deep',
-        async (depth) => {
+    it.each(['between the turns', 'inside the listener'])(
+        'judges a turn decided after a step back by the stepped clock when the page work before it runs %s',
+        async (where) => {
             const release = Promise.withResolvers<void>();
-            const bob = createReceiver('bob-session', async (move) => {
-                if (move.n === 1) {
-                    await release.promise;
-                    startPageWorkLater(depth, 300);
+            const bob = createReceiver('bob-session', async (move, page) => {
+                if (move.n !== 1) {
+                    return;
                 }
+                await release.promise;
+                if (where === 'inside the listener') {
+                    await runPageWorkInTurn(300);
+                    return;
+                }
+                runPageWorkAfterTurn(page, 300);
             });
             const alice = createEdgeOrderPage({ sessionId: 'alice-session' });
             const channel = alice.messages.room<EdgeOrderTestMove>(EDGE_ORDER_TEST_MOVES);
@@ -631,6 +636,49 @@ describe('edge order: hand-over, one stream at a time', () => {
             expect(readEdgeOrderDrops(bob.page)).toEqual([toGap(2, 'held-message-deadline'), ...expired]);
         }
     );
+
+    it('keeps a stream\'s timeline by where its latest turn ended, not its first', async () => {
+        const aliceListener = Promise.withResolvers<void>();
+        const lastOtherListener = Promise.withResolvers<void>();
+        let firstMoves = 0;
+        const bob = createReceiver('bob-session', async (move) => {
+            if (move.n === 2) {
+                await aliceListener.promise;
+            }
+            if (move.n === 1 && ++firstMoves === 513) {
+                await lastOtherListener.promise;
+            }
+        });
+        // Alice sends 1 and 2 over WS, 3 that is lost, and 4 over RTC that lives 2 s.
+        const alice = createEdgeOrderPage({ sessionId: 'alice-session' });
+        const [first, second] = await sendMoves(alice, [1, 2, 3]);
+        await alice.messages.room<EdgeOrderTestMove>(EDGE_ORDER_TEST_MOVES).sendRtc({ n: 4 }, { ttlMs: 2_000 });
+        const [fourth] = alice.sent.rtc;
+        await bob.page.deliver('ws', first);
+        await bob.page.deliver('rtc', fourth);
+        // Alice's first turn has ended; then 511 other streams' turns end, and one more stream's listener runs on.
+        const deliveredOthers = Array.from({ length: 512 }, async (_, index) =>
+            await bob.page.deliver('ws', {
+                ...first,
+                id: { ...first.id, senderId: `other-session-${index}`, msgId: crypto.randomUUID() }
+            }));
+        const deliveredSecond = bob.page.deliver('ws', second);
+        await settleTurns();
+
+        // Alice's listener of 2 ends at 4's deadline, past the instant 4's turn is planned for; then the last other
+        // stream's turn ends, after hers.
+        vi.setSystemTime(fourth.constraints?.expiresAtMs ?? Number.NaN);
+        aliceListener.resolve();
+        await deliveredSecond;
+        lastOtherListener.resolve();
+        await Promise.all(deliveredOthers);
+        vi.setSystemTime(Date.now() + WAKE_LATE_BY_MS);
+        await vi.advanceTimersByTimeAsync(10_000);
+
+        // Alice's turn ended second most recently: her timeline is kept, and 4's turn starts where 2's ended.
+        expect(movesOf(bob).filter((n) => n !== 1)).toEqual([2]);
+        expect(readEdgeOrderDrops(bob.page)).toEqual([toGap(3, 'held-message-deadline'), toGap(4, 'held-message-expired')]);
+    });
 
     it('keeps one stream\'s messages one at a time, each listener finished before the next starts', async () => {
         const steps: string[] = [];

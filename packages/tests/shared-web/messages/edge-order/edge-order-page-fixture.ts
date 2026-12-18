@@ -85,6 +85,8 @@ export interface EdgeOrderPage {
     reconnect(): void;
     /** A refresh moves the connect's server clock estimate by `byMs` against the page's own clock. */
     stepServerClock(byMs: number): void;
+    /** Runs `run` right after the page's next read of its own clock, before what read it goes on. */
+    afterNextOwnClockRead(run: () => void): void;
     /** Each call to connect waits for the next resolver a test queued here; with none queued it resolves at once. */
     readonly heldConnects: Array<Promise<void>>;
     /** The page's current room, none until a test sets one; a test may change it while a connect is held. */
@@ -154,6 +156,7 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
     const currentRoom: EdgeOrderPage['currentRoom'] = { ref: undefined };
     const defaultRoom: EdgeOrderPage['defaultRoom'] = { ref: undefined };
     const unresolvedRoomIds = new Set<string>();
+    const afterOwnClockReads: Array<() => void> = [];
     const controller = new BrowserRallarMessagesController({
         creation: {
             createUnicast: newALUnicastMessage,
@@ -169,7 +172,11 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
         timers: createDefaultTimers(),
         // The page's own clock is the fake Date: `vi.setSystemTime` stands for a page too busy to run its timers,
         // and a faked `performance.now` would not see that time pass.
-        nowMonotonicMs: () => Date.now(),
+        nowMonotonicMs: () => {
+            const nowMs = Date.now();
+            afterOwnClockReads.shift()?.();
+            return nowMs;
+        },
         newEdgeOrderStreamId: crypto.randomUUID.bind(crypto),
         wsInbox: {
             subscribe: (subscriber) => {
@@ -263,6 +270,9 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
         },
         stepServerClock: (byMs) => {
             serverClock.offsetMs += byMs;
+        },
+        afterNextOwnClockRead: (run) => {
+            afterOwnClockReads.push(run);
         }
     };
 }
