@@ -1,0 +1,19 @@
+dialog.finish-drawing[open] {
+    display:flex;
+    flex-direction:column;
+    background:#153049;
+    border:1px solid #698fa4;
+    border-radius:16px;
+    width:min(96vw,600px);
+    height:min(96dvh,720px);
+    padding:6px;
+    gap:6px;
+}
+.finish-drawing > div { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; }
+.finish-drawing > section { position:relative; flex:1; background:radial-gradient(#c0d6e6,#4d718d); border-radius:12px; }
+.finish-drawing canvas { position:absolute; inset:0; height:100%; width:100%; }
+.finish-drawing button { min-height:44px; padding:3px; font-size:14px; }
+.finish-drawing button[aria-pressed=true] { color:#102a37; background:var(--mint); }
+@media(max-height:430px){
+    .finish-drawing > div:last-child { grid-template-columns:repeat(5,1fr); }
+}

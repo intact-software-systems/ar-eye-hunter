@@ -81,3 +81,20 @@ outermost layer. All four journeys passed on WebKit and Chromium after
 rerunning the cheek check alone when concurrent runners removed a trace.
 Review found that cancelling an orbit could leave a stale marker. Cancel
 now restores the angle as well as the earlier patch.
+
+## 1E–F · Finish and dress
+
+Open Paint → Try finishes. Turn the preview and compare Soft, Wild,
+Wooden, Magical and Mechanical. Fur and scales are extra surface options.
+Keep applies the treatment to eligible colours. Cancel leaves the model
+untouched. These use the existing material effects and painted detail.
+
+In Shape by touch, choose Scarf, pick a colour and touch a row. The band
+follows connected blocks around the body. A row crossing a locked layer
+or part boundary refuses the edit. Existing face paint wins. For eyes
+and mouths, use the existing Bring to life controls and pick a spot.
+A chair can wear a scarf without acquiring a face.
+
+WebKit first failed to find both new controls. Three journeys then
+passed including the existing manual face placement check. This checks
+interaction and saved output. Visual preference still needs players.

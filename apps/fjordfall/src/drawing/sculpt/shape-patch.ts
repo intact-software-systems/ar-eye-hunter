@@ -1,13 +1,15 @@
 import type { Drawing } from '../../layers/drawing-layers.ts';
 import { lockedDrawingBlocks } from '../../layers/locked-drawing-blocks.ts';
+import { wrapScarf } from '../../materials/wrap-scarf.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { adjacentCell, AREA, computeVolume, GRID_SIZE, type SceneHit } from '../extrusion.ts';
 import { remapPull, sculptStroke, type BlockStroke } from './block-stroke.ts';
 import { computeSilhouette } from './silhouette.ts';
 
-export const gestures = ['Pull / push', 'Inflate', 'Smooth', 'Pinch', 'Stretch', 'Bend', 'Join'] as const;
+export const gestures = ['Pull / push', 'Inflate', 'Smooth', 'Pinch', 'Stretch', 'Bend', 'Join', 'Scarf'] as const;
 export interface ShapeSettings {
     readonly gesture: typeof gestures[number];
+    readonly scarfInk: number;
     readonly mirror: boolean;
     readonly protect: boolean;
 }
@@ -18,6 +20,9 @@ export interface PatchEdit extends ShapeSettings {
 
 export function computeShapePatch(item: WorldObject, source: Drawing | undefined, edit: PatchEdit) {
     const { amount, hit, gesture, mirror, protect } = edit;
+    if (gesture === 'Scarf') {
+        return wrapScarf(item, source, { block: hit.block, ink: edit.scarfInk, width: 1 + Math.max(0, amount) });
+    }
     if (!amount) {
         return item;
     }

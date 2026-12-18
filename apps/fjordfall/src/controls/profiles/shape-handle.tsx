@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { Raycaster, Vector2 } from 'three';
+import { colourNames } from '../../drawing/palette.ts';
 
 import { computeVolume, type SceneHit } from '../../drawing/extrusion.ts';
 import { computeShapePatch, gestures, type ShapeSettings } from '../../drawing/sculpt/shape-patch.ts';
@@ -136,24 +137,36 @@ function PatchOptions(
             >
                 {gestures.map((name) => <option key={name}>{name}</option>)}
             </select>
-            {outline ? <small>Move the tip up or down on the drawing.</small> : (
-                <>
-                    <label>
-                        <input
-                            type="checkbox"
-                            checked={mirror}
-                            onChange={(e) => change({ ...settings, mirror: e.target.checked })}
-                        />Mirror pair
-                    </label>
-                    <label>
-                        <input
-                            type="checkbox"
-                            checked={protect}
-                            onChange={(e) => change({ ...settings, protect: e.target.checked })}
-                        />Keep hard edges
-                    </label>
-                </>
-            )}
+            {gesture === 'Scarf'
+                ? (
+                    <select
+                        aria-label="Scarf colour"
+                        value={settings.scarfInk}
+                        onChange={(e) => change({ ...settings, scarfInk: Number(e.target.value) })}
+                    >
+                        {colourNames.map((colour, i) => <option key={colour} value={i + 1}>{colour}</option>)}
+                    </select>
+                )
+                : outline
+                ? <small>Move the tip up or down on the drawing.</small>
+                : (
+                    <>
+                        <label>
+                            <input
+                                type="checkbox"
+                                checked={mirror}
+                                onChange={(e) => change({ ...settings, mirror: e.target.checked })}
+                            />Mirror pair
+                        </label>
+                        <label>
+                            <input
+                                type="checkbox"
+                                checked={protect}
+                                onChange={(e) => change({ ...settings, protect: e.target.checked })}
+                            />Keep hard edges
+                        </label>
+                    </>
+                )}
         </div>
     );
 }
@@ -208,7 +221,12 @@ function ShapeDialog(props: ShapeDialogProps) {
     const editor = useDrag(props);
     const { failed, patch, select } = editor;
     const amount = patch?.amount ?? 0;
-    const [settings, change] = useState<ShapeSettings>({ gesture: 'Pull / push', mirror: false, protect: false });
+    const [settings, change] = useState<ShapeSettings>({
+        gesture: 'Pull / push',
+        scarfInk: 4,
+        mirror: false,
+        protect: false
+    });
     const result = useMemo(() => patch ? computeShapePatch(item, source, { ...settings, ...patch }) : item, [
         patch,
         source,
@@ -217,7 +235,13 @@ function ShapeDialog(props: ShapeDialogProps) {
     ]);
     const next = typeof result === 'string' ? item : result;
     const base = next.sketch;
-    const label = amount > 0 ? 'Pull ' + amount : amount < 0 ? 'Push ' + Math.abs(amount) : 'Drag up or down';
+    const label = settings.gesture === 'Scarf'
+        ? 'Tap the neck · Pull to widen'
+        : amount > 0
+        ? 'Pull ' + amount
+        : amount < 0
+        ? 'Push ' + Math.abs(amount)
+        : 'Drag up or down';
     return (
         <dialog className="shape-handle" ref={ref} aria-label="Shape by touch" onCancel={close}>
             <div className="row">

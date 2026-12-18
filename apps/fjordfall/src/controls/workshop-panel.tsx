@@ -18,6 +18,7 @@ import { Depth } from '../drawing/depth.tsx';
 import { Swatches } from '../drawing/drawing-tools.tsx';
 import { EditFace } from '../drawing/face-workshop.tsx';
 import { ChallengeGoalContext, useWorkshopStep } from '../drawing/guide/challenge-hints.tsx';
+import { FinishDrawing } from '../materials/finish-drawing.tsx';
 import { MagicPaint } from '../materials/magic-paint.tsx';
 import { PatternStudio } from '../materials/pattern-studio.tsx';
 import { SurfaceEditor } from '../materials/surface-editor.tsx';
@@ -310,6 +311,7 @@ function StrokeTools({ studio, item }: Pick<WorkshopProps, 'studio' | 'item'>) {
     const { tool } = studio.snapshot();
     return (
         <>
+            {tool === 'Paint' && !studio.room && <FinishDrawing {...focus} />}
             {tool === 'Paint' && <Swatches studio={studio} />}
             <BrushTools studio={studio} />
             {tool === 'Add' && !localSculptName(studio.snapshot().brush.shape) && <Swatches studio={studio} />}
