@@ -326,7 +326,8 @@ describe('a session that records a copy from a second carrier on a released copy
         await notices.page.runtime.admitIncomingMessage(held, INBOUND_TEST_SOURCE);
         await runUntil(notices.page, 2_000);
         reads.trackKeys.length = 0;
-        for (let atMs = 2_000; atMs <= 3_000; atMs += 10) {
+        // Every 10 ms up to the list at 3 s, which looks again on its own schedule.
+        for (let atMs = 2_000; atMs < 3_000; atMs += 10) {
             vi.setSystemTime(T0 + atMs);
             await runInboundWorkDueNow(notices.page);
         }

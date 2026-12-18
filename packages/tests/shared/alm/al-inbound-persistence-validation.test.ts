@@ -697,7 +697,7 @@ describe('inbound admission persisted values', () => {
         const snapshot = createBufferedSnapshot();
         await backend.write(async (transaction) => {
             await transaction.set(`inbound:delivered:${snapshot.trackKey}`, { completedThrough: 1, expireAtTimestamp: Date.now() + 60_000 });
-            await transaction.set(`inbound:buffered:${snapshot.trackKey}:2`, { ...snapshot, delivery: { effectId: 'owner' } });
+            await transaction.set(`inbound:buffered:${snapshot.trackKey}:2`, { ...snapshot, delivery: { effectId: 'owner', untilMs: Date.now() + 60_000 } });
         });
 
         await expect(store.readOrderedDelivery(snapshot.trackKey, 4, 'addressed')).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
@@ -790,7 +790,10 @@ describe('inbound admission persisted values', () => {
             await backend.write(async (transaction) => {
                 await writeCanonicalMessage(transaction);
                 await transaction.set(`inbound:delivered:${snapshot.trackKey}`, { completedThrough: 1, expireAtTimestamp: Date.now() + 60_000 });
-                await transaction.set(`inbound:buffered:${snapshot.trackKey}:2`, { ...snapshot, delivery: { effectId: 'owner' } });
+                await transaction.set(`inbound:buffered:${snapshot.trackKey}:2`, {
+                    ...snapshot,
+                    delivery: { effectId: 'owner', untilMs: Date.now() + 60_000 }
+                });
             });
 
             await workQueue.enqueue(createWork('owner', payload).entry);
@@ -804,7 +807,7 @@ describe('inbound admission persisted values', () => {
         await backend.write(async (transaction) => {
             await writeCanonicalMessage(transaction);
             await transaction.set(`inbound:delivered:${snapshot.trackKey}`, { completedThrough: 1, expireAtTimestamp: Date.now() + 60_000 });
-            await transaction.set(`inbound:buffered:${snapshot.trackKey}:2`, { ...snapshot, delivery: { effectId: 'owner' } });
+            await transaction.set(`inbound:buffered:${snapshot.trackKey}:2`, { ...snapshot, delivery: { effectId: 'owner', untilMs: Date.now() + 60_000 } });
         });
         const work = createWork('owner', { kind: 'release-buffered', trackKey: snapshot.trackKey, seq: 2 });
         await workQueue.enqueue(work.entry);

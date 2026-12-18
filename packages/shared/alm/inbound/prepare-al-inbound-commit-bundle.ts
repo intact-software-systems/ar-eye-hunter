@@ -358,7 +358,7 @@ export function toALInboundDeliveryOwnerMutation(
             carrier: snapshot.carrier,
             copyCarriers: snapshot.copyCarriers,
             completesThrough: snapshot.completesThrough,
-            delivery: { effectId }
+            delivery: { effectId, untilMs: expireAtTimestamp }
         },
         expireAtTimestamp
     };

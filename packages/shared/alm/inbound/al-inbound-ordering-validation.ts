@@ -35,8 +35,10 @@ import {
     type ALSessionConversation
 } from './session-conversation/al-session-conversation.ts';
 
+/** The delivery row that owns a slot, and the slot's end it set: no later write of the slot outlives that row. */
 export interface ALInboundDeliveryOwner {
     readonly effectId: string;
+    readonly untilMs: number;
 }
 
 /** A carrier that brought a copy of a buffered message, and the peer that copy acknowledges to; null for none. */
@@ -189,7 +191,7 @@ export function decodeALInboundBufferedSnapshot(
     if (snapshot.delivery === undefined) {
         return { trackKey, seq, message, plan, carrier, copyCarriers, completesThrough };
     }
-    const delivery = decodeALAdmissionRecord(snapshot.delivery, ['effectId']);
+    const delivery = decodeALAdmissionRecord(snapshot.delivery, ['effectId', 'untilMs']);
     return {
         trackKey,
         seq,
@@ -198,7 +200,10 @@ export function decodeALInboundBufferedSnapshot(
         carrier,
         copyCarriers,
         completesThrough,
-        delivery: { effectId: decodeALAdmissionString(delivery.effectId) }
+        delivery: {
+            effectId: decodeALAdmissionString(delivery.effectId),
+            untilMs: decodeALAdmissionNumber(delivery.untilMs)
+        }
     };
 }
 

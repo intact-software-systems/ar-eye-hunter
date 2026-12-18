@@ -30,12 +30,18 @@ export function toALInboundRecordedCopyMutation(
     };
 }
 
-/** How long a slot write keeps `slot`: while its message lives, never past `retainUntilMs`. */
+/**
+ * How long a slot write keeps `slot`: a slot a delivery row owns keeps the end that row's bundle set; any other while
+ * its message lives, never past `retainUntilMs`.
+ */
 export function computeALInboundSlotExpiryMs(
     read: Pick<ALInboundMessageReadDto, 'retention' | 'nowMs'>,
-    slot: Pick<ALInboundOrderedDeliverySnapshot, 'msg' | 'plan'>,
+    slot: Pick<ALInboundOrderedDeliverySnapshot, 'msg' | 'plan' | 'delivery'>,
     retainUntilMs: number
 ): number {
+    if (slot.delivery !== undefined) {
+        return slot.delivery.untilMs;
+    }
     return Math.min(
         resolveExpireAtTimestampWithFallback(
             resolveALMessageExpireAtMs(slot.msg, slot.plan.effective),
