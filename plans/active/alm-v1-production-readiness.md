@@ -3713,9 +3713,10 @@ and added one row to the matrix.
       existing `resource_inbox_reserved_timeout_ix`, so no migration. The timeout sweeps are
       unchanged: each already reaches a lapsed lease behind live ones (#1046). The backlog's three
       IndexedDB due-order differences moved into `resource-inbox-claim-order.ts`.
-    - **Left open, as under key order.** A reserved page made entirely of rows whose sweep is
-      deferred (attempts spent while the finalization sweep is closed) is read but not advertised,
-      so it still hides a lapsed lease the open timeout sweep could recover, up to one lease late
+    - **Left open, as under key order.** A reserved page made only of rows whose own sweep is
+      closed (the finalization sweep for rows that have spent their attempts, the timeout sweep for
+      rows with attempts left) is read but not advertised, so it still hides a lapsed lease whose
+      sweep is open, until the closed window opens, up to one lease late
       (`read-al-work-ready-at.ts`; stated in `docs/rallar-alm-limits.md`). Pre-existing; no change
       without a red test.
 

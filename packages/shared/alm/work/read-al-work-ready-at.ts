@@ -6,9 +6,10 @@ import { computeALWorkLeaseUntilMs, type ALWorkPageScan, type ALWorkQueuePort } 
 /**
  * Every status is read in due order, so each page holds the earliest of its rows: a reserved row's place is its
  * reservation start, and this owner's leases are one length, so the reserved page holds the leases that end first.
- * A gap that order does not close, as key order did not: a reserved row whose sweep is deferred (one that has spent
- * its attempts while the finalization sweep is closed) is read but never advertised, so a work type's reserved page
- * that is all deferred rows hides a lease behind it that the open timeout sweep could recover.
+ * A gap that order does not close, as key order did not: a reserved row whose own sweep is closed (the finalization
+ * sweep once it has spent its attempts, the timeout sweep before that) is read but never advertised, so a work type's
+ * reserved page made only of such rows hides a lapsed lease behind it whose sweep is open, until the closed window
+ * opens (up to one lease).
  */
 const AL_WORK_READINESS_STATUSES = [EntityStatus.NEW, EntityStatus.RETRY, EntityStatus.RESERVED] as const;
 

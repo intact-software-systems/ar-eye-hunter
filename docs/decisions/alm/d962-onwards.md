@@ -4728,10 +4728,11 @@ The third question and its options, word for word as put to the maintainer on 20
     (`resource-inbox-claim-order.ts`).
   - **ALM's readiness scan reads all three statuses, NEW, RETRY and RESERVED, in due order**
     (`read-al-work-ready-at.ts`), where D671 read RESERVED by key. A lapsed lease behind a page of
-    live reservations is advertised at once, except behind a page made entirely of rows whose sweep
-    is deferred (attempts spent while the finalization sweep is closed): those are read but never
-    advertised, so such a page still hides a recoverable lease behind it, as key order did
-    (`docs/rallar-alm-limits.md`). The timeout sweeps are unchanged: each already reached
+    live reservations is advertised at once, except behind a page made only of rows whose own sweep
+    is closed (the finalization sweep for a row that has spent its attempts, the timeout sweep for
+    one with attempts left): those are read but never advertised, so such a page still hides a
+    lapsed lease whose sweep is open, as key order did, until the closed window opens (up to one
+    lease; `docs/rallar-alm-limits.md`). The timeout sweeps are unchanged: each already reached
     such a lease (#1046).
   - **The opener's schema reads finish their transactions before the reclaim closes the handle.**
     `readIndexedDbSchemaIssues` and `readStoredSchemaRow` resolve once their transactions have
