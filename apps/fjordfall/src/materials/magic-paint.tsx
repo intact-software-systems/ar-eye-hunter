@@ -108,14 +108,12 @@ interface PaintChoicesProps {
     readonly preview: (item: WorldObject) => void;
 }
 
-const quickStyles: readonly (typeof drawingStyles[number])[] = [
+const compared = [
     'Painted wood',
     'Plush',
-    'Ice',
-    'Clay',
-    'Carved wood',
-    'Polished'
-];
+    'Ice'
+] as const;
+const quickStyles: readonly (typeof drawingStyles[number])[] = [...compared, 'Clay', 'Carved wood', 'Polished'];
 const moreStyles = [...drawingStyles.filter((style) => !quickStyles.includes(style)), undefined];
 
 function PaintChoices({ targets, draft, preview, level, paused }: PaintChoicesProps) {
@@ -125,9 +123,9 @@ function PaintChoices({ targets, draft, preview, level, paused }: PaintChoicesPr
     const drawing = useMemo(() =>
         compare && target && !target.protectedBy
             ? [
-                withDrawingStyle(draft, target.ink, 'Painted wood'),
-                withDrawingStyle(draft, target.ink, 'Plush'),
-                withDrawingStyle(draft, target.ink, 'Ice')
+                withDrawingStyle(draft, target.ink, compared[0]),
+                withDrawingStyle(draft, target.ink, compared[1]),
+                withDrawingStyle(draft, target.ink, compared[2])
             ] as const
             : draft, [compare, target, draft]);
 
@@ -155,7 +153,7 @@ function PaintChoices({ targets, draft, preview, level, paused }: PaintChoicesPr
                     ink={target.ink}
                     disabled={!!target.protectedBy}
                     apply={apply}
-                    choices={quickStyles}
+                    choices={compare && !target.protectedBy ? compared : quickStyles}
                 />
             </div>
             <div className="paint-options">
@@ -250,7 +248,11 @@ interface StyleButtonsProps extends FinishChoicesProps {
 function StyleButtons({ draft, ink, disabled, apply, choices }: StyleButtonsProps) {
     const { style } = resolvePaintFinish(draft, ink).properties;
     return (
-        <div className="paint-styles">
+        <div
+            className="paint-styles"
+            role="group"
+            aria-label={choices === compared ? 'Choose a finish to enlarge' : 'Paint styles'}
+        >
             {choices.map((choice) => (
                 <button
                     key={choice ?? 'Original'}

@@ -1,4 +1,4 @@
-import { type FjordWorld } from '../fjord-world.ts';
+import { replaceObject, type FjordWorld, type WorldObject } from '../fjord-world.ts';
 import { editView, type StudioView } from '../studio-view.ts';
 import type { StudioSession } from './studio-session.ts';
 
@@ -17,7 +17,7 @@ interface WorldChange {
     readonly token: string | undefined;
     readonly view: StudioView;
 }
-export function commitEdit(session: StudioSession, { world, token, view }: WorldChange) {
+export function commitEdit(session: StudioSession, change: WorldChange) {
     if (session.tabs.submittedDraft) {
         session.message('Wait for the room to confirm your draft before making another change.');
         return false;
@@ -25,6 +25,22 @@ export function commitEdit(session: StudioSession, { world, token, view }: World
     if (session.room?.offline || session.view.busy || session.view.mode === 'Play') {
         return false;
     }
+    return recordChange(session, change);
+}
+
+export function renameShoreFriend(session: StudioSession, item: WorldObject, name: string) {
+    const view = session.view;
+    if (
+        session.archiving || session.room || view.mode !== 'Play' || view.testing || view.busy ||
+        view.status !== 'Saved' || !view.world.objects.includes(item)
+    ) {
+        return false;
+    }
+    const world = replaceObject(view.world, { ...item, name });
+    return recordChange(session, { world, view, token: undefined });
+}
+
+function recordChange(session: StudioSession, { world, token, view }: WorldChange) {
     const issue = session.tabs.worldIssue(view, world);
     if (issue) {
         session.message(issue);

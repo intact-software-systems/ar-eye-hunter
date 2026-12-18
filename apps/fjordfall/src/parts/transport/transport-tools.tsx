@@ -39,6 +39,7 @@ export function TransportTools({ part, save }: TransportProps) {
     return (
         <fieldset>
             <legend>{draft.kind === 'Gripper' ? 'Crane' : 'Conveyor'} · {part.name}</legend>
+            <TravelScale draft={draft} />
             <Settings draft={draft} edit={edit} />
             <small>
                 {part.clip && 'Replaces this clip. '}
@@ -104,5 +105,37 @@ function Settings({ draft, edit }: { readonly draft: Transport; readonly edit: (
                 Reverse travel
             </button>
         </>
+    );
+}
+
+function TravelScale({ draft }: { readonly draft: Transport; }) {
+    const distance = Math.abs(draft.distance);
+    const reverse = draft.distance < 0;
+    const direction = draft.axis === 'x' ? reverse ? 'left' : 'right' : reverse ? 'back' : 'forward';
+    const travel = distance + ' blocks ' + direction;
+    const crane = draft.kind === 'Gripper';
+    const label = crane ? draft.rise + ' blocks up, ' + travel : travel + ' in one second';
+    const origin = reverse ? 66 : 6;
+    const end = origin + draft.distance;
+    const y = crane ? 66 - draft.rise : 8;
+    return (
+        <div role="img" aria-label={label} className="transport-scale">
+            <svg viewBox={crane ? '0 0 72 72' : '0 0 72 16'} aria-hidden>
+                {Array.from(
+                    { length: 7 },
+                    (_, i) => <path key={i} d={`M${6 + 10 * i} ${y - 3}v6`} stroke="currentColor" />
+                )}
+                <path
+                    d={`M${origin} ${crane ? 66 : y}V${y}H${end}m${reverse ? 3 : -3} -3L${end} ${y}l${
+                        reverse ? 3 : -3
+                    } 3`}
+                    stroke="var(--mint)"
+                    fill="none"
+                    strokeWidth={1.6}
+                />
+                <circle cx={origin} cy={crane ? 66 : y} r={2.6} fill="#ffd063" />
+            </svg>
+            <small>{label}</small>
+        </div>
     );
 }

@@ -48,3 +48,5 @@ dialog.paint-mixer[open] {
     .paint-mixer button { font-size: 13px; }
     .paint-mixer > :is(.row, .paint-options) { grid-column: 2; }
 }
+
+.paint-stage:has(.paint-view [aria-pressed=true]:last-child) .paint-view { order: 1; }

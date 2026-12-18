@@ -21,6 +21,8 @@ test('compare three finishes on a drawn boot and reopen its plush paint offline'
     const compare = button(page, 'Compare');
     await compare.click();
     await expect(compare).toHaveAttribute('aria-pressed', 'true');
+    const choices = page.getByRole('group', { name: 'Choose a finish to enlarge' });
+    await expect(choices.getByRole('button')).toHaveCount(3, { timeout: 1500 });
     for (const finish of ['Painted wood', 'Plush', 'Ice']) {
         await expect(button(page, finish)).toBeInViewport({ ratio: 1 });
     }
@@ -51,4 +53,14 @@ test('compare three finishes on a drawn boot and reopen its plush paint offline'
     await button(page, 'Paint').click();
     await button(page, 'Magic paint').press('Enter');
     await expect(plush).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('empty eyedropper explains the selected colour before any marks', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Draw mine').click();
+    await button(page, 'Colours and surfaces').click();
+    const dialog = page.getByRole('dialog', { name: 'Colours and surfaces' });
+    await expect(dialog.getByText('Colours and surfaces', { exact: true })).toBeVisible({ timeout: 1500 });
+    await expect(dialog.getByText(/from the palette/)).toBeVisible();
+    await expect(button(page, 'Save favourite')).toBeEnabled();
 });

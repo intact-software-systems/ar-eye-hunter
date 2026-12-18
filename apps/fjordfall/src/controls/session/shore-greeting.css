@@ -15,3 +15,8 @@
     .first-friend > :is(.row, p, small) { grid-column: 1/-1; }
     .first-friend:not(:has(.shore-greeting)) .companion-profile { grid-column: 1/-1; }
 }
+
+.first-friend .companion-profile input { min-width: 0; width: 100%; height: 44px; }
+
+.first-friend .companion-profile label { display: grid; gap: 3px; font-size: 14px; }
+.first-friend .companion-profile input::placeholder { color: var(--soft); opacity: 1; }

@@ -25,7 +25,7 @@ import {
     editCreation,
     saveAsNew
 } from './studio/edit-creation.ts';
-import { commit, history } from './studio/editor-history.ts';
+import { commit, history, renameShoreFriend } from './studio/editor-history.ts';
 import { openDraftCopy, playLibraryCopy } from './studio/open-draft-copy.ts';
 import { outline } from './studio/outline-preview.ts';
 import {
@@ -96,6 +96,7 @@ export class Studio {
     readonly saveRelease;
     readonly commit;
     readonly history;
+    readonly renameShoreFriend;
     readonly update;
     readonly reshape;
     readonly paint;
@@ -155,6 +156,7 @@ export class Studio {
         this.saveRelease = saveRelease.bind(undefined, session);
         this.commit = commit.bind(undefined, session);
         this.history = history.bind(undefined, session);
+        this.renameShoreFriend = renameShoreFriend.bind(undefined, session);
         this.update = update.bind(undefined, session);
         this.reshape = reshape.bind(undefined, session);
         this.paint = paint.bind(undefined, session);

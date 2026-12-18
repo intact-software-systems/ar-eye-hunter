@@ -18,6 +18,9 @@ for (const choice of ['Come with me', 'Stay here']) {
         await button(page, 'Back').click();
         await expect(button(page, 'My companion')).toBeHidden();
         await friends.click();
+        if (choice === 'Come with me') {
+            await page.getByLabel('Friend name').fill('My trout', { timeout: 1500 });
+        }
         await button(page, choice).click();
         await expect(friends).toBeHidden();
         await button(page, 'My companion').click();
@@ -31,6 +34,9 @@ for (const choice of ['Come with me', 'Stay here']) {
         await button(page, 'Edit world').click();
         const { world } = await worldFile(page);
         expect(world.objects).toHaveLength(1);
+        if (choice === 'Come with me') {
+            expect(world.objects[0].name).toBe('My trout');
+        }
         await button(page, 'Close').click();
         await page.evaluate(async () => {
             await navigator.serviceWorker.ready;

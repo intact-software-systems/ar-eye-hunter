@@ -30,6 +30,9 @@ test('hide and restore play hints with the correct controls after switching view
     await expect(hint).toBeHidden();
     await show.click();
     await expect(hint).toContainText(/Ascend|ascend/);
+    if (info.project.name !== 'desktop') {
+        await expect(hint).toContainText(/Up.*Down/, { timeout: 1500 });
+    }
     await button(page, 'Return to avatar').click();
     await expect(hint).not.toContainText(/Ascend|ascend/);
     await hide.click();

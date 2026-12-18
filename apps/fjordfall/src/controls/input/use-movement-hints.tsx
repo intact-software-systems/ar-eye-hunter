@@ -62,7 +62,7 @@ function toDirections(view: PlayerInput['view'], driving: boolean, item: WorldOb
     if (view === 'Fly') {
         return {
             keyboard: 'WASD fly · Drag to look · R ascend · Q descend or dive',
-            touch: 'Fly with the stick. Drag to look. Hold Ascend to rise or Descend to dive.'
+            touch: 'Fly with the stick. Drag to look. Hold Up to ascend or Down to dive.'
         };
     }
     if (view?.mode === 'Become') {
@@ -77,7 +77,7 @@ function toDirections(view: PlayerInput['view'], driving: boolean, item: WorldOb
         const motion = vehicle.enabled.includes('Drive') ? gait ?? 'drive' : 'fly';
         return {
             keyboard: `W/S ${motion} · A/D steer · R ascend · Q descend`,
-            touch: `Push the stick up to ${motion} and sideways to steer. Hold Ascend or Descend to change height.`
+            touch: `Push the stick up to ${motion} and sideways to steer. Hold Up to ascend or Down to descend.`
         };
     }
     if (driving && gait) {

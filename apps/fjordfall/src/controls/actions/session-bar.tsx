@@ -19,7 +19,7 @@ import { type Display } from '../use-play-session.ts';
 import { resolveVehicleControls } from './action-buttons.tsx';
 
 const instructions: Record<Exclude<Ability, 'Drive' | 'Float'>, string> = {
-    Fly: 'Hold R or Ascend to lift off. Use Q or Descend to land.',
+    Fly: 'Hold R or Up to ascend. Use Q or Down to land.',
     'Light up': 'Get close and press E or tap Interact to switch the light on or off.',
     'Play sound': 'Get close and press E or tap Interact to hear the sound.',
     Bounce: 'Walk into your creation to launch yourself into the air. Step away to try again.',

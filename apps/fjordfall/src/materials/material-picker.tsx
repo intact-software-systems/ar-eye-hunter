@@ -105,7 +105,7 @@ function Eyedropper({ studio, ink, choose }: InkChoiceProps & { readonly studio:
     return (
         <>
             <div className="row">
-                <strong>Eyedropper</strong>
+                <strong>Colours and surfaces</strong>
                 {item && (
                     <select
                         aria-label="Sample view"
@@ -116,7 +116,9 @@ function Eyedropper({ studio, ink, choose }: InkChoiceProps & { readonly studio:
                     </select>
                 )}
             </div>
-            <small>Pick a colour and surface from your {item ? 'model' : 'drawing'}.</small>
+            {sample.used.length
+                ? <small>Eyedropper · Pick from your {item ? 'model' : 'drawing'}.</small>
+                : <small>Current colour from the palette. Draw first to use the eyedropper.</small>}
             {!!sample.used.length && (
                 <>
                     <svg

@@ -28,6 +28,7 @@ test('audition a sound without saving it, then launch, change camera and land', 
     await expect(button(page, 'Play sound')).toHaveAttribute('aria-pressed', 'false');
     await button(page, 'Fly').click();
     await button(page, 'Try Fly').click();
+    await expect(page.getByText(/R or Up.*Q or Down/)).toBeVisible({ timeout: 1500 });
     await expect(button(page, 'Exit Creation 1')).toBeVisible();
     await page.keyboard.down('r');
     await page.keyboard.down('w');

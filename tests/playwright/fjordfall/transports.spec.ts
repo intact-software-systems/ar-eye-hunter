@@ -52,6 +52,13 @@ for (
         if (tool.expected.kind === 'Conveyor') {
             await button(page, 'Reverse travel').click();
         }
+        await expect(
+            page.getByRole('img', {
+                name: tool.expected.kind === 'Conveyor'
+                    ? '20 blocks left in one second'
+                    : '40 blocks up, 60 blocks right'
+            })
+        ).toBeVisible({ timeout: 1500 });
         await picture(page, tool.expected.kind);
         for (const name of [tool.fit, 'Abilities', 'Advanced rules · 0', 'Add switch']) {
             await button(page, name).click();
