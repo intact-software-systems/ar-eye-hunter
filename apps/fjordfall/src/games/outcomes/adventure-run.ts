@@ -32,6 +32,12 @@ export class AdventureRun {
             this.instruction = 'Return to Build to restore all three drawings.';
             return false;
         }
+        if (this.game.outcome === 'The Sleeping Mountain') {
+            return this.wake(frame.players, [first, second, home]);
+        }
+        if (this.game.outcome === 'The Last Firefly') {
+            return this.guide(frame.players, [first, second, home]);
+        }
         const migration = this.game.outcome === 'The Great Migration';
         const group = migration ? [first, second] : [first];
         if (!this.passenger) {
@@ -52,6 +58,43 @@ export class AdventureRun {
         }
         this.progress = 'Home ' + this.arrived.size + ' / ' + group.length;
         return this.arrived.size === group.length;
+    }
+    private wake(players: readonly Participant[], [song, sun, giant]: PlayObject[]) {
+        if (!this.progress) {
+            this.instruction = 'Choose music ahead or sunshine on the right.';
+            if (players.some((p) => near(p, song))) {
+                this.progress = 'Song';
+                song.lit = true;
+            }
+            else if (players.some((p) => near(p, sun))) {
+                this.progress = 'Sunrise';
+                sun.lit = true;
+            }
+            return false;
+        }
+        this.instruction = 'Take ' + this.progress + ' to ' + giant.item.name + '.';
+        if (!players.some((p) => near(p, giant))) {
+            return false;
+        }
+        giant.lit = true;
+        giant.altitude += .4;
+        this.instruction = this.game.objectives[this.progress === 'Song' ? 0 : 1].dialogue || 'The giant wakes!';
+        return true;
+    }
+    private guide(players: readonly Participant[], markers: PlayObject[]) {
+        const actor = markers[0];
+        const next = markers[this.arrived.size];
+        this.instruction = 'Guide the firefly · reach ' + next.item.name;
+        if (players.some((p) => near(p, next))) {
+            this.arrived.add(next.item.id);
+            next.lit = true;
+        }
+        this.progress = 'Glow ' + this.arrived.size + ' / 3';
+        if (this.arrived.size > 1) {
+            const perch = markers[this.arrived.size - 1];
+            move(actor, perch.box, perch.deck + .15);
+        }
+        return this.arrived.size === 3;
     }
     private travel(frame: GameSession.Tick, home: PlayObject, lift: PlayObject | undefined) {
         const player = this.escort!;

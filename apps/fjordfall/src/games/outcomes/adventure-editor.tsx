@@ -17,7 +17,15 @@ export function AdventureEditor({ studio, close }: Props) {
     const [cast, assign] = useState(() =>
         world.game?.outcome ? world.game.objectives.map((g) => g.object) : source.objects.slice(0, 3).map((o) => o.id)
     );
-    const objectives = sample.game.objectives.map((goal, i) => ({ ...goal, object: cast[i] }));
+    const [song, writeSong] = useState(world.game?.objectives[0]?.dialogue ?? 'The giant sings back');
+    const [sun, writeSun] = useState(world.game?.objectives[1]?.dialogue ?? 'The giant finds spring');
+    const mountain = theme === 'The Sleeping Mountain';
+    const objectives = sample.game.objectives.map((goal, i) => ({
+        ...goal,
+        object: cast[i],
+        ...(mountain && i < 2 ? { dialogue: i === 0 ? song : sun } : {})
+    }));
+
     const draft = { ...source, game: { ...sample.game, spawn: source.game?.spawn ?? sample.game.spawn, objectives } };
     const issue = cast.length !== 3 || cast.some((id) => !source.objects.some((o) => o.id === id))
         ? 'Place three drawings in Build.'
@@ -70,6 +78,16 @@ export function AdventureEditor({ studio, close }: Props) {
                     </label>
                 );
             })}
+            {mountain && (
+                <>
+                    <label>
+                        Song ending<input maxLength={32} value={song} onChange={(e) => writeSong(e.target.value)} />
+                    </label>
+                    <label>
+                        Sunrise ending<input maxLength={32} value={sun} onChange={(e) => writeSun(e.target.value)} />
+                    </label>
+                </>
+            )}
             {issue && <small role="alert">{issue}</small>}
             <button disabled={disabled} className="primary" onClick={() => studio.testGame(draft)}>
                 Rehearse adventure

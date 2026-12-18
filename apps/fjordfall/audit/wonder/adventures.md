@@ -24,3 +24,23 @@ failing disconnect case. The passenger returns to its start when the escort
 leaves, and losing the passenger during the lift stops delivery. WebKit on
 an emulated phone first lacked Open adventures, then walked a villager to
 the lift, won and exported an unplayed course. App type checking passed.
+
+## 4C–D · Choose a consequence
+
+Choose **The Sleeping Mountain**. Name the two endings. Walk through the
+note ahead or the sun on the right, then approach the giant. Only one
+branch counts per run. In **The Last Firefly**, reach the insect, lantern
+and house in order. It flies between perches. Duplicate or missing roles
+block rehearsal. Walk each route to test the physical clearance.
+
+Rehearsal can win, but only **Keep adventure** followed by a real solo
+visit offers **Keep ending**. That creates a separate editable world. The
+giant carries the chosen ending in its name and the chosen marker glows.
+The firefly trail uses glowing paint at the three original positions to
+keep the return trip and avoid overlapping drawings. No quest state or
+changes to the original survive.
+
+Three new tests failed before adding the two choices and daylight path.
+All nine focused tests passed. Review checked that the path stays visible
+on the new copy. Both phone WebKit journeys passed. The second verified
+a song ending through rehearsal, real play and export.

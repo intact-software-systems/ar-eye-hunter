@@ -22,7 +22,12 @@ export type Objective =
         | { readonly kind: Exclude<typeof objectives[number], 'Craft'>; }
         | { readonly kind: 'Craft'; readonly ingredients: readonly [string, string]; }
     );
-export const outcomes = ['The Floating Village', 'The Great Migration'] as const;
+export const outcomes = [
+    'The Floating Village',
+    'The Great Migration',
+    'The Sleeping Mountain',
+    'The Last Firefly'
+] as const;
 export interface GameDefinition {
     readonly outcome?: typeof outcomes[number];
     readonly rounds?: number;

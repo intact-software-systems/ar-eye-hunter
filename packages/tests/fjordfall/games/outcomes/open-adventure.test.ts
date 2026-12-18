@@ -93,3 +93,24 @@ it('returns a stranded passenger on disconnect and abandons a hijacked lift', ()
     }
     expect(advance().result).toBe('');
 });
+
+it.each([0, 1])('wakes a giant with just branch %i and commits no history', (choice) => {
+    const { player, bodies, advance } = start('The Sleeping Mountain');
+    player.pedestrian = walkingFootprint(bodies[2].box);
+    expect(advance().result).toBe('');
+    player.pedestrian = walkingFootprint(bodies[choice].box);
+    advance();
+    player.pedestrian = walkingFootprint(bodies[2].box);
+    expect(advance()).toMatchObject({ result: 'Together won', progress: choice === 0 ? 'Song' : 'Sunrise' });
+    expect(bodies[1 - choice].lit).toBe(false);
+});
+it('a firefly waits for a lit path even in daylight', () => {
+    const { player, bodies: [fly, lamp, home], advance } = start('The Last Firefly');
+    for (const marker of [fly, home, lamp]) {
+        player.pedestrian = walkingFootprint(marker.box);
+        expect(advance().result).toBe('');
+    }
+    player.pedestrian = walkingFootprint(home.box);
+    expect(advance().result).toBe('Together won');
+    expect(fly.lit && lamp.lit && home.lit).toBe(true);
+});

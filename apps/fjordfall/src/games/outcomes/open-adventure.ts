@@ -9,11 +9,37 @@ export type AdventureGoal = typeof outcomes[number];
 
 export const roles = {
     'The Floating Village': ['Villager', 'Lift', 'Village'],
-    'The Great Migration': ['Hare', 'Fawn', 'Meadow']
+    'The Great Migration': ['Hare', 'Fawn', 'Meadow'],
+    'The Sleeping Mountain': ['Song', 'Sunrise', 'Giant'],
+    'The Last Firefly': ['Firefly', 'Lantern', 'Hollow']
 } as const;
 const hare = [' G  G ', ' G  G ', 'GGGGGG', 'G1GG1G', ' G77G ', 'GGGGGG', ' G  G '];
 const dragon = ['   GG      G', ' GGGG     GG', 'G1GGG  GGGGG', 'GGGGGGGGGGG ', '  GGGGGGGGGGGG', '  GG   GG'];
 
+function mountain(objects: WorldObject[]) {
+    objects[0] = {
+        ...objects[0],
+        sketch: extrude(['    777', '    7  ', '    7  ', '77777  ', '77777  '], 3),
+        rules: [{
+            id: 'sing',
+            trigger: 'Proximity',
+            radius: 2,
+            actions: [{ kind: 'Play sound', sound: 'Chime', target: objects[0].id }]
+        }]
+    };
+    objects[1] = {
+        ...objects[1],
+        x: 3,
+        z: 7,
+        sketch: extrude(['   5   ', '  555  ', '5555555', '  555  ', '   5   '], 5)
+    };
+    objects[2] = { ...objects[2], sketch: extrude(hare, 6), scale: 2 };
+}
+function forest(objects: WorldObject[]) {
+    objects[0] = { ...objects[0], sketch: extrude(['55   55', ' 57775 ', '  777  ', '   5   '], 3) };
+    objects[1] = { ...objects[1], sketch: extrude(['  7  ', '77777', '75557', '75557', '77777'], 5) };
+    objects[2] = { ...objects[2], sketch: starter(starterPatterns.House) };
+}
 export function openAdventure(source: FjordWorld, outcome: AdventureGoal) {
     const world = createWorld(source.id);
     const objects: WorldObject[] = roles[outcome].map((name, i) => ({
@@ -43,6 +69,12 @@ export function openAdventure(source: FjordWorld, outcome: AdventureGoal) {
             edits[[x, 0, 0].join(',')] = 'Wood';
             edits[[x, 1, -1].join(',')] = 'Wood';
         }
+    }
+    else if (outcome === 'The Sleeping Mountain') {
+        mountain(objects);
+    }
+    else if (outcome === 'The Last Firefly') {
+        forest(objects);
     }
     else {
         objects[1] = {

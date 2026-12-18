@@ -5,6 +5,7 @@ import { challengeName } from '../games/creative/challenge.ts';
 import { paintings } from '../games/fantasy/fantasy-missions.tsx';
 import { standingLabel, type GameStatus } from '../games/game-definition.ts';
 import { KeepCrossing } from '../games/keep-crossing.tsx';
+import { KeepEnding } from '../games/outcomes/keep-ending.tsx';
 import { HostControls } from '../multiplayer/host-controls.tsx';
 import { RoomNote } from '../multiplayer/quick-messages.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
@@ -224,6 +225,13 @@ function GameScore({ controls, game, adventure }: {
             <strong>{game.result || game.instruction}</strong>
             {!studio.room && world.game?.quest && game.result === 'solo won' && (
                 <PhotoMode label="Ending postcard" from={session.input} canvas={props.canvas} scene={props.scene} />
+            )}
+            {world.game?.outcome && game.result && (
+                <KeepEnding
+                    studio={studio}
+                    game={game}
+                    theme={world.game.outcome}
+                />
             )}
             <div>{standingLabel(game)}</div>
             {hud.canReplay && <button className="primary" onClick={replay}>Play again</button>}
