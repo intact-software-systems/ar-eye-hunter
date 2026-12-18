@@ -11,7 +11,7 @@ import {
 
 const stopping = 'RTC topology delivery health failed; stopping API process:';
 const input = { streamId: 'private', leaseDurationMs: 30000 };
-const stream = { streamId: 'private', headSequence: 1, retainedFromSequence: 1, leaseExpiresAtEpochMs: 30000 };
+const stream = { streamId: 'private', headSequence: 1, retainedFromSequence: 1, leaseExpiresAtEpochMs: 35555 };
 
 it('distinguishes returned database renewal from delayed acknowledgment and retains only safe shutdown causes', async ({ onTestFinished }) => {
     const directory = mkdtempSync(join(tmpdir(), 'lease-'));
@@ -52,9 +52,9 @@ it('distinguishes returned database renewal from delayed acknowledgment and reta
     expect(text()).not.toContain('private');
     expect(text().trim().split('\n').map((line) => JSON.parse(line))).toMatchObject([
         { kind: 'register', status: 'started', leaseDurationMs: 30000 },
-        { kind: 'register', status: 'registered' },
+        { kind: 'register', status: 'registered', leaseExpiresAtEpochMs: 35555 },
         { kind: 'renew', status: 'started' },
-        { kind: 'renew', status: 'renewed' },
+        { kind: 'renew', status: 'renewed', leaseExpiresAtEpochMs: 35555 },
         { kind: 'shutdown', source: 'delivery', reason: 'lease-deadline' },
         { kind: 'shutdown', source: 'replay', reason: 'consumer-lease-lost' },
         { kind: 'shutdown', source: 'unknown', reason: 'unknown' }

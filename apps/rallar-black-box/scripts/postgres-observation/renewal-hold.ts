@@ -9,6 +9,7 @@ export function readRestartC(env: NodeJS.ProcessEnv): boolean {
     }
     if (
         mode !== 'true' || !readLivenessCapture(env) ||
+        env.RALLAR_BLACK_BOX_INJECT_CLOSING_FAILURE === '1' ||
         !/^http:\/\/127\.0\.0\.1:\d+$/.test(env.VITE_RALLAR_API_BASE_URL_C ?? '') ||
         [
             'FORMATION_PRESSURE',

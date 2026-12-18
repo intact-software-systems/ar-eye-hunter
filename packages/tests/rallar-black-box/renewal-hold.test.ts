@@ -20,10 +20,12 @@ afterEach(() => {
 it('requires an isolated observable experiment on a loopback third API', () => {
     expect(readRestartC({})).toBe(false);
     expect(readRestartC(settings)).toBe(true);
+    expect(readRestartC({ ...settings, RALLAR_BLACK_BOX_INJECT_CLOSING_FAILURE: '0' })).toBe(true);
     for (
         const invalid of [
             { RALLAR_BLACK_BOX_CAPTURE_LIVENESS: 'false' },
             { RALLAR_BLACK_BOX_RESTART_C: '1' },
+            { RALLAR_BLACK_BOX_INJECT_CLOSING_FAILURE: '1' },
             { RALLAR_BLACK_BOX_FORMATION_PRESSURE: 'stalls' },
             { VITE_RALLAR_API_BASE_URL_C: 'https://example.org' }
         ]

@@ -1,5 +1,9 @@
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type {
+    RtcTopologyDeliveryStreamLeaseRenewalResult,
+    RtcTopologyDeliveryStreamRegistrationResult
+} from '../../../../packages/shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-contracts.ts';
 import type { RtcTopologyDeliveryStreamMaintenancePort } from '../../../../packages/shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.ts';
 
 interface Shutdown {
@@ -45,13 +49,12 @@ export function observeTopologyHealth(
         }
         log(...messages);
     };
-    const register = repository.registerStream;
-    const renew = repository.renewStreamLease;
+    const { registerStream, renewStreamLease } = repository;
     repository.registerStream = function (input) {
-        return measure('register', input.leaseDurationMs, () => register.call(this, input));
+        return measure('register', input.leaseDurationMs, () => registerStream.call(this, input));
     };
     repository.renewStreamLease = async function (input) {
-        const reply = await measure('renew', input.leaseDurationMs, () => renew.call(this, input));
+        const reply = await measure('renew', input.leaseDurationMs, () => renewStreamLease.call(this, input));
         if (reply.status === 'renewed') {
             const pause = hold?.(input.leaseDurationMs);
             if (pause) {
@@ -61,18 +64,24 @@ export function observeTopologyHealth(
         return reply;
     };
 
-    async function measure<T extends { readonly status: string; }>(
+    async function measure<
+        T extends RtcTopologyDeliveryStreamRegistrationResult | RtcTopologyDeliveryStreamLeaseRenewalResult,
+    >(
         kind: 'register' | 'renew',
         leaseDurationMs: number,
         execute: () => Promise<T>
     ): Promise<T> {
-        function record(status: string) {
-            appendFileSync(path, JSON.stringify({ kind, atEpochMs: Date.now(), leaseDurationMs, status }) + '\n');
+        function record(status: string, leaseExpiresAtEpochMs?: number) {
+            appendFileSync(
+                path,
+                JSON.stringify({ kind, atEpochMs: Date.now(), leaseDurationMs, status, leaseExpiresAtEpochMs }) + '\n'
+            );
         }
         record('started');
         try {
             const reply = await execute();
-            record(reply.status);
+            const expiry = 'stream' in reply ? reply.stream.leaseExpiresAtEpochMs : undefined;
+            record(reply.status, Number.isFinite(expiry) ? expiry : undefined);
             return reply;
         }
         catch (error) {
