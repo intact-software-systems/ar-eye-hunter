@@ -288,32 +288,32 @@ describe('the position: the highest known sequence below the lowest open gap', (
             missingRanges: []
         },
         {
-            name: 'passes a held copy whose slot is gone past sequences sent to others, telling it expired in its place',
+            name: 'passes a held copy whose slot is gone past sequences sent to others, telling it lost in its place',
             before: conversation(2, [5, 6], [[3, 3]]),
             copy: { seq: 3, priorSeq: 2 },
             liveHeldWaitedSeqs: { 6: 5 },
             status: 'in-order',
-            after: conversation(6, [], [], [[5, 5, 'held-message-expired']]),
+            after: conversation(6, [], [], [[5, 5, 'held-message-lost']]),
             releasableSeqs: [6],
             missingRanges: []
         },
         {
-            name: 'passes a held copy whose slot is gone, telling it expired, and releases the live one that waits on it',
+            name: 'passes a held copy whose slot is gone, telling it lost, and releases the live one that waits on it',
             before: conversation(2, [4, 5], [[3, 3]]),
             copy: { seq: 3, priorSeq: 2 },
             liveHeldWaitedSeqs: { 5: 4 },
             status: 'in-order',
-            after: conversation(5, [], [], [[4, 4, 'held-message-expired']]),
+            after: conversation(5, [], [], [[4, 4, 'held-message-lost']]),
             releasableSeqs: [5],
             missingRanges: []
         },
         {
-            name: 'passes a held copy whose slot is gone where no delivery waits on it, telling it expired',
+            name: 'passes a held copy whose slot is gone where no delivery waits on it, telling it lost',
             before: conversation(2, [4, 5], [[3, 3]]),
             copy: { seq: 3, priorSeq: 2 },
             liveHeldWaitedSeqs: { 5: 3 },
             status: 'in-order',
-            after: conversation(5, [], [], [[4, 4, 'held-message-expired']]),
+            after: conversation(5, [], [], [[4, 4, 'held-message-lost']]),
             releasableSeqs: [5],
             missingRanges: []
         },
@@ -327,6 +327,29 @@ describe('the position: the highest known sequence below the lowest open gap', (
             missingRanges: []
         }
     ])('$name', expectArrival);
+});
+
+describe('a stored copy the position passes whose slot is gone is told why the page did not deliver it', () => {
+    // The slot goes when the message's lifetime ends, or earlier when the page's own retention of the copy ends.
+    it.each(
+        [
+            { name: 'its lifetime ended: expired', lifetimeEndsAtMs: NOW_MS, reason: 'held-message-expired' },
+            { name: 'its lifetime goes on: the page held it and lost it', lifetimeEndsAtMs: NOW_MS + 1, reason: 'held-message-lost' }
+        ] as const
+    )('$name', ({ lifetimeEndsAtMs, reason }) => {
+        const held = conversation(2, [4], [[3, 3]]);
+        const step = computeALSessionArrival({
+            conversation: { ...held, arrived: [{ seq: 4, expiresAtMs: lifetimeEndsAtMs, message: STORED_MESSAGE }] },
+            name: NAME,
+            copy: toArrival({ seq: 3, priorSeq: 2 }),
+            completedThrough: 0,
+            startOwed: false,
+            liveHeldWaitedSeqs: {},
+            nowMs: NOW_MS
+        });
+
+        expect(step.status === 'resync-required' ? [] : toNoticeEntries(step.next)).toEqual([[4, 4, reason]]);
+    });
 });
 
 describe('an arrival keeps the terms of each gap it cuts', () => {
@@ -520,14 +543,14 @@ describe('a look at a conversation: each gap asks at its times and the lowest is
             }
         },
         {
-            name: 'a skip passes a held copy that expired, telling it after the gap, and releases the live copy past it',
+            name: 'a skip passes a held copy whose slot is gone, telling it lost after the gap, and releases the live copy past it',
             gaps: [gap(3, 3, 2)],
             atMs: 7_000,
             held: { bufferedSeqs: [4, 5, 6], liveHeldWaitedSeqs: { 4: 3, 6: 5 } },
             expected: {
                 changed: true,
                 releasableSeqs: [4, 6],
-                notices: [[3, 3, 'gave-up'], [5, 5, 'held-message-expired']],
+                notices: [[3, 3, 'gave-up'], [5, 5, 'held-message-lost']],
                 skippedRanges: [{ from: 3, to: 3 }],
                 nextLookAtMs: NOW_MS + 60_000,
                 position: 6,
@@ -536,14 +559,14 @@ describe('a look at a conversation: each gap asks at its times and the lowest is
             }
         },
         {
-            name: 'a skip passes held copies that expired after the last live one, telling each',
+            name: 'a skip passes held copies whose slots are gone after the last live one, telling each lost',
             gaps: [gap(3, 3, 2)],
             atMs: 7_000,
             held: { bufferedSeqs: [4, 5, 6], liveHeldWaitedSeqs: { 4: 3 } },
             expected: {
                 changed: true,
                 releasableSeqs: [4],
-                notices: [[3, 3, 'gave-up'], [5, 5, 'held-message-expired'], [6, 6, 'held-message-expired']],
+                notices: [[3, 3, 'gave-up'], [5, 5, 'held-message-lost'], [6, 6, 'held-message-lost']],
                 skippedRanges: [{ from: 3, to: 3 }],
                 nextLookAtMs: NOW_MS + 60_000,
                 position: 6,

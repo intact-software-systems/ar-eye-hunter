@@ -261,9 +261,10 @@ describe('RTC admitted-message consumption', () => {
         }
     });
 
-    // A session no longer answers resync-required for a sequence its position passed (#1195 slice 2): the predecessor,
-    // whose delivery work and slot expired undelivered, is told expired in its place, and its successor follows.
-    it('tells a predecessor whose delivery work expired as expired, in its place, then delivers its successor', async () => {
+    // A session no longer answers resync-required for a sequence its position passed (#1195 slice 2). The predecessor has
+    // no lifetime of its own; its delivery work and slot ended with the page's retention, undelivered, so the page held
+    // it and lost it: it is told lost in its place, and its successor follows.
+    it('tells a predecessor whose delivery work the page no longer holds as lost, in its place, then delivers its successor', async () => {
         const fixture = createReplayFixture(
             false,
             createDefaultInMemoryALInboundRuntimeStores({
@@ -289,7 +290,7 @@ describe('RTC admitted-message consumption', () => {
             await expect.poll(async () => {
                 await fixture.engine.runOnce();
                 return fixture.heard;
-            }).toEqual(['told held-message-expired 1-1', `delivered ${second.id.msgId}`]);
+            }).toEqual(['told held-message-lost 1-1', `delivered ${second.id.msgId}`]);
             const controls = fixture.controls.map(parseALControlMessage);
             expect(controls).toContainEqual({
                 type: 'ack',
