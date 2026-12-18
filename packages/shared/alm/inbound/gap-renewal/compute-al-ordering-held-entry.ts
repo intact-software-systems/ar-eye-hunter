@@ -7,7 +7,7 @@ import {
     toALOrderingTrackStartSeq,
     type ALOrderingTrackStartInput
 } from '../admission/is-al-ordering-track-start-owed.ts';
-import { isALOrderingRecordLive } from '../session-conversation/al-session-conversation.ts';
+import { isALOrderingRecordLive } from '../session-conversation/is-al-ordering-record-live.ts';
 
 /** A gap timer's range, and the copy that revealed it with what that copy's plan says. */
 export interface ALOrderingHeldStartRangeInput {

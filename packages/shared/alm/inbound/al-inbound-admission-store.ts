@@ -5,11 +5,7 @@ import type {
     ALMessagePlanningObservations,
     ALStoreDurability
 } from '../../al-contracts/al-policy.ts';
-import type {
-    ALOrderingTrackSnapshot,
-    ALReadyable,
-    ALSeqRange
-} from '../../al-contracts/al-runtime.ts';
+import type { ALOrderingTrackSnapshot, ALReadyable, ALSeqRange } from '../../al-contracts/al-runtime.ts';
 import { toALOrderingTrackKey } from '../../al-contracts/al-runtime.ts';
 import {
     PersistenceWriteExpiredError,
@@ -112,7 +108,7 @@ import {
 import {
     computeALOrderingRecordEndMs,
     isALOrderingRecordLive
-} from './session-conversation/al-session-conversation.ts';
+} from './session-conversation/is-al-ordering-record-live.ts';
 
 export interface ALInboundMessageOwner {
     readonly msgId: string;

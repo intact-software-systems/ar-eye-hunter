@@ -19,12 +19,8 @@ import {
     type ALInboundResolvedDeliverySnapshot
 } from '../al-inbound-ordering-validation.ts';
 import type { ALInboundDurableEffectWrite } from '../al-inbound-work-entry.ts';
-import {
-    isALOrderingRecordLive,
-    isALSessionConversation,
-    toALSessionNotices,
-    type ALSessionConversation
-} from './al-session-conversation.ts';
+import { isALSessionConversation, toALSessionNotices, type ALSessionConversation } from './al-session-conversation.ts';
+import { isALOrderingRecordLive } from './is-al-ordering-record-live.ts';
 
 /** A session's conversation as a look reads it: its record, its held copies and its delivery progress, read together. */
 export interface ALSessionConversationRead {

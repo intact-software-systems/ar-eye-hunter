@@ -41,7 +41,7 @@ import {
     prepareALInboundCommitBundle,
     type ALInboundEffectFacts
 } from '../prepare-al-inbound-commit-bundle.ts';
-import { isALOrderingRecordLive } from '../session-conversation/al-session-conversation.ts';
+import { isALOrderingRecordLive } from '../session-conversation/is-al-ordering-record-live.ts';
 import { toALInboundArmedSessionRead } from '../session-conversation/to-al-inbound-armed-session-read.ts';
 import {
     markALPendingAckLocalReadySnapshot,

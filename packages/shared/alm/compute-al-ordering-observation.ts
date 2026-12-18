@@ -16,11 +16,11 @@ import {
     type ALOrderingObserver
 } from './inbound/admission/resolve-al-ordering-observer-role.ts';
 import {
-    isALOrderingRecordLive,
     isALSessionConversation,
     type ALSessionConversationName
 } from './inbound/session-conversation/al-session-conversation.ts';
 import { computeALSessionArrival } from './inbound/session-conversation/compute-al-session-conversation.ts';
+import { isALOrderingRecordLive } from './inbound/session-conversation/is-al-ordering-record-live.ts';
 import {
     toALSessionOrderingAcceptance,
     toALSessionWitnessAcceptance
