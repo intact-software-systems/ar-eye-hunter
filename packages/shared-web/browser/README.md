@@ -482,10 +482,12 @@ Message ownership is concentrated under [`messages/`](./messages/):
     finishes a message before any listener is given the next of that stream, and another stream's turns do not
     wait for it. A message whose deadline passes while it waits behind its stream's listener is not handed over:
     its position is a `held-message-expired` gap. A release timer that runs late does not expire a message: the
-    receiver decides each release for the instant it planned it, and the listener's turn forgives exactly the
-    time the timer ran late, so the application may be handed a message past its deadline by at most that. The
-    listener's `payload` is the application's own; `message.order` is `{ stream, position }`; `message.raw` is
-    the envelope as it travelled, wrapper included.
+    receiver decides each release for the instant it planned it, and each turn of the stream is placed on that
+    planned timeline, starting at the instant it was decided for or where the turn before it ended, and lasting
+    as long as its listener or gap handler ran. The application may so be handed a message past its deadline by
+    at most the time the timer ran late. At a disconnect a due wake is settled while the connect's clock can
+    still be read. The listener's `payload` is the application's own; `message.order` is `{ stream, position }`;
+    `message.raw` is the envelope as it travelled, wrapper included.
   - **Gaps.** A receiver waits for a missing position only while it can still arrive. It skips at once a
     position that a stamp it has says is over: one below the lowest open position, or a hole stated by a message
     it holds. A message it holds is never skipped, so a send cancelled after a copy arrived is still handed over.
@@ -498,7 +500,7 @@ Message ownership is concentrated under [`messages/`](./messages/):
     no longer arrive), `held-message-deadline`, `channel-wait-cap`, `held-message-cap`, `held-byte-cap` and
     `stream-cap` (a bound of this page was reached; the message is dropped as late if it still arrives), and
     `held-message-expired` (the position arrived past its own deadline, or its deadline passed while it waited
-    behind its stream's listeners).
+    behind its stream's listeners and gap handlers).
   - **A granted channel.** The payload is wrapped before the message is created, so the stamp is inside what the
     RTC carrier's publisher proof signs: a relay and the subscriber verify the frame as they verify any granted
     frame, and neither reads the stamp. `subscribe(listener)` is given the publications of each publisher's stream

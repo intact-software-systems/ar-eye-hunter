@@ -46,6 +46,8 @@ export interface EdgeOrderReceivedStream<Message> {
     endedBelowPosition: number;
     heldBytes: number;
     forgotten: boolean;
+    /** True while a release takes the stream's steps: it alone decides them, at the instant it decides for. */
+    releasing: boolean;
     wake: EdgeOrderStreamWake | undefined;
     readonly held: Map<number, EdgeOrderHeldMessage<Message>>;
 }
@@ -67,6 +69,7 @@ export function createEdgeOrderReceivedStream<Message>(
         endedBelowPosition: 0,
         heldBytes: 0,
         forgotten: false,
+        releasing: false,
         wake: undefined,
         held: new Map()
     };

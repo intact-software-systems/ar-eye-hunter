@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { RallarRoomMessageChannelDefinition } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 
 import {
@@ -23,10 +24,14 @@ interface Receiver {
 }
 
 /** A page that listens on both carriers and records what its listeners were given, in order. */
-function createReceiver(sessionId: string, handle: (move: EdgeOrderTestMove) => void | Promise<void> = () => {}): Receiver {
+function createReceiver(
+    sessionId: string,
+    handle: (move: EdgeOrderTestMove) => void | Promise<void> = () => {},
+    onOrderGap: RallarRoomMessageChannelDefinition['onOrderGap'] = undefined
+): Receiver {
     const page = createEdgeOrderPage({ sessionId });
     const seen: SeenMove[] = [];
-    const channel = page.messages.room<EdgeOrderTestMove>(EDGE_ORDER_TEST_MOVES);
+    const channel = page.messages.room<EdgeOrderTestMove>({ ...EDGE_ORDER_TEST_MOVES, onOrderGap });
     const record = async (payload: EdgeOrderTestMove, message: { order?: { stream: string; position: number; }; }) => {
         seen.push({ n: payload.n, stream: message.order?.stream, position: message.order?.position });
         await handle(payload);
@@ -66,6 +71,33 @@ async function sendAroundLostMove(): Promise<AroundLostMove> {
     await alice.messages.room<EdgeOrderTestMove>(EDGE_ORDER_TEST_MOVES).sendRtc({ n: 3 }, { ttlMs: 2_000 });
     const [third] = alice.sent.rtc;
     return { first, third, thirdExpiresAtMs: third.constraints?.expiresAtMs ?? Number.NaN };
+}
+
+interface AroundTwoLostMoves {
+    readonly first: ALMessage;
+    readonly third: ALMessage;
+    readonly fifth: ALMessage;
+}
+
+/** Alice sends 1 over WS, 2 and 4 that are lost, and 3 and 5 over RTC that live 2 s and 4 s. */
+async function sendAroundTwoLostMoves(): Promise<AroundTwoLostMoves> {
+    const alice = createEdgeOrderPage({ sessionId: 'alice-session' });
+    const channel = alice.messages.room<EdgeOrderTestMove>(EDGE_ORDER_TEST_MOVES);
+    const [first] = await sendMoves(alice, [1, 2]);
+    await channel.sendRtc({ n: 3 }, { ttlMs: 2_000 });
+    await sendMoves(alice, [4]);
+    await channel.sendRtc({ n: 5 }, { ttlMs: 4_000 });
+    const [third, fifth] = alice.sent.rtc;
+    return { first, third, fifth };
+}
+
+/** A listener or gap handler that runs this long on the page's clock. */
+async function runForMs(ms: number): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function toGap(fromPosition: number, reason: string): unknown {
+    return expect.objectContaining({ kind: 'edge-order-gap', fromPosition, toPosition: fromPosition, reason });
 }
 
 beforeEach(() => {
@@ -311,7 +343,70 @@ describe('edge order: hand-over, one stream at a time', () => {
     it.each([
         { behindListenerMs: 0, moves: [1, 3], expired: [] },
         { behindListenerMs: 1, moves: [1], expired: [expect.objectContaining({ fromPosition: 3, reason: 'held-message-expired' })] }
-    ])('forgives a late wake only its own lateness: $behindListenerMs ms behind the listener after it', async ({ behindListenerMs, moves, expired }) => {
+    ])(
+        'forgives a late wake only its lateness: the listener before ends $behindListenerMs ms past the planned turn',
+        async ({ behindListenerMs, moves, expired }) => {
+            const release = Promise.withResolvers<void>();
+            const bob = createReceiver('bob-session', async (move) => {
+                if (move.n === 1) {
+                    await release.promise;
+                }
+            });
+            const late = await sendAroundLostMove();
+            const deliveredFirst = bob.page.deliver('ws', late.first);
+            await bob.page.deliver('rtc', late.third);
+
+            // The listener of 1 ends this long after the instant 3's turn is planned for, 1 ms before 3's deadline.
+            vi.setSystemTime(late.thirdExpiresAtMs - 1 + behindListenerMs);
+            release.resolve();
+            await deliveredFirst;
+            // The wake then runs late: its lateness is forgiven, the listener's run time is not.
+            vi.setSystemTime(Date.now() + WAKE_LATE_BY_MS);
+            await vi.advanceTimersByTimeAsync(10_000);
+
+            expect(movesOf(bob)).toEqual(moves);
+            expect(readEdgeOrderDrops(bob.page)).toEqual([
+                expect.objectContaining({ kind: 'edge-order-gap', fromPosition: 2, toPosition: 2, reason: 'held-message-deadline' }),
+                ...expired
+            ]);
+        }
+    );
+
+    it.each([0, 5_000])('charges a listener only its own run time when one wake %i ms late releases two messages', async (lateByMs) => {
+        const bob = createReceiver('bob-session', async (move) => {
+            if (move.n === 3) {
+                await runForMs(1);
+            }
+        });
+        const moves = await sendAroundTwoLostMoves();
+        await bob.page.deliver('ws', moves.first);
+        await bob.page.deliver('rtc', moves.third);
+        await bob.page.deliver('rtc', moves.fifth);
+
+        // The wakes are planned for 1 001 999 and 1 003 999; late, one wake decides both. On the planned timeline
+        // 3's listener runs from 1 001 999 to 1 002 000, long before 5's turn.
+        vi.setSystemTime(Date.now() + lateByMs);
+        await vi.advanceTimersByTimeAsync(10_000);
+
+        expect(movesOf(bob)).toEqual([1, 3, 5]);
+        expect(readEdgeOrderDrops(bob.page)).toEqual([toGap(2, 'held-message-deadline'), toGap(4, 'held-message-deadline')]);
+    });
+
+    it.each([0, 5_000])('counts a slow gap handler like a slow listener when the wake is %i ms late', async (lateByMs) => {
+        const bob = createReceiver('bob-session', () => {}, async () => await runForMs(1));
+        const late = await sendAroundLostMove();
+        await bob.page.deliver('ws', late.first);
+        await bob.page.deliver('rtc', late.third);
+
+        // Gap 2 is decided 1 ms before 3's deadline, and its handler runs that 1 ms: 3's turn comes at its deadline.
+        vi.setSystemTime(Date.now() + lateByMs);
+        await vi.advanceTimersByTimeAsync(10_000);
+
+        expect(movesOf(bob)).toEqual([1]);
+        expect(readEdgeOrderDrops(bob.page)).toEqual([toGap(2, 'held-message-deadline'), toGap(3, 'held-message-expired')]);
+    });
+
+    it.each(['on time', 'late'])('expires a message behind a long listener as on time when the wake runs %s', async (wake) => {
         const release = Promise.withResolvers<void>();
         const bob = createReceiver('bob-session', async (move) => {
             if (move.n === 1) {
@@ -321,19 +416,18 @@ describe('edge order: hand-over, one stream at a time', () => {
         const late = await sendAroundLostMove();
         const deliveredFirst = bob.page.deliver('ws', late.first);
         await bob.page.deliver('rtc', late.third);
+        if (wake === 'on time') {
+            await vi.advanceTimersByTimeAsync(late.thirdExpiresAtMs - 1 - Date.now());
+        }
 
-        // The wake runs 1 500 ms late, and 3 then waits behind the listener of 1.
-        vi.setSystemTime(Date.now() + WAKE_LATE_BY_MS);
-        await vi.advanceTimersByTimeAsync(late.thirdExpiresAtMs - 1 + WAKE_LATE_BY_MS + behindListenerMs - Date.now());
+        // The listener of 1 runs 3 s, past 3's deadline at 1 002 000; a late wake runs 3 s late, once it has finished.
+        vi.setSystemTime(1_003_000);
         release.resolve();
         await deliveredFirst;
-        await settleTurns();
+        await vi.advanceTimersByTimeAsync(10_000);
 
-        expect(movesOf(bob)).toEqual(moves);
-        expect(readEdgeOrderDrops(bob.page)).toEqual([
-            expect.objectContaining({ kind: 'edge-order-gap', fromPosition: 2, toPosition: 2, reason: 'held-message-deadline' }),
-            ...expired
-        ]);
+        expect(movesOf(bob)).toEqual([1]);
+        expect(readEdgeOrderDrops(bob.page)).toEqual([toGap(2, 'held-message-deadline'), toGap(3, 'held-message-expired')]);
     });
 
     it('keeps one stream\'s messages one at a time, each listener finished before the next starts', async () => {
@@ -356,5 +450,40 @@ describe('edge order: hand-over, one stream at a time', () => {
         release.resolve();
         await Promise.all(delivered);
         expect(steps).toEqual(['start 1', 'end 1', 'start 2', 'end 2']);
+    });
+});
+
+describe('edge order: a disconnect while a release wake is due', () => {
+    it('hands over what the due wake would have before it drops what is held, while the clock can be read', async () => {
+        const bob = createReceiver('bob-session');
+        const late = await sendAroundLostMove();
+        await bob.page.deliver('ws', late.first);
+        await bob.page.deliver('rtc', late.third);
+
+        // The wake planned just before 3's deadline is due and has not run when the connect goes.
+        vi.setSystemTime(Date.now() + 5_000);
+        bob.page.detach();
+        await settleTurns();
+
+        expect(movesOf(bob)).toEqual([1, 3]);
+        expect(readEdgeOrderDrops(bob.page)).toEqual([toGap(2, 'held-message-deadline')]);
+        expect(bob.page.messages.readUsage().edgeOrder).toMatchObject({ heldMessages: 0, heldDropped: 0 });
+    });
+
+    it('drops what is held as it stands when the connect\'s clock is already gone', async () => {
+        const bob = createReceiver('bob-session');
+        const late = await sendAroundLostMove();
+        await bob.page.deliver('ws', late.first);
+        await bob.page.deliver('rtc', late.third);
+
+        vi.setSystemTime(Date.now() + 5_000);
+        await bob.page.endClock();
+        bob.page.detach();
+        await settleTurns();
+
+        expect(movesOf(bob)).toEqual([1]);
+        expect(readEdgeOrderDrops(bob.page)).toEqual([
+            expect.objectContaining({ kind: 'edge-order-held-dropped', count: 1 })
+        ]);
     });
 });

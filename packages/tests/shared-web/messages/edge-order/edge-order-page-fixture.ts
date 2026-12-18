@@ -78,6 +78,8 @@ export interface EdgeOrderPage {
     supersede(carrier: ALDeliveryCarrier, message: ALMessage): void;
     /** The connect goes away: what the lifecycle composition runs at detach. */
     detach(): void;
+    /** The connect's server clock ends: every read of it throws from here on. */
+    endClock(): Promise<void>;
     /** Each call to connect waits for the next resolver a test queued here; with none queued it resolves at once. */
     readonly heldConnects: Array<Promise<void>>;
     /** The page's current room, none until a test sets one; a test may change it while a connect is held. */
@@ -231,7 +233,8 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
                 detail: 'A newer message replaced it.',
                 traceId: message.id.traceId
             }),
-        detach: () => controller.subscriptions.dropHeldEdgeOrderMessages()
+        detach: () => controller.subscriptions.dropHeldEdgeOrderMessages(),
+        endClock: async () => await context.serverTime.close()
     };
 }
 
