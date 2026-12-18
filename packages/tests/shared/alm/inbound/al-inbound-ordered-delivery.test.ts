@@ -277,6 +277,9 @@ const SECOND_DELIVERY = { kind: 'dispatch-local', message: { senderId: INBOUND_T
 /** The ACK a committed release of message 2 writes, which its admission behind the gap did not. */
 const SECOND_DELIVERED_ACK = { carrier: 'ws', toPeerId: INBOUND_TEST_SENDER_PEER_ID, status: 'delivered' };
 
+/** A claim on a copy whose deliverable end is far off, so no release here is ended by it. */
+const LIVE_CLAIM = { deliverableUntilMs: Number.MAX_SAFE_INTEGER, recovered: false };
+
 interface ReleasableStore {
     readonly stores: ALInboundRuntimeStores;
     readonly admissionStore: ALInboundAdmissionStore;
@@ -302,7 +305,7 @@ async function createReleasableStore(predecessor: 'completed' | 'pending'): Prom
         expect(await createInboundTestOrderedDelivery(admissionStore).complete(first, 'delivered', 0)).toEqual(completedThrough(1));
     }
     const effectId = (await readReleaseSlot(admissionStore))!.snapshot.delivery!.effectId;
-    return { stores, admissionStore, release: { trackKey: TRACK_KEY, seq: 2, effectId } };
+    return { stores, admissionStore, release: { trackKey: TRACK_KEY, seq: 2, effectId, claim: LIVE_CLAIM } };
 }
 
 async function readReleaseSlot(admissionStore: ALInboundAdmissionStore) {

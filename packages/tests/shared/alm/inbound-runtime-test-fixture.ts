@@ -54,7 +54,6 @@ import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
-import { createManualTimers, type ManualTimers } from '../resilience/manual-timers.ts';
 import { readInboundTestDueLooks, readInboundTestWorkDueAtMs } from '../wait-for-al-inbound-work.ts';
 
 export const INBOUND_TEST_SELF_PEER_ID = 'receiver';
@@ -185,8 +184,6 @@ export interface InboundTestRuntime {
     readonly sequence: readonly InboundTestEffectCall[];
     /** The control messages of each control-send call, so the sends one call carried stay together. */
     readonly controlSends: readonly (readonly ALMessage[])[];
-    /** The page's timers, which fire as its due work runs (`runInboundWorkDueNow`), as a live page's do. */
-    readonly timers: ManualTimers;
 }
 
 export interface CreateInboundTestRuntimeInput {
@@ -255,7 +252,6 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
     const deliveredMessages: ALMessage[] = [];
     const sequence: InboundTestEffectCall[] = [];
     const controlSends: (readonly ALMessage[])[] = [];
-    const timers = createManualTimers(Date.now());
     // Another receiving peer is planned from whichever peer the source names.
     const planner = input.selfPeerId === undefined ? planInboundTestMessage : createInboundTestPlanner(
         input.selfPeerId,
@@ -270,8 +266,7 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
             queueEngine,
             random: input.random,
             toInboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'inbox', Temporal.Now.instant()),
-            durableWorkOwnership: input.durableWorkOwnership,
-            timers
+            durableWorkOwnership: input.durableWorkOwnership
         }),
         carrier: input.carrier,
         planIncomingMessage: (msg, source, observations) => {
@@ -327,8 +322,7 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
         delivered,
         deliveredMessages,
         sequence,
-        controlSends,
-        timers
+        controlSends
     };
 }
 
@@ -341,9 +335,8 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
  * round left as it was is blocked, and waits for its own next time.
  */
 export async function runInboundWorkDueNow(
-    fixture: Pick<InboundTestRuntime, 'queueEngine' | 'stores' | 'carrier' | 'orderingObserver' | 'timers'>
+    fixture: Pick<InboundTestRuntime, 'queueEngine' | 'stores' | 'carrier' | 'orderingObserver'>
 ): Promise<void> {
-    await fixture.timers.advanceTo(Date.now());
     let settledRounds = 0;
     let dueLooks: string | undefined;
     for (let round = 0; round < 100 && settledRounds < 2; round += 1) {
@@ -546,7 +539,7 @@ export function createInboundTestOrderedDelivery(
         diagnostics: undefined,
         orderingObserver: input.orderingObserver ?? 'addressed',
         signal: input.signal ?? new AbortController().signal,
-        conversationLook: { noteNotice: () => undefined }
+        conversationLook: { noteNotice: () => undefined, noteHandedUnrecorded: () => undefined }
     });
 }
 

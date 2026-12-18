@@ -1,0 +1,81 @@
+import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
+import type { ALOrderingObserver } from '../admission/resolve-al-ordering-observer-role.ts';
+import type { ALInboundBufferedReleaseReadDto } from '../al-inbound-admission-store.ts';
+import type { ALInboundOrderingSkipReason } from './al-inbound-ordering-skip.ts';
+
+/**
+ * How a session's ordered copy ends without its delivery: the notice its completion stores in place of it. A copy is
+ * handed to the app only while it is deliverable; once claimed, only its completion or the claim's timeout ends it, and a
+ * claim that times out ends it unfinished (ruled 2026-12-18: "a message should be "RESERVED", exactly like in
+ * Appinbox while being handled. ... A message can not be expired when still RESERVED, unless timeout barrier reached").
+ */
+export type ALSessionDeliveryEnd = Extract<
+    ALInboundOrderingSkipReason,
+    'delivery-unfinished' | 'held-message-expired' | 'held-message-lost'
+>;
+
+/**
+ * Where a claimed copy stands: claimed and not yet handed, or handed and answered by the app's handler, which returned,
+ * asked for the copy again, or failed.
+ */
+export type ALSessionDeliveryStage = 'claimed' | 'returned' | 'retry' | 'failed';
+
+export interface ALSessionClaimedCopy {
+    readonly nowMs: number;
+    /** The copy's lifetime, or, for one that names none, the end of the page's retention of it. */
+    readonly deliverableUntilMs: number;
+    /** Whether the copy names a lifetime. */
+    readonly hasLifetime: boolean;
+    /** Taken by the lease-timeout sweep from a claim whose lease lapsed with no completion. */
+    readonly recovered: boolean;
+    /** When the claim times out; `undefined` for a claim with no lease. */
+    readonly leaseUntilMs: number | undefined;
+}
+
+/**
+ * How a claimed copy ends in its place, or `undefined` where its delivery goes on as planned. Before it is handed, a copy
+ * no longer deliverable is told unfinished where an earlier claim held it until that claim timed out, else expired, or
+ * lost for a copy that names no lifetime. Once the app's handler answered, it is told unfinished where the claim timed
+ * out first, as the delivery was not recorded in time, or where the handler failed once the copy was no longer
+ * deliverable, as no claim may hand it again.
+ */
+export function resolveALSessionDeliveryEnd(
+    copy: ALSessionClaimedCopy,
+    stage: ALSessionDeliveryStage
+): ALSessionDeliveryEnd | undefined {
+    const deliverable = copy.nowMs < copy.deliverableUntilMs;
+    if (stage === 'claimed') {
+        return deliverable ? undefined : copy.recovered ? 'delivery-unfinished' : toExpiredEnd(copy);
+    }
+    const timedOut = copy.leaseUntilMs !== undefined && copy.nowMs >= copy.leaseUntilMs;
+    return timedOut || (stage !== 'returned' && !deliverable) ? 'delivery-unfinished' : undefined;
+}
+
+/**
+ * At a session, how a release row's claim on the slot it owns ends before the copy is handed on; elsewhere, or for a
+ * slot another row owns, the release's plan decides.
+ */
+export function resolveALSessionReleaseEnd(
+    input: Readonly<{
+        orderingObserver: ALOrderingObserver;
+        read: ALInboundBufferedReleaseReadDto;
+        effectId: string;
+        claim: Readonly<{ deliverableUntilMs: number; recovered: boolean; }>;
+    }>
+): ALSessionDeliveryEnd | undefined {
+    const { read, claim } = input;
+    if (input.orderingObserver !== 'addressed' || read.snapshot.delivery?.effectId !== input.effectId) {
+        return undefined;
+    }
+    return resolveALSessionDeliveryEnd({
+        nowMs: read.nowMs,
+        deliverableUntilMs: claim.deliverableUntilMs,
+        hasLifetime: resolveALMessageExpireAtMs(read.snapshot.msg, read.snapshot.plan.effective) !== undefined,
+        recovered: claim.recovered,
+        leaseUntilMs: undefined
+    }, 'claimed');
+}
+
+function toExpiredEnd(copy: ALSessionClaimedCopy): ALSessionDeliveryEnd {
+    return copy.hasLifetime ? 'held-message-expired' : 'held-message-lost';
+}

@@ -256,6 +256,7 @@ async function computeDirectorRelease(
         throw new Error('The buffered copy must wait for its release');
     }
     return computeALInboundBufferedRelease({
+        orderingObserver: 'addressed',
         read,
         plan: planAsDirector(read.snapshot.msg, read.source, computeALInboundBufferedReleasePlanningObservations(read)),
         facts: readALInboundEffectFacts(nowMs, { ...INBOUND_TEST_EFFECT_PREPARATION, selfPeerId: 'director' }, () => AL_GAP_NACK_RELAY_HOP_LIMIT)

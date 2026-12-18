@@ -442,6 +442,7 @@ function expectDue(due: DueCase): void {
         gaps: due.gaps
     };
     const step = computeALSessionDue({
+        handedUnrecorded: [],
         conversation: before,
         liveHeldWaitedSeqs: due.held?.liveHeldWaitedSeqs ?? { 4: 3, 6: 5 },
         completedThrough: 2,
@@ -738,6 +739,7 @@ describe('a look that gives up the gap a record opened from 1', () => {
     ])('tells the start once, $name', ({ notices, told }) => {
         const before = conversation(0, [29, 47], [[1, 28]], notices);
         const step = computeALSessionDue({
+            handedUnrecorded: [],
             conversation: before,
             liveHeldWaitedSeqs: { 29: 28, 47: 46 },
             completedThrough: 0,
@@ -754,6 +756,7 @@ describe('a look that gives up the gap a record opened from 1', () => {
     it('writes the passed gap a notice already tells, and tells nothing more', () => {
         const before = conversation(0, [3], [[1, 2]], [[1, 2, 'held-message-refused']]);
         const step = computeALSessionDue({
+            handedUnrecorded: [],
             conversation: before,
             liveHeldWaitedSeqs: { 3: 2 },
             completedThrough: 0,

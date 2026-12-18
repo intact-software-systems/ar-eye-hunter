@@ -10,6 +10,7 @@ import type { ALOrderingObservation, ALSeqRange } from '../../al-contracts/al-ru
 import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
 import { computeALInboundWitnessedCompletedThrough } from './admission/al-inbound-delivery-progress.ts';
+import type { ALOrderingObserver } from './admission/resolve-al-ordering-observer-role.ts';
 import type {
     ALInboundAdmissionMutation,
     ALInboundAdmissionObservations,
@@ -29,6 +30,10 @@ import {
     resolveALInboundReceiptStanding
 } from './receipt-proof/is-al-inbound-recipient-receipt.ts';
 import { toALSessionDeliverableRestated } from './session-conversation/to-al-session-deliverable-restated.ts';
+import {
+    ownsALInboundDeliverySlot,
+    toALSessionDeliveryEffects
+} from './session-conversation/to-al-session-delivery-effects.ts';
 
 export interface ALInboundEffectPreparationDependencies {
     readonly newControlId: () => string;
@@ -49,6 +54,8 @@ export interface ALInboundEffectFacts {
 
 export interface PrepareALInboundCommitBundleInput {
     readonly read: ALInboundMessageReadDto | ALInboundBufferedReleaseReadDto;
+    /** A session (`addressed`) keeps its ordered delivery rows one claim past their copy's end (`toALSessionDeliveryEffects`). */
+    readonly orderingObserver: ALOrderingObserver;
     readonly mutations: readonly ALInboundAdmissionMutation[];
     readonly effects: readonly ALInboundEffectIntent[];
     readonly facts: ALInboundEffectFacts;
@@ -92,7 +99,12 @@ export function prepareALInboundCommitBundle(
 ): ALInboundCommitBundle {
     const { read } = input;
     const msg = toPreparedALInboundMessage(read);
-    const durableEffects = computeDurableEffects(input);
+    const durableEffects = toALSessionDeliveryEffects({
+        orderingObserver: input.orderingObserver,
+        namespace: read.namespace,
+        readSnapshots: read.kind === 'incoming' ? read.bufferedSnapshots : [read.snapshot],
+        mutations: input.mutations
+    }, computeDurableEffects(input));
     const deliveryMutations = computeDeliveryOwnerMutations(input, durableEffects);
     const mutations = toALSessionDeliverableRestated([
         ...deliveryMutations,
@@ -314,7 +326,7 @@ function computeDeliveryOwnerMutations(
             continue;
         }
         const pendingIndex = mutations.findIndex((mutation) =>
-            mutation.kind === 'set-buffered' && ownsDeliverySlot(payload, mutation.snapshot)
+            mutation.kind === 'set-buffered' && ownsALInboundDeliverySlot(payload, mutation.snapshot)
         );
         const pending = mutations[pendingIndex];
         if (pending?.kind === 'set-buffered') {
@@ -326,7 +338,7 @@ function computeDeliveryOwnerMutations(
             );
             continue;
         }
-        const stored = snapshots.find((candidate) => ownsDeliverySlot(payload, candidate));
+        const stored = snapshots.find((candidate) => ownsALInboundDeliverySlot(payload, candidate));
         if (stored === undefined) {
             continue;
         }
@@ -362,15 +374,6 @@ export function toALInboundDeliveryOwnerMutation(
         },
         expireAtTimestamp
     };
-}
-
-function ownsDeliverySlot(
-    payload: Extract<ALInboundDurableEffect, { readonly kind: 'dispatch-local' | 'release-buffered'; }>,
-    snapshot: ALInboundOrderedDeliverySnapshot
-): boolean {
-    return payload.kind === 'release-buffered'
-        ? snapshot.trackKey === payload.trackKey && snapshot.seq === payload.seq
-        : snapshot.msg.id.msgId === payload.message.msgId && snapshot.msg.id.senderId === payload.message.senderId;
 }
 
 /** Retain completion evidence for the full lifetime of every admitted dependency on its track. */

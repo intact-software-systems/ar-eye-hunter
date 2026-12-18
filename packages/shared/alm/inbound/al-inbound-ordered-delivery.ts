@@ -1,7 +1,7 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-codec.ts';
 import type { ALMessageDropReasonCode, ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
-import { toALOrderingTrackKey, type ALOrderingObservation } from '../../al-contracts/al-runtime.ts';
+import { toALOrderingTrackKey } from '../../al-contracts/al-runtime.ts';
 import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { NonRetryableException } from '../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import { toALInboundUndeliveredOwnerMutation } from './admission/al-inbound-delivery-mutations.ts';
@@ -13,33 +13,27 @@ import {
 import { retryALInboundLostWrite } from './admission/retry-al-inbound-lost-write.ts';
 import { validateALInboundCommitBundle } from './admission/validate-al-inbound-commit-bundle.ts';
 import type { ALInboundBufferedReleaseReadDto, ALInboundCommitBundle } from './al-inbound-admission-store.ts';
+import { toALInboundMessageReference, type ALInboundMessageReference } from './al-inbound-canonical-message.ts';
 import type { ALInboundUnfinishedPredecessor } from './al-inbound-durable-effect-store.ts';
-import {
-    resolveALInboundUndeliveredDisposition,
-    shouldRetryALInboundDelivery,
-    type ALInboundEffectIntent
-} from './al-inbound-effect-intent.ts';
+import { resolveALInboundUndeliveredDisposition, shouldRetryALInboundDelivery } from './al-inbound-effect-intent.ts';
 import type { ALInboundMessageRuntime } from './al-inbound-message-runtime.ts';
 import {
     computeALInboundBufferedReleasePlanningObservations,
     computeALInboundPredecessorReadiness
 } from './al-inbound-planner-snapshot.ts';
-import { toALInboundResyncCursor } from './al-inbound-resync-required.ts';
 import type { ALInboundDispatchDisposition } from './al-inbound-runtime-diagnostics.ts';
-import {
-    isAuthorizedStoredWsClientDelivery,
-    toALDeliveryCarrier,
-    toALInboundSourcePeerId
-} from './al-inbound-source-validation.ts';
-import {
-    prepareALInboundCommitBundle,
-    readALInboundEffectFacts
-} from './prepare-al-inbound-commit-bundle.ts';
+import { isAuthorizedStoredWsClientDelivery, toALDeliveryCarrier } from './al-inbound-source-validation.ts';
+import { rejectALInboundResyncRequired } from './control/reject-al-inbound-resync-required.ts';
+import { readALInboundEffectFacts } from './prepare-al-inbound-commit-bundle.ts';
 import { resolveALInboundSignFailurePolicy } from './receipt-proof/is-al-inbound-recipient-receipt.ts';
 import { signALInboundReceiptControls } from './receipt-proof/sign-al-inbound-receipt-controls.ts';
 import { toALInboundDroppedSkipReason } from './session-conversation/al-inbound-ordering-skip.ts';
 import type { ALInboundConversationLook } from './session-conversation/al-session-conversation-look.ts';
 import type { ALSessionDropped } from './session-conversation/compute-al-session-telling.ts';
+import {
+    resolveALSessionReleaseEnd,
+    type ALSessionDeliveryEnd
+} from './session-conversation/resolve-al-session-delivery-end.ts';
 import { tellALInboundUnfinishedPredecessor } from './session-conversation/tell-al-inbound-unfinished-predecessor.ts';
 
 /** One completion attempt: `conflict` when its write lost, so the next attempt reads and decides again. */
@@ -71,10 +65,16 @@ export namespace ALInboundOrderedDelivery {
      * Whether a completed message was handed to the application, which its owner row states to a later copy; one its
      * plan refused names why, and the carrier it came on, for the notice a session stores (`toALInboundUndelivered`).
      */
-    export type Outcome = 'delivered' | 'undelivered' | Refused;
+    export type Outcome = 'delivered' | 'undelivered' | Refused | Ended;
 
     export interface Refused {
         readonly refused: ALMessageDropReasonCode;
+        readonly carrier: ALDeliveryCarrier;
+    }
+
+    /** A session's copy that ends without its delivery, told in its place (`resolveALSessionDeliveryEnd`). */
+    export interface Ended {
+        readonly ended: ALSessionDeliveryEnd;
         readonly carrier: ALDeliveryCarrier;
     }
 
@@ -109,13 +109,15 @@ export namespace ALInboundOrderedDelivery {
         > {
         readonly signal: AbortSignal;
         /** Told of a notice a completion stored, so the session's look tells it. */
-        readonly conversationLook: Pick<ALInboundConversationLook, 'noteNotice'>;
+        readonly conversationLook: Pick<ALInboundConversationLook, 'noteNotice' | 'noteHandedUnrecorded'>;
     }
 
     export interface ReleaseInput {
         readonly trackKey: string;
         readonly seq: number;
         readonly effectId: string;
+        /** The release row's own claim: until when it may hand the copy on, and whether it took over a lapsed claim. */
+        readonly claim: Readonly<{ deliverableUntilMs: number; recovered: boolean; }>;
     }
 
     /**
@@ -209,9 +211,14 @@ export class ALInboundOrderedDelivery {
         if (!read) {
             return await this.confirmCompletion(trackKey, seq);
         }
-        const plan = await this.planRelease(read, effectId);
+        const ended = resolveALSessionReleaseEnd({
+            ...input,
+            orderingObserver: this.dependencies.orderingObserver,
+            read
+        });
+        const plan = ended === undefined ? await this.planRelease(read, effectId) : undefined;
         const readiness = await this.readTrackReadiness(trackKey, seq);
-        if (shouldRetryALInboundDelivery(plan) || readiness.kind === 'waiting') {
+        if ((plan !== undefined && shouldRetryALInboundDelivery(plan)) || readiness.kind === 'waiting') {
             return 'retry';
         }
         if (readiness.kind === 'completed') {
@@ -222,6 +229,10 @@ export class ALInboundOrderedDelivery {
         }
         if (readiness.kind === 'unfinished') {
             return await this.tellUnfinished(readiness);
+        }
+        if (plan === undefined) {
+            const carrier = toALDeliveryCarrier(read.source);
+            return await this.complete(read.snapshot.msg, { ended: ended!, carrier }, readiness.readyThrough);
         }
         const disposition = resolveALInboundUndeliveredDisposition(plan);
         if (disposition) {
@@ -270,7 +281,12 @@ export class ALInboundOrderedDelivery {
             this.dependencies.effectPreparation,
             () => this.dependencies.readGapNackRelayHops(read.snapshot.msg, [])
         );
-        const computed = computeALInboundBufferedRelease({ read, plan, facts });
+        const computed = computeALInboundBufferedRelease({
+            read,
+            plan,
+            facts,
+            orderingObserver: this.dependencies.orderingObserver
+        });
         const delivery = computed.localDelivery;
         // Every inbound planner drops a copy its supersedence observation names superseded, so a plan the check above
         // let through always delivers.
@@ -313,69 +329,9 @@ export class ALInboundOrderedDelivery {
         });
     }
 
+    /** Commits the resynchronization NACK for `msg`, told the owner once it commits (`rejectALInboundResyncRequired`). */
     async reject(msg: ALMessage, completedThrough: number): Promise<'retry'> {
-        const trackKey = toALOrderingTrackKey(msg);
-        const seq = msg.ordering?.seq;
-        if (trackKey === undefined || seq === undefined) {
-            throw new NonRetryableException('Inbound message cannot be delivered');
-        }
-        const read = await this.dependencies.admissionStore.readBufferedRelease({
-            trackKey,
-            seq,
-            nowMs: this.dependencies.clock.nowMs()
-        });
-        if (read === undefined) {
-            throw new NonRetryableException('Inbound ordered delivery requires resynchronization');
-        }
-        if ((read.observations.deliveryProgress?.value?.completedThrough ?? 0) !== completedThrough) {
-            return 'retry';
-        }
-        const ordering: ALOrderingObservation = {
-            status: 'resync-required',
-            trackKey,
-            seq,
-            missingRanges: [],
-            releasableSeqs: []
-        };
-        if (await this.commitResyncRequired(msg, read, ordering) === 'conflict') {
-            return 'retry';
-        }
-        this.recordResyncRequired(msg, read, {
-            ...ordering,
-            lastContiguousSeq: completedThrough,
-            expectedSeq: completedThrough + 1
-        });
-        throw new NonRetryableException('Inbound ordered delivery requires resynchronization');
-    }
-
-    /** Commits the resynchronization NACK; a disposed owner commits nothing and reads as a conflict. */
-    private async commitResyncRequired(
-        msg: ALMessage,
-        read: ALInboundBufferedReleaseReadDto,
-        ordering: ALOrderingObservation
-    ): Promise<'committed' | 'conflict'> {
-        const computed = prepareALInboundCommitBundle({
-            read,
-            facts: readALInboundEffectFacts(
-                read.nowMs,
-                this.dependencies.effectPreparation,
-                () => this.dependencies.readGapNackRelayHops(msg, [])
-            ),
-            mutations: [],
-            effects: [toResyncRequiredNackEffect(msg, read, ordering)]
-        });
-        const validated = validateALInboundCommitBundle(computed, read.namespace, 'witnessed');
-        if (validated.left) {
-            throw new NonRetryableException(validated.left.message);
-        }
-        const signed = await this.signReceiptControls(validated.right!, read.namespace, msg);
-        if (
-            this.dependencies.signal.aborted ||
-            await this.dependencies.admissionStore.commitBundle(signed) === 'conflict'
-        ) {
-            return 'conflict';
-        }
-        return 'committed';
+        return await rejectALInboundResyncRequired(this.dependencies, msg, completedThrough);
     }
 
     private async signReceiptControls(
@@ -390,18 +346,6 @@ export class ALInboundOrderedDelivery {
             signFailure: resolveALInboundSignFailurePolicy(msg),
             diagnostics: this.dependencies.diagnostics
         });
-    }
-
-    /** After the NACK commits, so the owner is told of a resynchronization the sender is already told of. */
-    private recordResyncRequired(
-        msg: ALMessage,
-        read: ALInboundBufferedReleaseReadDto,
-        observation: ALOrderingObservation
-    ): void {
-        const cursor = toALInboundResyncCursor({ msg, observation, carrier: toALDeliveryCarrier(read.source) });
-        if (cursor !== undefined) {
-            this.dependencies.onResyncRequired?.({ msg, cursor });
-        }
     }
 
     /**
@@ -451,7 +395,8 @@ export class ALInboundOrderedDelivery {
             nowMs: this.dependencies.clock.nowMs()
         });
         if (!read) {
-            return await this.confirmCompletion(trackKey, seq);
+            const handed = isALInboundHanded(outcome) ? toALInboundMessageReference(msg) : undefined;
+            return await this.confirmCompletion(trackKey, seq, handed);
         }
         if (read.snapshot.msg.id.msgId !== msg.id.msgId || read.snapshot.msg.id.senderId !== msg.id.senderId) {
             throw new NonRetryableException('Inbound delivery no longer owns its buffered message');
@@ -479,7 +424,7 @@ export class ALInboundOrderedDelivery {
             seq,
             observedSlot: read.snapshot,
             observedProgress: progress,
-            undeliveredOwner: outcome === 'delivered'
+            undeliveredOwner: isALInboundHanded(outcome)
                 ? null
                 : toALInboundUndeliveredOwnerMutation(read, read.snapshot.msg, read.snapshot.plan.effective),
             readyThrough,
@@ -509,12 +454,21 @@ export class ALInboundOrderedDelivery {
         }
         return {
             dropped: [{ seq, message: { senderId: msg.id.senderId, msgId: msg.id.msgId } }],
-            reason: toALInboundDroppedSkipReason(outcome.refused),
+            reason: 'ended' in outcome ? outcome.ended : toALInboundDroppedSkipReason(outcome.refused),
             carrier: outcome.carrier
         };
     }
 
-    private async confirmCompletion(trackKey: string, seq: number): Promise<ALInboundOrderedDelivery.Completed> {
+    /**
+     * A copy whose slot is gone completed if the progress passed it. A session's copy the app was handed whose rows ended
+     * before the delivery could be recorded, as a handler slower than the copy's lifetime and its claim leaves it, is
+     * told unfinished by this lane's look, as only this lane knows it handed it.
+     */
+    private async confirmCompletion(
+        trackKey: string,
+        seq: number,
+        handed?: ALInboundMessageReference
+    ): Promise<ALInboundOrderedDelivery.Completed> {
         const progress = await this.dependencies.admissionStore.readOrderedDelivery(
             trackKey,
             seq,
@@ -523,27 +477,15 @@ export class ALInboundOrderedDelivery {
         if (seq <= progress.completedThrough) {
             return toALInboundCompleted(trackKey, progress.completedThrough);
         }
+        if (handed !== undefined) {
+            this.dependencies.conversationLook.noteHandedUnrecorded(trackKey, handed);
+        }
         throw new NonRetryableException('Inbound buffered message is missing without durable completion evidence');
     }
 }
 
-/** The NACK the rejection commits, so the sender learns the receiver can no longer order this track. */
-function toResyncRequiredNackEffect(
-    msg: ALMessage,
-    read: ALInboundBufferedReleaseReadDto,
-    ordering: ALOrderingObservation
-): ALInboundEffectIntent {
-    return {
-        effectId: `resync:${encodeURIComponent(msg.id.senderId)}:${encodeURIComponent(msg.id.msgId)}`,
-        expireAtTimestamp: read.nowMs + read.retention.durableEffectTtlMs,
-        carrier: toALDeliveryCarrier(read.source),
-        payload: {
-            kind: 'send-nack',
-            toPeerId: toALInboundSourcePeerId(read.source, msg),
-            msgId: msg.id.msgId,
-            reason: 'resync-required',
-            ordering,
-            gapRequestNumber: undefined
-        }
-    };
+/** An app that has or may have the copy: its owner row keeps stating it delivered locally. */
+function isALInboundHanded(outcome: ALInboundOrderedDelivery.Outcome): boolean {
+    return outcome === 'delivered' ||
+        (typeof outcome !== 'string' && 'ended' in outcome && outcome.ended === 'delivery-unfinished');
 }

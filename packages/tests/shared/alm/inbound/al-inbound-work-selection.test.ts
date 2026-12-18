@@ -1247,7 +1247,8 @@ function createTestClaim(resourceId: string): ALWorkClaim {
             dequeueAudit: { attempts: 0 }
         },
         attempts: 0,
-        leaseUntilMs: NOW_MS
+        leaseUntilMs: NOW_MS,
+        recovered: false
     };
 }
 

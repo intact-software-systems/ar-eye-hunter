@@ -117,7 +117,7 @@ export function fakePort(input: FakeALWorkPortInput): ALWorkQueuePort {
 }
 
 export function toFakeALWorkClaim(effectId: string): ALWorkClaim {
-    return { entry: newWorkEntry('AL_TEST', effectId), attempts: 0, leaseUntilMs: 0 };
+    return { entry: newWorkEntry('AL_TEST', effectId), attempts: 0, leaseUntilMs: 0, recovered: false };
 }
 
 /** The queue key of the fake claim for `effectId`, as a commit names the rows it wrote. */

@@ -245,6 +245,7 @@ describe('the owner row a buffered release writes', () => {
         const read = await admissionStore.readBufferedRelease({ trackKey: toALOrderingTrackKey(held)!, seq: 2, nowMs });
 
         const release = computeALInboundBufferedRelease({
+            orderingObserver: 'addressed',
             read: read!,
             plan: SUBSCRIBED_LEAF.planner(held, RTC_SOURCE, { nowMs, copy: 'admitted' }),
             facts: readALInboundEffectFacts(nowMs, INBOUND_TEST_EFFECT_PREPARATION, () => AL_GAP_NACK_RELAY_HOP_LIMIT)

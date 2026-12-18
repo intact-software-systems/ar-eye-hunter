@@ -157,9 +157,9 @@ export function observeRtcDispatch(
 ): void {
     const deliver = worker.deliver;
     let count = 0;
-    worker.deliver = async function (effect, observed) {
+    worker.deliver = async function (effect, observed, claim) {
         if (!isRtcDispatch(effect, observed)) {
-            return deliver.call(this, effect, observed);
+            return deliver.call(this, effect, observed, claim);
         }
 
         const { traceId, senderId, msgId } = observed.msg.id;
@@ -170,7 +170,7 @@ export function observeRtcDispatch(
         // Status distinguishes returned (including retry) from thrown. Receipt requires separate evidence.
         let status = 'error';
         try {
-            const result = await rtcDelivery.run(true, () => deliver.call(this, effect, observed));
+            const result = await rtcDelivery.run(true, () => deliver.call(this, effect, observed, claim));
             status = 'ok';
             return result;
         }

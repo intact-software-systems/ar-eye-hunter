@@ -29,6 +29,7 @@ import type {
 import { toALInboundMessageReference } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
 import { ALInboundMessageRuntime, type ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { computeALInboundPlanningObservations } from '@shared/alm/inbound/al-inbound-planner-snapshot.ts';
+import { AL_INBOUND_WORK_LEASE_MS } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import {
     readALInboundEffectFacts,
     type ALInboundEffectFacts,
@@ -38,7 +39,6 @@ import { ALWAYS_OWNED_AL_DURABLE_WORK } from '@shared/alm/work/al-durable-work-o
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
-import { createManualTimers } from '../resilience/manual-timers.ts';
 import { restoreInboundWritesOnRetention, toInboundTestCompetingCommit } from './inbound-runtime-test-fixture.ts';
 
 describe('inbound admission preparation boundary', () => {
@@ -207,9 +207,9 @@ describe('inbound admission preparation boundary', () => {
             throw new Error('Buffered computation must not read the clock');
         });
 
-        const first = computeALInboundBufferedRelease({ read, plan: prepared.plan, facts: prepared.facts });
+        const first = computeALInboundBufferedRelease({ read, plan: prepared.plan, facts: prepared.facts, orderingObserver: 'addressed' });
         vi.spyOn(Date, 'now').mockReturnValue(200);
-        const second = computeALInboundBufferedRelease({ read, plan: prepared.plan, facts: prepared.facts });
+        const second = computeALInboundBufferedRelease({ read, plan: prepared.plan, facts: prepared.facts, orderingObserver: 'addressed' });
 
         expect(second).toEqual(first);
         expect(first.durableEffects.every((effect) => Number.isSafeInteger(effect.expireAtTimestamp))).toBe(true);
@@ -238,6 +238,7 @@ describe('inbound admission preparation boundary', () => {
         const prepared = await readAdmission({ store: stores.admissionStore, message });
 
         const release = computeALInboundBufferedRelease({
+            orderingObserver: 'addressed',
             read: toBufferedReleaseRead(prepared, message, durability),
             plan: prepared.plan,
             facts: prepared.facts
@@ -307,7 +308,9 @@ describe('inbound admission preparation boundary', () => {
         for (const admitted of [canonical.value.msg, buffered.snapshot.msg]) {
             expect(admitted).toEqual({ ...message, constraints: { ttlHops: 5, expiresAtMs: deadline } });
         }
-        expect(dispatch.expireAtTimestamp).toBe(deadline);
+        // A session keeps the copy's delivery row a claim's lease past the deadline, as AppInbox keeps a row past its claim.
+        expect(dispatch.deliverableUntilMs).toBe(deadline);
+        expect(dispatch.expireAtTimestamp).toBe(deadline + AL_INBOUND_WORK_LEASE_MS);
         expect(forward.expireAtTimestamp).toBe(deadline);
         expect(await stores.admissionStore.commitBundle(bundle)).toBe('committed');
         expect(JSON.stringify(message)).toBe(original);
@@ -324,6 +327,7 @@ describe('inbound admission preparation boundary', () => {
         // Removing the old topic expiry policy must not renew the admitted message.
         const replayPlan = planIncomingMessage(read.snapshot.msg, read.source, { nowMs: Date.now() });
         const replay = computeALInboundBufferedRelease({
+            orderingObserver: 'addressed',
             read,
             plan: replayPlan,
             facts: readALInboundEffectFacts(Date.now(), createPreparationDependencies(), () => AL_GAP_NACK_RELAY_HOP_LIMIT)
@@ -366,7 +370,8 @@ describe('inbound admission preparation boundary', () => {
         const release = bundle.durableEffects.find((effect) => effect.payload.kind === 'release-buffered');
 
         expect(release).toBeDefined();
-        expect(release?.expireAtTimestamp).toBe(admittedAtMs + 1_000);
+        expect(release?.deliverableUntilMs).toBe(admittedAtMs + 1_000);
+        expect(release?.expireAtTimestamp).toBe(admittedAtMs + 1_000 + AL_INBOUND_WORK_LEASE_MS);
     });
 
     it('rejects a deadline-expanded envelope before it can poison buffered admission', async () => {
@@ -699,7 +704,6 @@ function createRuntimeDependencies(stores: ALInboundRuntimeStores): ALInboundMes
         effectPreparation: createPreparationDependencies(),
         effectWorkerId: 'test-worker',
         clock: { nowMs: () => Date.now() },
-        timers: createManualTimers(Date.now()),
         workClock: { nowMs: () => Date.now() },
         random: () => 0.5,
         queueEngine: new InboxOutboxEngine(),

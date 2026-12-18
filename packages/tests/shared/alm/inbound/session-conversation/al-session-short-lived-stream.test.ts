@@ -87,8 +87,8 @@ async function runStream(storage: InboundTestStorage, lanes: 1 | 2, ttlMs: numbe
 }
 
 describe('a session whose app takes an in-order stream of copies that live 2 s', () => {
-    // A claim's lease keeps a copy whose lifetime would end inside it only while the app still holds it: an app that
-    // returns at once costs the store nothing more than a stream of copies that outlive every claim.
+    // A session keeps a copy's rows a claim's lease past its lifetime by the writes that store them, so a stream of copies
+    // whose lifetimes end inside a claim costs the store nothing more than one of copies that outlive every claim.
     it.each(STORAGES.flatMap((storage) => [1, 2].map((lanes) => ({ storage, lanes: lanes as 1 | 2 }))))(
         'on $storage with $lanes lane(s), delivers every copy at the cost of copies that live a minute',
         async ({ storage, lanes }) => {

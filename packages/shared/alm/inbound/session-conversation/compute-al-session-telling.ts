@@ -1,5 +1,5 @@
 import type { ALDeliveryCarrier } from '../../../al-contracts/al-control-value-codec.ts';
-import type { ALInboundMessageReference } from '../al-inbound-canonical-message.ts';
+import { isSameALInboundMessage, type ALInboundMessageReference } from '../al-inbound-canonical-message.ts';
 import type { ALInboundResolvedDeliverySnapshot } from '../al-inbound-ordering-validation.ts';
 import type { ALInboundOrderingSkipReason } from './al-inbound-ordering-skip.ts';
 import { toALSessionNotice, type ALSessionConversation, type ALSessionNotice } from './al-session-conversation.ts';
@@ -90,14 +90,15 @@ export function toALSessionToldConversation(
 
 /**
  * Why a stored copy whose slot is gone was not delivered, by what ended the slot rather than by the clock the look
- * started at, which the store's own read may have passed: unfinished where a claim that handed it to the app kept the
- * slot past its lifetime, so the app may have it and the cause is unknown; lost where the page's retention was to end
- * it before its lifetime; else it expired.
+ * started at, which the store's own read may have passed: unfinished where this lane handed it to its app and its rows
+ * ended before the delivery was recorded, lost where the page's retention was to end it before its lifetime, else it
+ * expired. One whose slot ended with nobody left to tell it is told expired (a stated limit).
  */
 export function resolveALSessionGoneReason(
-    stored: Readonly<{ expiresAtMs: number; deliverableUntilMs: number; }>
-): Extract<ALInboundOrderingSkipReason, 'held-message-expired' | 'held-message-lost' | 'delivery-unfinished'> {
-    if (stored.deliverableUntilMs > stored.expiresAtMs) {
+    stored: Readonly<{ expiresAtMs: number; deliverableUntilMs: number; message: ALInboundMessageReference; }>,
+    handedUnrecorded: readonly ALInboundMessageReference[]
+): Extract<ALInboundOrderingSkipReason, 'delivery-unfinished' | 'held-message-expired' | 'held-message-lost'> {
+    if (handedUnrecorded.some((message) => isSameALInboundMessage(message, stored.message))) {
         return 'delivery-unfinished';
     }
     return stored.deliverableUntilMs < stored.expiresAtMs ? 'held-message-lost' : 'held-message-expired';

@@ -66,6 +66,7 @@ import {
     computeALInboundDuplicateChanges,
     resolveALInboundBoundedRetriedEffects
 } from './compute-al-inbound-duplicate-changes.ts';
+import type { ALOrderingObserver } from './resolve-al-ordering-observer-role.ts';
 
 interface ALInboundAdmissionChanges {
     readonly read: ALInboundMessageReadDto | ALInboundBufferedReleaseReadDto;
@@ -90,6 +91,7 @@ export interface ComputeALInboundBufferedReleaseInput {
     readonly read: ALInboundBufferedReleaseReadDto;
     readonly plan: ALMessageHandlingPlan;
     readonly facts: ALInboundEffectFacts;
+    readonly orderingObserver: ALOrderingObserver;
 }
 
 export interface ALInboundBufferedRelease extends ALInboundCommitBundle {
@@ -171,7 +173,11 @@ export function computeALInboundAdmission(
 ): ALInboundCommitBundle {
     const finalRead = computeALInboundMessageRead(input);
     const changes = computeALInboundAdmissionChanges(finalRead, input);
-    return prepareALInboundCommitBundle({ ...changes, facts: input.facts });
+    return prepareALInboundCommitBundle({
+        ...changes,
+        facts: input.facts,
+        orderingObserver: finalRead.orderingObserver
+    });
 }
 
 function computeALInboundAdmissionChanges(
@@ -251,6 +257,7 @@ export function computeALInboundBufferedRelease(
     const bundle = prepareALInboundCommitBundle({
         read,
         facts,
+        orderingObserver: input.orderingObserver,
         mutations: [
             {
                 kind: 'set-msg-owner',

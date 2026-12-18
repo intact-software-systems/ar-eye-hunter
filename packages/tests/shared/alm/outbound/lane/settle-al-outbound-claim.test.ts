@@ -6,7 +6,8 @@ import { toResourceEntryWithKey } from '@shared/queuebox/ResourceEntry.ts';
 const CLAIM = {
     entry: toResourceEntryWithKey({ topicId: 'AL_OUTBOUND', resourceId: 'ns', contextId: 'effect' }, 'AL_OUTBOUND', {}),
     attempts: 1,
-    leaseUntilMs: 30_000
+    leaseUntilMs: 30_000,
+    recovered: false
 };
 
 it.each([

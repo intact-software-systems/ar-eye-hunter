@@ -33,6 +33,8 @@ export interface ALWorkClaim {
     readonly entry: ResourceEntry;
     readonly attempts: number;
     readonly leaseUntilMs: number;
+    /** Reserved by the lease-timeout sweep: another claim held the row until its lease lapsed. */
+    readonly recovered: boolean;
 }
 
 export interface ALWorkRelease {
@@ -174,8 +176,12 @@ async function claimALWork(
             maxCount: maxCount - recoveredFirst.size - pending.size,
             observedEntries
         });
-    return [...pending.values(), ...recoveredFirst.values(), ...recoveredNext.values()]
-        .map((entry) => toALWorkClaim(entry, input.leaseMs));
+    return [
+        ...[...pending.values()].map((entry) => toALWorkClaim(entry, input.leaseMs, false)),
+        ...[...recoveredFirst.values(), ...recoveredNext.values()].map((entry) =>
+            toALWorkClaim(entry, input.leaseMs, true)
+        )
+    ];
 }
 
 /**
@@ -195,7 +201,7 @@ async function claimObservedALWork(
         maxCount: observedEntries.length,
         observedEntries
     });
-    return [...pending.values()].map((entry) => toALWorkClaim(entry, input.leaseMs));
+    return [...pending.values()].map((entry) => toALWorkClaim(entry, input.leaseMs, false));
 }
 
 async function reservePendingALWork(
@@ -259,7 +265,7 @@ async function finalizeExhaustedALWork(
     if (reserved.size < maxCount) {
         spendALWorkLeaseSweep(input.leaseRecovery, 'finalization', nowMs);
     }
-    return [...reserved.values()].map(({ entry }) => toALWorkClaim(entry, leaseMs));
+    return [...reserved.values()].map(({ entry }) => toALWorkClaim(entry, leaseMs, false));
 }
 
 /**
@@ -283,11 +289,12 @@ function assertReservedWorkStart(
     }
 }
 
-function toALWorkClaim(entry: ResourceEntry, leaseMs: number): ALWorkClaim {
+function toALWorkClaim(entry: ResourceEntry, leaseMs: number, recovered: boolean): ALWorkClaim {
     return {
         entry,
         attempts: entry.dequeueAudit.attempts,
-        leaseUntilMs: computeALWorkLeaseUntilMs(entry, leaseMs)
+        leaseUntilMs: computeALWorkLeaseUntilMs(entry, leaseMs),
+        recovered
     };
 }
 

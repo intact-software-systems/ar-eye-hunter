@@ -31,6 +31,7 @@ import {
 import { readALInboundStoredMessage } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
 import { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { computeALInboundPlanningObservations } from '@shared/alm/inbound/al-inbound-planner-snapshot.ts';
+import { AL_INBOUND_WORK_LEASE_MS } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import {
     computeALInboundWorkEntry,
     toALInboundWorkType
@@ -131,7 +132,8 @@ describe('inbound canonical message ownership', () => {
 
         // The deadline-less release work outlives the canonical row, so the fence must stop at that row.
         const releaseEffect = release.durableEffects.find((effect) => effect.payload.kind === 'release-buffered');
-        expect(releaseEffect?.expireAtTimestamp).toBe(releasedAtMs + retention.durableEffectTtlMs);
+        expect(releaseEffect?.deliverableUntilMs).toBe(releasedAtMs + retention.durableEffectTtlMs);
+        expect(releaseEffect?.expireAtTimestamp).toBe(releasedAtMs + retention.durableEffectTtlMs + AL_INBOUND_WORK_LEASE_MS);
         expect(releaseEffect!.expireAtTimestamp).toBeGreaterThan(owner!.expireAtTimestamp);
         expect(state.data.get(`${NAMESPACE}:buffered:${trackKey}:2`)?.expireAtTimestamp)
             .toBe(owner!.expireAtTimestamp);

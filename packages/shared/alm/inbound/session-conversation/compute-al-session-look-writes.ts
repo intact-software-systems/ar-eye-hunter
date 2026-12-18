@@ -2,7 +2,11 @@ import type { ALInboundAdmissionMutation, ALInboundAdmissionObservations } from 
 import type { ALInboundMessageReference } from '../al-inbound-canonical-message.ts';
 import { toALInboundBufferedReleaseEffect } from '../al-inbound-effect-intent.ts';
 import type { ALInboundResolvedDeliverySnapshot } from '../al-inbound-ordering-validation.ts';
-import { computeALInboundWorkEntry, type ALInboundDurableEffectWrite } from '../al-inbound-work-entry.ts';
+import {
+    computeALInboundWorkEntry,
+    toALSessionDeliveryWork,
+    type ALInboundDurableEffectWrite
+} from '../al-inbound-work-entry.ts';
 import { computeALInboundGapAskWrites } from '../gap-renewal/al-inbound-gap-ask.ts';
 import {
     toALInboundDeliveryOwnerMutation,
@@ -72,15 +76,18 @@ function computeReleaseWrite(
         buffered: copy,
         fallbackCarrier: copy.carrier
     });
-    const row = computeALInboundWorkEntry({
-        namespace: input.namespace,
-        effectId: release.effectId,
-        payload: release.payload,
-        observedAtMs: read.nowMs,
-        expireAtTimestamp: release.expireAtTimestamp ?? read.nowMs + input.durableEffectTtlMs,
-        carrier: release.carrier,
-        signsForRecipient: false
-    });
+    const row = toALSessionDeliveryWork(
+        computeALInboundWorkEntry({
+            namespace: input.namespace,
+            effectId: release.effectId,
+            payload: release.payload,
+            observedAtMs: read.nowMs,
+            expireAtTimestamp: release.expireAtTimestamp ?? read.nowMs + input.durableEffectTtlMs,
+            carrier: release.carrier,
+            signsForRecipient: false
+        }),
+        input.namespace
+    );
     return {
         row,
         slot: toALInboundDeliveryOwnerMutation(

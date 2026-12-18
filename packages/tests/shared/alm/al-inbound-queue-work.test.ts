@@ -383,8 +383,10 @@ it('retains predecessor completion through the longest admitted deadline across 
         completedThrough: 2,
         predecessor: undefined
     });
-    // 2 was claimed at 1 s and returned at once, so its claim wrote no lease: the session keeps it to its 10 s deadline.
+    // A session keeps 2's rows a claim's lease, 10 s, past its 10 s deadline, whenever its claim was made.
     nowMs = admittedAt + 10_001;
+    expect((await store.readOrderedDelivery(toALOrderingTrackKey(createOrderedMessage(2))!, 3, 'addressed')).completedThrough).toBe(2);
+    nowMs = admittedAt + 20_001;
     expect((await store.readOrderedDelivery(toALOrderingTrackKey(createOrderedMessage(2))!, 3, 'addressed')).completedThrough).toBe(0);
 });
 

@@ -509,7 +509,7 @@ export class ALInboundStoreLane {
         });
         let settled: ALWorkOutcome['status'] | undefined;
         try {
-            const result = await this.runInboundEffect(effect, evidence);
+            const result = await this.runInboundEffect(effect, claim, evidence);
             const outcome = toALWorkOutcome(result);
             this.recordClaimSettled({
                 claim,
@@ -583,6 +583,7 @@ export class ALInboundStoreLane {
      */
     private async runInboundEffect(
         effect: ALPersistedInboundEffect,
+        claim: ALWorkClaim,
         evidence: ALInboundAcknowledgementEvidence | undefined
     ): Promise<ALWorkClaimResult<ALInboundOrderedDelivery.Position>> {
         const payload = effect.payload;
@@ -604,7 +605,7 @@ export class ALInboundStoreLane {
             return await this.renewGap(effect, payload);
         }
         return toALInboundSuccessionResult(
-            await this.delivery.deliver(effect, this.workSelector.getDeliveryObservation(effect.effectId))
+            await this.delivery.deliver(effect, this.workSelector.getDeliveryObservation(effect.effectId), claim)
         );
     }
 

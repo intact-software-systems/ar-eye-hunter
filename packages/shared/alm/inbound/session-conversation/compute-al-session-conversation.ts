@@ -7,7 +7,6 @@ import type { ALSeqRange } from '../../../al-contracts/al-runtime.ts';
 import { computeALSeqRangeDifference, computeALSeqRangeUnion } from '../../../al-contracts/al-seq-range.ts';
 import { isALOrderingInformativePrior } from '../admission/is-al-ordering-track-start-owed.ts';
 import type { ALInboundMessageReference } from '../al-inbound-canonical-message.ts';
-import type { ALInboundOrderingSkipReason } from './al-inbound-ordering-skip.ts';
 import {
     toALSessionNotice,
     type ALSessionArrived,
@@ -144,6 +143,7 @@ export function computeALSessionArrival(input: ComputeALSessionArrivalInput): AL
             notices: before.notices,
             letGoSeqs: before.bufferedSeqs.filter(steppedOver),
             liveSeqs: [...Object.keys(input.liveHeldWaitedSeqs).map(Number), copy.seq],
+            handedUnrecorded: [],
             completedThrough: input.completedThrough,
             carrier: copy.carrier,
             nowMs
@@ -174,6 +174,8 @@ export interface ComputeALSessionDueInput {
      * answers "try again" (its sender is not yet in the room). True with no live held copy.
      */
     readonly maySkip: boolean;
+    /** As a settled record reads them (`SettledConversationInput.handedUnrecorded`). */
+    readonly handedUnrecorded: readonly ALInboundMessageReference[];
     readonly nowMs: number;
 }
 
@@ -234,6 +236,7 @@ export function computeALSessionDue(input: ComputeALSessionDueInput): ALSessionD
         notices: toALSessionNoticesAdded(conversation.notices, toSkipNotices(conversation, skipped)),
         letGoSeqs: [],
         liveSeqs: Object.keys(input.liveHeldWaitedSeqs).map(Number),
+        handedUnrecorded: input.handedUnrecorded,
         completedThrough: input.completedThrough,
         carrier,
         nowMs
@@ -365,6 +368,8 @@ interface SettledConversationInput {
     readonly letGoSeqs: readonly number[];
     /** The copies whose slot is live. */
     readonly liveSeqs: readonly number[];
+    /** Copies this lane handed to its app whose rows ended before their delivery was recorded: told unfinished. */
+    readonly handedUnrecorded: readonly ALInboundMessageReference[];
     readonly completedThrough: number;
     /** The carrier of the arriving copy or of the lane that looks, which a notice the step stores names. */
     readonly carrier: ALDeliveryCarrier;
@@ -373,9 +378,9 @@ interface SettledConversationInput {
 
 /**
  * The record at `position`. A stored copy the position passed whose slot is gone, which no delivery completed, nothing
- * told and no record let go, is told in its place: unfinished where a claim kept its slot past its lifetime, lost where
- * its slot ended before its lifetime, else expired (`resolveALSessionGoneReason`). A copy the progress reached is no
- * longer listed.
+ * told and no record let go, is told in its place: unfinished where this lane handed it to its app and its rows ended
+ * before the delivery was recorded, lost where its slot ended before its lifetime, else expired
+ * (`resolveALSessionGoneReason`). A copy the progress reached is no longer listed.
  */
 export function toALSessionSettled(
     before: ALSessionConversation,
@@ -400,10 +405,14 @@ export function toALSessionSettled(
         notices: toALSessionNoticesAdded(
             input.notices,
             expired.map((each) =>
-                toALSessionNotice({ from: each.seq, to: each.seq }, resolveALSessionGoneReason(each), {
-                    carrier: input.carrier,
-                    message: each.message
-                })
+                toALSessionNotice(
+                    { from: each.seq, to: each.seq },
+                    resolveALSessionGoneReason(each, input.handedUnrecorded),
+                    {
+                        carrier: input.carrier,
+                        message: each.message
+                    }
+                )
             )
         )
     };

@@ -124,6 +124,7 @@ function look(world: World): string {
     world.nowMs += pick(world, 15_000);
     const maySkip = world.draw() < 0.8;
     const step = computeALSessionDue({
+        handedUnrecorded: [],
         conversation: world.record,
         liveHeldWaitedSeqs: toLiveHeld(world),
         completedThrough: world.completedThrough,

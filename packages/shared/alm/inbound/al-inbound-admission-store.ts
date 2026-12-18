@@ -98,10 +98,6 @@ import {
     type ALSessionConversationStore
 } from './session-conversation/al-session-conversation-read.ts';
 import {
-    computeALSessionDeliveryLeaseMutations,
-    type ALSessionDeliveryLease
-} from './session-conversation/compute-al-session-delivery-lease.ts';
-import {
     computeALOrderingRecordEndMs,
     isALOrderingRecordLive
 } from './session-conversation/is-al-ordering-record-live.ts';
@@ -540,9 +536,6 @@ export interface ALInboundAdmissionStore extends ALReadyable, ALSessionConversat
      */
     commitDeliveryCompletion(completion: ALInboundDeliveryCompletion): Promise<'committed' | 'conflict'>;
 
-    /** Keeps a session's copy as long as the claim that hands it to the app (`computeALSessionDeliveryLeaseMutations`). */
-    commitDeliveryLease(lease: ALSessionDeliveryLease): Promise<'committed' | 'gone' | 'conflict'>;
-
     commitBundle(
         bundle: ALInboundCommitBundle
     ): Promise<'committed' | 'conflict' | 'expired'>;
@@ -909,35 +902,6 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
             await this.applyMutation(transaction, mutation);
         }
         return mutations;
-    }
-
-    /** It names no deadline: the lease it keeps the copy for may outlast the copy's own. */
-    async commitDeliveryLease(lease: ALSessionDeliveryLease): Promise<'committed' | 'gone' | 'conflict'> {
-        return await this.writeUnlessConflicted((transaction) => this.writeDeliveryLease(transaction, lease), null);
-    }
-
-    private async writeDeliveryLease(
-        transaction: ALAdmissionWorkWriteContext,
-        lease: ALSessionDeliveryLease
-    ): Promise<'committed' | 'gone'> {
-        const slot = await this.readBufferedMessage(transaction, lease.trackKey, lease.seq);
-        const write = computeALSessionDeliveryLeaseMutations(lease, {
-            slot,
-            progress: (await this.readDeliveryProgress(transaction, lease.trackKey))?.value,
-            record: await transaction.read(this.toOrderingKey(lease.trackKey), decodeALInboundOrderingSnapshot),
-            owner: slot === undefined || this.durability === 'volatile'
-                ? undefined
-                : await this.readMessageOwner(transaction, slot.msg),
-            ownerExpiryBasis: { durability: this.durability, nowMs: this.nowMs(), retention: this.retention },
-            orderingTrackTtlMs: this.orderingTrackTtlMs
-        });
-        if (write.kind === 'gone') {
-            return 'gone';
-        }
-        for (const mutation of write.mutations) {
-            await this.applyMutation(transaction, mutation);
-        }
-        return 'committed';
     }
 
     commitBundle(bundle: ALInboundCommitBundle): Promise<'committed' | 'conflict' | 'expired'> {
