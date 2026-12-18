@@ -338,6 +338,24 @@ stores it through `toALSessionNoticesAdded`, which adds nothing for a sequence a
 either reason, and keeps the notices apart as the record's decoder reads them. A copy whose end comes after a notice that
 already holds it, such as the start a conversation tells once a capped store evicted its record, is told by that notice.
 
+A session drops a record of a conversation it cannot read, damaged or written by a later version, with the copies held
+under it, and tells the app once that the conversation broke (ruled 2026-12-18: "Drop it and tell the app"). One read
+decides: the store decodes the record to an `Either` (`decodeALInboundOrderingRecord`), and the session's reads
+observe a record that does not decode as `unreadable` and no record. The look drops each track its list could not read
+at its next turn; an arriving copy that finds one drops it and enters again as a lost write would
+(`dropUnreadableConversation`, [`al-inbound-message-admission.ts`](./al-inbound-message-admission.ts)). The drop is one
+write: it deletes every held slot and stores a broken record in the conversation's place, whose position is the highest
+of the delivery progress and the copies already released, which are still delivered. The broken record is no
+conversation, so the next copy enters as a first contact at its own sequence and asks for nothing below it; its own
+admission commit stores the notice `conversation-broken` from the broken position plus one through the sequence before
+it, none where nothing lies between, from 1 where the page delivered nothing, and replaces the broken record. No healthy
+admission reads or writes more. The notice is stored and told as any notice, so two tabs tell it once and a page
+reloaded before the telling was stored tells it again. It is the only notice: a `started-here` after it would tell the
+same sequences again, and both say the app may lack them. The list reports such a record once, as `listed-row`, and the
+eviction pass leaves it for the look and goes on. Both browser backends decode a row before they check its end, so a
+decoder that threw kept such a record past its end; read as an `Either`, one whose row ended reads as no record. The WS
+server keeps its record and refuses each copy on that track with `ALAdmissionCorruptionError`, as before.
+
 A session's copy is RESERVED while a claim holds it, as AppInbox holds a message (ruled 2026-12-18: "a message should be
 "RESERVED", exactly like in Appinbox while being handled" and "Let's do keep rows 10 seconds longer"). AppInbox's rule
 is rows that outlive the claim: a reservation lasts 60 s (`APP_INBOX_RESERVATION_LEASE_MS`, `app-inbox-options.ts:6`)
@@ -1350,9 +1368,9 @@ that end first in a write of its own, each only while it is still the very snaps
 track updated again in the same millisecond survives). Between the two writes the store may hold 257. A
 snapshot whose removal finds it changed, or whose write conflicts, is left to the next new track and counts
 as still held until then, while one that a rival pass already removed counts as gone. The pass is
-best-effort: the admission has committed, so a snapshot that does not decode, a failed removal write or a
-throwing reporter ends the pass without a count, the commit still answers `committed`, and the next new
-track evicts. The snapshots removed are those that end first
+best-effort: the admission has committed, so a failed removal write or a throwing reporter ends the pass without a
+count, the commit still answers `committed`, and the next new track evicts. A snapshot that does not decode is neither
+counted nor evicted: a session's look drops it. The snapshots removed are those that end first
 ([`computeALOrderingRecordEndMs`](./session-conversation/is-al-ordering-record-live.ts)): the WS server's one TTL after
 its update, a session's record no sooner than the last copy it owes can be delivered. The evicted track's next arrival is read as a new track's: a recorded copy enters it again, an
 unrecorded one reads from sequence 1, and

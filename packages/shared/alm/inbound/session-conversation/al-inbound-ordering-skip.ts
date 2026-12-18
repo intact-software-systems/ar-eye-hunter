@@ -10,7 +10,7 @@ import type { ALInboundRuntimeDiagnosticsSink } from '../al-inbound-runtime-diag
  * the app may have received it; for a page with no record of the conversation, the conversation starts here, after
  * `throughSeq`; or the page found a record of the conversation it could not read and dropped it with the messages held
  * under it, so the conversation starts again after `throughSeq` and the app may lack any of the range, which runs from
- * after the last message the page delivered.
+ * after the last message the page delivered or released, or from 1.
  */
 export type ALInboundOrderingSkipReason =
     | 'conversation-broken'
