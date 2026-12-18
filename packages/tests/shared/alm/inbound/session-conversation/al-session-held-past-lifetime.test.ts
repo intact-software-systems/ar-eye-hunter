@@ -604,6 +604,35 @@ describe('a session whose claim writes its lease only while the app still holds 
         expect(leases).toEqual([]);
     });
 
+    // Each attempt of the lease's write loses until the fourth: a write the page loses while it holds the copy is made
+    // again while the slot lasts, so a second tab tells nothing of 2 and waits with 3.
+    it.each(STORAGES)('on %s, writes again a lease whose write loses, and keeps the copy', async (storage) => {
+        const attempts = { made: 0 };
+        const hold = createHold(2);
+        const holding = createHoldingPage(`lease-lost-then-kept-${storage}`, storage, hold, {
+            overrides: {
+                commitDeliveryLease: async (commit, lease) => {
+                    attempts.made += 1;
+                    return attempts.made <= 3 ? 'conflict' : await commit(lease);
+                }
+            }
+        });
+        await admit(holding.page, { seq: 1, priorSeq: 0 });
+        await runUntil(holding.page, 0);
+        setPageTime(holding.page, 3_750);
+        await admit(holding.page, { seq: 2, priorSeq: 1, ttlMs: 1_250 });
+        await admit(holding.page, { seq: 3, priorSeq: 2 });
+        await runUntil(holding.page, leaseDueMs);
+        expect(attempts.made).toBe(4);
+        const other = createNoticePage(`lease-lost-then-kept-other-${storage}`, storage, { tabOf: holding });
+        await runTabsUntil([other.page, holding.page], 9_500);
+        expect(holding.heard).toEqual([1, 2]);
+        hold.end();
+        await runTabsUntil([other.page, holding.page], 10_000);
+
+        expect(holding.heard).toEqual([1, 2, 'handled 2', 3]);
+    });
+
     it.each(STORAGES)('on %s, completes a copy returned while its lease is being written after the write, with nothing told', async (storage) => {
         const write = createHeldWrite();
         const hold = createHold(2);
