@@ -30,21 +30,13 @@ import {
     type ALReplacementSupersedenceValue,
     type ALSupersedenceAcceptance
 } from '../compute-al-supersedence-observation.ts';
-import { ALInboundDeliveredMarkerIndex } from './admission/al-inbound-delivered-marker-index.ts';
 import {
     computeALInboundDeliveryCompletionMutations,
-    toALInboundDeliveredMarkers,
     type ALInboundDeliveryCompletion
 } from './admission/al-inbound-delivery-progress.ts';
-import { readALInboundOrderingTrackEvicted } from './admission/al-inbound-evicted-ordering-tracks.ts';
-import {
-    evictALInboundDeliveredMarkersPastCap,
-    type ALInboundDeliveredMarkersReport
-} from './admission/evict-al-inbound-delivered-markers-past-cap.ts';
-import {
-    evictALInboundOrderingTracksPastCap,
-    type ALInboundOrderingTracksReport
-} from './admission/evict-al-inbound-ordering-tracks-past-cap.ts';
+import { ALInboundStoreCaps } from './admission/al-inbound-store-caps.ts';
+import type { ALInboundDeliveredMarkersReport } from './admission/evict-al-inbound-delivered-markers-past-cap.ts';
+import type { ALInboundOrderingTracksReport } from './admission/evict-al-inbound-ordering-tracks-past-cap.ts';
 import type { ALOrderingObserver } from './admission/resolve-al-ordering-observer-role.ts';
 import type { ALInboundProgressMoves } from './admission/validate-al-inbound-admission-mutation.ts';
 import { validateALInboundCommitBundle } from './admission/validate-al-inbound-commit-bundle.ts';
@@ -638,22 +630,15 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
     private readonly backend: ALAdmissionWorkBackend;
     private readonly effects: ALInboundDurableEffectStore;
     private readonly nowMs: () => number;
-    private readonly maxOrderingTracks: number | undefined;
-    private readonly reportOrderingTracks: ALInboundOrderingTracksReport | undefined;
-    private readonly maxDeliveredMarkers: number | undefined;
-    private readonly reportDeliveredMarkers: ALInboundDeliveredMarkersReport | undefined;
-    /** Absent for a store without a marker cap. */
-    private readonly deliveredMarkers: ALInboundDeliveredMarkerIndex | undefined;
+    private readonly caps: ALInboundStoreCaps;
 
     constructor(input: ProviderBackedALInboundAdmissionStore.Dependencies) {
         this.namespace = input.namespace;
-        this.maxOrderingTracks = input.maxOrderingTracks;
-        this.reportOrderingTracks = input.reportOrderingTracks;
-        this.maxDeliveredMarkers = input.maxDeliveredMarkers;
-        this.reportDeliveredMarkers = input.reportDeliveredMarkers;
-        this.deliveredMarkers = input.maxDeliveredMarkers === undefined
-            ? undefined
-            : new ALInboundDeliveredMarkerIndex();
+        this.caps = new ALInboundStoreCaps({
+            ...input,
+            orderingPrefix: this.toOrderingPrefix(),
+            deliveredPrefix: this.toDeliveredPrefix()
+        });
         this.orderingTrackTtlMs = input.orderingTrackTtlMs;
         this.supersedenceTrackTtlMs = input.supersedenceTrackTtlMs;
         this.retention = input.retention;
@@ -737,15 +722,9 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
             return { trackKey, snapshot: undefined, buffered: [], evicted: false };
         }
         const snapshot = await database.read(this.toOrderingKey(trackKey), decodeALInboundOrderingSnapshot);
-        // A store without a cap evicts nothing, so it reads no row; a live snapshot was never evicted.
+        // A live snapshot was never evicted.
         const evicted = !isALOrderingRecordLive(snapshot, this.orderingTrackTtlMs, nowMs) &&
-            this.maxOrderingTracks !== undefined &&
-            await readALInboundOrderingTrackEvicted({
-                database,
-                key: this.toEvictedOrderingTracksKey(),
-                trackKey,
-                nowMs
-            });
+            await this.caps.readTrackEvicted(database, trackKey, nowMs);
         const prefix = toALInboundBufferedTrackPrefix(this.namespace, trackKey);
         const stored = await database.list(
             prefix,
@@ -913,7 +892,7 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         if (written === 'conflict') {
             return 'conflict';
         }
-        this.recordDeliveredMarkers(written);
+        this.caps.recordDeliveredMarkers(written);
         return 'committed';
     }
 
@@ -982,51 +961,9 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
             bundle.admissionExpiresAtMs
         );
         if (status === 'committed') {
-            await this.evictPastCaps(bundle);
+            await this.caps.evictPastCaps(bundle);
         }
         return status;
-    }
-
-    /** Only a bundle that opens a track or writes its track's first marker can take the store past a cap. */
-    private async evictPastCaps(bundle: ALInboundCommitBundle): Promise<void> {
-        if (this.maxOrderingTracks !== undefined && opensALInboundOrderingTrack(bundle)) {
-            await evictALInboundOrderingTracksPastCap({
-                backend: this.backend,
-                orderingPrefix: this.toOrderingPrefix(),
-                evictedTracksKey: this.toEvictedOrderingTracksKey(),
-                maxTracks: this.maxOrderingTracks,
-                orderingTrackTtlMs: this.orderingTrackTtlMs,
-                nowMs: this.nowMs(),
-                report: this.reportOrderingTracks
-            });
-        }
-        if (this.deliveredMarkers !== undefined && this.maxDeliveredMarkers !== undefined) {
-            await this.evictDeliveredMarkersPastCap(bundle, this.deliveredMarkers, this.maxDeliveredMarkers);
-        }
-    }
-
-    /** Every committed marker write reaches the index; only a track's first marker runs the pass. */
-    private async evictDeliveredMarkersPastCap(
-        bundle: ALInboundCommitBundle,
-        index: ALInboundDeliveredMarkerIndex,
-        maxMarkers: number
-    ): Promise<void> {
-        this.recordDeliveredMarkers(bundle.mutations);
-        if (writesALInboundFirstDeliveredMarker(bundle)) {
-            await evictALInboundDeliveredMarkersPastCap({
-                backend: this.backend,
-                deliveredPrefix: this.toDeliveredPrefix(),
-                namespace: this.namespace,
-                index,
-                maxMarkers,
-                nowMs: this.nowMs(),
-                report: this.reportDeliveredMarkers
-            });
-        }
-    }
-
-    private recordDeliveredMarkers(mutations: readonly ALInboundAdmissionMutation[]): void {
-        toALInboundDeliveredMarkers(mutations).forEach((marker) => this.deliveredMarkers?.record(marker));
     }
 
     async listConversations(nowMs: number): Promise<ALSessionConversationList> {
@@ -1282,11 +1219,6 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         return `${this.toOrderingPrefix()}${trackKey}`;
     }
 
-    /** Beside the ordering prefix, not under it: the eviction pass lists that prefix as snapshots. */
-    private toEvictedOrderingTracksKey(): string {
-        return `${this.namespace}:ordering-evicted`;
-    }
-
     private toDeliveredPrefix(): string {
         return `${this.namespace}:delivered:`;
     }
@@ -1299,18 +1231,6 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
 /** A guard that lost aborts the completion's transaction, which then writes nothing. */
 function rejectALInboundDeliveryCompletion(conflict: 'conflict'): never {
     throw new ALAdmissionBackendConflictError(`Inbound delivery completion ${conflict}: its position or slot moved`);
-}
-
-/** A bundle that writes the first snapshot of its track: the only commit that can take the store past its cap. */
-function opensALInboundOrderingTrack(bundle: ALInboundCommitBundle): boolean {
-    return bundle.observations.ordering?.snapshot === undefined &&
-        bundle.mutations.some((mutation) => mutation.kind === 'set-ordering');
-}
-
-/** A bundle that writes a marker its track did not hold: the only commit that can take the markers past their cap. */
-function writesALInboundFirstDeliveredMarker(bundle: ALInboundCommitBundle): boolean {
-    return bundle.observations.deliveryProgress?.value === undefined &&
-        bundle.mutations.some((mutation) => mutation.kind === 'set-delivery-progress');
 }
 
 /**
