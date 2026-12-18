@@ -15,6 +15,13 @@ test('preview repeated creations, cancel, then place a row in one undo step', as
     await picture(page, 'repeat-line');
     await button(page, 'Place 3 copies').click();
     await expect(page.getByText('Objects · 4')).toBeVisible();
+    await expect(button(page, 'Select visible')).toBeInViewport({ timeout: 1500 });
+    await expect(page.getByText('3 selected', { exact: true })).toBeInViewport();
+    await picture(page, 'repeat-result');
+    await button(page, 'Map').click();
+    await button(page, 'Select visible').click();
+    await expect(page.getByText('4 selected', { exact: true })).toBeInViewport();
+    await expect(button(page, 'Group')).toBeEnabled();
     await button(page, 'Undo').click();
     await expect(page.getByRole('heading', { name: 'Objects · 1', exact: true })).toBeVisible();
     await button(page, 'Redo').click();

@@ -45,6 +45,11 @@ test('find the working belt and return from a parcel rule to the same list', asy
     await parcel.click();
     await expect(button(page, 'Add rule')).toBeInViewport();
     await picture(page, 'parcel');
+    await expect(button(page, 'Hide object tools')).toBeInViewport({ timeout: 1500 });
+    await button(page, 'Hide object tools').click();
+    await expect(button(page, 'Shape')).toBeHidden();
+    await button(page, 'Add rule').click();
+    await picture(page, 'focused-rule');
     const back = button(page, 'Back to Rules');
     await expect(back).toBeInViewport({ ratio: .98, timeout: 1200 });
     await back.press('Enter');
@@ -111,6 +116,7 @@ test('return to the same keyboard selection among repeated names', async ({ page
     await page.getByRole('combobox', { name: 'Radius' }).selectOption('24');
     await page.getByLabel('Repeat preview').click();
     await page.getByRole('button', { name: /Place \d+ copies/ }).click();
+    await button(page, 'Done selecting').click();
     await button(page, 'Deselect').click();
 
     const rows = button(page, 'Creation 1');

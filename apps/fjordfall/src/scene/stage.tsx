@@ -108,6 +108,13 @@ function BuildActions({ studio, scene, canvas, view, cameraOnly }: BuildActionsP
     }, [scene, mode, studio, canvas, cameraOnly, brush]);
 
     const item = studio.selection;
+    const mirror =
+        mode === 'Create' && !view.partTool && (view.tool === 'Add' || view.tool === 'Remove' || view.tool === 'Paint')
+            ? view.brush.mirror
+            : 'Off';
+    useEffect(() => {
+        scene.showMirror(mirror);
+    }, [scene, mirror, item]);
     return actions && item?.id === actions
         ? <CreationActions scene={scene} studio={studio} item={item} dismiss={() => setActions('')} />
         : null;

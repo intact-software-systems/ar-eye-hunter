@@ -75,6 +75,7 @@ function ObjectPanel(focus: RuleFocus & { readonly audio: SoundBank; readonly in
     const { studio, item, audio } = focus;
     const { target, partTool, world, editing, mode } = studio.snapshot();
     const locked = !!target || !!partTool?.gesture;
+    const [showObjectTools, setShowObjectTools] = useState(true);
     const [tabName, openTab] = useState(
         focus.intent === 'Machines' ? 'Animate' : focus.intent === 'Rules' ? 'Rules' : 'Abilities'
     );
@@ -93,12 +94,17 @@ function ObjectPanel(focus: RuleFocus & { readonly audio: SoundBank; readonly in
                 <button onClick={() => studio.select('')} disabled={locked}>
                     {tabName === 'Rules' ? 'Back to Rules' : 'Deselect'}
                 </button>
-                {!studio.room && !world.game && !editing && mode === 'Build' && (
+                {tabName === 'Rules' && (
+                    <button aria-expanded={showObjectTools} onClick={() => setShowObjectTools(!showObjectTools)}>
+                        {showObjectTools ? 'Hide object tools' : 'Show object tools'}
+                    </button>
+                )}
+                {tabName !== 'Rules' && !studio.room && !world.game && !editing && mode === 'Build' && (
                     <button aria-label="Visit creation" disabled={locked} onClick={visit}>Visit</button>
                 )}
             </div>
-            <Reconnect studio={studio} item={focus.item} />
-            <div className="row object-tabs">
+            {showObjectTools && <Reconnect studio={studio} item={focus.item} />}
+            {showObjectTools && <div className="row object-tabs">
                 {['Shape', 'Abilities', 'Parts', 'Animate'].map((name) => (
                     <button
                         key={name}
@@ -108,7 +114,7 @@ function ObjectPanel(focus: RuleFocus & { readonly audio: SoundBank; readonly in
                         {name}
                     </button>
                 ))}
-            </div>
+            </div>}
             {tabName === 'Animate' ? <AnimateEditor {...focus} /> : tabName === 'Parts'
                 ? <PartEditor {...focus} />
                 : tabName === 'Shape'

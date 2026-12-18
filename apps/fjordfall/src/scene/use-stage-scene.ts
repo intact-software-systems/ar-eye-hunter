@@ -116,6 +116,7 @@ function useSceneContents(scene: FjordScene | undefined, studio: Studio, view: S
     const draft = mode === 'Create' && !target ? from : undefined;
     const picking = !!target;
     const room = studio.room?.code;
+    const initialGroup = useRef<StudioView['multi']>(undefined);
     // Configure the workshop before resize, quality or power changes can draw the default landscape.
     useLayoutEffect(() => {
         if (!scene) {
@@ -131,7 +132,13 @@ function useSceneContents(scene: FjordScene | undefined, studio: Studio, view: S
                 ? { invalid: !!invalid, ghosts, isolated: !!draft, multi: view.multi }
                 : false
         );
-        openCamera(scene, { mode, pending, companions: view.companions, picking, worldId: world.id, room, from });
+        // Frame a batch of copies once. Subsequent selection taps must not move the camera.
+        initialGroup.current = view.multi ? initialGroup.current ?? view.multi : undefined;
+        const group = initialGroup.current;
+        const companions = group && group.length > 1
+            ? world.objects.filter((item) => group.includes(item.id))
+            : view.companions;
+        openCamera(scene, { mode, pending, companions, picking, worldId: world.id, room, from });
     }, [
         scene,
         room,
@@ -213,7 +220,7 @@ function openCamera(scene: FjordScene, { mode, pending, companions, picking, wor
     const purpose = picking ? 'target' : pending ? 'placement' : undefined;
     const opened = scene.edit({
         purpose,
-        companions: purpose === 'placement' ? companions : undefined,
+        companions: picking ? undefined : companions,
         mode: picking ? 'Build' : mode,
         worldId,
         room,

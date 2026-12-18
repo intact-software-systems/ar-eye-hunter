@@ -125,3 +125,28 @@ test('mirror two rounded ears and keep both after offline reload', async ({ page
     expect(heights[29 * 64 + 36]).toBe(9);
     expect(heights.filter((h) => h === 9)).toHaveLength(10);
 });
+
+test('show the mirror plane over the model and clear it when switching off', async ({ page }) => {
+    const stage = await front(page);
+    const mirror = page.getByLabel('Mirror across');
+    const read = async () => {
+        const image = await stage.screenshot();
+        return page.evaluate(async (bytes) => {
+            const photo = new Image();
+            photo.src = 'data:image/png;base64,' + bytes;
+            await photo.decode();
+            const canvas = document.createElement('canvas');
+            canvas.width = photo.width;
+            canvas.height = photo.height;
+            const pen = canvas.getContext('2d')!;
+            pen.drawImage(photo, 0, 0);
+            return [...pen.getImageData(Math.floor(photo.width / 2), Math.floor(photo.height / 2), 1, 1).data];
+        }, image.toString('base64'));
+    };
+    const off = await read();
+    await mirror.selectOption('Width');
+    await picture(page, 'mirror-width');
+    expect(await read()).not.toEqual(off);
+    await mirror.selectOption('Off');
+    expect(await read()).toEqual(off);
+});

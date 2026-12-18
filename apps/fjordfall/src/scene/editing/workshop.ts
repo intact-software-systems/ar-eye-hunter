@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 import { computeSize, computeVolume } from '../../drawing/extrusion.ts';
+import type { Brush } from '../../drawing/sculpt/block-stroke.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 
 function backdrop() {
@@ -93,6 +94,17 @@ export class Workshop extends THREE.Group {
     private readonly grid = new THREE.GridHelper(1, 32, 0x87a5bd, 0x7896ae);
     private readonly shadow = contactShadow();
     private readonly arrow = new THREE.Group();
+    private readonly mirror = new THREE.Mesh(
+        new THREE.BoxGeometry(),
+        new THREE.MeshBasicMaterial({
+            color: 0xffdb59,
+            transparent: true,
+            opacity: .32,
+            depthTest: false,
+            depthWrite: false
+        })
+    );
+
     constructor() {
         super();
         const mint = new THREE.MeshBasicMaterial({ color: 0x63ffd4 });
@@ -103,7 +115,15 @@ export class Workshop extends THREE.Group {
         head.position.z = -0.155;
         this.arrow.add(shaft, head);
         this.floor.add(this.platform, this.grid, this.shadow, this.arrow);
-        this.add(this.floor, this.paper);
+        this.mirror.visible = false;
+        this.mirror.renderOrder = 1;
+        const border = new THREE.LineSegments(
+            new THREE.EdgesGeometry(this.mirror.geometry),
+            new THREE.LineBasicMaterial({ color: 0xffdb59, transparent: true, depthTest: false, depthWrite: false })
+        );
+        border.renderOrder = 2;
+        this.mirror.add(border);
+        this.add(this.floor, this.paper, this.mirror);
     }
     frame(item: WorldObject) {
         const { width, height, depth } = computeSize(computeVolume(item.sketch), item.scale);
@@ -125,6 +145,22 @@ export class Workshop extends THREE.Group {
         this.arrow.rotation.y = angle;
         this.arrow.position.set(-Math.sin(angle) * radius, span * 0.008, -Math.cos(angle) * radius);
         this.arrow.scale.setScalar(span);
+    }
+
+    showMirror(axis: Brush['mirror']) {
+        if (axis === 'Off' && !this.mirror.visible) {
+            return false;
+        }
+        this.mirror.visible = axis !== 'Off';
+        this.mirror.position.y = this.height / 2;
+        const thin = this.span * .012;
+        const edge = this.span * 1.08;
+        this.mirror.scale.set(
+            axis === 'Width' ? thin : edge,
+            axis === 'Height' ? thin : edge,
+            axis === 'Depth' ? thin : edge
+        );
+        return true;
     }
 
     reveal(mesh: THREE.Group, progress: number) {

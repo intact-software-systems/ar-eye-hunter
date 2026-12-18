@@ -126,6 +126,9 @@ function placeCopies({ item, studio, world, stroke, report, close }: Placement) 
         return;
     }
     if (studio.commit({ ...world, objects: [...world.objects, ...batch.copies] })) {
+        if (batch.copies.length > 1) {
+            studio.multi(batch.copies.map((copy) => copy.id));
+        }
         close();
     }
     else {

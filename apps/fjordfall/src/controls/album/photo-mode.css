@@ -63,3 +63,15 @@
     background: var(--mint);
     color: #142634;
 }
+
+.photo-mode .photo-shape,
+.photo-mode .photo-shape label {
+    gap: 4px;
+}
+.photo-shape select {
+    padding-inline: 8px;
+}
+.photo-shape button[aria-pressed=true] {
+    color: var(--mint);
+    background: #19473f;
+}

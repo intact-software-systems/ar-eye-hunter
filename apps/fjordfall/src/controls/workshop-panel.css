@@ -300,3 +300,20 @@
 @media (orientation: landscape) and (max-height: 440px) and (max-width: 559px) {
     .workshop-panel .workshop-actions .suggested-flight { display: none; }
 }
+
+/* Keep the whole left column available for settings when the rail can also fit resizing. */
+@media (orientation:landscape) and (min-height:610px) {
+    .studio.workshop > .workshop-panel:has(.workshop-tools:not([hidden])):not(:has(.pinned-tools)) {
+        grid-template-rows:auto minmax(0,1fr) auto;
+    }
+    .workshop-panel:not(:has(.pinned-tools)) .workshop-strip:has(> button[aria-expanded=true]) {
+        display:grid;
+        grid-column:-2;
+        grid-row:1;
+        grid-template-columns:1fr 1fr;
+        gap:4px;
+    }
+    .workshop-panel:not(:has(.pinned-tools)) .workshop-categories {grid-column:1/-1;grid-row:1;}
+    .workshop-panel:not(:has(.pinned-tools)) .workshop-strip > button {font-size:13px; padding:0; flex-direction:column; gap:0;}
+    .workshop-panel:not(:has(.pinned-tools)) .workshop-tools {grid-row:1/-1;}
+}

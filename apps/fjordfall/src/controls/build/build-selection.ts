@@ -5,6 +5,13 @@ import { toggleMember } from '../../world/build/group-tools.tsx';
 import type { StudioView } from '../../world/studio-view.ts';
 import type { Studio } from '../../world/studio.ts';
 
+export function selectInRectangle({ studio, scene }: Pick<GestureOptions, 'studio' | 'scene'>, rect?: DOMRect) {
+    const { multi } = studio.snapshot();
+    if (multi) {
+        studio.multi([...new Set([...multi, ...scene.inRectangle(rect)])]);
+    }
+}
+
 export function localSculpt(view: StudioView) {
     if (view.mode !== 'Create' || view.partTool) {
         return false;

@@ -9,6 +9,7 @@ import {
     pickSculptHover,
     previewPlacement,
     selectForActions,
+    selectInRectangle,
     tapSelection,
     type GestureOptions
 } from './build-selection.ts';
@@ -219,7 +220,6 @@ class BuildGestures {
     }
 
     release(event: PointerEvent) {
-        const { scene, studio } = this.gestures;
         const previous = this.contacts.get(event.pointerId);
         if (!previous) {
             return;
@@ -231,12 +231,8 @@ class BuildGestures {
         }
         this.start = undefined;
         if (this.rectangle.isConnected) {
-            const ids = scene.inRectangle(this.rectangle.getBoundingClientRect());
+            selectInRectangle(this.gestures, this.rectangle.getBoundingClientRect());
             this.rectangle.remove();
-            const { multi } = studio.snapshot();
-            if (multi) {
-                studio.multi([...new Set([...multi, ...ids])]);
-            }
             return;
         }
         const stroke = this.stroke;

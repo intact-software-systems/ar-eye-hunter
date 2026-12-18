@@ -176,3 +176,21 @@ test('show paint choices when opening Surface effects in expanded Paint', async 
     await page.getByText('Surface effects', { exact: true }).click();
     await expect(page.getByLabel('Paint to animate')).toBeInViewport({ ratio: .99, timeout: 1500 });
 });
+test('tray controls sit with category tabs, leaving the first row for settings', async ({ page }) => {
+    await button(page, 'Shape').click();
+    for (const [width, height] of [[1366, 768], [390, 844], [320, 568]]) {
+        await page.setViewportSize({ width, height });
+        const shape = (await button(page, 'Shape').boundingBox())!;
+        for (const name of ['Hide tools', 'Expand tools']) {
+            const control = button(page, name);
+            const box = (await control.boundingBox())!;
+            expect(await reachable(control)).toBe(true);
+            if (width > height) {
+                expect(box.x).toBeGreaterThanOrEqual(shape.x - 1);
+            }
+            else {
+                expect(box.y).toBe(shape.y);
+            }
+        }
+    }
+});

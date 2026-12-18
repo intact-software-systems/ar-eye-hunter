@@ -57,7 +57,7 @@ function capturePhoto({ canvas, scene }: PhotoModeProps) {
     const copy = createPhotoCanvas(canvas);
     const context = copy.getContext('2d');
     if (context && copy.width && copy.height) {
-        scene.drawPhoto(context);
+        scene.drawPhoto({ destination: context });
         return copy;
     }
 }
@@ -174,21 +174,27 @@ function FramingControls({ frame, source, adjust }: FramingControlsProps) {
     const crop = photoCrop(source, frame);
     return (
         <>
-            <div className="row">
+            <div className="row photo-shape">
                 <label>
                     Frame shape<select
                         value={frame.shape}
                         onChange={(event) => {
                             const shape = shapes.find((name) => name === event.target.value);
                             if (shape) {
-                                adjust({ ...frame, shape });
+                                adjust({ ...frame, shape, wide: false });
                             }
                         }}
                     >
                         {shapes.map((shape) => <option key={shape}>{shape}</option>)}
                     </select>
                 </label>
-                <span>{crop.width} × {crop.height}</span>
+                {frame.shape === 'Square'
+                    ? (
+                        <button aria-pressed={!!frame.wide} onClick={() => adjust({ ...frame, wide: !frame.wide })}>
+                            Wider view
+                        </button>
+                    )
+                    : <span>{crop.width} × {crop.height}</span>}
             </div>
             <label>
                 Photo zoom<input
@@ -219,6 +225,7 @@ function FramingControls({ frame, source, adjust }: FramingControlsProps) {
 }
 
 function usePhotoPreview({ source, scene, canvas, report, preview, frame, offset, focus, badge }: PhotoPreview) {
+    const { wide } = frame;
     const processed = useRef<HTMLCanvasElement | null>(null);
     const buffer = useRef<HTMLCanvasElement | null>(null);
     const [warning, warn] = useState('');
@@ -226,7 +233,7 @@ function usePhotoPreview({ source, scene, canvas, report, preview, frame, offset
     useLayoutEffect(() => {
         processed.current = null;
         warn('');
-        if (!offset && !focus) {
+        if (!offset && !focus && !wide) {
             return;
         }
         if (canvas.width !== source.width || canvas.height !== source.height) {
@@ -237,7 +244,7 @@ function usePhotoPreview({ source, scene, canvas, report, preview, frame, offset
         const context = copy.getContext('2d');
         try {
             if (context) {
-                scene.drawPhoto(context, offset, focus);
+                scene.drawPhoto({ destination: context, weatherOffset: offset, focus, wide });
                 processed.current = copy;
                 return;
             }
@@ -246,7 +253,7 @@ function usePhotoPreview({ source, scene, canvas, report, preview, frame, offset
             // Continue with the original still if rendering an effect fails.
         }
         warn('Effect unavailable. Showing the original photo.');
-    }, [source, focus, offset, scene, canvas]);
+    }, [source, focus, offset, wide, scene, canvas]);
 
     useLayoutEffect(() => {
         const target = preview.current;

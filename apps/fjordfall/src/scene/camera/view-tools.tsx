@@ -6,6 +6,7 @@ import {
     type RefObject
 } from 'react';
 
+import { selectInRectangle } from '../../controls/build/build-selection.ts';
 import { horizontalSides, resolveDrawingSide } from '../../layers/block-projections.ts';
 import { ViewOptions } from '../../layers/view-options.tsx';
 import type { Studio } from '../../world/studio.ts';
@@ -146,8 +147,8 @@ function CubeDrag({ scene, cube }: CubeProps) {
 }
 
 export function ViewTools({ scene, studio, open, show }: Props & CameraMenu) {
-    const { mode, pending, target, outline } = studio.snapshot();
-    const item = target ? undefined : pending ?? outline?.model ?? studio.selection;
+    const { mode, pending, target, outline, multi } = studio.snapshot();
+    const item = target || multi ? undefined : pending ?? outline?.model ?? studio.selection;
     useEffect(() => {
         if (!item) {
             return;
@@ -176,9 +177,15 @@ export function ViewTools({ scene, studio, open, show }: Props & CameraMenu) {
         <>
             <div className="view-tools">
                 {(mode === 'Build' || target) && <button onClick={() => scene.focus(undefined)}>Map</button>}
+                {multi && (
+                    <button onClick={() => selectInRectangle({ studio, scene })}>
+                        Select visible
+                    </button>
+                )}
                 {item && <button title="Focus (F)" onClick={() => scene.focus(item)}>Focus</button>}
                 <button aria-label="Zoom in" onClick={() => scene.orbit(0, 0, 0.75)}>+</button>
                 <button aria-label="Zoom out" onClick={() => scene.orbit(0, 0, 1.4)}>−</button>
+                {multi && <small role="status">{multi.length} selected</small>}
             </div>
         </>
     );
@@ -213,7 +220,9 @@ function WorkshopCamera({ scene, studio, open, show, item }: WorkshopCameraProps
     const view = useCameraView(scene, cube);
     const trigger = useRef<HTMLButtonElement>(null);
     const painted = item && resolveDrawingSide(item.forward);
-    const angle = view === painted ? { label: '3D angle', view: '3D' as const } : { label: 'Painted side', view: painted };
+    const angle = view === painted
+        ? { label: '3D angle', view: '3D' as const }
+        : { label: 'Painted side', view: painted };
     function replay() {
         if (item) {
             close();

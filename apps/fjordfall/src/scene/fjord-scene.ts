@@ -20,7 +20,6 @@ import type {
 } from '../world/fjord-world.ts';
 import { BuildCamera } from './camera/build-camera.ts';
 import { type CameraView } from './camera/camera-framing.ts';
-import { type PhotoFocus } from './camera/render-focused-photo.ts';
 import { meetingTicks, type CompanionGesture } from './companion-reaction.ts';
 import { type BuildMarker } from './editing/build-markers.ts';
 import { displayCreations } from './editing/display-creations.ts';
@@ -45,7 +44,7 @@ import { FacePreview } from './face/face-preview.ts';
 import { type GraphicsQuality } from './graphics-quality.ts';
 import { hitsVisibleActor } from './hits-visible-actor.ts';
 import { neighbourToy, type Neighbours } from './neighbour-toy.ts';
-import { drawPhoto } from './rendering/draw-frame.ts';
+import { drawPhoto, type Photo } from './rendering/draw-frame.ts';
 import { play } from './rendering/play-frame.ts';
 import { SceneStage, type ScenePreview } from './rendering/scene-stage.ts';
 import { environment, freezePreview } from './rendering/stage-terrain.ts';
@@ -127,6 +126,11 @@ export class FjordScene {
     show(objects: readonly WorldObject[], selected: string, preview: ScenePreview | false) {
         return displayCreations(this.stage, objects, { selected, preview });
     }
+    showMirror(axis: BlockStroke['mirror']) {
+        if (!this.stage.disposed && this.stage.workshop?.showMirror(axis)) {
+            this.stage.draw();
+        }
+    }
     showSculptFootprint(preview: FjordScene.SculptPreview | undefined) {
         const { markers, objects, disposed, playing, settle } = this.stage;
         if (disposed || playing) {
@@ -198,7 +202,7 @@ export class FjordScene {
     pinch(dx: number, dy: number, zoom: number) {
         return pinch(this.stage, { dx, dy, zoom });
     }
-    inRectangle(rect: DOMRect) {
+    inRectangle(rect = this.stage.renderer.domElement.getBoundingClientRect()) {
         return inRectangle(this.stage, rect);
     }
     placement(point: GroundPoint, pending: WorldObject, grid: boolean) {
@@ -291,8 +295,8 @@ export class FjordScene {
             ? this.stage.terrain
             : undefined;
     }
-    drawPhoto(destination?: CanvasRenderingContext2D, weatherOffset = 0, focus?: PhotoFocus) {
-        return drawPhoto(this.stage, { destination, weatherOffset, focus });
+    drawPhoto(photo: Photo = {}) {
+        return drawPhoto(this.stage, photo);
     }
     draw(weatherOffset = 0) {
         return this.stage.draw(weatherOffset);

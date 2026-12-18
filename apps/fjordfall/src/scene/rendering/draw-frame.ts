@@ -26,17 +26,24 @@ function drawLink(stage: SceneStage) {
         labels[index].setAttribute('y', String(y + (index ? -16 : 24)));
     });
 }
-interface Photo {
+export interface Photo {
+    readonly wide?: boolean;
     readonly destination?: CanvasRenderingContext2D;
     readonly weatherOffset?: number;
     readonly focus?: PhotoFocus;
 }
-export function drawPhoto(stage: SceneStage, { destination, weatherOffset = 0, focus }: Photo) {
+export function drawPhoto(stage: SceneStage, { destination, weatherOffset = 0, focus, wide }: Photo) {
+    const lens = stage.lens;
+    const zoom = lens.zoom;
     const visible = stage.selection.visible;
     const markers = stage.markers.visible;
     stage.markers.visible = false;
     stage.selection.visible = false;
     try {
+        if (wide) {
+            lens.zoom = zoom * .65;
+            lens.updateProjectionMatrix();
+        }
         stage.draw(weatherOffset);
         if (destination && focus && stage.lens === stage.camera) {
             renderFocusedPhoto({
@@ -56,7 +63,11 @@ export function drawPhoto(stage: SceneStage, { destination, weatherOffset = 0, f
     finally {
         stage.selection.visible = visible;
         stage.markers.visible = markers;
-        if (weatherOffset || focus) {
+        if (wide) {
+            lens.zoom = zoom;
+            lens.updateProjectionMatrix();
+        }
+        if (weatherOffset || focus || wide) {
             stage.draw();
         }
     }

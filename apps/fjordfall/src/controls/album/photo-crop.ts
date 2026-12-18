@@ -2,6 +2,7 @@ export const shapes = ['Original', 'Square', 'Portrait', 'Landscape'] as const;
 export interface Framing {
     readonly shape: typeof shapes[number];
     readonly zoom: number;
+    readonly wide?: boolean;
     readonly x: number;
     readonly y: number;
 }
