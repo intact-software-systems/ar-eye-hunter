@@ -75,8 +75,8 @@ export const AL_SESSION_DELIVERY_LEASE_NOT_RUNNING: ALSessionDeliveryLeaseRun = 
  * written `AL_SESSION_DELIVERY_LEASE_MARGIN_MS` before the slot ends, or at once with no more than that left, which
  * answers `retry` where the claimed row no longer owns the slot or the write is lost each time, so the copy is handed
  * to no one. Once the app holds the copy, a write lost each time is made again at once while the slot lasts; one that
- * finds the slot gone, or a store that throws, leaves the copy to end with its slot, as a page that cannot run then
- * does.
+ * finds the slot gone, or a store or clock that throws, leaves the copy to end with its slot, as a page that cannot run
+ * then does.
  */
 export async function startALSessionDeliveryLease(
     input: StartALSessionDeliveryLeaseInput
@@ -94,9 +94,14 @@ export async function startALSessionDeliveryLease(
         writing: undefined
     };
     const write = async (): Promise<void> => {
-        const written = await commitALSessionDeliveryLease(admissionStore, lease).catch(() => 'gone' as const);
-        if (written === 'conflict' && !state.stopped && clock.nowMs() < slotEndsAtMs) {
-            state.cancel = timers.schedule(run, 0);
+        try {
+            const written = await commitALSessionDeliveryLease(admissionStore, lease);
+            if (written === 'conflict' && !state.stopped && clock.nowMs() < slotEndsAtMs) {
+                state.cancel = timers.schedule(run, 0);
+            }
+        }
+        catch {
+            // A store or clock that throws leaves the copy to end with its slot; the handing is not failed for it.
         }
     };
     const run = async (): Promise<void> => {
