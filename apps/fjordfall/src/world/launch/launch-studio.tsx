@@ -109,6 +109,7 @@ function useLaunchPlacement({ studio, kind, source, model, companion }: Placemen
 }
 
 export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStudioProps) {
+    const details = useRef<HTMLDivElement>(null);
     const [movement, setMovement] = useState(() => suggestedMovement(source));
     const companion = travel?.kind === 'Companion' ? movement : undefined;
     const [name, rename] = useState('');
@@ -148,10 +149,30 @@ export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStu
                     title={companion ? 'Choose home' : kind ? 'Choose world' : 'Launch as…'}
                     cancel={cancel}
                 />
-                <div className="launch-details">
+                <div className="launch-details" ref={details}>
                     <LaunchSource {...selection} name={name} rename={rename} />
                     {companion && <MovementPicker movement={movement} choose={setMovement} disabled={view.busy} />}
                     {error && <small role="alert" className="warning">{error}</small>}
+                    {companion && !view.world.game && companion !== 'Swim' && (
+                        <div className="friend-world">
+                            <button
+                                className="primary"
+                                disabled={view.busy}
+                                onClick={() => select(view.world)}
+                            >
+                                Here · {view.world.name}
+                            </button>
+                            <button
+                                onClick={() => {
+                                    const choices = details.current?.querySelector('.world-choices');
+                                    choices?.scrollIntoView({ block: 'start' });
+                                    choices?.querySelector('button')?.focus({ preventScroll: true });
+                                }}
+                            >
+                                Change world
+                            </button>
+                        </div>
+                    )}
                     {kind && <WorldChoices worlds={worlds} locked={view.busy} open={select} create={select} />}
                     {!travel && (
                         <LaunchOptions hidden={!!kind}>

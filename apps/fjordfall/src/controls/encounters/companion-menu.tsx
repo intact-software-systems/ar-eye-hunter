@@ -284,7 +284,7 @@ function CompanionProfile({ state, close, open }: ProfileProps) {
                                         void studio.visitCompanionHome();
                                     }}
                                 >
-                                    Go home
+                                    Visit their world
                                 </button>
                             )}
                         </div>
@@ -390,7 +390,7 @@ function CareActions({ state, open }: Pick<ProfileProps, 'state' | 'open'>) {
                             <WandSparkles />Tricks
                         </button>
                         <button data-care="home" onClick={() => open('home')}>
-                            <House />Home
+                            <House />Decorate house
                         </button>
                     </>
                 )}

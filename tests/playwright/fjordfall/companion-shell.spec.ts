@@ -17,7 +17,7 @@ test('a walk with my drawing earns one shell for its home and keeps its tricks o
         const name of [
             'Make 3D',
             'Bring to life',
-            'Companion',
+            'Make a friend',
             'Fjordfall · 0 objects',
             'Meet companion',
             'My companion',
@@ -31,7 +31,7 @@ test('a walk with my drawing earns one shell for its home and keeps its tricks o
     await button(page, 'Teach trick').click();
     await expect(button(page, 'Show Skip')).toBeEnabled();
     await button(page, 'Back').click();
-    await button(page, 'Home').click();
+    await button(page, 'Decorate house').click();
     const left = page.getByLabel('Left side');
     const right = page.getByLabel('Right side');
     await expect(left.getByRole('option', { name: 'Shell', exact: true })).toHaveCount(0);
@@ -72,21 +72,21 @@ test('a walk with my drawing earns one shell for its home and keeps its tricks o
     await advanceFrames(page, 8);
     await page.keyboard.up('d');
     await advanceFrames(page, 10);
-    await expect(page.getByText('Shell found together · My companion → Home')).toBeInViewport();
+    await expect(page.getByText('Shell found together · My companion → Decorate house')).toBeInViewport();
     await picture(page, 'found');
     await button(page, 'Map').click();
     await expect(page.getByRole('dialog', { name: 'Exploration map' })).toContainText(/You · -[23], 1[67] ·/);
     await button(page, 'Back').click();
     await page.clock.resume();
     await button(page, 'My companion').click();
-    await button(page, 'Home').click();
+    await button(page, 'Decorate house').click();
     await expect(left.getByRole('option', { name: 'Shell', exact: true })).toHaveCount(1, { timeout: 3000 });
     await left.selectOption('Shell');
     await expect(right.getByRole('option', { name: 'Shell', exact: true })).toHaveCount(0);
     await expect(page.getByText('We found this shell together at Shell Cove.')).toBeVisible();
     await picture(page, 'home');
     await button(page, 'Save home').click();
-    await expect(button(page, 'Home')).toBeEnabled();
+    await expect(button(page, 'Decorate house')).toBeEnabled();
     await page.evaluate(async () => {
         await navigator.serviceWorker.ready;
     });
@@ -128,13 +128,13 @@ test('a walk with my drawing earns one shell for its home and keeps its tricks o
     expect((await stage.screenshot()).equals(resting)).toBe(false);
     await button(page, 'Back').click();
     await page.clock.resume();
-    await button(page, 'Home').click();
+    await button(page, 'Decorate house').click();
     await expect(left).toHaveValue('Shell');
     await picture(page, 'offline');
     await left.selectOption('Empty');
     await button(page, 'Save home').click();
     await expect(welcome).toHaveCount(0);
-    await button(page, 'Home').click();
+    await button(page, 'Decorate house').click();
     await expect(left).toHaveValue('Empty');
     await expect(right.getByRole('option', { name: 'Shell', exact: true })).toHaveCount(1);
     await button(page, 'Back').click();

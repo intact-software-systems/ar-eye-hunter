@@ -139,7 +139,7 @@ async function meetCompanion(page: Page) {
             'Try the trout',
             'Make 3D',
             'Bring to life',
-            'Companion',
+            'Make a friend',
             'Fly',
             'Fjordfall · 0 objects',
             'Meet companion',

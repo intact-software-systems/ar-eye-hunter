@@ -11,7 +11,7 @@ test('a drawn boot wakes up, greets me and lets me choose its motion immediately
     const hero = page.getByLabel('Living drawing');
     await expect(hero).toBeVisible();
     await expect(page.getByRole('dialog')).toContainText('Hello, Creation 1!');
-    await expect(button(page, 'Companion')).toBeEnabled();
+    await expect(button(page, 'Make a friend')).toBeEnabled();
     await picture(page, 'hello');
     await expect(button(page, 'Replay awakening')).toBeVisible({ timeout: 10000 });
     await button(page, 'Replay awakening').click();

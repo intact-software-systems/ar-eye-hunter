@@ -20,7 +20,7 @@ async function invite(page: Page, home = 'Fjordfall · 0 objects') {
     await button(page, 'Make 3D').click();
     await button(page, 'Bring to life').click();
     await picture(page, 'choices');
-    await button(page, 'Companion').click();
+    await button(page, 'Make a friend').click();
     await button(page, home).click();
     await button(page, 'Meet companion').click();
     await expect(button(page, 'My companion')).toBeVisible();
@@ -75,7 +75,7 @@ test('visit another project, remember home across reload and return without chan
     await button(page, 'Enter world').click();
     await button(page, 'My companion').click();
     await expect(menu).toContainText('At home');
-    await button(page, 'Go home').click();
+    await button(page, 'Visit their world').click();
     await expect(button(page, 'My companion')).toBeVisible();
     await button(page, 'Edit world').click();
     expect((await worldFile(page)).world).toEqual(home);

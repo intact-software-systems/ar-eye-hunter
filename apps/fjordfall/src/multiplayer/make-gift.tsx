@@ -1,9 +1,12 @@
 import { useState, type MouseEvent } from 'react';
 
+import { PanelStep, usePanelStep } from '../controls/actions/panel-step.tsx';
+import { drawingGift } from '../library/drawing-gift.ts';
 import { downloadWorld } from '../library/world-files.tsx';
 import { Thumbnail } from '../rules/target-picker.tsx';
-import type { FjordWorld } from '../world/fjord-world.ts';
+import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
+import { validateWorld } from '../world/world-file.ts';
 import { ChooseDrawings } from './choose-drawings.tsx';
 
 interface GiftProps {
@@ -14,8 +17,47 @@ interface GiftProps {
 
 export function MakeGift({ studio, back, done }: GiftProps) {
     const [gift, prepare] = useState<FjordWorld>();
+    const preview = gift && <GiftPreview gift={gift} back={() => prepare(undefined)} done={done} />;
+    return <ChooseDrawings gift studio={studio} back={back} next={prepare} preview={preview} />;
+}
+
+export function LibraryGift({ item }: { readonly item: WorldObject; }) {
+    const step = usePanelStep();
+    const [gift, prepare] = useState<FjordWorld>();
+    const [issue, explain] = useState('');
+    function preview(event: MouseEvent<HTMLButtonElement>) {
+        const copy = drawingGift(item);
+        const problem = validateWorld(copy)[0];
+        if (problem) {
+            explain(problem);
+            return;
+        }
+        explain('');
+        prepare(copy);
+        step.open(event);
+    }
+    return (
+        <>
+            <button onClick={preview}>Make a gift</button>
+            {issue && <p role="alert">{issue}</p>}
+            {step.origin && gift && (
+                <PanelStep origin={step.origin} label="Preview gift" className="library-gift" close={step.close}>
+                    <GiftPreview gift={gift} done={step.close} />
+                </PanelStep>
+            )}
+        </>
+    );
+}
+
+interface PreviewProps {
+    readonly gift: FjordWorld;
+    readonly back?: () => void;
+    readonly done: GiftProps['done'];
+}
+
+function GiftPreview({ gift, back, done }: PreviewProps) {
     const [downloaded, finish] = useState(false);
-    const preview = gift && (
+    return (
         <div className="room-setup">
             <strong>One editable drawing</strong>
             <div className="gift-preview">
@@ -30,14 +72,7 @@ export function MakeGift({ studio, back, done }: GiftProps) {
                 )}
             </div>
             <div className="room-actions">
-                <button
-                    onClick={() => {
-                        finish(false);
-                        prepare(undefined);
-                    }}
-                >
-                    Back
-                </button>
+                {back && <button onClick={back}>Back</button>}
                 <button onClick={done}>{downloaded ? 'Done' : 'Cancel'}</button>
                 <button
                     className="primary"
@@ -51,5 +86,4 @@ export function MakeGift({ studio, back, done }: GiftProps) {
             </div>
         </div>
     );
-    return <ChooseDrawings gift studio={studio} back={back} next={prepare} preview={preview} />;
 }

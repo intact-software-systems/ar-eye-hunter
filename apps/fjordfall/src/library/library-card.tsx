@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 
+import { LibraryGift } from '../multiplayer/make-gift.tsx';
 import { Thumbnail } from '../rules/target-picker.tsx';
 import { LandscapePreview } from '../terrain/landscape-preview.tsx';
 import { createObject } from '../world/fjord-world.ts';
@@ -124,6 +125,9 @@ export function LibraryCard({ head, versions, actions, compact }: LibraryCardPro
             )}
             <PlacementReview key={world.id} actions={actions} entries={entries} locked={locked} />
             <UseCopy key={entry.id + world.id} actions={actions} entry={entry} locked={locked} />
+            {(entry.kind === 'Draft' || entry.kind === 'Creation') && entry.world.objects.length === 1 && (
+                <LibraryGift key={entry.id} item={entry.world.objects[0]} />
+            )}
             <button
                 disabled={locked || !next || (head.kind === 'Game' && !world.game)}
                 onClick={() => next && void save({ ...head, parent: head.id, world: next })}
@@ -170,6 +174,7 @@ export function WorkingDraftCard({ entry, actions, compact }: CardProps & { read
             {mode === 'Play'
                 ? <small>Return to editing to open a copy.</small>
                 : <UseCopy entry={entry} actions={actions} locked={false} />}
+            <LibraryGift item={entry.world.objects[0]} />
             <button onClick={() => void actions.save(entry)}>Keep as version</button>
         </PortraitCard>
     );

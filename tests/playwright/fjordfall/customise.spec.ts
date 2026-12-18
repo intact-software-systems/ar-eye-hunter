@@ -115,7 +115,7 @@ test('show face and companion alongside the six quick starts in short landscape'
             'Swim now',
             'Step ashore',
             'Face',
-            'Companion'
+            'Make a friend'
         ]
     ) {
         const control = dialog.getByRole('button', { name, exact: true });

@@ -57,7 +57,6 @@ interface PickerProps {
     readonly item: WorldObject;
     readonly face: () => void;
     readonly launch: () => void;
-    readonly companion: () => void;
     readonly recipes: () => void;
     readonly travel: (name: TravelControl | Gait) => void;
     readonly swim: () => void;
@@ -88,7 +87,6 @@ export function MotionPicker(props: PickerProps) {
                     <button onClick={props.face}>
                         <Eye />Face
                     </button>
-                    <button data-motion="Companion" onClick={props.companion}>Companion</button>
                     <button data-motion="Choose" onClick={launch}>Launch as…</button>
                     <button onClick={recipes}>More recipes</button>
                 </div>

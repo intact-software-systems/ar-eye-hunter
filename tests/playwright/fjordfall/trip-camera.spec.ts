@@ -69,7 +69,7 @@ test('bank and dive keep flight, shore and photo controls available', async ({ p
 });
 
 test('skip reveals, follow a companion and return to steady with reduced motion', async ({ page }) => {
-    await choose(page, ['Companion', 'Fjordfall · 0 objects', 'Meet companion']);
+    await choose(page, ['Make a friend', 'Fjordfall · 0 objects', 'Meet companion']);
     await changePlaySpeed(page, '0.25');
     await choose(page, ['Play menu', 'Shots']);
     await page.keyboard.press('Escape');

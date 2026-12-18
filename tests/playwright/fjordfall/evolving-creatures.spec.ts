@@ -16,7 +16,7 @@ test('a hand-drawn companion grows through play and remembers its bloom without 
         const name of [
             'Make 3D',
             'Bring to life',
-            'Companion',
+            'Make a friend',
             'Fjordfall · 0 objects',
             'Meet companion',
             'My companion',

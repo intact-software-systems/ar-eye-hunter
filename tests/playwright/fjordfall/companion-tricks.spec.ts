@@ -17,7 +17,7 @@ async function openTricks(page: Page) {
             'Try the trout',
             'Make 3D',
             'Bring to life',
-            'Companion',
+            'Make a friend',
             'Fjordfall · 0 objects',
             'Meet companion',
             'My companion',
@@ -138,7 +138,7 @@ test('copy my own boot with reduced motion, replay a missed turn and celebrate t
         const name of [
             'Make 3D',
             'Bring to life',
-            'Companion',
+            'Make a friend',
             'Fjordfall · 0 objects',
             'Meet companion',
             'My companion',

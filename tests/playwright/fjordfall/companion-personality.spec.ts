@@ -3,7 +3,7 @@ import { button, picture } from './studio-controls.ts';
 
 async function meet(page: Page) {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Companion']) {
+    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Make a friend']) {
         await button(page, name).click();
     }
     await page.getByLabel('Companion name').fill('Pebble');

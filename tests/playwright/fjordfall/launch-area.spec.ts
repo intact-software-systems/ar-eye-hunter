@@ -344,7 +344,9 @@ test('release a swimmer at a distant lake and return to its shore', async ({ pag
 
 test('choose a distant painted swimming home and keep that lake after turning', async ({ page }) => {
     const terrain = await openLake(page, 8);
-    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Companion', 'Swim', 'Moon lake · 0 objects']) {
+    for (
+        const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Make a friend', 'Swim', 'Moon lake · 0 objects']
+    ) {
         await button(page, name).click();
     }
     await expect(button(page, 'Find water')).toBeVisible();

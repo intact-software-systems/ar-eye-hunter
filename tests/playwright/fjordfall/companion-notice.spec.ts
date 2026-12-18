@@ -20,7 +20,7 @@ test('a curious friend notices an invention but leaves it alone', async ({ page 
             'Try the trout',
             'Make 3D',
             'Bring to life',
-            'Companion',
+            'Make a friend',
             'Fjordfall · 1 object',
             'Meet companion'
         ]

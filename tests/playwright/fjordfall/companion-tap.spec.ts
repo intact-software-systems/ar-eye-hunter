@@ -12,7 +12,7 @@ for (const movement of ['Ground', 'Fly', 'Swim', 'Visiting']) {
                 'Try the trout',
                 'Make 3D',
                 'Bring to life',
-                'Companion',
+                'Make a friend',
                 movement === 'Visiting' ? 'Ground' : movement,
                 movement === 'Swim' ? 'Archipelago' : 'Fjordfall · 0 objects',
                 'Meet companion'
@@ -69,7 +69,7 @@ for (const movement of ['Ground', 'Fly', 'Swim', 'Visiting']) {
             await page.mouse.click(x, y);
         }
         await expect(care).toBeVisible({ timeout: 3000 });
-        for (const name of ['Play', 'Tricks', 'Home']) {
+        for (const name of ['Play', 'Tricks', 'Decorate house']) {
             await expect(button(page, name)).toBeVisible({ timeout: 2000 });
         }
         if (movement === 'Visiting') {

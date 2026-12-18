@@ -178,7 +178,7 @@ test('steer a trout over Sky Islands and reopen its original draft from Home', a
 test('Companion keeps the chosen home in reach and restores each step in short landscape', async ({ page, hasTouch }) => {
     await page.setViewportSize({ width: 568, height: 320 });
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Companion']) {
+    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Make a friend']) {
         await button(page, name).click();
     }
 
@@ -223,7 +223,7 @@ test('Companion keeps the chosen home in reach and restores each step in short l
     expect(await home.evaluate((node) => node.getBoundingClientRect().top)).toBeCloseTo(homeTop, 0);
     await expect(page.getByLabel('Companion name')).toHaveValue('Finn');
     await back.click();
-    await expect(button(page, 'Companion')).toBeFocused();
+    await expect(button(page, 'Make a friend')).toBeFocused();
     await page.keyboard.press('Enter');
     await page.keyboard.press('Escape');
     await expect(button(page, 'Bring to life')).toBeFocused();

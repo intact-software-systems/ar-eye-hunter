@@ -5,14 +5,14 @@ import { button, picture } from './studio-controls.ts';
 
 async function reopenCabin(page: Page) {
     await page.reload();
-    for (const name of ['Enter world', 'My companion', 'Home']) {
+    for (const name of ['Enter world', 'My companion', 'Decorate house']) {
         await button(page, name).click();
     }
 }
 
 test('keep the bed and chair on their chosen sides and swap them offline', async ({ page }) => {
     await meet(page, 'Pebble');
-    await button(page, 'Home').click();
+    await button(page, 'Decorate house').click();
     const left = page.getByLabel('Left side');
     const right = page.getByLabel('Right side');
     await expect(left.getByRole('option', { name: /^(Bed|Chair)$/ })).toHaveCount(2);

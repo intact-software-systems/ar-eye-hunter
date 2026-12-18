@@ -45,3 +45,6 @@ dialog.swim-workshop:has(.launch-options) { overflow: hidden; gap: 8px; padding:
     .launch-details .world-choices { overflow: visible; flex-shrink: 0; }
     .launch-content, .launch-details, .launch-options:not([hidden]) { gap: 8px; }
 }
+
+.friend-world { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.friend-world button { padding: 4px; overflow-wrap: anywhere; }

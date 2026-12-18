@@ -59,7 +59,6 @@ export function WorkshopControls(workshop: Workshop & { readonly finish: () => v
                     face={() => workshop.showFace(true)}
                     travel={workshop.chooseTravel}
                     launch={() => workshop.launch('Choose')}
-                    companion={() => workshop.launch('Companion')}
                     recipes={() => workshop.showRecipes(true)}
                     item={workshop.source}
                     previewing={!!workshop.previewWorld}

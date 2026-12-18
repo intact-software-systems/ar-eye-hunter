@@ -30,14 +30,14 @@ test('a saved porch lantern warms the grass in front of the companion home at ni
         const name of [
             'Make 3D',
             'Bring to life',
-            'Companion',
+            'Make a friend',
             'Fjordfall · 0 objects',
             'Move forward',
             'Move forward',
             'Move forward',
             'Meet companion',
             'My companion',
-            'Home',
+            'Decorate house',
             'Save home',
             'Send home',
             'Close'
@@ -48,7 +48,7 @@ test('a saved porch lantern warms the grass in front of the companion home at ni
 
     const empty = await readGrassWarmthAfterReentry(page);
     await button(page, 'My companion').click();
-    await button(page, 'Home').click();
+    await button(page, 'Decorate house').click();
     await page.getByLabel('Right side').selectOption('Lantern');
     await button(page, 'Save home').click();
     await button(page, 'Close').click();

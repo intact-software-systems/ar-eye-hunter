@@ -22,7 +22,7 @@ export function createShellMemory(play: SoloPlay, choice: CompanionChoice) {
             found = { friend, until: frame.tick + 180 };
         }
         if (found?.friend === friend && frame.tick < found.until) {
-            return 'Shell found together · My companion → Home';
+            return 'Shell found together · My companion → Decorate house';
         }
     };
 }

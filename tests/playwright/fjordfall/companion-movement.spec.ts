@@ -13,7 +13,7 @@ test('give a hand-drawn boot flight and remember its movement after reload', asy
     await drawBoot(page);
     await button(page, 'Make 3D').click();
     await button(page, 'Bring to life').click();
-    await button(page, 'Companion').click();
+    await button(page, 'Make a friend').click();
     await expect(page.getByText(/Try swimming/)).toHaveCount(0);
     await expect(button(page, 'Ground')).toHaveAttribute('aria-pressed', 'true');
     await button(page, 'Fly').click();
@@ -58,7 +58,7 @@ test('suggest flight for a winged drawing and allow another choice', async ({ pa
             'Fly',
             'Keep for later',
             'Bring to life',
-            'Companion'
+            'Make a friend'
         ]
     ) {
         await button(page, name).click();
@@ -95,7 +95,7 @@ async function visibleSwimmer(bytes: string) {
 
 test('invite a trout into the water beside the island', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Companion']) {
+    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Make a friend']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Ground')).toHaveAttribute('aria-pressed', 'true');
@@ -140,7 +140,7 @@ test('a swimmer waits for water in a dry world', async ({ page }) => {
             'Try the trout',
             'Make 3D',
             'Bring to life',
-            'Companion',
+            'Make a friend',
             'Swim',
             'Blank world',
             'Meet companion'
@@ -157,7 +157,7 @@ test('a swimmer waits for water in a dry world', async ({ page }) => {
 
 test('find water previews a new home before meeting and keeps it across visits', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Companion', 'Swim']) {
+    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Make a friend', 'Swim']) {
         await button(page, name).click();
     }
     await page.getByLabel('Companion name').fill('Ripple');
@@ -180,7 +180,7 @@ test('find water previews a new home before meeting and keeps it across visits',
     }
     await expect(dialog).toContainText('Waiting for water');
     await page.reload();
-    for (const name of ['Enter world', 'My companion', 'Go home', 'My companion']) {
+    for (const name of ['Enter world', 'My companion', 'Visit their world', 'My companion']) {
         await button(page, name).click();
     }
     await expect(dialog).toContainText('Ripple');

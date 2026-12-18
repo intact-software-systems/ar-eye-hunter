@@ -234,7 +234,13 @@ function WorkshopSession(props: SessionProps) {
         <WorkshopFeedback studio={studio} localAlert={!!workshop.finEdit}>
             <div className="row">
                 <button onClick={back}>Back</button>
-                <strong>{title}</strong>
+                {step === 0 && !recipes && !area && !workshop.finEdit
+                    ? (
+                        <button className="friend-start" data-motion="Companion" onClick={() => launch('Companion')}>
+                            Make a friend
+                        </button>
+                    )
+                    : <strong>{title}</strong>}
                 <button onClick={close}>Cancel</button>
             </div>
             {area || recipes ? <WorkshopChoices {...workshop} /> : (

@@ -22,7 +22,7 @@ async function invite(page: Page, movement: 'Fly' | 'Swim') {
     await drawBoot(page);
     await button(page, 'Make 3D').click();
     await button(page, 'Bring to life').click();
-    await button(page, 'Companion').click();
+    await button(page, 'Make a friend').click();
     await page.getByLabel('Companion name').fill('Scout');
     await button(page, movement).click();
     await button(page, 'Fjordfall · 0 objects').click();
@@ -52,7 +52,7 @@ test('my flying boot guides Rescue and returns for replay', async ({ page }) => 
     await expect(guide).not.toContainText('We found');
     await picture(page, 'rescue');
     await button(page, 'My companion').click();
-    await expect(button(page, 'Go home')).toHaveCount(0);
+    await expect(button(page, 'Visit their world')).toHaveCount(0);
     await button(page, 'Send home').click();
     await expect(page.getByRole('dialog')).toContainText('At home');
     await button(page, 'Close').click();

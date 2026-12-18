@@ -13,7 +13,7 @@ async function meetCourier(page: Page) {
             'Make another friend',
             'Make 3D',
             'Bring to life',
-            'Companion'
+            'Make a friend'
         ]
     ) {
         await button(page, name).click();

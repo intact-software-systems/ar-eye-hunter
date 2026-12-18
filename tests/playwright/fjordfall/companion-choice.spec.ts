@@ -49,7 +49,9 @@ async function switchFriends(page: Page, personality: 'Playful' | 'Shy') {
 
 async function teachFirstPebble(page: Page) {
     await meet(page, 'Pebble');
-    for (const name of ['Fly', 'Personality', 'Playful', 'Pet', 'Back', 'Home', 'Round', 'Save home', 'Tricks']) {
+    for (
+        const name of ['Fly', 'Personality', 'Playful', 'Pet', 'Back', 'Decorate house', 'Round', 'Save home', 'Tricks']
+    ) {
         await button(page, name).click();
     }
     await page.getByLabel('Trick name').fill('Splash');
@@ -115,7 +117,7 @@ test('switch between two Pebbles offline and forget only the active friend', asy
     await expect(menu.getByText('Pebble', { exact: true })).toHaveCount(1);
     await expect(menu).toContainText('Playful');
     await button(page, 'Back').click();
-    await button(page, 'Home').click();
+    await button(page, 'Decorate house').click();
     await expect(button(page, 'Round')).toHaveAttribute('aria-pressed', 'true');
 });
 
@@ -169,7 +171,7 @@ test('name a travelling companion and distinguish the local Follow choice', asyn
     }
     await expect(button(page, 'Companion')).toContainText('this world only');
     await button(page, 'Back').click();
-    await button(page, 'Companion').click();
+    await button(page, 'Make a friend').click();
     await page.getByLabel('Companion name').fill('Pebble');
     await picture(page, 'choose-home');
     await button(page, 'Fjordfall · 0 objects').click();
@@ -223,7 +225,7 @@ test('play first and leave each care tool at its trigger', async ({ page }) => {
     await meet(page);
     for (const [width, height] of [[480, 320], [320, 480], [390, 844]]) {
         await page.setViewportSize({ width, height });
-        for (const name of ['Play', 'Tricks', 'Home', 'Personality']) {
+        for (const name of ['Play', 'Tricks', 'Decorate house', 'Personality']) {
             await expect(button(page, name)).toBeInViewport({ ratio: 1, timeout: 1000 });
         }
         await expect(button(page, 'Personality')).toContainText('Curious');
@@ -234,7 +236,7 @@ test('play first and leave each care tool at its trigger', async ({ page }) => {
     await expect(page.getByRole('dialog')).toContainText('High five!');
     await button(page, 'Back').click();
     await expect(button(page, 'Play')).toBeFocused();
-    for (const name of ['Tricks', 'Home', 'Personality']) {
+    for (const name of ['Tricks', 'Decorate house', 'Personality']) {
         await button(page, name).press('Enter');
         await expect(button(page, 'Back')).toBeFocused();
         await page.keyboard.press('Escape');

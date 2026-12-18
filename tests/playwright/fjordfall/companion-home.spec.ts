@@ -20,11 +20,11 @@ async function build(page: Page) {
         const name of [
             'Make 3D',
             'Bring to life',
-            'Companion',
+            'Make a friend',
             'Fjordfall · 0 objects',
             'Meet companion',
             'My companion',
-            'Home'
+            'Decorate house'
         ]
     ) {
         await button(page, name).click();
@@ -43,13 +43,13 @@ test('build a home for my boot, send it home and remember the roof after reload'
     await page.getByLabel('Right side').selectOption('Lantern');
     await picture(page, 'build');
     await button(page, 'Save home').click();
-    await expect(button(page, 'Home')).toBeEnabled();
+    await expect(button(page, 'Decorate house')).toBeEnabled();
     await button(page, 'Send home').click();
     await expect(button(page, 'Come along')).toBeEnabled();
     await button(page, 'Close').click();
     await picture(page, 'rest');
     await page.reload();
-    for (const name of ['Enter world', 'My companion', 'Home']) {
+    for (const name of ['Enter world', 'My companion', 'Decorate house']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Round')).toHaveAttribute('aria-pressed', 'true');
@@ -57,7 +57,7 @@ test('build a home for my boot, send it home and remember the roof after reload'
     await expect(page.getByLabel('Right side')).toHaveValue('Lantern');
     await button(page, 'Flat').click();
     await button(page, 'Back').click();
-    await button(page, 'Home').click();
+    await button(page, 'Decorate house').click();
     await expect(button(page, 'Round')).toHaveAttribute('aria-pressed', 'true');
 });
 
@@ -79,7 +79,7 @@ test('decorate both sides, visit another world and come back to the same house',
     await button(page, 'Try the trout').click();
     await expect(button(page, 'Saved')).toBeVisible();
     const away = (await worldFile(page)).world;
-    for (const name of ['Close', 'Enter world', 'My companion', 'Home']) {
+    for (const name of ['Close', 'Enter world', 'My companion', 'Decorate house']) {
         await button(page, name).click();
     }
     await expect(page.getByLabel('Left side')).toHaveValue('Flowers');
@@ -90,18 +90,18 @@ test('decorate both sides, visit another world and come back to the same house',
     }
     expect((await worldFile(page)).world).toEqual(away);
     await page.reload();
-    for (const name of ['Enter world', 'My companion', 'Go home']) {
+    for (const name of ['Enter world', 'My companion', 'Visit their world']) {
         await button(page, name).click();
     }
     await button(page, 'My companion').click();
-    await expect(button(page, 'Go home')).toHaveCount(0);
-    await button(page, 'Home').click();
+    await expect(button(page, 'Visit their world')).toHaveCount(0);
+    await button(page, 'Decorate house').click();
     await expect(page.getByLabel('Left side')).toHaveValue('Tree');
     await expect(page.getByLabel('Right side')).toHaveValue('Cushion');
     await expect(button(page, 'Honey')).toHaveAttribute('aria-pressed', 'true');
     await picture(page, 'return');
     await button(page, 'Remove house').click();
-    await expect(button(page, 'Home')).toBeEnabled();
+    await expect(button(page, 'Decorate house')).toBeEnabled();
     await button(page, 'Close').click();
     await button(page, 'Edit world').click();
     expect((await worldFile(page)).world).toEqual(home);
@@ -131,7 +131,7 @@ test('retry a failed home save and keep the house while teaching a trick', async
     await button(page, 'Retry saving').click();
     await expect(button(page, 'Retry saving')).toBeHidden();
     await page.reload();
-    for (const name of ['Enter world', 'My companion', 'Home']) {
+    for (const name of ['Enter world', 'My companion', 'Decorate house']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Flat')).toHaveAttribute('aria-pressed', 'true');
@@ -142,11 +142,11 @@ test('retry a failed home save and keep the house while teaching a trick', async
     await button(page, 'Teach trick').click();
     await expect(button(page, 'Show Skip')).toBeEnabled();
     await button(page, 'Back').click();
-    await button(page, 'Home').click();
+    await button(page, 'Decorate house').click();
     await expect(page.getByLabel('Right side')).toHaveValue('Tree');
     await page.getByLabel('Right side').selectOption('Empty');
     await button(page, 'Save home').click();
-    await expect(button(page, 'Home')).toBeEnabled();
+    await expect(button(page, 'Decorate house')).toBeEnabled();
     await page.reload();
     for (const name of ['Enter world', 'My companion', 'Tricks']) {
         await button(page, name).click();
