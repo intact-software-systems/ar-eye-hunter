@@ -134,6 +134,8 @@ export namespace ALOutboundDequeuedAdmission {
         ) => Promise<readonly PromiseSettledResult<ALOutboundComputedDto<TPrepared>>[]>;
         /** Aborts with the runtime, so an aborted signal is exactly a disposed runtime. */
         readonly sendSignal: AbortSignal;
+        /** The signal that aborts once the work loop loses the claim of the row at `key` (`ALWorkLoop.getClaimSignal`). */
+        readonly getClaimSignal: (key: Key) => AbortSignal;
         readonly settlements: ALOutboundSettlementEmitter;
         readonly timing: TimingSink | undefined;
     }
@@ -266,7 +268,10 @@ export class ALOutboundDequeuedAdmission<TPrepared> {
                 readAuthority: this.dependencies.runtime.readDequeuedAdmissionAuthority,
                 settlements: this.dependencies.settlements,
                 clock: this.dependencies.runtime.clock,
-                signal: this.dependencies.sendSignal
+                signal: AbortSignal.any([
+                    this.dependencies.sendSignal,
+                    this.dependencies.getClaimSignal(member.effect.entry.key)
+                ])
             });
             this.recordTiming(member, 'pending-authority-read-end', toALOutboundDequeueFrontOutcome(front));
             return front;

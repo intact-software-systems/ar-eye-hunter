@@ -2586,6 +2586,15 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "basis": "The receipt record's worker releases its claimed deadline and ended work rows through the ALM work-queue port's releaseAll, and counts an ended row the queue gives up on; a queue row or the engine's timer starts it."
     },
     {
+      "id": "packages/shared/alm/work/al-work-claim-leases.ts#ALWorkClaimLeases.renew",
+      "class": "downstream-work",
+      "count": 1,
+      "methods": [
+        "renewAll"
+      ],
+      "basis": "The ALM work engine renews the claims it holds, between a batch's claims or from its renewal timer, through the ALM work-queue port's renewAll."
+    },
+    {
       "id": "packages/shared/alm/work/al-work-loop.ts#ALWorkLoop.claimExpedited",
       "class": "downstream-work",
       "count": 1,
@@ -2676,6 +2685,20 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
         "releaseEntries"
       ],
       "basis": "The ALM work queue port writes, claims or releases resource_inbox rows through the backend's own workQueue, outside PSqlAdmissionWorkBackend.write."
+    },
+    {
+      "id": "packages/shared/alm/work/al-work-queue-port.ts#renewALWorkLeases",
+      "class": "transport-direct",
+      "stores": [
+        "alm-inbound-admission",
+        "alm-outbound-admission",
+        "alm-receipt-record"
+      ],
+      "count": 1,
+      "methods": [
+        "renewReservations"
+      ],
+      "basis": "The ALM work queue port writes, claims, renews or releases resource_inbox rows through the backend's own workQueue, outside PSqlAdmissionWorkBackend.write."
     },
     {
       "id": "packages/shared/alm/work/al-work-queue-port.ts#reserveALWorkTimeouts",

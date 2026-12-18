@@ -10,6 +10,7 @@ import { toALStorageUnavailable } from '../storage/al-storage-unavailable.ts';
 import type { ALDurableWorkLaneOwnership } from './al-durable-work-ownership.ts';
 import type { ALWorkBatchObservations } from './al-work-batch-observations.ts';
 import { ALWorkBatchReport, computeALWorkElapsedMs } from './al-work-batch-report.ts';
+import { ALWorkClaimLeases } from './al-work-claim-leases.ts';
 import { ALWorkEngineMembership } from './al-work-engine-membership.ts';
 import type {
     ALWorkClaim,
@@ -111,7 +112,10 @@ export interface ALWorkLoopDependencies<TSuccession = never> {
     readonly queueEngine: InboxOutboxEngine;
     readonly ownsQueueEngine: boolean;
     readonly clock: { nowMs(): number; };
-    /** Runs the bound on how long one step of a batch holds the turns waiting (`AL_WORK_TURN_MAX_WAIT_MS`). */
+    /**
+     * Runs the bound on how long one step of a batch holds the turns waiting (`AL_WORK_TURN_MAX_WAIT_MS`), and the
+     * renewal of the claims the loop holds.
+     */
     readonly timers: Pick<Timers, 'schedule'>;
     readonly pageSize: number;
     /**
@@ -234,6 +238,11 @@ export interface ALWorkBatchDiagnostics {
     /** How long the earliest claimed row had been due when the batch started; zero when it claimed none. */
     readonly queueWaitMs: number;
     /**
+     * The claims this loop's renewals found lost since its previous `work-batch`, a retained claim's among them: each
+     * skipped its release and aborted its signal.
+     */
+    readonly lostClaimCount: number;
+    /**
      * The instant the run loop started, after the selection and the reservation: what every claim of
      * this batch receives as `batchStartedAtMs`. `durationMs` and `queueWaitMs` run from the batch's
      * own earlier start.
@@ -344,6 +353,7 @@ export class ALWorkLoop<TSuccession = never> {
     private readonly turns: BoundedTurnQueue;
     private readonly shutdown = new AbortController();
     private readonly engine: ALWorkEngineMembership;
+    private readonly leases: ALWorkClaimLeases;
 
     constructor(dependencies: ALWorkLoopDependencies<TSuccession>) {
         this.dependencies = dependencies;
@@ -352,6 +362,12 @@ export class ALWorkLoop<TSuccession = never> {
             maxWaiting: dependencies.pageSize,
             maxWaitMs: AL_WORK_TURN_MAX_WAIT_MS,
             timers: dependencies.timers
+        });
+        this.leases = new ALWorkClaimLeases({
+            port: dependencies.port,
+            clock: dependencies.clock,
+            timers: dependencies.timers,
+            reportFailure: (error) => this.reportBatchFailure(error)
         });
         this.engine = new ALWorkEngineMembership({
             queueEngine: dependencies.queueEngine,
@@ -456,6 +472,14 @@ export class ALWorkLoop<TSuccession = never> {
     getClaimRun(key: Key): ALWorkClaimRun {
         const started = this.expeditedRunsStarted.get(toKeyAsString(key));
         return started === undefined ? { expedited: false, run: 1 } : { expedited: true, run: started };
+    }
+
+    /**
+     * Aborts once this loop loses the claim of the row at `key` to a renewal that found it taken over: work that waits
+     * on the claim stops, and its outcome is discarded. Already aborted for a row the loop holds no claim on.
+     */
+    getClaimSignal(key: Key): AbortSignal {
+        return this.leases.getSignal(key);
     }
 
     /**
@@ -640,7 +664,8 @@ export class ALWorkLoop<TSuccession = never> {
             rejectedCount: 0,
             expeditedCount: 0,
             runDurationMs: 0,
-            releaseDurationMs: 0
+            releaseDurationMs: 0,
+            lostClaimCount: 0
         };
         // Reading work time may retire the connection synchronously when calibration expires.
         // No reservation may start after that callback disposed this loop.
@@ -665,6 +690,7 @@ export class ALWorkLoop<TSuccession = never> {
             // throws must not leave them waiting for their leases to expire.
             this.turns.startStep();
             await this.flushReleases(releases, progress);
+            progress.lostClaimCount = this.leases.takeLostCount();
         }
         report.end(run === undefined ? 'aborted' : 'drained');
         return { progress, run, startedAtMs, completedKeys: toALWorkCompletedKeys(releases) };
@@ -679,6 +705,7 @@ export class ALWorkLoop<TSuccession = never> {
         const { releases, progress, deferObservation, batchStartedAtMs } = input;
         const { clock, port, pageSize, selectReady } = this.dependencies;
         const selection = await selectReady(port, pageSize, batchStartedAtMs);
+        this.leases.hold(selection.claims);
         const queued: ALWorkBatchQueue = { expedited: [], selected: [...selection.claims] };
         progress.claimedCount = queued.selected.length;
         const runStartedAtMs = clock.nowMs();
@@ -695,6 +722,11 @@ export class ALWorkLoop<TSuccession = never> {
             claim = await this.shiftClaim(queued, progress)
         ) {
             const attempt = grouped?.get(claim);
+            await this.leases.renewIfDue();
+            if (!this.leases.isHeld(claim) && attempt === undefined) {
+                // Its renewal found the row taken over: running it would run the row twice.
+                continue;
+            }
             if (this.shutdown.signal.aborted && attempt === undefined) {
                 // Selection or successor reservation may finish after disposal. Release unstarted
                 // work without spending an attempt; already started group members still settle below.
@@ -787,6 +819,7 @@ export class ALWorkLoop<TSuccession = never> {
             const entries = await Promise.all(rows.map((row) => port.readEntry(row.key)));
             const observed = entries.filter((entry) => entry !== undefined);
             const claims = observed.length === 0 ? [] : await port.claimObserved(observed);
+            this.leases.hold(claims);
             const maxRuns = new Map(rows.map((row) => [toKeyAsString(row.key), row.maxRuns]));
             for (const claim of claims) {
                 const key = toKeyAsString(claim.entry.key);
@@ -820,7 +853,9 @@ export class ALWorkLoop<TSuccession = never> {
         }
         try {
             const successor = await claimSuccessor.claim(port, handOn.succession);
-            return successor === undefined ? [] : [successor];
+            const successors = successor === undefined ? [] : [successor];
+            this.leases.hold(successors);
+            return successors;
         }
         catch (error) {
             this.reportBatchFailure(toError(error));
@@ -833,7 +868,9 @@ export class ALWorkLoop<TSuccession = never> {
     ): Promise<readonly ALWorkRelease[]> {
         const { port, pageSize } = this.dependencies;
         const releases: ALWorkRelease[] = [];
-        for (const claim of await port.finalizeExhausted(pageSize)) {
+        const claims = await port.finalizeExhausted(pageSize);
+        this.leases.hold(claims);
+        for (const claim of claims) {
             // These rows were already reserved for finalization, even if disposal began during the read.
             releases.push({ claim, outcome: { status: 'non-retryable' } });
             progress.rejectedCount += 1;
@@ -901,7 +938,7 @@ export class ALWorkLoop<TSuccession = never> {
     ): Promise<void> {
         const { clock, port, storageHealth } = this.dependencies;
         const startedAtMs = clock.nowMs();
-        await port.releaseAll(releases);
+        await port.releaseAll(await this.leases.takeReleases(releases));
         const endedAtMs = clock.nowMs();
         progress.releaseDurationMs = computeALWorkElapsedMs(startedAtMs, endedAtMs);
         if (releases.length > 0) {
@@ -910,14 +947,23 @@ export class ALWorkLoop<TSuccession = never> {
     }
 
     /**
-     * A rejected `settled` only logs here: the release never runs, so the claim is recovered solely by
-     * lease expiry (the port's timeout-reservation path), and it is never added to the batch's counts
-     * on this path or on the eventual release.
+     * A rejected `settled` only logs here: the release never runs and renewal stops, so the claim is recovered solely
+     * by lease expiry (the port's timeout-reservation path), and it is never added to the batch's counts on this path
+     * or on the eventual release. Its renewal goes on until its release, which names the renewed row; a lost claim
+     * releases nothing.
      */
     private releaseRetainedClaim(claim: ALWorkClaim, settled: Promise<ALWorkOutcome>): void {
         const release = settled
-            .then((outcome) => this.dependencies.port.releaseAll([{ claim, outcome }]))
-            .catch((error) => console.error('Retained ALM work failed', error))
+            .then(async (outcome) => {
+                const owed = await this.leases.takeReleases([{ claim, outcome }]);
+                if (owed.length > 0) {
+                    await this.dependencies.port.releaseAll(owed);
+                }
+            })
+            .catch((error) => {
+                this.leases.drop(claim);
+                console.error('Retained ALM work failed', error);
+            })
             .finally(() => {
                 // This release lands after its batch ended, so it is the one row change no batch
                 // boundary covers: the remembered answer still describes the row as reserved.

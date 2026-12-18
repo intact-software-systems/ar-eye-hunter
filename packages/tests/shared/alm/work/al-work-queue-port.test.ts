@@ -4,7 +4,7 @@ import { createALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
 import type { ALWorkClaim } from '@shared/alm/work/al-work-queue-port.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { IndexedDbQueueWriteConflictError } from '@shared/queuebox/indexed-db-queue-write-conflict-error.ts';
-import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
+import { EntityStatus, toKeyAsString, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import {
     afterEach,
     describe,
@@ -103,6 +103,67 @@ describe('ALWorkQueuePort', () => {
             Number(startTs?.round({ smallestUnit: 'millisecond', roundingMode: 'ceil' }).epochMilliseconds) + 5_000
         );
         expect(claim.leaseUntilMs).toBe(14_999);
+    });
+
+    it('renews every lease still held as observed in one queue write, from the store\'s clock, and leaves a lost one out', async () => {
+        let queueNowMs = 10_000;
+        const queue = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(queueNowMs));
+        const port = createALWorkQueuePort({
+            queue,
+            workTypes: new Set(['AL_TEST']),
+            leaseMs: 5_000,
+            nowMs: () => 1_000,
+            random: () => 0.5,
+            leaseRecovery: { kind: 'every-batch' }
+        });
+        await port.retainIfAbsent(newWorkEntry('AL_TEST', 'w-kept'));
+        await port.retainIfAbsent(newWorkEntry('AL_TEST', 'w-lost'));
+        const claims = await port.claim({ maxCount: 2, observedEntries: undefined, heldTypes: new Set() });
+        const lost = claims.find((claim) => claim.entry.key.contextId === 'w-lost')!;
+        await port.releaseAll([{ claim: lost, outcome: { status: 'completed' } }]);
+        const renewals: number[] = [];
+        const renewReservations = queue.renewReservations.bind(queue);
+        queue.renewReservations = async (observed) => {
+            renewals.push(observed.length);
+            return await renewReservations(observed);
+        };
+
+        queueNowMs = 12_500;
+        const renewed = await port.renewAll(claims);
+
+        const kept = renewed.get(toKeyAsString(newWorkEntry('AL_TEST', 'w-kept').key));
+        expect({
+            renewals,
+            keys: [...renewed.keys()],
+            startedAtMs: kept?.entry.dequeueAudit.startTs?.epochMilliseconds,
+            leaseUntilMs: kept?.leaseUntilMs,
+            stored: (await port.readEntry(kept!.entry.key))?.dequeueAudit.startTs?.epochMilliseconds
+        }).toEqual({
+            renewals: [2],
+            keys: [toKeyAsString(newWorkEntry('AL_TEST', 'w-kept').key)],
+            startedAtMs: 12_500,
+            leaseUntilMs: 17_500,
+            stored: 12_500
+        });
+    });
+
+    it('asks the queue for nothing when it renews no lease', async () => {
+        const queue = new InMemoryQueueBox();
+        const renewals: number[] = [];
+        queue.renewReservations = async (observed) => {
+            renewals.push(observed.length);
+            return new Map();
+        };
+        const port = createALWorkQueuePort({
+            queue,
+            workTypes: new Set(['AL_TEST']),
+            leaseMs: 5_000,
+            nowMs: Date.now,
+            random: () => 0.5,
+            leaseRecovery: { kind: 'every-batch' }
+        });
+
+        expect({ renewed: (await port.renewAll([])).size, renewals }).toEqual({ renewed: 0, renewals: [] });
     });
 
     it('completes and rejects work and tolerates a lost reservation', async () => {

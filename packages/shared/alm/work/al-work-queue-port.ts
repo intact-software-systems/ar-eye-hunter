@@ -11,6 +11,7 @@ import {
     EntityStatus,
     isKeysEqual,
     NEW_AND_RETRY_STATUSES,
+    toKeyAsString,
     type Key,
     type ResourceEntry
 } from '../../queuebox/ResourceEntry.ts';
@@ -29,10 +30,15 @@ export type ALWorkOutcome =
     | Readonly<{ status: 'retry'; }>
     | Readonly<{ status: 'not-ready'; readyAtMs: number; }>;
 
-export interface ALWorkClaim {
+/** A reserved row as the store holds it, and when that reservation's lease ends. */
+export interface ALWorkLease {
     readonly entry: ResourceEntry;
-    readonly attempts: number;
     readonly leaseUntilMs: number;
+}
+
+/** A row this owner reserved: its lease as the reservation stamped it, which a renewal never moves. */
+export interface ALWorkClaim extends ALWorkLease {
+    readonly attempts: number;
 }
 
 export interface ALWorkRelease {
@@ -95,6 +101,8 @@ export interface ClaimALWorkInput {
 export interface ALWorkQueuePort {
     /** The queue types of this owner's rows: an external write of any of them is a write to this owner. */
     readonly workTypes: ReadonlySet<string>;
+    /** How long a reservation of this owner's rows holds them, from its start. */
+    readonly leaseMs: number;
     retainIfAbsent(entry: ResourceEntry): Promise<ResourceEntry>;
     readPage(input: ReadALWorkPageInput): Promise<ALWorkPage>;
     /**
@@ -112,6 +120,13 @@ export interface ALWorkQueuePort {
     finalizeExhausted(maxCount: number): Promise<readonly ALWorkClaim[]>;
     /** Releases a whole batch in one queue write; a retained claim flushes a one-entry batch. */
     releaseAll(releases: readonly ALWorkRelease[]): Promise<void>;
+    /**
+     * Renews, in one queue write, every lease whose row is still reserved exactly as observed, from the store's own
+     * clock; answers each renewed lease by queue key (`toKeyAsString`). A lease left out of the answer is lost. It only
+     * moves a reserved row's lease end later, so a readiness answer read before it is early, never late: it owes no
+     * `ALWorkLoop.committed()`.
+     */
+    renewAll(leases: readonly ALWorkLease[]): Promise<ReadonlyMap<string, ALWorkLease>>;
     readEntry(key: Key): Promise<ResourceEntry | undefined>;
 }
 
@@ -132,9 +147,10 @@ interface ReserveALWorkInput {
 }
 
 export function createALWorkQueuePort(input: CreateALWorkQueuePortInput): ALWorkQueuePort {
-    const { queue, workTypes } = input;
+    const { queue, workTypes, leaseMs } = input;
     return {
         workTypes,
+        leaseMs,
         retainIfAbsent: (entry) => queue.enqueueIfAbsent(entry),
         readPage: (pageInput) => readMergedALWorkPage(queue, workTypes, pageInput),
         readPages: (scanInputs) => readMergedALWorkPageScans(queue, workTypes, scanInputs),
@@ -149,8 +165,25 @@ export function createALWorkQueuePort(input: CreateALWorkQueuePortInput): ALWork
                     disposition: toReleaseDisposition(release.outcome, release.claim, input)
                 }))
             ),
+        renewAll: (leases) => renewALWorkLeases(input, leases),
         readEntry: (key) => queue.getItem(key)
     };
+}
+
+async function renewALWorkLeases(
+    input: CreateALWorkQueuePortInput,
+    leases: readonly ALWorkLease[]
+): Promise<ReadonlyMap<string, ALWorkLease>> {
+    if (leases.length === 0) {
+        return new Map();
+    }
+    const renewed = await input.queue.renewReservations(leases.map((lease) => lease.entry));
+    return new Map(
+        [...renewed.values()].map((entry) => [
+            toKeyAsString(entry.key),
+            { entry, leaseUntilMs: computeALWorkLeaseUntilMs(entry, input.leaseMs) }
+        ])
+    );
 }
 
 async function claimALWork(

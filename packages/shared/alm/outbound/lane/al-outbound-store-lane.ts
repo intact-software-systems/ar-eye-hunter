@@ -203,6 +203,7 @@ export class ALOutboundStoreLane<TPrepared> {
             admissionStore: stores.admissionStore,
             commitDispatchPlans: (dispatches) => this.commitAllSettled(dispatches),
             sendSignal: input.sendControls.signal,
+            getClaimSignal: (key) => this.work.getClaimSignal(key),
             settlements,
             timing: runtime.dequeueTiming
         });
@@ -715,7 +716,7 @@ export class ALOutboundStoreLane<TPrepared> {
                     canonicalMessage,
                     sentPositions: payload.sentPositions,
                     deferReceiptObservation,
-                    signal,
+                    signal: AbortSignal.any([signal, this.work.getClaimSignal(effect.entry.key)]),
                     expiresAtMs: effect.expireAtTimestamp,
                     leaseUntilMs: effect.leaseUntilMs
                 },

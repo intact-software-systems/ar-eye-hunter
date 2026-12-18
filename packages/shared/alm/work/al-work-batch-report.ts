@@ -21,6 +21,8 @@ export namespace ALWorkBatchReport {
         expeditedCount: number;
         runDurationMs: number;
         releaseDurationMs: number;
+        /** The claims the loop's renewals found lost since its previous batch's end, read once the batch released. */
+        lostClaimCount: number;
     }
 
     /** A batch once its selection is reserved, with the progress its end reads when the batch ends. */

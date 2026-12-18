@@ -494,6 +494,8 @@ export type ALOutboundRuntimeDiagnosticsEvent =
         runDurationMs: number;
         /** The one release flush that ended the batch. */
         releaseDurationMs: number;
+        /** The claims the work loop's renewals found lost since its previous drain: each released nothing. */
+        lostClaimCount: number;
         /** When the batch's run loop started, after its selection and reservation. */
         startedAtMs: number;
         /** Each claim whose work decoded, in the order it settled: a slow drain names the claim that made it slow. */

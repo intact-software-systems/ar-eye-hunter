@@ -36,6 +36,7 @@ const QUEUE_SOURCES = {
             claimObserved(entries: readonly ResourceEntry[]): Promise<readonly ResourceEntry[]>;
             finalizeExhausted(maxCount: number): Promise<readonly ResourceEntry[]>;
             releaseAll(claims: readonly ResourceEntry[]): Promise<void>;
+            renewAll(leases: readonly ResourceEntry[]): Promise<ReadonlyMap<string, ResourceEntry>>;
             readEntry(key: string): Promise<ResourceEntry | undefined>;
         }
     `
@@ -90,7 +91,7 @@ describe('queue write facts', () => {
         ]);
     });
 
-    it('records each owner that retains, claims or releases work through the ALM work-queue port, or a Pick of it', () => {
+    it('records each owner that retains, claims, renews or releases work through the ALM work-queue port, or a Pick of it', () => {
         const facts = computeFixtureFacts(`
             import type { ResourceEntry } from '../../../../../packages/shared/queuebox/queue-box-types.ts';
             import type { ALWorkQueuePort } from '../../../../../packages/shared/alm/work/al-work-queue-port.ts';
@@ -103,6 +104,9 @@ describe('queue write facts', () => {
                 async onDrain(): Promise<void> {
                     await this.port.releaseAll(await this.port.claim({ maxCount: 10 }));
                     await this.port.finalizeExhausted(10);
+                }
+                async onHold(entry: ResourceEntry): Promise<void> {
+                    await this.port.renewAll([entry]);
                 }
             }
             export async function onNotice(
@@ -120,6 +124,7 @@ describe('queue write facts', () => {
                 methods: ['claim', 'finalizeExhausted', 'releaseAll']
             },
             { id: `${ROUTE_PATH}#DisplayWork.onFrame`, count: 1, methods: ['retainIfAbsent'] },
+            { id: `${ROUTE_PATH}#DisplayWork.onHold`, count: 1, methods: ['renewAll'] },
             { id: `${ROUTE_PATH}#onNotice`, count: 1, methods: ['claimObserved'] }
         ]);
     });

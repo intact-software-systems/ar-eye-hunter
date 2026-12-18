@@ -28,7 +28,7 @@ const QUEUE_WRITE_METHODS = new Set([
 const QUEUE_PACKAGES = ['packages/shared/queuebox/', 'packages/shared-server/queuebox/'];
 /**
  * The ALM work-queue port, the one way the transport admission path's stores and their workers write their own queue
- * outside the backend's `write`: its retain, claims and release are queue writes wherever they are called.
+ * outside the backend's `write`: its retain, claims, renewal and release are queue writes wherever they are called.
  */
 const AL_WORK_QUEUE_PORT_PATH = 'packages/shared/alm/work/al-work-queue-port.ts';
 const AL_WORK_QUEUE_PORT_WRITE_METHODS = new Set([
@@ -36,6 +36,7 @@ const AL_WORK_QUEUE_PORT_WRITE_METHODS = new Set([
     'claimObserved',
     'finalizeExhausted',
     'releaseAll',
+    'renewAll',
     'retainIfAbsent'
 ]);
 
