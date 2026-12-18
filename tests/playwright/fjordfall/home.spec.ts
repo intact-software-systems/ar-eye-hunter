@@ -63,6 +63,7 @@ test('opens the library, multiplayer form and settings without requiring a login
     await expect(page.getByText('Versions stay in this browser.', { exact: false })).toBeVisible();
     await button(page, 'Close').click();
     await button(page, 'Play together').click();
+    await button(page, 'Join').click();
     await expect(page.getByLabel('Room code')).toBeVisible();
     await button(page, 'Close').click();
     await button(page, 'Settings').click();

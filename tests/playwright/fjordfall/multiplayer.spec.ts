@@ -1,6 +1,6 @@
+import * as Playwright from '@playwright/test';
 import {
     expect,
-    test as base,
     type Browser,
     type Page
 } from '@playwright/test';
@@ -14,7 +14,7 @@ import {
 } from './studio-controls.ts';
 
 // Two simultaneous WebGL games can stall one another for seconds on the same software renderer.
-const test = base.extend<{ peer: Browser; }>({
+const test = Playwright.test.extend<{ peer: Browser; }>({
     peer: async ({ playwright, launchOptions }, use) => {
         const browser = await playwright.chromium.launch(launchOptions);
         try {
@@ -38,17 +38,27 @@ async function startPlayer(page: Page): Promise<Player> {
     return { page, username: 'fjord' + randomUUID().slice(0, 12), password: randomUUID() };
 }
 
-async function together(player: Player, code = '', { register = true, preset = 'Build together' } = {}) {
+async function together(
+    player: Player,
+    code: string,
+    { register = true, preset = 'Build together', previewHost = false } = {}
+) {
     const { page } = player;
     await button(page, 'Worlds').click();
     await page.getByRole('dialog', { name: 'Local worlds' }).getByRole('button', { name: 'Together', exact: true })
         .click();
+    if (previewHost) {
+        await button(page, 'Host').click();
+        await page.getByLabel('Invitation preset').selectOption('Build together');
+        await button(page, 'Back').click();
+    }
+    await button(page, code ? 'Join' : 'Host').click();
     await page.getByLabel('Create account').setChecked(register);
     await page.getByLabel('Username').fill(player.username);
     await page.getByLabel('Password').fill(player.password);
-    await page.getByLabel('Room code').fill(code);
     const invitation = page.getByLabel('Invitation preset');
     if (code) {
+        await page.getByLabel('Room code').fill(code);
         await expect(invitation).toHaveCount(0);
     }
     else {
@@ -245,14 +255,18 @@ test('view only invitation refuses edits until the owner grants builder access',
     const guest = await startPlayer(await browser.newPage({ baseURL }));
     await drawDot(page, 0);
     await expect(button(page, 'Saved')).toBeVisible();
-    await together(guest, await share(host, 'View only'));
+    const original = await exported(page);
+    await together(guest, await share(host, 'View only'), { previewHost: true });
+    await button(guest.page, 'Clear').press('Enter');
+    await expect(guest.page.getByRole('alert')).toContainText('Spectator access');
+    await drawDot(guest.page, 70);
+    await expect(guest.page.getByRole('alert')).toContainText('Spectator access');
+    await expect(button(page, 'Host · 1')).toBeVisible();
+    expect(await exported(page)).toEqual(original);
     await button(page, 'Worlds').click();
     await page.getByText(/Host controls/).click();
     const role = page.getByRole('combobox', { name: 'Role', exact: true });
     await expect(role).toHaveValue('Spectator');
-    await drawDot(guest.page, 70);
-    await expect(guest.page.getByRole('alert')).toContainText('Spectator access');
-    await expect(button(page, 'Host · 1')).toBeAttached();
     await role.selectOption('Builder');
     await page.keyboard.press('Escape');
     await drawDot(guest.page, -80);

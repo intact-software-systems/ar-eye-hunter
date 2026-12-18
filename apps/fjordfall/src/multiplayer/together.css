@@ -1,18 +1,38 @@
-.together .invitation-preset {
-    position: relative;
-    justify-content: space-between;
+dialog[open]:has(.room-setup, .room-choice) {
+    max-height: 94dvh;
+    padding: 12px;
+    gap: 8px;
 }
 
-.invitation-preset select {
-    appearance: none;
-    height: 44px;
-    width: 56%;
-    padding: 0 24px 0 8px;
+.room-choice {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 12px;
+    align-items: center;
+    padding: 4px;
+    overflow: auto;
 }
 
-.invitation-preset::after {
-    content: '⌄';
-    position: absolute;
-    right: 9px;
-    pointer-events: none;
+.room-choice button:last-child { grid-column: 1 / -1; }
+
+.room-setup {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    gap: 8px;
 }
+
+.room-setup .together {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 4px;
+    overflow: auto;
+    scroll-padding-block: 4px;
+}
+
+.together select, .together input { width: 56%; padding-inline: 8px; }
+.room-setup input[type=checkbox] { width: 44px; }
+.together label { min-height: 48px; }
+.room-actions { display: flex; gap: 8px; }
+.room-actions button { padding-inline: 8px; }
+.room-actions .primary { flex: 1; }
+.room-choice button, .room-actions button { min-height: 48px; }

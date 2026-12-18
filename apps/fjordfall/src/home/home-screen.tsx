@@ -42,15 +42,29 @@ import lagoon from './lagoon.webp';
 import './home-screen.css';
 
 type Panel = 'Choose world' | 'My library' | 'Play together' | 'Settings';
+
+interface PanelSession {
+    readonly name: Panel;
+    readonly key: number;
+}
+
 interface HomeProps {
     readonly studio: Studio;
     readonly audio: SoundBank;
     readonly enter: () => void;
 }
+
 export function HomeScreen({ studio, audio, enter }: HomeProps) {
     const [demo, setDemo] = useState(false);
     const { open, create } = useHomeWorlds(studio, enter);
-    const [panel, setPanel] = useState<Panel>();
+    const [panel, setPanel] = useState<PanelSession>();
+    const panelKey = useRef(0);
+
+    // Focus can return to the launcher before the previous dialog's close event arrives.
+    function openPanel(name: Panel) {
+        panelKey.current += 1;
+        setPanel({ name, key: panelKey.current });
+    }
 
     const view = studio.snapshot();
     const returning = view.worlds.length > 0;
@@ -65,9 +79,13 @@ export function HomeScreen({ studio, audio, enter }: HomeProps) {
     return (
         <main className="home-screen">
             <img className="home-landscape" src={lagoon} alt="Fjordfall lagoon" />
-            <LagoonLife still={studio.graphics.level === 0} explore={explore} choose={() => setPanel('Choose world')} />
+            <LagoonLife
+                still={studio.graphics.level === 0}
+                explore={explore}
+                choose={() => openPanel('Choose world')}
+            />
             <HomeMenu
-                setPanel={setPanel}
+                openPanel={openPanel}
                 returning={returning}
                 locked={locked}
                 drawNew={() => create(starterTerrain('Blank world'))}
@@ -83,10 +101,11 @@ export function HomeScreen({ studio, audio, enter }: HomeProps) {
             )}
             {panel && (
                 <HomePanel
-                    panel={panel}
+                    key={panel.key}
+                    panel={panel.name}
                     studio={studio}
                     enter={enter}
-                    close={() => setPanel(undefined)}
+                    close={() => setPanel((current) => current === panel ? undefined : current)}
                     open={open}
                     create={create}
                     locked={locked}
@@ -139,6 +158,7 @@ function HomePanel({ panel, studio, enter, close, open, create, locked }: HomePa
     useEffect(() => {
         dialog.current?.showModal();
     }, []);
+
     return (
         <dialog
             data-steps
@@ -223,22 +243,23 @@ function PlayChoices({ mode, studio, enter, pending, setPending, locked, open, c
 }
 
 interface HomeMenuProps {
-    readonly setPanel: (panel: Panel) => void;
+    readonly openPanel: (panel: Panel) => void;
     readonly returning: boolean;
     readonly locked: boolean;
     readonly drawNew: () => void;
     readonly enter: () => void;
     readonly explore: () => void;
 }
-function HomeMenu({ setPanel, returning, locked, drawNew, enter, explore }: HomeMenuProps) {
-    function openPanel(event: MouseEvent<HTMLButtonElement>, panel: Panel) {
+
+function HomeMenu({ openPanel, returning, locked, drawNew, enter, explore }: HomeMenuProps) {
+    function launchPanel(event: MouseEvent<HTMLButtonElement>, panel: Panel) {
         // WebKit needs a focus target to return to after a tap.
         event.currentTarget.focus({ preventScroll: true });
-        setPanel(panel);
+        openPanel(panel);
     }
     return (
         <>
-            <HomeTools openPanel={openPanel} />
+            <HomeTools launchPanel={launchPanel} />
             <section className="home-intro">
                 <svg className="summits" viewBox="0 0 124 62" aria-hidden>
                     <path d="M4 56L44 14L64 35L91 7L120 39" fill="none" stroke="currentColor" strokeWidth="10" />
@@ -263,7 +284,7 @@ function HomeMenu({ setPanel, returning, locked, drawNew, enter, explore }: Home
                     </button>
                 </div>
                 <div role="group" aria-labelledby="home-play">
-                    <button aria-labelledby="home-worlds" onClick={(event) => openPanel(event, 'Choose world')}>
+                    <button aria-labelledby="home-worlds" onClick={(event) => launchPanel(event, 'Choose world')}>
                         <strong id="home-play">
                             <Map />Play
                         </strong>
@@ -279,21 +300,21 @@ function HomeMenu({ setPanel, returning, locked, drawNew, enter, explore }: Home
 }
 
 interface HomeToolsProps {
-    readonly openPanel: (event: MouseEvent<HTMLButtonElement>, panel: Panel) => void;
+    readonly launchPanel: (event: MouseEvent<HTMLButtonElement>, panel: Panel) => void;
 }
 
-function HomeTools({ openPanel }: HomeToolsProps) {
+function HomeTools({ launchPanel }: HomeToolsProps) {
     return (
         <nav className="home-tools" aria-label="Fjordfall tools">
-            <button onClick={(event) => openPanel(event, 'Play together')}>
+            <button onClick={(event) => launchPanel(event, 'Play together')}>
                 <Users />Play together
             </button>
-            <button onClick={(event) => openPanel(event, 'My library')}>
+            <button onClick={(event) => launchPanel(event, 'My library')}>
                 <BookOpen />My library
             </button>
             <button
                 aria-label="Settings"
-                onClick={(event) => openPanel(event, 'Settings')}
+                onClick={(event) => launchPanel(event, 'Settings')}
             >
                 <Settings />
             </button>
