@@ -1,5 +1,9 @@
 # Fjordfall
 
+[A World of My Own](audit/own/README.md) follows a drawing from a friend’s
+favourite trick to a stage postcard. Try **Quick build → Ideas here** or
+**Choose world → Festival of Inventions**.
+
 **Try [Polish 3D](audit/navigation/sculpt.md)**. Draw a creature with a bright eye,
 choose **Make 3D → Polish 3D**, then turn it sideways. Compare with **Show original**.
 Choose **Show polished → Use shape** to keep the rounded body and raised paint.

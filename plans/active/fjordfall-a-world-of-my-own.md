@@ -2,6 +2,8 @@
 
 [PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181) · [Product decision FJ159](../../docs/decisions/fjordfall/fj159.md#fj159) · [Original vision](fjordfall.md)
 
+[Play the five initiatives and inspect the evidence](../../apps/fjordfall/audit/own/README.md) · [Implementation decision FJ160](../../docs/decisions/fjordfall/fj160.md#fj160)
+
 **Everything I create belongs in a world that grows with my imagination.**
 
 I drew a dragon with one enormous ear. While I paint a roof, she shows my

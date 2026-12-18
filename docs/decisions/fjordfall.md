@@ -161,3 +161,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ157](fjordfall/fj157.md#fj157) Judge form from multiple angles and keep the drawing editable — In force
 - [FJ158](fjordfall/fj158.md#fj158) Refine the existing surface and keep guides temporary — In force
 - [FJ159](fjordfall/fj159.md#fj159) Let familiar friends inspire a second drawing in solo play — In force
+- [FJ160](fjordfall/fj160.md#fj160) Protect the original through drawing, exhibition and performance — In force
