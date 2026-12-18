@@ -33,3 +33,27 @@ test('polish on a small phone, compare the original and place a smooth copy offl
     expect(world.objects[0].surface).toBe('Smooth');
     expect(world.objects[0].sketch.grid).toEqual(paper.grid);
 });
+
+test('choose a toy from the drawing and compare a one-sided painting without losing the finish', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/');
+    for (const step of ['Start drawing', 'Try the trout', 'Make 3D', 'Polish 3D']) {
+        await button(page, step).click();
+    }
+    for (const option of ['Sculpt', 'Plush', 'Blocky']) {
+        const card = button(page, option);
+        await expect(card.getByRole('img')).toBeInViewport({ ratio: 1, timeout: 2000 });
+        await card.click();
+        await expect(card).toHaveAttribute('aria-pressed', 'true');
+    }
+    await button(page, 'Plush').click();
+    await button(page, 'Front only').click();
+    await button(page, 'Show original').click();
+    await button(page, 'Show polished').click();
+    await expect(button(page, 'Front only')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Use shape').click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    const { world } = await worldFile(page);
+    expect(Object.values(world.objects[0].paintProperties ?? {}).some((value) => value?.style === 'Plush')).toBe(true);
+});

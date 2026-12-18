@@ -13,7 +13,7 @@ import {
     resolveFillInk,
     type OutlineChoice
 } from '../../drawing/outline-volume.ts';
-import { polishSketch } from '../../drawing/polish-sketch.ts';
+import { computeToyForms } from '../../drawing/polish-sketch.ts';
 import { bakedSketch, type Drawing } from '../../layers/drawing-layers.ts';
 import { repairOutline } from '../../layers/repair-outline.ts';
 import { type WorldObject } from '../fjord-world.ts';
@@ -21,11 +21,18 @@ import { update } from './edit-blocks.ts';
 import { changeOutlineChoice, type OutlineEdit } from './outline-choice.ts';
 import type { StudioSession } from './studio-session.ts';
 
+export type ToyShape = 'Sculpt' | 'Plush' | 'Blocky';
+interface ToyChoice {
+    readonly previous: OutlinePreview | undefined;
+    readonly front: boolean;
+    readonly shape: ToyShape;
+}
 export interface OutlinePreview {
     readonly model: WorldObject;
-    readonly polish?: {
-        readonly after: Sketch;
-        readonly previous: OutlinePreview | undefined;
+    readonly polish?: ToyChoice & {
+        readonly after: WorldObject;
+        readonly canProject: boolean;
+        readonly variants: Readonly<Record<ToyShape, WorldObject>>;
     };
     readonly options: readonly OutlineOption[];
     readonly choice: OutlineChoice;
@@ -57,17 +64,42 @@ export function previewRoundBody(item: WorldObject, drawing: Drawing) {
     }
 }
 
-type PreviewAction = OutlineEdit | 'open' | 'try-round' | 'cancel' | 'accept' | 'polish' | 'compare';
+type PreviewAction =
+    | ToyShape
+    | OutlineEdit
+    | 'open'
+    | 'try-round'
+    | 'cancel'
+    | 'accept'
+    | 'polish'
+    | 'compare'
+    | 'front';
 
 export function canPolishPreview(preview: OutlinePreview) {
     return !preview.polish && !preview.blocked && !preview.choice.thickness && preview.choice.profile === 'Soft';
 }
 
-function polishPreview(draft: WorldObject, source: Drawing, previous: OutlinePreview | undefined): OutlinePreview {
-    const after = polishSketch(previous?.model.sketch ?? bakedSketch(source));
+function toToy(draft: WorldObject, sketch: Sketch, style: 'Plush' | 'Clay'): WorldObject {
+    const paintProperties = Object.fromEntries(
+        [...new Set(sketch.grid)].filter(Boolean).map((ink) => [ink, { style }])
+    );
+    return { ...draft, sketch, surface: 'Smooth', paintProperties };
+}
+
+function polishPreview(draft: WorldObject, source: Drawing, choice: ToyChoice): OutlinePreview {
+    const { previous, front, shape } = choice;
+    const base = previous?.model.sketch ?? bakedSketch(source);
+    const { surface, ...block } = draft;
+    const { sculpt, plush, canProject } = computeToyForms(base, front);
+    const variants = {
+        Sculpt: toToy(draft, sculpt, 'Clay'),
+        Plush: toToy(draft, plush, 'Plush'),
+        Blocky: { ...block, sketch: { ...base, overrides: {} } }
+    };
+    const after = variants[shape];
     return {
-        model: { ...draft, sketch: after, surface: 'Smooth' },
-        polish: { after, previous },
+        model: after,
+        polish: { after, previous, front, shape, variants, canProject },
         choice: previous?.choice ?? { profile: 'Soft', open: [], ink: 1 },
         options: [],
         regions: [],
@@ -98,7 +130,7 @@ export function outline(session: StudioSession, action: PreviewAction) {
     if (action === 'polish') {
         if ((!preview || canPolishPreview(preview)) && canTryRoundBody(draft, draftSource)) {
             session.publish({
-                outline: polishPreview(draft, draftSource, preview),
+                outline: polishPreview(draft, draftSource, { previous: preview, front: false, shape: 'Sculpt' }),
                 notice: '',
                 tool: 'Orbit',
                 partTool: undefined
@@ -118,16 +150,13 @@ export function outline(session: StudioSession, action: PreviewAction) {
     if (!preview) {
         return;
     }
-    if (action === 'compare') {
-        if (preview.polish) {
-            const model: WorldObject = preview.model.sketch === preview.polish.after
-                ? originalPreview(preview)?.model ?? draft
-                : { ...draft, sketch: preview.polish.after, surface: 'Smooth' };
-            session.publish({ outline: { ...preview, model } });
-        }
+    if (
+        action === 'front' || action === 'Sculpt' || action === 'Plush' || action === 'Blocky' || action === 'compare'
+    ) {
+        selectToy(session, preview, action);
         return;
     }
-    if (preview.polish && (action !== 'accept' || preview.model.sketch !== preview.polish.after)) {
+    if (preview.polish && (action !== 'accept' || preview.model.sketch !== preview.polish.after.sketch)) {
         return;
     }
     if (action !== 'accept') {
@@ -144,6 +173,28 @@ export function outline(session: StudioSession, action: PreviewAction) {
         return;
     }
     update(session, preview.model);
+}
+
+function selectToy(session: StudioSession, preview: OutlinePreview, action: ToyShape | 'front' | 'compare') {
+    const { draft, draftSource } = session.view;
+    const { polish } = preview;
+    if (!polish || !draft || !draftSource) {
+        return;
+    }
+    if (action === 'front' && (!polish.canProject || polish.shape === 'Blocky')) {
+        return;
+    }
+    if (action === 'front') {
+        session.publish({ outline: polishPreview(draft, draftSource, { ...polish, front: !polish.front }) });
+        return;
+    }
+    const shape = action === 'compare' ? polish.shape : action;
+    const after = polish.variants[shape];
+    const original = action === 'compare' && preview.model.sketch === after.sketch;
+    const model = original
+        ? originalPreview(preview)?.model ?? draft
+        : { ...after, name: draft.name, forward: draft.forward };
+    session.publish({ outline: { ...preview, model, polish: { ...polish, shape, after } } });
 }
 
 interface OutlineStart {

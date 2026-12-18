@@ -111,3 +111,5 @@
 }
 .outline-profiles button[aria-pressed=true] { box-shadow: inset 0 0 0 1px currentColor; }
 .outline-profiles button:focus-visible { outline-offset: -3px; }
+.toy-choices button:nth-child(2) canvas { background: #704962; }
+.toy-choices button:nth-child(3) canvas { background: #365955; }

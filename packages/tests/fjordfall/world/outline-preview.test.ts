@@ -555,3 +555,28 @@ it('polishes the chosen fill and returns to its editable preview on cancel', asy
     expect(studio.snapshot().outline).toEqual(preview);
     await studio.dispose();
 });
+
+it('projects face markings on the painted front only and keeps a reversible two-sided choice', async () => {
+    const studio = await openStudio();
+    const eye = 64 * 20 + 20;
+    const grid = drawing.grid.map((_, i) =>
+        i === eye ? 16 : Math.abs(i % 64 - 20) <= 1 && Math.abs(Math.floor(i / 64) - 20) <= 1 ? 15 : i % 64 < 42 && i < 42 * 64 ? 3 : 0
+    );
+    studio.paint({ ...drawing, grid });
+    studio.create();
+    studio.outline('polish');
+    const symmetric = studio.snapshot().outline!.model;
+    studio.outline('front');
+    const face = studio.snapshot().outline!.model;
+    const { cells } = computeVolume(face.sketch);
+    const column = cells.filter((ink, i) => i % AREA === eye && !!ink);
+    expect(column[0]).toBe(3);
+    expect(column.at(-1)).toBe(16);
+    expect(face.sketch.grid).toEqual(grid);
+    studio.outline('compare');
+    studio.outline('compare');
+    expect(studio.snapshot().outline!.model).toEqual(face);
+    studio.outline('front');
+    expect(studio.snapshot().outline!.model).toEqual(symmetric);
+    await studio.dispose();
+});

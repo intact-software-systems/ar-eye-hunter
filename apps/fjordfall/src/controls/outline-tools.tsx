@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 
 import { DepthSlider } from '../drawing/depth.tsx';
-import { GRID_SIZE } from '../drawing/extrusion.ts';
+import { computeVolume, GRID_SIZE } from '../drawing/extrusion.ts';
 import { canAdjustOutlineDepth } from '../drawing/outline-volume.ts';
 import { colourNames } from '../drawing/palette.ts';
 import { DrawingPixels } from '../layers/drawing-pixels.tsx';
@@ -23,19 +23,7 @@ export function OutlineTools({ studio, preview }: OutlineProps) {
     const adjustable = !!draftSource && canAdjustOutlineDepth(draftSource);
     const [panel, show] = useState<'preview' | 'region' | 'back'>('preview');
     if (preview.polish) {
-        const before = preview.polish.after !== preview.model.sketch;
-        return (
-            <aside className="inspector workshop-panel outline-tools" aria-label="Polish preview">
-                <strong role="status">{before ? 'Original' : 'Polished'} · Drag to turn</strong>
-                <button onClick={() => studio.outline('compare')}>{before ? 'Show polished' : 'Show original'}</button>
-                <div className="row">
-                    <button onClick={() => studio.outline('cancel')}>Cancel preview</button>
-                    <button className="primary" disabled={before} onClick={() => studio.outline('accept')}>
-                        Use shape
-                    </button>
-                </div>
-            </aside>
-        );
+        return <ToyChoices studio={studio} preview={preview} polish={preview.polish} />;
     }
     if (panel === 'region' && choice.profile === 'Soft') {
         return (
@@ -251,5 +239,57 @@ function RegionControls({ studio, preview, region, select }: RegionProps) {
                 </select>
             </label>
         </div>
+    );
+}
+
+interface ToyProps extends OutlineProps {
+    readonly polish: NonNullable<OutlinePreview['polish']>;
+}
+
+function ToyChoices({ studio, preview, polish }: ToyProps) {
+    const { variants, shape, after } = polish;
+    const before = after.sketch !== preview.model.sketch;
+    return (
+        <aside className="inspector workshop-panel outline-tools" aria-label="Polish preview">
+            <div className="outline-profiles toy-choices">
+                {(['Sculpt', 'Plush', 'Blocky'] as const).map((name) => {
+                    const base = variants[name].sketch;
+                    return (
+                        <button
+                            key={name}
+                            aria-label={name}
+                            aria-pressed={!before && shape === name}
+                            onClick={() => studio.outline(name)}
+                        >
+                            <ProfileThumbnail
+                                option={{
+                                    base,
+                                    volume: computeVolume(base),
+                                    profile: name === 'Blocky' ? 'Blocky' : 'Soft',
+                                    cutawayRow: undefined
+                                }}
+                            />
+                            {name}
+                        </button>
+                    );
+                })}
+            </div>
+            <div className="row">
+                <button
+                    disabled={!polish.canProject || before || shape === 'Blocky'}
+                    aria-pressed={shape !== 'Blocky' && polish.front}
+                    onClick={() => studio.outline('front')}
+                >
+                    Front only
+                </button>
+                <button onClick={() => studio.outline('compare')}>{before ? 'Show polished' : 'Show original'}</button>
+            </div>
+            <div className="row">
+                <button onClick={() => studio.outline('cancel')}>Cancel preview</button>
+                <button className="primary" disabled={before} onClick={() => studio.outline('accept')}>
+                    Use shape
+                </button>
+            </div>
+        </aside>
     );
 }
