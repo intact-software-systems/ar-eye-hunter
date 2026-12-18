@@ -75,8 +75,8 @@ export class MountedTravelParts {
         const fit = computeTravelFit(computeSize(volume), item);
         this.clearance = fit.clearance;
         this.scale = item.scale;
-        if (item.travelDesign.gait) {
-            this.legs = new JointedLegs(fit, item.travelDesign.gait);
+        if (fit.legs) {
+            this.legs = new JointedLegs(fit, fit.legs);
             this.root.add(this.legs.mesh);
         }
         this.radius = fit.radius * item.scale;

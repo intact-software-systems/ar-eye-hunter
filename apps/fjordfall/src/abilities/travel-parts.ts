@@ -1,4 +1,4 @@
-import type { TravelPart, WorldObject } from '../world/fjord-world.ts';
+import type { TravelDesign, TravelPart, WorldObject } from '../world/fjord-world.ts';
 
 export const travelParts = {
     wings: { asset: 'feather-wing', revision: '1', tint: 0x41e3d1 },
@@ -15,6 +15,7 @@ interface TravelSize extends TravelDimensions {
     readonly clearance: number;
 }
 interface TravelFit {
+    readonly legs: TravelDesign['gait'];
     readonly length: number;
     readonly clearance: number;
     readonly wing: number;
@@ -53,7 +54,7 @@ export function computeTravelFit(
     const wing = item.travelDesign?.wings ? Math.min(1.8, span * .56) : 0;
     const hinge = Math.max(size.height * .68, radius * 2 + wing * .09);
     const axles = length >= 4 * radius ? [-length * .28, length * .28] : [0];
-    const gait = item.travelDesign?.gait;
+    const gait = item.travelDesign?.gait?.painted ? undefined : item.travelDesign?.gait;
     const crawling = gait?.kind === 'Crawl';
     const clearance = crawling
         ? Math.min(.42, Math.max(.15, span * .16))
@@ -66,5 +67,5 @@ export function computeTravelFit(
     const depth = Math.max(length + stride * 2, wing * .72, 2 * (Math.abs(axles[0]) + radius));
     const height = clearance + Math.max(size.height, radius * 2, hinge + wing * .8);
     const bounds = item.forward % 2 ? { width: depth, depth: width, height } : { width, depth, height };
-    return { length, clearance, wing, radius, axles, side: across / 2, hinge, bounds };
+    return { length, clearance, legs: gait, wing, radius, axles, side: across / 2, hinge, bounds };
 }

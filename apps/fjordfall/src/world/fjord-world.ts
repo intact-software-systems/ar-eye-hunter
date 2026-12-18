@@ -39,7 +39,7 @@ export type TravelDesign =
         readonly version: 1;
         readonly wings?: TravelPart;
         readonly wheels?: never;
-        readonly gait: { readonly kind: Gait; readonly tint: number; };
+        readonly gait: { readonly kind: Gait; readonly tint: number; readonly painted?: true; };
     }
     | { readonly version: 1; readonly wings: TravelPart; readonly wheels?: WheelPair; readonly gait?: never; }
     | { readonly version: 1; readonly wings?: TravelPart; readonly wheels: WheelPair; readonly gait?: never; };

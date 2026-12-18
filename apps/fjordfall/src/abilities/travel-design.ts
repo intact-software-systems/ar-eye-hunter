@@ -19,9 +19,21 @@ export function groundSpeed(item: WorldObject) {
     return gait ? Math.min(gait === 'Crawl' ? 2 : 4, item.speed) : item.speed;
 }
 
-export function withGait(item: WorldObject, kind: Gait, tint: number): WorldObject {
+export function withGait(
+    item: WorldObject,
+    kind: Gait,
+    tint: number,
+    painted = item.travelDesign?.gait?.painted ?? false
+): WorldObject {
     const wings = item.travelDesign?.wings;
-    return { ...item, travelDesign: { version: 1, gait: { kind, tint }, ...(wings ? { wings } : {}) } };
+    return {
+        ...item,
+        travelDesign: {
+            version: 1,
+            gait: { kind, tint, ...(painted ? { painted: true as const } : {}) },
+            ...(wings ? { wings } : {})
+        }
+    };
 }
 
 export function withoutGait(item: WorldObject): WorldObject {

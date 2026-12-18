@@ -187,3 +187,19 @@ it.each(['Walk', 'Crawl'] as const)('%s settles all soles on its own step instea
         material.dispose();
     }
 });
+
+it.each(['Walk', 'Crawl'] as const)('keeps painted %s feet on the ground without mounting extra legs', (kind) => {
+    const painted: WorldObject = { ...walker, travelDesign: { version: 1, gait: { kind, tint: 0xff3355, painted: true } } };
+    const material = new THREE.MeshLambertMaterial();
+    const mesh = new CreationMesh(painted, material);
+    try {
+        mesh.build();
+        expect.soft(mesh.travel?.root.children.length ?? 0).toBe(0);
+        expect.soft(mesh.drawingBounds().min.y).toBeCloseTo(0);
+        expect(computeTravelSize(computeSize(computeVolume(painted.sketch)), painted).clearance).toBe(0);
+    }
+    finally {
+        mesh.dispose();
+        material.dispose();
+    }
+});

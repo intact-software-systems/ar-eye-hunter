@@ -13,6 +13,8 @@ import { LaunchHeader, useLaunchReturn } from '../world/launch/launch-header.tsx
 import { LaunchStudio } from '../world/launch/launch-studio.tsx';
 import type { Studio } from '../world/studio.ts';
 import { MotionPreview } from './motion-preview.tsx';
+import { PaintedJoints } from './painted-joints.tsx';
+import type { PaintedMotion } from './painted-motion.ts';
 import { TravelAppearance } from './travel-appearance.tsx';
 import {
     canTransform,
@@ -109,10 +111,29 @@ export function TravelWorkshop(props: TravelWorkshopProps) {
     const { studio, name, back, cancel } = props;
     const { view, original, model, change, keep, error, stale, busy, locked } = useTravelDraft(props);
     const [launching, launch] = useState(false);
+    const [marking, mark] = useState(false);
+    const [painting, recordPainting] = useState<PaintedMotion>();
+    const kit = painting?.item;
     const { button, remember } = useLaunchReturn(launching, 'dialog');
     function chooseWorld() {
         remember();
         launch(true);
+    }
+    if (marking && typeof model !== 'string') {
+        return (
+            <PaintedJoints
+                item={kit ?? model}
+                prior={painting}
+                name={name}
+                nextId={studio.nextId}
+                back={() => mark(false)}
+                preview={(next, applied) => {
+                    recordPainting(applied);
+                    change(next);
+                    mark(false);
+                }}
+            />
+        );
     }
     if (launching && typeof model !== 'string') {
         return (
@@ -148,7 +169,30 @@ export function TravelWorkshop(props: TravelWorkshopProps) {
                             label={name + ' preview'}
                         />
                         <div className="recipe-fields">
-                            <TravelTools {...{ original, name, model, change }} physics={!!back} />
+                            {kit
+                                ? (
+                                    <>
+                                        <small>Your painted parts loop as editable animations.</small>
+                                        <button onClick={() => mark(true)}>Move joints</button>
+                                        <button
+                                            onClick={() => {
+                                                change(kit);
+                                                recordPainting(undefined);
+                                            }}
+                                        >
+                                            Use kit instead
+                                        </button>
+                                    </>
+                                )
+                                : (
+                                    <>
+                                        <button onClick={() => mark(true)}>
+                                            Use painted{' '}
+                                            {name === 'Fly' ? 'wings' : name === 'Drive' ? 'wheels' : 'legs'}
+                                        </button>
+                                        <TravelTools {...{ original, name, model, change }} physics={!!back} />
+                                    </>
+                                )}
                             {name === 'Drive' && <CartTools {...{ studio, model, change, locked, cancel }} />}
                             {(stale || error) && (
                                 <small role="alert">{stale ? 'Drawing changed. Reopen the preview.' : error}</small>

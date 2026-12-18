@@ -194,7 +194,10 @@ export const worldObject = record({
     height: { type: 'number', minimum: 0, maximum: 64 },
     travelDesign: {
         anyOf: [
-            record({ version: { const: 1 }, gait: record({ kind: { enum: gaits }, tint: art.tint }) }, {
+            record({
+                version: { const: 1 },
+                gait: record({ kind: { enum: gaits }, tint: art.tint }, { painted: { const: true } })
+            }, {
                 wings: travelPart
             }),
             record({ version: { const: 1 }, wings: travelPart }, { wheels: wheelPair }),

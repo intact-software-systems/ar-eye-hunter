@@ -18,3 +18,17 @@
     dialog.swim-workshop[open]:has(.recipe-editor) { padding: 8px; gap: 6px; }
     .recipe-editor .swim-window { min-height: 48dvh; }
 }
+
+.painted-joints { display: grid; justify-items: center; text-align: center; gap: 8px; }
+.painted-joints svg {
+    width: min(100%, 44dvh, 340px);
+    height: auto;
+    aspect-ratio: 1;
+    background: #94afbf;
+    border-radius: 12px;
+    cursor: crosshair;
+    touch-action: manipulation;
+}
+.painted-joints svg:not(:focus-visible) .aim { display: none; }
+.painted-joints .row { flex-wrap: wrap; justify-content: center; }
+.painted-joints button { padding-inline: 8px; }
