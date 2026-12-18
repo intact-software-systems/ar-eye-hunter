@@ -14,8 +14,8 @@ export interface ALInboundRecordedCopy {
 }
 
 /**
- * The slot write that records the copy `read` brought on `slot`: its carrier and acknowledging peer appended, kept
- * while the message is, never past the copy's `retainUntilMs`. The first copy records the slot's own carrier.
+ * The slot write that records the copy `read` brought on `slot`: its carrier and acknowledging peer appended, kept as
+ * long as `computeALInboundSlotExpiryMs` says. The first copy records the slot's own carrier.
  */
 export function toALInboundRecordedCopyMutation(
     read: Pick<ALInboundMessageReadDto, 'source' | 'retention' | 'nowMs'>,
