@@ -277,4 +277,25 @@ describe('a session whose page keeps a copy that names no lifetime for less time
 
         expect(notices.heard).toEqual([1, 'held-message-lost 2-2']);
     });
+
+    // The look its rows' end brings forgets the delivered copy for good: no list after it looks again.
+    it.each(STORAGES)('on %s, looks no more once a delivered copy is forgotten', async (storage) => {
+        const reads = { trackKeys: [] as string[] };
+        const notices = createNoticePage(`notices-delivered-forgotten-${storage}`, storage, {
+            retention,
+            overrides: {
+                readOrderingTrack: async (read, input) => {
+                    reads.trackKeys.push(input.trackKey);
+                    return await read(input);
+                }
+            }
+        });
+        await admit(notices.page, { seq: 1, priorSeq: 0, ttlMs: null });
+        await runUntil(notices.page, 2_000);
+        reads.trackKeys.length = 0;
+        await runUntil(notices.page, 20_000);
+
+        expect(notices.heard).toEqual([1]);
+        expect(reads.trackKeys).toEqual([]);
+    });
 });
