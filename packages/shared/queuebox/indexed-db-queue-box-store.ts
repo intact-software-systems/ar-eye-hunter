@@ -12,7 +12,12 @@ import {
 } from './indexed-db-queue-box-entry-codec.ts';
 import { isStoredQueueEntryExpired } from './indexed-db-queue-box-entry.ts';
 import type { ResourceInboxWorkPage } from './queue-box-types.ts';
-import { readCountedIndexedDbEntries, readNextIndexedDbDueEntries } from './read-indexed-db-due-entries.ts';
+import {
+    readCountedIndexedDbEntries,
+    readNextIndexedDbDueEntries,
+    toIndexedDbPendingDueIndex,
+    type IndexedDbDueIndex
+} from './read-indexed-db-due-entries.ts';
 import { isResourceInboxTopicSelected } from './resource-inbox/is-resource-inbox-topic-selected.ts';
 import { toResourceEntryDueInstant } from './resource-inbox/resource-inbox-claim-order.ts';
 import { EntityStatus, NEW_AND_RETRY_STATUSES, type ResourceEntryKeyString } from './ResourceEntry.ts';
@@ -194,7 +199,7 @@ async function readStoredQueueDuePage(
         readNext: (after, maxToRead) =>
             dueIndex !== undefined
                 ? readNextIndexedDbDueEntries({
-                    index: dueIndex,
+                    dueIndex,
                     typeId: request.typeId,
                     status: request.status,
                     dueAtOrBeforeEpochMs: Infinity,
@@ -221,11 +226,16 @@ async function readStoredQueueDuePage(
 }
 
 /** The index that keeps a status in due order; undefined for a status no index orders, which keeps key order. */
-function resolveStoredQueueDueIndex(indexes: StoredQueueWorkIndexes, status: EntityStatus): IDBIndex | undefined {
+function resolveStoredQueueDueIndex(
+    indexes: StoredQueueWorkIndexes,
+    status: EntityStatus
+): IndexedDbDueIndex | undefined {
     if (NEW_AND_RETRY_STATUSES.has(status)) {
-        return indexes.due;
+        return toIndexedDbPendingDueIndex(indexes.due);
     }
-    return status === EntityStatus.RESERVED ? indexes.reservationStart : undefined;
+    return status === EntityStatus.RESERVED
+        ? { index: indexes.reservationStart, orderField: 'reservationStartEpochMs' }
+        : undefined;
 }
 
 async function readStoredQueueKeyPage(
