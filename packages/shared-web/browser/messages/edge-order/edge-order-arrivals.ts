@@ -196,11 +196,9 @@ export class EdgeOrderArrivals {
      * its timer on time would have, while that clock can still be read; once it is gone, what is held is dropped.
      */
     dropHeldMessages(): void {
-        try {
-            this.receiver.settleDueWakes();
-        }
-        catch {
-            // The clock is gone already: nothing judges a due wake now.
+        const nowMs = this.readNowMs();
+        if (nowMs !== undefined) {
+            this.receiver.settleDueWakes(nowMs);
         }
         const count = this.receiver.dropHeldMessages();
         if (count > 0) {

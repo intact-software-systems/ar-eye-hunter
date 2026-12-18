@@ -34,6 +34,14 @@ export interface EdgeOrderStreamWake {
     cancel(): void;
 }
 
+/**
+ * The instant a release of a stream decides its steps for. A release that a port call reaches while the stream is
+ * being released shares it, so it only moves on, past a wait that is over, whichever release moves it.
+ */
+export interface EdgeOrderStreamDecidingInstant {
+    atMs: number;
+}
+
 /** One sender's stream as its receiver keeps it. `EdgeOrderReceiver` owns every write. */
 export interface EdgeOrderReceivedStream<Message> {
     readonly origin: EdgeOrderStreamOrigin;
@@ -46,8 +54,8 @@ export interface EdgeOrderReceivedStream<Message> {
     endedBelowPosition: number;
     heldBytes: number;
     forgotten: boolean;
-    /** True while a release takes the stream's steps: it alone decides them, at the instant it decides for. */
-    releasing: boolean;
+    /** Present while a release takes the stream's steps. */
+    deciding: EdgeOrderStreamDecidingInstant | undefined;
     wake: EdgeOrderStreamWake | undefined;
     readonly held: Map<number, EdgeOrderHeldMessage<Message>>;
 }
@@ -69,7 +77,7 @@ export function createEdgeOrderReceivedStream<Message>(
         endedBelowPosition: 0,
         heldBytes: 0,
         forgotten: false,
-        releasing: false,
+        deciding: undefined,
         wake: undefined,
         held: new Map()
     };

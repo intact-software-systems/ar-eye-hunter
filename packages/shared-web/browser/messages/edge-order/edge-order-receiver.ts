@@ -4,7 +4,7 @@ import { scheduleAtDeadline } from '@shared/resilience/timing/schedule-at-deadli
 
 import {
     computeEdgeOrderStreamStep,
-    isEdgeOrderHeldMessageExpired,
+    isEdgeOrderExpiredAt,
     type EdgeOrderStreamStep
 } from '@shared-web/browser/messages/edge-order/compute-edge-order-stream-step.ts';
 import {
@@ -12,6 +12,7 @@ import {
     toEdgeOrderStreamKey,
     type EdgeOrderHeldMessage,
     type EdgeOrderReceivedStream,
+    type EdgeOrderStreamDecidingInstant,
     type EdgeOrderStreamOrigin
 } from '@shared-web/browser/messages/edge-order/edge-order-received-stream.ts';
 import type { EdgeOrderReceiverLimits } from '@shared-web/browser/messages/edge-order/edge-order-receiver-limits.ts';
@@ -109,13 +110,14 @@ export class EdgeOrderReceiver<Message> {
         if (forgotten !== undefined) {
             forgotten.forgotten = true;
             this.release(forgotten, nowMs);
+            this.recordEvicted(forgotten);
         }
         return this.holdArrival(stream, arrival, nowMs);
     }
 
-    /** Decides every stream's due wake now, as its timer on time would have. Throws when the clock cannot be read. */
-    settleDueWakes(): void {
-        this.settleWakesDueBy([...this.streams.keys()], this.dependencies.timers.nowMs());
+    /** Decides every stream's wake due by `nowMs`, as its timer on time would have. */
+    settleDueWakes(nowMs: number): void {
+        this.settleWakesDueBy([...this.streams.keys()], nowMs);
     }
 
     /**
@@ -179,8 +181,8 @@ export class EdgeOrderReceiver<Message> {
         if (stream.held.has(stamp.position)) {
             return 'held';
         }
-        // Taken by this release, which decided it for its arrival: no instant it decides for comes before that.
-        return isEdgeOrderHeldMessageExpired(held, nowMs) ? 'expired' : 'handed-over';
+        // Taken at once, so decided for its arrival: no release decides for an instant past now.
+        return isEdgeOrderExpiredAt(held.expiresAtMs, nowMs) ? 'expired' : 'handed-over';
     }
 
     /** At the stream cap: the least recently heard stream that holds nothing, or else the least recently heard. */
@@ -215,50 +217,50 @@ export class EdgeOrderReceiver<Message> {
     }
 
     /**
-     * Takes the stream's steps. One release per stream decides at a time: a stream that a port call reaches while it
-     * is being released is left to that release, which takes what the call held. A stream the stream cap pushed out
-     * is recorded once that release ends, at the position it reached.
+     * Takes the stream's steps from the instant its wake was planned for, or from now when none is due, and uses the
+     * wake up: a wake that runs late, or not at all before the next arrival, decides each step at its planned
+     * instant, in order. A release that a port call reaches while the stream is being released goes on from the
+     * instant that release has reached, so it takes what the call brought at once.
      */
     private release(stream: EdgeOrderReceivedStream<Message>, nowMs: number): void {
-        if (stream.releasing) {
-            return;
-        }
-        stream.releasing = true;
+        const outermost = stream.deciding === undefined;
+        const deciding = stream.deciding ?? { atMs: Math.min(stream.wake?.atMs ?? nowMs, nowMs) };
+        stream.deciding = deciding;
+        clearWake(stream);
         try {
-            this.takeSteps(stream, nowMs);
+            this.takeSteps(stream, deciding, nowMs);
         }
         finally {
-            stream.releasing = false;
-        }
-        if (stream.forgotten) {
-            this.recordEvicted(stream);
+            if (outermost) {
+                stream.deciding = undefined;
+            }
         }
     }
 
-    /**
-     * From the instant the stream's wake was planned for, or from now when none is due, the wake used up: a wake
-     * that runs late, or not at all before the next arrival, decides each step at its planned instant, in order.
-     */
-    private takeSteps(stream: EdgeOrderReceivedStream<Message>, nowMs: number): void {
-        let atMs = Math.min(stream.wake?.atMs ?? nowMs, nowMs);
-        clearWake(stream);
-        let step = computeEdgeOrderStreamStep(stream, atMs, this.limits);
+    private takeSteps(
+        stream: EdgeOrderReceivedStream<Message>,
+        deciding: EdgeOrderStreamDecidingInstant,
+        nowMs: number
+    ): void {
+        let step = computeEdgeOrderStreamStep(stream, deciding.atMs, this.limits);
         while (step.kind !== 'rest') {
             if (step.kind !== 'wait') {
-                this.takeStep(stream, step, atMs);
+                this.takeStep(stream, step);
             }
             else if (step.untilMs > nowMs) {
                 this.armWake(stream, step.untilMs);
                 return;
             }
             else {
-                atMs = step.untilMs;
+                deciding.atMs = step.untilMs;
             }
-            step = computeEdgeOrderStreamStep(stream, atMs, this.limits);
+            step = computeEdgeOrderStreamStep(stream, deciding.atMs, this.limits);
         }
     }
 
+    /** A release that a port call reached may have armed one already. */
     private armWake(stream: EdgeOrderReceivedStream<Message>, atMs: number): void {
+        clearWake(stream);
         stream.wake = {
             atMs,
             cancel: scheduleAtDeadline(this.dependencies.timers, atMs, () => {
@@ -269,8 +271,7 @@ export class EdgeOrderReceiver<Message> {
 
     private takeStep(
         stream: EdgeOrderReceivedStream<Message>,
-        step: Exclude<EdgeOrderStreamStep<Message>, { kind: 'rest' | 'wait'; }>,
-        atMs: number
+        step: Exclude<EdgeOrderStreamStep<Message>, { kind: 'rest' | 'wait'; }>
     ): void {
         if (step.kind === 'hand-over' || step.kind === 'expire') {
             this.takeHeld(stream, step.held);
@@ -292,7 +293,7 @@ export class EdgeOrderReceiver<Message> {
         }
         else if (step.kind === 'skip') {
             const positions = { fromPosition: step.fromPosition, toPosition: step.nextPosition - 1 };
-            this.reportGap(stream, { ...positions, reason: step.reason }, atMs);
+            this.reportGap(stream, { ...positions, reason: step.reason }, step.decidedAtMs);
         }
     }
 
