@@ -105,7 +105,8 @@ export class EdgeOrderArrivals {
     /**
      * Per stream, the instant its turns have run to on the timeline the sorter decided them for. It outlasts an idle
      * stream, as a release timer that runs late can decide a turn for an instant the turn before it still ran at. It
-     * holds as many streams as the sorter follows and remembers; a stream past that starts a new timeline.
+     * keeps the streams whose turns ended most recently, as many as `maxStreams` and `maxEvictedStreams` together,
+     * whatever streams the sorter follows or keeps a record of; a stream past that starts a new timeline.
      */
     private readonly turnsRunTo: LatestRepository<string, number>;
     /** The runs of positions given up since the page loaded, whatever the reason. */
@@ -275,10 +276,14 @@ export class EdgeOrderArrivals {
     ): Promise<void> {
         const startAtMs = Math.max(decidedAtMs, this.turnsRunTo.take(key) ?? decidedAtMs);
         const startedAtMs = this.readNowMs();
-        await turn(startedAtMs === undefined ? undefined : startAtMs);
-        const endedAtMs = this.readNowMs();
-        const ranMs = startedAtMs === undefined || endedAtMs === undefined ? 0 : endedAtMs - startedAtMs;
-        this.turnsRunTo.set(key, startAtMs + ranMs);
+        try {
+            await turn(startedAtMs === undefined ? undefined : startAtMs);
+        }
+        finally {
+            const endedAtMs = this.readNowMs();
+            const ranMs = startedAtMs === undefined || endedAtMs === undefined ? 0 : endedAtMs - startedAtMs;
+            this.turnsRunTo.set(key, startAtMs + ranMs);
+        }
     }
 
     private readNowMs(): number | undefined {

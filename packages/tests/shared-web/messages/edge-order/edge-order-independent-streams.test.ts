@@ -430,6 +430,48 @@ describe('edge order: hand-over, one stream at a time', () => {
         expect(readEdgeOrderDrops(bob.page)).toEqual([toGap(2, 'held-message-deadline'), toGap(3, 'held-message-expired')]);
     });
 
+    it.each([
+        { otherStreams: 511, third: [], expired: [toGap(3, 'held-message-expired')] },
+        { otherStreams: 512, third: [3], expired: [] }
+    ])(
+        'keeps a stream\'s timeline until $otherStreams other streams\' turns end after its own',
+        async ({ otherStreams, third, expired }) => {
+            const aliceListener = Promise.withResolvers<void>();
+            const otherListeners = Promise.withResolvers<void>();
+            let firstMoves = 0;
+            const bob = createReceiver('bob-session', async (move) => {
+                if (move.n === 1) {
+                    firstMoves += 1;
+                    await (firstMoves === 1 ? aliceListener.promise : otherListeners.promise);
+                }
+            });
+            const late = await sendAroundLostMove();
+            const deliveredFirst = bob.page.deliver('ws', late.first);
+            await bob.page.deliver('rtc', late.third);
+            // Other senders' first moves, each its own stream, whose listeners are still running.
+            const deliveredOthers = Array.from({ length: otherStreams }, async (_, index) =>
+                await bob.page.deliver('ws', {
+                    ...late.first,
+                    id: { ...late.first.id, senderId: `other-session-${index}`, msgId: crypto.randomUUID() }
+                }));
+            // Every other stream is in before 3's wake is due, so no arrival at the stream cap settles that wake.
+            await settleTurns();
+
+            // Alice's listener of 1 ends at 3's deadline, past the instant 3's turn is planned for; then the others end.
+            vi.setSystemTime(late.thirdExpiresAtMs);
+            aliceListener.resolve();
+            await deliveredFirst;
+            otherListeners.resolve();
+            await Promise.all(deliveredOthers);
+            vi.setSystemTime(Date.now() + WAKE_LATE_BY_MS);
+            await vi.advanceTimersByTimeAsync(10_000);
+
+            // Within the 512 streams whose turns ended last, 3's turn starts where 1's ended; past them, at its plan.
+            expect(movesOf(bob).filter((n) => n === 3)).toEqual(third);
+            expect(readEdgeOrderDrops(bob.page)).toEqual([toGap(2, 'held-message-deadline'), ...expired]);
+        }
+    );
+
     it('keeps one stream\'s messages one at a time, each listener finished before the next starts', async () => {
         const steps: string[] = [];
         const release = Promise.withResolvers<void>();
