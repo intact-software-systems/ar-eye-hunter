@@ -381,11 +381,11 @@ export async function admitCopy(run: CaseRun, copy: HandedCopy): Promise<void> {
 }
 
 /**
- * Runs every lane until, twice in a row, no row is claimed or due now and no conversation is due a look but as the round
- * before left it, then reads the open gaps. A batch a commit woke is not awaited by the run that woke it, so each round
- * gives the stores their turns before it reads; a look is no row, and one that left its record as it was is blocked.
- * While the app does not listen, every delivery is refused and comes due again at once, so two rounds show as much as
- * eighty. A page that closed while telling its app of a skip opens again first.
+ * Runs every lane until, twice in a row, no row is claimed or due now and no conversation is due a look but as the
+ * round before left it, then reads the open gaps. A batch a commit woke is not awaited by the run that woke it, so each
+ * round gives the stores their turns before it reads; a look is no row, and one that left its record as it was is
+ * blocked. While the app does not listen, every delivery is refused and comes due again at once, so two rounds show as
+ * much as eighty. A page that closed while telling its app of a skip opens again first.
  */
 export async function settleAndLook(run: CaseRun): Promise<void> {
     const rounds = run.state.listening ? 80 : 2;

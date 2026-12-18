@@ -308,7 +308,8 @@ describe('inbound admission preparation boundary', () => {
         for (const admitted of [canonical.value.msg, buffered.snapshot.msg]) {
             expect(admitted).toEqual({ ...message, constraints: { ttlHops: 5, expiresAtMs: deadline } });
         }
-        // A session keeps the copy's delivery row a claim's lease past the deadline, as AppInbox keeps a row past its claim.
+        // A session keeps the copy's delivery row a claim's lease past the deadline, as AppInbox keeps a row past its
+        // claim.
         expect(dispatch.deliverableUntilMs).toBe(deadline);
         expect(dispatch.expireAtTimestamp).toBe(deadline + AL_INBOUND_WORK_LEASE_MS);
         expect(forward.expireAtTimestamp).toBe(deadline);

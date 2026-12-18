@@ -11,7 +11,9 @@ export interface ToALSessionDeliveryEffectsInput {
     readonly mutations: readonly ALInboundAdmissionMutation[];
 }
 
-/** At a session, each delivery row that owns a slot outlives its copy by one claim; elsewhere every row is as computed. */
+/**
+ * At a session, each delivery row that owns a slot outlives its copy by one claim; elsewhere every row is as computed.
+ */
 export function toALSessionDeliveryEffects(
     input: ToALSessionDeliveryEffectsInput,
     effects: readonly ALInboundDurableEffectWrite[]

@@ -421,7 +421,8 @@ describe('a session past its store\'s cap on ordering tracks', () => {
 describe('a session whose page cannot finish delivering a copy that nothing follows yet', () => {
     // Only the delivery after a copy reads that its row ended for good. With none, the copy is told when its rows end,
     // 10 s (`AL_INBOUND_WORK_LEASE_MS`) after its lifetime or the page's keep. The app refuses the copy at once, so no
-    // claim holds it past then; the tab that handed it remembers it did, so it is told unfinished, never expired or lost.
+    // claim holds it past then; the tab that handed it remembers it did, so it is told unfinished, never expired or
+    // lost.
     function createRefusingPage(name: string, storage: InboundTestStorage, retention?: ALRuntimeStoreRetentionConfig): NoticePage {
         return createNoticePage(name, storage, {
             ...(retention === undefined ? {} : { retention }),

@@ -60,7 +60,10 @@ export interface ALInboundDurableEffectWrite {
     readonly payload: ALInboundDurableEffect;
     /** When the row ends. */
     readonly expireAtTimestamp: number;
-    /** Until when the row may hand its copy on: when it ends, but for a session's ordered delivery (`toALSessionDeliveryWork`). */
+    /**
+     * Until when the row may hand its copy on: when it ends, but for a session's ordered delivery
+     * (`toALSessionDeliveryWork`).
+     */
     readonly deliverableUntilMs: number;
     /** Whose runtime claims the row: the carrier the message the effect acts on arrived on. */
     readonly carrier: ALDeliveryCarrier;
@@ -89,7 +92,10 @@ export interface ALInboundWorkEntryInput {
     readonly payload: ALInboundDurableEffect;
     readonly observedAtMs: number;
     readonly expireAtTimestamp: number;
-    /** Absent: the row hands its copy on until it ends. A session's ordered delivery row outlives it (`toALSessionDeliveryWork`). */
+    /**
+     * Absent: the row hands its copy on until it ends. A session's ordered delivery row outlives it
+     * (`toALSessionDeliveryWork`).
+     */
     readonly deliverableUntilMs?: number;
     readonly carrier: ALDeliveryCarrier;
     /** True for a counted recipient's own ACK or NACK, which its committer signs first. */
@@ -155,9 +161,10 @@ export function toALInboundWorkEntryWithPayload(
 }
 
 /**
- * A session's ordered delivery row, kept one claim (`AL_INBOUND_WORK_LEASE_MS`) past the end it was computed with, which
- * stays its deliverable end: a claim made before that end keeps the row as long as the claim lasts, as AppInbox rows
- * outlive their reservation (ruled 2026-12-18: "exactly like in Appinbox", "Let's do keep rows 10 seconds longer").
+ * A session's ordered delivery row, kept one claim (`AL_INBOUND_WORK_LEASE_MS`) past the end it was computed with,
+ * which stays its deliverable end: a claim made before that end keeps the row as long as the claim lasts, as AppInbox
+ * rows outlive their reservation (ruled 2026-12-18: "exactly like in Appinbox", "Let's do keep rows 10 seconds
+ * longer").
  */
 export function toALSessionDeliveryWork(
     write: ALInboundDurableEffectWrite,

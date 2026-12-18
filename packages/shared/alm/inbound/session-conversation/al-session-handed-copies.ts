@@ -17,8 +17,8 @@ export const AL_SESSION_HANDED_TRACKS = 256;
 /**
  * Per track, the copies this lane handed to its app with no delivery recorded: the handler failed or asked for the copy
  * again, the completion's writes were lost, or the copy's rows ended first. No row says a copy was handed, so only this
- * lane can tell such a copy unfinished rather than expired. A copy is dropped once the track's progress passes it or its
- * record no longer lists it, and a track once its record is gone: nothing is left to tell of it.
+ * lane can tell such a copy unfinished rather than expired. A copy is dropped once the track's progress passes it or
+ * its record no longer lists it, and a track once its record is gone: nothing is left to tell of it.
  */
 export class ALSessionHandedCopies {
     private readonly copies = new LatestRepository<string, readonly ALSessionHandedCopy[]>({

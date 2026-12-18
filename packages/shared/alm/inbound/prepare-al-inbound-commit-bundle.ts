@@ -54,7 +54,10 @@ export interface ALInboundEffectFacts {
 
 export interface PrepareALInboundCommitBundleInput {
     readonly read: ALInboundMessageReadDto | ALInboundBufferedReleaseReadDto;
-    /** A session (`addressed`) keeps its ordered delivery rows one claim past their copy's end (`toALSessionDeliveryEffects`). */
+    /**
+     * A session (`addressed`) keeps its ordered delivery rows one claim past their copy's end
+     * (`toALSessionDeliveryEffects`).
+     */
     readonly orderingObserver: ALOrderingObserver;
     readonly mutations: readonly ALInboundAdmissionMutation[];
     readonly effects: readonly ALInboundEffectIntent[];

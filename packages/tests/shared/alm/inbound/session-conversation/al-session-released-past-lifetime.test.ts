@@ -13,7 +13,9 @@ import { STORAGES, T0 } from './session-look-pages.ts';
 
 useNoticePageClock();
 
-/** When each row that keeps the copy at `seq` ends, after `T0`: its slot, its owner row, the progress and the record. */
+/**
+ * When each row that keeps the copy at `seq` ends, after `T0`: its slot, its owner row, the progress and the record.
+ */
 interface CopyRowEnds {
     readonly slotMs: number | undefined;
     readonly ownerMs: number | undefined;
@@ -91,8 +93,8 @@ describe('a session whose app holds a copy past its lifetime that waited in a ga
 });
 
 describe('a session whose app holds a copy past its lifetime that a look released by skipping the gap below it', () => {
-    // 1 never comes; the look gives up on it at 7 s, tells the start and releases 2, whose lifetime ends at 8 s. The claim
-    // on 2 runs to 17 s.
+    // 1 never comes; the look gives up on it at 7 s, tells the start and releases 2, whose lifetime ends at 8 s. The
+    // claim on 2 runs to 17 s.
     it.each(STORAGES)('on %s, keeps every row of 2 for its lifetime and a claim, and completes the late return', async (storage) => {
         const hold = createHold(2);
         const notices = createHoldingPage(`released-skipped-${storage}`, storage, hold);

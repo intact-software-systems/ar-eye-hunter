@@ -87,8 +87,8 @@ export interface ALInboundConversationLook {
     /** A completion on `trackKey` stored a notice of `message`, which the look tells. */
     noteNotice(trackKey: string, message: ALInboundMessageReference): void;
     /**
-     * This lane handed `copy` to its app and no delivery of it was recorded (`ALSessionHandedCopies`): a later claim of it,
-     * or the look once its rows are gone, tells it unfinished, which no row can say.
+     * This lane handed `copy` to its app and no delivery of it was recorded (`ALSessionHandedCopies`): a later claim of
+     * it, or the look once its rows are gone, tells it unfinished, which no row can say.
      */
     noteHandedUnrecorded(trackKey: string, copy: ALSessionHandedCopy): void;
     /** Whether this lane handed `message` to its app and no delivery of it was recorded. */

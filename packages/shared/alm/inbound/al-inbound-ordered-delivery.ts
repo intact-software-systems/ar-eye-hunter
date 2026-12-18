@@ -252,8 +252,8 @@ export class ALInboundOrderedDelivery {
 
     /**
      * How a session's release ends its copy before handing it on (`resolveALSessionReleaseEnd`), or else its plan. An
-     * earlier claim may have handed the copy where this claim took over a lapsed one, or where this lane handed it and no
-     * delivery was recorded.
+     * earlier claim may have handed the copy where this claim took over a lapsed one, or where this lane handed it and
+     * no delivery was recorded.
      */
     private async decideRelease(
         input: ALInboundOrderedDelivery.ReleaseInput,
@@ -352,7 +352,9 @@ export class ALInboundOrderedDelivery {
         });
     }
 
-    /** Commits the resynchronization NACK for `msg`, told the owner once it commits (`rejectALInboundResyncRequired`). */
+    /**
+     * Commits the resynchronization NACK for `msg`, told the owner once it commits (`rejectALInboundResyncRequired`).
+     */
     async reject(msg: ALMessage, completedThrough: number): Promise<'retry'> {
         return await rejectALInboundResyncRequired(this.dependencies, msg, completedThrough);
     }
@@ -483,9 +485,9 @@ export class ALInboundOrderedDelivery {
     }
 
     /**
-     * A copy whose slot is gone completed if the progress passed it. A session's copy the app was handed whose rows ended
-     * before the delivery could be recorded, as a handler slower than the copy's lifetime and its claim leaves it, is
-     * told unfinished by this lane's look, as only this lane knows it handed it.
+     * A copy whose slot is gone completed if the progress passed it. A session's copy the app was handed whose rows
+     * ended before the delivery could be recorded, as a handler slower than the copy's lifetime and its claim leaves
+     * it, is told unfinished by this lane's look, as only this lane knows it handed it.
      */
     private async confirmCompletion(
         trackKey: string,

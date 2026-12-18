@@ -18,10 +18,10 @@ import { STORAGES, T0 } from './session-look-pages.ts';
 useNoticePageClock();
 
 describe('a session whose app holds a copy past the copy\'s lifetime', () => {
-    // Ruled 2026-12-18, "Wait up to the claim", "Keep the claim row" and "Let's do keep rows 10 seconds longer": a session
-    // writes an ordered copy's rows to last one claim past its lifetime, in the writes that store it, so a claim made
-    // before the lifetime keeps them until its lease ends. Nothing is handed to the app after the lifetime; while the
-    // claim lasts nothing is told of the copy and the copy after it waits.
+    // Ruled 2026-12-18, "Wait up to the claim", "Keep the claim row" and "Let's do keep rows 10 seconds longer": a
+    // session writes an ordered copy's rows to last one claim past its lifetime, in the writes that store it, so a
+    // claim made before the lifetime keeps them until its lease ends. Nothing is handed to the app after the lifetime;
+    // while the claim lasts nothing is told of the copy and the copy after it waits.
 
     it.each(STORAGES)('on %s, completes the copy the handler returns after its lifetime, then delivers 3', async (storage) => {
         const hold = createHold(2);
@@ -115,8 +115,8 @@ describe('a session whose app holds a copy past the copy\'s lifetime', () => {
         expect(notices.heard).toEqual([1, 2, 'handled 2', 3]);
     });
 
-    // The claim on 2, at 3.75 s, ends 10 s later; 2's lifetime ends at 5 s. Its row stays claimed after the lifetime, so
-    // another tab can see that the app holds 2.
+    // The claim on 2, at 3.75 s, ends 10 s later; 2's lifetime ends at 5 s. Its row stays claimed after the lifetime,
+    // so another tab can see that the app holds 2.
     it.each(STORAGES)('on %s, keeps the claimed row readable as claimed until the claim ends', async (storage) => {
         const hold = createHold(2);
         const holding = createHoldingPage(`held-claim-row-${storage}`, storage, hold);
@@ -136,8 +136,8 @@ describe('a session whose app holds a copy past the copy\'s lifetime', () => {
         expect(holding.heard).toEqual([1, 2]);
     });
 
-    // The tab that holds 2 dies in its handler: no code of its runs again. A second tab tells 2 unfinished when the dead
-    // tab's claim ends, and hands 2 to no one again.
+    // The tab that holds 2 dies in its handler: no code of its runs again. A second tab tells 2 unfinished when the
+    // dead tab's claim ends, and hands 2 to no one again.
     it.each(STORAGES)('on %s, tells the copy a dead tab held unfinished when its claim ends, then delivers 3', async (storage) => {
         const hold = createHold(2);
         const dying = createHoldingPage(`held-dead-holder-${storage}`, storage, hold);
@@ -180,8 +180,9 @@ describe('a session whose copy\'s lifetime ends before it is handed', () => {
 });
 
 describe('a session whose tab dies holding a copy, with no tab running until the copy\'s rows end', () => {
-    // Stated; not ruled. Only a live tab can tell a dead tab's claim ended. With none until the copy's rows end, a claim's
-    // lease after its lifetime, the next tab finds the copy gone and tells it expired, as for a copy no claim held.
+    // Stated; not ruled. Only a live tab can tell a dead tab's claim ended. With none until the copy's rows end, a
+    // claim's lease after its lifetime, the next tab finds the copy gone and tells it expired, as for a copy no claim
+    // held.
     it.each(STORAGES)('on %s, keeps no row past that end, and the next tab tells it expired, then delivers 3', async (storage) => {
         const hold = createHold(2);
         const dying = createHoldingPage(`held-dead-alone-${storage}`, storage, hold);
@@ -210,8 +211,8 @@ describe('a session whose tab dies holding a copy, with no tab running until the
 });
 
 describe('a session whose page runs nothing from the claim until past the held copy\'s lifetime', () => {
-    // As a hidden tab whose timers are throttled, or a handler that blocks the thread: the rows written when the copy was
-    // stored keep it a claim's lease past its lifetime, so the page need not run again before the lifetime ends.
+    // As a hidden tab whose timers are throttled, or a handler that blocks the thread: the rows written when the copy
+    // was stored keep it a claim's lease past its lifetime, so the page need not run again before the lifetime ends.
 
     it.each(STORAGES)('on %s, with two tabs, the other tells nothing and waits for 3 while the app still holds it', async (storage) => {
         const hold = createHold(2);
@@ -254,8 +255,8 @@ describe('a session whose page runs nothing from the claim until past the held c
 });
 
 describe('a session whose app holds a copy that names no lifetime past its slot\'s end', () => {
-    // The page keeps a copy that names no lifetime for 5 s: that is its end, inside the claim on 2 made at 0, and its rows
-    // last until the claim ends, as a copy's lifetime does. 3 is admitted at 4.5 s, so its slot outlives 2's.
+    // The page keeps a copy that names no lifetime for 5 s: that is its end, inside the claim on 2 made at 0, and its
+    // rows last until the claim ends, as a copy's lifetime does. 3 is admitted at 4.5 s, so its slot outlives 2's.
     const retention = { durableEffectTtlMs: 5_000 };
 
     it.each(STORAGES)('on %s, with one tab, completes the copy the handler returns after its slot\'s end, then delivers 3', async (storage) => {
@@ -319,11 +320,11 @@ describe('a session whose tab dies holding a copy that names no lifetime', () =>
 });
 
 describe('a session whose app holds a copy for longer than the page\'s lease on it', () => {
-    // The stated limit of that ruling, as on main: a claim is never renewed, so a handler slower than the lease is not waited for
-    // past it, and its return, 15 s after the claim, changes nothing. The copy's lifetime ended inside the lease. A second
-    // tab tells the copy unfinished and delivers 3 at the lease's end, while the handler still runs. A tab alone runs no work
-    // while its handler runs: once it returns, after the copy's rows ended, the tab that handed it tells it unfinished, then
-    // 3 is delivered.
+    // The stated limit of that ruling, as on main: a claim is never renewed, so a handler slower than the lease is not
+    // waited for past it, and its return, 15 s after the claim, changes nothing. The copy's lifetime ended inside the
+    // lease. A second tab tells the copy unfinished and delivers 3 at the lease's end, while the handler still runs. A
+    // tab alone runs no work while its handler runs: once it returns, after the copy's rows ended, the tab that handed
+    // it tells it unfinished, then 3 is delivered.
     const handlerMs = 15_000;
 
     it.each(STORAGES)('on %s, with one tab, tells it unfinished and delivers 3 once the handler returns', async (storage) => {
@@ -372,8 +373,9 @@ describe('a session whose app holds a copy for longer than the page\'s lease on 
 });
 
 describe('a session whose app fails a copy that a claim keeps past its lifetime', () => {
-    // A retry claimed before the lifetime ended is handed on, as the first attempt; one due after it is handed to no one.
-    // A copy the app held when its lifetime ended and failed after it is told unfinished by the tab that handed it.
+    // A retry claimed before the lifetime ended is handed on, as the first attempt; one due after it is handed to no
+    // one. A copy the app held when its lifetime ended and failed after it is told unfinished by the tab that handed
+    // it.
     it.each(STORAGES)('on %s, completes the retry the handler returns after the lifetime, then delivers 3', async (storage) => {
         const handed = { attempts: 0 };
         const hold = createHold(2);
