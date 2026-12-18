@@ -43,6 +43,22 @@ export async function waitForALInboundWorkDueNowSettled(workQueue: QueueBoxResou
 
 /** When the earliest unexpired row still to run comes due; a claimed row is due now, and nothing pending is none. */
 export async function readInboundTestWorkDueAtMs(workQueue: QueueBoxResourceEntryRepository): Promise<number | undefined> {
+    return await readEarliestWorkDueAtMs(workQueue, () => true);
+}
+
+/**
+ * When the earliest unexpired row comes due after now: the next time a clock that moves only when something is due
+ * may move to. A row due now that its lane does not claim, such as a delivery waiting on the one before it, is not it.
+ */
+export async function readInboundTestWorkDueLaterAtMs(workQueue: QueueBoxResourceEntryRepository): Promise<number | undefined> {
+    const nowMs = Date.now();
+    return await readEarliestWorkDueAtMs(workQueue, (dueAtMs) => dueAtMs > nowMs);
+}
+
+async function readEarliestWorkDueAtMs(
+    workQueue: QueueBoxResourceEntryRepository,
+    isCounted: (dueAtMs: number) => boolean
+): Promise<number | undefined> {
     const nowMs = Date.now();
     let dueAtMs: number | undefined;
     for (const key of await readWorkKeys(workQueue)) {
@@ -54,7 +70,9 @@ export async function readInboundTestWorkDueAtMs(workQueue: QueueBoxResourceEntr
             continue;
         }
         const rowDueAtMs = row.status === EntityStatus.RESERVED ? nowMs : resolveALWorkEntryDueAtMs(row);
-        dueAtMs = Math.min(dueAtMs ?? rowDueAtMs, rowDueAtMs);
+        if (isCounted(rowDueAtMs)) {
+            dueAtMs = Math.min(dueAtMs ?? rowDueAtMs, rowDueAtMs);
+        }
     }
     return dueAtMs;
 }

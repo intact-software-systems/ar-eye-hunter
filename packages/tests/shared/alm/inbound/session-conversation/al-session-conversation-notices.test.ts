@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
@@ -7,6 +7,8 @@ import { DEFAULT_RESOURCE_INBOX_RETRY_POLICY } from '@shared/queuebox/ResourceIn
 
 import '../../../../setup-browser-indexeddb.ts';
 import type { ALRuntimeStoreRetentionConfig } from '@shared/alm/ALStoreRetention.ts';
+import { AL_INBOUND_WORK_LEASE_MS } from '@shared/alm/inbound/al-inbound-work-entry.ts';
+import { readInboundTestWorkDueLaterAtMs } from '../../../wait-for-al-inbound-work.ts';
 import {
     createInboundTestRuntime,
     createInboundTestStores,
@@ -33,14 +35,30 @@ interface NoticePage {
     listening: boolean;
 }
 
+/**
+ * The case that owns the faked clock, and the case each page was opened in. Vitest does not stop a case past its time
+ * limit, so such a case's next clock step throws instead of moving the clock of the case after it.
+ */
+const clockOwner = { case: 0 };
+const pageCases = new WeakMap<InboundTestRuntime, number>();
+
 beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(T0);
 });
 
 afterEach(() => {
+    clockOwner.case += 1;
     vi.useRealTimers();
 });
+
+/** Moves the clock to `atMs` after `T0` for the case that opened `page`, while that case runs. */
+function setPageTime(page: InboundTestRuntime, atMs: number): void {
+    if (pageCases.get(page) !== clockOwner.case) {
+        throw new Error('The case that opened this page ended; its clock no longer moves');
+    }
+    vi.setSystemTime(T0 + atMs);
+}
 
 interface NoticePageInput {
     readonly overrides?: AdmissionStoreOverrides;
@@ -89,6 +107,7 @@ function createNoticePage(name: string, storage: InboundTestStorage, input: Noti
             heard.push(`${skip.reason} ${skip.fromSeq}-${skip.throughSeq}`);
         })
     });
+    pageCases.set(page, clockOwner.case);
     return {
         page,
         heard,
@@ -114,8 +133,23 @@ async function admitInOrder(page: InboundTestRuntime, fromSeq: number, throughSe
 /** Moves the clock to `atMs` after `T0` in steps of `stepMs`, a quarter second unless named, running the due work at each. */
 async function runUntil(page: InboundTestRuntime, atMs: number, stepMs = 250): Promise<void> {
     for (let nowMs = Date.now() - T0; nowMs <= atMs; nowMs += stepMs) {
-        vi.setSystemTime(T0 + nowMs);
+        setPageTime(page, nowMs);
         await runInboundWorkDueNow(page);
+    }
+}
+
+/**
+ * Runs the page's work until `atMs` after `T0`, moving the clock straight to each time a row comes due, or a quarter
+ * second while a claimed row runs on, until nothing comes due by then for two seconds or `isDone` holds: a delivery's
+ * retries wait up to 30 s each, and nothing else happens between them.
+ */
+async function runEachDue(page: InboundTestRuntime, atMs: number, isDone: () => boolean = () => false): Promise<void> {
+    let idleMs = 0;
+    while (!isDone() && Date.now() - T0 <= atMs && idleMs < 2_000) {
+        await runInboundWorkDueNow(page);
+        const dueAtMs = await readInboundTestWorkDueLaterAtMs(page.stores.workQueue);
+        idleMs = dueAtMs === undefined ? idleMs + 250 : 0;
+        setPageTime(page, (dueAtMs ?? Date.now() + 250) - T0);
     }
 }
 
@@ -329,7 +363,7 @@ describe('a session whose page cannot finish delivering a copy', () => {
         await runUntil(notices.page, 0);
         await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: null });
         await admit(notices.page, { seq: 3, priorSeq: 2, ttlMs: null });
-        await runUntil(notices.page, 300_000, 1_000);
+        await runEachDue(notices.page, 600_000);
 
         expect(notices.heard).toEqual([1, ...Array.from({ length: attempts }, () => 2), 'delivery-unfinished 2-2', 3]);
     });
@@ -345,7 +379,7 @@ describe('a session whose page cannot finish delivering a copy', () => {
         await runUntil(notices.page, 0);
         await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: null });
         await admit(notices.page, { seq: 3, priorSeq: 2, ttlMs: null });
-        await runUntil(notices.page, 300_000, 1_000);
+        await runEachDue(notices.page, 600_000);
 
         expect(notices.heard).toEqual([1, ...Array.from({ length: attempts }, () => 2), 'delivery-unfinished 2-2', 3]);
     });
@@ -372,11 +406,12 @@ describe('a session whose page cannot finish delivering a copy', () => {
         await runUntil(dying.page, 0);
         await admit(dying.page, { seq: 2, priorSeq: 1, ttlMs: null });
         await admit(dying.page, { seq: 3, priorSeq: 2, ttlMs: null });
-        await runUntil(dying.page, 300_000, 1_000);
+        await runEachDue(dying.page, 600_000, () => handed.attempts === attempts);
         expect(handed.attempts).toBe(attempts);
         const living = createNoticePage(`notices-unfinished-living-${storage}`, storage, { tabOf: dying });
+        onTestFinished(() => handed.tabClosed(new Error('The tab is gone')));
         try {
-            await runUntil(living.page, 330_000, 1_000);
+            await runUntil(living.page, Date.now() - T0 + AL_INBOUND_WORK_LEASE_MS + 2_000, 1_000);
 
             expect(dying.heard).toEqual([1, ...Array.from({ length: attempts }, () => 2), 'delivery-unfinished 2-2', 3]);
         }
@@ -485,7 +520,8 @@ describe('a session on a record that contradicts itself, where a newer copy of a
             await admit(notices.page, { seq, priorSeq, ...(supersedenceKey === undefined ? {} : { supersedenceKey }) });
             await runUntil(notices.page, Date.now() - T0 + 250);
         }
-        await runUntil(notices.page, 30_000);
+        // Past the longest a gap may wait, so a copy left held would be told or delivered by then.
+        await runUntil(notices.page, 12_000, 1_000);
 
         const delivered = arrivals.map(([seq]) => seq).filter((seq) => seq !== 3).sort((left, right) => left - right);
         expect(notices.heard).toEqual([1, 2, 'held-message-replaced 3-3', ...delivered.slice(2)]);
@@ -627,7 +663,7 @@ describe('a session that records a copy from a second carrier on a released copy
         reads.trackKeys.length = 0;
         // Every 10 ms up to the list at 3 s, which looks again on its own schedule.
         for (let atMs = 2_000; atMs < 3_000; atMs += 10) {
-            vi.setSystemTime(T0 + atMs);
+            setPageTime(notices.page, atMs);
             await runInboundWorkDueNow(notices.page);
         }
         expect(reads.trackKeys).toEqual([]);
