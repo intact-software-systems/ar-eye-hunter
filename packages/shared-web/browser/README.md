@@ -482,14 +482,10 @@ Message ownership is concentrated under [`messages/`](./messages/):
     finishes a message before any listener is given the next of that stream, and another stream's turns do not
     wait for it. A message whose deadline passes while it waits behind its stream's listener is not handed over:
     its position is a `held-message-expired` gap. The receiver decides each release for the instant it planned
-    it, never before the message arrived, so the decision never depends on when the release timer ran. Each turn
-    of the stream is placed on that planned timeline, starting at the instant it was decided for or where the turn
-    before it ended, and lasting as long as its listener or gap handler ran on the page's clock: the judgement
-    forgives the timer's lateness and counts listener run time as measured, so when late timers of several
-    streams run together, another stream's listener can count against this one. While the connect's clock can be
-    read, the application may so be handed a message past its deadline by at most the time the timer ran late. At
-    a disconnect the application calls, or a replaced socket, a due wake is settled first; a page that is hidden,
-    frozen or starved past the clock's validity loses its clock, and what it held is dropped. The listener's `payload` is the application's own; `message.order` is `{ stream, position }`;
+    it, never before the message arrived, and judges each turn on that planned timeline: a release timer that
+    runs late gives the application what an on-time one would have, only later. What that still leaves is in the
+    [API reference, Edge Order](../../../docs/rallar-api-reference.md#edge-order) ("A release timer that runs
+    late"). The listener's `payload` is the application's own; `message.order` is `{ stream, position }`;
     `message.raw` is the envelope as it travelled, wrapper included.
   - **Gaps.** A receiver waits for a missing position only while it can still arrive. It skips at once a
     position that a stamp it has says is over: one below the lowest open position, or a hole stated by a message

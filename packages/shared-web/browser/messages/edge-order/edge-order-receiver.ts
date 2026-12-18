@@ -34,8 +34,8 @@ export namespace EdgeOrderReceiver {
 
     /**
      * Both ports are called inside `accept`, `settleDueWakes` or a wake, one stream's messages in position order, and
-     * must not throw. `decidedAtMs` is the instant the step was decided for: the arrival's, or the instant the wake
-     * that took it was planned for, which a wake that runs late still decides for, but never before the message
+     * must not throw. `decidedAtMs` is the instant the step was decided for: the arrival's, or an instant a wake of
+     * the stream was planned for, which a wake that runs late still decides for, but never before the message
      * arrived. A message handed over was not past its deadline at that instant.
      */
     export interface Dependencies<Message> {
