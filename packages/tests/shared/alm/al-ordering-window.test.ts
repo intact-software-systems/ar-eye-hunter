@@ -1,5 +1,5 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import type { ALOrderingObserverRole } from '@shared/al-contracts/al-runtime.ts';
+import type { ALOrderingObserverRole, ALOrderingTrackSnapshot } from '@shared/al-contracts/al-runtime.ts';
 import {
     computeALOrderingObservation,
     type ALOrderingAcceptance
@@ -44,6 +44,47 @@ function toStartedHere(seq: number): ALSessionNotice {
 function gap(from: number, to: number): ALSessionGap {
     return { from, to, message: { senderId: 'origin', msgId: 'revealing' }, carrier: 'ws', dueAtMs: [2_000, 4_000, 8_000], ask: null };
 }
+
+describe('a session\'s record past its last write\'s end, as an arriving copy finds it', () => {
+    // Last written at 1 s at position 3, kept 60 s from it; copy 3 it names can be delivered until 90 s.
+    const conversation: ALSessionConversation = {
+        orderingKey: 'conversation',
+        senderId: 'sender',
+        epoch: 0,
+        lastContiguousSeq: 3,
+        bufferedSeqs: [],
+        updatedAtMs: 1_000,
+        gaps: [],
+        arrived: [{ seq: 3, expiresAtMs: 120_000, deliverableUntilMs: 90_000, message: { senderId: 'sender', msgId: 'message-3' } }],
+        notices: []
+    };
+
+    function arriveFirst(snapshot: ALOrderingTrackSnapshot, nowMs: number): ALOrderingAcceptance {
+        return computeALOrderingObservation({
+            msg: orderedMessage(1),
+            snapshot,
+            nowMs,
+            trackTtlMs: 60_000,
+            apply: true,
+            ...AS_RECIPIENT
+        });
+    }
+
+    it('continues the conversation while a copy it names can still be delivered', () => {
+        expect(arriveFirst(conversation, 89_999).observation).toMatchObject({ status: 'stale', lastContiguousSeq: 3 });
+    });
+
+    it('restarts the conversation once no copy it names can be delivered', () => {
+        expect(arriveFirst(conversation, 90_000).observation).toMatchObject({ status: 'in-order', lastContiguousSeq: 1 });
+    });
+
+    it('restarts a record that names no copy one TTL after its last write, as before', () => {
+        const idle = { ...conversation, arrived: [] };
+
+        expect(arriveFirst(idle, 60_999).observation).toMatchObject({ status: 'stale', lastContiguousSeq: 3 });
+        expect(arriveFirst(idle, 61_000).observation).toMatchObject({ status: 'in-order', lastContiguousSeq: 1 });
+    });
+});
 
 describe('AL ordering repair window', () => {
     it('requests resynchronization for a maximum-safe-integer initial sequence without expanding its gap', () => {

@@ -9,6 +9,7 @@ import {
     isALOrderingHeldStartRange,
     type ALOrderingHeldEntry
 } from '@shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.ts';
+import type { ALSessionConversation } from '@shared/alm/inbound/session-conversation/al-session-conversation.ts';
 
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
 
@@ -141,6 +142,34 @@ describe('the bounded hold: a track opened at its start whose last gap renewal w
     });
 });
 
+describe('the bounded hold on a session\'s record its last write no longer keeps', () => {
+    // Last written at 1 s, kept 60 s from it; the copies it names can be delivered until 90 s.
+    const conversation: ALSessionConversation = {
+        orderingKey: 'conversation',
+        senderId: 'sender',
+        epoch: 0,
+        lastContiguousSeq: 0,
+        bufferedSeqs: [2, 3],
+        updatedAtMs: 1_000,
+        gaps: [],
+        arrived: [2, 3].map((seq) => ({
+            seq,
+            expiresAtMs: 120_000,
+            deliverableUntilMs: 90_000,
+            message: { senderId: 'sender', msgId: `message-${seq}` }
+        })),
+        notices: []
+    };
+
+    it('enters while a copy it names can still be delivered', () => {
+        expect(endHold({ snapshot: conversation, nowMs: 89_999 })).toMatchObject({ kind: 'entered', observation: { seq: 2 } });
+    });
+
+    it('holds nothing once no copy it names can be delivered', () => {
+        expect(endHold({ snapshot: conversation, nowMs: 90_000 })).toBeUndefined();
+    });
+});
+
 describe('the bounded hold at the WS server, past a stored copy', () => {
     it('releases a stored copy below one released at the position it enters at, in order, and lets none go', () => {
         // 5 waits on 4, which ended at the origin; 6 names 3, so the origin awaited neither 4 nor 5 when it sent 6.
@@ -224,9 +253,10 @@ interface EndHoldInput {
     readonly live: readonly ALMessage[];
     /** Each live copy rewritten past a slot a newer message of its supersedence key deleted, by the prior it set. */
     readonly rewrittenPriorSeqs: Readonly<Record<number, number>>;
+    readonly nowMs: number;
 }
 
-/** Absent fields: a timer holding the start, copies 2 and 3 held and live. */
+/** Absent fields: a timer holding the start, copies 2 and 3 held and live, at 1 ms after the snapshot's last write. */
 function endHold(input: Partial<EndHoldInput>): ALOrderingHeldEntry | undefined {
     return computeALOrderingHeldEntry({
         trackKey: 'conversation:sender:0',
@@ -237,7 +267,7 @@ function endHold(input: Partial<EndHoldInput>): ALOrderingHeldEntry | undefined 
             : { lastContiguousSeq: 0, bufferedSeqs: [2, 3], updatedAtMs: 1_000 },
         live: (input.live ?? [recordedMessage(2, {}), recordedMessage(3, {})])
             .map((msg) => toHeldCopy(msg, input.rewrittenPriorSeqs ?? {})),
-        nowMs: 1_001,
+        nowMs: input.nowMs ?? 1_001,
         trackTtlMs: 60_000
     });
 }
