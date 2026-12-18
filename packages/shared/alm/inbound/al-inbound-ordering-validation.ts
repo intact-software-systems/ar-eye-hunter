@@ -5,9 +5,8 @@ import { AL_MESSAGE_RESOURCE_LIMITS } from '../../al-contracts/al-message-resour
 import type { ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
 import { toALOrderingTrackKey, type ALOrderingTrackSnapshot } from '../../al-contracts/al-runtime.ts';
 import { computeUtf8ByteLength } from '../../encoding/compute-utf8-byte-length.ts';
-import { Either } from '../../resilience/Either.ts';
 import type { ALAdmissionBackend } from '../al-admission-backend.ts';
-import { ALAdmissionCorruptionError, decodeALAdmissionValue } from '../al-admission-decoder.ts';
+import { ALAdmissionCorruptionError } from '../al-admission-decoder.ts';
 import {
     decodeALAdmissionArray,
     decodeALAdmissionCarrier,
@@ -154,25 +153,6 @@ function decodeBrokenConversation(
         throw new TypeError('Persisted broken conversation must be a bare position');
     }
     return { ...position, broken: true };
-}
-
-/**
- * A track's stored position, or the corruption of one that does not decode, as a value: where a session reads its
- * conversation's record, so a record it cannot read is dropped (`dropUnreadableConversation`) instead of thrown.
- */
-export function decodeALInboundOrderingRecord(
-    value: unknown,
-    key: string
-): Either<ALAdmissionCorruptionError, ALOrderingTrackSnapshot | ALSessionConversation> {
-    try {
-        return Either.ofRight(decodeALAdmissionValue(value, key, decodeALInboundOrderingSnapshot));
-    }
-    catch (error) {
-        if (error instanceof ALAdmissionCorruptionError) {
-            return Either.ofLeft(error);
-        }
-        throw error;
-    }
 }
 
 export function decodeALInboundDeliveryProgress(value: unknown): ALInboundDeliveryProgress {

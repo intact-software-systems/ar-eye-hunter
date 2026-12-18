@@ -1,6 +1,6 @@
 import type { ALOrderingTrackSnapshot } from '../../../al-contracts/al-runtime.ts';
 import type { ALAdmissionBackend } from '../../al-admission-backend.ts';
-import type { ALAdmissionCorruptionError } from '../../al-admission-decoder.ts';
+import { toALAdmissionVerdictDecoder, type ALAdmissionCorruptionError } from '../../al-admission-decoder.ts';
 import type { ALAdmissionWorkBackend } from '../../al-admission-work-backend.ts';
 import {
     computeALInboundWaitedSeq,
@@ -14,7 +14,6 @@ import type {
     ALInboundOrderingTrackRead
 } from '../al-inbound-admission-store.ts';
 import {
-    decodeALInboundOrderingRecord,
     decodeALInboundOrderingSnapshot,
     type ALInboundResolvedDeliverySnapshot,
     type ALStoredInboundBufferedSnapshot
@@ -27,6 +26,12 @@ import {
     type ALSessionConversation
 } from './al-session-conversation.ts';
 import { isALOrderingRecordLive } from './is-al-ordering-record-live.ts';
+
+/**
+ * A track's stored position, or the corruption of one that does not decode, as a value: where a session reads its
+ * conversation's record, so a record it cannot read is dropped (`dropUnreadableConversation`) instead of thrown.
+ */
+export const decodeALInboundOrderingRecord = toALAdmissionVerdictDecoder(decodeALInboundOrderingSnapshot);
 
 /** A session's conversation as a look reads it: its record, its held copies and its delivery progress, read together. */
 export interface ALSessionConversationRead {
@@ -99,6 +104,12 @@ export function toALSessionConversationRead(
     };
 }
 
+/** What a session's drop of a record it could not read writes: the broken record, and the held copies it deletes. */
+export interface ALSessionDroppedConversation {
+    readonly record: ALSessionBrokenConversation;
+    readonly heldSeqs: readonly number[];
+}
+
 /**
  * What dropping a conversation record the session cannot read leaves: its held copies, whose slots name no delivery,
  * deleted, and a broken record whose position passes the progress and every released copy, which keeps its delivery
@@ -111,7 +122,7 @@ export function toALSessionBrokenConversation(
         deliveryProgress: ALInboundDeliveryProgress | undefined;
         nowMs: number;
     }>
-): Readonly<{ record: ALSessionBrokenConversation; heldSeqs: readonly number[]; }> {
+): ALSessionDroppedConversation {
     const released = input.slots.filter((slot) => slot.delivery !== undefined).map((slot) => slot.seq);
     return {
         record: {

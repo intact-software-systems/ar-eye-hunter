@@ -58,7 +58,6 @@ import type { ALInboundMessageRuntime } from './al-inbound-message-runtime.ts';
 import {
     decodeALInboundBufferedSnapshot,
     decodeALInboundDeliveryProgress,
-    decodeALInboundOrderingRecord,
     decodeALInboundOrderingSnapshot,
     readALInboundBufferedMessage,
     toALInboundBufferedSlot,
@@ -93,6 +92,7 @@ import {
     type ALInboundLiveIdMarkerRead
 } from './lane/al-inbound-live-id-marker.ts';
 import {
+    decodeALInboundOrderingRecord,
     readALSessionConversationListings,
     readALSessionNoticedRecord,
     toALSessionBrokenConversation,

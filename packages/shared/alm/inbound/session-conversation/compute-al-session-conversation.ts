@@ -9,7 +9,6 @@ import { isALOrderingInformativePrior } from '../admission/is-al-ordering-track-
 import type { ALInboundMessageReference } from '../al-inbound-canonical-message.ts';
 import {
     toALSessionEnteredConversation,
-    toALSessionNewConversation,
     toALSessionNotice,
     type ALSessionArrived,
     type ALSessionConversation,
@@ -96,13 +95,13 @@ export function computeALSessionArrival(input: ComputeALSessionArrivalInput): AL
             message: copy.message
         }]
         : [];
+    const before = conversation ?? toALSessionNewConversation(input.name, nowMs);
     const entered = conversation === undefined
-        ? toALSessionEnteredConversation({ ...input, arrived })
+        ? toALSessionEnteredConversation({ ...input, arrived, atStart: before })
         : undefined;
     if (entered !== undefined) {
         return { status: 'entered', next: entered, openedGaps: [], releasableSeqs: [], missingRanges: [] };
     }
-    const before = conversation ?? toALSessionNewConversation(input.name, nowMs);
     const prior = { priorSeq: copy.priorSeq, lastContiguousSeq: before.lastContiguousSeq, seq: copy.seq };
     const priorSeq = isALOrderingInformativePrior(prior) ? prior.priorSeq : copy.seq - 1;
     if (priorSeq - before.lastContiguousSeq > AL_MESSAGE_RESOURCE_LIMITS.repairWindow) {
@@ -147,6 +146,11 @@ export function computeALSessionArrival(input: ComputeALSessionArrivalInput): AL
         ),
         missingRanges: held ? ranges.filter((gap) => gap.to < copy.seq) : []
     };
+}
+
+/** A record of a conversation the session holds nothing of yet: at position 0. */
+function toALSessionNewConversation(name: ALSessionConversationName, nowMs: number): ALSessionConversation {
+    return { ...name, lastContiguousSeq: 0, bufferedSeqs: [], updatedAtMs: nowMs, gaps: [], arrived: [], notices: [] };
 }
 
 export interface ComputeALSessionDueInput {

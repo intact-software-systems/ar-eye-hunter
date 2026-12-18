@@ -3,7 +3,7 @@ import { jsonEquals } from '../../../repository/state-utils.ts';
 import type { ALAdmissionBackendEntry } from '../../al-admission-backend.ts';
 import type { ALAdmissionWorkBackend, ALAdmissionWorkWriteContext } from '../../al-admission-work-backend.ts';
 import { ALAdmissionBackendConflictError } from '../../ALAdmissionBackendConflictError.ts';
-import { decodeALInboundOrderingRecord } from '../al-inbound-ordering-validation.ts';
+import { decodeALInboundOrderingRecord } from '../session-conversation/al-session-conversation-read.ts';
 import { computeALOrderingRecordEndMs } from '../session-conversation/is-al-ordering-record-live.ts';
 import {
     decodeALInboundEvictedOrderingTracks,

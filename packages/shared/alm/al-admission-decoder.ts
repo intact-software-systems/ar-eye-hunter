@@ -23,10 +23,26 @@ export function decodeALAdmissionValue<V>(
         return decode(value, key);
     }
     catch (error) {
-        throw error instanceof ALAdmissionCorruptionError
-            ? error
-            : new ALAdmissionCorruptionError(key, toError(error));
+        throw toALAdmissionCorruptionError(key, error);
     }
+}
+
+/** `decode` as a decoder whose refusal is a value: what `decodeALAdmissionValue` would throw is the verdict's left. */
+export function toALAdmissionVerdictDecoder<V>(
+    decode: ALAdmissionDecoder<V>
+): ALAdmissionDecoder<Either<ALAdmissionCorruptionError, V>> {
+    return (value, key) => {
+        try {
+            return Either.ofRight(decode(value, key));
+        }
+        catch (error) {
+            return Either.ofLeft(toALAdmissionCorruptionError(key, error));
+        }
+    };
+}
+
+function toALAdmissionCorruptionError(key: string, error: unknown): ALAdmissionCorruptionError {
+    return error instanceof ALAdmissionCorruptionError ? error : new ALAdmissionCorruptionError(key, toError(error));
 }
 
 /**

@@ -115,7 +115,8 @@ export function isALSessionBrokenConversation(snapshot: object | undefined): sna
 
 /** A copy that may open a record of a conversation the session holds none of, and what it knows of before it. */
 export interface ALSessionFirstContact {
-    readonly name: ALSessionConversationName;
+    /** The record of the conversation at position 0, as the session would open it. */
+    readonly atStart: ALSessionConversation;
     readonly copy: Readonly<{
         seq: number;
         /** `undefined` where no record names one. */
@@ -128,7 +129,6 @@ export interface ALSessionFirstContact {
     readonly startOwed: boolean;
     /** The position of the broken record the copy found (`ALInboundPlannerSnapshot.orderingBrokenThrough`). */
     readonly brokenThrough: number | null;
-    readonly nowMs: number;
 }
 
 /**
@@ -146,16 +146,11 @@ export function toALSessionEnteredConversation(contact: ALSessionFirstContact): 
         ? toALSessionNotice({ from: 1, to: copy.seq - 1 }, 'started-here', copy)
         : toALSessionNotice({ from: brokenThrough + 1, to: copy.seq - 1 }, 'conversation-broken', copy);
     return {
-        ...toALSessionNewConversation(contact.name, contact.nowMs),
+        ...contact.atStart,
         lastContiguousSeq: copy.seq,
         arrived: contact.arrived,
         notices: before.fromSeq <= before.throughSeq ? [before] : []
     };
-}
-
-/** A record of a conversation the session holds nothing of yet: at position 0. */
-export function toALSessionNewConversation(name: ALSessionConversationName, nowMs: number): ALSessionConversation {
-    return { ...name, lastContiguousSeq: 0, bufferedSeqs: [], updatedAtMs: nowMs, gaps: [], arrived: [], notices: [] };
 }
 
 /**
