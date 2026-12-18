@@ -28,7 +28,7 @@ export function applyShape({ item, volume, locked }: ShapeBase, next: Uint8Array
     if (!edits.size) {
         return { item, blocked, error: '' };
     }
-    const error = protectedIssue({ item, cells: volume.cells, next, blocked });
+    const error = checkShapeProtection({ item, cells: volume.cells, next, blocked });
     if (error) {
         return { item, blocked, error };
     }
@@ -46,7 +46,7 @@ interface ShapeCheck {
     readonly blocked: Set<number>;
 }
 
-function protectedIssue({ item, cells, next, blocked }: ShapeCheck) {
+export function checkShapeProtection({ item, cells, next, blocked }: ShapeCheck) {
     if (item.camera && cells[item.camera.block] !== next[item.camera.block]) {
         blocked.add(item.camera.block);
         return 'Choose a different spot to keep the camera.';

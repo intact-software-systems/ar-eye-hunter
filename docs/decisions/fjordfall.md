@@ -126,3 +126,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ122](fjordfall/fj122.md#fj122) Make friends with the landed drawing and honour quiet islands — In force
 - [FJ123](fjordfall/fj123.md#fj123) Revisit one creation and save a private postcard — In force
 - [FJ124](fjordfall/fj124.md#fj124) Compare depth while waking and preserve selected sharp corners — In force
+- [FJ125](fjordfall/fj125.md#fj125) Show the depth of a local pull or taper in the working view — In force

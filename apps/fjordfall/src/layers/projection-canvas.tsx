@@ -62,8 +62,16 @@ export function paintProjection(
         if (block < 0) {
             return;
         }
+        const left = i % view.width * step, top = Math.floor(i / view.width) * step;
         pen.fillStyle = palette[view.inks[i] - 1].colour;
-        pen.fillRect(i % view.width * step, Math.floor(i / view.width) * step, step - gap, step - gap);
+        pen.fillRect(left, top, step - gap, step - gap);
+        const depth = view.depthAt?.(block);
+        if (depth) {
+            pen.fillStyle = '#041025';
+            pen.globalAlpha = .55 * depth / (depth + 3);
+            pen.fillRect(left, top, step - gap, step - gap);
+            pen.globalAlpha = 1;
+        }
     });
     outlineBlocks(pen, view, { step });
     pen.fillStyle = '#60edc390';

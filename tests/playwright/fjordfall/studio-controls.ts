@@ -1,6 +1,7 @@
 import {
     expect,
     test,
+    type Locator,
     type Page
 } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
@@ -24,6 +25,17 @@ export async function drawInQuickWorld(page: Page, landscape: string) {
 
 export async function picture(page: Page, name: string) {
     await page.screenshot({ path: test.info().outputPath(name + '.png') });
+}
+
+export async function waitForProjectionBitmap(surface: Locator) {
+    // Changing tools can hide the swatches before the canvas bitmap catches up with the new layout.
+    await expect.poll(() =>
+        surface.evaluate((node: HTMLCanvasElement) => {
+            const scale = Math.min(devicePixelRatio, 2);
+            return node.width === Math.round(node.clientWidth * scale) &&
+                node.height === Math.round(node.clientHeight * scale);
+        })
+    ).toBe(true);
 }
 
 export async function advanceFrames(page: Page, count: number) {

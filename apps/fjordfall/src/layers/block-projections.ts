@@ -6,20 +6,23 @@ import {
     resolveFaceInk,
     type Volume
 } from '../drawing/extrusion.ts';
-import {
-    remapPull,
-    visibleSurface,
-    type BlockStroke
-} from '../drawing/sculpt/block-stroke.ts';
-import { sculptSurface } from '../drawing/sculpt/sculpt-surface.ts';
+import { visibleSurface, type BlockStroke } from '../drawing/sculpt/block-stroke.ts';
 import { paintFaces } from '../materials/face-paint.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import type { Drawing } from './drawing-layers.ts';
 import { lockedDrawingBlocks, lockedDrawingNotice } from './locked-drawing-blocks.ts';
+import { sculptProjection } from './sculpt-projection.ts';
 
 export const horizontalSides = ['Front', 'Right', 'Back', 'Left'] as const;
 export const sides = ['Front', 'Right', 'Top', 'Back', 'Left', 'Bottom'] as const;
+const projectionShapes = {
+    Raise: { shape: 'Raise', tool: 'Add', size: 1, strength: 1 },
+    Remove: { shape: 'Lower', tool: 'Remove', size: 1, strength: 1 },
+    Pull: { shape: 'Puff', tool: 'Add', size: 5, strength: 2 },
+    Taper: { shape: 'Carve', tool: 'Remove', size: 5, strength: 2 }
+} as const;
 export interface BlockGrid {
+    readonly depthAt?: (block: number) => number;
     readonly inks: readonly number[];
     readonly width: number;
     readonly height: number;
@@ -32,7 +35,7 @@ export interface BlockProjection extends BlockGrid {
 }
 export interface ProjectionEdit {
     readonly source?: Drawing;
-    readonly action: 'Paint' | 'Face' | 'Clear face' | 'Raise' | 'Remove';
+    readonly action: 'Paint' | 'Face' | 'Clear face' | 'Raise' | 'Remove' | 'Pull' | 'Taper';
     readonly points: readonly number[];
     readonly ink: number;
 }
@@ -68,6 +71,12 @@ export function projectBlocks(item: WorldObject) {
     const [front, right, back, left] = horizontalSides.map((_, turn) =>
         horizontal[computeHorizontalIndex(item.forward, turn)]
     );
+    // Distance from the nearest plane for −X, +X, −row, +row, −Z, +Z.
+    const depths = [
+        horizontal[0].at, horizontal[2].at,
+        upright.at, (block: number) => upright.length - 1 - upright.at(block),
+        horizontal[3].at, horizontal[1].at
+    ];
     function project(across: ProjectionAxis, down: ProjectionAxis, face: number): BlockProjection {
         const width = across.length;
         const height = down.length;
@@ -84,7 +93,7 @@ export function projectBlocks(item: WorldObject) {
             }
         }
         const inks = blocks.map((block) => block < 0 ? 0 : resolveFaceInk(visible, block, face));
-        return { width, height, face, blocks, visible, volume, inks };
+        return { width, height, face, blocks, visible, volume, inks, depthAt: depths[face] };
     }
     return {
         Front: project(front, upright, front.face),
@@ -105,7 +114,7 @@ function computeProjectionHits({ width, face, blocks }: BlockProjection, edit: P
 }
 
 export function editProjection(item: WorldObject, view: BlockProjection, edit: ProjectionEdit): WorldObject | string {
-    const { volume, visible } = view;
+    const { volume } = view;
     const targets = computeProjectionHits(view, edit);
     if (!targets.length) {
         return item;
@@ -131,23 +140,12 @@ export function editProjection(item: WorldObject, view: BlockProjection, edit: P
         }
         return changed ? { ...item, sketch: { ...item.sketch, overrides } } : item;
     }
-    const raise = edit.action === 'Raise';
     const stroke: BlockStroke = {
+        ...projectionShapes[edit.action],
         hits,
-        tool: raise ? 'Add' : 'Remove',
-        shape: raise ? 'Raise' : 'Lower',
-        size: 1,
         mirror: 'Off',
-        strength: 1,
+        lockedLayer: locked,
         ink: edit.ink
     };
-    const columns = new Map(hits.map((hit) => [hit.block, raise ? 1 : -1]));
-    const sketch = sculptSurface({ sketch: item.sketch, volume, visible, columns, stroke });
-    if (typeof sketch === 'string') {
-        return sketch;
-    }
-    if (sketch === item.sketch) {
-        return item;
-    }
-    return sketch.depth === item.sketch.depth ? { ...item, sketch } : remapPull(item, sketch, stroke);
+    return sculptProjection(item, view, stroke);
 }

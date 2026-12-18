@@ -1,6 +1,6 @@
 import { computeStroke } from '../board/stroke.ts';
 import { adjacentCell, AREA, GRID_SIZE, type Volume } from '../extrusion.ts';
-import type { BlockStroke } from './block-stroke.ts';
+import type { BlockStroke, Brush } from './block-stroke.ts';
 
 interface BrushProjection {
     readonly stroke: BlockStroke;
@@ -10,7 +10,7 @@ interface BrushProjection {
 }
 
 export function brushFootprint({ stroke, volume, project, top }: BrushProjection) {
-    const { hits, strength, size, shape } = stroke;
+    const { hits } = stroke;
     const face = hits[0].face;
     const points: number[] = [];
     for (const hit of hits) {
@@ -22,12 +22,17 @@ export function brushFootprint({ stroke, volume, project, top }: BrushProjection
         points.push(point);
     }
     const path = computeStroke(Array(AREA).fill(0), { points, tool: 'Pencil', ink: 1 });
+    return computeBrushAmounts(stroke, path.flatMap((mark, point) => mark ? [point] : []), top);
+}
+
+export function computeBrushAmounts(
+    { size, strength, shape }: Brush,
+    points: readonly number[],
+    top: ReadonlyMap<number, number>
+) {
     const radius = Math.floor(size / 2);
     const columns = new Map<number, number>();
-    path.forEach((mark, point) => {
-        if (!mark) {
-            return;
-        }
+    for (const point of points) {
         for (let y = -radius; y <= radius; y++) {
             for (let x = -radius; x <= radius; x++) {
                 const column = point % GRID_SIZE + x;
@@ -54,6 +59,6 @@ export function brushFootprint({ stroke, volume, project, top }: BrushProjection
                 columns.set(block, Math.max(columns.get(block) ?? 0, amount));
             }
         }
-    });
+    }
     return columns;
 }

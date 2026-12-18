@@ -81,3 +81,11 @@ For more control choose **Make 3D → Shape → Preview shape → Round depth
 on a feeler. Choose **Sharp** to keep a selected corner full depth. Leave
 the hole in a mug handle empty. **Reset** restores the suggested depth
 in the selection.
+
+### Pull a cheek or taper a tail
+
+Open **Shape → Edit six views** and expand a side. Choose **Pull** and tap
+a cheek to bring it closer. **All views** shows the new profile. Try
+**Taper** from above to shave a tail thinner. Recessed blocks look darker
+in these views. The paint stays the same. Taper leaves the last block of
+a colour in place. Use **Undo edit** to go back one stroke.

@@ -43,6 +43,8 @@ const toolHints: Record<ViewTool, string> = {
     'Clear face': 'Tap a painted side to reveal the block underneath.',
     Paint: strokeHint,
     Raise: strokeHint,
+    Pull: 'Tap or drag to round out the side you see.',
+    Taper: 'Brush the near side thinner. The far side stays put.',
     Remove: strokeHint
 };
 
@@ -145,7 +147,7 @@ function ProjectionTools({ studio, action, erase, choose, notify }: ProjectionTo
     return (
         <>
             <div className="projection-tools">
-                {(['Paint', 'Face', 'Finish', 'Raise', 'Remove'] as const).map((tool) => (
+                {(['Paint', 'Face', 'Finish', 'Pull', 'Taper', 'Raise', 'Remove'] as const).map((tool) => (
                     <button
                         key={tool}
                         aria-pressed={tool === action}

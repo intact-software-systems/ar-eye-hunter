@@ -12,6 +12,12 @@ dialog.projections[open] {
 .inspector .projections .colours button { flex-shrink: 0; padding: 0; }
 .projection-tools { display: flex; gap: 6px; }
 .projection-tools button { flex: 1; }
+@media (max-width: 520px), (max-height: 490px) and (orientation: landscape) {
+    .projection-tools { gap: 3px; flex-wrap: wrap; }
+    .projection-tools button:nth-child(-n+3) { flex-basis: 30%; }
+    .projection-tools button:last-child { min-width: 56px; }
+    .inspector .projections .projection-tools button { padding-inline: 1px; font-size: 12px; }
+}
 .projections small { color: var(--soft); text-align: center; }
 .projection-grid {
     flex: 1;
@@ -64,9 +70,6 @@ dialog.projections[open] {
     .projections .view-history strong { text-align: center; }
     .projections .swatches { width: 100%; min-height: max-content; padding: 2px; }
     .projections .projection-grid { grid-column: 2; grid-row: 1/-1; min-height: 0; }
-    .inspector .projections .projection-tools button { padding-inline: 1px; font-size: 12px; }
-    .projection-tools { gap: 3px; flex-wrap: wrap; }
-    .projection-tools button { flex-basis: 30%; }
 }
 .projection-grid .drawing-side {
     color: var(--ui-text, white);
@@ -88,9 +91,6 @@ dialog.projections[open] {
 }
 .face-finish > span { color: var(--mint); }
 .face-finish > .row button { flex: 1 0 auto; }
-@media (max-width: 380px) {
-    .inspector .projection-tools button { padding-inline: 2px; font-size: 13px; }
-}
 dialog.face-finish[open] { gap: 7px; padding: 12px; max-height: 94dvh; }
 .finish-scopes { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; }
 .face-finish > span {
