@@ -983,7 +983,7 @@ and it has no status list.
     admission buffers); a write then sets the later of the stored expiry, `now +
     2 * orderingTrackTtlMs` and those slots' expiries, two lifetimes because the
     row must outlive the ordering snapshot each admission writes
-    (`isALOrderingSnapshotLive`). Every admission on a track rewrites the row
+    (`isALOrderingRecordLive`). Every admission on a track rewrites the row
     only to extend its expiry today (`computeDeliveryProgressRetention`,
     `packages/shared/alm/inbound/prepare-al-inbound-commit-bundle.ts`), so every
     other writer on the track that read it loses its compare-and-set. Writing

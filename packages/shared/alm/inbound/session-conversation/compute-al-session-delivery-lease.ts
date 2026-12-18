@@ -47,8 +47,8 @@ export type ALSessionDeliveryLeaseWrite =
     | Readonly<{ kind: 'kept'; mutations: readonly ALInboundAdmissionMutation[]; }>;
 
 /**
- * The ruling on D3: a claim that hands a session's copy to its app keeps the copy until the claim's lease ends, where the
- * copy's slot would end before it, and never later. The slot, owned by the claimed row until then, the copy's envelope
+ * A claim that hands a session's copy to its app keeps the copy until the claim's lease ends, where the copy's slot would
+ * end before it, and never later (ruled 2026-12-18: "Wait up to the claim (Recommended)"). The slot, owned by the claimed row until then, the copy's envelope
  * and owner row, the track's progress, and the record's statement of until when the copy can be delivered all last as
  * long; the claimed row is not written. Nothing, where the slot lasts as long already; `gone`, where it has ended or
  * another row owns it.

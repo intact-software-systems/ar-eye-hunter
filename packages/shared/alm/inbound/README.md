@@ -309,8 +309,9 @@ wait: a lower delivery handed back once, for an absent consumer, would be passed
 completed with no dispatch, its message never delivered. The lookup of an owed delivery skips a held slot below a
 released one: it holds no delivery row, and the position let go of it. The slot above shares the lower delivery's end: where the lower copy can never be
 delivered, because it arrived naming a sequence a newer message of a key had already deleted, which only a record that
-contradicts itself does, its delivery ends `NON_RETRYABLE` and the slot above ends with it, both sent
-`resync-required`; before, the slot above was delivered. The strict gate is D1103.
+contradicts itself does, its delivery ends `NON_RETRYABLE`, and at the WS server the slot above ends with it, both
+sent `resync-required`; before, the slot above was delivered. The strict gate is D1103. What a session does with this
+input no test shows.
 
 The WS server releases a held copy once its position reaches or passes a position the owner offers it at; a session
 releases one only at a position the owner names exactly
@@ -326,18 +327,23 @@ them `resync-required` ([limits page](../../../../docs/rallar-alm-limits.md#deli
 answers `resync-required` for a sequence its delivery passes: it tells the app of that sequence once, in its place, and
 delivers the copies after it. The reason is `held-message-expired` for a copy whose lifetime ended, `held-message-lost`
 for a copy whose stored rows the page's retention ended before its lifetime, and `delivery-unfinished` for a copy whose
-delivery row ended `FAILED` or `NON_RETRYABLE`, told by the delivery after it. In the example, a session delivers 1,
-tells 2 `held-message-expired`, and delivers 3 and 4.
+delivery row ended `FAILED` or `NON_RETRYABLE`, told by the delivery after it. With no delivery after it, such a copy is
+told when its slot ends, as any copy whose slot ended (limits page). In the example, a session delivers 1, tells 2
+`held-message-expired`, and delivers 3 and 4.
 
-A session's copy that is handed to the app under a claim whose 10 s lease ends after the copy's lifetime is kept until
-that lease ends, and no later (`computeALSessionDeliveryLeaseMutations`, D3). The claim keeps the copy's slot, message
-row, owner row, delivery progress and record; it does not renew the claim or keep the copy's work row. While the claim
-lasts, nothing is told of the copy, the copy after it waits, and the handler's completion commits as usual, late or
-not. When the lease ends without a completion, because the tab holding it died or its handler is slower than the
-lease, the copy is told `held-message-expired` and the copy after it is delivered; the copy is not handed to anyone
-again and no row ends `FAILED`. A retry is a new claim: one made before the lifetime ended keeps the copy until its own
-lease ends. A copy with no lifetime, or whose lifetime ends after the lease, costs no write. The WS server hands a
-claimed copy on as before.
+A session's copy that is handed to the app under a claim whose 10 s lease ends after the copy's slot is kept until that
+lease ends, and no later (`computeALSessionDeliveryLeaseMutations`; ruled 2026-12-18: "Wait up to the claim
+(Recommended)"). The slot ends with the claimed row: at the copy's lifetime, or for a copy with no lifetime at the end
+of the page's retention of it. The claim keeps the copy's slot, message row, owner row, delivery progress and record; it
+does not renew the claim or keep the copy's work row. While the claim lasts, nothing is told of the copy, the copy after
+it waits, and the handler's completion commits as usual, late or not. When the lease ends without a completion, because
+the tab holding it died or its handler is slower than the lease, the copy is told `delivery-unfinished`, since the app
+may have it, and the copy after it is delivered; the copy is not handed to anyone again and no row ends `FAILED`. A copy
+with no lifetime is told `held-message-lost` instead: its record states no lifetime the kept slot passed. A retry is a
+new claim: one made before the slot ended keeps the copy until its own lease ends. A claim whose write finds the slot
+already ended, or owned by another row, hands the copy to no one. A copy whose slot ends after the lease costs no write:
+one whose lifetime ends after it, or with no lifetime, one the page keeps longer (30 minutes by default). The WS server
+hands a claimed copy on as before, with no turn added.
 
 The rewrite of another message's slot is the `set-buffered` row of a slot on the observed track, in the commit that
 deletes the older slot and under its observation fence over the track's buffered slots, ruled on 2026-12-09 ("Approve,
@@ -1303,14 +1309,16 @@ A store built with `maxOrderingTracks` keeps at most that many ordering snapshot
 session and volatile stores pass `AL_INBOUND_MAX_ORDERING_TRACKS` (256); the WS server's Postgres stores, the
 Node runtime's and the default factories' pass `undefined`, run no pass and state no count, since one server
 store holds every relayed client's tracks and a cap there would evict live ones. A commit that opens
-a track lists the store's ordering prefix right after it commits and, past the cap, removes the least
-recently updated snapshots in a write of its own, each only while it is still the very snapshot read (a
+a track lists the store's ordering prefix right after it commits and, past the cap, removes the snapshots
+that end first in a write of its own, each only while it is still the very snapshot read (a
 track updated again in the same millisecond survives). Between the two writes the store may hold 257. A
 snapshot whose removal finds it changed, or whose write conflicts, is left to the next new track and counts
 as still held until then, while one that a rival pass already removed counts as gone. The pass is
 best-effort: the admission has committed, so a snapshot that does not decode, a failed removal write or a
 throwing reporter ends the pass without a count, the commit still answers `committed`, and the next new
-track evicts. The evicted track's next arrival is read as a new track's: a recorded copy enters it again, an
+track evicts. The snapshots removed are those that end first
+([`computeALOrderingRecordEndMs`](./session-conversation/is-al-ordering-record-live.ts)): the WS server's one TTL after
+its update, a session's record no sooner than the last copy it owes can be delivered. The evicted track's next arrival is read as a new track's: a recorded copy enters it again, an
 unrecorded one reads from sequence 1, and
 the release of a message buffered on a track evicted beyond its delivered head reads `resync-required`. Only
 the snapshot leaves: the track's `delivered` marker has its own cap. A store that

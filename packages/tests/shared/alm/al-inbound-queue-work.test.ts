@@ -383,7 +383,7 @@ it('retains predecessor completion through the longest admitted deadline across 
         completedThrough: 2,
         predecessor: undefined
     });
-    // 2 was claimed at 1 s, so its claim's lease ends at 11 s, past its 10 s deadline: the session keeps it that long (D3).
+    // 2 was claimed at 1 s, so its claim's lease ends at 11 s, past its 10 s deadline: the session keeps it that long.
     nowMs = admittedAt + 10_001;
     expect((await store.readOrderedDelivery(toALOrderingTrackKey(createOrderedMessage(2))!, 3, 'addressed')).completedThrough).toBe(2);
     nowMs = admittedAt + 11_001;
@@ -668,7 +668,7 @@ it.each(['FAILED', 'NON_RETRYABLE', 'expired', 'missing', 'malformed'] as const)
     }
 );
 
-// D1: a session cannot tell why a delivery ended for good, so it tells the copy in its place and goes on.
+// A session cannot tell why a delivery ended for good, so it tells the copy in its place and goes on.
 it.each(['FAILED', 'NON_RETRYABLE', 'malformed'] as const)(
     'at a session, tells a %s predecessor unfinished, then delivers the message after it and independent work',
     async (failure) => {

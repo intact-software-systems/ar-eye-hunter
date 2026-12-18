@@ -1141,7 +1141,7 @@ again after longer than that calls the channel's recovery handler again; and
 RTC round-trip measurements are numbered from one counter for all peers, with
 no entry per peer. Each of the browser's inbound stores also keeps at most 256
 ordering snapshots (`AL_INBOUND_MAX_ORDERING_TRACKS`, D191): the track that
-opens a 257th evicts the least recently updated snapshot, so the tracks of
+opens a 257th evicts the snapshot that ends first, so the tracks of
 senders that left go under churn rather than after the hour (see Ordering,
 Repair And Resynchronization below). The cap is per store: a browser session
 holds two inbound stores, its IndexedDB store and the memory store of its
@@ -2855,7 +2855,9 @@ one track at once and never another track's. A successor claim that throws is
 reported as the batch's failure and promotes nothing; the rotation claims that
 release later. Each of the browser's inbound stores keeps at most 256 ordering
 snapshots (the WS server's are not capped): right after the message that opens
-a 257th track is admitted, the least recently updated snapshot is evicted, in
+a 257th track is admitted, the snapshot that ends first is evicted (a
+session's record ends no sooner than the last message it owes can be
+delivered), in
 a second write, so the store holds 257 snapshots between the two writes. The
 eviction is best-effort: if it fails, the next new track evicts. A later
 message on an evicted track is read as it would be on a new track: a recorded

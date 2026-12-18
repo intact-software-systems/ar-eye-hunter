@@ -146,7 +146,7 @@ describe('Postgres inbound ordered work recovery', () => {
         });
     });
 
-    // D1: a session cannot tell why a delivery ended for good, so it tells the copy in its place and goes on.
+    // A session cannot tell why a delivery ended for good, so it tells the copy in its place and goes on.
     postgresIt('terminalizes a malformed predecessor, tells it unfinished and delivers the message after it and unrelated work', async () => {
         const [firstStores, secondStores] = await createStores();
         const first = firstStores.admissionStore;

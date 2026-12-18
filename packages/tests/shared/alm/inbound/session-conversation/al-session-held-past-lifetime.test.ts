@@ -97,8 +97,8 @@ async function readEndedForGood(page: InboundTestRuntime): Promise<readonly stri
 }
 
 describe('a session whose app holds a copy past the copy\'s lifetime', () => {
-    // The ruling on D3: a claim on a session's delivery that would cross the copy's lifetime keeps the copy until the
-    // claim's lease ends, never later. While the claim lasts nothing is told of the copy and the copy after it waits.
+    // Ruled 2026-12-18, "Wait up to the claim": a claim on a session's delivery that would cross the copy's lifetime keeps
+    // the copy until the claim's lease ends, never later. While the claim lasts nothing is told of the copy and the copy after it waits.
 
     it.each(STORAGES)('on %s, completes the copy the handler returns after its lifetime, then delivers 3', async (storage) => {
         const hold = createHold(2);
@@ -259,7 +259,7 @@ describe('a session whose app holds a copy that names no lifetime past its slot\
 });
 
 describe('a session whose app holds a copy for longer than the page\'s lease on it', () => {
-    // The stated limit of D3, as on main: a claim is never renewed, so a handler slower than the lease is not waited for
+    // The stated limit of that ruling, as on main: a claim is never renewed, so a handler slower than the lease is not waited for
     // past it, and its return, 15 s after the claim, changes nothing. The copy's lifetime ended inside the lease. A second
     // tab tells the copy unfinished and delivers 3 at the lease's end, while the handler still runs. A tab alone runs no work
     // while its handler runs: once it returns, the copy, whose slot ended with the lease, is told unfinished, then 3 delivered.

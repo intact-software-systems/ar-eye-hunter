@@ -694,7 +694,7 @@ describe('a copy whose lifetime ends while it is next in order', () => {
     // Two workers on one store. A hands 2 to the application, which holds it past 2's lifetime of 2 s; then B admits 3,
     // which names 2. On the WS server nothing stored says that 2 is still with the application: its slot and its work
     // row left with its lifetime, so it hands 3 over before the application returns 2 (a stated limit). A session's claim
-    // keeps 2 until the claim's lease ends (D3): B tells nothing and hands nothing, and A hands 3 once 2 returns.
+    // keeps 2 until the claim's lease ends: B tells nothing and hands nothing, and A hands 3 once 2 returns.
     it.each([
         { observer: 'every-track' as const, events: ['A hands 2', 'B hands 3', 'B returns 3', 'A returns 2'] },
         {

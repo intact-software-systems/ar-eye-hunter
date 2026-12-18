@@ -55,7 +55,8 @@ export interface ALSessionArrived {
     /**
      * Until when the page can still deliver it: the end of its slot, restated here by every commit that writes the slot
      * and the record together (`toALSessionDeliverableRestated`); a later write of an owned slot keeps its owner's end.
-     * Its message's end until the admission that stores it writes one. Never after `expiresAtMs`: a slot ends by then.
+     * Its message's end until the admission that stores it writes one. After `expiresAtMs` only where a claim that handed
+     * the copy to the app kept its slot until the claim's lease ends (`computeALSessionDeliveryLeaseMutations`).
      */
     readonly deliverableUntilMs: number;
     readonly message: ALInboundMessageReference;

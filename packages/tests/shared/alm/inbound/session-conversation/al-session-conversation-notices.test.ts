@@ -204,7 +204,7 @@ describe('a session whose page refuses a copy at its delivery and loses that com
 });
 
 describe('a session whose page cannot finish delivering a copy', () => {
-    // D1's ruling: the page cannot tell why a delivery ended for good, so each such end is told with one reason, true of
+    // The ruling: the page cannot tell why a delivery ended for good, so each such end is told with one reason, true of
     // all: the delivery could not be finished, and the app may have received the copy. The conversation goes on.
     const attempts = DEFAULT_RESOURCE_INBOX_RETRY_POLICY.maxAttempts;
 
@@ -373,7 +373,7 @@ describe('a session past its store\'s cap on ordering tracks', () => {
 });
 
 describe('a session whose page cannot finish delivering a copy that nothing follows yet', () => {
-    // The stated limit of D1: only the delivery after a copy reads that its row ended for good. With none, the copy is
+    // A stated limit: only the delivery after a copy reads that its row ended for good. With none, the copy is
     // told as its slot's end decides: expired at its lifetime, lost once the page no longer keeps it, or unfinished where
     // the claim that handed it to the app kept the slot past its lifetime. A claim made at 0 keeps it until 10 s.
     function createRefusingPage(name: string, storage: InboundTestStorage, retention?: ALRuntimeStoreRetentionConfig): NoticePage {
