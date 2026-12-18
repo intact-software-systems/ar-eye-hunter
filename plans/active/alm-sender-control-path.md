@@ -1,77 +1,164 @@
-# ALM sender control path: diagnosis of the relayed gap cells (item 6) and the sender's fence (item 5)
+# ALM sender control path: diagnosis of the relayed gap cells and the sender's version fence
 
-Status: diagnosis delivered; no product code changed. Queue items: `plans/active/alm-v1-production-readiness.md`
-section 7, items 18 (the open part of G2) and 24. Read on main `b3d37b0426` on 2026-12-18.
+Status: diagnosis delivered; no product code changed. Read on main `b3d37b0426` on 2026-12-18; revised after an
+independent review the same day.
 
-## Item 6: what fails
+Naming: this document uses the queue numbers of `plans/active/alm-v1-production-readiness.md` section 7. Queue item 18
+is the open part of G2, the relayed gap cells (the slice brief called it item 6). Queue item 24 is the sender's version
+fence (the slice brief called it item 5).
 
-Hosted job logs, three-agent family over `rtc` (job conclusions, not run conclusions):
+## Queue item 18: what fails
 
-- Main observation job, 40 `main` pushes from 2026-12-10 to 2026-12-16: red on 5 (48577100805, 48621620890,
-  48678271736, 48693366454, 48706116699), all at 59.5 to 81.75 ms/op. Every pass was at 54.88 ms/op or less. No main
-  runner above 50 ms/op has come since 2026-12-11, so the 13 greens since then say nothing about the cause.
-- Re-plan exposure job (15 s re-plan age): red on 13 of 40; two are the layout change the job exists to show, the rest
-  are the same cells or `granted-rtc-ordered-relay`.
-- Pull-request runs of branches that change no ALM code (merge commits): red at 39.63, 58.69, 61.56 and 64.94 ms/op;
-  green at 69.46 ms/op (50113674472). Runner speed correlates with red but does not decide it.
-- Two failure points: (a) the hold-phase `gap-request-N-for-<receiver>` wait; (b) since about 2026-12-10 more often,
-  the post-release read of the held send's handle (`observe-transport-accepted-2` / `observe-acknowledged-2`, 30 s).
+Hosted job logs, three-agent family over `rtc`, read by job conclusion, not run conclusion. The sample is 40 `main`
+pushes from 2026-12-10 to 2026-12-16.
 
-## Item 6: where the time goes
+- **Main observation job: red on 8 of 40.**
+  - Three of the eight (48595702668, 48595366169, 48584099426) failed every job, `ws` included, with no lane
+    measurement. They are left out below as environmental.
+  - The other five (48577100805, 48621620890, 48678271736, 48693366454, 48706116699) ran at 59.5 to 81.75 ms/op.
+  - Every pass ran at 54.88 ms/op or less. The 16 greens after 48706116699 ran at 49.84 ms/op or less, so they say
+    nothing about runners above that speed.
+- **Re-plan exposure job (15 s re-plan age): red on 16 of 40.**
+  - The same three environmental runs are among them.
+  - Two are the layout change the job exists to show.
+  - Fast runners also fail in this job. 48879248118, at 18.56 ms/op, failed `relayed-gap-renewal` at the sender's
+    `observe-acknowledged-2`, which is mode (b), below. 48651375409, at 19.14 ms/op, failed `granted-rtc-ordered-relay`.
+  - Slow runners also pass: greens at 66.61 and 67.63 ms/op.
+  - These results weaken the framing that only slow runners fail.
+- **Pull-request runs at their merge commits.**
+  - Red at 39.63 ms/op (49848986235), 58.69 (50067473113) and 64.94 (49645679292), and green at 69.46 (50113674472).
+    All four are PR #1184 (`codex/mixed-provider-rtc`). It changes the api-v1 composition and
+    `create-postgres-live-ws-notice-transport.ts`, the server the lane runs against, so these runs are not clean `main`
+    equivalents.
+  - 50067473113 also failed `granted-rtc-ordered-relay`, where `send-1` aborted.
+  - Red at 61.56 ms/op (50102071823) is `codex/fjordfall-sandbox`, the only clean one of these branches.
+  - Red at 58.45 ms/op (49780632544) is #1176's ALM branch.
+- **Conclusion.** Runner speed makes a red more likely, but it does not decide one.
+- **Two failure points.**
+  - (a) The hold-phase wait `gap-request-N-for-<receiver>`.
+  - (b) Seen more often since about 2026-12-10: the read of the held send's handle in the 30 s after its release
+    (`observe-transport-accepted-2` or `observe-acknowledged-2`).
 
-Measured from seven lane artifacts (six red, two green slow; scripts in the session scratchpad, not committed). Times
-from the failing origin's `send-3`:
+## Queue item 18: where the time goes
 
-| Run (ms/op)                   | Mode | NACK relay-to-commit, median / max | Lane time per admitted control | Release to handle                 |
-| ----------------------------- | ---- | ---------------------------------- | ------------------------------ | --------------------------------- |
-| 50067473113 (58.7)            | b    | 16.2 / 23.2 s                      | 3.6 s                          | over 30.3 s, send 2 never re-sent |
-| 49848986235 (39.6)            | b    | 21.0 / 24.6 s                      | 3.5 s                          | over 30.3 s, never re-sent        |
-| 50102071823 (61.6)            | b    | 5.2 / 15.2 s                       | 1.6 s                          | ACK 18 ms past the deadline       |
-| 49168360485 replan (43.4)     | b    | 6.4 / 25.9 s                       | 1.4 s                          | over 30.2 s, never re-sent        |
-| 49645679292 (64.9)            | a    | 11.7 / 13.7 s                      | 1.3 s                          | send 3 itself left 10.9 s late    |
-| 50113674472 green (69.5)      | pass | 17.1 / 26.5 s                      | 0.7 to 1.2 s                   | 15.8 to 19.8 s                    |
-| 49824496450 green main (49.8) | pass | 10.8 / 23.5 s                      | 0.7 to 2.0 s                   | 21.7 to 22.1 s                    |
+**Artifacts.** Eight lane artifacts were measured: six red and two green.
 
-- Receivers renew on schedule and the relay forwards in 4 to 12 ms. The time is on the origin.
-- The origin's one durable outbound lane is busy 93 to 109 % of the hold and release windows, red and green alike.
-  Its longest batches run 23 to 30 s, of which claims are 0.75 to 6.8 s; the rest is the control admissions that
-  #1025 hands to the running batch as turns, run one after another. Lane time per control is inferred (batch time minus
-  claims and release); control admission emits no duration.
-- After the release, send 2 is not re-sent at once. Its original send row's claim settles rescheduled (reason not
-  emitted), and the re-send goes through the repair path (`repair-hint` claim, repair commit, repair copy). The first
-  repair commit came 22.2 to 24.4 s after the release in the three never-re-sent reds.
-- No RTC not-ready, congestion refusal, expiry or layout change on the origin in any hold.
+- The two greens are 50113674472 at 69.46 ms/op and main 49824496450 at 49.84 ms/op. The second is below this
+  document's own 50 ms/op line, so it is not a slow run.
+- The scripts are in the session scratchpad and are not committed.
+- Times are counted from the failing origin's `send-3`.
+- "NACK lag" is the time from the relay's forward (or the receiver's send) to the origin's commit.
 
-Candidates:
+| Run (ms/op)                   | Mode | NACK lag, median / max                                     | Release to handle               | Release to first repair commit of send 2 |
+| ----------------------------- | ---- | ---------------------------------------------------------- | ------------------------------- | ---------------------------------------- |
+| 50067473113 (58.7, #1184)     | b    | 16.2 / 23.2 s                                              | over 30.3 s; send 2 not re-sent | 22.6 s                                   |
+| 49848986235 (39.6, #1184)     | b    | 21.0 / 24.6 s                                              | over 30.3 s; not re-sent        | 22.2 s                                   |
+| 50102071823 (61.6, clean)     | b    | 5.2 / 15.2 s                                               | ACK 18 ms past the deadline     | 14.1 s                                   |
+| 49168360485 re-plan (43.4)    | b    | 6.4 / 25.9 s                                               | over 30.2 s; not re-sent        | 24.4 s                                   |
+| 49645679292 (64.9, #1184)     | a    | 11.7 / 13.7 s                                              | never released                  | none                                     |
+| 49780632544 (58.5, ALM #1176) | a    | 22.7 / 25.7 s                                              | never released                  | none                                     |
+| 50113674472 green (69.5)      | pass | 17.1 / 26.5 s (utr sender)                                 | 15.8 to 19.8 s (senders)        | 17.5 s (utr), 6.2 s (gap-renewal)        |
+| 49824496450 green (49.8)      | pass | utr sender 10.8 / 14.8 s; gap-renewal sender 23.5 / 30.9 s | 21.7 to 22.1 s (senders)        | 9.8 s (utr), 19.1 s (gap-renewal)        |
 
-| Candidate                                                        | Verdict                                                                                                               |
-| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Controls lose their version fence or park                        | Out. `pending-control` was 0 at the failing origin in three reds, 1 in two; the green-slow sender parked 6 and passed |
-| Controls queue serially behind each other and the batch's claims | In: the largest share of the time                                                                                     |
-| Long durable batches                                             | In, but their length is mostly those serial admissions                                                                |
-| Post-release re-send through the repair path                     | In: about 22 s of a 30 s budget in mode (b)                                                                           |
-| RTC not-ready                                                    | No evidence; the reschedule reason is not emitted                                                                     |
-| Recipe budget                                                    | Greens use 16 to 22 s of 30 s; the margin is thin, but widening it is not a cause                                     |
+In 49645679292, send 3 itself left 10.9 s late. In 49780632544, the origin parked 6 of 7 NACKs as `pending-control`;
+its branch changes ALM code, so it carries less weight.
 
-Unknown: why one control admission costs 1.3 to 3.6 s on these runners (IndexedDB contention is plausible, not shown);
-why the original row's post-release claim reschedules (a 10 s work lease after a 22 to 24 s wait fits two runs, the
-re-plan run does not fit); no local reproduction was attempted.
+**What the cells have in common**, red and green alike:
 
-## Items 5 and 6 are not linked
+- **Receivers and relay are fast.** Receivers renew on schedule, and the relay forwards in 4 to 12 ms.
+- **The origin is slow.**
+  - Its one durable outbound lane runs drains through the hold and the release.
+  - The summed drain time over those windows came to 93 to 109 % in every cell. Drains that overlap on one worker are
+    counted twice, so this is not an occupancy figure.
+  - Its longest drains run 23 to 30 s, and claims are only 0.75 to 6.8 s of that.
+  - The rest is mostly the control admissions that #1025 hands to the running batch as turns, plus selection.
+- **Inferred cost per control.** The residual divided by the controls admitted is 1.3 to 3.6 s in the reds and 0.7
+  to 2.0 s in the greens. Control admission emits no duration, so this is inferred, not measured, and it is not used
+  as a finding below.
+- **After the release, send 2 is not re-sent at once.**
+  - Its original send row's claim settles as rescheduled. The reason is not emitted.
+  - The re-send goes through the repair path: a `repair-hint` claim, a repair commit, then a repair copy.
 
-Gap NACK, repair and ACK admissions never take the sender fence (`packages/shared/alm/outbound/control/al-outbound-control-admission.ts:207-224`,
-`:420-455`), and the measured cost is not in fence or `msg-version` losses. Item 24 stays a separate correctness and
-contention item. Caveat: sender-fence conflicts emit no diagnostic on main (`admission/al-outbound-admission-store.ts:1153`
-and `control/al-outbound-control-admission.ts:285` are caught and not emitted), so their count in these runs is not
-measured, only their absence from the critical path's controls.
+**No red-only mechanism was found.**
 
-## Item 5: facts from the code
+- NACK lag, lane load and the inferred cost per control overlap between red and green. The green maxima, 26.5 s and
+  30.9 s, are at or above the red maxima of 13.7 to 25.9 s.
+- The figure that comes closest to separating them is the time from release to send 2's first repair commit:
+  22.2 to 24.4 s in the three reds where send 2 never left, against 6.2 to 19.1 s on the greens' senders.
+- Even that does not separate them cleanly. The clean red, 50102071823, had its first repair commit at 14.1 s.
+- The difference is one of degree inside a 30 s budget, not a mechanism seen only in reds.
 
-The sender fence is the row `<ns>:version:<senderId>` (`admission/al-outbound-admission-keys.ts:12-14`), checked only
-for bundles that set `fencesSender` (`admission/al-outbound-admission-store.ts:1147-1154`) and bumped at `:1105-1111`.
-The per-message fence `msg-version` (`keys.ts:30-40`) is checked for every bundle (`store.ts:1169-1173`). D780's
-derivation exists only for dispatches (`admission/al-outbound-admission-reads.ts:149-153`, used at
-`compute-al-outbound-dispatch.ts:191`). Paths under `packages/shared/alm/outbound/`.
+| Candidate                                                  | Verdict                                                                                                                                                         |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Control admissions park or lose `msg-version`              | Not a red-only cause: `pending-control` was 0 to 1 at the failing origin in five reds. The green senders parked 6 (50113674472) and 5 (49824496450) and passed. |
+| Serial control admission and long drains on the origin     | Present in red and green alike. It explains why the cells are slow, not why some go red.                                                                        |
+| Post-release re-send through the repair path               | The nearest discriminator, by degree only: 22.2 to 24.4 s in three reds against 6.2 to 19.1 s in the greens. The clean red was at 14.1 s.                       |
+| A sender-fence conflict behind the post-release reschedule | Not excluded. See "Queue items 18 and 24" below.                                                                                                                |
+| RTC not-ready                                              | Unknown: no refusal, congestion or not-ready count was seen, but the reschedule reason is not emitted.                                                          |
+| Layout change, relay leave, expiry                         | None seen on the origin during any hold, including the re-plan run.                                                                                             |
+| Recipe budget                                              | The greens' senders use 15.8 to 22.1 s of the 30 s. The margin is thin, but the budget is not a mechanism.                                                      |
+
+**Unknown:**
+
+- why the origin's control admissions cost seconds on these runners (IndexedDB contention is plausible but not shown);
+- why send 2's original row is rescheduled after the release (a 10 s work-lease expiry after a wait of 22 to 24 s fits
+  two runs; the re-plan run, reserved 8.6 s earlier, does not fit);
+- why some runs go red and others do not.
+
+No local reproduction was attempted.
+
+## Queue items 18 and 24: a link is not shown
+
+**Excluded for control admissions.** Gap NACK, repair and ACK admissions never take the sender fence
+(`packages/shared/alm/outbound/control/al-outbound-control-admission.ts:207-224`, `:420-455`).
+
+**Excluded, by count, for dispatch and repair commits.**
+
+- `commit-phases.commitAttemptCount` (`packages/shared/alm/outbound/al-outbound-commit-phases.ts:53-79`) counts the
+  commit attempts of dispatch (`send`) and `repair` commits.
+- In all eight artifacts, over the whole family run, there were 1 to 3 second attempts in all and none beyond a second.
+  Reds and greens are alike:
+
+  | Artifact    | Second attempts      |
+  | ----------- | -------------------- |
+  | 50067473113 | 1 `send`             |
+  | 49848986235 | 2 `send`             |
+  | 50102071823 | 2 `send`, 1 `repair` |
+  | 49168360485 | 3 `send`             |
+  | 49645679292 | 2 `send`             |
+  | 49780632544 | 3 `send`             |
+  | 50113674472 | 1 `send`, 1 `repair` |
+  | 49824496450 | 3 `send`             |
+
+- Fence losses on these commits, whether on the sender fence or on `msg-version`, are therefore near zero.
+
+**Open for the commits that are not counted.**
+
+- The post-release re-send runs fenced commits:
+  - the repair-hint follow-up always fences the sender
+    (`al-outbound-repair-retransmission.ts:300-302`, through `toALOutboundReadCommitFences`;
+    `message-end/to-al-outbound-message-end-bundle.ts:65-73`);
+  - the repair or the original re-dispatch of an ordered-track message fences the sender through D780
+    (`compute-al-outbound-dispatch.ts:191`, `admission/al-outbound-admission-reads.ts:152`). These cells send ordered
+    tracks.
+- A `RetryableConflictError` from a fenced commit inside a claim becomes `retry` (`alm/work/al-work-loop.ts:961-964`).
+  It is counted as rescheduled and gives no reason, so in these artifacts it looks the same as the unexplained
+  reschedule of send 2's row.
+- `commitAttemptCount` does not cover the follow-up hint, ACK-window, first-hop, message-end or retry-schedule commits.
+
+**The verdict.** A link between the fence and the red cells is not shown. It is excluded for control admissions, and by
+`commitAttemptCount` for dispatch and repair commits. It stays open for the commits that are not counted.
+
+## Queue item 24: facts from the code
+
+Paths are under `packages/shared/alm/outbound/`.
+
+- **The sender fence** is the row `<ns>:version:<senderId>` (`admission/al-outbound-admission-keys.ts:12-14`).
+  - It is checked only for bundles that set `fencesSender` (`admission/al-outbound-admission-store.ts:1147-1154`).
+  - It is bumped at `:1105-1111`.
+- **The per-message fence** `msg-version` (`keys.ts:30-40`) is checked for every bundle (`store.ts:1169-1173`).
+- **D780's derivation** exists only for dispatches (`admission/al-outbound-admission-reads.ts:149-153`, used at
+  `compute-al-outbound-dispatch.ts:191`).
 
 | Commit                          | Where                                                                                           | Trigger                                      | Reads a sender-shared row?                                                                                      |
 | ------------------------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
@@ -80,13 +167,49 @@ derivation exists only for dispatches (`admission/al-outbound-admission-reads.ts
 | First-hop wait                  | `first-hop/al-outbound-first-hop-wait.ts:139-200`                                               | `first-hop-timeout` timer                    | Yes when the message has a supersedence key; otherwise no                                                       |
 | Repair hint follow-up           | `al-outbound-repair-retransmission.ts:289-316`                                                  | `repair-hint` work from a gap NACK or repair | No                                                                                                              |
 | Not-yet-in-sync retry schedule  | `control/al-outbound-control-admission.ts:239-305`                                              | incoming `not-yet-in-sync` NACK              | No; the sender fence is its only fence                                                                          |
+| Ordering report (server)        | `server-control/compute-al-outbound-ordering-report-admission.ts:63`, `:83`                     | incoming trusted ordering report             | Yes, it reads track rows; it fences the sender when the floor does not move                                     |
 | Stray `nack-retry` after an end | `al-outbound-repair-retransmission.ts:208-219`                                                  | the scheduled retry                          | Its dispatch already follows D780 and writes nothing for an ended message                                       |
 
-Corrections to the backlog statement: the ACK window and the first-hop wait are justified under D780 for a message
-with a supersedence key. Only the retry schedule runs directly on an incoming control path; the repair-hint follow-up is
-on the work loop, caused by incoming controls. An unverified finding from reading (no evidence yet, so no change): the
-retry schedule's sender-fence conflict throws after the NACK's control commit (`al-outbound-repair-admission.ts:258-260`),
-and on a replay a `duplicate` answer would skip the schedule (`:147`), so a retry might be lost.
+**Corrections to the backlog statement:**
 
-No doctrine question is drafted: the diagnosis does not show the fence on item 6's path, so it gives no reason to
-change the fence now.
+- The ACK window and the first-hop wait are justified under D780 when the message has a supersedence key.
+- Two commits run directly on an incoming control path: the `not-yet-in-sync` retry schedule, and the server's
+  ordering-report admission. The ordering-report admission is justified.
+- The repair-hint follow-up runs on the work loop, caused by incoming controls.
+
+### Unproven: a lost not-yet-in-sync retry
+
+This was read in the code; there is no evidence yet, so nothing changes.
+
+How it could happen:
+
+1. The NACK's control admission commits (`al-outbound-repair-admission.ts:139-141`).
+2. The retry schedule is called only after a `committed` admission (`:148`).
+3. The schedule reads separately (`:231`) and commits at `control/al-outbound-control-admission.ts:281-305`.
+4. A conflict on the sender fence throws `RetryableConflictError` (`al-outbound-repair-admission.ts:254-256`).
+5. What happens next depends on the path:
+   - On the direct path, `runStoreOperation` rethrows (`alm/storage/al-storage-readiness.ts:110-112`), and the
+     carrier discards the result (`packages/shared/alm/inbound/README.md:688`).
+   - On a replay (`replayControlAdmission`, `al-outbound-repair-admission.ts:121-127`), the throw becomes a claim
+     `retry`. The re-admission is then refused as `duplicate` (`control/validate-al-outbound-control-admission.ts:50-51`,
+     `:167-177`), so `:148` skips the schedule.
+
+Not established:
+
+- whether anything can bump the sender version in that window, since the admission runs inside `runInTurn`;
+- any relevance to the red cells. The schedule applies only to `not-yet-in-sync` NACKs from a peer that is not a relay
+  child (`al-outbound-repair-admission.ts:191-194`).
+
+### No doctrine question is drafted
+
+The diagnosis does not show that a fence change is warranted now. A question would follow only if the evidence below
+shows fence conflicts on the cells' critical path.
+
+## Evidence that would settle the open points
+
+- **A reason on claim retries.** Emit why the sender's `send-prepared`, `repair-hint` and `ack-timeout` claims settle
+  as `retry` or not-ready: a conflict (and on which fence), not-ready, or held.
+- **A conflict count for the other commits.** Count conflicts on the commits that do not go through dispatch: the
+  repair-hint follow-up, the ACK window, the first-hop wait, the message end and the retry schedule.
+- **A duration per control admission.** Emit how long each control admission takes, so the cost per control is
+  measured, not inferred.
