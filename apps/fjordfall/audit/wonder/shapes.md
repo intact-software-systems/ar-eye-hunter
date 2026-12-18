@@ -103,3 +103,9 @@ Review caught a stripe stopping at a narrowing neck. A regression test
 first found a bare second row. Following the nearest connected block
 below each ring now colours the neck and preserves a painted mouth and
 detached ear. A fully protected model explains how to unlock a colour.
+
+The first 320 px check showed only 66–74% of Keep edit. The grid
+inherited the minimum width of its controls. A flexible column and
+stacked checkbox labels now keep the button visible. Both browsers
+passed a cancelled drag before and after rotating the viewport.
+[Portrait](320.png) · [Landscape](568.png)

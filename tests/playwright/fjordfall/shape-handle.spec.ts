@@ -81,3 +81,28 @@ test('curl a selected tip directly from the touch preview', async ({ page }) => 
     const { world } = await worldFile(page);
     expect(computeVolume(world.objects[0].sketch).minRow).toBeLessThan(22);
 });
+
+test('a cancelled drag leaves the original intact on a small phone in both orientations', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await drawSquare(page);
+    for (const step of ['Make 3D', 'Shape', 'Shape by touch']) {
+        await button(page, step).click();
+    }
+    const model = page.getByLabel('Touch model');
+    const keep = button(page, 'Keep edit');
+    for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
+        await page.setViewportSize(viewport);
+        await expect(keep).toBeInViewport({ ratio: 1 });
+        const box = (await model.boundingBox())!;
+        expect(box.height).toBeGreaterThanOrEqual(120);
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x, y - 20);
+        await expect(keep).toBeEnabled();
+        await model.dispatchEvent('pointercancel', { pointerId: 1 });
+        await page.mouse.up();
+        await expect(keep).toBeDisabled();
+    }
+});

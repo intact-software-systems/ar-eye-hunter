@@ -25,3 +25,20 @@ dialog.shape-handle[open] {
 @media(max-height:400px){
 .shape-handle footer canvas { width:84px;height:44px; }
 }
+.shape-handle[open] { grid-template-columns: minmax(0, 1fr); }
+.shape-handle .row button { min-width:44px; font-size:14px; }
+.patch-options label { gap:3px; line-height:1.15; }
+.patch-options input[type=checkbox] {
+    margin:0;
+    width:22px;
+    height:22px;
+    min-height:22px;
+    min-width:22px;
+    flex:none;
+    accent-color:var(--mint);
+}
+.patch-options select { height:44px; }
+@media(max-width:359px) {
+    .patch-options label { flex-direction:column; text-align:center; flex:1; font-size:12px; }
+    .shape-handle footer canvas { width:90px; height:48px; }
+}
