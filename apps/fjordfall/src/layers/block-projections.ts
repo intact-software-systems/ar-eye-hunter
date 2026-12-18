@@ -73,9 +73,12 @@ export function projectBlocks(item: WorldObject) {
     );
     // Distance from the nearest plane for −X, +X, −row, +row, −Z, +Z.
     const depths = [
-        horizontal[0].at, horizontal[2].at,
-        upright.at, (block: number) => upright.length - 1 - upright.at(block),
-        horizontal[3].at, horizontal[1].at
+        horizontal[0].at,
+        horizontal[2].at,
+        upright.at,
+        (block: number) => upright.length - 1 - upright.at(block),
+        horizontal[3].at,
+        horizontal[1].at
     ];
     function project(across: ProjectionAxis, down: ProjectionAxis, face: number): BlockProjection {
         const width = across.length;
@@ -105,8 +108,8 @@ export function projectBlocks(item: WorldObject) {
     };
 }
 
-function computeProjectionHits({ width, face, blocks }: BlockProjection, edit: ProjectionEdit) {
-    const points = edit.points.map((p) => p % width + Math.floor(p / width) * GRID_SIZE);
+export function computeProjectionHits({ width, face, blocks }: BlockProjection, path: readonly number[]) {
+    const points = path.map((p) => p % width + Math.floor(p / width) * GRID_SIZE);
     const mask = computeStroke(Array(AREA).fill(0), { tool: 'Pencil', points, ink: 1 });
     return blocks.flatMap((block, i) =>
         block >= 0 && mask[i % width + Math.floor(i / width) * GRID_SIZE] ? [{ block, face }] : []
@@ -115,7 +118,7 @@ function computeProjectionHits({ width, face, blocks }: BlockProjection, edit: P
 
 export function editProjection(item: WorldObject, view: BlockProjection, edit: ProjectionEdit): WorldObject | string {
     const { volume } = view;
-    const targets = computeProjectionHits(view, edit);
+    const targets = computeProjectionHits(view, edit.points);
     if (!targets.length) {
         return item;
     }

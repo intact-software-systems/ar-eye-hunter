@@ -3,10 +3,12 @@ import { useMemo, useRef, useState } from 'react';
 
 import { Swatches } from '../drawing/drawing-tools.tsx';
 import { FaceFinish } from '../materials/surface-editor.tsx';
+import { brushTexture, directions, textures, type TextureBrush } from '../materials/texture-brush.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { editProjection, projectBlocks, resolveDrawingSide, sides, type ProjectionEdit } from './block-projections.ts';
 import { ProjectionCanvas, type FaceSelection } from './projection-canvas.tsx';
+import { texturePreview } from './texture-preview.ts';
 import './projections.css';
 
 interface Props {
@@ -34,7 +36,7 @@ export function ProjectionEditor({ studio, item }: Props) {
     );
 }
 
-type ViewTool = ProjectionEdit['action'] | 'Finish';
+type ViewTool = ProjectionEdit['action'] | 'Finish' | 'Texture';
 
 const strokeHint = 'Tap or drag on a view. Use arrows and Enter for one block.';
 const toolHints: Record<ViewTool, string> = {
@@ -42,6 +44,7 @@ const toolHints: Record<ViewTool, string> = {
     Face: 'Paint only the side you see.',
     'Clear face': 'Tap a painted side to reveal the block underneath.',
     Paint: strokeHint,
+    Texture: 'Drag to set the grain, or tap to use the chosen direction.',
     Raise: strokeHint,
     Pull: 'Tap or drag to round out the side you see.',
     Taper: 'Brush the near side thinner. The far side stays put.',
@@ -50,6 +53,7 @@ const toolHints: Record<ViewTool, string> = {
 
 function Views({ studio, item }: Props) {
     const [action, choose] = useState<ViewTool>('Paint');
+    const [brush, setBrush] = useState<TextureBrush>({ style: 'Fur', direction: 'Down' });
     const [selection, select] = useState<FaceSelection>();
     const erase = action === 'Clear face';
     const [issue, notify] = useState('');
@@ -72,12 +76,10 @@ function Views({ studio, item }: Props) {
             select({ side, view, point });
             return;
         }
-        const result = editProjection(item, views[side], {
-            points,
-            action,
-            ink,
-            source: studio.snapshot().draftSource
-        });
+        const source = studio.snapshot().draftSource;
+        const result = action === 'Texture'
+            ? brushTexture(item, views[side], { ...brush, points, source })
+            : editProjection(item, views[side], { points, action, ink, source });
         if (typeof result === 'string') {
             notify(result);
             return;
@@ -102,12 +104,47 @@ function Views({ studio, item }: Props) {
                 choose={choose}
                 notify={notify}
             />
+            {action === 'Texture' && (
+                <TextureControls
+                    brush={brush}
+                    change={(next) => {
+                        setBrush(next);
+                        notify('');
+                    }}
+                />
+            )}
             <small role="status">
                 {issue || toolHints[action]}
             </small>
             <ProjectionGrid item={item} views={views} apply={apply} />
             {selection && <FaceFinish {...selection} item={item} studio={studio} dismiss={() => select(undefined)} />}
         </>
+    );
+}
+
+interface TextureProps {
+    readonly brush: TextureBrush;
+    readonly change: (brush: TextureBrush) => void;
+}
+
+function TextureControls({ brush, change }: TextureProps) {
+    return (
+        <div className="texture-controls">
+            <select
+                aria-label="Brush texture"
+                value={brush.style}
+                onChange={(e) => change({ ...brush, style: textures[e.target.selectedIndex] })}
+            >
+                {textures.map((style) => <option key={style}>{style}</option>)}
+            </select>
+            <select
+                aria-label="Tap direction"
+                value={brush.direction}
+                onChange={(e) => change({ ...brush, direction: directions[e.target.selectedIndex] })}
+            >
+                {directions.map((direction) => <option key={direction}>{direction}</option>)}
+            </select>
+        </div>
     );
 }
 
@@ -147,7 +184,7 @@ function ProjectionTools({ studio, action, erase, choose, notify }: ProjectionTo
     return (
         <>
             <div className="projection-tools">
-                {(['Paint', 'Face', 'Finish', 'Pull', 'Taper', 'Raise', 'Remove'] as const).map((tool) => (
+                {(['Paint', 'Face', 'Finish', 'Texture', 'Pull', 'Taper', 'Raise', 'Remove'] as const).map((tool) => (
                     <button
                         key={tool}
                         aria-pressed={tool === action}
@@ -203,6 +240,7 @@ function ProjectionGrid({ item, views, apply }: ProjectionGridProps) {
                             side={side}
                             view={views[side]}
                             palette={item.sketch.palette}
+                            texture={texturePreview(item, views[side])}
                             apply={(points) => apply(side, points)}
                         />
                     </div>

@@ -9,6 +9,7 @@ import {
 } from '../drawing/extrusion.ts';
 import {
     drawingStyles,
+    grainDirections,
     palette,
     surfaceEffects
 } from '../drawing/palette.ts';
@@ -91,6 +92,7 @@ export function createVoxelMesh(
 ): VoxelMesh {
     const surface: Surface = { positions: [], indices: [], uv: [], normals: [], faces: [] };
     const finishesByVertex: number[] | undefined = item?.paintProperties || item?.sketch.faceFinishes ? [] : undefined;
+    const axesByFace: number[] = [];
     const finishes = item?.paintProperties && new Map(
         Object.keys(item.paintProperties).map(Number).map((ink) => [ink, resolvePaintFinish(item, ink).properties])
     );
@@ -101,6 +103,9 @@ export function createVoxelMesh(
         const effect = local?.effect === 'None' ? undefined : local?.effect ?? item?.surfaceEffects?.[ink];
         const finish = local?.properties ?? finishes?.get(ink);
         if (finishesByVertex) {
+            // Keep the authored projection when smoothing blends normals. Each direction has three axes.
+            const direction = finish?.grain ? grainDirections.indexOf(finish.grain) + 1 : 0;
+            axesByFace.push(Math.floor(cell.face / 2) + direction * 3);
             for (let corner = 0; corner < 4; corner++) {
                 if (finish) {
                     finishesByVertex.push(
@@ -132,9 +137,8 @@ export function createVoxelMesh(
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(surface.uv, 2));
     if (finishesByVertex) {
         geometry.setAttribute('paintFinish', new THREE.Float32BufferAttribute(finishesByVertex, 4));
-        // Use the authored face for grain projection even when corner normals blend across faces.
-        const axis = new Uint8Array(surface.faces.length * 4);
-        surface.faces.forEach((code, index) => axis.fill(Math.floor(code % 6 / 2), index * 4, index * 4 + 4));
+        const axis = new Uint8Array(axesByFace.length * 4);
+        axesByFace.forEach((value, index) => axis.fill(value, index * 4, index * 4 + 4));
         geometry.setAttribute('paintAxis', new THREE.BufferAttribute(axis, 1));
         shadePaint(material);
     }

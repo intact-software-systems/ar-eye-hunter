@@ -12,10 +12,10 @@ dialog.projections[open] {
 .inspector .projections .colours button { flex-shrink: 0; padding: 0; }
 .projection-tools { display: flex; gap: 6px; }
 .projection-tools button { flex: 1; }
-@media (max-width: 520px), (max-height: 490px) and (orientation: landscape) {
-    .projection-tools { gap: 3px; flex-wrap: wrap; }
-    .projection-tools button:nth-child(-n+3) { flex-basis: 30%; }
-    .projection-tools button:last-child { min-width: 56px; }
+.texture-controls { display: flex; gap: 4px; }
+.texture-controls select { flex: 1; min-width: 0; min-height: 44px; padding-inline: 5px; font-size: 14px; }
+@media (max-width: 680px), (max-height: 490px) and (orientation: landscape) {
+    .projection-tools { display: grid; gap: 3px; grid-template-columns: repeat(3,1fr) minmax(56px,1.2fr); }
     .inspector .projections .projection-tools button { padding-inline: 1px; font-size: 12px; }
 }
 .projections small { color: var(--soft); text-align: center; }

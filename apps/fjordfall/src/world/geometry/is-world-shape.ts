@@ -7,6 +7,7 @@ import { AREA, MAX_DEPTH } from '../../drawing/extrusion.ts';
 import { faceDetails, faceStepLimit } from '../../drawing/face-details.ts';
 import {
     drawingStyles,
+    grainDirections,
     palette,
     surfaceEffects
 } from '../../drawing/palette.ts';
@@ -52,7 +53,7 @@ export const paintPropertiesSchema = record({
     transparency: integer(0, 100),
     gloss: integer(0, 100),
     reflection: integer(0, 100)
-}, { style: { enum: drawingStyles } });
+}, { style: { enum: drawingStyles }, grain: { enum: grainDirections } });
 function list(items: object, maxItems: number, minItems = 0) {
     return { type: 'array', items, maxItems, minItems };
 }

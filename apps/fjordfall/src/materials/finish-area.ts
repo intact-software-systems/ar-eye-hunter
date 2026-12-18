@@ -19,18 +19,24 @@ import { connected } from './pixel-pattern.ts';
 export const finishFields = ['transparency', 'gloss', 'reflection'] as const;
 export const finishScopes = ['One face', 'One block', 'Connected colour', 'Drawing layer'] as const;
 export type FinishScope = typeof finishScopes[number];
-export type FinishChange = { readonly effect: SurfaceFinish['effect']; } | {
-    readonly field: typeof finishFields[number];
-    readonly value: number;
-} | { readonly preset: SurfaceFinish; };
+export type FinishChange =
+    | { readonly effect: SurfaceFinish['effect']; }
+    | {
+        readonly field: typeof finishFields[number];
+        readonly value: number;
+    }
+    | { readonly preset: SurfaceFinish; }
+    | {
+        readonly style: NonNullable<PaintProperties['style']>;
+        readonly grain: PaintProperties['grain'];
+    };
 export type MixedFinish = Readonly<Record<typeof finishFields[number] | 'effect', boolean> & { style?: true; }>;
-interface FinishPick {
+type FinishPick = {
     readonly item: WorldObject;
     readonly view: BlockProjection;
     readonly source: Drawing | undefined;
-    readonly scope: FinishScope;
     readonly point: number;
-}
+} & ({ readonly scope: FinishScope; } | { readonly scope: 'Brush'; readonly addresses: readonly number[]; });
 interface FinishArea {
     readonly item: WorldObject;
     readonly view: BlockProjection;
@@ -86,7 +92,7 @@ export function computeFinishArea(pick: FinishPick): FinishArea {
         return blocked('The shape has changed. Restore the original shape to match the drawing layers.');
     }
 
-    const addresses = selectFaces(pick, owners);
+    const addresses = scope === 'Brush' ? pick.addresses : selectFaces(pick, owners);
     const blocks = new Set(addresses.map((address) => Math.floor(address / 6)));
     const part = item.parts?.find((part) => (part.locked || part.hidden) && part.blocks.some((i) => blocks.has(i)));
     if (part) {
@@ -154,6 +160,11 @@ export function computeFinish(current: SurfaceFinish, change: FinishChange): Sur
     }
     if ('effect' in change) {
         return { ...current, effect: change.effect };
+    }
+    if ('style' in change) {
+        const { grain, ...base } = current.properties;
+        const properties = { ...base, style: change.style };
+        return { ...current, properties: change.grain ? { ...properties, grain: change.grain } : properties };
     }
     return { ...current, properties: { ...current.properties, [change.field]: change.value } };
 }

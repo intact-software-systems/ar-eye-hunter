@@ -63,7 +63,10 @@ export const drawingStyles = [
     'Flowers',
     'Plates'
 ] as const;
+// Down is the unrotated grain, represented by omitting the field.
+export const grainDirections = ['Up', 'Right', 'Left'] as const;
 export interface PaintProperties {
+    readonly grain?: typeof grainDirections[number];
     readonly style?: typeof drawingStyles[number];
     readonly transparency: number;
     readonly gloss: number;

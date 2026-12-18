@@ -8,8 +8,10 @@ import type { Sketch } from '../drawing/extrusion.ts';
 import type { BlockGrid, BlockProjection } from './block-projections.ts';
 import { outlineBlocks } from './outline-blocks.ts';
 import { bindProjectionPointer, fitProjection } from './projection-pointer.ts';
+import type { texturePreview } from './texture-preview.ts';
 
 interface ProjectionProps {
+    readonly texture?: ReturnType<typeof texturePreview>;
     readonly side: string;
     readonly view: BlockGrid;
     readonly palette: Sketch['palette'];
@@ -29,6 +31,7 @@ interface FacePreviewProps extends FaceSelection {
     readonly palette: Sketch['palette'];
 }
 interface ProjectionFrame {
+    readonly texture?: ReturnType<typeof texturePreview>;
     readonly view: BlockGrid;
     readonly palette: Sketch['palette'];
     readonly cursor: number;
@@ -43,7 +46,7 @@ interface CanvasBinding {
 
 export function paintProjection(
     canvas: HTMLCanvasElement,
-    { view, palette, cursor }: ProjectionFrame,
+    { view, palette, cursor, texture }: ProjectionFrame,
     points: readonly number[]
 ) {
     const pen = canvas.getContext('2d')!;
@@ -72,6 +75,7 @@ export function paintProjection(
             pen.fillRect(left, top, step - gap, step - gap);
             pen.globalAlpha = 1;
         }
+        texture?.(pen, block, { left, top, step });
     });
     outlineBlocks(pen, view, { step });
     pen.fillStyle = '#60edc390';
@@ -193,6 +197,6 @@ export function ProjectionCanvas(props: CanvasProps) {
     }, [props.view.blocks, props.view.width, props.view.height, props.trace, props.start]);
     useLayoutEffect(() => {
         binding.current?.paint();
-    }, [props.view, props.palette]);
+    }, [props.view, props.palette, props.texture]);
     return <canvas tabIndex={0} aria-label={props.side + ' blocks'} ref={ref} />;
 }

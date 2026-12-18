@@ -13,7 +13,11 @@ const coordinates = `
 vPaintFinish = paintFinish;
 // Recover the original half-block lattice. The smooth mesh moves less than a quarter block.
 vec3 rest = floor(position * ${(2 / BLOCK_SIZE).toFixed(1)} + .5) * .5;
-vGrain = paintAxis < .5 ? rest.zy : paintAxis < 1.5 ? rest.xz : rest.xy;
+float axis = mod(paintAxis, 3.);
+vec2 grain = axis < .5 ? rest.zy : axis < 1.5 ? rest.xz : rest.xy;
+// Rotate in rest space around a common origin, so the pattern crosses ink and block seams.
+vGrain = paintAxis < 3. ? grain : paintAxis < 6. ? -grain
+    : paintAxis < 9. ? vec2(grain.y, -grain.x) : vec2(-grain.y, grain.x);
 `;
 const varyings = 'varying vec4 vPaintFinish; varying vec2 vGrain;\n';
 const textures = `

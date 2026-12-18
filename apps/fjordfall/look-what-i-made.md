@@ -89,3 +89,15 @@ a cheek to bring it closer. **All views** shows the new profile. Try
 **Taper** from above to shave a tail thinner. Recessed blocks look darker
 in these views. The paint stays the same. Taper leaves the last block of
 a colour in place. Use **Undo edit** to go back one stroke.
+
+### Brush across a stripe
+
+In **Shape → Edit six views**, expand the drawing side and choose
+**Texture**. Drag to comb fur, lay feathers or turn scales across
+several colours at once. The longest direction of your stroke sets
+the grain. For one block, choose a direction and tap, or use the
+arrow keys and Enter. Compare **Metal** with **Polished**.
+
+Tiny marks show the pattern and direction in the grid. Choose **Done**
+to see it in 3D. **Undo edit** reverses one stroke. To remove a custom
+finish, choose **Finish**, pick a face and use **Use paint finish**.

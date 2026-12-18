@@ -20,6 +20,51 @@ const block = {
     sketch: { ...bay.sketch, depth: 1, overrides: { 0: 7 } }
 };
 
+const fur = { effect: 'None', properties: { transparency: 0, gloss: 0, reflection: 0, style: 'Fur' } } as const;
+const stripe = {
+    ...block,
+    sketch: {
+        ...block.sketch,
+        overrides: { 0: 7, 1: 3 },
+        faceFinishes: {
+            0: { ...fur, properties: { ...fur.properties, grain: 'Up' } },
+            2: { ...fur, properties: { ...fur.properties, grain: 'Left' } },
+            5: { ...fur, properties: { ...fur.properties, grain: 'Right' } },
+            11: { ...fur, properties: { ...fur.properties, grain: 'Right' } }
+        } as const
+    }
+};
+
+it('reopens directed fur on two pigments and rejects unknown directions', () => {
+    const saved = JSON.parse(JSON.stringify({ ...bay, objects: [stripe] }));
+    expect(inspectWorld(saved).world?.objects[0].sketch.faceFinishes).toEqual(stripe.sketch.faceFinishes);
+    saved.objects[0].sketch.faceFinishes[0].properties.grain = 'Spiral';
+    expect(inspectWorld(saved).world).toBeFalsy();
+});
+
+it('carries the grain of a saved face preset onto an entire ink', () => {
+    const preset = { format: 'fjordfall-finish-v1', name: 'Coat', ...stripe.sketch.faceFinishes[5] };
+    expect(isFinishFile(preset)).toBe(true);
+    const item = withPaintFinish(block, 7, preset);
+    const model = new CreationMesh(item, new MeshLambertMaterial());
+    const { mesh, faces } = model.pieces[0].surface;
+    expect(mesh.geometry.attributes.paintAxis.getX(faces.indexOf(5) * 4)).toBe(8);
+    model.dispose();
+});
+
+it.each(['Smooth', 'Blocks'] as const)('keeps the %s grain continuous across a stripe in one byte per corner', (surface) => {
+    const model = new CreationMesh(surface === 'Smooth' ? { ...stripe, surface } : stripe, new MeshLambertMaterial());
+    const { mesh, faces } = model.pieces[0].surface;
+    const { paintAxis } = mesh.geometry.attributes;
+    expect(paintAxis.array).toBeInstanceOf(Uint8Array);
+    // The axis occupies the remainder modulo three. Each direction uses the next group of three.
+    for (const [address, packed] of [[0, 3], [2, 10], [4, 2], [5, 8], [11, 8]]) {
+        const offset = faces.indexOf(address) * 4;
+        expect(Array.from(paintAxis.array.slice(offset, offset + 4))).toEqual(Array(4).fill(packed));
+    }
+    model.dispose();
+});
+
 it('restores implicit paint after Original and preserves explicit zeroes across reopening', () => {
     const zeroes = { gloss: 0, reflection: 0, transparency: 0 };
     for (const draft of [block, { ...block, paintProperties: { 7: zeroes } }]) {
