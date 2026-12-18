@@ -18,9 +18,11 @@ export const abilities = [
 ] as const;
 export type Ability = typeof abilities[number];
 
+export const nearbyRadius = 4;
 export interface AbilitySettings {
     readonly enabled: readonly Ability[];
     readonly rideable?: boolean;
+    readonly moveNearby?: true;
     readonly horn: boolean;
     readonly lights: boolean;
     readonly sound: typeof sounds[number];
@@ -68,7 +70,7 @@ export function setAbility(item: WorldObject, name: Ability, on: boolean): World
         return rest;
     }
     if (!on && name === 'Move') {
-        const { rideable, ...remaining } = settings;
+        const { rideable, moveNearby, ...remaining } = settings;
         return { ...item, abilities: { ...remaining, enabled } };
     }
     return { ...item, abilities: { ...settings, enabled } };
@@ -76,6 +78,9 @@ export function setAbility(item: WorldObject, name: Ability, on: boolean): World
 
 export function abilityConflict(item: WorldObject): string {
     const enabled = item.abilities?.enabled ?? [];
+    if (item.abilities?.moveNearby && !enabled.includes('Move')) {
+        return 'Draw a Move path before adding a distance condition.';
+    }
     if (item.abilities?.rideable && (!enabled.includes('Move') || item.behavior)) {
         return 'A rider needs a Move path without another behaviour.';
     }

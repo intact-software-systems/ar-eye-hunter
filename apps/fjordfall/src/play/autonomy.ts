@@ -1,3 +1,4 @@
+import { nearbyRadius } from '../abilities/ability.ts';
 import { effectRadius } from '../abilities/world-effect.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import type { Participant } from './participant.ts';
@@ -86,6 +87,9 @@ export function destinationFor(body: PlayObject, context: Context): GroundPoint 
         return;
     }
     if (kind === 'Patrol') {
+        if (!settings && options?.moveNearby && (!nearest || distance(nearest) > nearbyRadius)) {
+            return;
+        }
         const route = settings?.route ?? options!.route;
         const point = route[body.waypoint] ?? body.item;
         if (distance(point) < 0.05) {

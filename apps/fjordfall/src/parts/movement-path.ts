@@ -3,6 +3,19 @@ import { inside } from '../terrain/voxel-world.ts';
 import type { FjordWorld, GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import { computeFootprint, onGround } from '../world/geometry/footprint.ts';
 
+export interface PathLesson {
+    readonly kind: 'Path';
+    readonly points: readonly GroundPoint[];
+    readonly nearby: boolean;
+    readonly cursor?: number;
+    readonly running?: boolean;
+}
+
+export function nextStop(lesson: PathLesson) {
+    const index = (lesson.cursor ?? -1) + 1;
+    return { ...lesson, cursor: index < lesson.points.length ? index : undefined };
+}
+
 export function movementPath(source: WorldObject, route: readonly GroundPoint[], world: FjordWorld) {
     const moving = setAbility(source, 'Move', true);
     const problem = source.behavior ? 'Remove the existing behaviour to use a path.' : abilityConflict(moving);

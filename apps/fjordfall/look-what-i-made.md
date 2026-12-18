@@ -207,3 +207,7 @@ Stand near your tide switch and choose **Thread rope**. Watch the loose line as 
 ### Run a shell factory
 
 In a free world choose **Build → Landmarks → Village → Add shell factory**. Enter the world and walk near the feeder. **Link factory** connects the sorting and return loop. The sensor checks the width of the arriving shell. Watch which lane the cart takes. When the cart is full, **Send cart** to return the shell for another turn. If it jams, clear the track. Walk or look around to leave the overhead view.
+
+### Show your drawing where to go
+
+Place a drawing, then choose **Animate → Draw path**. Drag on the ground to show it a route. **Step** shows one stop at a time. **Run path** repeats the lesson and **Stop** pauses it. Drag one number to correct a turn. Choose **Move when → When I’m close**, then **Save path**. In play, walk into the four-metre ring to set it moving. It waits if you leave the circle. Open **Draw path** again to change one stop.

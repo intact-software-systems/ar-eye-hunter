@@ -147,3 +147,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ143](fjordfall/fj143.md#fj143) Compare a sprung trailer on the same rough road — In force
 - [FJ144](fjordfall/fj144.md#fj144) Lift a real gate with a removable live pulley — In force
 - [FJ145](fjordfall/fj145.md#fj145) Return the same shells through a size sorter — In force
+- [FJ146](fjordfall/fj146.md#fj146) Teach a movement route by showing it — In force

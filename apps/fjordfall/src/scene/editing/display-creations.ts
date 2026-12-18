@@ -36,7 +36,12 @@ export function displayCreations(
         const entry = stage.objects.get(item.id) ?? add(stage, item);
         const placing = preview && preview.ghosts.includes(item.id);
         const mesh = entry.root;
-        mesh.position.set(item.x, preview && preview.isolated ? 0 : stage.base(item), item.z);
+        const gesture = stage.partTool?.object === item.id ? stage.partTool.gesture : undefined;
+        const point = gesture?.kind === 'Path' && gesture.cursor !== undefined
+            ? gesture.points[gesture.cursor]
+            : undefined;
+        const at = point ? { ...item, ...point } : item;
+        mesh.position.set(at.x, preview && preview.isolated ? 0 : stage.base(at), at.z);
         if (stage.lighthouse && item.id === 'lighthouse') {
             stage.lighthouse.root.position.copy(mesh.position);
             stage.lighthouse.root.position.z -= 4;

@@ -76,7 +76,15 @@ function MotionControls({ studio, item, part, tool }: MotionFocus) {
                 ? (
                     <button
                         onClick={() =>
-                            studio.partTool({ ...tool, pose: undefined, gesture: { kind: 'Path', points: [] } })}
+                            studio.partTool({
+                                ...tool,
+                                pose: undefined,
+                                gesture: {
+                                    kind: 'Path',
+                                    points: item.abilities?.route ?? [],
+                                    nearby: !!item.abilities?.moveNearby
+                                }
+                            })}
                     >
                         Draw path
                     </button>

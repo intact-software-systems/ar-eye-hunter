@@ -263,7 +263,7 @@ export const worldObject = record({
             }),
             32
         )
-    }, { rideable: { type: 'boolean' } })
+    }, { rideable: { type: 'boolean' }, moveNearby: { const: true } })
 });
 export function landscapeRecord(required: Record<string, object>, optional: Record<string, object> = {}) {
     return {

@@ -11,6 +11,7 @@ import type { PlayFrame } from '../play/solo-play.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
 import { cameraDepth } from '../terrain/swimming-water.ts';
 import type { TerrainTool } from '../terrain/terrain-editor.tsx';
+import { groundLevel } from '../terrain/voxel-world.ts';
 import type { CompanionHouse, GrowthStage } from '../world/companion-choice.ts';
 import type {
     FjordWorld,
@@ -201,6 +202,11 @@ export class FjordScene {
     }
     placement(point: GroundPoint, pending: WorldObject, grid: boolean) {
         return placement(this.stage, point, { pending, grid });
+    }
+    projectGround(point: GroundPoint) {
+        const height = this.stage.terrain ? groundLevel(this.stage.terrain, point) : 0;
+        const pixel = new THREE.Vector3(point.x, height, point.z).project(this.stage.lens);
+        return { left: (1 + pixel.x) * 50, top: (1 - pixel.y) * 50 };
     }
     ground(point: GroundPoint): GroundPoint | undefined {
         return groundPoint(this.stage, point);

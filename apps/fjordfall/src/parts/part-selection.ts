@@ -1,7 +1,8 @@
 import { AREA, computeVolume, GRID_SIZE, type Sketch } from '../drawing/extrusion.ts';
 import { sameFaces } from '../materials/face-paint.ts';
-import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
+import type { WorldObject } from '../world/fjord-world.ts';
 import { validateAnimation, type AnimationClip, type Axis, type PartPose } from './animation.ts';
+import type { PathLesson } from './movement-path.ts';
 import { turnContacts } from './part-contacts.ts';
 import { computeFaceMask, computeMask, type FacePoint, type SelectionStroke } from './selection-mask.ts';
 
@@ -63,10 +64,7 @@ export interface PartTool {
     readonly animating?: true;
     readonly turnPreview?: { readonly pivot: number | undefined; };
     readonly gesture?:
-        | {
-            readonly kind: 'Path';
-            readonly points: readonly { readonly ground: GroundPoint; readonly left: number; readonly top: number; }[];
-        }
+        | PathLesson
         | { readonly kind: 'Record'; readonly clip?: AnimationClip; readonly axis?: Axis; }
         | {
             readonly kind: 'Pivot';

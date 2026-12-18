@@ -109,20 +109,27 @@ function RecordSurface({ tool, studio }: Pick<SurfaceProps, 'tool' | 'studio'>) 
 }
 
 function PathSurface({ tool, scene, studio }: SurfaceProps) {
-    const drag = useRef<number | undefined>(undefined);
-    if (tool.gesture?.kind !== 'Path') {
+    const drag = useRef<{ pointer: number; index?: number; } | undefined>(undefined);
+    const lesson = tool.gesture;
+    if (lesson?.kind !== 'Path') {
         return null;
     }
-    const points = tool.gesture.points;
+    const { points } = lesson;
+    const markers = points.map((point) => scene.projectGround(point));
     function add(event: PointerEvent<HTMLDivElement>) {
         if (!event.isPrimary) {
             return;
         }
         if (event.type === 'pointerdown' && event.button === 0) {
+            const id = event.target instanceof HTMLElement ? event.target.dataset.stop : undefined;
             event.currentTarget.setPointerCapture(event.pointerId);
-            drag.current = event.pointerId;
+            drag.current = { pointer: event.pointerId, index: id === undefined ? undefined : Number(id) };
         }
-        if (drag.current !== event.pointerId || points.length >= 32) {
+        if (drag.current?.pointer !== event.pointerId) {
+            return;
+        }
+        const { index } = drag.current;
+        if (index === undefined && points.length >= 32) {
             return;
         }
         const box = event.currentTarget.getBoundingClientRect();
@@ -131,9 +138,9 @@ function PathSurface({ tool, scene, studio }: SurfaceProps) {
         if (left < 0 || left > 100 || top < 0 || top > 100) {
             return;
         }
-        const last = points[points.length - 1];
+        const last = markers.at(-1);
         if (
-            last && event.type === 'pointermove' &&
+            index === undefined && last && event.type === 'pointermove' &&
             Math.hypot((left - last.left) * box.width / 100, (top - last.top) * box.height / 100) < 26
         ) {
             return;
@@ -143,11 +150,17 @@ function PathSurface({ tool, scene, studio }: SurfaceProps) {
             studio.message('Tap the ground to add a point.');
             return;
         }
-        studio.partTool({ ...tool, gesture: { kind: 'Path', points: [...points, { ground, left, top }] } });
+        const route = index === undefined ? [...points, ground] : points.toSpliced(index, 1, ground);
+        studio.partTool({ ...tool, gesture: { kind: 'Path', nearby, points: route, cursor: index ?? points.length } });
     }
+    const { nearby, cursor } = lesson;
     function stop(event: PointerEvent<HTMLDivElement>) {
-        if (drag.current === event.pointerId) {
+        if (drag.current?.pointer === event.pointerId) {
             drag.current = undefined;
+            const current = studio.snapshot().partTool;
+            if (current?.gesture?.kind === 'Path') {
+                studio.partTool({ ...current, gesture: { ...current.gesture, cursor: undefined } });
+            }
         }
     }
     return (
@@ -160,35 +173,26 @@ function PathSurface({ tool, scene, studio }: SurfaceProps) {
             onPointerCancel={stop}
             onLostPointerCapture={stop}
         >
-            <RouteMarkers points={points} />
-        </div>
-    );
-}
-
-interface RouteProps {
-    readonly points: readonly { readonly left: number; readonly top: number; }[];
-}
-function RouteMarkers({ points }: RouteProps) {
-    return (
-        <>
             <svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
                 <polyline
-                    points={points.map((p) => p.left + ',' + p.top).join(' ')}
+                    points={markers.map((p) => p.left + ',' + p.top).join(' ')}
                     fill="none"
                     stroke="#60edc3"
                     vectorEffect="non-scaling-stroke"
                     strokeWidth="4"
                 />
             </svg>
-            {points.map((point, i) => (
+            {markers.map((point, i) => (
                 <span
                     key={i}
+                    data-stop={i}
+                    aria-current={i === cursor}
                     aria-label={'Route point ' + (i + 1)}
                     style={{ left: point.left + '%', top: point.top + '%' }}
                 >
                     {i + 1}
                 </span>
             ))}
-        </>
+        </div>
     );
 }

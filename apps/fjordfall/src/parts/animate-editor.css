@@ -28,3 +28,5 @@
 
 .mechanism-tools { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
 .mechanism-tools button[aria-pressed=true] { background:#24564f; outline:2px solid var(--mint); }
+.motion-surface span[data-stop] { pointer-events: auto; cursor: grab; }
+.motion-surface span[aria-current=true] { background: #aa490b; }

@@ -5,6 +5,7 @@ import { creationFit } from './creation-fit.ts';
 import { createPieces, mountSurfaceArt, pieceMotion, transform, type Piece } from './creation-pieces.ts';
 import { MountedPulley } from './mounted-pulley.ts';
 
+import { nearbyRadius } from '../../abilities/ability.ts';
 import { BLOCK_SIZE, blockCenter, computeSize, computeVolume } from '../../drawing/extrusion.ts';
 import { restPose } from '../../parts/animation.ts';
 import type { ObjectPart, PartTool } from '../../parts/part-selection.ts';
@@ -43,6 +44,7 @@ export class CreationMesh {
     private readonly whole?: ObjectPart;
     private readonly crane = new CraneMount();
     private pulley?: MountedPulley;
+    private range?: THREE.Mesh;
     private parcel?: THREE.InstancedMesh;
     private trailer?: CartTrailer;
     readonly pieces: Piece[];
@@ -98,7 +100,26 @@ export class CreationMesh {
             this.deckHeight = (computeSize(volume).height + (this.travel?.clearance ?? 0)) * this.root.scale.y;
         }
     }
+    private showRange(visible: boolean) {
+        if (!visible) {
+            this.range?.removeFromParent();
+            return;
+        }
+        if (!this.range) {
+            this.range = new THREE.Mesh(
+                new THREE.RingGeometry(nearbyRadius - .08, nearbyRadius, 64),
+                new THREE.MeshBasicMaterial({ color: 0x6af8d5, depthWrite: false })
+            );
+            this.range.rotation.x = -Math.PI / 2;
+            this.range.scale.setScalar(1 / this.root.scale.x);
+            this.range.position.y = (.04 - (this.item.height ?? 0)) / this.root.scale.x;
+        }
+        if (!this.range.parent) {
+            this.root.add(this.range);
+        }
+    }
     build(tool?: PartTool) {
+        this.showRange(tool?.gesture?.kind === 'Path' && tool.gesture.nearby);
         this.pulley?.root.removeFromParent();
         this.trailer?.root.removeFromParent();
         this.crane.update(this.root);
@@ -127,6 +148,7 @@ export class CreationMesh {
         this.root.updateMatrixWorld(true);
     }
     play({ pose, tick, reduced, terrain }: CreationMesh.PlayInput) {
+        this.showRange(!!this.item.abilities?.moveNearby);
         this.crane.update(this.root, pose.hoist);
         if (pose.pulley) {
             this.pulley ??= new MountedPulley(this.root.scale.x);
@@ -202,6 +224,9 @@ export class CreationMesh {
         return bounds;
     }
     dispose() {
+        if (this.range) {
+            disposeTree(this.range);
+        }
         if (this.pulley) {
             disposeTree(this.pulley.root);
         }

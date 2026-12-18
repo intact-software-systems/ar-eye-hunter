@@ -351,3 +351,52 @@ test('board a platform from the workshop and step off without vehicle pedals', a
     await expect(page.getByText(/WASD move/).or(button(page, 'Movement stick')).filter({ visible: true }))
         .toBeVisible();
 });
+
+test('show the trout a route, step through it and change just one stop', async ({ page }) => {
+    await page.goto('/#studio');
+    for (const name of ['Try the trout', 'Make 3D', 'Place in world', 'Place', 'Animate', 'Draw path']) {
+        await button(page, name).click();
+    }
+    const surface = page.getByLabel('Motion surface');
+    const box = (await surface.boundingBox())!;
+    const x = box.x + box.width / 2, y = box.y + box.height * .56;
+    await page.mouse.move(x - 46, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 46, y, { steps: 3 });
+    await page.mouse.up();
+    const first = page.getByLabel('Route point 1', { exact: true });
+    const second = page.getByLabel('Route point 2', { exact: true });
+    await expect(second).toBeVisible();
+    const when = page.getByLabel('Move when');
+    await when.selectOption('near');
+    await button(page, 'Step').click();
+    await expect(first).toHaveAttribute('aria-current', 'true');
+    const cancel = button(page, 'Cancel path');
+    // A 44px button can cross the panel's rounded clip boundary by a fraction of a pixel.
+    await expect(cancel).toBeInViewport({ ratio: .99 });
+    await cancel.click({ trial: true });
+    await picture(page, 'step');
+    await button(page, 'Run path').click();
+    await expect(second).toHaveAttribute('aria-current', 'true');
+    await button(page, 'Stop').click();
+    await button(page, 'Save path').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const before = (await worldFile(page)).world.objects[0].abilities!;
+    expect(before.moveNearby).toBe(true);
+    await button(page, 'Close').click();
+    await button(page, 'Draw path').click();
+    await expect(when).toHaveValue('near');
+    const marker = (await first.boundingBox())!;
+    await page.mouse.move(marker.x + marker.width / 2, marker.y + marker.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(marker.x + marker.width / 2, marker.y + marker.height / 2 + 32, { steps: 4 });
+    await page.mouse.up();
+    await picture(page, 'revised');
+    await button(page, 'Save path').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    const after = (await worldFile(page)).world.objects[0].abilities!;
+    expect(after.moveNearby).toBe(true);
+    expect(after.route[0]).not.toEqual(before.route[0]);
+    expect(after.route.slice(1)).toEqual(before.route.slice(1));
+});
