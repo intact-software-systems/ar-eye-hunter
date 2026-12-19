@@ -15,7 +15,7 @@ import {
     runTabsUntil,
     type Hold
 } from './holding-pages.ts';
-import { admit, createNoticePage, runUntil, useNoticePageClock, type NoticePage } from './notice-pages.ts';
+import { admit, createNoticePage, runUntil, useNoticePageClock, type Heard, type NoticePage } from './notice-pages.ts';
 import { STORAGES, T0 } from './session-look-pages.ts';
 
 // The work loop renews a held claim at half the lease, as long as the store accepts: the store refuses a renewal whose
@@ -109,7 +109,7 @@ describe('a session whose app holds a copy claimed within one and a half leases 
 
 /** When the other tab told the held copy, and when the holding claim's last lease ended, after `T0`. */
 interface PastRowsTelling {
-    readonly heard: readonly unknown[];
+    readonly heard: readonly Heard[];
     readonly firstLeaseEndMs: number;
     readonly lastLeaseEndMs: number;
     readonly toldAtMs: number;
