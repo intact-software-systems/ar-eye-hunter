@@ -128,3 +128,43 @@ Built test-first as its own slice, with its own whole-picture review and code re
 hold or retry path carries the held copies, what ends the hold (a layout accepted; the message's deadline, and the
 verdict the sender then gets), whether an unrestricted room send keeps its fan-out without a layout, and the repair
 whose layout cannot place every recipient. A stored row or a new public verdict stops the slice for a question first.
+
+Evidence, gathered before the second question (scratch, not committed; marks: shown = run, inferred = read from code):
+no production caller sends a limited-audience room message over ALM-RTC without a logical receipt (inferred); a late
+joiner waits p50 0.86 s, p90 1.25 s, max 2.3 s for a layout that places it over 843 hosted joins (shown,
+`/private/tmp/claude-501/s/935958199887/scratchpad/alm-rtc-audience-check/f1-gap/join-to-accepted-gap.mjs`); a
+draining session up to 5 s and a room holding re-planning without bound (inferred); option 1 recovers as today in every
+joiner case (shown, `.../f1-gap/tests/f1-joiner-experience.test.ts`); the whole-send hold ended unroutable 22 of 22 and
+still leaked in the overlap (shown, `.../f1-options/opt2/`); a per-recipient hold is 400–700 lines (inferred); an
+unmodified out-of-audience page forwards but never delivers (shown).
+
+Second question, word for word, after the maintainer's first answer ("It is hard to rule on these three options until
+I see some evidence. Your recommendation, is it really the best one? And why?"): "RTC audience check (#1207), held
+copy, asked again with the evidence above: what should happen to a recipient the layout has no place for yet, when the
+message is best-effort and nothing resends it?" Options: "Waiting recipient may miss best-effort (Recommended)" (send
+only to in-audience neighbours; the unplaced recipient is served later only where a resend exists (receiver/leader
+receipts, ordered gap repair); a message whose whole audience is unplaced is held, or handed to WS on a fallback
+connection; a future caller's best-effort message can miss a late joiner for about 1 s, unbounded if the app holds
+replanning; 17 tests change; no current caller affected), "Same, plus WS for the whole send", "Hold the whole send",
+"New per-recipient hold". Answer: "Waiting recipient may miss best-effort (Recommended)".
+
+Built in 979f7eb026 (red) and 3313e10910 (fix), narrowed to a layout with an adjacency that has no row for a recipient:
+copies and repairs go only to in-audience neighbours; a layout without an adjacency keeps its fan-out; a persisted send
+routed to none is held at the carrier gap until a layout places a recipient; on `rtc-with-ws-fallback` it is handed to
+WS; a volatile one on a plain `rtc` leg ends `unroutable` (`no-route`). The limit is stated in
+`docs/rallar-alm-limits.md` ("Open: added by #1207").
+
+## Likely separate faults, out of this pull request
+
+Found while gathering the F1 evidence; the coordinator raises them as tasks.
+
+- **A `receiver` retry does not reach a newly placed child.** After a layout places `d` below `b`, the origin's
+  retries of a sequence `d` missed go to `b`, which drops each as a duplicate and does not forward it to `d`; the
+  receipt ends `receipt-exhausted` at about 8 s with `d` unconfirmed. Same on `main`'s code. Inferred from the fixture,
+  not checked against `b`'s own inbound retry worker. Evidence:
+  `/private/tmp/claude-501/s/935958199887/scratchpad/alm-rtc-audience-check/f1-gap/tests/f1-joiner-experience.test.ts`,
+  `/private/tmp/claude-501/s/935958199887/scratchpad/alm-rtc-audience-check/f1-gap/report-base.txt`.
+- **An ordered late joiner stalls about 8 s.** A joiner on an ordered `none` track NACKs seq 1, which it was never in
+  the audience for, alongside seq 2; seq 2 is repaired at once but delivered only at about 9.2–9.8 s. Same on `main`'s
+  code. Evidence: the same two files, and
+  `/private/tmp/claude-501/s/935958199887/scratchpad/alm-rtc-audience-check/f1-gap/report-proto.txt`.

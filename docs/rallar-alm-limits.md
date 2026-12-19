@@ -132,6 +132,10 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; unreceipted room sends through a relay.
   - Removed by: Nothing planned.
   - Source: derived from the code, and no test pins the loss: a relay prunes the children it owns as the [inbound README, "Which children a relay owns"](../packages/shared/alm/inbound/README.md) states, so a peer that lags across a second promotion forwards over a layout outside that set. Ruled 2026-12-02 with R11: "Stated limit (Recommended)". [R11]
+- **Open: added by #1207.** Over RTC, a limited-audience room send with no logical receipt (`none`, `hop`, `subtree`) can miss a frozen recipient the accepted layout has no row for yet; nothing resends it and nothing reports it. The origin sends only to neighbours in the audience or whose subtree holds part of it, and no longer floods every neighbour. A recipient that joined after the layout waits for one that places it: measured over 843 hosted joins, p50 0.86 s, p90 1.25 s, max 2.3 s (shown); a draining session stays unplaced up to its 5 s drain cap, and a room whose application holds re-planning (`commanded` with a `hold` landing) leaves a new session unplaced until it reconfigures, with no bound (inferred). A `receiver` or `leader` retry, or ordered gap repair, reaches it once a layout places it. A send whose whole audience is unplaced is held when persisted, handed to WS on `rtc-with-ws-fallback`, and ends `unroutable` (`no-route`) when volatile on a plain `rtc` leg. Ask `receiver` when every recipient must get it.
+  - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; room sends whose frozen audience is a part of the room, with no logical receipt. No current application sends one.
+  - Removed by: Nothing planned.
+  - Source: [D1118](decisions/alm/d962-onwards.md#d1118); [`rtc-unplaced-frozen-audience-dispatch.test.ts`](../packages/tests/shared/multicast/rtc-unplaced-frozen-audience-dispatch.test.ts). Ruled 2026-12-19: "Send to in-audience neighbours, hold the rest (Recommended)", then "Waiting recipient may miss best-effort (Recommended)".
 - **Stated limit for 1.0.** A cancel or an end races a copy already on its way to the carrier: at most one frame of the message can still leave after `cancel()` resolves, and a receiver may deliver it. Ignore a late copy by its message id. `cancel()` also resolves before its end is stored, so a page that closes right after it can lose the cancel and a receiver may get the message; a sender that must know the end reached storage waits for the outbound diagnostic `message-end-stored`, stated once the end is committed or its `end-message` row is retained in the durable lane (IndexedDB in the browser).
   - Applies to: Every carrier; a send its sender cancels or ends.
   - Removed by: Nothing planned. Fencing the guard read on the message's version would narrow the window but cannot close it, since the carrier's write is not in the guard's transaction.
@@ -789,6 +793,9 @@ Each line names the open pull request and the entries on this page it changes. N
   and a turn's judgement forgives its lateness, and judges on that timeline a turn that starts once
   the connect's clock is gone, which `main` always hands over; it adds the limits that remain
   ([Ordering](#ordering)).
+- #1207: an RTC repair never widens a room send's frozen audience, and a first send over a layout
+  that cannot place a recipient goes only to the audience; it adds the limit that a best-effort
+  limited-audience send can miss an unplaced recipient ([Delivery and repeats](#delivery-and-repeats)).
 
 Merged and changing no entry here: #999, the `message-end-stored` outbound diagnostic (D790),
 which the `durable-takeover` owner waits on after its cancel, #998 (lane recipes wait on

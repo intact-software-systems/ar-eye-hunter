@@ -4937,8 +4937,10 @@ The question and its options, word for word as put to the maintainer:
   subtree holds none of the repaired sequence's frozen audience?
 - Options: not recorded; none was put to the maintainer. The fix was set aside as its own pull
   request by `plans/active/alm-ordered-delivery.md` on #1195's branch ("On `main` the RTC sender
-  re-sends a message meant for others to a neighbour that asks").
-- Decision: decided by the implementer.
+  re-sends a message meant for others to a neighbour that asks"). The first send over a layout
+  that cannot place a recipient (F1) was put to the maintainer; its questions, options and answers
+  are quoted under the decision.
+- Decision: decided by the implementer, except F1, which the maintainer ruled.
   - **A repair never widens the audience its origin froze, on every room send.**
     `computeRtcRepairTargetAdmission` refuses `outside-frozen-audience` a target that the
     message's frozen audience leaves out, for an ordinary (ungranted) room send as for a granted
@@ -5000,12 +5002,58 @@ The question and its options, word for word as put to the maintainer:
     `rtc-repair-frozen-audience.test.ts` (the relay case) and `rtc-relay-gap-repair.test.ts`
     (D530). WS needs nothing: its server answers a ranged repair per sequence to that sequence's
     audience (`ws-queue-box-server-ordered-repair.test.ts`).
+  - **A first send or repair over a layout that cannot place a recipient goes only to the
+    audience (F1).** Ruled by the maintainer, 2026-12-19, in two questions, word for word:
+    - First question: "RTC audience check (#1207), a finding from its tests: what should a sender
+      do with a message for a limited audience when it has no accepted room layout yet? Today,
+      with no layout, the first send of a message frozen to recipient b goes to every direct
+      neighbour, so neighbour c, who is not in the audience, receives the bytes too (shown red on
+      main; the code comments document it as intended fan-out). The same happens on a repair when
+      the layout cannot place every recipient." Options: "Send to in-audience neighbours, hold the
+      rest (Recommended)", "Hold the whole send", "Keep the fan-out, state the limit". Answer:
+      "Send to in-audience neighbours, hold the rest (Recommended)".
+    - On the follow-up question about the held copy, which put three options (in-audience
+      neighbours with the held recipient served only where a resend exists, hold the whole send,
+      a new per-recipient hold), the maintainer answered first: "It is hard to rule on these three
+      options until I see some evidence. Your recommendation, is it really the best one? And why?"
+    - Second question, asked with the evidence (no production caller affected; 843 joins p50
+      0.86 s max 2.3 s, draining up to 5 s, held replanning unbounded; same recovery as today in
+      every joiner case; whole-send hold ended unroutable 22 of 22 and still leaked in the
+      overlap; per-recipient hold 400–700 lines; an unmodified out-of-audience page forwards but
+      never delivers): "RTC audience check (#1207), held copy, asked again with the evidence
+      above: what should happen to a recipient the layout has no place for yet, when the message
+      is best-effort and nothing resends it?" Options: "Waiting recipient may miss best-effort
+      (Recommended)" (send only to in-audience neighbours; the unplaced recipient is served later
+      only where a resend exists (receiver/leader receipts, ordered gap repair); a message whose
+      whole audience is unplaced is held, or handed to WS on a fallback connection; a future
+      caller's best-effort message can miss a late joiner for about 1 s, unbounded if the app
+      holds replanning; 17 tests change; no current caller affected), "Same, plus WS for the whole
+      send", "Hold the whole send", "New per-recipient hold". Answer: "Waiting recipient may miss
+      best-effort (Recommended)".
+    - Built, narrowed to a layout that has an adjacency and no row for a recipient: the routing
+      decision in `resolve-al-owned-child-peer-ids.ts` sends a copy only to a neighbour that is a
+      recipient or whose subtree holds one, and `toRtcServedRecipientPeerIds` no longer counts an
+      unplaced recipient as served, so a repair copy is filtered the same way. A layout without an
+      adjacency (test fixtures only; an accepted server layout always carries one) keeps its
+      fan-out. A persisted send routed to no neighbour is held by the carrier-gap hold
+      (`to-rtc-unplaced-audience-hold.ts`) and re-planned at dequeue until a layout places a
+      recipient; on a leg with a WS fallback it is handed over, since the origin owns no ready
+      child (`isRtcOriginRouteUnavailable`); a volatile one on a plain `rtc` leg ends
+      `unroutable` (`no-route`), as a volatile send at a carrier gap does today.
+    - The limit this leaves is stated in the [ALM limits page](../../rallar-alm-limits.md#delivery-and-repeats):
+      a best-effort (`none`, `hop`, `subtree`) limited-audience send can miss a recipient the
+      layout has no row for yet.
 - Reason, as the plan states it: the copy carries the message's payload to a page outside its
   frozen audience; the receiver's own admission does not deliver it, but the bytes are on that
   page.
 - Code and tests: `packages/shared/multicast/publication/compute-rtc-repair-target-admission.ts`,
   `packages/shared/multicast/publication/rtc-signed-publication-carrier.ts`,
   `packages/shared/multicast/web-rtc-overlay-missing-recipient-repair.ts`,
+  `packages/shared/al-contracts/resolve-al-owned-child-peer-ids.ts`,
+  `packages/shared/multicast/dispatch-plan/to-rtc-served-recipient-peer-ids.ts`,
+  `packages/shared/multicast/dispatch-plan/to-rtc-unplaced-audience-hold.ts`,
+  `packages/shared/multicast/compute-rtc-origin-hop-acceptance.ts`,
+  `packages/tests/shared/multicast/rtc-unplaced-frozen-audience-dispatch.test.ts`,
   `packages/tests/shared/multicast/rtc-repair-frozen-audience.test.ts`,
   `packages/tests/shared/multicast/publication/compute-rtc-repair-target-admission.test.ts`,
   `packages/tests/shared/multicast/rtc-relay-gap-repair.test.ts`,
