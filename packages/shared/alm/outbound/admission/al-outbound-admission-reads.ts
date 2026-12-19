@@ -119,7 +119,6 @@ import {
 import {
     decodeALOutboundRoomSentFloorRow,
     toALOutboundLivePendingReportSeqs,
-    type ALOutboundHandOverRoomFloor,
     type ALOutboundRoomSentFloorRow
 } from './sequencing/al-outbound-room-sent-floor.ts';
 import {
@@ -239,7 +238,8 @@ export class ALOutboundAdmissionReads<TPrepared> {
     private readonly nowMs: () => number;
     private readonly namespace: string;
     private readonly orderingHeadNamespace: string;
-    private readonly sharesOrderingHead: boolean;
+    /** Another carrier pair of the session shares the track heads, their room floor and the report's rows. */
+    readonly sharesOrderingHead: boolean;
     private readonly supersedenceNamespace: string;
     private readonly recordingCarrierNamespace: string | undefined;
     private readonly canonicalScope: string;
@@ -1055,22 +1055,8 @@ export class ALOutboundAdmissionReads<TPrepared> {
         return toALOutboundLivePendingReportSeqs(floor, this.nowMs()).map((pending) => pending.seq);
     }
 
-    /**
-     * The floor a hand-over of `stored` puts its sequence on (`toALOutboundHandOverFloorMutation`): on a shared head,
-     * for a sent row whose admission recorded its recipients on a track; undefined for any other row.
-     */
-    async readHandOverRoomFloor(
-        session: ALAdmissionReadSession,
-        stored: ALStoredOutboundMessage
-    ): Promise<ALOutboundHandOverRoomFloor | undefined> {
-        const { orderingTrackKey: trackKey, orderingSeq: seq } = stored;
-        if (!this.sharesOrderingHead || trackKey === null || seq === null || stored.sentPositions === null) {
-            return undefined;
-        }
-        return { trackKey, seq, observed: await this.readRoomSentFloor(session, trackKey) };
-    }
-
-    private async readRoomSentFloor(
+    /** The track's room-wide sent position in the shared namespace; a caller reads it only on a shared head. */
+    async readRoomSentFloor(
         session: ALAdmissionReadSession,
         trackKey: string
     ): Promise<ALOutboundRoomSentFloorRow | undefined> {

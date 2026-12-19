@@ -1,5 +1,6 @@
 import type { ALAdmissionReadSession } from '../../al-admission-work-backend.ts';
 import type { ALOutboundAdmissionReads } from '../admission/al-outbound-admission-reads.ts';
+import type { ALStoredOutboundMessage } from '../admission/al-outbound-admission-validation.ts';
 import type { ALOutboundHandOverRoomFloor } from '../admission/sequencing/al-outbound-room-sent-floor.ts';
 import type { ALOutboundMessageEndRead } from './to-al-outbound-message-end-bundle.ts';
 
@@ -40,7 +41,23 @@ export async function readALOutboundMessageEnd<TPrepared>(
         reads.readFirstHopWait(session, msgId)
     ]);
     const handOverFloor = end.readsHandOverFloor && storedMessage !== undefined
-        ? await reads.readHandOverRoomFloor(session, storedMessage)
+        ? await readHandOverRoomFloor(reads, session, storedMessage)
         : undefined;
     return { storedMessage, clientRecord, messageVersion, pendingAck, firstHopWait, handOverFloor };
+}
+
+/**
+ * The floor a hand-over of `stored` puts its sequence on (`toALOutboundHandOverFloorMutation`): on a shared head, for a
+ * sent row whose admission recorded its recipients on a track; undefined for any other row.
+ */
+async function readHandOverRoomFloor<TPrepared>(
+    reads: ALOutboundAdmissionReads<TPrepared>,
+    session: ALAdmissionReadSession,
+    stored: ALStoredOutboundMessage
+): Promise<ALOutboundHandOverRoomFloor | undefined> {
+    const { orderingTrackKey: trackKey, orderingSeq: seq } = stored;
+    if (!reads.sharesOrderingHead || trackKey === null || seq === null || stored.sentPositions === null) {
+        return undefined;
+    }
+    return { trackKey, seq, observed: await reads.readRoomSentFloor(session, trackKey) };
 }
