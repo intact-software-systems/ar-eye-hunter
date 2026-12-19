@@ -8,8 +8,8 @@ import {
     type DistributedRunArtifactAnalysis,
     type DistributedRunArtifactRejection
 } from '@shared-test/rallar-bb-test/distributed-artifact-analysis.ts';
-import { computeLoginTiming } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/compute-login-timing.ts';
 import { computeRtcSignalingTrace } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-signaling-trace.ts';
+import { computeLoginTiming } from '@shared-test/rallar-bb-test/distributed-run-performance/compute-login-timing.ts';
 
 import {
     distributedArtifactPipelineJsonlRows,

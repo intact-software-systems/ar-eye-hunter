@@ -1,7 +1,10 @@
 import { decodeALTraceId } from '../../../shared/al-contracts/trace/al-trace-id.ts';
 import { isApiJsonObject, type ApiJsonObject } from '../../../shared/api/api-json-value.ts';
 
-import { computeDurationSummary, type DurationSummary } from './mixed-rtc/timing/compute-duration-summary.ts';
+import {
+    computeDurationSummary,
+    type DurationSummary
+} from '../distributed-artifact-analysis/mixed-rtc/timing/compute-duration-summary.ts';
 
 export const LOGIN_PHASES = [
     'ingressMs',
@@ -12,6 +15,20 @@ export const LOGIN_PHASES = [
     'responseMs',
     'otherMs'
 ] as const;
+
+export interface LoginTimingReport {
+    readonly scope: 'api-journal';
+    readonly loginRecords: number;
+    readonly httpPosts: number;
+    readonly missingTraceRecords: number;
+    readonly duplicateTraces: number;
+    readonly incompleteTraces: number;
+    readonly inconsistentTraces: number;
+    readonly paired: number;
+    readonly failed: number;
+    readonly durationMs: DurationSummary;
+    readonly phases: Readonly<Record<string, DurationSummary>>;
+}
 
 interface Trace {
     login?: ApiJsonObject;
@@ -66,7 +83,7 @@ function summarizePhase(logins: readonly ApiJsonObject[], phase: string): Durati
 }
 
 /** The sanitized journal can cover other traffic. No agent or run identity is inferred from a login. */
-export function computeLoginTiming(records: Iterable<ApiJsonObject>) {
+export function computeLoginTiming(records: Iterable<ApiJsonObject>): LoginTimingReport {
     const { traces, counts } = collectLoginTraces(records);
     const excluded = { duplicateTraces: 0, incompleteTraces: 0, inconsistentTraces: 0 };
     const logins: ApiJsonObject[] = [];

@@ -1,4 +1,3 @@
-import { LOGIN_PHASES } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/compute-login-timing.ts';
 import { decodeGroupLayoutLabel } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/decode-group-layout-label.ts';
 import {
     decodeEventLoopLagSample,
@@ -6,6 +5,7 @@ import {
     decodeVolatileDrain
 } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/decode-rtc-timing.ts';
 import { decodeRtcTopologyWork } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/decode-rtc-topology-work.ts';
+import { LOGIN_PHASES } from '../../../packages/shared-test/rallar-bb-test/distributed-run-performance/compute-login-timing.ts';
 import { decodeALTraceId } from '../../../packages/shared/al-contracts/trace/al-trace-id.ts';
 import {
     isApiJsonObject,
