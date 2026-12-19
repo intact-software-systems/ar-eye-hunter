@@ -49,7 +49,7 @@
 - Code and tests: `packages/shared/services/web-rtc-connection-service.ts`,
   `packages/shared/services/rtc-connection/rtc-failed-offer-release.ts`,
   `packages/shared/services/web-rtc-group-manager.ts`,
-  `packages/tests/shared/services/web-rtc-refused-local-offer-renegotiation.test.ts`,
+  `packages/tests/shared/services/web-rtc-connection-service-failed-offer-release.test.ts`,
   `tests/playwright/rallar-black-box/full-stack-rtc-refused-local-offer.spec.ts`
 - Source: [PR #1204](https://github.com/intact-software-systems/ar-eye-hunter/pull/1204);
   `plans/active/alm-v1-production-readiness.md`, the refused local offer note.
