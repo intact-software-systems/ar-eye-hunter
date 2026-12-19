@@ -21,6 +21,7 @@ import { decodeOutboundTestPayload, type OutboundTestPayload } from '../../../sh
 import { createResourceInboxTestStorage } from '../../queuebox/resource-inbox-test-storage.ts';
 
 import { toTestALAckPayload } from '../../../al-control-test-payloads.ts';
+import { toTestALOutboundControlAdmission } from '../../../shared/alm/to-test-al-outbound-control-admission.ts';
 
 const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.skip;
 
@@ -75,7 +76,7 @@ describe('Postgres outbound message version fences under concurrent transactions
             });
             const committing = settle(store.commitBundle(bundle));
             await expect.poll(() => readWaitingBehindGate(storage.sql, gate), WAIT_POLL).toBe(1);
-            const acknowledging = settle(control.admit(toDeliveredAck(message, 'peer-1'), 'peer', undefined));
+            const acknowledging = settle(control.admit(toTestALOutboundControlAdmission(toDeliveredAck(message, 'peer-1'), 'peer', undefined)));
             await expect.poll(() => readWaitingBehindGate(storage.sql, gate), WAIT_POLL).toBe(2);
             gate.release();
             await gate.closed;
@@ -110,7 +111,7 @@ describe('Postgres outbound message version fences under concurrent transactions
 
             const gate = holdRowGate(storage.sql);
             await gate.held;
-            const acknowledging = settle(control.admit(toDeliveredAck(message, 'peer-1'), 'peer', undefined));
+            const acknowledging = settle(control.admit(toTestALOutboundControlAdmission(toDeliveredAck(message, 'peer-1'), 'peer', undefined)));
             await expect.poll(() => readWaitingBehindGate(storage.sql, gate), WAIT_POLL).toBe(1);
             const committing = settle(store.commitBundle(bundle));
             await expect.poll(() => readWaitingBehindGate(storage.sql, gate), WAIT_POLL).toBe(2);

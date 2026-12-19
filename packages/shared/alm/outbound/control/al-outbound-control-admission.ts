@@ -62,6 +62,7 @@ import {
     type ALOutboundNotYetInSyncRetryRead
 } from '../repair-budget/compute-al-outbound-not-yet-in-sync-retry.ts';
 import { validateALOutboundControlAdmission } from '../validate-al-outbound-control-admission.ts';
+import type { ALOutboundControlAdmissionPhases } from './al-outbound-control-admission-phases.ts';
 import {
     readsALOutboundCanonicalRepairFacts,
     toALOutboundCanonicalRepairFacts
@@ -120,6 +121,18 @@ export interface CreateALOutboundControlAdmissionInput<TPrepared> {
  */
 export const AL_OUTBOUND_COMMIT_ATTEMPTS = 3;
 
+export namespace ALOutboundControlAdmission {
+    /** One peer control to admit, as its repair admission read it. */
+    export interface Input {
+        readonly msg: ALMessage;
+        readonly source: ALOutboundControlSource;
+        /** The retry a not-yet-in-sync NACK owes, from the plan its authority read; undefined for none. */
+        readonly notYetInSyncRetryPolicy: ALOutboundNotYetInSyncRetryPolicy | undefined;
+        /** Where the admission's reads, proof, commits and retained row are timed for its caller to state. */
+        readonly phases: ALOutboundControlAdmissionPhases;
+    }
+}
+
 /** Up to three conditional control admissions per call; a control whose every one lost becomes retained work. */
 export class ALOutboundControlAdmission<TPrepared> {
     private readonly clock: ALOutboundMessageRuntime.Clock;
@@ -161,27 +174,30 @@ export class ALOutboundControlAdmission<TPrepared> {
      * recipient proof is read once, for the arrival. The control parks only once every attempt lost its commit. A
      * not-yet-in-sync NACK that owes a retry commits it with the NACK, so the two land or fail as one.
      */
-    async admit(
-        msg: ALMessage,
-        source: ALOutboundControlSource,
-        notYetInSyncRetryPolicy: ALOutboundNotYetInSyncRetryPolicy | undefined
-    ): Promise<ALOutboundControlAdmissionResult> {
+    async admit(input: ALOutboundControlAdmission.Input): Promise<ALOutboundControlAdmissionResult> {
+        const { msg, source, notYetInSyncRetryPolicy, phases } = input;
         const decoded = decodeALPeerControlMessage(msg);
         if (decoded.left) {
             return { kind: 'not-handled' };
         }
         const arrival: ALOutboundControlArrival = { parsed: decoded.right!, source, notYetInSyncRetryPolicy };
-        let surface = await this.readControlAdmission({ ...arrival, nowMs: this.clock.nowMs() });
-        const recipientProof = await this.readRecipientProof(surface);
+        let surface = await phases.withDecisionRead(() =>
+            this.readControlAdmission({ ...arrival, nowMs: this.clock.nowMs() })
+        );
+        const recipientProof = await phases.withRecipientProof(() => this.readRecipientProof(surface));
         for (let attempt = 1; attempt < AL_OUTBOUND_COMMIT_ATTEMPTS; attempt += 1) {
-            const admitted = await this.admitAttempt(msg, { ...surface, recipientProof });
+            const admitted = await this.admitAttempt(msg, { ...surface, recipientProof }, phases);
             if (admitted !== 'conflict') {
                 return admitted;
             }
-            surface = await this.readControlAdmission({ ...arrival, nowMs: this.clock.nowMs() });
+            surface = await phases.withDecisionRead(() =>
+                this.readControlAdmission({ ...arrival, nowMs: this.clock.nowMs() })
+            );
         }
-        const admitted = await this.admitAttempt(msg, { ...surface, recipientProof });
-        return admitted === 'conflict' ? await this.retainPendingControl(msg, source, surface.nowMs) : admitted;
+        const admitted = await this.admitAttempt(msg, { ...surface, recipientProof }, phases);
+        return admitted === 'conflict'
+            ? await phases.withRetain(() => this.retainPendingControl(msg, source, surface.nowMs))
+            : admitted;
     }
 
     /** Who spoke a recipient's control, read once for an arrival: its in-call attempts share that authorization. */
@@ -202,7 +218,8 @@ export class ALOutboundControlAdmission<TPrepared> {
     /** One read, compute, validate and conditional write; `conflict` when the commit lost and wrote nothing. */
     private async admitAttempt(
         msg: ALMessage,
-        read: ALControlAdmissionRead
+        read: ALControlAdmissionRead,
+        phases: ALOutboundControlAdmissionPhases
     ): Promise<ALOutboundControlAdmissionResult | 'conflict'> {
         const computed = computeALOutboundControlAdmission(read, this.retention);
         const issues = validateALOutboundControlAdmission(computed);
@@ -210,14 +227,16 @@ export class ALOutboundControlAdmission<TPrepared> {
             return toALOutboundRefusedControlAdmission(issues, read.recipientProof);
         }
         const effects = this.effectStore.computeEffects(
-            await this.backend.readWithin((session) => this.effectStore.readEffects(session, toEffectWrites(computed))),
+            await phases.withDecisionRead(() =>
+                this.backend.readWithin((session) => this.effectStore.readEffects(session, toEffectWrites(computed)))
+            ),
             read.nowMs
         );
         const workIssues = this.effectStore.validateEffects(effects);
         if (workIssues.length > 0) {
             return { kind: 'rejected', reason: workIssues.map((issue) => issue.message).join('; ') };
         }
-        if (!await this.writeControlAdmission(computed, effects)) {
+        if (!await phases.withCommit(() => this.writeControlAdmission(computed, effects))) {
             return 'conflict';
         }
         for (

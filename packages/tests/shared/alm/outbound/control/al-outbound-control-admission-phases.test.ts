@@ -37,6 +37,8 @@ const PHASE_FIELDS = [
 
 interface MeasuredAdmission {
     readonly event: Extract<ALOutboundRuntimeDiagnosticsEvent, { kind: 'control-admission'; }>;
+    /** The admission store's own count of its round trips from the control's arrival to its verdict, its commits' aside. */
+    readonly readOperationsOutsideCommits: number;
 }
 
 interface AdmissionScenario {
@@ -129,24 +131,35 @@ async function measureAdmission(scenario: AdmissionScenario): Promise<MeasuredAd
         await enqueueOutboundOrThrow(runtime, message);
     }
     await waitForOutboundWorkDrained(stores);
-    advanceOnStoreOperations(stores, advance, scenario.lostWrites);
+    const readOperationsInCommits = advanceOnStoreOperations(stores, advance, scenario.lostWrites);
 
     measuring = true;
+    const readOperationsBefore = stores.admissionStore.getReadOperationCount();
     await runtime.acceptControlMessage(scenario.control, 'peer');
+    const readOperationsOutsideCommits = stores.admissionStore.getReadOperationCount() - readOperationsBefore -
+        readOperationsInCommits();
     const event = events.find((candidate) => candidate.kind === 'control-admission');
     if (event?.kind !== 'control-admission') {
         throw new Error('The admission stated no control-admission event');
     }
-    return { event };
+    return { event, readOperationsOutsideCommits };
 }
 
-/** Each store operation advances the clock by its cost; the first `lostWrites` writes lose their race after it. */
-function advanceOnStoreOperations(stores: OutboundTestStores, advance: (ms: number) => void, lostWrites: number): void {
+/**
+ * Each store operation advances the clock by its cost; the first `lostWrites` writes lose their race after it. Returns
+ * how many of the store's counted round trips its writes made.
+ */
+function advanceOnStoreOperations(
+    stores: OutboundTestStores,
+    advance: (ms: number) => void,
+    lostWrites: number
+): () => number {
     const { backend, workQueue } = stores;
     const readWithin = backend.readWithin.bind(backend);
     const write = backend.write.bind(backend);
     const enqueueIfAbsent = workQueue.enqueueIfAbsent.bind(workQueue);
     let lost = 0;
+    let readOperationsInWrites = 0;
     vi.spyOn(backend, 'readWithin').mockImplementation(async (read) => {
         advance(READ_MS);
         return await readWithin(read);
@@ -157,12 +170,19 @@ function advanceOnStoreOperations(stores: OutboundTestStores, advance: (ms: numb
             lost += 1;
             throw new ALAdmissionBackendConflictError('Another commit won the message fence first');
         }
-        return await write(transaction);
+        const readOperationsBefore = stores.admissionStore.getReadOperationCount();
+        try {
+            return await write(transaction);
+        }
+        finally {
+            readOperationsInWrites += stores.admissionStore.getReadOperationCount() - readOperationsBefore;
+        }
     });
     vi.spyOn(workQueue, 'enqueueIfAbsent').mockImplementation(async (entry) => {
         advance(RETAIN_MS);
         return await enqueueIfAbsent(entry);
     });
+    return () => readOperationsInWrites;
 }
 
 function sumPhases(event: MeasuredAdmission['event']): number {
@@ -171,7 +191,7 @@ function sumPhases(event: MeasuredAdmission['event']): number {
 
 describe('the phases of one control admission', () => {
     it('splits a committed gap NACK into its authority read, its decision reads and its one commit', async () => {
-        const { event } = await measureAdmission(toGapNackScenario(0));
+        const { event, readOperationsOutsideCommits } = await measureAdmission(toGapNackScenario(0));
 
         expect(event).toMatchObject({
             outcome: 'committed',
@@ -181,9 +201,10 @@ describe('the phases of one control admission', () => {
             commitDurationMs: WRITE_MS,
             retainDurationMs: 0,
             otherDurationMs: 0,
-            readOperationCount: 3,
+            readOperationCount: readOperationsOutsideCommits,
             commitAttemptCount: 1
         });
+        expect(readOperationsOutsideCommits).toBeGreaterThan(0);
         expect(sumPhases(event)).toBe(event.durationMs);
     });
 

@@ -46,6 +46,7 @@ import { createAvailablePublicationCryptoFixture } from './signature/publication
 import { waitForSettledOutboundWork } from './wait-for-al-outbound-work.ts';
 
 import { toTestALAckPayload, toTestALNackPayload } from '../al-control-test-payloads.ts';
+import { toTestALOutboundControlAdmission } from './alm/to-test-al-outbound-control-admission.ts';
 
 interface UndrainedOutboundRuntime {
     readonly runtime: ALOutboundMessageRuntime<OutboundTestPayload>;
@@ -388,21 +389,23 @@ describe('AL outbound durable effect lifecycle', () => {
             if (!acceptedAckDuringTimeout && await hasAckTimeoutWork(stores, [...reserved.values()])) {
                 acceptedAckDuringTimeout = true;
                 await control.admit(
-                    newALAckControlMessage(
-                        { v: 4, msgId: 'control-timeout-ack', ts: 1, senderId: 'peer-1', traceId: 'trace-al-outbound-durable-effects' },
-                        toTestALAckPayload({
-                            ackedMsgId: msg.id.msgId,
-                            originPeerId: 'self',
-                            logicalRecipientPeerId: 'peer-1',
-                            fromPeerId: 'peer-1',
-                            toPeerId: 'self',
-                            status: 'accepted',
-                            observedAtEpochMs: 1,
-                            carrier: 'ws'
-                        })
-                    ),
-                    'peer',
-                    undefined
+                    toTestALOutboundControlAdmission(
+                        newALAckControlMessage(
+                            { v: 4, msgId: 'control-timeout-ack', ts: 1, senderId: 'peer-1', traceId: 'trace-al-outbound-durable-effects' },
+                            toTestALAckPayload({
+                                ackedMsgId: msg.id.msgId,
+                                originPeerId: 'self',
+                                logicalRecipientPeerId: 'peer-1',
+                                fromPeerId: 'peer-1',
+                                toPeerId: 'self',
+                                status: 'accepted',
+                                observedAtEpochMs: 1,
+                                carrier: 'ws'
+                            })
+                        ),
+                        'peer',
+                        undefined
+                    )
                 );
             }
 
@@ -482,21 +485,23 @@ describe('AL outbound durable effect lifecycle', () => {
             expect(await commitBundle(bundle)).toBe('committed');
             expect(
                 await control.admit(
-                    newALAckControlMessage(
-                        { v: 4, msgId: 'control-conflict-ack', ts: 1, senderId: 'peer-1', traceId: 'trace-al-outbound-durable-effects' },
-                        toTestALAckPayload({
-                            ackedMsgId: msg.id.msgId,
-                            originPeerId: 'self',
-                            logicalRecipientPeerId: 'peer-1',
-                            fromPeerId: 'peer-1',
-                            toPeerId: 'self',
-                            status: 'accepted',
-                            observedAtEpochMs: 1,
-                            carrier: 'ws'
-                        })
-                    ),
-                    'peer',
-                    undefined
+                    toTestALOutboundControlAdmission(
+                        newALAckControlMessage(
+                            { v: 4, msgId: 'control-conflict-ack', ts: 1, senderId: 'peer-1', traceId: 'trace-al-outbound-durable-effects' },
+                            toTestALAckPayload({
+                                ackedMsgId: msg.id.msgId,
+                                originPeerId: 'self',
+                                logicalRecipientPeerId: 'peer-1',
+                                fromPeerId: 'peer-1',
+                                toPeerId: 'self',
+                                status: 'accepted',
+                                observedAtEpochMs: 1,
+                                carrier: 'ws'
+                            })
+                        ),
+                        'peer',
+                        undefined
+                    )
                 )
             ).toEqual({ kind: 'committed' });
             return 'conflict';

@@ -84,7 +84,8 @@ export class ALOutboundReceiptAdmission<TPrepared> {
             admitted,
             pass,
             startedAtMs,
-            settledAtMs: this.dependencies.clock.nowMs()
+            settledAtMs: this.dependencies.clock.nowMs(),
+            phases: undefined
         });
         return admitted;
     }

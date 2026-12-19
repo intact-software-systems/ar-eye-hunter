@@ -7,6 +7,7 @@ import {
     type ALOutboundRuntimeDiagnosticsSink
 } from '../al-outbound-message-runtime.ts';
 import { controlTargetMsgId } from '../compute-al-outbound-control-admission.ts';
+import type { ALOutboundControlAdmissionPhases } from './al-outbound-control-admission-phases.ts';
 import type { ALOutboundControlAdmissionResult } from './read-al-outbound-recipient-proof.ts';
 
 /**
@@ -27,6 +28,8 @@ export interface ALOutboundControlAdmissionDiagnosticInput {
     /** When the admission began, after any turn it waited for, and when its verdict settled, on the owner's clock. */
     readonly startedAtMs: number;
     readonly settledAtMs: number;
+    /** How a peer control's admission split its duration; undefined for a server's receipt or ordering report. */
+    readonly phases: ALOutboundControlAdmissionPhases | undefined;
 }
 
 /** Every carrier discards the verdict on a control, so the diagnostics sink is the only place it is kept. */
@@ -35,6 +38,7 @@ export function writeALOutboundControlAdmissionDiagnostic(
     input: ALOutboundControlAdmissionDiagnosticInput
 ): void {
     const { control, parsed, admitted, pass } = input;
+    const durationMs = Math.max(0, input.settledAtMs - input.startedAtMs);
     writeALOutboundRuntimeDiagnostic(diagnostics, {
         kind: 'control-admission',
         msgId: control.id.msgId,
@@ -74,8 +78,10 @@ export function writeALOutboundControlAdmissionDiagnostic(
         ...toALOutboundControlAdmissionRun(pass),
         ...toALMessageTrace(control),
         // After the trace, so every match above still finds the event: what the admission cost, and its turn's wait.
-        durationMs: Math.max(0, input.settledAtMs - input.startedAtMs),
-        ...(pass.kind === 'arrival' ? { turnWaitMs: Math.max(0, input.startedAtMs - pass.arrivedAtMs) } : {})
+        durationMs,
+        ...(pass.kind === 'arrival' ? { turnWaitMs: Math.max(0, input.startedAtMs - pass.arrivedAtMs) } : {}),
+        // Last, so every match above still finds the event: where that duration went.
+        ...input.phases?.toFields(durationMs)
     });
 }
 

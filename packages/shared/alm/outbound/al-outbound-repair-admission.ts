@@ -24,6 +24,7 @@ import { computeALOutboundAttemptDeadline } from './attempt-deadline/compute-al-
 import { readALOutboundSendAttemptHeld } from './attempt-deadline/read-al-outbound-send-attempt-held.ts';
 import type { ALOutboundControlSource } from './compute-al-outbound-control-admission.ts';
 import { toALOutboundAdmissionVerdict } from './compute-al-outbound-dispatch.ts';
+import { ALOutboundControlAdmissionPhases } from './control/al-outbound-control-admission-phases.ts';
 import type { ALOutboundControlAdmission, ALOutboundPendingControl } from './control/al-outbound-control-admission.ts';
 import { isALOutboundRepairAuthorityControl } from './control/is-al-outbound-expected-repair-peer.ts';
 import type { ALOutboundControlAdmissionResult } from './control/read-al-outbound-recipient-proof.ts';
@@ -145,22 +146,30 @@ export class ALOutboundRepairAdmission<TPrepared> {
             return { kind: 'not-handled' };
         }
         const control = decoded.right!;
-        const startedAtMs = this.dependencies.clock.nowMs();
-        const read = await this.readAuthorityMessage(control);
-        const admitted: ALOutboundControlAdmissionResult = await this.readRepairAuthority(control, read)
-            ? await this.dependencies.controlAdmission.admit(
-                arrival.msg,
-                arrival.source,
-                this.toNotYetInSyncRetryPolicy(control, read)
-            )
-            : { kind: 'not-handled' };
+        const { clock } = this.dependencies;
+        const phases = new ALOutboundControlAdmissionPhases({
+            nowMs: () => clock.nowMs(),
+            getReadOperationCount: () => this.admissionStore.getReadOperationCount()
+        });
+        const startedAtMs = clock.nowMs();
+        const read = await phases.withAuthorityRead(() => this.readAuthorityMessage(control));
+        const admitted: ALOutboundControlAdmissionResult =
+            await phases.withAuthorityRead(() => this.readRepairAuthority(control, read))
+                ? await this.dependencies.controlAdmission.admit({
+                    msg: arrival.msg,
+                    source: arrival.source,
+                    notYetInSyncRetryPolicy: this.toNotYetInSyncRetryPolicy(control, read),
+                    phases
+                })
+                : { kind: 'not-handled' };
         writeALOutboundControlAdmissionDiagnostic(this.dependencies.diagnostics, {
             control: arrival.msg,
             parsed: control,
             admitted,
             pass,
             startedAtMs,
-            settledAtMs: this.dependencies.clock.nowMs()
+            settledAtMs: clock.nowMs(),
+            phases
         });
         return admitted;
     }

@@ -58,6 +58,7 @@ import {
 } from './outbound-runtime-test-fixture.ts';
 
 import { toTestALNackPayload } from '../../al-control-test-payloads.ts';
+import { toTestALOutboundControlAdmission } from './to-test-al-outbound-control-admission.ts';
 
 /** The key of an admitted canonical row, which is never a direct producer row. */
 const CANONICAL_ROW_KEY = { topicId: 'AL_OUTBOUND_MESSAGE', resourceId: 'message', contextId: 'server' };
@@ -668,7 +669,7 @@ async function admitNotYetInSyncNack(
             observedAtEpochMs: 1
         })
     );
-    return await control.admit(nack, 'peer', { maxAttempts: 3, retryDelayMs: 0, expireAtTimestamp: Date.now() + 60_000 });
+    return await control.admit(toTestALOutboundControlAdmission(nack, 'peer', { maxAttempts: 3, retryDelayMs: 0, expireAtTimestamp: Date.now() + 60_000 }));
 }
 
 function createMessage() {

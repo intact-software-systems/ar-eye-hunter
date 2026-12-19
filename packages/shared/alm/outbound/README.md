@@ -1507,7 +1507,12 @@ completes its timer in the commit that admits it.
 `targetMsgId`, whether it commits or is refused. Only a receipt's diagnostic carries a `phase`
 (`admitted`, `complete` or `timed-out`), straight after `reason`; every other control's has none. Every
 `control-admission` diagnostic ends with `admission` (and a replay's `run`), then the control's own `traceId` and
-its `corrId`, so on a receipt they follow `phase`.
+its `corrId`, so on a receipt they follow `phase`, then `durationMs` and a direct admission's `turnWaitMs`. A peer
+control's diagnostic (an ACK, NACK or repair) then splits `durationMs` by phase
+([`ALOutboundControlAdmissionPhases`](./control/al-outbound-control-admission-phases.ts)):
+`authorityReadDurationMs`, `decisionReadDurationMs`, `recipientProofDurationMs`, `commitDurationMs`,
+`retainDurationMs` and the remainder `otherDurationMs`, which sum to it, then `readOperationCount` and
+`commitAttemptCount`; a server receipt's or ordering report's has none of them.
 
 Every receipt row states its `acknowledgement` settlement through `toALOutboundAcknowledgementFact`.
 Under `hop` and `subtree` the row counts next hops, so its peers are both the hop lists and the

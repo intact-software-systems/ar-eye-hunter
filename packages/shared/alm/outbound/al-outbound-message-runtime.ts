@@ -50,6 +50,7 @@ import type { ALOutboundDispatchAdmission } from './al-outbound-dispatch-admissi
 import { controlTargetMsgId, type ALOutboundControlSource } from './compute-al-outbound-control-admission.ts';
 import type { ALOutboundComputedDto } from './compute-al-outbound-dispatch.ts';
 import type { ALOutboundCongestionDrop } from './congestion/to-al-outbound-congestion-drop.ts';
+import type { ALOutboundControlAdmissionPhases } from './control/al-outbound-control-admission-phases.ts';
 import type { ALOutboundControlAdmissionResult } from './control/read-al-outbound-recipient-proof.ts';
 import type { ALOutboundRecipientAuthentication } from './control/read-al-outbound-recipient-proof.ts';
 import type { ALOutboundReceiptConfirmationDiagnostic } from './control/to-al-outbound-receipt-confirmation-diagnostic.ts';
@@ -481,6 +482,11 @@ export type ALOutboundRuntimeDiagnosticsEvent =
              */
             turnWaitMs?: number;
         }>
+        /**
+         * Where a peer control's admission spent its `durationMs`; present together exactly when the control is a peer's
+         * (an ACK, NACK or repair), and absent for a server's receipt or ordering report, whose admission is not split.
+         */
+        & Partial<ALOutboundControlAdmissionPhases.Fields>
         /** The control's own trace and correlation; a receipt and an ACK carry the trace of the message they answer. */
         & ALMessageTrace
     )

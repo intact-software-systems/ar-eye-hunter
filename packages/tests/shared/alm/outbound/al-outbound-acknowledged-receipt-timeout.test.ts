@@ -26,6 +26,7 @@ import {
 import type { OutboundTestPayload } from '../outbound-test-payload.ts';
 
 import { toTestALAckPayload, toTestALNackPayload } from '../../../al-control-test-payloads.ts';
+import { toTestALOutboundControlAdmission } from '../to-test-al-outbound-control-admission.ts';
 
 const NAMESPACE = 'outbound-acknowledged-receipt';
 const ACK_TIMEOUT_MS = 2_000;
@@ -271,7 +272,7 @@ async function acknowledgeFromAnotherRuntime(
         carrier: 'ws',
         recipientAuthentication: { kind: 'carrier' }
     });
-    expect(await otherRuntime.admit(toAck(msg, recipientPeerId), 'trusted-server', undefined)).toEqual({ kind: 'committed' });
+    expect(await otherRuntime.admit(toTestALOutboundControlAdmission(toAck(msg, recipientPeerId), 'trusted-server', undefined))).toEqual({ kind: 'committed' });
 }
 
 function toAck(msg: ALMessage, recipientPeerId: string): ALMessage {
