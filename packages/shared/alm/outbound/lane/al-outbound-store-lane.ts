@@ -203,6 +203,7 @@ export class ALOutboundStoreLane<TPrepared> {
             admissionStore: stores.admissionStore,
             commitDispatchPlans: (dispatches) => this.commitAllSettled(dispatches),
             sendSignal: input.sendControls.signal,
+            getClaimSignal: (key) => this.work.getClaimSignal(key),
             settlements,
             timing: runtime.dequeueTiming
         });
@@ -554,16 +555,18 @@ export class ALOutboundStoreLane<TPrepared> {
 
     /**
      * A watched row stays watched through its claim's attempt; a row released held or for a retry is watched anew,
-     * including one whose attempt threw, which the work loop releases as a retry.
+     * including one whose attempt threw, which the work loop releases as a retry. A claim the work loop lost is
+     * watched the same way, though its release is discarded: the row's next claim takes it from the watch, and a row
+     * no claim takes by its deadline is stated expired.
      */
     private async settleOutboundClaim(settlement: ALOutboundClaimAttemptSettlement): Promise<ALWorkAttemptResult> {
         const { heldSendDeadlines } = this.input;
-        const workKey = toKeyAsString(settlement.claim.entry.key);
-        heldSendDeadlines?.startAttempt(workKey);
+        const { key } = settlement.claim.entry;
+        const heldAttempt = heldSendDeadlines?.startAttempt(toKeyAsString(key));
         try {
             const settled = await settleALOutboundClaim({
                 ...settlement,
-                claimRun: this.work.getClaimRun(settlement.claim.entry.key),
+                claimRun: this.work.getClaimRun(key),
                 capture: this.input.runtime.receiptWorkCapture,
                 readNowMs: () => this.input.runtime.workClock.nowMs(),
                 timed: this.input.runtime.diagnostics !== undefined,
@@ -573,15 +576,11 @@ export class ALOutboundStoreLane<TPrepared> {
             if (settled.kind === 'threw') {
                 throw settled.error;
             }
-            heldSendDeadlines?.settleAttempt(workKey, settlement.observed.heldSend, settled.result);
+            heldAttempt?.settle(settlement.observed.heldSend, settled.result);
             return settled.result;
         }
         catch (error) {
-            heldSendDeadlines?.settleAttempt(
-                workKey,
-                settlement.observed.heldSend,
-                toALWorkFailureOutcome(toError(error))
-            );
+            heldAttempt?.settle(settlement.observed.heldSend, toALWorkFailureOutcome(toError(error)));
             throw error;
         }
     }
@@ -725,7 +724,7 @@ export class ALOutboundStoreLane<TPrepared> {
                     canonicalMessage,
                     sentPositions: payload.sentPositions,
                     deferReceiptObservation,
-                    signal,
+                    signal: AbortSignal.any([signal, this.work.getClaimSignal(effect.entry.key)]),
                     expiresAtMs: effect.expireAtTimestamp,
                     leaseUntilMs: effect.leaseUntilMs
                 },

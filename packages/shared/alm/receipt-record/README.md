@@ -394,15 +394,17 @@ sends of those two bullets each state one, so they take the ordered inbound path
   second from one sender at +0 and +5 ms, and fell behind at 30 a second at +5 ms (the manual suite
   `packages/tests/shared-server/integration/postgres/edge-order-measurement/`, run on `main` on 2026-11-27, with no
   browser).
-- **A batch stops handing on at half its lease.** A claim's work row stays reserved until its batch ends, so a batch
-  that runs longer than its 10 s lease lets another instance claim the rows it completed early: an ordered one reads
-  `completed` and is not dispatched again, an unordered one is handed to the application a second time. A batch hands
+- **A batch stops handing on at half its lease.** A claim's work row stays reserved until its batch ends. Before #1203
+  a batch that ran longer than its 10 s lease let another instance claim the rows it completed early: an ordered one
+  read `completed` and was not dispatched again, an unordered one was handed to the application a second time. The work
+  loop now renews every claim it holds at half the lease, so that takes a renewal that is missed or loses
+  ([limits](../../../../docs/rallar-alm-limits.md#delivery-and-repeats)). A batch hands
   nothing on once it has run 5 s, half its lease, counted from before its first reservation. That stops new hand-ons,
   not the claims the batch already holds, so a batch ends by about 5 s plus the time those claims take:
   at +10 ms a statement, in three runs, 44 of the 61 batches that handed on ran past 5 s, the longest 6.07 s with 13
   claims, and none came near the lease (before the bound, 21 of 33 batches held 16 claims and the five longest of each
-  run took 7.3 to 8.0 s). A page of a batch's own 16 claims, with no hand-on, still passes the lease on a database
-  slow enough (about 0.6 s a claim); that is older than the hand-on. The bound costs ordered latency where the
+  run took 7.3 to 8.0 s). A page of a batch's own 16 claims, with no hand-on, still outlasts the lease on a database
+  slow enough (about 0.6 s a claim), renewed as it runs; that is older than the hand-on. The bound costs ordered latency where the
   hand-on carried the load: at +10 ms every message still completed, but the recipients' read p50 was 8.6 to 10.7 s
   against 7.2 and 8.1 s before it, later in every run, and one track at 4 a second ended further behind (above). It
   trades later ordered messages, on a saturated database and for a track past its rate, for a wider margin under the

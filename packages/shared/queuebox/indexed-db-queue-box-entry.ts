@@ -55,6 +55,12 @@ export type ComputedIndexedDbQueueMutation =
     | ComputedIndexedDbQueueUnconditionalDelete
     | ComputedIndexedDbQueueUnconditionalPut;
 
+/** The mutations one revision-guarded write commits, and what the write returns once they commit. */
+export interface IndexedDbQueueComputedWrite<Result> {
+    readonly mutations: readonly ComputedIndexedDbQueueMutation[];
+    readonly result: Result;
+}
+
 export function computeIndexedDbQueuePut(
     stored: StoredResourceEntry | undefined,
     entry: ResourceEntry

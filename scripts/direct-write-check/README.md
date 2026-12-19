@@ -112,9 +112,9 @@ check holds each exception to what its approval and conditions say and to the wr
   writes, wiring imports, row families), [transaction-opener-facts.mjs](./transaction-opener-facts.mjs),
   [sql-write-facts.mjs](./sql-write-facts.mjs) (SQL write files, root handles fed into writes, to a fixed point),
   [repository-write-facts.mjs](./repository-write-facts.mjs) (root repository writes and their callers to a fixed point)
-  and [queue-write-facts.mjs](./queue-write-facts.mjs) (queue row writes, claims and releases on a queue-typed receiver,
-  and the retain, claims and release of the ALM work-queue port: the guard of the transport admission path, so a new
-  caller of a store's work queue is a new surface).
+  and [queue-write-facts.mjs](./queue-write-facts.mjs) (queue row writes, claims, renewals and releases on a
+  queue-typed receiver, and the retain, claims and release of the ALM work-queue port: the guard of the transport
+  admission path, so a new caller of a store's work queue is a new surface).
 - [compute-direct-write-exception-facts.mjs](./compute-direct-write-exception-facts.mjs) computes, for each owner
   `path#Class.method` an exception's writes name: every call site that resolves to one of the method's declarations
   (overloads included), the methods of its own class it calls on `this`, and the number of its calls, by method, of a
