@@ -223,6 +223,8 @@ export function TravelWorkshop(props: TravelWorkshopProps) {
                 : (
                     <div className="recipe-editor" data-compare={!!comparison || !back}>
                         <MotionPreview
+                            key={name}
+                            steerable
                             studio={studio}
                             item={model}
                             choice={name === 'Fly' ? 'Fly' : 'Drive'}

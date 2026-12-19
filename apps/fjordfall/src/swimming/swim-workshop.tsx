@@ -7,6 +7,7 @@ import {
     useState
 } from 'react';
 
+import { setAbility } from '../abilities/ability.ts';
 import type { Gait, TravelControl } from '../abilities/travel-design.ts';
 import { TravelWorkshop } from '../abilities/travel-workshop.tsx';
 import { WorkshopFeedback } from '../controls/actions/studio-notice.tsx';
@@ -133,6 +134,17 @@ export function SwimWorkshop(props: WorkshopProps) {
     );
 }
 
+// The source keeps its dry controls. Only the released copy follows swimming rules.
+function swimmingCopy(item: WorldObject) {
+    let copy = item;
+    for (const name of item.abilities?.enabled ?? []) {
+        if (name === 'Fly' || name === 'Drive' || name === 'Float') {
+            copy = setAbility(copy, name, false);
+        }
+    }
+    return copy;
+}
+
 function useWorkshop(props: SessionProps) {
     const { studio, item: source } = props;
     const [choice, chooseMotion] = useState<QuickMotion>();
@@ -145,7 +157,10 @@ function useWorkshop(props: SessionProps) {
     const drawing = draft === source ? draftSource : undefined;
     const navigation = useWorkshopNavigation(source, !!editing, props.close);
     const { target, route, history, finEdit } = navigation;
-    const model = useMemo(() => designSwimmer(source, design, drawing), [source, design, drawing]);
+    const model = useMemo(() => {
+        const drawingModel = designSwimmer(source, design, drawing);
+        return editing ? drawingModel : swimmingCopy(drawingModel);
+    }, [source, design, drawing, editing]);
     const item = useMemo(() => finEdit ? { ...model, swimDesign: finEdit.design } : model, [model, finEdit]);
     const [paused, setPaused] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 

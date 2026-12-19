@@ -177,3 +177,18 @@ it('keeps turning wings visible while the whole drawing spins', () => {
         material.dispose();
     }
 });
+
+it('turns a rehearsal left or right on request without changing the original', () => {
+    const before = structuredClone(boot);
+    function tryTurn(turn: number) {
+        const demo = new AbilityDemo(world, boot, 'Drive');
+        const control = { ...idleInput, move: 1, turn };
+        let frame = demo.advance(.1, 1, control);
+        for (let i = 0; i < 10; i++) {
+            frame = demo.advance(.1, 1, control);
+        }
+        return frame.poses.find((p) => p.id === boot.id)!;
+    }
+    expect(Math.abs(tryTurn(1).x - tryTurn(-1).x)).toBeGreaterThan(.25);
+    expect(boot).toEqual(before);
+});

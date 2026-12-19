@@ -2,7 +2,8 @@ import { createTestCourse } from '../play/create-test-course.ts';
 import {
     idleInput,
     SoloPlay,
-    type PlayFrame
+    type PlayFrame,
+    type PlayInput
 } from '../play/solo-play.ts';
 import { eyeHeight } from '../play/visibility.ts';
 import { computePreviewBounds, computePreviewDistance } from '../scene/camera/camera-fit.ts';
@@ -100,12 +101,14 @@ export class AbilityDemo {
     get result() {
         return this.session.trialSuccess;
     }
-    advance(seconds: number, aspect = 1): PlayFrame {
+    advance(seconds: number, aspect = 1, steering?: PlayInput): PlayFrame {
         this.elapsed += Math.min(.1, seconds);
         const sounds: PlayFrame['sounds'][number][] = [];
-        while (!this.complete && this.elapsed >= 1 / 60) {
+        while ((steering || !this.complete) && this.elapsed >= 1 / 60) {
             this.elapsed -= 1 / 60;
-            const input = demoInput(this.name, this.frame.tick, this.world.objects[0]);
+            const input = steering && (this.name === 'Drive' || this.name === 'Fly')
+                ? { ...steering }
+                : demoInput(this.name, this.frame.tick, this.world.objects[0]);
             if (this.name === 'Move' && this.world.objects[0].abilities?.rideable) {
                 input.interact = this.frame.tick === 0;
             }

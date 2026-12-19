@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { travelParts } from '../../../../apps/fjordfall/src/abilities/travel-parts.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { moveObjects } from '../../../../apps/fjordfall/src/play/move-objects.ts';
 import { createPlayObjects } from '../../../../apps/fjordfall/src/play/session/create-play-objects.ts';
@@ -99,4 +100,27 @@ it('stops over deep water before a solid creation blocks the landing', () => {
     expect(swimmer.box.x).toBeLessThan(.05);
     expect(swimmer.altitude).toBeCloseTo(-1.72);
     expect(swimmer.breach).toBeUndefined();
+});
+
+it('keeps winged fish over safe water during manual flight and returns to the same route', () => {
+    const hybrid = {
+        ...fish,
+        travelDesign: { version: 1 as const, wings: travelParts.wings },
+        swim: { ...fish.swim!, mode: 'Follow path' as const, route: [{ x: 2, z: 0, depth: .1 }] }
+    };
+    const control = { id: fish.id, mode: 'Become' as const };
+    const play = new SoloPlay({ ...bay, objects: [hybrid] });
+    let high = 0;
+    for (let i = 0; i < 360; i++) {
+        const pose = play.advance(1 / 60, { ...idleInput, lift: 1, move: 1 }, control).poses[0];
+        high = Math.max(high, pose.y);
+        expect(pose.x).toBeGreaterThan(-5);
+    }
+    expect(high).toBeGreaterThan(1);
+    let returned = high;
+    for (let i = 0; i < 420; i++) {
+        returned = play.advance(1 / 60, idleInput).poses[0].y;
+    }
+    expect(returned).toBeLessThan(-1);
+    expect(hybrid.swim.route).toEqual([{ x: 2, z: 0, depth: .1 }]);
 });

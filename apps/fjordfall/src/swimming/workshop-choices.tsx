@@ -192,6 +192,11 @@ function SwimSettings({ source, editFin, design, setDesign, recipe, change, setS
     const fits = useMemo(() => !world.game && !!resolveSwimFit(world, item), [world, item]);
     return (
         <div className="swim-settings">
+            {item.travelDesign?.wings && (
+                <small>Become fish, then hold Rise to fly over water. Dive to swim again.</small>
+            )}
+            {source.abilities?.enabled.some((name) => name === 'Drive' || name === 'Fly' || name === 'Float') &&
+                <small>The swimming copy keeps its parts. Your original keeps its travel controls.</small>}
             <SwimmerParts
                 openFin={() => editFin(startFinEdit(source))}
                 item={source}
@@ -218,7 +223,14 @@ function SwimSettings({ source, editFin, design, setDesign, recipe, change, setS
                         Place in water<small aria-hidden="true">{world.name}</small>
                     </button>
                 )
-                : <small>Your copy needs water. Choose a world with a clear swim spot.</small>}
+                : (
+                    <>
+                        <small>Your copy needs water. Choose a world with a clear swim spot.</small>
+                        <button onClick={() => choose('Blank world')}>
+                            Make a pond<small aria-hidden="true">New editable world</small>
+                        </button>
+                    </>
+                )}
             <button className={fits ? undefined : 'primary'} onClick={() => setStep(2)}>Choose world</button>
         </div>
     );

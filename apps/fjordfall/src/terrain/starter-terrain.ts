@@ -8,10 +8,10 @@ export function starterTerrain(name: Terrain['landscape']) {
 
 export function swimStarter(name: Terrain['landscape']): Terrain {
     const terrain = starterTerrain(name);
-    if (name !== 'Sky Islands') {
+    if (name !== 'Sky Islands' && name !== 'Blank world') {
         return terrain;
     }
-    // Leave two layers of rock below the pond and a dry bank before spawn at z=9.
+    // Leave a dry bank before spawn at z=9.
     const edits: Record<string, TerrainMaterial> = {};
     for (let x = -10; x <= 10; x++) {
         for (let z = -7; z <= 7; z++) {

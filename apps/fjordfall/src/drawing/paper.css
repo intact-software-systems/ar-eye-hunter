@@ -15,7 +15,7 @@
     .drawing > .swatches:has(.paper-toggle) { gap: 2px; padding-inline: 0; }
     .drawing > .swatches:has(.paper-toggle) select[aria-label=Material] {
         min-width: 0;
-        width: 52px;
+        width: 100px;
         appearance: none;
         padding: 1px;
         font-size: 13px;
@@ -25,7 +25,7 @@
 }
 @media (orientation: portrait) and (max-width: 422px) {
     .drawing > .swatches:has(.paper-toggle) { width: calc(100% + 12px); max-width: none; gap: 0; }
-    .drawing > .swatches:has(.paper-toggle) select[aria-label=Material] { width: 50px; }
+    .drawing > .swatches:has(.paper-toggle) select[aria-label=Material] { width: clamp(48px, 100vw - 272px, 100px); }
 }
 @media (orientation: portrait) and (max-width: 375px) {
     .drawing > .swatches:has(.brush-width):has(.paper-toggle) select:is(.brush-width,[aria-label=Material]) { width: 44px; appearance: none; padding: 1px; }
@@ -37,4 +37,11 @@
     .drawing > .swatches:has(.open-materials) select { min-width: 0; }
     .drawing > .swatches:has(.brush-width):has(.paper-toggle) .paper-toggle { grid-column: 1; grid-row: 2; }
     .drawing > .swatches:has(.brush-width):has(.paper-toggle) .colour-strip { margin-left: 48px; min-width: 132px; }
+}
+@media (orientation: portrait) and (min-width: 376px) and (max-width: 469px) {
+    /* Leave a visible swatch between both arrows when brush width joins the palette. */
+    .drawing > .swatches:has(.brush-width):has(.paper-toggle) .colour-strip { min-width: 132px; flex-basis: 132px; }
+    .drawing > .swatches:has(.brush-width):has(.paper-toggle) select[aria-label=Material] {
+        width: clamp(84px, 100vw - 292px, 100px);
+    }
 }

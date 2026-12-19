@@ -357,3 +357,25 @@ dialog.swim-workshop[open]:has(.fin-editor) { padding:12px; gap:8px; scroll-padd
     z-index: 4;
     background: var(--ui-panel, #101f2e);
 }
+.motion-preview .rehearsal { flex-wrap: wrap; gap: 4px; }
+
+@media (max-width: 949px) and (min-height: 481px) {
+    dialog.swim-workshop[open]:has(.swim-settings) {
+        display: grid;
+        grid-template-rows: auto minmax(140px, 1fr) minmax(168px, 46dvh);
+        height: 96dvh;
+        max-height: 96dvh;
+        padding: 8px;
+        gap: 6px;
+    }
+    .swim-workshop:has(.swim-settings) .swim-window { min-height: 0; }
+    .swim-workshop .swim-settings {
+        min-height: 0;
+        overflow-y: auto;
+        padding-inline: 2px;
+        gap: 6px;
+        scroll-padding-bottom: 54px;
+    }
+    .swim-settings > button.primary { position: sticky; bottom: 0; }
+    .swim-settings > small { order: -1; }
+}

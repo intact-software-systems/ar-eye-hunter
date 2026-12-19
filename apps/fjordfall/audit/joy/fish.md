@@ -81,3 +81,29 @@ WebKit and Chromium runs passed, including the earlier skyline test.
 ![The same preview after rotating](placement568.jpg)
 ![Actions below the swimmer](live320.jpg)
 ![The same actions above the swimmer in landscape](live568.jpg)
+
+## Distant pool and dry world
+
+![A hand-drawn fish at the eastern pool](east.jpg)
+![A reversible preview of My pond](pond.png)
+
+The matched WebKit repeat completed all twelve scripts in 49 seconds.
+From Make 3D the distant swim now takes seven actions. **Place in water**
+replaces Choose world → My worlds → Moon lake. The extra trip across
+the map still takes Choose area → map tap → Preview here. All six
+swimmers still saved in the eastern pool at x = 48.5 after offline
+reload. The optional chart remained part of the replay. The faster local
+case from Swim is Place in water → tap → Let it swim!
+
+When a current world cannot fit a swimmer, **Make a pond** previews a
+separate editable landscape. It uses the existing four-block-deep pond
+geometry on a new blank terrain. Cancel leaves the original alone.
+Confirmation creates My pond with a swimming copy. This avoids digging
+into a house, an adventure or a shared world. Other objects from the
+source world stay there. Regular blank projects still start dry.
+
+The first terrain test found no water. After the change, all 43 shore,
+terrain and release checks passed. WebKit and touch Chromium both
+cancelled, accepted and reopened the original with matching contents
+and distinct world IDs. The existing preview-speed test passed in both
+engines. Shared-room release remains unavailable.

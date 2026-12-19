@@ -340,3 +340,9 @@
 @media (max-width: 380px), (orientation: landscape) and (max-width: 650px) {
     .surface-choice > span { display:none; }
 }
+
+/* Keep the depth adjustment beside the shape preview, before the longer tool list. */
+.workshop-tools:has(.shape-actions) > label:has(> input[type=range]) {
+    order: -1;
+    min-height: 44px;
+}

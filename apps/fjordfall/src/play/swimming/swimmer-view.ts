@@ -81,6 +81,11 @@ export function steerSwimmer(body: PlayObject, input: PlayInput, step: number) {
         x: body.box.x - distance * Math.cos(yaw),
         z: body.box.z + distance * Math.sin(yaw)
     };
+    // A flying fish can always dive back into the water directly beneath it.
+    if (body.item.travelDesign?.wings && (input.lift || body.altitude > -body.bounds.height)) {
+        const lift = (input.lift ?? 0) * step * 3;
+        return { box, altitude: Math.min(4, body.altitude + lift) };
+    }
     // A diver returns gradually to neutral depth after the player lets go.
     const depth = Math.max(.05, Math.min(.3, .12 * body.physics.weight));
     const restore = (-body.bounds.height - depth - body.altitude) * (1 - Math.exp(-step * 2));

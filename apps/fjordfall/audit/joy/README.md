@@ -44,3 +44,40 @@ existing volume and placement checks. Back returns to Draw, Build reopens
 the parked preview, and Continue restores it offline. Cancel still discards
 placement. The existing workspace stores the draft and preview. Browser
 history only handles navigation.
+
+## Shape, rehearsal and return
+
+| Depth after reopening Shape | Steering a winged trout |
+| --- | --- |
+| ![Depth above the longer tool list](depth.jpg) | ![Manual flight on the practice course](climb.jpg) |
+
+At 320 and 390 the longer tool list pushed Depth out of reach. Putting
+the slider first restored both checks. The swimming preview and its
+controls now occupy separate rows in portrait so scrolling the controls
+leaves the fish visible. The old and new Back buttons initially had the
+same accessible name. Back one stage distinguishes the underlying editor
+from the dialog. Both affected return journeys passed on rerun.
+
+The practice course already runs a private simulation. The steering test
+first measured zero difference between left and right. Take control now
+feeds the selected movement into that simulation. Watch demo and Restart
+preview both clear the controls. An independent review found that the
+automatic 3.5 second loop also reset a manual trip. Manual steering now
+runs until the maker stops it.
+
+### 02 and 13 · Change movement
+
+Previously a drawing with travel enabled could reach “Remove other movement
+before swimming”. The new swimming copy keeps its painted parts. Its
+original retains the driving, flying or floating controls. Try Fly →
+Keep for later → Bring to life → Swim. Release the winged copy and choose
+Become fish. Hold Rise to fly over water and Dive to return. The flight
+stays over a valid landing area, up to four metres above the surface.
+Leaving control returns the swimmer to the water before its rest schedule
+takes over. Dry land travel uses the original. A dive never rewrites a
+saved route.
+
+The first steering and flight tests failed before implementation. Eight
+framing and five swimming tests passed after the first corrections.
+Six WebKit journeys passed together including the flying copy, the
+steering controls, the offline return and the rotated play controls.

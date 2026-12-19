@@ -100,3 +100,27 @@ test('keep dive and confirmation within reach while rotating the placement previ
         await picture(page, 'lake-' + viewport.width);
     }
 });
+
+test('leave the dry original alone when cancelling or accepting an editable pond', async ({ page }) => {
+    await page.goto('/#studio');
+    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Swim', 'Make a pond']) {
+        await button(page, name).click();
+    }
+    await expect(page.getByText(/Preview · My pond ·/)).toBeVisible();
+    await picture(page, 'pond');
+    await button(page, 'Cancel').click();
+    const before = (await worldFile(page)).world;
+    expect(before.objects).toEqual([]);
+    await expect(button(page, 'My pond · 0 objects')).toHaveCount(0);
+    await button(page, 'Close').click();
+    for (const name of ['Bring to life', 'Swim', 'Make a pond', 'Release fish', 'Edit world']) {
+        await button(page, name).click();
+    }
+    const pond = (await worldFile(page)).world;
+    expect(pond.name).toBe('My pond');
+    expect(pond.id).not.toBe(before.id);
+    expect(pond.terrain?.edits['0,-4,0']).toBe('Water');
+    expect(pond.objects[0].swim?.mode).toBe('Free swim');
+    await button(page, 'Fjordfall · 0 objects').click();
+    expect((await worldFile(page)).world).toEqual(before);
+});

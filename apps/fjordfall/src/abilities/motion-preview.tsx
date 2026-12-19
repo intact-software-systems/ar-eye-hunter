@@ -1,9 +1,11 @@
 import {
     useCallback,
     useMemo,
+    useRef,
     useState
 } from 'react';
 
+import { idleInput, type PlayInput } from '../play/solo-play.ts';
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import type { FjordScene } from '../scene/fjord-scene.ts';
 import { PreviewCanvas } from '../scene/preview-canvas.tsx';
@@ -12,22 +14,46 @@ import type { TravelControl } from './travel-design.ts';
 
 interface MotionPreviewProps extends RuleFocus {
     readonly choice: MotionDemo | TravelControl | 'Pick up' | 'Move';
+    readonly steerable?: boolean;
     readonly label?: string;
 }
 
-export function MotionPreview({ studio, item, choice, label }: MotionPreviewProps) {
+export function MotionPreview({ studio, item, choice, label, steerable }: MotionPreviewProps) {
     const { world } = studio.snapshot();
     const [paused, pause] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    const demo = useMemo(() => new AbilityDemo(world, item, choice), [world, item, choice]);
+    const steering = useRef<PlayInput | undefined>(undefined);
+    const [manual, control] = useState(false);
+    const [direction, select] = useState('');
+    const [restart, reset] = useState(0);
+    function pilot(enabled: boolean) {
+        steering.current = enabled ? idleInput : undefined;
+        control(enabled);
+        select('');
+        reset((n) => n + 1);
+        if (enabled) {
+            pause(false);
+        }
+    }
+    function steer(name: string) {
+        select(name);
+        steering.current = {
+            ...idleInput,
+            move: name === 'Stop' ? 0 : 1,
+            turn: name === 'Turn left' ? -1 : name === 'Turn right' ? 1 : 0,
+            lift: name === 'Climb' ? 1 : name === 'Descend' ? -1 : 0
+        };
+        pause(false);
+    }
+    const demo = useMemo(() => new AbilityDemo(world, item, choice), [world, item, choice, restart]);
     const start = useCallback((scene: FjordScene) => {
         let run = demo;
         scene.show(run.world.objects, '', false);
         return (seconds: number) => {
-            if (run.complete && seconds) {
+            if (!steering.current && run.complete && seconds) {
                 run = new AbilityDemo(world, item, choice);
             }
             const pilot = choice === 'Drive' || choice === 'Fly' ? choice : undefined;
-            scene.play(run.advance(seconds, scene.aspect), seconds, { pilot });
+            scene.play(run.advance(seconds, scene.aspect, steering.current), seconds, { pilot });
             if (!seconds) {
                 scene.freezePreview();
             }
@@ -45,6 +71,33 @@ export function MotionPreview({ studio, item, choice, label }: MotionPreviewProp
                     quality={studio.graphics.choice}
                 />
             </div>
+            {steerable && (
+                <div className="row rehearsal" role="group" aria-label="Try steering">
+                    <button aria-pressed={manual} onClick={() => pilot(!manual)}>
+                        {manual ? 'Watch demo' : 'Take control'}
+                    </button>
+                    {manual && (
+                        <>
+                            {[
+                                'Turn left',
+                                'Forward',
+                                'Turn right',
+                                ...choice === 'Fly' ? ['Climb', 'Descend'] : [],
+                                'Stop'
+                            ].map((name) => (
+                                <button
+                                    key={name}
+                                    aria-pressed={direction === name}
+                                    onClick={() => steer(name)}
+                                >
+                                    {name}
+                                </button>
+                            ))}
+                            <button onClick={() => pilot(true)}>Restart preview</button>
+                        </>
+                    )}
+                </div>
+            )}
             <button onClick={() => pause(!paused)}>{paused ? 'Resume preview' : 'Pause preview'}</button>
         </div>
     );

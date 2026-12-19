@@ -125,7 +125,12 @@ export function prepareIsland({ studio, item, selected }: IslandInput, destinati
         fit,
         size: smaller ? fit.scale * 100 + '%' : undefined,
         island: typeof destination === 'string'
-            ? { ...copy.right, terrain, name: projectName(terrain.landscape, worlds), objects: [] }
+            ? {
+                ...copy.right,
+                terrain,
+                name: projectName(destination === 'Blank world' ? 'My pond' : terrain.landscape, worlds),
+                objects: []
+            }
             : destination,
         fish
     };

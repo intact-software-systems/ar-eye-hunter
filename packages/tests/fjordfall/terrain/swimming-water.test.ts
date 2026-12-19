@@ -112,3 +112,11 @@ it('finds clear sites near a distant lake without searching the whole world or r
     }
     expect(lagoonSites(lake, search, [{ x: 110.5, z: 4, radius: 5 }])).toEqual([]);
 });
+
+it('offers a release pond without flooding the blank terrain starter', () => {
+    const pond = swimStarter('Blank world');
+    expect(validateTerrain(pond)).toBe('');
+    expect(terrainCell(pond, { x: 0, y: -4, z: 0 })).toBe('Water');
+    expect(lagoonSites(pond, fish).length).toBeGreaterThan(0);
+    expect(starterTerrain('Blank world').edits).toEqual({});
+});

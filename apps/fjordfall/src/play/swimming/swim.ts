@@ -78,6 +78,14 @@ export function swim(body: PlayObject, context: SwimContext) {
     if (!space.terrain || !settings) {
         return;
     }
+    const landing = -body.bounds.height - .12;
+    if (
+        body.item.travelDesign?.wings && !body.breach && context.steering?.id !== body.item.id &&
+        body.altitude > landing
+    ) {
+        body.altitude = Math.max(landing, body.altitude - 3 * step);
+        return;
+    }
     const { schedule } = settings;
     if (schedule && !body.breach && context.steering?.id !== body.item.id && context.feeding?.id !== body.item.id) {
         const active = Math.round(schedule.activeSeconds / step);
@@ -96,11 +104,18 @@ export function swim(body: PlayObject, context: SwimContext) {
             body.swimTicks++;
         }
         const next = steerSwimmer(body, input, step);
-        if (canSwim(body, space, next)) {
-            body.box = drift(body, context, next);
+        const flying = !!body.item.travelDesign?.wings && next.altitude > landing;
+        if (canSwim(body, space, flying ? { box: next.box, altitude: landing } : next)) {
+            body.box = flying ? next.box : drift(body, context, next);
             body.altitude = next.altitude;
         }
         else {
+            if (
+                body.item.travelDesign?.wings && next.altitude < body.altitude &&
+                canSwim(body, space, { box: body.box, altitude: Math.min(next.altitude, landing) })
+            ) {
+                body.altitude = next.altitude;
+            }
             turnInPlace(body, space, next.box.yaw);
         }
         return;
