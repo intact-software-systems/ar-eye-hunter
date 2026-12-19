@@ -1,15 +1,18 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { newALBroadcastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 
 import {
     acceptMeshLayout,
-    createLayoutMesh,
-    exchangeUntilQuiet,
-    toOpenEdgePeerIds,
+    createLatePlacedUMesh,
+    exchangeInto,
+    LATE_PLACED_U_SESSION_IDS,
+    readCarryingEdges,
+    readCopyCountTo,
     toPromotedLayout,
+    U_BELOW_B,
+    WHOLE_EXCHANGE,
     type LayoutMesh,
-    type SessionNextHops,
     type TransportCopy
 } from './rtc-layout-mesh-fixture.ts';
 import { createOriginSnapshot, ORIGIN_ROOM, toOriginDirectedSnapshot, useFakeClock } from './rtc-origin-overlay-fixture.ts';
@@ -20,9 +23,6 @@ import { createOriginSnapshot, ORIGIN_ROOM, toOriginDirectedSnapshot, useFakeClo
  * of that message (an ordered gap repair, or the receipt's ack-timeout retry) reaches `b` again, and `b` must pass it
  * down to `u`, since `u` is in the message's frozen audience.
  */
-const UNPLACING_U: SessionNextHops = { a: ['b'], b: ['a', 'c', 'd'], c: ['b'], d: ['b'] };
-const U_BELOW_B: SessionNextHops = { a: ['b'], b: ['a', 'c', 'd', 'u'], c: ['b'], d: ['b'], u: ['b'] };
-const SESSIONS = ['a', 'b', 'c', 'd', 'u'];
 
 /** Inside each send's 30 s deadline, and past the receipt's retry budget. */
 const SETTLE_MS = 15_000;
@@ -31,7 +31,7 @@ describe('a logically receipted recipient a newer layout places below a relay th
     useFakeClock();
 
     it('gets the ordered sequences it missed while unplaced repaired in order through the relay', async () => {
-        const mesh = createMesh();
+        const mesh = createLatePlacedUMesh(createOriginSnapshot(LATE_PLACED_U_SESSION_IDS, 4));
         const sent: TransportCopy[] = [];
         const first = await send(mesh, createReceiverSend(1, true), sent);
         const second = await send(mesh, createReceiverSend(2, true), sent);
@@ -42,23 +42,23 @@ describe('a logically receipted recipient a newer layout places below a relay th
         const deliveredAtMs = await exchangeUntilDelivered(mesh, 3, sent);
 
         expect(mesh.peers.get('u')!.delivered.map((message) => message.ordering?.seq)).toEqual([1, 2, 3]);
-        expect(readCopiesTo(sent, 'd', [first, second, third])).toBe(0);
+        expect(readCopyCountTo(sent, 'd', [first, second, third])).toBe(0);
         // Under `none` the same repair takes 600 ms through one NACK; `receiver` adds the origin's resend hop at most.
         expect(deliveredAtMs - thirdSentAtMs).toBeLessThanOrEqual(1_000);
     }, 60_000);
 
     it('gets the origin\'s ack-timeout retry through the relay, and the receipt completes with it confirmed', async () => {
-        const mesh = createMesh();
+        const mesh = createLatePlacedUMesh(createOriginSnapshot(LATE_PLACED_U_SESSION_IDS, 4));
         const sent: TransportCopy[] = [];
         const message = await send(mesh, createReceiverSend(1, false), sent);
 
-        expect(readEdges(sent, message)).toEqual(['a>b', 'b>c']);
+        expect(readCarryingEdges(sent, message, WHOLE_EXCHANGE)).toEqual(['a>b', 'b>c']);
         await placeU(mesh, sent);
         await exchangeUntilDelivered(mesh, 1, sent);
 
         expect(mesh.peers.get('u')!.delivered.map((delivered) => delivered.id.msgId)).toEqual([message.id.msgId]);
-        expect(readEdges(sent, message)).toEqual(['a>b', 'b>c', 'b>u']);
-        expect(readCopiesTo(sent, 'd', [message])).toBe(0);
+        expect(readCarryingEdges(sent, message, WHOLE_EXCHANGE)).toEqual(['a>b', 'b>c', 'b>u']);
+        expect(readCopyCountTo(sent, 'd', [message])).toBe(0);
         expect(mesh.origin.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([]);
         expect(mesh.origin.settlements.filter((settlement) => settlement.kind === 'acknowledgement').at(-1))
             .toMatchObject({ complete: true, confirmedRecipientPeerIds: ['c', 'u'], unconfirmedRecipientPeerIds: [] });
@@ -67,18 +67,18 @@ describe('a logically receipted recipient a newer layout places below a relay th
     it(
         'gets a group-leader room send the relay admitted before its own layout placed it, the leader, below it, and the receipt completes with it confirmed',
         async () => {
-            const mesh = createMesh(toOriginDirectedSnapshot(createOriginSnapshot(SESSIONS, 4), 'u', Date.now()));
+            const mesh = createLatePlacedUMesh(toOriginDirectedSnapshot(createOriginSnapshot(LATE_PLACED_U_SESSION_IDS, 4), 'u', Date.now()));
             const sent: TransportCopy[] = [];
             await placeU(mesh, sent, ['a', 'c', 'd', 'u']);
             const message = await send(mesh, createLeaderSend(), sent);
 
-            expect(readEdges(sent, message)).toEqual(['a>b']);
+            expect(readCarryingEdges(sent, message, WHOLE_EXCHANGE)).toEqual(['a>b']);
             await placeU(mesh, sent, ['b']);
             await exchangeUntilDelivered(mesh, 1, sent);
 
             expect(mesh.peers.get('u')!.delivered.map((delivered) => delivered.id.msgId)).toEqual([message.id.msgId]);
             expect(['b', 'c', 'd'].flatMap((peerId) => mesh.peers.get(peerId)!.delivered)).toEqual([]);
-            expect(readCopiesTo(sent, 'd', [message])).toBe(0);
+            expect(readCopyCountTo(sent, 'd', [message])).toBe(0);
             expect(mesh.origin.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([]);
             expect(mesh.origin.settlements.filter((settlement) => settlement.kind === 'acknowledgement').at(-1))
                 .toMatchObject({ complete: true, confirmedRecipientPeerIds: ['u'], unconfirmedRecipientPeerIds: [] });
@@ -87,36 +87,18 @@ describe('a logically receipted recipient a newer layout places below a relay th
     );
 });
 
-function createMesh(snapshot = createOriginSnapshot(SESSIONS, 4)): LayoutMesh {
-    return createLayoutMesh({
-        snapshot,
-        initialTree: UNPLACING_U,
-        sessionIds: SESSIONS,
-        openEdgePeerIds: (sessionId) => toOpenEdgePeerIds(sessionId, [UNPLACING_U, U_BELOW_B]),
-        copyBudget: 400
-    });
-}
-
-async function placeU(mesh: LayoutMesh, sent: TransportCopy[], sessionIds = SESSIONS): Promise<void> {
+async function placeU(mesh: LayoutMesh, sent: TransportCopy[], sessionIds = LATE_PLACED_U_SESSION_IDS): Promise<void> {
     for (const sessionId of sessionIds) {
         acceptMeshLayout(mesh, sessionId, toPromotedLayout(U_BELOW_B));
     }
-    await exchangeFor(mesh, 200, sent);
+    await exchangeInto(mesh, { totalMs: 200, stepMs: 50, carried: sent });
 }
 
 async function send(mesh: LayoutMesh, message: ALMessage, sent: TransportCopy[]): Promise<ALMessage> {
     const admitted = await mesh.origin.manager.enqueueLegIfAbsent(message, 'hold');
     expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
-    await exchangeFor(mesh, 200, sent);
+    await exchangeInto(mesh, { totalMs: 200, stepMs: 50, carried: sent });
     return admitted.message;
-}
-
-async function exchangeFor(mesh: LayoutMesh, totalMs: number, sent: TransportCopy[]): Promise<void> {
-    sent.push(...await exchangeUntilQuiet(mesh));
-    for (let elapsedMs = 0; elapsedMs < totalMs; elapsedMs += 50) {
-        await vi.advanceTimersByTimeAsync(50);
-        sent.push(...await exchangeUntilQuiet(mesh));
-    }
 }
 
 /**
@@ -128,25 +110,12 @@ async function exchangeUntilDelivered(mesh: LayoutMesh, count: number, sent: Tra
     const settleUntilMs = Date.now() + SETTLE_MS;
     let deliveredAtMs = Number.POSITIVE_INFINITY;
     while (Date.now() < settleUntilMs) {
-        await exchangeFor(mesh, 50, sent);
+        await exchangeInto(mesh, { totalMs: 50, stepMs: 50, carried: sent });
         if (u.delivered.length >= count && deliveredAtMs === Number.POSITIVE_INFINITY) {
             deliveredAtMs = Date.now();
         }
     }
     return deliveredAtMs;
-}
-
-/** The edges that carried `message`, each once, in carrying order. */
-function readEdges(sent: readonly TransportCopy[], message: ALMessage): readonly string[] {
-    const edges = sent
-        .filter((copy) => copy.message.id.msgId === message.id.msgId)
-        .map((copy) => `${copy.fromPeerId}>${copy.toPeerId}`);
-    return [...new Set(edges)];
-}
-
-function readCopiesTo(sent: readonly TransportCopy[], peerId: string, messages: readonly ALMessage[]): number {
-    const msgIds = new Set(messages.map((message) => message.id.msgId));
-    return sent.filter((copy) => copy.toPeerId === peerId && msgIds.has(copy.message.id.msgId)).length;
 }
 
 function createReceiverSend(seq: number, ordered: boolean): ALMessage {

@@ -270,8 +270,13 @@ and it has no status list.
   but delivered only at about 9.2 to 9.8 s. Cause: the receiver ignores prior
   `0` on a track it holds at position 0
   (`packages/shared/alm/inbound/admission/is-al-ordering-track-start-owed.ts:86`;
-  D527's rule against D710's held start). Handed to the inbound owner (#1195);
-  the red test is kept at `ba72e5f18b` and was removed from #1210.
+  D527's rule against D710's held start). Owned by the ordered-delivery work
+  (#1195), which reproduced it on its head (7.8 to 10.4 s) and keeps the red
+  test (`ba72e5f18b`, reachable at `refs/pull/1210/head`) for a later slice. Its
+  planned fix is a sender-marked "never sent to you" zero; reading an unmarked
+  `0` as nothing owed is not to be built, since it would skip a conversation
+  the sender has forgotten. The origin's silent refusal of the ask for a
+  sequence outside the joiner's audience stays (D1118, D530).
 - An AR Eye joiner whose first director output arrives late misses it (Case
   C, found in #1210; shown by a scratch test on the edge-order page fixture,
   not committed): its edge-order stream starts at the later output once the

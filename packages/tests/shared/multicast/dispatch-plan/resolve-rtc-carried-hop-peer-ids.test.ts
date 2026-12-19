@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
-import { toRtcCarriedHopPeerIds } from '@shared/multicast/dispatch-plan/to-rtc-carried-hop-peer-ids.ts';
+import { resolveRtcCarriedHopPeerIds } from '@shared/multicast/dispatch-plan/resolve-rtc-carried-hop-peer-ids.ts';
 import type { RtcLayoutsInForce } from '@shared/multicast/dispatch-plan/to-rtc-served-recipient-peer-ids.ts';
 
 import type { SessionNextHops } from '../rtc-layout-mesh-fixture.ts';
@@ -10,7 +8,7 @@ import type { SessionNextHops } from '../rtc-layout-mesh-fixture.ts';
 /** The replaced layout: `y` and the relay `r` leaves of the origin `a`. */
 const Y_AND_R_LEAVES: SessionNextHops = { a: ['y', 'r'], y: ['a'], r: ['a'] };
 
-describe('the unsent hops a first-hop copy of a frozen multicast carries on toward a frozen recipient', () => {
+describe('the unsent hops a first-hop copy of a frozen multicast carries on toward a recipient', () => {
     it('reads none over one tree layout, which links every hop of the dispatch to this peer', () => {
         expect(readCarriedHopPeerIds({
             recipientPeerIds: ['y', 'r', 'c'],
@@ -72,16 +70,6 @@ describe('the unsent hops a first-hop copy of a frozen multicast carries on towa
             }
         })).toBeUndefined();
     });
-
-    it('proves nothing for a multicast with no frozen audience', () => {
-        expect(toRtcCarriedHopPeerIds({
-            msg: createMulticast(),
-            selfPeerId: 'a',
-            nextHopPeerId: 'r',
-            unsentHopPeerIds: ['c'],
-            layouts: toOverlap({ a: ['r'], r: ['a', 'c'], c: ['r'] }, { a: ['c', 'r'], c: ['a'], r: ['a'] })
-        })).toBeUndefined();
-    });
 });
 
 interface CarriedHopsCase {
@@ -92,11 +80,11 @@ interface CarriedHopsCase {
 
 /** The hops the origin `a`'s copy to the relay `r` carries, sorted; undefined when nothing proves them. */
 function readCarriedHopPeerIds(input: CarriedHopsCase): readonly string[] | undefined {
-    const carried = toRtcCarriedHopPeerIds({
-        msg: toALFrozenMulticastMessage(createMulticast(), { recipientPeerIds: input.recipientPeerIds, snapshotVersion: 1 }),
+    const carried = resolveRtcCarriedHopPeerIds({
         selfPeerId: 'a',
         nextHopPeerId: 'r',
         unsentHopPeerIds: input.unsentHopPeerIds,
+        recipientPeerIds: input.recipientPeerIds,
         layouts: input.layouts
     });
     return carried && [...carried].sort();
@@ -107,15 +95,4 @@ function toOverlap(accepted: SessionNextHops, replaced: SessionNextHops): RtcLay
         overlayNextHopsBySessionId: accepted,
         previousOverlayLayout: { neighborPeerIds: replaced.a!, nextHopsBySessionId: replaced }
     };
-}
-
-function createMulticast(): ALMessage {
-    return newALMulticastMessage({
-        createdAtEpochMs: Date.now(),
-        senderId: 'a',
-        route: { topicId: 'position', resourceId: 'pose', contextId: 'room' },
-        groupRef: { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' },
-        typeId: 'position.frame.v1',
-        resource: {}
-    });
 }

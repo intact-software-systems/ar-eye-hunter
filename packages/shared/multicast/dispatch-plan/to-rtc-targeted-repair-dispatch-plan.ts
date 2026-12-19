@@ -22,22 +22,27 @@ export interface ToRtcTargetedRepairDispatchPlanInput {
     readonly dispatch: ALOutboundDispatchPlan<ALOutboundTransportMessage>;
     /** The layouts the room authority routes the repaired copy over. */
     readonly layouts: RtcLayoutsInForce;
+    /** The peers whose terminal NACK refused the message for good: the copy routes nothing through them. */
+    readonly refusedPeerIds: readonly string[];
 }
 
 /**
  * A targeted repair's one copy to the peer that asked. The peer relays it onward as any first hop does, so the copy
  * serves the recipients of the peer's subtree, rooted away from this peer, over the same layouts that decide which of the
- * dispatch's other hops the copy leaves unvisited for the peer to carry it on to (D1118).
+ * dispatch's other hops, none that refused the message, the copy leaves unvisited for the peer to carry it on to (D1118,
+ * D1126).
  */
 export function toRtcTargetedRepairDispatchPlan(
     input: ToRtcTargetedRepairDispatchPlanInput
 ): ALOutboundDispatchPlan<ALOutboundTransportMessage> {
-    const { msg, peerId, selfPeerId, effective, layouts } = input;
+    const { msg, peerId, selfPeerId, effective, layouts, refusedPeerIds } = input;
     return {
         dropReasonCode: undefined,
         lane: 'volatile',
         msg,
-        preparedMessages: [toRtcTargetedRepairCopy({ dispatch: input.dispatch, msg, peerId, selfPeerId, layouts })],
+        preparedMessages: [
+            toRtcTargetedRepairCopy({ dispatch: input.dispatch, msg, peerId, selfPeerId, layouts, refusedPeerIds })
+        ],
         servedRecipientPeerIds: toRtcServedRecipientPeerIds({ msg, selfPeerId, nextHopPeerIds: [peerId], layouts }),
         ackTracking: toALOutboundAckTrackingPlan(
             effective,
