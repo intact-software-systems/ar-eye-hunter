@@ -502,6 +502,8 @@ export type ALOutboundRuntimeDiagnosticsEvent =
         runDurationMs: number;
         /** The one release flush that ended the batch. */
         releaseDurationMs: number;
+        /** The claims the lane's renewals found lost since its previous `effect-drain`; each released nothing. */
+        lostClaimCount: number;
         /** When the batch's run loop started, after its selection and reservation. */
         startedAtMs: number;
         /** Each claim whose work decoded, in the order it settled: a slow drain names the claim that made it slow. */
@@ -667,7 +669,7 @@ export namespace ALOutboundMessageRuntime {
         readonly canonicalMessage: ALMessage;
         /** The positions the message's recording read, from which each copy's entry is derived; `null`: none. */
         readonly sentPositions: Readonly<Record<string, number>> | null;
-        /** This message's own signal: `cancel(msgId, traceId)` aborts it directly; disposal aborts every live one. */
+        /** Aborted by `cancel(msgId, traceId)`, by disposal, and by its claim's loss (`isALWorkClaimLost`). */
         readonly signal: AbortSignal;
         readonly expiresAtMs: number | undefined;
         readonly leaseUntilMs: number | undefined;
@@ -796,12 +798,11 @@ export namespace ALOutboundMessageRuntime {
  * One carrier's outbound owner. It routes every admission to a store lane and keeps what spans them:
  * cancellation, the settlement guard and disposal.
  *
- * - An admission (`enqueueIfAbsent`, each member of `enqueueAllIfAbsent`) goes to the lane its plan's
- *   `lane` names: the durability decision (`resolveALOutboundStoreDurability`) on every browser planner.
- *   A runtime without a checkpoint pair sends a `checkpoint` plan to its volatile lane, and one without
- *   either to its only lane, the durable one (the server's planner never names `checkpoint`). The plan is
- *   computed once and handed to that lane's admission of the same message, so the admission never plans
- *   the message twice. The volatile lane states no admission durable; the
+ * - An admission (`enqueueIfAbsent`, each member of `enqueueAllIfAbsent`) goes to the lane its plan's `lane` names: the
+ *   durability decision (`resolveALOutboundStoreDurability`) on every browser planner. A runtime without a checkpoint
+ *   pair sends a `checkpoint` plan to its volatile lane, and one without either to its only lane, the durable one (the
+ *   server's planner never names `checkpoint`). The plan is computed once and handed to that lane's admission of the
+ *   same message, so the admission never plans the message twice. The volatile lane states no admission durable; the
  *   checkpoint lane states one durable only in the runtime that owns the session's work, which saves it.
  * - Members with different durability plans stay in one logical enqueue group but route to separate store lanes.
  *   Each lane may commit its members together or individually; there is no cross-store atomicity.

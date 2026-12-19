@@ -1168,3 +1168,4 @@ sentence, or the question); its status.
 - [D1114](alm/d962-onwards.md#d1114): How should the application pool limit long PostgreSQL statements? Status: In force; amended by D1115.
 - [D1115](alm/d962-onwards.md#d1115): What happens when a PostgreSQL renewal statement times out? Status: In force.
 - [D1116](alm/d962-onwards.md#d1116): How is an open tab told to reload (C1), and how is the upgrade rule rehearsed (G5): which server build counts, what the page does, how it knows its own build, a database reclaimed under it, and the rehearsal's form? Status: In force.
+- [D1117](alm/d962-onwards.md#d1117): How should the ALM work loop keep the claims it still holds, so that a handler or a batch held past the 10 s lease is not run again? Status: In force.

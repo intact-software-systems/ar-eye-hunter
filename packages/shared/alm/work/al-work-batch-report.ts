@@ -1,3 +1,4 @@
+import type { ALWorkClaimLeases } from './al-work-claim-leases.ts';
 import type {
     ALWorkBatchEndKind,
     ALWorkDiagnostics,
@@ -9,6 +10,8 @@ export namespace ALWorkBatchReport {
         readonly clock: { nowMs(): number; };
         readonly workerId: string;
         readonly diagnostics: ((event: ALWorkDiagnostics) => void) | undefined;
+        /** The lost claims a batch's end states, taken only when it states one, so none goes unstated. */
+        readonly claimLeases: Pick<ALWorkClaimLeases, 'takeLostCount'>;
     }
 
     /** What a running batch has accumulated: its outcome counts and the two phases the loop itself times. */
@@ -72,13 +75,17 @@ export class ALWorkBatchReport {
         }
         this.started = undefined;
         const { batchStartedAtMs, selection, runStartedAtMs, progress } = started;
-        const { clock, workerId, diagnostics } = this.dependencies;
-        diagnostics?.({
+        const { clock, workerId, diagnostics, claimLeases } = this.dependencies;
+        if (diagnostics === undefined) {
+            return;
+        }
+        diagnostics({
             kind: 'work-batch',
             batchStartedAtMs,
             workerId,
             durationMs: computeALWorkElapsedMs(batchStartedAtMs, clock.nowMs()),
             ...progress,
+            lostClaimCount: claimLeases.takeLostCount(),
             selectionDurationMs: selection.selectionDurationMs,
             claimDurationMs: selection.claimDurationMs,
             queueWaitMs: computeALWorkQueueWaitMs(selection.earliestDueAtMs, batchStartedAtMs),

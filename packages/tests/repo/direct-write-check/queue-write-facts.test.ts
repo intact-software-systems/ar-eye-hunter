@@ -23,6 +23,7 @@ const QUEUE_SOURCES = {
             setItem(key: string, entry: ResourceEntry, options: object): Promise<void>;
             removeItem(key: string): Promise<void>;
             deleteExpired(): Promise<number>;
+            renewReservations(observed: readonly ResourceEntry[]): Promise<Map<string, ResourceEntry>>;
             replaceIfObserved(expected: ResourceEntry, replacement: ResourceEntry): Promise<ResourceEntry | null>;
             findByKey(key: string): Promise<ResourceEntry | undefined>;
         }
@@ -35,6 +36,7 @@ const QUEUE_SOURCES = {
             claimObserved(entries: readonly ResourceEntry[]): Promise<readonly ResourceEntry[]>;
             finalizeExhausted(maxCount: number): Promise<readonly ResourceEntry[]>;
             releaseAll(claims: readonly ResourceEntry[]): Promise<void>;
+            renewAll(leases: readonly ResourceEntry[]): Promise<ReadonlyMap<string, ResourceEntry>>;
             readEntry(key: string): Promise<ResourceEntry | undefined>;
         }
     `
@@ -65,7 +67,7 @@ describe('queue write facts', () => {
         ]);
     });
 
-    it('records a call on a Pick of a queue contract, and the row writes setItem, removeItem and deleteExpired', () => {
+    it('records a call on a Pick of a queue contract, and the row writes setItem, removeItem, deleteExpired and renewReservations', () => {
         const facts = computeFixtureFacts(`
             import type { EnqueueResourceEntryController, ResourceEntry } from '../../../../../packages/shared/queuebox/queue-box-types.ts';
             import type { PSqlQueueBox } from '../../../../../packages/shared-server/queuebox/postgres/p-sql-queue-box.ts';
@@ -79,16 +81,17 @@ describe('queue write facts', () => {
                 await queue.setItem(entry.key, entry, {});
                 await queue.removeItem(entry.key);
                 await queue.deleteExpired();
+                await queue.renewReservations([entry]);
             }
         `);
 
         expect(facts).toEqual([
             { id: `${ROUTE_PATH}#onClockArm`, count: 1, methods: ['enqueueIfAbsent'] },
-            { id: `${ROUTE_PATH}#onDisplay`, count: 3, methods: ['deleteExpired', 'removeItem', 'setItem'] }
+            { id: `${ROUTE_PATH}#onDisplay`, count: 4, methods: ['deleteExpired', 'removeItem', 'renewReservations', 'setItem'] }
         ]);
     });
 
-    it('records each owner that retains, claims or releases work through the ALM work-queue port, or a Pick of it', () => {
+    it('records each owner that retains, claims, renews or releases work through the ALM work-queue port, or a Pick of it', () => {
         const facts = computeFixtureFacts(`
             import type { ResourceEntry } from '../../../../../packages/shared/queuebox/queue-box-types.ts';
             import type { ALWorkQueuePort } from '../../../../../packages/shared/alm/work/al-work-queue-port.ts';
@@ -101,6 +104,9 @@ describe('queue write facts', () => {
                 async onDrain(): Promise<void> {
                     await this.port.releaseAll(await this.port.claim({ maxCount: 10 }));
                     await this.port.finalizeExhausted(10);
+                }
+                async onHold(entry: ResourceEntry): Promise<void> {
+                    await this.port.renewAll([entry]);
                 }
             }
             export async function onNotice(
@@ -118,6 +124,7 @@ describe('queue write facts', () => {
                 methods: ['claim', 'finalizeExhausted', 'releaseAll']
             },
             { id: `${ROUTE_PATH}#DisplayWork.onFrame`, count: 1, methods: ['retainIfAbsent'] },
+            { id: `${ROUTE_PATH}#DisplayWork.onHold`, count: 1, methods: ['renewAll'] },
             { id: `${ROUTE_PATH}#onNotice`, count: 1, methods: ['claimObserved'] }
         ]);
     });
