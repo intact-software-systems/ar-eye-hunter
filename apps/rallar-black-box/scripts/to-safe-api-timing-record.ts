@@ -1,3 +1,4 @@
+import { LOGIN_PHASES } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/compute-login-timing.ts';
 import { decodeGroupLayoutLabel } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/decode-group-layout-label.ts';
 import {
     decodeEventLoopLagSample,
@@ -44,15 +45,6 @@ const IDENTITY_FIELDS = [
     'sessionId'
 ];
 const DETAIL_IDENTITIES = ['clientId', 'type', 'topicId', 'contextId', 'resourceId', 'senderId'];
-const LOGIN_PHASES = [
-    'ingressMs',
-    'lookupMs',
-    'admissionMs',
-    'verificationMs',
-    'sessionIssueMs',
-    'responseMs',
-    'otherMs'
-];
 const DETAIL_NUMBERS = [
     'attempt',
     'attempts',

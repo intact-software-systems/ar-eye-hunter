@@ -8,6 +8,7 @@ import {
     type DistributedRunArtifactAnalysis,
     type DistributedRunArtifactRejection
 } from '@shared-test/rallar-bb-test/distributed-artifact-analysis.ts';
+import { computeLoginTiming } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/compute-login-timing.ts';
 import { computeRtcSignalingTrace } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-signaling-trace.ts';
 
 import {
@@ -57,14 +58,22 @@ export async function writeDistributedRunArtifactAnalysis(
     const analyzed = computeParsedRunAnalysis(parsed, input.generatedAtEpochMs);
     if (analyzed.right !== undefined) {
         await writeAnalysisFiles(input.outDir, analyzed.right);
+        const loginPath = join(input.outDir, 'login-timing.json');
+        const journal = input.apiJournal ? await readFile(input.apiJournal, 'utf8') : undefined;
+        if (journal !== undefined) {
+            const login = computeLoginTiming(toApiTimings(journal));
+            await writeFile(loginPath, JSON.stringify(login) + '\n');
+        }
+        else {
+            await rm(loginPath, { force: true });
+        }
         const path = join(input.outDir, 'rtc-signaling.json');
         if (analyzed.right.variant === 'distributed-run' && hasRtc) {
-            const journal = input.apiJournal ? await readFile(input.apiJournal, 'utf8') : '';
             const trace = computeRtcSignalingTrace({
                 runId: analyzed.right.analysis.controlRunId,
                 browserClaims: input.browserClaimsDir ? await readBrowserClaims(input.browserClaimsDir) : undefined,
                 events: distributedArtifactPipelineJsonlRows(parsed, 'events.jsonl'),
-                timings: toApiTimings(journal)
+                timings: toApiTimings(journal ?? '')
             });
             await writeFile(path, JSON.stringify(trace) + '\n');
         }
