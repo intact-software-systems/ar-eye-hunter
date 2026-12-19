@@ -408,3 +408,29 @@ it('folds a feathered flyer without wheels after landing, even with motion reduc
         paint.dispose();
     }
 });
+
+it('gathers before opening the wings and folds from the current angle on an early landing', async () => {
+    const paint = new THREE.MeshLambertMaterial();
+    const creation = new CreationMesh({ ...boot, forward: 1 }, paint);
+    const pose = new SoloPlay({ ...world, objects: [boot] }).advance(0, idleInput).poses[0];
+    try {
+        await creation.travel!.load(models(art), () => {});
+        const [wing] = visible(creation, travelParts.wings.tint);
+        function sample(tick: number, flying: boolean) {
+            creation.play({ pose: { ...pose, travel: { flying, metres: 0 } }, tick, reduced: false });
+            return wing.getWorldQuaternion(new THREE.Quaternion());
+        }
+        const folded = sample(0, false);
+        expect(folded.angleTo(sample(1, true))).toBeLessThan(.2);
+        const opening = sample(6, true);
+        expect(folded.angleTo(opening)).toBeGreaterThan(.4);
+        const braking = sample(7, false);
+        expect(opening.angleTo(braking)).toBeLessThan(.25);
+        expect(braking.angleTo(sample(7, false))).toBeCloseTo(0);
+        expect(sample(21, false).angleTo(folded)).toBeCloseTo(0);
+    }
+    finally {
+        creation.dispose();
+        paint.dispose();
+    }
+});

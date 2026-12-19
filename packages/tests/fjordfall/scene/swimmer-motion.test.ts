@@ -156,3 +156,23 @@ it('raises the nose on a jump and steers the tail in the same world direction fo
         mesh.dispose();
     }
 });
+
+it('contracts a pulsing swimmer across the bell then releases without a sideways tail wave', () => {
+    const mesh = new CreationMesh({ ...fish, swim: { ...fish.swim!, personality: 'Pulsing' } }, new MeshLambertMaterial());
+    const surface = mesh.pieces[0].surface.mesh;
+    function width(swimTicks: number, reduced = false) {
+        mesh.play({ pose: { ...pose, swimTicks }, tick: swimTicks, reduced });
+        const vertices = surface.geometry.getAttribute('position');
+        let span = 0;
+        for (let i = 0; i < vertices.count; i++) {
+            const p = surface.getVertexPosition(i, new Vector3());
+            span = Math.max(span, Math.abs(p.x));
+        }
+        return span;
+    }
+    const resting = width(0);
+    expect(width(15)).toBeLessThan(resting * .95);
+    expect(width(60)).toBeCloseTo(resting);
+    expect(width(15, true)).toBeCloseTo(resting);
+    mesh.dispose();
+});

@@ -53,7 +53,7 @@ export function computePlayPoses(
         ...(pulley?.id === item.id ? { pulley } : {}),
         ...(solo && turn ? { turnDegrees: turn.degrees } : {}),
         ...(solo && (routine?.parcel || post) ? { parcel: routine?.parcel ?? post } : {}),
-        ...(solo && item.swimDesign ? { swimTicks } : {}),
+        ...(solo && (item.swimDesign || item.swim?.personality === 'Pulsing') ? { swimTicks } : {}),
         ...(solo && item.travelDesign
             ? {
                 travel: {

@@ -6,6 +6,7 @@ import {
 } from '../../drawing/extrusion.ts';
 import { fishProfile } from '../../drawing/fish-profile.ts';
 import type { PlayFrame } from '../../play/solo-play.ts';
+import { bellPulse } from '../../play/swimming/bell-pulse.ts';
 import { resolveSwimHeading } from '../../play/swimming/resolve-swim-heading.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import type { VoxelMesh } from '../voxel-mesh.ts';
@@ -13,11 +14,13 @@ import type { VoxelMesh } from '../voxel-mesh.ts';
 // Sample only displayed poses. Neither the shader nor the draw rate controls simulation.
 export class SwimWave {
     readonly facesRight: boolean;
+    private readonly pulsing: boolean;
     private readonly fin;
     private readonly base;
     private readonly center;
     private readonly width;
     constructor(item: WorldObject, volume: Volume) {
+        this.pulsing = item.swim?.personality === 'Pulsing';
         const shape = fishProfile(item.sketch, volume);
         this.facesRight = resolveSwimHeading(item, shape) === 'Right';
         this.width = (volume.maxX - volume.minX + 1) * BLOCK_SIZE;
@@ -42,6 +45,10 @@ export class SwimWave {
             const column = Math.round(vertices.getX(i) / BLOCK_SIZE + center - .5);
             const height = fin.has(column) || fin.has(column + 1) ? Math.max(0, vertices.getY(i) - base) : 0;
             steering.setZ(i, height * .45 + width * .035 * along * along);
+            if (this.pulsing) {
+                sine.setXYZ(i, -.14 * vertices.getX(i), -.06 * vertices.getY(i), -.14 * vertices.getZ(i));
+                continue;
+            }
             sine.setZ(i, amplitude * Math.cos(lag));
             cosine.setZ(i, -amplitude * Math.sin(lag));
         }
@@ -76,14 +83,17 @@ export class SwimWave {
             this.speed += (speed - this.speed) * blend;
             this.phase += elapsed * (4 + speed);
         }
+        if (this.pulsing) {
+            this.phase = bellPulse(pose.swimTicks ?? tick);
+        }
         this.previous = pose;
         this.tick = tick;
     }
     apply(surface: VoxelMesh, reduced: boolean) {
         const weights = surface.mesh.morphTargetInfluences!;
         const strength = reduced ? 0 : .6 + Math.min(.4, this.speed * .14);
-        weights[0] = strength * Math.sin(this.phase);
-        weights[1] = strength * Math.cos(this.phase);
+        weights[0] = this.pulsing ? (reduced ? 0 : this.phase) : strength * Math.sin(this.phase);
+        weights[1] = this.pulsing ? 0 : strength * Math.cos(this.phase);
         weights[2] = reduced ? 0 : this.facesRight ? -this.turn : this.turn;
     }
 }

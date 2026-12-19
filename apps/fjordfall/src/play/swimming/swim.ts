@@ -2,12 +2,22 @@ import type { GroundPoint } from '../../world/fjord-world.ts';
 import type { Participant } from '../participant.ts';
 import type { PlaySpace } from '../physics/play-space.ts';
 import type { PlayObject } from '../play-object.ts';
+import { bellPulse } from './bell-pulse.ts';
 import { swimWaypoint } from './swim-waypoint.ts';
 import { steerSwimmer, type Steering } from './swimmer-view.ts';
 import { avoidObstacle, canSwim, drift, turnInPlace } from './swimming-space.ts';
 
 export const swimModes = ['Free swim', 'Stay nearby', 'Follow path'] as const;
-export const personalities = ['Curious', 'Shy', 'Friendly', 'Playful', 'Territorial', 'Social', 'Lazy'] as const;
+export const personalities = [
+    'Curious',
+    'Shy',
+    'Friendly',
+    'Playful',
+    'Territorial',
+    'Social',
+    'Lazy',
+    'Pulsing'
+] as const;
 export interface SwimPoint extends GroundPoint {
     readonly depth: number;
 }
@@ -120,7 +130,12 @@ function followWaypoint(body: PlayObject, settings: Swimming, context: SwimConte
     const { x, z, yaw } = body.box;
     const dx = goal.x - x, dz = goal.z - z;
     const distance = Math.hypot(dx, dz);
-    const speed = body.item.speed * (settings.personality === 'Lazy' ? .45 : 1);
+    const pace = settings.personality === 'Pulsing'
+        ? .35 + .65 * bellPulse(body.swimTicks)
+        : settings.personality === 'Lazy'
+        ? .45
+        : 1;
+    const speed = body.item.speed * pace;
     const stride = Math.min(distance, step * speed);
     const angle = distance < .001 ? yaw : Math.atan2(dz, -dx);
     const delta = Math.atan2(Math.sin(angle - yaw), Math.cos(angle - yaw));

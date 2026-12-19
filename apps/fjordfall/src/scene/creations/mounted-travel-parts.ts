@@ -51,6 +51,8 @@ export namespace MountedTravelParts {
 export class MountedTravelParts {
     readonly root = new THREE.Group();
     readonly clearance: number;
+    private folded = 0;
+    private wingTick?: number;
     private readonly foldedOffset = new THREE.Vector3();
     private readonly undercarriage = new THREE.Group();
     private readonly legs?: JointedLegs;
@@ -185,7 +187,7 @@ export class MountedTravelParts {
         for (const [index, { hinge, marker }] of this[pair].entries()) {
             marker.visible = false;
             if (pair === 'wings' && hinge.rotation.y) {
-                hinge.position.copy(this.foldedOffset);
+                hinge.position.copy(this.foldedOffset).multiplyScalar(this.folded);
             }
             hinge.add(index === 0 ? model.root : model.root.clone());
         }
@@ -219,17 +221,19 @@ export class MountedTravelParts {
         const dual = !!this.wheels.length && !!this.wings.length;
         this.undercarriage.visible = !dual || !travel?.flying;
         const folded = (dual || !!travel) && !travel?.flying;
+        const elapsed = this.wingTick === undefined ? 12 : tick - this.wingTick;
+        const step = reduced || !travel || elapsed < 0 ? 1 : elapsed / 12;
+        this.folded = THREE.MathUtils.clamp(this.folded + (folded ? step : -step), 0, 1);
+        this.wingTick = travel && !reduced ? tick : undefined;
+        const open = 1 - this.folded;
         // Trade some flap for bank so both tips stay inside the fitted wingspan.
-        const bank = motion?.flying ? THREE.MathUtils.degToRad(turn * .4) : 0;
-        const lift = motion?.flying ? .42 + (.34 - Math.abs(bank)) * Math.sin(tick * Math.PI / 18) : .08;
+        const bank = reduced ? 0 : THREE.MathUtils.degToRad(turn * .4) * open;
+        const lift = !reduced && travel
+            ? .08 + open * (.34 + (.34 - Math.abs(bank)) * Math.sin(tick * Math.PI / 18))
+            : .08;
         for (const { hinge, side } of this.wings) {
-            hinge.rotation.set(Math.PI / 2 - lift - side.scale.z * bank, folded ? foldAngle : 0, 0, 'YXZ');
-            if (folded) {
-                hinge.position.copy(this.foldedOffset);
-            }
-            else {
-                hinge.position.set(0, 0, 0);
-            }
+            hinge.rotation.set(Math.PI / 2 - lift - side.scale.z * bank, this.folded * foldAngle, 0, 'YXZ');
+            hinge.position.copy(this.foldedOffset).multiplyScalar(this.folded);
         }
         for (const { hinge, base, side } of this.wheels) {
             side.rotation.y = base.x <= 0 ? motion?.cart?.steer ?? 0 : 0;

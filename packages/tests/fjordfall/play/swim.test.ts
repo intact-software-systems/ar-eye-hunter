@@ -171,7 +171,7 @@ it('keeps manual steering inside Stay nearby so autonomous swimming can resume',
     }
 });
 
-it('gives the seven personalities distinct deterministic swimming trajectories', () => {
+it('gives the personalities distinct deterministic swimming trajectories', () => {
     const traces = personalities.map((personality) => {
         const play = new SoloPlay({ ...world, objects: [{ ...fish, swim: { ...fish.swim!, personality } }] });
         const trace = [];
@@ -435,4 +435,19 @@ it('uses the full drawing to follow a route but only visible blocks for interact
     const tail = { ...water, x: water.x - 2.3, y: .6 };
     expect(visibleDistance(body, { ...sight, player: head })).toBeCloseTo(.1);
     expect(visibleDistance(body, { ...sight, player: tail })).toBe(Infinity);
+});
+
+it('pulses forward and coasts at the end of the stroke even without a decorative fin', () => {
+    const jelly = { ...fish, swim: { ...fish.swim!, personality: 'Pulsing' as const } };
+    const play = new SoloPlay({ ...world, objects: [jelly] });
+    let last = play.advance(0, idleInput).poses[0];
+    const strides = [];
+    for (let tick = 1; tick <= 60; tick++) {
+        const pose = play.advance(1 / 60, idleInput).poses[0];
+        expect(pose.swimTicks).toBe(tick);
+        strides.push(Math.hypot(pose.x - last.x, pose.z - last.z));
+        last = pose;
+    }
+    expect(strides[14]).toBeGreaterThan(strides[59] * 2);
+    expect(strides[59]).toBeGreaterThan(0);
 });
