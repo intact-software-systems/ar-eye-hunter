@@ -34,6 +34,7 @@ import {
     createInboundTestOrderedDelivery,
     createInboundTestRuntime,
     createInboundTestStores,
+    INBOUND_TEST_HELD_CLAIM,
     INBOUND_TEST_SENDER_PEER_ID,
     INBOUND_TEST_SOURCE,
     planInboundTestMessage,
@@ -194,7 +195,7 @@ it.each(
 )('distinguishes completed %s work from an actual dispatch call', async (_name, disposition, planChange) => {
     const fixture = createDispatchFixture({ returned: 'completed', canDispatch: true, sinkThrows: false });
     const { effect, observed } = createObservedDispatch(planChange);
-    expect(await fixture.delivery.deliver(effect, observed, { recovered: false })).toEqual(COMPLETED_OFF_TRACK);
+    expect(await fixture.delivery.deliver(effect, observed, INBOUND_TEST_HELD_CLAIM)).toEqual(COMPLETED_OFF_TRACK);
     expect(fixture.calls).toEqual([]);
     expect(fixture.events).toEqual([{
         kind: 'dispatch-decision',
@@ -221,7 +222,7 @@ it.each(['eligibility read', 'claim that carries no observation'] as const)(
         const effect = await admitStoredCopy(fixture, 'dispatch-local');
         const observed = path === 'eligibility read' ? (await fixture.delivery.readReadiness(effect, 100)).observed : undefined;
 
-        expect(await fixture.delivery.deliver(effect, observed, { recovered: false })).toEqual(COMPLETED_OFF_TRACK);
+        expect(await fixture.delivery.deliver(effect, observed, INBOUND_TEST_HELD_CLAIM)).toEqual(COMPLETED_OFF_TRACK);
         expect(fixture.calls).toEqual(['port']);
         expect(fixture.events).toMatchObject([{ kind: 'dispatch-decision', msgId: 'signal', disposition: 'port-returned' }]);
     }
@@ -234,7 +235,7 @@ it.each(['eligibility read', 'claim that carries no observation'] as const)(
         const effect = await admitStoredCopy(fixture, 'forward-message');
         const observed = path === 'eligibility read' ? (await fixture.delivery.readReadiness(effect, 100)).observed : undefined;
 
-        expect(await fixture.delivery.deliver(effect, observed, { recovered: false })).toEqual(COMPLETED_OFF_TRACK);
+        expect(await fixture.delivery.deliver(effect, observed, INBOUND_TEST_HELD_CLAIM)).toEqual(COMPLETED_OFF_TRACK);
         expect(fixture.calls).toEqual([]);
     }
 );
@@ -270,7 +271,7 @@ it.each(
     const held = createInboundTestMessage({ msgId: 'held', seq: 2, traceId: 'trace-held' });
     const effect = await createReleasableEffect(fixture, held);
 
-    expect(await fixture.delivery.deliver(effect, undefined, { recovered: false })).toMatchObject({ kind: 'completed' });
+    expect(await fixture.delivery.deliver(effect, undefined, INBOUND_TEST_HELD_CLAIM)).toMatchObject({ kind: 'completed' });
     expect(fixture.calls).toEqual([]);
     expect(fixture.events).toEqual([{
         kind: 'dispatch-decision',
@@ -293,7 +294,7 @@ it('names no trace for a decision made before the stored message was read', asyn
     const { effect } = createObservedDispatch((plan) => plan);
     fixture.delivery.dispose();
 
-    expect(await fixture.delivery.deliver(effect, undefined, { recovered: false })).toBe('retry');
+    expect(await fixture.delivery.deliver(effect, undefined, INBOUND_TEST_HELD_CLAIM)).toBe('retry');
     expect(fixture.events).toEqual([{
         kind: 'dispatch-decision',
         lane: 'durable',
@@ -340,7 +341,7 @@ it.each<DispatchResultScenario>(
 )('records $returned with readiness $canDispatch without inferring a selected consumer', async ({ returned, canDispatch, disposition, calls }) => {
     const fixture = createDispatchFixture({ returned, canDispatch, sinkThrows: false });
     const { effect, observed } = createObservedDispatch((plan) => plan);
-    expect(await fixture.delivery.deliver(effect, observed, { recovered: false })).toEqual(
+    expect(await fixture.delivery.deliver(effect, observed, INBOUND_TEST_HELD_CLAIM)).toEqual(
         canDispatch && returned === 'completed' ? COMPLETED_OFF_TRACK : 'retry'
     );
     expect(fixture.calls).toEqual(calls);
@@ -351,7 +352,7 @@ it('preserves a thrown port error even when the diagnostic sink throws', async (
     const original = new Error('private original error');
     const fixture = createDispatchFixture({ returned: original, canDispatch: true, sinkThrows: true });
     const { effect, observed } = createObservedDispatch((plan) => plan);
-    await expect(fixture.delivery.deliver(effect, observed, { recovered: false })).rejects.toBe(original);
+    await expect(fixture.delivery.deliver(effect, observed, INBOUND_TEST_HELD_CLAIM)).rejects.toBe(original);
     expect(fixture.calls).toEqual(['port']);
     expect(fixture.events).toMatchObject([{ disposition: 'port-threw' }]);
     expect(JSON.stringify(fixture.events)).not.toContain('private');
@@ -368,7 +369,7 @@ it.each<OrderedDispatchScenario>([
         const fixture = createDispatchFixture({ returned: 'completed', canDispatch: true, sinkThrows: false });
         vi.spyOn(fixture.resources.admissionStore, 'readOrderedDelivery').mockResolvedValue({ completedThrough, predecessor });
         const { effect, observed } = createObservedDispatch((plan) => plan, true);
-        expect(await fixture.delivery.deliver(effect, observed, { recovered: false })).toEqual(
+        expect(await fixture.delivery.deliver(effect, observed, INBOUND_TEST_HELD_CLAIM)).toEqual(
             outcome === 'retry'
                 ? 'retry'
                 : { kind: 'completed', position: { trackKey: toALOrderingTrackKey(observed.msg), completedThrough } }
@@ -382,7 +383,7 @@ it('identifies a claimed, expired local copy before any port receives it', async
     const fixture = createDispatchFixture({ returned: 'completed', canDispatch: true, sinkThrows: true, observeSignalQueue: true });
     const { effect, observed } = createObservedDispatch((plan) => plan);
     const expired = { ...effect, expireAtTimestamp: 100, deliverableUntilMs: 100 };
-    await expect(fixture.delivery.deliver(expired, observed, { recovered: false })).rejects.toThrow(
+    await expect(fixture.delivery.deliver(expired, observed, INBOUND_TEST_HELD_CLAIM)).rejects.toThrow(
         'Inbound work expired before delivery'
     );
     expect(fixture.events.filter((event) => event.kind === 'queue-timing')).toMatchObject([
@@ -397,7 +398,7 @@ it('reports when the copy expires, not when a session\'s longer kept row ends', 
     const fixture = createDispatchFixture({ returned: 'completed', canDispatch: true, sinkThrows: false, observeSignalQueue: true });
     const { effect, observed } = createObservedDispatch((plan) => ({ ...plan, dropReasonCode: 'not-yet-in-sync' }));
     const kept = { ...effect, expireAtTimestamp: effect.deliverableUntilMs + 10_000 };
-    expect(await fixture.delivery.deliver(kept, observed, { recovered: false })).toBe('retry');
+    expect(await fixture.delivery.deliver(kept, observed, INBOUND_TEST_HELD_CLAIM)).toBe('retry');
     expect(fixture.events.flatMap((event) => event.kind === 'queue-timing' ? [[event.stage, event.expiresAtMs]] : []))
         .toEqual([['dequeued', effect.deliverableUntilMs], ['plan-retry', effect.deliverableUntilMs]]);
 });
@@ -405,7 +406,7 @@ it('reports when the copy expires, not when a session\'s longer kept row ends', 
 it('records a plan retry before any port call', async () => {
     const fixture = createDispatchFixture({ returned: 'completed', canDispatch: true, sinkThrows: false });
     const { effect, observed } = createObservedDispatch((plan) => ({ ...plan, dropReasonCode: 'not-yet-in-sync' }));
-    expect(await fixture.delivery.deliver(effect, observed, { recovered: false })).toBe('retry');
+    expect(await fixture.delivery.deliver(effect, observed, INBOUND_TEST_HELD_CLAIM)).toBe('retry');
     expect(fixture.calls).toEqual([]);
     expect(fixture.events).toMatchObject([{ disposition: 'plan-retry' }]);
 });
@@ -413,11 +414,11 @@ it('records a plan retry before any port call', async () => {
 it('keeps shutdown and expiry ahead of dispatch and preserves their original outcomes', async () => {
     const fixture = createDispatchFixture({ returned: 'completed', canDispatch: true, sinkThrows: true });
     const { effect, observed } = createObservedDispatch((plan) => plan);
-    await expect(fixture.delivery.deliver({ ...effect, expireAtTimestamp: 100 }, observed, { recovered: false })).rejects.toThrow(
+    await expect(fixture.delivery.deliver({ ...effect, expireAtTimestamp: 100 }, observed, INBOUND_TEST_HELD_CLAIM)).rejects.toThrow(
         'Inbound work expired before delivery'
     );
     fixture.delivery.dispose();
-    expect(await fixture.delivery.deliver(effect, observed, { recovered: false })).toBe('retry');
+    expect(await fixture.delivery.deliver(effect, observed, INBOUND_TEST_HELD_CLAIM)).toBe('retry');
     expect(fixture.calls).toEqual([]);
     expect(fixture.events).toMatchObject([{ disposition: 'expired' }, { disposition: 'shutdown' }]);
 });
@@ -425,7 +426,7 @@ it('keeps shutdown and expiry ahead of dispatch and preserves their original out
 it('leaves ordered completion after the port even when supplemental diagnostics fail', async () => {
     const fixture = createDispatchFixture({ returned: 'completed', canDispatch: true, sinkThrows: true });
     const { effect, observed } = createObservedDispatch((plan) => plan);
-    expect(await fixture.delivery.deliver(effect, observed, { recovered: false })).toEqual(COMPLETED_OFF_TRACK);
+    expect(await fixture.delivery.deliver(effect, observed, INBOUND_TEST_HELD_CLAIM)).toEqual(COMPLETED_OFF_TRACK);
     expect(fixture.calls).toEqual(['port']);
     expect(fixture.events).toMatchObject([{ disposition: 'port-returned' }]);
 });
@@ -459,7 +460,7 @@ it.each([false, true])('preserves readiness callback disposal when the callback 
     });
     const { effect, observed } = createObservedDispatch((plan) => plan);
 
-    expect(await fixture.delivery.deliver(effect, observed, { recovered: false })).toEqual(ready ? COMPLETED_OFF_TRACK : 'retry');
+    expect(await fixture.delivery.deliver(effect, observed, INBOUND_TEST_HELD_CLAIM)).toEqual(ready ? COMPLETED_OFF_TRACK : 'retry');
     expect(fixture.canDispatchMessage).toHaveBeenCalledTimes(1);
     expect(fixture.calls).toEqual(ready ? ['port'] : []);
     expect(fixture.events).toMatchObject([{ disposition: ready ? 'port-returned' : 'shutdown' }]);

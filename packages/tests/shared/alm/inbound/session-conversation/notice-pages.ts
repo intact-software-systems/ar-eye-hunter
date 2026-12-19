@@ -37,10 +37,13 @@ export interface NoticePage {
 const clockOwner = { case: 0 };
 const pageCases = new WeakMap<InboundTestRuntime, number>();
 
-/** Fakes the clock of each case of the file that calls it, from `T0`. */
+/**
+ * Fakes the clock of each case of the file that calls it, from `T0`, and its timers, so the work loop renews a claim
+ * the app holds at half the lease as in a live tab.
+ */
 export function useNoticePageClock(): void {
     beforeEach(() => {
-        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
         vi.setSystemTime(T0);
     });
     afterEach(() => {
@@ -49,12 +52,15 @@ export function useNoticePageClock(): void {
     });
 }
 
-/** Moves the clock to `atMs` after `T0` for the case that opened `page`, while that case runs. */
+/**
+ * Moves the clock to `atMs` after `T0` for the case that opened `page`, while that case runs, running each timer that
+ * falls due on the way, as the renewal of a held claim.
+ */
 export function setPageTime(page: InboundTestRuntime, atMs: number): void {
     if (pageCases.get(page) !== clockOwner.case) {
         throw new Error('The case that opened this page ended; its clock no longer moves');
     }
-    vi.setSystemTime(T0 + atMs);
+    vi.advanceTimersByTime(Math.max(0, T0 + atMs - Date.now()));
 }
 
 export interface NoticePageInput {
@@ -147,6 +153,20 @@ export async function admitInOrder(page: InboundTestRuntime, fromSeq: number, th
 export async function runUntil(page: InboundTestRuntime, atMs: number, stepMs = 250): Promise<void> {
     for (let nowMs = Date.now() - T0; nowMs <= atMs; nowMs += stepMs) {
         setPageTime(page, nowMs);
+        await runInboundWorkDueNow(page);
+    }
+}
+
+/**
+ * As `runUntil`, with no timer running on the way: as after a tab died, whose timers, the renewal of its claims
+ * among them, never run again. It stops every page's timers; the pages it runs need none.
+ */
+export async function runUntilTimersStopped(page: InboundTestRuntime, atMs: number, stepMs = 250): Promise<void> {
+    for (let nowMs = Date.now() - T0; nowMs <= atMs; nowMs += stepMs) {
+        if (pageCases.get(page) !== clockOwner.case) {
+            throw new Error('The case that opened this page ended; its clock no longer moves');
+        }
+        vi.setSystemTime(T0 + nowMs);
         await runInboundWorkDueNow(page);
     }
 }

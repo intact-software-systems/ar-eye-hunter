@@ -25,6 +25,7 @@ import {
     type ALInboundCommitBundle,
     type ALInboundPlanner
 } from '@shared/alm/inbound/al-inbound-admission-store.ts';
+import type { ALInboundHeldClaim } from '@shared/alm/inbound/al-inbound-admitted-delivery.ts';
 import type { ALInboundMessageReference } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
 import { ALInboundMessageAdmission } from '@shared/alm/inbound/al-inbound-message-admission.ts';
 import {
@@ -66,6 +67,12 @@ export const INBOUND_TEST_SENDER_PEER_ID = 'sender';
 const INBOUND_TEST_ORDERING_KEY = 'chat';
 /** Event-loop turns a fake IndexedDB pass is given before a fake clock moves on. */
 const STORAGE_TURNS_PER_STEP = 100;
+/** The claim a delivery a case runs outside a lane holds: taken over from no one, its lease not ending in the case. */
+export const INBOUND_TEST_HELD_CLAIM: ALInboundHeldClaim = {
+    recovered: false,
+    getLeaseUntilMs: () => Number.MAX_SAFE_INTEGER
+};
+
 export const INBOUND_TEST_SOURCE: ALInboundMessageRuntime.Source = {
     kind: 'ws-client',
     peerId: INBOUND_TEST_SENDER_PEER_ID,

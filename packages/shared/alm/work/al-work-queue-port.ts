@@ -187,15 +187,19 @@ async function renewALWorkLeases(
     if (leases.length === 0) {
         return new Map();
     }
+    const recoveredKeys = new Set(
+        leases.filter((lease) => lease.recovered).map((lease) => toKeyAsString(lease.entry.key))
+    );
     const renewed = await input.queue.renewReservations(
         leases.map((lease) => lease.entry),
         Temporal.Duration.from({ milliseconds: computeALWorkRenewalOutliveMs(input.leaseMs) })
     );
     return new Map(
-        [...renewed.values()].map((entry) => [
-            toKeyAsString(entry.key),
-            { entry, leaseUntilMs: computeALWorkLeaseUntilMs(entry, input.leaseMs) }
-        ])
+        [...renewed.values()].map((entry) => {
+            const key = toKeyAsString(entry.key);
+            const leaseUntilMs = computeALWorkLeaseUntilMs(entry, input.leaseMs);
+            return [key, { entry, leaseUntilMs, recovered: recoveredKeys.has(key) }];
+        })
     );
 }
 

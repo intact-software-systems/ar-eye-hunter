@@ -28,6 +28,7 @@ import {
     createInboundTestBackendStores,
     createInboundTestMessage,
     createInboundTestStores,
+    INBOUND_TEST_HELD_CLAIM,
     INBOUND_TEST_SOURCE,
     planInboundTestMessage,
     readInboundTestAdmission,
@@ -402,7 +403,7 @@ it('commits an admitted message as a dispatch-local work row, and dispatches it 
         .toEqual([{ kind: 'dispatch-local', status: EntityStatus.NEW }]);
     expect(dispatch.dispatched).toEqual([]);
     const readiness = await dispatch.delivery.readReadiness(rows[0]!, Date.now());
-    expect(await dispatch.delivery.deliver(rows[0]!, readiness.observed, { recovered: false })).toEqual({ kind: 'completed', position: undefined });
+    expect(await dispatch.delivery.deliver(rows[0]!, readiness.observed, INBOUND_TEST_HELD_CLAIM)).toEqual({ kind: 'completed', position: undefined });
     expect(dispatch.dispatched).toEqual(['two-steps']);
 });
 
@@ -456,7 +457,7 @@ it('dispatches the unordered row its readiness read cleared', async () => {
     const readiness = await dispatch.delivery.readReadiness(effect, Date.now());
 
     expect(readiness.ready).toBe(true);
-    expect(await dispatch.delivery.deliver(effect, readiness.observed, { recovered: false })).toEqual({ kind: 'completed', position: undefined });
+    expect(await dispatch.delivery.deliver(effect, readiness.observed, INBOUND_TEST_HELD_CLAIM)).toEqual({ kind: 'completed', position: undefined });
     expect(dispatch.dispatched).toEqual(['ready-then-dispatched']);
 });
 
@@ -467,7 +468,7 @@ it('reads the message and its planning surface in 1 readonly transaction, readin
 
     const recorded = recordIndexedDbTransactions();
     const readiness = await dispatch.delivery.readReadiness(effect, Date.now());
-    await dispatch.delivery.deliver(effect, readiness.observed, { recovered: false });
+    await dispatch.delivery.deliver(effect, readiness.observed, INBOUND_TEST_HELD_CLAIM);
 
     expect(recorded.modes(), 'readReadiness then deliver').toEqual(ONE_DISPATCHED_MESSAGE);
 });
@@ -481,7 +482,7 @@ it('dispatches a row whose claim carries no observation', async () => {
     );
     await dispatch.delivery.readReadiness(effect, Date.now());
 
-    expect(await dispatch.delivery.deliver(effect, undefined, { recovered: false })).toEqual({ kind: 'completed', position: undefined });
+    expect(await dispatch.delivery.deliver(effect, undefined, INBOUND_TEST_HELD_CLAIM)).toEqual({ kind: 'completed', position: undefined });
 
     expect(dispatch.dispatched).toEqual(['dispatched-unobserved']);
 });
@@ -493,7 +494,7 @@ it('opens that one session twice when the claim carries no observation', async (
 
     const recorded = recordIndexedDbTransactions();
     await dispatch.delivery.readReadiness(effect, Date.now());
-    await dispatch.delivery.deliver(effect, undefined, { recovered: false });
+    await dispatch.delivery.deliver(effect, undefined, INBOUND_TEST_HELD_CLAIM);
 
     expect(recorded.modes(), 'readReadiness then deliver without its observation').toEqual(
         DISPATCH_WITHOUT_ITS_OBSERVATION
@@ -507,12 +508,12 @@ it('reads the ordering track again at the dispatch its readiness read already cl
     const effect = await readInboundTestDispatchEffect(stores, message);
     const readiness = await dispatch.delivery.readReadiness(effect, Date.now());
     const completedFirst = { kind: 'completed', position: { trackKey: toALOrderingTrackKey(message), completedThrough: 1 } };
-    expect(await dispatch.delivery.deliver(effect, readiness.observed, { recovered: false })).toEqual(completedFirst);
+    expect(await dispatch.delivery.deliver(effect, readiness.observed, INBOUND_TEST_HELD_CLAIM)).toEqual(completedFirst);
 
     // The first delivery moved the track this observation was read against, which is exactly what a
     // predecessor landing inside a claim window does. A dispatch that trusted the carried readiness
     // would hand the page a second copy. The second answers the position its own read of the track found.
-    expect(await dispatch.delivery.deliver(effect, readiness.observed, { recovered: false })).toEqual(completedFirst);
+    expect(await dispatch.delivery.deliver(effect, readiness.observed, INBOUND_TEST_HELD_CLAIM)).toEqual(completedFirst);
 
     expect(dispatch.dispatched).toEqual(['ordered-dispatch']);
 });
