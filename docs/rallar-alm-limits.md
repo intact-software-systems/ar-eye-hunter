@@ -754,6 +754,14 @@ who looks for it finds where it went.
   path for other senders. The WS server's caps now refuse a hop-ordered data send past its track's
   rate; the entry under [Ordering](#ordering) states the refusal and what is left, over RTC
   included. Ruled 2026-11-29: "A caps limit, in caps work (Recommended)". [R1, S7]
+- **Closed by #1195.** At a browser session, a conversation whose record did not decode, damaged or
+  written by a later version, stopped: its held copies were neither delivered nor told, each new
+  copy was refused with `ALAdmissionCorruptionError`, the look reported the record every 3 s, the
+  eviction pass stopped at it, and the record outlived its end. A session now drops the record and
+  the copies held under it, tells the app once `conversation-broken` from after the last sequence
+  delivered or released, and delivers the next copy as a fresh start; the WS server still refuses.
+  Source: `al-session-unreadable-record.test.ts`. Ruled 2026-12-18: "Drop it and tell the app
+  (Recommended)".
 - **Closed by #1195.** At a browser session, an ordered track whose position rested on a sequence
   with no stored slot delivered nothing more: a held copy that expired at the top of a released
   run, a sequence a newer message of its `supersedenceKey` deleted, or a held copy that expired

@@ -101,6 +101,59 @@ export function isALSessionConversation(snapshot: object | undefined): snapshot 
 }
 
 /**
+ * What a session stores in place of a conversation record it could not read, once it dropped it and the copies held
+ * under it: no conversation, so the next copy enters as a first contact, and tells its app the conversation broke from
+ * the sequence after `lastContiguousSeq`, the last the page delivered or released, instead of that it started there.
+ */
+export interface ALSessionBrokenConversation extends ALOrderingTrackSnapshot {
+    readonly broken: true;
+}
+
+export function isALSessionBrokenConversation(snapshot: object | undefined): snapshot is ALSessionBrokenConversation {
+    return snapshot !== undefined && 'broken' in snapshot;
+}
+
+/** A copy that may open a record of a conversation the session holds none of, and what it knows of before it. */
+export interface ALSessionFirstContact {
+    /** The record of the conversation at position 0, as the session would open it. */
+    readonly atStart: ALSessionConversation;
+    readonly copy: Readonly<{
+        seq: number;
+        /** `undefined` where no record names one. */
+        priorSeq: number | undefined;
+        carrier: ALDeliveryCarrier;
+        message: ALInboundMessageReference;
+    }>;
+    readonly arrived: readonly ALSessionArrived[];
+    /** Whether the copy owes this session the conversation's start (`isALOrderingTrackStartOwed`). */
+    readonly startOwed: boolean;
+    /** The position of the broken record the copy found (`ALInboundPlannerSnapshot.orderingBrokenThrough`). */
+    readonly brokenThrough: number | null;
+}
+
+/**
+ * The record a first contact opens at its own sequence, or `undefined` where it opens none: a copy that owes the start
+ * or that no authority recorded opens its gap from 1 instead. It tells its app the conversation started there, or, after
+ * a broken record, that it broke after the record's position: one notice, since both say the app may lack those
+ * sequences; none where none lies between.
+ */
+export function toALSessionEnteredConversation(contact: ALSessionFirstContact): ALSessionConversation | undefined {
+    const { copy, brokenThrough } = contact;
+    if (brokenThrough === null && (copy.priorSeq === undefined || contact.startOwed)) {
+        return undefined;
+    }
+    const before = brokenThrough === null
+        ? toALSessionNotice({ from: 1, to: copy.seq - 1 }, 'started-here', copy)
+        : toALSessionNotice({ from: brokenThrough + 1, to: copy.seq - 1 }, 'conversation-broken', copy);
+    return {
+        ...contact.atStart,
+        lastContiguousSeq: copy.seq,
+        arrived: contact.arrived,
+        notices: before.fromSeq <= before.throughSeq ? [before] : []
+    };
+}
+
+/**
  * The track as the observer reads it from the store: a session holds only its conversation's record, so a position the
  * version before stored without gaps is no record, and the conversation starts anew.
  */
@@ -150,21 +203,6 @@ export function toALSessionArmedConversation(
         ...conversation,
         gaps: [...conversation.gaps, ...openedGaps.map((range) => ({ ...range, ...terms }))]
             .sort((left, right) => left.from - right.from)
-    };
-}
-
-/** The record once its position moved to `snapshot`'s: what the position passed is no longer a gap. */
-export function toALSessionConversationAt(
-    conversation: ALSessionConversation,
-    snapshot: ALOrderingTrackSnapshot
-): ALSessionConversation {
-    const position = snapshot.lastContiguousSeq;
-    return {
-        ...conversation,
-        ...snapshot,
-        gaps: conversation.gaps.flatMap((gap) =>
-            gap.to <= position ? [] : [{ ...gap, from: Math.max(gap.from, position + 1) }]
-        )
     };
 }
 
@@ -224,7 +262,7 @@ export function decodeALSessionConversationFields(
 }
 
 /** A stored record's gaps, which lie above its position, hold none of its buffered sequences and are fully timed. */
-export function decodeALSessionConversationGaps(
+function decodeALSessionConversationGaps(
     value: unknown,
     snapshot: ALOrderingTrackSnapshot
 ): readonly ALSessionGap[] {

@@ -13,6 +13,7 @@ import type { ALSessionNotice, ALSessionNoticeTelling } from './al-session-conve
 
 const NOTICE_FIELDS = ['fromSeq', 'throughSeq', 'reason', 'carrier', 'message', 'telling'] as const;
 const NOTICE_REASONS: ReadonlySet<string> = new Set<ALInboundOrderingSkipReason>([
+    'conversation-broken',
     'delivery-unfinished',
     'gave-up',
     'held-message-expired',

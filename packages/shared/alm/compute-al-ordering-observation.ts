@@ -62,6 +62,8 @@ export interface ComputeALOrderingObservationInput {
 /** What a session's record keeps of an arriving copy and its track (`ComputeALSessionArrivalInput`). */
 export interface ALSessionCopyFacts {
     readonly completedThrough: number;
+    /** The position of the broken record the track holds in place of a conversation (`ALInboundPlannerSnapshot.orderingBrokenThrough`). */
+    readonly brokenThrough: number | null;
     /** Whether the admission stores the copy for delivery. */
     readonly stored: boolean;
     readonly expiresAtMs: number;
@@ -196,6 +198,7 @@ function computeSessionOrdering(track: ALOrderingTrackInput): ALOrderingAcceptan
         },
         completedThrough: facts.completedThrough,
         startOwed: isALOrderingTrackStartOwed(input),
+        brokenThrough: facts.brokenThrough,
         liveHeldWaitedSeqs: input.liveHeldWaitedSeqs,
         nowMs: input.nowMs
     });

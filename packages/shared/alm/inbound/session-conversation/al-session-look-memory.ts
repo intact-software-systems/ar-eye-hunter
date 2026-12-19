@@ -55,15 +55,18 @@ export class ALSessionLookMemory {
     /** What the lane learned while `listing` was read: the records it committed, and whether another tab committed. */
     private learned: Map<string, ALSessionConversation> | undefined;
     private forgottenWhileListing = false;
+    /** The tracks the last list left out because their records do not decode, until the look takes them. */
+    private unreadableTrackKeys: readonly string[] = [];
 
     constructor(dependencies: ALSessionLookMemory.Dependencies) {
         this.dependencies = dependencies;
     }
 
-    /** The earliest look this lane remembers, or its next list. */
+    /** The earliest look this lane remembers, or its next list; now while a record the list could not read waits. */
     async readNextLookAtMs(nowMs: number): Promise<number> {
         const nextListAtMs = await this.listWhenDue(nowMs);
-        return Math.min(nextListAtMs, ...this.looks.readAllValues().map((look) => look.atMs));
+        const unreadableAtMs = this.unreadableTrackKeys.length > 0 ? nowMs : Number.POSITIVE_INFINITY;
+        return Math.min(nextListAtMs, unreadableAtMs, ...this.looks.readAllValues().map((look) => look.atMs));
     }
 
     /** The conversations due at `nowMs`, by track, after a list if one is due. */
@@ -141,6 +144,18 @@ export class ALSessionLookMemory {
         this.looks.set(trackKey, { ...look, atMs: nowMs + AL_SESSION_LOOK_RETRY_MS, waits: true });
     }
 
+    /** The tracks whose records the last list could not read, each handed to the look once, to drop. */
+    takeUnreadableTrackKeys(): readonly string[] {
+        const trackKeys = this.unreadableTrackKeys;
+        this.unreadableTrackKeys = [];
+        return trackKeys;
+    }
+
+    /** A step the look took outside any one look failed: reported, as a look's own failure is. */
+    reportFailure(trackKey: string, error: Error): void {
+        this.report('look', trackKey, error);
+    }
+
     forgetLook(trackKey: string): void {
         this.looks.delete(trackKey);
     }
@@ -185,6 +200,7 @@ export class ALSessionLookMemory {
             for (const refused of listed.refused) {
                 this.report('listed-row', refused.trackKey, refused.error);
             }
+            this.unreadableTrackKeys = listed.refused.map((refused) => refused.trackKey);
             this.nextListAtMs = this.forgottenWhileListing
                 ? undefined
                 : nowMs + AL_SESSION_CONVERSATION_LIST_INTERVAL_MS;

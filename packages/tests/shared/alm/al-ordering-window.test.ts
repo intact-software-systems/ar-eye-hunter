@@ -22,7 +22,7 @@ const AS_RECIPIENT = {
     selfPeerId: 'receiver',
     bufferedPriorSeqs: {},
     liveHeldWaitedSeqs: {},
-    sessionCopy: { completedThrough: 0, stored: false, expiresAtMs: Number.MAX_SAFE_INTEGER, carrier: 'ws' },
+    sessionCopy: { completedThrough: 0, brokenThrough: null, stored: false, expiresAtMs: Number.MAX_SAFE_INTEGER, carrier: 'ws' },
     evictedTrack: false,
     latestWins: false,
     repairsGaps: true
@@ -152,7 +152,7 @@ describe('AL ordering repair window', () => {
             apply: true,
             ...AS_RECIPIENT,
             liveHeldWaitedSeqs: { 3: 2 },
-            sessionCopy: { completedThrough: 0, stored: false, expiresAtMs: Number.MAX_SAFE_INTEGER, carrier: 'ws' }
+            sessionCopy: { completedThrough: 0, brokenThrough: null, stored: false, expiresAtMs: Number.MAX_SAFE_INTEGER, carrier: 'ws' }
         });
 
         expect(result.observation).toMatchObject({
@@ -252,7 +252,7 @@ describe('AL ordering repair window', () => {
             apply: true,
             ...AS_RECIPIENT,
             liveHeldWaitedSeqs: toLiveHeldWaitedSeqs(snapshot),
-            sessionCopy: { completedThrough: 0, stored: false, expiresAtMs: Number.MAX_SAFE_INTEGER, carrier: 'ws' }
+            sessionCopy: { completedThrough: 0, brokenThrough: null, stored: false, expiresAtMs: Number.MAX_SAFE_INTEGER, carrier: 'ws' }
         });
         const second = computeALOrderingObservation({
             msg: orderedMessage(5),
@@ -262,7 +262,7 @@ describe('AL ordering repair window', () => {
             apply: true,
             ...AS_RECIPIENT,
             liveHeldWaitedSeqs: { 6: 5 },
-            sessionCopy: { completedThrough: 0, stored: false, expiresAtMs: Number.MAX_SAFE_INTEGER, carrier: 'ws' }
+            sessionCopy: { completedThrough: 0, brokenThrough: null, stored: false, expiresAtMs: Number.MAX_SAFE_INTEGER, carrier: 'ws' }
         });
 
         expect(first.observation.releasableSeqs).toEqual([3, 4]);
@@ -892,7 +892,7 @@ function observe(input: ObserveInput): ALOrderingAcceptance {
         selfPeerId: 'receiver',
         bufferedPriorSeqs: {},
         liveHeldWaitedSeqs: toLiveHeldWaitedSeqs(input.snapshot),
-        sessionCopy: { completedThrough: 0, stored: false, expiresAtMs: Number.MAX_SAFE_INTEGER, carrier: 'ws' },
+        sessionCopy: { completedThrough: 0, brokenThrough: null, stored: false, expiresAtMs: Number.MAX_SAFE_INTEGER, carrier: 'ws' },
         evictedTrack: input.evictedTrack ?? false,
         latestWins: input.latestWins ?? false,
         repairsGaps: input.repairsGaps ?? true

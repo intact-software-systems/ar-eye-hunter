@@ -200,7 +200,7 @@ describe('validateALInboundAdmissionMutation delivery progress', () => {
             mutations,
             observations: {
                 ...bundle.observations,
-                ordering: { trackKey, snapshot: { lastContiguousSeq: 2, bufferedSeqs: [], updatedAtMs: 0 }, buffered: [], evicted: false },
+                ordering: { trackKey, snapshot: { lastContiguousSeq: 2, bufferedSeqs: [], updatedAtMs: 0 }, buffered: [], evicted: false, unreadable: false },
                 deliveryProgress: { trackKey, value: { completedThrough: 2, expireAtTimestamp: 1_000 } }
             }
         };

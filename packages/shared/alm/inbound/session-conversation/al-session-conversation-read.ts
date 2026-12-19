@@ -1,7 +1,6 @@
 import type { ALOrderingTrackSnapshot } from '../../../al-contracts/al-runtime.ts';
-import { Either } from '../../../resilience/Either.ts';
 import type { ALAdmissionBackend } from '../../al-admission-backend.ts';
-import { ALAdmissionCorruptionError, decodeALAdmissionValue } from '../../al-admission-decoder.ts';
+import { toALAdmissionVerdictDecoder, type ALAdmissionCorruptionError } from '../../al-admission-decoder.ts';
 import type { ALAdmissionWorkBackend } from '../../al-admission-work-backend.ts';
 import {
     computeALInboundWaitedSeq,
@@ -16,11 +15,23 @@ import type {
 } from '../al-inbound-admission-store.ts';
 import {
     decodeALInboundOrderingSnapshot,
-    type ALInboundResolvedDeliverySnapshot
+    type ALInboundResolvedDeliverySnapshot,
+    type ALStoredInboundBufferedSnapshot
 } from '../al-inbound-ordering-validation.ts';
 import type { ALInboundDurableEffectWrite } from '../al-inbound-work-entry.ts';
-import { isALSessionConversation, toALSessionNotices, type ALSessionConversation } from './al-session-conversation.ts';
+import {
+    isALSessionConversation,
+    toALSessionNotices,
+    type ALSessionBrokenConversation,
+    type ALSessionConversation
+} from './al-session-conversation.ts';
 import { isALOrderingRecordLive } from './is-al-ordering-record-live.ts';
+
+/**
+ * A track's stored position, or the corruption of one that does not decode, as a value: where a session reads its
+ * conversation's record, so a record it cannot read is dropped (`dropUnreadableConversation`) instead of thrown.
+ */
+export const decodeALInboundOrderingRecord = toALAdmissionVerdictDecoder(decodeALInboundOrderingSnapshot);
 
 /** A session's conversation as a look reads it: its record, its held copies and its delivery progress, read together. */
 export interface ALSessionConversationRead {
@@ -51,7 +62,7 @@ export interface ALSessionConversationList {
     readonly refused: readonly ALSessionRefusedListing[];
 }
 
-/** An ordering row the list left out: its own track's admissions are refused as its read is (`ALAdmissionCorruptionError`). */
+/** An ordering row the list left out, which the look drops (`ALSessionConversationStore.dropUnreadableConversation`). */
 export interface ALSessionRefusedListing {
     readonly trackKey: string;
     readonly error: ALAdmissionCorruptionError;
@@ -67,6 +78,13 @@ export interface ALSessionConversationStore {
      * its progress, which moves past the sequences the look gives up (`ALInboundProgressMoves` `passed`).
      */
     commitConversationStep(step: ALInboundCommitBundle): Promise<'committed' | 'conflict' | 'expired'>;
+
+    /**
+     * Drops a session's conversation record that does not decode, with the copies held under it, and leaves its broken
+     * record (`ALSessionBrokenConversation`) in one commit; a record that decodes, or is gone, is left as it is. The
+     * look calls it for a row its list left out, and an admission for the record its read found unreadable.
+     */
+    dropUnreadableConversation(trackKey: string, nowMs: number): Promise<void>;
 }
 
 /** The conversation a track read by its key holds. */
@@ -86,6 +104,37 @@ export function toALSessionConversationRead(
     };
 }
 
+/** What a session's drop of a record it could not read writes: the broken record, and the held copies it deletes. */
+export interface ALSessionDroppedConversation {
+    readonly record: ALSessionBrokenConversation;
+    readonly heldSeqs: readonly number[];
+}
+
+/**
+ * What dropping a conversation record the session cannot read leaves: its held copies, whose slots name no delivery,
+ * deleted, and a broken record whose position passes the progress and every released copy, which keeps its delivery
+ * and so waits on nothing the dropped record held.
+ */
+export function toALSessionBrokenConversation(
+    input: Readonly<{
+        slots: readonly Pick<ALStoredInboundBufferedSnapshot, 'seq' | 'delivery'>[];
+        /** `undefined` where the page delivered nothing of the conversation, or its progress row ended. */
+        deliveryProgress: ALInboundDeliveryProgress | undefined;
+        nowMs: number;
+    }>
+): ALSessionDroppedConversation {
+    const released = input.slots.filter((slot) => slot.delivery !== undefined).map((slot) => slot.seq);
+    return {
+        record: {
+            lastContiguousSeq: Math.max(input.deliveryProgress?.completedThrough ?? 0, ...released),
+            bufferedSeqs: [],
+            updatedAtMs: input.nowMs,
+            broken: true
+        },
+        heldSeqs: input.slots.filter((slot) => slot.delivery === undefined).map((slot) => slot.seq)
+    };
+}
+
 /** The sequence each held copy waits on, by the copy's sequence: what a session's due and arrival rules read of them. */
 export function toALSessionLiveHeldWaitedSeqs(
     buffered: readonly Pick<ALInboundResolvedDeliverySnapshot, 'seq' | 'plan'>[]
@@ -101,7 +150,7 @@ export async function readALSessionConversationListings(
     input: Readonly<{ prefix: string; orderingTrackTtlMs: number; nowMs: number; }>
 ): Promise<ALSessionConversationList> {
     const { prefix, orderingTrackTtlMs, nowMs } = input;
-    const rows = await backend.readWithin((session) => session.list(prefix, decodeALSessionListedRow));
+    const rows = await backend.readWithin((session) => session.list(prefix, decodeALInboundOrderingRecord));
     const decoded = rows.map((row) => ({ trackKey: row.key.slice(prefix.length), verdict: row.value }));
     return {
         conversations: decoded.flatMap(({ trackKey, verdict }) =>
@@ -113,22 +162,6 @@ export async function readALSessionConversationListings(
             verdict.left === undefined ? [] : [{ trackKey, error: verdict.left }]
         )
     };
-}
-
-/** One listed ordering row, or the corruption that leaves it, and it alone, out of the list. */
-function decodeALSessionListedRow(
-    value: unknown,
-    key: string
-): Either<ALAdmissionCorruptionError, ALOrderingTrackSnapshot | ALSessionConversation> {
-    try {
-        return Either.ofRight(decodeALAdmissionValue(value, key, decodeALInboundOrderingSnapshot));
-    }
-    catch (error) {
-        if (error instanceof ALAdmissionCorruptionError) {
-            return Either.ofLeft(error);
-        }
-        throw error;
-    }
 }
 
 /** What a session's delivery waits on while its record holds a skip below it the app has not heard of: a delivery row. */
