@@ -513,6 +513,27 @@ describe('two room channels of one room whose receivers store one and not the ot
         });
     });
 
+    it('keeps a track stored whose first send the carrier holds pending', async () => {
+        const carriers = await openOrderedTrackFixture();
+        const enqueue = vi.spyOn(carriers.rtc.manager, 'enqueueLegIfAbsent').mockImplementationOnce(async (message) => ({
+            verdict: { kind: 'pending' },
+            message,
+            entries: [],
+            trackedReceiptAlgo: 'none'
+        }));
+
+        // A pending copy is not admitted yet, so the case waits for its carrier's answer rather than its handle.
+        await carriers.sendStored('rtc', 'one');
+        await vi.advanceTimersByTimeAsync(0);
+        expect(enqueue).toHaveBeenCalledTimes(1);
+        const unstored = await carriers.send('rtc', 'two');
+
+        expect((await unstored.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle).toMatchObject({
+            state: 'rejected',
+            evidence: { failure: { kind: 'refused', reason: 'unsupported' } }
+        });
+    });
+
     describe('when storage fails mid-page on a send that would go unstored (ruling 2026-12-19, "Refuse that send")', () => {
         const MISSING = { kind: 'unavailable', reason: { cause: 'missing', detail: 'No IndexedDB.' } } as const;
         function createStorage(): BrowserALStorageAvailability {
@@ -630,6 +651,25 @@ describe('two room channels of one room whose receivers store one and not the ot
                 evidence: { failure: { kind: 'refused', reason: 'unsupported' } }
             });
             expect((await stored.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
+        });
+
+        it('leaves a track unfixed whose first send, downgraded for missing storage, the carrier did not take', async () => {
+            const storage = createStorage();
+            const carriers = await openOrderedTrackFixture(true, storage);
+            storage.availability.accept(MISSING);
+            vi.spyOn(carriers.outbox, 'writeObservedBatch').mockImplementationOnce(() => {
+                throw new Error('The outbox write failed.');
+            });
+
+            const failed = await carriers.sendStored('ws', 'one');
+            expect((await failed.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).not.toBe('queued');
+            storage.availability.accept({ kind: 'available' });
+            const stored = await carriers.sendStored('ws', 'two');
+
+            expect((await stored.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle).toMatchObject({
+                state: 'queued',
+                evidence: { durabilityDowngrade: undefined }
+            });
         });
 
         it('downgrades as today a stored send on a track fixed as unstored, which keeps its setting, and an unordered one', async () => {

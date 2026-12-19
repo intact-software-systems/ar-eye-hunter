@@ -87,6 +87,32 @@ describe('at-most-once runs', () => {
         expect(ran).toEqual(['a']);
     });
 
+    it.each(
+        [
+            ['rejects', async () => await Promise.reject(new Error('failed'))],
+            ['throws synchronously', () => {
+                throw new Error('failed');
+            }]
+        ] as const
+    )('gives a run that %s to its caller and to a waiter that joined it, and never runs the key again', async (_, start) => {
+        const runs = new AtMostOnceRuns<string>({ maxKeys: 4 });
+        const release = Promise.withResolvers<void>();
+        const ran: string[] = [];
+        const running = runs.run('a', async () => {
+            ran.push('a');
+            await release.promise;
+            await start();
+        });
+        const waiting = runs.run('a', async () => void ran.push('a again'));
+        release.resolve();
+
+        await expect(running).rejects.toThrow('failed');
+        await expect(waiting).rejects.toThrow('failed');
+        await runs.run('a', async () => void ran.push('a later'));
+        expect(ran).toEqual(['a']);
+        expect(runs.isKnown('a')).toBe(true);
+    });
+
     it('refuses a bound that is not a positive whole number', () => {
         expect(() => new AtMostOnceRuns<string>({ maxKeys: 0 })).toThrow();
     });
