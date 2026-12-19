@@ -135,8 +135,8 @@ interface RelayedGapTrackClaim {
 }
 
 /**
- * A told track: its one `gave-up` skip of the held send, no told skip of any other reason or range on it, and no copy
- * of the held send. A second identical skip matches the same claim; the waits cannot count it.
+ * A told track: exactly one `gave-up` skip of the held send, counted so a second identical skip fails, no told skip of
+ * any other reason or range on it, and no copy of the held send.
  */
 function toToldTrackClaims(
     step: AlmConformanceStepInput,
@@ -220,7 +220,7 @@ function toGaveUpWait(step: AlmConformanceStepInput, name: string, orderingKey: 
             'data.reason': 'gave-up'
         }
     });
-    return { ...wait, timeoutMs: 0 };
+    return { ...wait, timeoutMs: 0, count: 1 };
 }
 
 function toNoneToldWait(

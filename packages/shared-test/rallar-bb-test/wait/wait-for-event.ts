@@ -27,7 +27,8 @@ import {
     type InvalidWaitPayloadMinimum,
     type InvalidWaitTimeoutFrom
 } from './resolve-wait-match-result-references.ts';
-import { resolveLatestWaitEvent } from './wait-event-match.ts';
+import { toWaitCountOutcome, type WaitCountJudgement } from './to-wait-count-outcome.ts';
+import { resolveLatestWaitEvent, toMatchingWaitEvents } from './wait-event-match.ts';
 
 export const RALLAR_BLACK_BOX_WAIT_ABSENCE_VIOLATED = 'RALLAR_BLACK_BOX_WAIT_ABSENCE_VIOLATED';
 
@@ -139,6 +140,9 @@ async function waitFromHistoryStart(
     if (!isWaitHistoryCovered(input)) {
         return toEventHistoryUnavailableOutcome(input.currentEventHistory());
     }
+    if (command.count !== undefined) {
+        return await countWaitEvents(input, { ...command, count: command.count }, timeoutStartEpochMs);
+    }
     const immediate = resolveLatestWaitEvent(toWaitEvents(input, input.currentEvents()), command.match);
     if (immediate && command.absent !== true && input.publishAfterSubscription === undefined) {
         return toWaitMatchedOutcome(immediate, input.currentStatus());
@@ -150,6 +154,32 @@ async function waitFromHistoryStart(
     return await new Promise<RallarBlackBoxTestCommandOutcome>((resolve) => {
         new WaitEventSubscription({ input, deadlineEpochMs, latestMatch: immediate }, resolve).start();
     });
+}
+
+/**
+ * A counting wait holds its whole window, as the WS and RTC count waits do, then counts the matching events its history
+ * holds: a match can still come until the window closes, so no earlier verdict is final.
+ */
+async function countWaitEvents(
+    input: WaitForEventInput,
+    command: WaitCountJudgement['command'],
+    timeoutStartEpochMs: number
+): Promise<RallarBlackBoxTestCommandOutcome> {
+    const deadlineEpochMs = computeWaitDeadlineEpochMs(command, timeoutStartEpochMs);
+    try {
+        await input.sleep(Math.max(0, deadlineEpochMs - input.now()), input.cancellationSignal);
+    }
+    catch {
+        return toWaitCancelledOutcome(input.command);
+    }
+    if (input.cancelRequested()) {
+        return toWaitCancelledOutcome(input.command);
+    }
+    if (!isWaitHistoryCovered(input)) {
+        return toEventHistoryUnavailableOutcome(input.currentEventHistory());
+    }
+    const matchedCount = toMatchingWaitEvents(toWaitEvents(input, input.currentEvents()), command.match).length;
+    return toWaitCountOutcome({ command, matchedCount, nextStatus: input.currentStatus() });
 }
 
 /** Without either bound the default five second timeout applies; with both, the earlier one wins. */
