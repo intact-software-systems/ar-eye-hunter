@@ -64,7 +64,7 @@ import {
     waitForOwnedWorkerAgents,
     type OwnedHeadlessWorkerLaunch
 } from './owned-headless-worker.ts';
-import { readJournal, readReplacement } from './read-rtc-evidence.ts';
+import { readJournal, readReplacement, readRtcResultCoverage } from './read-rtc-evidence.ts';
 import { readNativeDistributedRun, runOwnedWorkerManifest } from './run-owned-worker-manifest.ts';
 import { startRtcIntervention } from './start-rtc-intervention.ts';
 
@@ -582,6 +582,11 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
             expect(teardown.cleanupBeforeOutcomeReleaseAgents).toBe(0);
         }
         const distributed = await readNativeDistributedRun(artifactDir);
+        const results = createInterface({
+            input: createReadStream(join(artifactDir, 'results.jsonl')),
+            crlfDelay: Infinity
+        });
+        expect(await readRtcResultCoverage(results, distributed.commandLinks)).toEqual({ missing: 0, overflow: false });
         const { passedRecipes, failedRecipes } = distributed.rollup.summary;
         expect(passedRecipes + failedRecipes).toBe(credentials.length);
         expect(trace.observedQueue).toHaveLength(apiUrls.length);
