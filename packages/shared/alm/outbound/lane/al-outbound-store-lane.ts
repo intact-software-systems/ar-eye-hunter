@@ -853,6 +853,7 @@ function createALOutboundLaneAdmissions<TPrepared>(
         decodePreparedMessage: runtime.decodePreparedMessage,
         clock: runtime.clock,
         diagnostics: runtime.diagnostics,
+        transactionTimings: runtime.transactionTimings,
         dequeueTiming: runtime.dequeueTiming,
         signAdmittedMessage: runtime.signAdmittedMessage,
         settlements
@@ -908,6 +909,7 @@ function createALOutboundLaneRepairAdmission<TPrepared>(
         hopPeerIds: runtime.hopPeerIds,
         relayPeerId: runtime.relayForward?.peerId,
         diagnostics: runtime.diagnostics,
+        transactionTimings: runtime.transactionTimings,
         settlements
     });
 }

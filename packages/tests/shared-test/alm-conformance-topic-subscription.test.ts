@@ -559,7 +559,7 @@ function toAdmittedControlEvent(control: ALMessage) {
         pass: { kind: 'arrival', arrivedAtMs: 0 },
         startedAtMs: 0,
         settledAtMs: 0,
-        phases: new ALOutboundControlAdmissionPhases({ nowMs: () => 0, getReadOperationCount: () => 0 })
+        phases: new ALOutboundControlAdmissionPhases({ nowMs: () => 0, getReadOperationCount: () => 0, transactionTimings: undefined })
     });
     return toOutboundDiagnosticEvent(JSON.parse(JSON.stringify(events[0])));
 }

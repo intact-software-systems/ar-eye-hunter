@@ -2,6 +2,7 @@ import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type { ALNackPayload, ALParsedControlMessage, ALReceiptPayload } from '../../../al-contracts/al-control.ts';
 import type { ALReceiptProofRefusal } from '../../../al-contracts/receipt-proof/al-receipt-proof.ts';
 import { toALMessageTrace, type ALMessageTrace } from '../../../al-contracts/trace/to-al-message-trace.ts';
+import type { IndexedDbTransactionTimings } from '../../../persistence/indexed-db-transaction-timings.ts';
 import type { ALWorkClaimRun } from '../../work/al-work-loop.ts';
 import {
     writeALOutboundRuntimeDiagnostic,
@@ -77,6 +78,8 @@ export namespace ALOutboundControlAdmissionPhases {
     export interface Input {
         readonly nowMs: () => number;
         readonly getReadOperationCount: () => number;
+        /** The page's recorder of IndexedDB transactions; undefined when its diagnostics are off. */
+        readonly transactionTimings: IndexedDbTransactionTimings | undefined;
     }
 
     /** One control admission's duration split by phase; the six durations sum to the admission's `durationMs`. */
@@ -97,6 +100,11 @@ export namespace ALOutboundControlAdmissionPhases {
         readonly readOperationCount: number;
         /** The conditional writes the attempts opened: above one, an attempt lost its write race. */
         readonly commitAttemptCount: number;
+        /**
+         * The page's IndexedDB transactions while the admission ran, present exactly when the page records them:
+         * whether its reads and commits waited behind other transactions on the database, and behind which stores.
+         */
+        readonly transactionWindow?: IndexedDbTransactionTimings.Window;
     }
 }
 
@@ -107,6 +115,8 @@ export namespace ALOutboundControlAdmissionPhases {
  */
 export class ALOutboundControlAdmissionPhases {
     private readonly input: ALOutboundControlAdmissionPhases.Input;
+    /** Where the admission's transaction window starts: where its phases were created, before its first read. */
+    private readonly transactionMark: IndexedDbTransactionTimings.Mark | undefined;
     private readonly durationsMs: Record<ALOutboundControlAdmissionPhase, number> = {
         authorityRead: 0,
         decisionRead: 0,
@@ -119,6 +129,7 @@ export class ALOutboundControlAdmissionPhases {
 
     constructor(input: ALOutboundControlAdmissionPhases.Input) {
         this.input = input;
+        this.transactionMark = input.transactionTimings?.mark();
     }
 
     async withAuthorityRead<T>(read: () => Promise<T>): Promise<T> {
@@ -145,6 +156,7 @@ export class ALOutboundControlAdmissionPhases {
     /** The phases of an admission that took `durationMs` in all; what they do not cover is `otherDurationMs`. */
     toFields(durationMs: number): ALOutboundControlAdmissionPhases.Fields {
         const { authorityRead, decisionRead, recipientProof, commit, retain } = this.durationsMs;
+        const { transactionTimings } = this.input;
         return {
             authorityReadDurationMs: authorityRead,
             decisionReadDurationMs: decisionRead,
@@ -153,7 +165,10 @@ export class ALOutboundControlAdmissionPhases {
             retainDurationMs: retain,
             otherDurationMs: Math.max(0, durationMs - authorityRead - decisionRead - recipientProof - commit - retain),
             readOperationCount: this.readOperationCount,
-            commitAttemptCount: this.commitAttemptCount
+            commitAttemptCount: this.commitAttemptCount,
+            ...(transactionTimings === undefined || this.transactionMark === undefined
+                ? {}
+                : { transactionWindow: transactionTimings.summarize(this.transactionMark) })
         };
     }
 

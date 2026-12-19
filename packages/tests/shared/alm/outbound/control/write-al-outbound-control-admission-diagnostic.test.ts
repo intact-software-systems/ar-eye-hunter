@@ -211,7 +211,7 @@ describe('what a control admission cost', () => {
     it('splits the duration of a peer control\'s admission into its phases after the turn\'s wait', async () => {
         const events: ALOutboundRuntimeDiagnosticsEvent[] = [];
         let nowMs = 1_004;
-        const phases = new ALOutboundControlAdmissionPhases({ nowMs: () => nowMs, getReadOperationCount: () => 0 });
+        const phases = new ALOutboundControlAdmissionPhases({ nowMs: () => nowMs, getReadOperationCount: () => 0, transactionTimings: undefined });
         const spend = async (ms: number) => {
             nowMs += ms;
         };

@@ -1,5 +1,6 @@
 import type { ALStoreDurability } from '../../al-contracts/al-policy.ts';
 import type { ALMessageTrace } from '../../al-contracts/trace/to-al-message-trace.ts';
+import type { IndexedDbTransactionTimings } from '../../persistence/indexed-db-transaction-timings.ts';
 import type {
     ALOutboundCommitBundleOutcome,
     ALOutboundCommitOrigin,
@@ -18,6 +19,8 @@ export namespace ALOutboundCommitPhases {
         readonly repairHint: ALOutboundRepairHintPhases.Fields | undefined;
         readonly nowMs: () => number;
         readonly getReadOperationCount: () => number;
+        /** The page's recorder, for a commit that states its transaction window; undefined for one that does not. */
+        readonly transactionTimings: IndexedDbTransactionTimings | undefined;
     }
 }
 
@@ -28,6 +31,8 @@ export namespace ALOutboundCommitPhases {
  */
 export class ALOutboundCommitPhases {
     private readonly input: ALOutboundCommitPhases.Input;
+    /** Where the commit's transaction window starts: where its phases were created, before its first read. */
+    private readonly transactionMark: IndexedDbTransactionTimings.Mark | undefined;
     private readDurationMs = 0;
     private readOperationCount = 0;
     private commitDurationMs = 0;
@@ -36,6 +41,7 @@ export class ALOutboundCommitPhases {
 
     constructor(input: ALOutboundCommitPhases.Input) {
         this.input = input;
+        this.transactionMark = input.transactionTimings?.mark();
     }
 
     async withReadPhase<T>(read: () => Promise<T>): Promise<T> {
@@ -66,6 +72,7 @@ export class ALOutboundCommitPhases {
     }
 
     toEvent(): ALOutboundRuntimeDiagnosticsEvent {
+        const { transactionTimings } = this.input;
         return {
             kind: 'commit-phases',
             lane: this.input.lane,
@@ -80,7 +87,11 @@ export class ALOutboundCommitPhases {
             commitAttemptCount: this.commitAttemptCount,
             ...this.input.trace,
             // After the trace, so every match above still finds the event: the hint whose run committed it.
-            ...this.input.repairHint
+            ...this.input.repairHint,
+            // Last, so every match above still finds the event: the transactions the commit ran among.
+            ...(transactionTimings === undefined || this.transactionMark === undefined
+                ? {}
+                : { transactionWindow: transactionTimings.summarize(this.transactionMark) })
         };
     }
 

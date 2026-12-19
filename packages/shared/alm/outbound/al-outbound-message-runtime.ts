@@ -14,6 +14,7 @@ import type { ALPublicationStageLimit } from '../../al-contracts/publication/al-
 import type { ALReceiptProofKeys } from '../../al-contracts/receipt-proof/al-receipt-proof.ts';
 import { toALMessageTrace, type ALMessageTrace } from '../../al-contracts/trace/to-al-message-trace.ts';
 import type { StateScope } from '../../api/state-types.ts';
+import type { IndexedDbTransactionTimings } from '../../persistence/indexed-db-transaction-timings.ts';
 import type { QueueBoxResourceEntryRepository } from '../../queuebox/queue-box-types.ts';
 import type { ResourceInboxResilience } from '../../queuebox/resource-inbox/resource-inbox-resilience.ts';
 import type { Key, ResourceEntry } from '../../queuebox/ResourceEntry.ts';
@@ -437,6 +438,11 @@ export type ALOutboundRuntimeDiagnosticsEvent =
          * those phases and this commit's own read and commit.
          */
         & Partial<ALOutboundRepairHintPhases.Fields>
+        /**
+         * The page's IndexedDB transactions while this commit ran, present exactly when the page records them and the
+         * commit is a repair's: whether its reads and its write waited behind other transactions on the database.
+         */
+        & Partial<Readonly<{ transactionWindow: IndexedDbTransactionTimings.Window; }>>
     )
     | ALOutboundControlAdmissionDiagnostic
     | ALOutboundRelayForwardDiagnostic
@@ -745,6 +751,11 @@ export namespace ALOutboundMessageRuntime {
         /** How this owner knows who spoke a recipient's control: its carrier, or the recipient's own signature. */
         readonly recipientAuthentication: ALOutboundRecipientAuthentication;
         readonly diagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;
+        /**
+         * The page's recorder of IndexedDB transactions, present exactly when its diagnostics are on: a control
+         * admission and a repair commit then state the window of transactions they ran in.
+         */
+        readonly transactionTimings?: IndexedDbTransactionTimings;
         readonly settlements: ALDeliverySettlementSink | undefined;
     }
 }

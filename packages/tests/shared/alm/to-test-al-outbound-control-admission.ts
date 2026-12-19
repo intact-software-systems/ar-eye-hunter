@@ -17,6 +17,6 @@ export function toTestALOutboundControlAdmission(
         msg,
         source,
         notYetInSyncRetryPolicy,
-        phases: new ALOutboundControlAdmissionPhases({ nowMs: Date.now, getReadOperationCount: () => 0 })
+        phases: new ALOutboundControlAdmissionPhases({ nowMs: Date.now, getReadOperationCount: () => 0, transactionTimings: undefined })
     };
 }
