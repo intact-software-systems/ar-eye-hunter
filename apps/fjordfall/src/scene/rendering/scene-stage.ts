@@ -37,6 +37,7 @@ import { Precipitation } from '../landscape/precipitation.ts';
 import type { RainPath } from '../landscape/rain-path.ts';
 import type { ShoreLife } from '../landscape/shore-life.ts';
 import { TerrainMesh } from '../landscape/terrain-mesh.ts';
+import type { VillageShore } from '../landscape/village-shore.ts';
 import type { GardenPlant } from '../living-garden.ts';
 import { modelSource } from '../model-source.ts';
 import { PlayerAvatars } from '../player-avatars.ts';
@@ -67,6 +68,7 @@ function createDefaultModels() {
 }
 export class SceneStage {
     wind?: HighlandWind;
+    village?: VillageShore;
     shoreLife?: ShoreLife;
     lighthouse?: LostLighthouse;
     resident?: ResidentEncounter;

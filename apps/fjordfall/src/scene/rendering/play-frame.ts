@@ -3,6 +3,7 @@ import { frameEncounter } from '../camera/frame-encounter.ts';
 import { reactionTicks } from '../companion-reaction.ts';
 import { hasWindRidge, HighlandWind } from '../landscape/highland-wind.ts';
 import { ShoreLife } from '../landscape/shore-life.ts';
+import { VillageShore } from '../landscape/village-shore.ts';
 import { visiblePlayers } from '../player-avatars.ts';
 
 import { type FjordScene } from '../fjord-scene.ts';
@@ -15,6 +16,13 @@ export function play(
     { focus, walker, gesture, activity, pilot, form, framePortal, sandbox }: FjordScene.PlayOptions = {}
 ) {
     const entering = !stage.playing;
+    if (
+        (entering || !stage.lastPlay) && !stage.village && stage.terrain?.seed === 174 &&
+        stage.terrain.landscape === 'Fjordfall' && (stage.objects.has('market') || stage.objects.has('doorstep'))
+    ) {
+        stage.village = new VillageShore(stage.terrain);
+        stage.scene.add(stage.village);
+    }
     stage.playing = true;
     if (sandbox && frame.shellBank && !stage.shoreLife) {
         stage.shoreLife = new ShoreLife();
@@ -92,6 +100,12 @@ function drawPlayEffects(stage: SceneStage, frame: PlayFrame) {
 }
 
 export function drawPlay(stage: SceneStage, frame: PlayFrame) {
+    stage.village?.draw({
+        seconds: stage.playTime,
+        level: stage.graphics.level,
+        reduced: stage.reducedMotion.matches,
+        night: stage.daylight.night
+    });
     stage.wind?.draw(frame, stage.walker, stage.reducedMotion.matches);
     stage.shoreLife?.draw(frame, stage.objects, !!stage.resident, stage.reducedMotion.matches);
     stage.resident?.advance(

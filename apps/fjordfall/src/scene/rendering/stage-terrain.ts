@@ -36,6 +36,8 @@ export function environment(stage: SceneStage, { terrain, tool, game }: Environm
     stage.wildlife.reset();
     stage.meadow.open(terrain, game?.spawn ?? SPAWN);
     void stage.skyline.open(game?.quest ? undefined : terrain);
+    stage.village?.dispose();
+    stage.village = undefined;
     stage.wind?.dispose();
     stage.wind = undefined;
     stage.shoreLife?.dispose();
