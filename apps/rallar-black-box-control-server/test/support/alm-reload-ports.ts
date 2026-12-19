@@ -1249,6 +1249,7 @@ export class AlmReloadPorts {
                 this.recordBufferedRelease(orderingKey, successor);
             }
             this.recordReceiverMessage(successor);
+            this.acknowledgeDelivered(successor);
         }
     }
 
@@ -1569,28 +1570,37 @@ export class AlmReloadPorts {
         if (isALDeliveryTerminal(this.readDeliveryLifecycle(message))) {
             return;
         }
-        // S3a: a send that names no ack is receipted by default; only an explicit `none` ends at transport acceptance.
-        const receipted = message.command.ack !== 'none';
         message.submitted = true;
         message.state = 'transport-accepted';
         this.recordReceiverMessage(message);
+        this.acknowledgeDelivered(message);
+        this.releaseBuffered(message);
+    }
+
+    /**
+     * The delivered copy's acknowledgement, unless a fault holds it: the receiver's hop ACK over RTC, the server's
+     * receipts over WS. A released copy is acknowledged the same way: over RTC by the release
+     * (`computeBufferedAcknowledgements`), over WS by its recipient once the server's re-check sends the held row on.
+     */
+    private acknowledgeDelivered(message: PortMessage): void {
         const ackHeld = [...this.holds.values()].some((hold) =>
             hold.kind === 'control' && hold.controlType === 'ack' && hold.carrier === message.activeCarrier
         );
-        if (!ackHeld) {
-            this.completeReceipt(
-                message,
-                this.participants.filter((participant) => message.deliveredRecipientRoles.includes(participant.role))
-                    .map((participant) => participant.sessionId)
-            );
-            if (message.activeCarrier === 'rtc') {
-                this.admitReceiverAck(message);
-            }
-            else if (receipted) {
-                this.admitServerReceipts(message);
-            }
+        if (ackHeld) {
+            return;
         }
-        this.releaseBuffered(message);
+        this.completeReceipt(
+            message,
+            this.participants.filter((participant) => message.deliveredRecipientRoles.includes(participant.role))
+                .map((participant) => participant.sessionId)
+        );
+        if (message.activeCarrier === 'rtc') {
+            this.admitReceiverAck(message);
+        }
+        // S3a: a send that names no ack is receipted by default; only an explicit `none` ends at transport acceptance.
+        else if (message.command.ack !== 'none') {
+            this.admitServerReceipts(message);
+        }
     }
 
     /** Reads and retains the canonical deadline transition before any observer or delivery owner acts. */

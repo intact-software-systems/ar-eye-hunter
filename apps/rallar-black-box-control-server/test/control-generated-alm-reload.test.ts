@@ -387,12 +387,13 @@ for (const carrier of REPAIR_EXHAUSTED_UNDELIVERED_CARRIERS) {
             expect(result.ok).toEqual(true);
         }
         // Over ws the server holds the third and fourth behind the second; over rtc each receiver, a browser session,
-        // gives the second up and hands them on, and the model then reads the fourth's receipt complete.
+        // gives the second up and hands them on, acknowledging the released third as the release does
+        // (`computeBufferedAcknowledgements`), so the model reads both receipts complete.
         const heldBehind = carrier === 'ws';
         expect(findMarked(ports, 'repair-exhausted').map((message) => [message.command.seq, message.state, message.buffered, message.failure])).toEqual([
             [1, 'acknowledged', false, undefined],
             [2, 'failed', false, { kind: 'skipped', reason: 'repair-exhausted' }],
-            [3, 'transport-accepted', heldBehind, undefined],
+            [3, heldBehind ? 'transport-accepted' : 'acknowledged', heldBehind, undefined],
             [4, heldBehind ? 'transport-accepted' : 'acknowledged', heldBehind, undefined]
         ]);
         // Over rtc each receiver orders the track: each one's first report spends its own budget of one, and the
