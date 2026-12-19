@@ -3,7 +3,10 @@ import { jsonEquals } from '../../../repository/state-utils.ts';
 import type { ALAdmissionBackendEntry } from '../../al-admission-backend.ts';
 import type { ALAdmissionWorkBackend, ALAdmissionWorkWriteContext } from '../../al-admission-work-backend.ts';
 import { ALAdmissionBackendConflictError } from '../../ALAdmissionBackendConflictError.ts';
-import { decodeALInboundOrderingRecord } from '../session-conversation/al-session-conversation-read.ts';
+import {
+    decodeALInboundOrderingRecord,
+    type ALSessionConversationChange
+} from '../session-conversation/al-session-conversation-read.ts';
 import { computeALOrderingRecordEndMs } from '../session-conversation/is-al-ordering-record-live.ts';
 import {
     decodeALInboundEvictedOrderingTracks,
@@ -30,6 +33,8 @@ export interface EvictALInboundOrderingTracksPastCapInput {
     readonly nowMs: number;
     /** Absent where nothing reads the count. */
     readonly report: ALInboundOrderingTracksReport | undefined;
+    /** The removal write's place among its store's commits (`ALSessionConversationChange.commitNumber`). */
+    readonly takeCommitNumber: () => number;
 }
 
 /**
@@ -39,7 +44,8 @@ export interface EvictALInboundOrderingTracksPastCapInput {
  * The same write records each track it removed in the evicted-track row until one ordering-track TTL after the pass,
  * so a recorded copy of that track enters at its own sequence instead of asking for sequences already delivered; a
  * snapshot it did not remove, because it changed or was already gone, is not recorded.
- * States how many snapshots the store holds after the pass to `report`.
+ * States how many snapshots the store holds after the pass to `report`, and answers the removal write's change, or
+ * `undefined` where it removed nothing.
  *
  * A snapshot that does not decode is neither counted nor evicted: a session's look drops it. The pass runs after the
  * admission that opened the track committed, so it is best-effort: an evicted-track row that does not decode, a failed
@@ -47,7 +53,7 @@ export interface EvictALInboundOrderingTracksPastCapInput {
  */
 export async function evictALInboundOrderingTracksPastCap(
     input: EvictALInboundOrderingTracksPastCapInput
-): Promise<readonly string[]> {
+): Promise<ALSessionConversationChange | undefined> {
     try {
         const listed = await input.backend.readWithin((session) =>
             session.list(input.orderingPrefix, decodeALInboundOrderingRecord)
@@ -59,21 +65,21 @@ export async function evictALInboundOrderingTracksPastCap(
         const evicted = resolveFirstEndingTracks(held, held.length - input.maxTracks, input.orderingTrackTtlMs);
         const removed = evicted.length === 0 ? AL_NO_TRACKS_REMOVED : await removeUnchangedTracks(input, evicted);
         input.report?.(held.length - removed.gone);
-        return removed.removedTrackKeys;
+        return removed.change;
     }
     catch (error) {
         console.warn('AL inbound ordering-track eviction failed; the next new track retries it', error);
-        return [];
+        return undefined;
     }
 }
 
-/** What a removal pass took: the tracks it removed, and how many of those it meant to the store no longer holds. */
+/** What a removal pass took: its change, if it removed any track, and how many it meant to the store no longer holds. */
 interface RemovedTracks {
-    readonly removedTrackKeys: readonly string[];
+    readonly change: ALSessionConversationChange | undefined;
     readonly gone: number;
 }
 
-const AL_NO_TRACKS_REMOVED: RemovedTracks = { removedTrackKeys: [], gone: 0 };
+const AL_NO_TRACKS_REMOVED: RemovedTracks = { change: undefined, gone: 0 };
 
 /** The tracks it removed, and how many of `evicted` the store no longer holds: those and those a rival pass had. */
 async function removeUnchangedTracks(
@@ -96,7 +102,10 @@ async function removeUnchangedTracks(
                 }
             }
             await writeEvictedTracks(transaction, input, removedTrackKeys);
-            return { removedTrackKeys, gone };
+            const change = removedTrackKeys.length === 0
+                ? undefined
+                : { commitNumber: input.takeCommitNumber(), written: [], removedTrackKeys };
+            return { change, gone };
         });
     }
     catch (error) {

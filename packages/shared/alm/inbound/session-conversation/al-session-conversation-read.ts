@@ -1,5 +1,7 @@
 import type { ALOrderingTrackSnapshot } from '../../../al-contracts/al-runtime.ts';
+import { LatestRepository } from '../../../cache/LatestRepository.ts';
 import type { Unsubscribe } from '../../../cache/RepositoryInterfaces.ts';
+import { SynchronousNotifications } from '../../../cache/synchronous-notifications.ts';
 import type { ALAdmissionBackend } from '../../al-admission-backend.ts';
 import { toALAdmissionVerdictDecoder, type ALAdmissionCorruptionError } from '../../al-admission-decoder.ts';
 import type { ALAdmissionWorkBackend, ALAdmissionWorkWriteContext } from '../../al-admission-work-backend.ts';
@@ -101,8 +103,14 @@ export interface ALSessionConversationStore {
 
 /** What one commit on a store changed of its conversation records. */
 export interface ALSessionConversationChange {
+    /**
+     * The commit's place among the store object's commits, taken inside its write after the write read the rows it
+     * guards: a later commit of one conversation's record, which read the earlier one's, holds a higher number however
+     * late the earlier one is told.
+     */
+    readonly commitNumber: number;
     readonly written: readonly ALSessionConversationListing[];
-    /** The tracks whose records the store's cap removed after the commit. */
+    /** The tracks whose records the commit removed: the store's cap's pass after a commit that opened a track. */
     readonly removedTrackKeys: readonly string[];
 }
 
@@ -280,4 +288,85 @@ export async function readALSessionNoticedRecord(
     completion: Pick<ALInboundDeliveryCompletion, 'dropped'>
 ): Promise<ALOrderingTrackSnapshot | undefined> {
     return completion.dropped === null ? undefined : await database.read(recordKey, decodeALInboundOrderingSnapshot);
+}
+
+/**
+ * What one inbound store object tells the lanes over it of its commits to conversation records, each change with the
+ * commit's number (`ALSessionConversationChange.commitNumber`).
+ */
+export class ALSessionConversationChanges {
+    private readonly notifications = new SynchronousNotifications<ALSessionConversationChange>((error) =>
+        console.error('Conversation change listener failed', error)
+    );
+    private commitNumber = 0;
+
+    subscribe(listener: (change: ALSessionConversationChange) => void): Unsubscribe {
+        return this.notifications.subscribe(listener);
+    }
+
+    /**
+     * Taken inside a write once it read the rows it guards, so of two commits of one record the later, which read the
+     * earlier's, takes the higher number: a write that read the same rows conflicts instead of committing.
+     */
+    takeCommitNumber(): number {
+        this.commitNumber += 1;
+        return this.commitNumber;
+    }
+
+    /** The conversation records commit `commitNumber` wrote among `mutations`. */
+    publishWritten(commitNumber: number, mutations: readonly ALInboundAdmissionMutation[]): void {
+        this.publish({ commitNumber, written: toALSessionWrittenConversations(mutations), removedTrackKeys: [] });
+    }
+
+    publish(change: ALSessionConversationChange | undefined): void {
+        if (change !== undefined) {
+            this.notifications.capture([change]).publish();
+        }
+    }
+}
+
+/** The newest change a lane was told of a track's record, and when, by the lane's count of changes told. */
+interface ALSessionToldChange {
+    readonly commitNumber: number;
+    readonly toldAt: number;
+}
+
+/**
+ * Which change of each track's record a lane was told last (`ALSessionConversationChange.commitNumber`), so an older one
+ * told late is refused, and a read or list started at a count leaves a track told of since then alone.
+ */
+export class ALSessionToldChanges {
+    private readonly told = new LatestRepository<string, ALSessionToldChange>();
+    private count = 0;
+
+    /** The count of changes told so far: a read started now compares against it. */
+    getCount(): number {
+        return this.count;
+    }
+
+    /** Whether `commitNumber` is newer than every change told of the track: if so, it is told now. */
+    tellNewer(trackKey: string, commitNumber: number): boolean {
+        const told = this.told.read(trackKey);
+        if (told !== undefined && told.commitNumber >= commitNumber) {
+            return false;
+        }
+        this.count += 1;
+        this.told.set(trackKey, { commitNumber, toldAt: this.count });
+        return true;
+    }
+
+    wasToldSince(trackKey: string, count: number): boolean {
+        return (this.told.read(trackKey)?.toldAt ?? Number.NEGATIVE_INFINITY) > count;
+    }
+
+    /**
+     * The tracks a list started at `count` dropped: those of `trackKeys` and of every change told that it did not
+     * hold, but for those told of since. Their changes are forgotten, so one told later is new again.
+     */
+    forgetUnlisted(trackKeys: readonly string[], listed: ReadonlySet<string>, count: number): readonly string[] {
+        const known = [...trackKeys, ...[...this.told.entriesView()].map(([trackKey]) => trackKey)];
+        const dropped = known.filter((trackKey) => !listed.has(trackKey) && !this.wasToldSince(trackKey, count));
+        dropped.forEach((trackKey) => this.told.delete(trackKey));
+        return dropped;
+    }
 }

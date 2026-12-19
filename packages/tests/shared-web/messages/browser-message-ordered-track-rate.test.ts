@@ -516,9 +516,13 @@ describe('two room channels of one room whose receivers store one and not the ot
     it('keeps a track stored whose first send the carrier holds pending', async () => {
         const carriers = await openOrderedTrackFixture();
         const answered: string[] = [];
+        const enqueue = carriers.rtc.manager.enqueueLegIfAbsent.bind(carriers.rtc.manager);
         vi.spyOn(carriers.rtc.manager, 'enqueueLegIfAbsent').mockImplementationOnce(async (message) => {
             answered.push('pending');
             return { verdict: { kind: 'pending' }, message, entries: [], trackedReceiptAlgo: 'none' };
+        }).mockImplementation(async (message, ...rest) => {
+            answered.push('carried');
+            return await enqueue(message, ...rest);
         });
 
         // A pending copy is not admitted yet, so the case waits for its carrier's answer rather than its handle.
@@ -531,6 +535,8 @@ describe('two room channels of one room whose receivers store one and not the ot
             state: 'rejected',
             evidence: { failure: { kind: 'refused', reason: 'unsupported' } }
         });
+        // The refused send never reached the carrier: its only call is the first send's.
+        expect(answered).toEqual(['pending']);
     });
 
     describe('when storage fails mid-page on a send that would go unstored (ruling 2026-12-19, "Refuse that send")', () => {

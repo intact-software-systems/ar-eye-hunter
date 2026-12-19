@@ -494,7 +494,8 @@ async function evictPastCap(backend: ALAdmissionWorkBackend, maxTracks: number):
         maxTracks,
         orderingTrackTtlMs: ORDERING_TRACK_TTL_MS,
         nowMs: Date.now(),
-        report: undefined
+        report: undefined,
+        takeCommitNumber: () => 1
     });
 }
 

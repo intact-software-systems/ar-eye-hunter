@@ -8,7 +8,6 @@ import type {
 import type { ALOrderingTrackSnapshot, ALReadyable, ALSeqRange } from '../../al-contracts/al-runtime.ts';
 import { toALOrderingTrackKey } from '../../al-contracts/al-runtime.ts';
 import type { Unsubscribe } from '../../cache/RepositoryInterfaces.ts';
-import { SynchronousNotifications } from '../../cache/synchronous-notifications.ts';
 import {
     PersistenceWriteExpiredError,
     requireLivePersistenceWrite
@@ -94,10 +93,10 @@ import {
     type ALInboundLiveIdMarkerRead
 } from './lane/al-inbound-live-id-marker.ts';
 import {
+    ALSessionConversationChanges,
     decodeALInboundOrderingRecord,
     readALSessionConversationListings,
     readALSessionNoticedRecord,
-    toALSessionWrittenConversations,
     writeALSessionBrokenConversation,
     type ALSessionConversationChange,
     type ALSessionConversationList,
@@ -646,16 +645,15 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
     private readonly effects: ALInboundDurableEffectStore;
     private readonly nowMs: () => number;
     private readonly caps: ALInboundStoreCaps;
-    private readonly conversationChanges = new SynchronousNotifications<ALSessionConversationChange>((error) =>
-        console.error('Conversation change listener failed', error)
-    );
+    private readonly conversationChanges = new ALSessionConversationChanges();
 
     constructor(input: ProviderBackedALInboundAdmissionStore.Dependencies) {
         this.namespace = input.namespace;
         this.caps = new ALInboundStoreCaps({
             ...input,
             orderingPrefix: this.toOrderingPrefix(),
-            deliveredPrefix: this.toDeliveredPrefix()
+            deliveredPrefix: this.toDeliveredPrefix(),
+            takeCommitNumber: () => this.conversationChanges.takeCommitNumber()
         });
         this.orderingTrackTtlMs = input.orderingTrackTtlMs;
         this.supersedenceTrackTtlMs = input.supersedenceTrackTtlMs;
@@ -925,8 +923,8 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         if (written === 'conflict') {
             return 'conflict';
         }
-        this.caps.recordDeliveredMarkers(written);
-        this.publishConversationChange(written, []);
+        this.caps.recordDeliveredMarkers(written.mutations);
+        this.conversationChanges.publishWritten(written.commitNumber, written.mutations);
         return 'committed';
     }
 
@@ -934,18 +932,10 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         return this.conversationChanges.subscribe(listener);
     }
 
-    private publishConversationChange(
-        mutations: readonly ALInboundAdmissionMutation[],
-        removedTrackKeys: readonly string[]
-    ): void {
-        const written = toALSessionWrittenConversations(mutations);
-        this.conversationChanges.capture([{ written, removedTrackKeys }]).publish();
-    }
-
     private async writeDeliveryCompletion(
         transaction: ALAdmissionWorkWriteContext,
         completion: ALInboundDeliveryCompletion
-    ): Promise<readonly ALInboundAdmissionMutation[]> {
+    ): Promise<Readonly<{ mutations: readonly ALInboundAdmissionMutation[]; commitNumber: number; }>> {
         const mutations = computeALInboundDeliveryCompletionMutations(completion, {
             slot: await this.readBufferedMessage(transaction, completion.trackKey, completion.seq),
             progress: (await this.readDeliveryProgress(transaction, completion.trackKey))?.value,
@@ -954,7 +944,7 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         for (const mutation of mutations) {
             await this.applyMutation(transaction, mutation);
         }
-        return mutations;
+        return { mutations, commitNumber: this.conversationChanges.takeCommitNumber() };
     }
 
     commitBundle(bundle: ALInboundCommitBundle): Promise<'committed' | 'conflict' | 'expired'> {
@@ -977,11 +967,14 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
             (transaction) => this.writeCommitBundle(transaction, bundle),
             bundle.admissionExpiresAtMs
         );
-        if (status === 'committed') {
-            // Told after the caps' pass, as the bundle's own caller learns its commit.
-            this.publishConversationChange(bundle.mutations, await this.caps.evictPastCaps(bundle));
+        if (status === 'conflict' || status === 'expired') {
+            return status;
         }
-        return status;
+        // Told after the caps' pass, as the bundle's own caller learns its commit; each change carries its own number.
+        const removed = await this.caps.evictPastCaps(bundle);
+        this.conversationChanges.publishWritten(status, bundle.mutations);
+        this.conversationChanges.publish(removed);
+        return 'committed';
     }
 
     async listConversations(nowMs: number): Promise<ALSessionConversationList> {
@@ -1045,7 +1038,7 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
     private async writeCommitBundle(
         transaction: ALAdmissionWorkWriteContext,
         bundle: ALInboundCommitBundle
-    ): Promise<'committed'> {
+    ): Promise<number> {
         await this.requireOriginalObservations(transaction, bundle.observations);
         requireLivePersistenceWrite(bundle.admissionExpiresAtMs, this.nowMs());
         for (const mutation of bundle.mutations) {
@@ -1055,7 +1048,7 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
             await this.effects.persistEffect(transaction, effect);
         }
         requireLivePersistenceWrite(bundle.admissionExpiresAtMs, this.nowMs());
-        return 'committed';
+        return this.conversationChanges.takeCommitNumber();
     }
 
     private async requireOriginalObservations(

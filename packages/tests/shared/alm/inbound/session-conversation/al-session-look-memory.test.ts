@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ALSessionConversationList } from '@shared/alm/inbound/session-conversation/al-session-conversation-read.ts';
+import type {
+    ALSessionConversationChange,
+    ALSessionConversationList
+} from '@shared/alm/inbound/session-conversation/al-session-conversation-read.ts';
 import type { ALSessionConversation } from '@shared/alm/inbound/session-conversation/al-session-conversation.ts';
 import {
     AL_SESSION_CONVERSATION_LIST_INTERVAL_MS,
@@ -64,11 +67,33 @@ function createHeldLists(listsEveryRound = false) {
 
 const EMPTY: ALSessionConversationList = { conversations: [], refused: [] };
 
+/** The store tells the lane that commit `commitNumber` wrote `conversation` as `chat`'s record. */
+function toWritten(commitNumber: number, conversation: ALSessionConversation): ALSessionConversationChange {
+    return { commitNumber, written: [{ trackKey: 'chat', conversation }], removedTrackKeys: [] };
+}
+
+/** The store tells the lane that commit `commitNumber` removed `chat`'s record. */
+function toRemoved(commitNumber: number): ALSessionConversationChange {
+    return { commitNumber, written: [], removedTrackKeys: ['chat'] };
+}
+
+/** A record of `chat` with no gap, no notice and no stored copy: nothing to look at. */
+const SETTLED: ALSessionConversation = { ...toConversation(0), bufferedSeqs: [], gaps: [] };
+
+/** A memory that listed `chat`'s record asking at `asksAtMs`. */
+async function createListedMemory(asksAtMs: number) {
+    const held = createHeldLists();
+    const listing = held.memory.readNextLookAtMs(0);
+    await held.answer({ conversations: [{ trackKey: 'chat', conversation: toConversation(asksAtMs) }], refused: [] });
+    await listing;
+    return held;
+}
+
 describe('a lane memory while a list is being read', () => {
     it('keeps a record its own lane committed during the read, which the list did not hold', async () => {
         const held = createHeldLists();
         const listing = held.memory.readNextLookAtMs(LISTED_AT_MS);
-        held.memory.rememberRecord('chat', toConversation(4_060), LISTED_AT_MS + 10);
+        held.memory.rememberChange(toWritten(1, toConversation(4_060)), LISTED_AT_MS + 10);
         await held.answer(EMPTY);
 
         expect(await listing).toBe(4_060);
@@ -76,13 +101,23 @@ describe('a lane memory while a list is being read', () => {
         expect((await held.memory.readDueLooks(4_060)).map(([trackKey]) => trackKey)).toEqual(['chat']);
     });
 
-    it('keeps the earlier look where the list held an older record of a conversation the lane committed meanwhile', async () => {
+    it('keeps the told record where the list held another record of a conversation committed meanwhile', async () => {
         const held = createHeldLists();
         const listing = held.memory.readNextLookAtMs(LISTED_AT_MS);
-        held.memory.rememberRecord('chat', toConversation(4_060), LISTED_AT_MS + 10);
+        held.memory.rememberChange(toWritten(1, toConversation(4_060)), LISTED_AT_MS + 10);
         await held.answer({ conversations: [{ trackKey: 'chat', conversation: toConversation(5_000) }], refused: [] });
 
         expect(await listing).toBe(4_060);
+    });
+
+    it('keeps a track dropped whose record a commit told during the read removed, which the list still held', async () => {
+        const held = await createListedMemory(4_060);
+        held.memory.forget();
+        const listing = held.memory.readNextLookAtMs(LISTED_AT_MS);
+        held.memory.rememberChange(toRemoved(1), LISTED_AT_MS + 10);
+        await held.answer({ conversations: [{ trackKey: 'chat', conversation: toConversation(4_060) }], refused: [] });
+
+        expect(await listing).toBeUndefined();
     });
 
     it('lists again at the next probe after another tab announced a commit during the read', async () => {
@@ -157,7 +192,7 @@ describe('a lane memory after a failed look', () => {
         const [[trackKey, look]] = await held.memory.readDueLooks(1_000) as [[string, ALSessionLookMemory.Look]];
         held.memory.rememberFailure(trackKey, look, new Error('look failed'), 1_000);
 
-        held.memory.rememberRecord('chat', toConversation(500), 1_100);
+        held.memory.rememberChange(toWritten(1, toConversation(500)), 1_100);
 
         expect(await held.memory.readDueLooks(1_100)).toEqual([]);
         expect(await held.memory.readNextLookAtMs(1_100)).toBe(2_000);
@@ -176,7 +211,7 @@ describe('a lane memory after a lost commit', () => {
         held.memory.rememberLostCommit(trackKey, first, 1_000);
         const [[, second]] = await held.memory.readDueLooks(1_000) as [[string, ALSessionLookMemory.Look]];
         held.memory.rememberLostCommit(trackKey, second, 1_000);
-        held.memory.rememberRecord('chat', toConversation(2_500), 2_000);
+        held.memory.rememberChange(toWritten(1, toConversation(2_500)), 2_000);
         const [[, third]] = await held.memory.readDueLooks(2_500) as [[string, ALSessionLookMemory.Look]];
 
         held.memory.rememberLostCommit(trackKey, third, 2_500);
@@ -197,5 +232,47 @@ describe('a lane memory after a lost commit', () => {
 
         expect(await held.memory.readDueLooks(1_000)).toEqual([]);
         expect(await held.memory.readNextLookAtMs(1_000)).toBe(2_000);
+    });
+});
+
+describe('a lane memory told of its store\'s commits out of their order', () => {
+    it('drops the look at a track whose record a commit removed', async () => {
+        const held = await createListedMemory(4_060);
+
+        held.memory.rememberChange(toRemoved(1), 1_000);
+
+        expect(await held.memory.readNextLookAtMs(1_000)).toBeUndefined();
+    });
+
+    it('keeps the newer record\'s gap when an older record with none is told after it', async () => {
+        const held = await createListedMemory(4_060);
+        held.memory.rememberChange(toWritten(2, toConversation(4_060)), 1_000);
+
+        held.memory.rememberChange(toWritten(1, SETTLED), 1_010);
+
+        expect(await held.memory.readNextLookAtMs(1_010)).toBe(4_060);
+    });
+
+    it('keeps a track re-created after its removal when the removal is told after the new record', async () => {
+        const held = await createListedMemory(4_060);
+        held.memory.rememberChange(toWritten(3, toConversation(5_000)), 1_000);
+
+        held.memory.rememberChange(toRemoved(2), 1_010);
+
+        expect(await held.memory.readNextLookAtMs(1_010)).toBe(5_000);
+    });
+
+    it('keeps the look a commit told while the look\'s own read of the record was pending', async () => {
+        const held = await createListedMemory(500);
+        const readAtCount = held.memory.getToldCount();
+        held.memory.rememberChange(toWritten(1, toConversation(4_060)), 1_000);
+
+        held.memory.rememberStep('chat', { conversation: toConversation(500), readAtCount }, {
+            nextLookAtMs: 600,
+            blocked: false
+        }, undefined);
+        held.memory.forgetLook('chat', readAtCount);
+
+        expect(await held.memory.readNextLookAtMs(1_000)).toBe(4_060);
     });
 });

@@ -164,11 +164,7 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
 
     /** A commit on the lane's store, by this lane or another of the page: each next look follows from its record. */
     private rememberChange(change: ALSessionConversationChange): void {
-        const nowMs = this.dependencies.clock.nowMs();
-        for (const { trackKey, conversation } of change.written) {
-            this.memory.rememberRecord(trackKey, conversation, nowMs);
-        }
-        change.removedTrackKeys.forEach((trackKey) => this.memory.forgetLook(trackKey));
+        this.memory.rememberChange(change, this.dependencies.clock.nowMs());
     }
 
     dispose(): void {
@@ -249,6 +245,7 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
      */
     private async lookAt(trackKey: string, look: ALSessionLookMemory.Look, nowMs: number): Promise<boolean> {
         const { admissionStore } = this.dependencies;
+        const readAtCount = this.memory.getToldCount();
         const track = await admissionStore.readOrderingTrack({
             trackKey,
             orderingObserver: 'addressed',
@@ -257,7 +254,7 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
         });
         const read = toALSessionConversationRead(trackKey, track);
         if (read.conversation === undefined) {
-            this.memory.forgetLook(trackKey);
+            this.memory.forgetLook(trackKey, readAtCount);
             if (track.observations.ordering?.unreadable === true) {
                 // The list this starts drops the record, as it drops one a page before this one left unreadable.
                 this.memory.forget();
@@ -271,7 +268,7 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
         const step = await this.computeStep(read);
         const tellAtMs = telling.kind === 'claimed' ? telling.untilMs : undefined;
         if (!step.changed) {
-            this.memory.rememberStep(trackKey, read.conversation, step, tellAtMs);
+            this.memory.rememberStep(trackKey, { conversation: read.conversation, readAtCount }, step, tellAtMs);
             return false;
         }
         const status = await admissionStore.commitConversationStep(await this.computeCommit(track, read, step, look));
@@ -279,7 +276,7 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
             this.memory.rememberLostCommit(trackKey, look, nowMs);
             return false;
         }
-        this.memory.rememberRecord(trackKey, step.next, nowMs);
+        // The store told the commit's record (`rememberChange`) before it answered.
         return true;
     }
 
