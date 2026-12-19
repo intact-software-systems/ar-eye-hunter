@@ -16,13 +16,22 @@ import {
 } from './arena-runtime-test-harness.ts';
 
 import type { ArenaMatchState } from '@ar-eye-hunter/arena-contracts.ts';
+import {
+    startPageReloadAtSafePoint,
+    type PageReloadAtSafePoint
+} from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 import { MatchWinnerOverlay } from '../../../apps/ar-eye-hunter-v1/src/arena-ui/match-winner-overlay.tsx';
 import type { ArenaConnection } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-connection-contracts.ts';
+import {
+    createSignallingPageReload,
+    startQuietPageReloadAtSafePoint
+} from '../shared-web/page-reload/page-reload-fixtures.ts';
 
 const runtime = new ArenaRuntimeTestHarness();
 let container: HTMLDivElement;
 let root: Root;
 let arena: ArenaConnection;
+let pageReload: PageReloadAtSafePoint;
 const completed: ArenaMatchState = {
     matchId: 'finished-match',
     status: 'complete',
@@ -59,10 +68,11 @@ beforeEach(async () => {
         }],
         setRematchReady: async () => undefined
     };
+    pageReload = startQuietPageReloadAtSafePoint();
     container = document.createElement('div');
     document.body.append(container);
     root = createRoot(container);
-    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, onReturnToBracket: () => {} })));
+    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
 });
 
 afterEach(async () => {
@@ -111,7 +121,7 @@ it('finishes only when the current membership confirmation is visible, and cance
             }
         }
     };
-    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: confirmed, arena, onReturnToBracket: () => {} })));
+    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: confirmed, arena, pageReload, onReturnToBracket: () => {} })));
     expect(button('Cancel ready').disabled).toBe(false);
     await act(async () => {
         await vi.advanceTimersByTimeAsync(10_000);
@@ -119,18 +129,34 @@ it('finishes only when the current membership confirmation is visible, and cance
     expect(container.querySelector('[role="alert"]')).toBeNull();
 });
 
+it('reloads a signalled page when its player chooses Play again, before confirming the next match', async () => {
+    const facade = createSignallingPageReload();
+    const reload = vi.fn<() => void>();
+    const setRematchReady = vi.fn(async () => undefined);
+    pageReload = startPageReloadAtSafePoint({ pageReload: facade, reload });
+    arena = { ...arena, setRematchReady };
+    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
+    facade.signal();
+    expect(reload).not.toHaveBeenCalled();
+
+    await act(async () => button('Play again').click());
+
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(setRematchReady).not.toHaveBeenCalled();
+});
+
 it('ignores a late delivery failure after the player explicitly retries', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const first = Promise.withResolvers<void>();
     arena = { ...arena, setRematchReady: () => first.promise };
-    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, onReturnToBracket: () => {} })));
+    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
     await act(async () => button('Play again').click());
     await act(async () => {
         await vi.advanceTimersByTimeAsync(10_000);
     });
     expect(button('Play again').disabled).toBe(false);
     arena = { ...arena, setRematchReady: async () => undefined };
-    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, onReturnToBracket: () => {} })));
+    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
     await act(async () => button('Play again').click());
     await act(async () => first.reject(new Error('An obsolete send failed')));
     expect(container.querySelector('[role="alert"]')).toBeNull();
@@ -140,7 +166,7 @@ it('ignores a late delivery failure after the player explicitly retries', async 
 it('shows the director refusal inside the results controls and lets the player retry', async () => {
     await act(async () => button('Play again').click());
     arena = { ...arena, error: 'The next match settings changed. Confirm again.' };
-    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, onReturnToBracket: () => {} })));
+    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('settings changed');
     expect(button('Play again').disabled).toBe(false);
 });
@@ -148,7 +174,7 @@ it('shows the director refusal inside the results controls and lets the player r
 it('reports lost participation instead of silently resetting an in-flight confirmation', async () => {
     await act(async () => button('Play again').click());
     arena = { ...arena, roomId: undefined, rooms: [] };
-    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, onReturnToBracket: () => {} })));
+    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('participation changed');
 });
 
@@ -166,6 +192,7 @@ it('reports a tied native score without naming a tournament winner or offering c
         root.render(createElement(MatchWinnerOverlay, {
             match: tied,
             arena,
+            pageReload,
             onReturnToBracket: () => {
                 returned = true;
             }

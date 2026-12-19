@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { readServerClockSample } from '@shared-web/browser/connection/server-clock/read-server-clock-sample.ts';
 
 const input = { baseUrl: 'https://api.example.test', expectedServerPeerId: 'server-a', signal: undefined };
+const BUILD = { id: 'a'.repeat(40), committedAtEpochMs: 1_799_999_000_000 };
 
 describe('server clock HTTP observation', () => {
     it('measures the complete request with a monotonic clock and disables caching', async () => {
@@ -23,7 +24,8 @@ describe('server clock HTTP observation', () => {
                             monotonicMs = 95;
                             controller.enqueue(new TextEncoder().encode(JSON.stringify({
                                 serverPeerId: 'server-a',
-                                serverNowEpochMs: 1_800_000_000_000
+                                serverNowEpochMs: 1_800_000_000_000,
+                                build: BUILD
                             })));
                             controller.close();
                         }
@@ -38,6 +40,7 @@ describe('server clock HTTP observation', () => {
         expect(cache).toBe('no-store');
         expect(result.right).toEqual({
             remoteEpochMs: 1_800_000_000_000,
+            serverBuild: BUILD,
             requestStartedAtMonotonicMs: 50,
             responseReceivedAtMonotonicMs: 95
         });
@@ -45,16 +48,28 @@ describe('server clock HTTP observation', () => {
 
     it.each([
         null,
-        { serverPeerId: 'server-b', serverNowEpochMs: 1_800_000_000_000 },
-        { serverPeerId: 'server-a', serverNowEpochMs: '1800000000000' },
-        { serverPeerId: 'server-a', serverNowEpochMs: -1 },
-        { serverPeerId: 'server-a', serverNowEpochMs: 12.5 }
+        { serverPeerId: 'server-b', serverNowEpochMs: 1_800_000_000_000, build: null },
+        { serverPeerId: 'server-a', serverNowEpochMs: '1800000000000', build: null },
+        { serverPeerId: 'server-a', serverNowEpochMs: -1, build: null },
+        { serverPeerId: 'server-a', serverNowEpochMs: 12.5, build: null },
+        { serverPeerId: 'server-a', serverNowEpochMs: 1_800_000_000_000 },
+        { serverPeerId: 'server-a', serverNowEpochMs: 1_800_000_000_000, build: { id: BUILD.id } },
+        { serverPeerId: 'server-a', serverNowEpochMs: 1_800_000_000_000, build: { ...BUILD, id: 'abc123' } },
+        { serverPeerId: 'server-a', serverNowEpochMs: 1_800_000_000_000, build: { ...BUILD, committedAtEpochMs: -1 } }
     ])('refuses an untrusted clock response %j', async (body) => {
         const result = await readServerClockSample(input, {
             nowMonotonicMs: () => 50,
             fetch: async () => Response.json(body)
         });
         expect(result.left?.code).toBe('invalid-response');
+    });
+
+    it('reads a server that states no build as null', async () => {
+        const result = await readServerClockSample(input, {
+            nowMonotonicMs: () => 50,
+            fetch: async () => Response.json({ serverPeerId: 'server-a', serverNowEpochMs: 1_800_000_000_000, build: null })
+        });
+        expect(result.right?.serverBuild).toBeNull();
     });
 
     it('does not turn an unavailable endpoint into a local-clock estimate', async () => {
@@ -85,7 +100,7 @@ describe('server clock HTTP observation', () => {
             nowMonotonicMs: () => 50,
             fetch: async () => {
                 controller.abort();
-                return Response.json({ serverPeerId: 'server-a', serverNowEpochMs: 1_800_000_000_000 });
+                return Response.json({ serverPeerId: 'server-a', serverNowEpochMs: 1_800_000_000_000, build: null });
             }
         });
         expect(result.left?.code).toBe('aborted');

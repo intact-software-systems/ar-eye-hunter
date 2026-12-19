@@ -4923,6 +4923,159 @@ The question and its options, word for word as put to the maintainer:
 - Source: [PostgreSQL reproduction and recovery in #1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194#issuecomment-7863702654)
   and the maintainer's decision on [PR #1201](https://github.com/intact-software-systems/ar-eye-hunter/pull/1201).
 
+### D1116
+
+- Date: 2026-12-19
+- Status: In force
+- Other entries: decision 5 of `plans/active/alm-v1-production-readiness.md` (2026-11-27); C1-Q1 (2026-12-09, #1144).
+- Question: how an open tab is told to reload (C1) and how the upgrade rule is rehearsed (G5). Five questions, each
+  put on its own. C1-Q2 and C1-Q3, named in #1144's follow-up, have no recorded wording or answer, so they were asked
+  fresh as Q1 to Q3.
+- Options and decision, per question:
+  - Q1, which server build counts as "the platform changed under this page": "A. A server build different from the
+    page's and committed later (Recommended)", "B. Any server build different from the page's, rollbacks included",
+    "C. A server build different from the first one this page saw". Answer: "Server build is newer (Recommended)"
+    (A). A build of `null`, on either side, never signals.
+  - Q2, what happens when the page learns it is out of date: "A. The platform states a signal on a public port, once
+    per server build, and the app decides when to reload; ALM keeps running meanwhile (Recommended)", "B. The
+    platform reloads the page itself", "C. A signal as in A, and the platform refuses new ALM sends ('superseded')
+    until the reload". Answer: "Signal the app (Recommended)" (A). The platform's own apps reload on it at a safe
+    point.
+  - Q3, how a page knows its own build: "A. Each app's build bakes in the build at build time, as a Vite define of
+    the same two values the API is given (`RALLAR_BUILD_ID`, `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`) (Recommended)",
+    "B. The build writes a static build.json beside the page, and the page fetches it at startup", "C. No page
+    build". Answer: "Baked in at build time (Recommended)" (A): all six apps and both deploy paths (`deploy.yml` and
+    the Hetzner rollout); a local build bakes in nothing.
+  - Q4, what an open page does when a tab of another build empties its ALM database under it: "A. Answer it as a
+    storage failure with a new cause 'superseded', stated failing on the storage port, and raise the same reload
+    signal as Q2 with the reason 'storage-reclaimed' (Recommended)", "B. Only the storage failure value, cause
+    'superseded', with no reload signal", "C. Keep it thrown and document it". Answer: "Storage failure plus reload
+    signal (Recommended)" (A).
+  - Q5, how the rule is rehearsed once, and when: "A. Locally, scripted, after C1-b is on main, with a hosted
+    observation at the maintainer's next real deploy (Recommended)", "B. Hosted only", "C. Locally, in this pull
+    request, with both builds cut from this branch". Answer: "Local script after merge, then hosted row
+    (Recommended)" (A). The rehearsal is a follow-up pull request, not #1205.
+  - Q6, asked after Q2, when the platform's own apps reload: the question put, word for word: "Tab signal
+    (#1205): when the platform tells one of our own apps that the server is newer, when should the app reload? Your
+    earlier ruling was 'Signal the app', with the platform's own apps reloading at a safe point; this settles what
+    'safe point' means per app. A reload at the wrong moment drops a player out of a live match or breaks a recipe
+    run. The builder mapped the safe points from the code: AR Eye when no match is active and the page is not the
+    director; Relic in the lobby, when finished, or after this player's turn is submitted; Dropworks and Grumpy Town
+    when a round is finished or the lobby is settled; the black-box operator page when nothing is being saved.
+    Black-box agent pages and headless agents are unsafe while connected to a run: they hold the run's progress in
+    memory, so a reload loses or duplicates evidence, and a server rollout would reload the whole fleet
+    mid-recipe." Options: "Reload at the next safe point; agents never (Recommended)" (each game and the operator
+    page reload by themselves at their next safe point; black-box agent pages and headless agents never reload by
+    themselves: they record the signal in their run evidence and are restarted between runs; one safe-point check
+    and one test per app; agents stay on the old build until a run ends), "Show a notice, reload on click", "Reload
+    at once everywhere". Answer: "Reload at the next safe point; agents never (Recommended)".
+  - Q7, asked after Q6's review, the question put, word for word: "Tab signal (#1205), AR Eye safe point: should the
+    director's page also reload when no match is running? The mapped rule was 'no match active and this page is not
+    the director'. Review found that every AR Eye room appoints a director automatically within 750 ms, so one page
+    per room, and every player alone in a room, would never reload while it stays in the room. When no match is
+    running the director holds nothing a reload loses: the room appoints another director within about a second and
+    the reloaded page rejoins." Options: "Director reloads too between matches (Recommended)", "Director never reloads
+    in the room". Answer: "Director reloads too between matches (Recommended)".
+  - Builder's note on Q7, not a maintainer ruling (2026-12-19): the question's premise "the room appoints another
+    director within about a second" is not what the code does. A page attempts its automatic appointment only when its
+    connection or room changes (`useArenaAutomaticAppointment` in
+    `apps/ar-eye-hunter-v1/src/game/arena-runtime/actions/use-arena-session-actions.ts`), so the other pages in the
+    room do not appoint while the director's page reloads; the reloaded page, its connection and room new, appoints
+    itself again. The room has no running director while that page is away. Between matches the director still holds
+    the room's completed match, the one its players' result shows; a follow-up question on the director's reload at a
+    completed match is open (2026-12-19).
+  - Q8, asked after Q6's review, the question put, word for word: "Tab signal (#1205), the result screen: when a
+    match ends, should a page that holds a reload signal reload at once? The mapped rule counted 'finished' as a safe
+    point in Relic, Grumpy Town and Dropworks, and 'no match active' in AR Eye. Review found that this reloads the
+    page at the moment the match ends, taking the winner overlay and the rematch controls away before the player has
+    seen the result." Options: "Reload once the player leaves the result (Recommended)" (safe once the player
+    dismisses the result, starts a rematch or returns to the lobby; each app's check reads one more state it already
+    has; a player who leaves the result open stays on the old build until they act), "Reload when the match ends".
+    Answer: "Reload once the player leaves the result (Recommended)".
+- Builder's calls inside Q8, not maintainer rulings (2026-12-19, by agreement with the coordinating session): a
+  rematch must not reload its page into a match that is starting, so each app reloads before its rematch begins or
+  waits for its next break, as its code allows. AR Eye's next match starts from the result with no break, so a
+  signalled page reloads at its player's "Play again", before the confirmation is sent, and shows the result again on
+  the new build while the room's arena state holds the completed match, which its director holds; whether the
+  director's own page should reload there is the open follow-up question of the Q7 note. Its result also ends when its
+  player returns to the tournament bracket or leaves the arena; the tab's `sessionStorage` remembers the outcome its
+  player returned from, so a page that reloads at the bracket does not show that result again, while a later one
+  shows. Relic's rematch starts its first round at once, so a page waits for its next break, this hunter's submitted
+  plan (Q6). Grumpy Town's rematch opens a lobby, a break before the next round, where a director also waits while a
+  write of the guest round clock is in flight, the close of the ended round's clock included, or while the clock names
+  the lobby's own match, which a start writes before its round is committed; it does not wait for a close that
+  failed. Dropworks has no lobby: a seat leaves the result when its host opens the
+  next attempt, and a signalled seat reloads at that attempt's first showing, before it holds a stroke or a ready
+  vote of the seat's. A page that holds the signal only after that moment waits for the next one.
+- Builder's calls inside the rulings, not maintainer rulings (2026-12-19, by agreement with the coordinating
+  session): "once per server build" holds per tab across reloads, remembered in the tab's `sessionStorage`, because a
+  page whose web host still serves an older bundle than the API would otherwise reload into the same bundle and be
+  signalled again; such a page stays on its bundle, quiet, until a later server build or a new tab, and `state()` still
+  names it stale. The `storage-reclaimed` signal is remembered per tab too, as the page build it signalled, because two tabs on two
+  bundles reclaim each other at every load; a reload onto another bundle is signalled at its own first reclaim. A tab whose `sessionStorage` cannot remember a signal is signalled neither reason, for the same loop; `state()` still names it stale. The clock decoder refuses a clock answer without `build` (the contract requires it since
+  #1144); every hosted producer states it (checked 2026-12-19), so this adds no compatibility read.
+- Code and tests, by slice of #1205:
+  - The page's own build (Q3): `packages/shared-web/browser/page-reload/page-build.ts`; the `vite.config.ts` of
+    `apps/ar-eye-hunter-v1`, `apps/relic-hunters-v1`, `apps/dropworks`, `apps/grumpy-town`, `apps/rallar-black-box`
+    and `apps/rallar-black-box-headless`; `.github/workflows/deploy.yml`,
+    `scripts/hosted-rallar/controller/rallar-public-spa-env.sh`, `rallar-controller-role.sh`,
+    `rallar-games-prod-profile.sh`; `apps/api-v1/src/configuration/decode-api-v1-platform-build.ts`. Tests:
+    `packages/tests/shared-web/page-reload/page-build.test.ts`, `packages/tests/shared/api/platform-build-environment-spellings.ts`,
+    `packages/tests/hetzner/spa-env-script.test.ts`, `packages/tests/hetzner/deploy-release-gate.test.ts`,
+    `packages/tests/hetzner/bun-server-units-script.test.ts`, `packages/tests/hetzner/api-prod-profile-lifecycle.sh`,
+    `apps/api-v1/test/configuration/platform-build-configuration.test.ts`.
+  - Read and compare; the signal port (Q1, Q2): `packages/shared/api/api-config.ts` (`decodeServerTimeResponse`,
+    `computeIsNewerPlatformBuild`), `browser-server-clock.ts`, `read-server-clock-sample.ts`,
+    `read-socket-clock-sample.ts` and `start-default-browser-server-clock-session.ts` under
+    `packages/shared-web/browser/connection/server-clock/`; `browser-page-reload.ts` and
+    `rallar-page-reload-facade.ts` under `packages/shared-web/browser/page-reload/`;
+    `packages/shared-web/browser/connection/browser-transport-runtime.ts`, the composition files and
+    `rallar-facade-contract.ts`. Tests: `packages/tests/shared/api/compute-is-newer-platform-build.test.ts`,
+    `read-server-clock-sample.test.ts`, `read-socket-clock-sample.test.ts`, `browser-server-clock.test.ts`,
+    `browser-server-clock-session.test.ts` and `start-default-browser-server-clock-session.test.ts` under
+    `packages/tests/shared-web/connection/`; `packages/tests/shared-web/page-reload/browser-page-reload.test.ts`;
+    `packages/tests/shared-web/shared-web-public-api-snapshots.test.ts`.
+  - The storage case (Q4): `packages/shared/alm/open-indexed-db-admission-database.ts`
+    (`ALStorageSchemaMismatchError`), `packages/shared/alm/storage/al-storage-unavailable.ts`,
+    `packages/shared/alm/storage/al-storage-health.ts`, `packages/shared-web/browser/al-runtime/browser-al-storage-availability.ts`,
+    `packages/shared-web/browser/session/session-auth-lifecycle.ts`. Tests:
+    `packages/tests/shared/alm/open-indexed-db-admission-database.test.ts`,
+    `packages/tests/shared/alm/storage/al-storage-health.test.ts`, `al-storage-readiness.test.ts`,
+    `al-storage-unavailable.test.ts`, `packages/tests/shared-web/al-runtime/browser-al-reclaim-under-open-session.test.ts`,
+    `packages/tests/shared-web/page-reload/browser-page-reload-connect.test.ts`,
+    `packages/tests/shared-web/session/browser-auth-session-cleanup.test.ts`.
+  - The apps' safe-point reload (Q6): `packages/shared-web/browser/page-reload/page-reload-at-safe-point.ts`,
+    `packages/shared-react/page-reload/use-page-reload-at-safe-point.ts`; the checks
+    `apps/ar-eye-hunter-v1/src/game/arena-runtime/is-arena-reload-safe-point.ts`,
+    `apps/relic-hunters-v1/src/is-relic-reload-safe-point.ts`, `apps/grumpy-town/src/match/is-town-match-reload-safe-point.ts`,
+    `apps/rallar-black-box/src/app/is-operator-reload-safe-point.ts`, wired by each app's `app.tsx` or `main.tsx`,
+    `apps/dropworks/src/multiplayer/workshop-page-reload.ts` and `workshop-view.ts`,
+    `apps/grumpy-town/src/town-page-reload.ts` and `online/online-match.ts`, and
+    `apps/rallar-black-box/src/app/use-operator-page-reload.ts`; the agents' record in
+    `packages/shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-diagnostics.ts`
+    (`startBlackBoxRallarPageReloadRecording`). Tests: `packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts`,
+    `packages/tests/dropworks/multiplayer/workshop-view.test.ts`,
+    `packages/tests/grumpy-town/is-town-match-reload-safe-point.test.ts`, `online-match-page-reload.test.ts`,
+    `packages/tests/rallar-black-box/is-operator-reload-safe-point.test.ts`, `use-operator-page-reload.test.ts`,
+    `packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts`,
+    `packages/tests/relic-hunters/relic-web-app.browser.test.ts`,
+    `packages/tests/shared-test/rallar-browser-runtime/diagnostics.test.ts`.
+  - The director between matches and the result screen (Q7, Q8): the same checks; `reloadIfSignalled` in
+    `page-reload-at-safe-point.ts`; AR Eye's shown outcome in `apps/ar-eye-hunter-v1/src/arena-ui/match-winner-overlay.tsx`
+    (`resolveShownArenaOutcome`), the outcome its player returned from in `use-returned-arena-outcome.ts`, and its
+    "Play again" in `arena-rematch-controls.tsx`; Dropworks' next attempt in
+    `apps/dropworks/src/multiplayer/workshop-view.ts`. Tests: `page-reload-at-safe-point.test.ts`,
+    `app-diagnostics-lifecycle.test.ts`, `packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts`,
+    `relic-web-app.browser.test.ts`, `is-town-match-reload-safe-point.test.ts`, `workshop-view.test.ts`. The
+    reloaded page's own appointment back in its room: `packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts`
+    ("auto-appoints regular room members when the owner is offline").
+  - The rehearsal (Q5) is not built in #1205; its follow-up is `plans/active/alm-tab-signal-upgrade.md`.
+- Source: the maintainer's answers in the session of 2026-12-19, relayed by the coordinating session; #1205.
+
+The questions were drafted with a plain explanation, the options and their costs as recorded in #1205's plan entry
+`plans/active/alm-tab-signal-upgrade.md`. The maintainer was shown a shortened plain version of each explanation; the
+option texts were the drafted options with their costs. The shortened wording shown is not recorded here.
+
 ### D1117
 
 - Date: 2026-12-18

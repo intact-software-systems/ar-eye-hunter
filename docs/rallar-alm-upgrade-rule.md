@@ -40,7 +40,9 @@ compatibility window"; "no legacy is retained").
      ([`production-deployment.md`](./production-deployment.md), "Repository workflow"). Between
      the two, a new page meets the old API.
 3. **An open tab is told to reload.** A page that stays open across a deploy runs the old build
-   against the new API until it reloads. The platform must tell it to. Not built; see
+   against the new API until it reloads. The platform must tell it to. Built: the signal
+   (`rallar.pageReload`), on which the platform's own apps reload at their next safe point, while
+   black-box agents record it in their run's evidence and never reload. See
    [Telling an open tab to reload](#telling-an-open-tab-to-reload).
 4. **What a skew costs is listed.** Each cost of a page, an API instance or a stored row on another
    build is listed in the limits page under
@@ -50,12 +52,18 @@ compatibility window"; "no legacy is retained").
    how many records it deleted; see
    [Reclaiming an unreadable browser store](#reclaiming-an-unreadable-browser-store).
 6. **The rule is rehearsed once.** Before 1.0, one deploy is run against the previous build and
-   its record kept. Not run; see [The rehearsal](#the-rehearsal).
+   its record kept. Not run: a follow-up pull request after #1205 builds it (D1116 Q5); see
+   [The rehearsal](#the-rehearsal).
 
 ## What an application developer does
 
-- **Handle the reload signal once it exists.** Its shape is not designed yet. Until it exists, a
-  page has no way to learn that the platform moved under it.
+- **Handle the reload signal.** Start `startDefaultPageReloadAtSafePoint(rallar.pageReload)`
+  before `rallar.connect()`, and state the app's safe point with `reloadIfSafe(safe)` at each
+  change of the state it reads: the page reloads once, at the first safe point after a signal of
+  either reason. A moment the check does not hold, such as a player's step from a result into the
+  next match, reloads a signalled page with `reloadIfSignalled()`. Messaging keeps running until then. Reload on the signal, not on `state()`, which
+  stays set after a reload onto the same bundle
+  ([API reference, Page Reload](./rallar-api-reference.md#page-reload)).
 - **Make every handler idempotent.** A reload, a reconnect to a new API build, or a resend after
   a refused frame can deliver a message again. Delivery is at-least-once; see
   [Delivery is at-least-once](./rallar-alm-guide.md#delivery-is-at-least-once).
@@ -97,22 +105,70 @@ compatibility window"; "no legacy is retained").
 
 ## Telling an open tab to reload
 
-Today nothing tells a page that the platform changed under it:
+Today a page is told when the platform changed under it, and the app decides when to reload
+(D1116 Q2):
 
-- The API states no build id or version. `GET /api/config` returns `apiBaseUrl`, `wsBaseUrl`,
-  `endpoints`, `serverPeerId`, `clockPeerId` and `rtcReplacedLayoutOverlapMs`, and nothing that
-  names a build (`ApiConfigResponse` in [`api-config.ts`](../packages/shared/api/api-config.ts),
-  served as is by [`config-route.ts`](../apps/api-v1/src/routes/config-route.ts); `ApiConfig` in
-  [`api-v1-openapi.yaml`](../apps/api-v1/resources/api-v1-openapi.yaml)).
-- The browser carries no build id. A client instance record has a nullable `appVersion` field
-  ([`client-types.ts`](../packages/shared/api/client-types.ts)), but no code under
-  `packages/shared-web/browser` sets it, and no ALM path reads it.
-- A page learns of a skew only from what fails, such as a refused frame or a missed delivery; the
-  limits page lists those under [Upgrade skew](./rallar-alm-limits.md#upgrade-skew).
+- The API states its build on every clock answer, since #1144: `GET /api/time` and the socket
+  clock reply carry `build`, `{ id, committedAtEpochMs }` or `null` (`ServerTimeResponse` and
+  `PlatformBuild` in [`api-config.ts`](../packages/shared/api/api-config.ts), served by
+  [`config-route.ts`](../apps/api-v1/src/routes/config-route.ts) and
+  [`ws-routes.ts`](../apps/api-v1/src/routes/ws-routes.ts); `ServerTimeResponse` in
+  [`api-v1-openapi.yaml`](../apps/api-v1/resources/api-v1-openapi.yaml)). A process states it when
+  it is started with `RALLAR_BUILD_ID` and `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`, as each Hetzner API
+  replica and game server is, and `null` otherwise. `GET /api/config` does not carry it.
+- The browser reads it: its clock decoder refuses a clock answer without `build`
+  (`decodeServerTimeResponse` in [`api-config.ts`](../packages/shared/api/api-config.ts)), and each
+  connect's server clock passes every build it adopts to the page's reload state
+  ([`browser-server-clock.ts`](../packages/shared-web/browser/connection/server-clock/browser-server-clock.ts)).
+- Each app's Vite build bakes the same two values into its pages (`getPageBuild` in
+  [`page-build.ts`](../packages/shared-web/browser/page-reload/page-build.ts)), and
+  both deploy paths pass them from the checkout. The page's reload state compares the two
+  (`computeIsNewerPlatformBuild` in [`api-config.ts`](../packages/shared/api/api-config.ts), D1116
+  Q1) and signals `{ reason: 'server-build-newer', pageBuild, serverBuild }` on `rallar.pageReload`
+  once per server build in a tab
+  ([`browser-page-reload.ts`](../packages/shared-web/browser/page-reload/browser-page-reload.ts);
+  [API reference, Page Reload](./rallar-api-reference.md#page-reload)). A client instance record's nullable `appVersion` field
+  ([`client-types.ts`](../packages/shared/api/client-types.ts)) is set by no code under
+  `packages/shared-web/browser` and read by no ALM path.
+- A tab of another build that reclaims the ALM database under an open page closes that page's
+  connection (`versionchange`), and the page's next store open refuses with
+  `ALStorageSchemaMismatchError`, which is the storage failure `superseded` (D1116 Q4, ruled
+  2026-12-19: "Storage failure plus reload signal (Recommended)"). The next durable send answers it
+  as any storage failure (`failed` with `storage-unavailable`, or one volatile send where the
+  channel asks for it), each store states `health` `failing` with cause `superseded` on the
+  `storage` port
+  ([`browser-al-reclaim-under-open-session.test.ts`](../packages/tests/shared-web/al-runtime/browser-al-reclaim-under-open-session.test.ts)),
+  and `pageReload` signals `{ reason: 'storage-reclaimed', pageBuild }` once per page build in a
+  tab, a reload onto the same bundle included, since two builds that keep loading pages reclaim in
+  turn at each load (below)
+  ([`browser-page-reload.test.ts`](../packages/tests/shared-web/page-reload/browser-page-reload.test.ts),
+  [`browser-page-reload-connect.test.ts`](../packages/tests/shared-web/page-reload/browser-page-reload-connect.test.ts)).
+- An idle page is not told of a reclaim at once. The reclaim closes its connection
+  (`versionchange`), but nothing opens the database again until the page next uses its storage,
+  such as for a send or an inbound message; only that open meets the refusal and signals.
+- A page learns of any other skew only from what fails, such as a refused frame or a missed
+  delivery; the limits page lists those under [Upgrade skew](./rallar-alm-limits.md#upgrade-skew).
+- The platform's own apps reload on the signal at their next safe point, through the one shared
+  owner ([`page-reload-at-safe-point.ts`](../packages/shared-web/browser/page-reload/page-reload-at-safe-point.ts))
+  and one safe-point check each (D1116 Q6, ruled 2026-12-19: "Reload at the next safe point; agents
+  never (Recommended)"); the API reference lists each app's check. A room's director reloads too
+  between matches (D1116 Q7: "Director reloads too between matches (Recommended)"), and a match's
+  result stays on screen until its player leaves it (D1116 Q8: "Reload once the player leaves the
+  result (Recommended)"). Black-box agent pages and
+  headless agents never reload by themselves: each records the signal in its run's evidence as
+  `rallar.browser.page_reload.signal`
+  ([runtime diagnostic contract](../packages/shared-test/rallar-bb-test/docs/runtime-diagnostic-contract.md#page-reload-diagnostics))
+  and stays on its build until the run ends. A Hetzner distributed run with Hetzner or mixed
+  agents restarts its headless workers before its recipe, so each run's headless agents load the
+  web build served then: `hetzner-distributed-recipe-runner.yml`, at its agent-readiness stage,
+  first stops the worker service with `10-stop-headless-workers.sh` (`systemctl stop`) for
+  Hetzner agents, then for both runs `09-start-headless-workers.sh`, which restarts it
+  (`systemctl restart`), and only then `14-run-distributed-recipe.sh`. A run with external agents
+  restarts none. A worker started with `hetzner-headless-browsers.yml` runs until that workflow is
+  dispatched to stop or restart it. Nothing restarts an external agent or a black-box agent page
+  an operator opened: its operator reopens it between runs.
 
-**State: not built.** The ruling requires that an open tab is told to reload once the platform
-under it has changed. How the signal is carried, what it names and what the page does with it are
-decided by its own slice.
+**State: built.** The signal and the apps' reload at a safe point.
 
 ## Reclaiming an unreadable browser store
 
@@ -149,7 +205,8 @@ When a page opens the database (`openIndexedDbAdmissionStorage`):
 - A document that has opened the database before refuses it with `ALStorageSchemaMismatchError`
   and keeps it. This is a tab of the other build after the new build reclaimed the database under
   it: its connection closed on `versionchange`, and its next open finds a schema it cannot read. It
-  must reload. Only a first open reclaims, so two builds open side by side cannot empty the database
+  must reload: its stores state the storage failure `superseded`, and `pageReload` signals
+  `storage-reclaimed`. Only a first open reclaims, so two builds open side by side cannot empty the database
   in turn on every reopen.
 - That guarantee holds per document only. Every newly loaded document of either build reclaims
   again at its first open, a reload that is served the old build included, so two builds that keep
@@ -215,7 +272,9 @@ What the page sees:
 
 ## The rehearsal
 
-Not run. Before 1.0, the rule is rehearsed once: a deploy of the new build over a running
+Not run. Ruled 2026-12-19 (D1116 Q5): "Local script after merge, then hosted row (Recommended)", a
+local script in its own pull request after #1205, then a hosted observation at the maintainer's next
+real deploy. Before 1.0, the rule is rehearsed once: a deploy of the new build over a running
 previous build, with a page of the previous build open, checking what the limits page lists under
 [Upgrade skew](./rallar-alm-limits.md#upgrade-skew), that the open tab is told to reload, and that
 an unreadable browser store is reclaimed. ALM 1.0 requires it: "There is an upgrade rule. Written,
@@ -230,6 +289,6 @@ signalled to an open tab, and rehearsed once against the previous build."
 | Part                                   | State                                               |
 | -------------------------------------- | --------------------------------------------------- |
 | The rule                               | Written (this document)                             |
-| The signal to an open tab              | Not built; its own slice                            |
+| The signal to an open tab              | Built (#1144, #1205); the platform's apps reload    |
 | The reclaim of a browser store         | Built; checked across two pages of one real browser |
 | The rehearsal against a previous build | Not run                                             |

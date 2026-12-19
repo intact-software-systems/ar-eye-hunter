@@ -3,6 +3,7 @@ import { evaluateRallarGameRematchStart, type RallarGameParticipant } from '@sha
 
 import type { ArenaMatchState } from '@ar-eye-hunter/arena-contracts.ts';
 import { createArenaRematch, type ArenaRematch } from '@ar-eye-hunter/arena-rematch.ts';
+import type { PageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 import type { ArenaConnection } from '../game/arena-runtime/arena-connection-contracts.ts';
 import type { ArenaRematchDraft } from '../game/arena-runtime/game-actions/use-arena-world-actions.ts';
 import { useArenaRematchConfirmation } from './use-arena-rematch-confirmation.ts';
@@ -10,9 +11,10 @@ import { useArenaRematchConfirmation } from './use-arena-rematch-confirmation.ts
 interface ArenaRematchControlsProps {
     readonly match: ArenaMatchState;
     readonly arena: ArenaConnection;
+    readonly pageReload: PageReloadAtSafePoint;
 }
 
-export function ArenaRematchControls({ match, arena }: ArenaRematchControlsProps) {
+export function ArenaRematchControls({ match, arena, pageReload }: ArenaRematchControlsProps) {
     const rematch = match.rematch ?? createArenaRematch(match).right;
     const participants = readRallarGameParticipants(
         arena.rooms.find((room) => room.roomId === arena.roomId)?.snapshot,
@@ -36,7 +38,13 @@ export function ArenaRematchControls({ match, arena }: ArenaRematchControlsProps
                     <button
                         type="button"
                         disabled={pending || !member || !arena.directorStatus.isFresh}
-                        onClick={() => send({ kind: 'ready', ready: !ready })}
+                        onClick={() => {
+                            // The next match starts from this result with no break, so a signalled page reloads at
+                            // its player's step into it, before its confirmation (D1116 Q8).
+                            if (ready || !pageReload.reloadIfSignalled()) {
+                                send({ kind: 'ready', ready: !ready });
+                            }
+                        }}
                     >
                         {ready ? 'Cancel ready' : 'Play again'}
                     </button>
@@ -57,7 +65,7 @@ export function ArenaRematchControls({ match, arena }: ArenaRematchControlsProps
     );
 }
 
-interface ArenaRematchRosterProps extends ArenaRematchControlsProps {
+interface ArenaRematchRosterProps extends Omit<ArenaRematchControlsProps, 'pageReload'> {
     readonly rematch: ArenaRematch;
     readonly participants: readonly RallarGameParticipant[];
 }

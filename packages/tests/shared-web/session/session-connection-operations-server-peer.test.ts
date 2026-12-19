@@ -6,10 +6,11 @@ import type { RallarSessionAuthLifecycle } from '@shared-web/browser/session/ses
 import { createRallarSessionConnectionOperations } from '@shared-web/browser/session/session-connection-operations.ts';
 
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
+import { QUIET_PAGE_RELOAD } from '../page-reload/page-reload-fixtures.ts';
 
 describe('the WS server peer id on the connection operations (D57 as applied)', () => {
     it('reads the id the connected WS client learned, and nothing before a connection', () => {
-        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         const operations = createRallarSessionConnectionOperations({
             connectionRuntime: new BrowserFacadeRuntimeState(transportRuntime),
             transportRuntime,

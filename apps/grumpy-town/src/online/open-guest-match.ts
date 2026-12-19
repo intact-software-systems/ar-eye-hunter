@@ -1,15 +1,16 @@
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
-import { findStateGroup } from '@shared-web/browser/state-read/state-snapshot-http-api.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
+import { findStateGroup } from '@shared-web/browser/state-read/state-snapshot-http-api.ts';
 import { clearSession, configureAuthSessionStorage, resetAuthSessionStorage, writeSession } from '@shared/api/auth.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
+import { townPageReload } from '../town-page-reload.ts';
 import { GuestConnectionDiagnostics } from './guest-connection-diagnostics.ts';
-import { OnlineMatch } from './online-match.ts';
 import { forgetGuestVisit, type AdmittedGuestVisit } from './guest-visit.ts';
+import { OnlineMatch } from './online-match.ts';
 import { TemporaryTownManagement } from './temporary-town-management.ts';
-import { watchTownClockLoss } from './watch-town-clock-loss.ts';
 import { GRUMPY_TOWN_SCOPE, townApiBaseUrl, townGroupPresence } from './town-server.ts';
+import { watchTownClockLoss } from './watch-town-clock-loss.ts';
 import './online.css';
 
 interface OpenGuestMatchInput {
@@ -35,12 +36,16 @@ export function openGuestMatch({ root, visit, snapshot, pageSignal }: OpenGuestM
     root.querySelector('a')!.href = import.meta.env.BASE_URL;
     root.querySelector('output')!.value = visit.nickname;
     const management = new TemporaryTownManagement({
-        root: root.querySelector<HTMLElement>('#sharing')!, opener: root.querySelector<HTMLButtonElement>('#manage-town')!,
-        dialog: root.querySelector<HTMLDialogElement>('#town-management')!, browser: rallar, visit, signal
+        root: root.querySelector<HTMLElement>('#sharing')!,
+        opener: root.querySelector<HTMLButtonElement>('#manage-town')!,
+        dialog: root.querySelector<HTMLDialogElement>('#town-management')!,
+        browser: rallar,
+        visit,
+        signal
     }, snapshot);
     const occupants = root.querySelector<HTMLElement>('#town-name')!;
     const renderOccupants = (room: GroupSnapshot) => {
-        const count = room.members.filter(member => member.status === 'active').length;
+        const count = room.members.filter((member) => member.status === 'active').length;
         occupants.textContent = `${room.group.displayName} · ${count} ${count === 1 ? 'player' : 'players'}`;
     };
     renderOccupants(snapshot);
@@ -48,30 +53,46 @@ export function openGuestMatch({ root, visit, snapshot, pageSignal }: OpenGuestM
     writeSession({ ...visit.access, username: visit.nickname, guestRoom: roomRef });
     const leave = () => location.assign(import.meta.env.BASE_URL);
     const diagnostics = new URLSearchParams(location.search).get('diagnostics') === '1'
-        ? new GuestConnectionDiagnostics(root, signal) : undefined;
-    const match = new OnlineMatch({ root, browser: rallar, onLeave: leave, onSolo: leave, diagnostics });
-    const unsubscribe = rallar.rooms.onChange(state => {
+        ? new GuestConnectionDiagnostics(root, signal)
+        : undefined;
+    const match = new OnlineMatch({
+        root,
+        browser: rallar,
+        pageReload: townPageReload,
+        onLeave: leave,
+        onSolo: leave,
+        diagnostics
+    });
+    const unsubscribe = rallar.rooms.onChange((state) => {
         if (state.currentRoom?.group.groupId === visit.room) {
             renderOccupants(state.currentRoom);
             management.observe(state.currentRoom);
         }
         match.reconcile();
     });
-    const stopSocket = rallar.ws.onLifecycle(event => {
-        if (event.kind === 'close') diagnostics?.closed(event.code);
-        if (event.kind === 'disconnected') showRetry();
+    const stopSocket = rallar.ws.onLifecycle((event) => {
+        if (event.kind === 'close') {
+            diagnostics?.closed(event.code);
+        }
+        if (event.kind === 'disconnected') {
+            showRetry();
+        }
         if (event.kind === 'close' && event.code === 1008) {
             void recheckAccess();
         }
     }, { emitCurrent: false });
-    const cancelRecovery = watchTownClockLoss(rallar, signal, async attempt => {
+    const cancelRecovery = watchTownClockLoss(rallar, signal, async (attempt) => {
         await rallar.connect({ signal: attempt });
         await enterVerifiedRoom(attempt);
-    }, error => {
-        if (error instanceof ApiHttpError && [401, 403, 404].includes(error.status)) endAccess();
-        else showRetry();
+    }, (error) => {
+        if (error instanceof ApiHttpError && [401, 403, 404].includes(error.status)) {
+            endAccess();
+        }
+        else {
+            showRetry();
+        }
     });
-    const stopAuth = rallar.auth.onChange(state => {
+    const stopAuth = rallar.auth.onChange((state) => {
         if (!state.authenticated && (state.reason === 'expired' || state.reason === 'unauthorized')) {
             endAccess();
         }
@@ -96,7 +117,8 @@ export function openGuestMatch({ root, visit, snapshot, pageSignal }: OpenGuestM
     async function recheckAccess(): Promise<void> {
         try {
             await findStateGroup(visit.room, GRUMPY_TOWN_SCOPE, {
-                signal, authSession: { ...visit.access, username: visit.nickname }
+                signal,
+                authSession: { ...visit.access, username: visit.nickname }
             });
         }
         catch (error) {
@@ -107,13 +129,17 @@ export function openGuestMatch({ root, visit, snapshot, pageSignal }: OpenGuestM
     }
 
     function endAccess(): void {
-        if (signal.aborted) return;
+        if (signal.aborted) {
+            return;
+        }
         const results = match.lastConfirmedResults;
         lifetime.abort();
         void forgetGuestVisit(visit.room).catch(() => {
-            root.querySelector('[role=alert]')!.textContent += ' Clear site data to remove the saved visit from this device.';
+            root.querySelector('[role=alert]')!.textContent +=
+                ' Clear site data to remove the saved visit from this device.';
         });
-        root.innerHTML = `<main class="loading"><h1></h1><ul></ul><p role="alert">Guest access has ended. Ask the owner for a fresh invitation.</p><a>Play solo</a></main>`;
+        root.innerHTML =
+            `<main class="loading"><h1></h1><ul></ul><p role="alert">Guest access has ended. Ask the owner for a fresh invitation.</p><a>Play solo</a></main>`;
         root.querySelector('h1')!.textContent = results ? 'Round complete' : 'Town invitation';
         root.querySelector('a')!.href = import.meta.env.BASE_URL;
         const scores = root.querySelector('ul')!;
@@ -130,7 +156,8 @@ export function openGuestMatch({ root, visit, snapshot, pageSignal }: OpenGuestM
         status.textContent = 'Connecting to the match…';
         try {
             await rallar.setup({
-                apiBaseUrl: townApiBaseUrl, ...GRUMPY_TOWN_SCOPE,
+                apiBaseUrl: townApiBaseUrl,
+                ...GRUMPY_TOWN_SCOPE,
                 groupPresence: townGroupPresence,
                 start: { connect: true, refreshRooms: false, refreshPeople: false, signal }
             });
@@ -148,8 +175,10 @@ export function openGuestMatch({ root, visit, snapshot, pageSignal }: OpenGuestM
         status.textContent = '';
         retry.hidden = true;
         match.reconcile();
-        stopRoomAccess ??= rallar.rooms.watchAccess(roomRef, access => {
-            if (access.status === 'denied') endAccess();
+        stopRoomAccess ??= rallar.rooms.watchAccess(roomRef, (access) => {
+            if (access.status === 'denied') {
+                endAccess();
+            }
         }, { signal });
     }
 

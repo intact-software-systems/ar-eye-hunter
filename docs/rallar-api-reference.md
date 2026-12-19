@@ -195,6 +195,38 @@ await rallar.auth.registerAndLogin({
 });
 ```
 
+### Page Reload
+
+`pageReload` tells a page that the platform moved under it. A page knows the build it was built from (`RALLAR_BUILD_ID` and `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`, baked in by each app's Vite build; a local build bakes in none). Each connect's server clock reads the server's `build` from every `GET /api/time` and socket clock reply. When the server runs a build other than the page's and committed after it, the page is out of date. A build of `null` on either side, the same build, an earlier build, or a different build committed at the same time never counts. A clock reply without a `build`, or with one that is not a full lower-case commit id and a non-negative whole commit time, is refused as a reply with a bad time is. A page is out of date too once a page of another build reclaimed its ALM storage: its stores then refuse the database (a `health` of `failing` with cause `superseded` on the `storage` port, below), whatever either build is.
+
+`pageReload.onSignal(listener)` returns an unsubscribe function. The listener receives a `RallarPageReloadSignal`, `{ reason: 'server-build-newer', pageBuild, serverBuild }`, for a server build committed after the last one signalled in this tab, or, when none was signalled yet, for any server build newer than the page's: the tab's `sessionStorage` remembers the last server build signalled, so a reload does not signal that build again. A page that reloads onto the same old bundle, as when the CDN still serves it, hears nothing more until the server runs a build committed later still; a new tab is signalled afresh. A tab duplicated from another copies its `sessionStorage`, so it is not a new tab, and same-origin frames of one tab share that memory. A tab whose `sessionStorage` cannot remember the signal, refusing to store it or to read it back, is never signalled: each reload onto the old bundle would signal it again, and an app reloading on the signal would not stop. `state()` still names it stale.
+
+The listener receives `{ reason: 'storage-reclaimed', pageBuild }` (`pageBuild` is `null` for a local build) at the first store that states `superseded`, once per page build in a tab: the tab's `sessionStorage` remembers the page build it signalled, so a reload onto the same bundle is not signalled again. Two tabs on two bundles reclaim each other's database at every load ([upgrade rule](./rallar-alm-upgrade-rule.md#reclaiming-an-unreadable-browser-store)), so an app that reloaded on each such signal would not stop. A reload onto another bundle is signalled at its own first reclaim. A new tab is signalled afresh; a tab that cannot remember it is never signalled. The two reasons are remembered apart: each is signalled on its own rule, in the order it happens.
+
+A page learns of a reclaim only when it next uses its storage: the reclaim closes the page's connection at once (`versionchange`), and a store meets the refusal at its next open, such as for a send or an inbound message. An idle page is not signalled until then.
+
+Subscribe before `rallar.connect()`: the first signal can fire during the connect. A signal with no listener is not replayed, and a later subscriber hears no earlier signal; read `state()` instead.
+
+`pageReload.state()` returns `RallarPageReloadState`, `{ stale }`: the signal that describes why the page is out of date now, or `null`. It stays set after the signal and after a reload onto the same bundle, so an app can ask whether it is still stale; a newer server build clears when the server runs a build that no longer counts, and reclaimed storage stays for the page's life. While both hold, it names the reclaimed storage. Its changes are not pushed: only `onSignal` notifies.
+
+Messaging keeps running while the page is out of date. The app decides when to reload. Reload on the signal, never on `state()`: a page reloaded onto the same old bundle is still stale but not signalled again, so a reload on `state()` would not stop.
+
+`startPageReloadAtSafePoint({ pageReload, reload })`, from `@shared-web/browser/page-reload/page-reload-at-safe-point.ts`, is the shared way to do it: it subscribes at once, holds the first signal of either reason, and calls `reload` once, at the first moment the app states a safe point. The app states its safe point with `reloadIfSafe(safe)` at every change of the state its check reads; until its first statement the page is not at one, and a page already at one when the signal arrives reloads at once. `stop()` ends the subscription, and a signal already held then never reloads. `startDefaultPageReloadAtSafePoint(pageReload)` reloads with `window.location.reload()`; start it where the page is composed, before `rallar.connect()`:
+
+```ts
+const pageReload = startDefaultPageReloadAtSafePoint(rallar.pageReload);
+await rallar.connect();
+
+// At each change of the state the check reads, such as in a React effect:
+pageReload.reloadIfSafe(!matchIsRunning);
+
+if (rallar.pageReload.state().stale) {
+    showUpdateBanner();
+}
+```
+
+The platform's own apps use it with one safe-point check each (D1116 Q6); a room's director reloads too between matches (D1116 Q7), and a match's result stays on screen until its player leaves it (D1116 Q8): AR Eye Hunter while no match is active and no match result or cancelled tournament match is shown, which ends when its player returns to the tournament bracket or leaves the arena (`isArenaReloadSafePoint`), and at its player's "Play again", before the confirmation is sent, since the next match starts from the result with no break; Relic Hunters outside an expedition, in its lobby, or once this hunter's plan for the round is submitted, a rematch's first round included (`isRelicReloadSafePoint`); Grumpy Town outside a room, or in a settled lobby, the one a rematch opens included, where its director waits while a write of the guest round clock is in flight or the clock names the lobby's own match (`isTownMatchReloadSafePoint`); Dropworks at the first showing of the attempt its host opens after a finished round, since a workshop has no lobby, or when the seat cannot join the room's workshop version and asks its player to reload; the black-box operator page while no sign-in, sign-out, bootstrap or recipe is in flight, no command's Rallar connection is held, no finished run or command is shown, and the page never joined a run (`isOperatorReloadSafePoint`). A moment that a check does not hold, such as AR Eye's "Play again" or Dropworks' next attempt, reloads a signalled page with `reloadIfSignalled()`, which answers whether it did. A React app states its check with `usePageReloadAtSafePoint(pageReload, safe)` from `@shared-react/page-reload/use-page-reload-at-safe-point.ts`. Black-box agent pages and headless agents never reload by themselves: they hold their run's progress in memory, so each records the signal in the run's evidence as the diagnostic `rallar.browser.page_reload.signal`, a page already stale when its agent runtime starts once from `state()`, and stays on its build until the run ends.
+
 ### Rooms
 
 `rooms.state()` returns the current derived room state.
@@ -1753,7 +1785,10 @@ and recreates the current stores and identity in one IndexedDB upgrade, in place
 and reports a `reset` with reason `schema-mismatch`. Every record of every store is
 deleted, for every session of that scope. A document that opened the database before
 refuses another schema with `ALStorageSchemaMismatchError` and keeps it: a tab of the
-other build must reload. An identity or store schema that cannot be read is a storage
+other build must reload. That refusal is the storage failure `superseded`: a durable send
+answers it as any storage failure (`failed` with `storage-unavailable`, or one volatile send
+where the channel asks for it), the store states it on `health`, and `pageReload` signals
+`storage-reclaimed`. An identity or store schema that cannot be read is a storage
 failure (`ALStorageUnavailableError` with its original Error cause) and keeps the
 database; so does an upgrade that a connection not yet closed on `versionchange` blocks,
 an upgrade that fails, and a reclaim that another build's open made first (`open-failed`,
@@ -1778,9 +1813,13 @@ which the store's readiness tries again). Acquired handles close on failure. See
   except after a cleanup's reclaim, which each store of the next connect to open
   the database reports;
 - `health`: a store's `ALStorageHealthState` on each change of status
-  (`ALStorageHealthStatus`) only, `failing` at the first storage failure and
+  (`ALStorageHealthStatus`) or of the failure's cause only, `failing` at the
+  first storage failure and at the first later failure of each other cause, and
   `healthy` at the first commit after it, with the failure as `lastFailure`; a
-  database evicted under the document reads `failing` with cause `evicted`. A
+  cause already stated while failing is not stated again until that commit; a
+  database evicted under the document reads `failing` with cause `evicted`, and one
+  another build reclaimed under a document that opened it before reads `failing` with
+  cause `superseded`. A
   checkpoint store (`browser-ws-client-checkpoint:<sessionId>`,
   `browser-rtc-overlay-checkpoint:<sessionId>`) also reads `delayed` once a
   checkpoint write failed or its oldest unsaved change is two interval targets

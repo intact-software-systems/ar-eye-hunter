@@ -99,6 +99,7 @@ case "${name}" in
 	git)
 		if [[ "$*" == *'rev-parse --short HEAD'* ]]; then printf 'abcdef0\n';
 		elif [[ "$*" == *'rev-parse HEAD'* || "$*" == *'rev-parse --verify'* ]]; then printf 'abcdef0123456789abcdef0123456789abcdef01\n';
+		elif [[ "$*" == *'show -s --format=%ct HEAD'* ]]; then printf '1799999000\n';
 		elif [[ "$*" == *'cat-file -e '*'/deno.json' ]]; then exit 1;
 		elif [[ "$*" == *'show '*':scripts/hosted-rallar/controller/rallar-bun-runtime.sh' ]]; then
 			grep -m 1 '^RALLAR_MIN_BUN_VERSION=' /repo/scripts/hosted-rallar/controller/rallar-bun-runtime.sh
@@ -216,7 +217,7 @@ rollout-public-preserve)
 		exit 1
 	fi
 	for workspace in rallar-black-box rallar-black-box-headless; do
-		grep -F "VITE_RALLAR_API_BASE_URL=https://api.example.test VITE_RALLAR_CONTROL_URL=wss://control.example.test/live VITE_RALLAR_ROOM_ID=public-room VITE_RALLAR_APPLICATION_ID=public-app VITE_RALLAR_WORKSPACE_ID=public-workspace VITE_RALLAR_RUNNER_AGENT_PREFIX=public-agent VITE_RALLAR_RUNNER_AGENT_COUNT=7 npm --prefix /fixture/checkout --workspace ${workspace} run build" /fixture/commands.log >/dev/null
+		grep -F "VITE_RALLAR_API_BASE_URL=https://api.example.test VITE_RALLAR_CONTROL_URL=wss://control.example.test/live VITE_RALLAR_ROOM_ID=public-room VITE_RALLAR_APPLICATION_ID=public-app VITE_RALLAR_WORKSPACE_ID=public-workspace VITE_RALLAR_RUNNER_AGENT_PREFIX=public-agent VITE_RALLAR_RUNNER_AGENT_COUNT=7 RALLAR_BUILD_ID=abcdef0123456789abcdef0123456789abcdef01 RALLAR_BUILD_COMMITTED_AT_EPOCH_MS=1799999000000 npm --prefix /fixture/checkout --workspace ${workspace} run build" /fixture/commands.log >/dev/null
 	done
 	[[ "${RALLAR_BLACK_BOX_ROOM_ID}" == worker-room && "${RALLAR_BLACK_BOX_AGENT_PREFIX}" == worker-agent && "${RALLAR_BLACK_BOX_AGENT_COUNT}" == 50 ]]
 	[[ "${RALLAR_BLACK_BOX_APPLICATION_ID}" == worker-app && "${RALLAR_BLACK_BOX_WORKSPACE_ID}" == worker-workspace ]]

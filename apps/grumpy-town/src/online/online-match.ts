@@ -1,17 +1,20 @@
+import type { PageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
-import type { GuestConnectionDiagnostics } from './guest-connection-diagnostics.ts';
 import { TownMatchGame } from '../match/presentation/town-match-game.ts';
-import type { TownMatchState } from '../match/town-match.ts';
 import { TownMatchSession } from '../match/town-match-session.ts';
+import type { TownMatchState } from '../match/town-match.ts';
+import type { GuestConnectionDiagnostics } from './guest-connection-diagnostics.ts';
 
 /** Owns the current room's match lifetime independently of social-panel rerenders. */
 export namespace OnlineMatch {
     export interface Input {
         readonly root: HTMLElement;
         readonly browser: RallarFacade;
+        /** Told at each change of the room's match whether the page is at a safe point to reload. */
+        readonly pageReload: PageReloadAtSafePoint;
         readonly onLeave: () => void;
         readonly onSolo: () => void;
         readonly diagnostics?: GuestConnectionDiagnostics;
@@ -36,6 +39,7 @@ export class OnlineMatch {
 
     private readonly root: HTMLElement;
     private readonly browser: RallarFacade;
+    private readonly pageReload: PageReloadAtSafePoint;
     private readonly onLeave: () => void;
     private readonly onSolo: () => void;
     private readonly diagnostics: GuestConnectionDiagnostics | undefined;
@@ -44,6 +48,7 @@ export class OnlineMatch {
         const { root, browser, onLeave, onSolo } = input;
         this.root = root;
         this.browser = browser;
+        this.pageReload = input.pageReload;
         this.onLeave = onLeave;
         this.onSolo = onSolo;
         this.diagnostics = input.diagnostics;
@@ -67,7 +72,9 @@ export class OnlineMatch {
         this.render();
     }
 
+    /** The page leaves its match for the lobby or solo play, whose state is not the match's to judge. */
     stop(): void {
+        this.pageReload.reloadIfSafe(false);
         this.unsubscribe?.();
         this.game?.stop();
         this.session?.stop();
@@ -84,8 +91,14 @@ export class OnlineMatch {
 
     private render(): void {
         const session = this.session;
+        if (!session) {
+            // Outside a room the page holds no round to drop.
+            this.pageReload.reloadIfSafe(true);
+            return;
+        }
+        this.pageReload.reloadIfSafe(session.isAtReloadSafePoint());
         const controls = this.root.querySelector<HTMLElement>('#match-controls');
-        if (!session || !controls) {
+        if (!controls) {
             return;
         }
         const view = session.getView();
@@ -126,7 +139,9 @@ export class OnlineMatch {
         status.textContent = view.error || this.game?.getError() ||
             (view.waitingForLobbyPeers
                 ? 'Waiting for friends to connect. If a friend cannot ready up, reload Grumpy Town on their device.'
-                : match && !this.game?.isReady() ? 'Preparing the town…' : match
+                : match && !this.game?.isReady()
+                ? 'Preparing the town…'
+                : match
                 ? `${match.members.filter((member) => member.ready).length}/${match.members.length} ready · ${
                     view.isDirector ? 'You direct this match' : 'Player-hosted match'
                 }`
