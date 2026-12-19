@@ -20,7 +20,8 @@ import { QRtcPeerConnection } from '../webrtc/qrtc-peer-connection.ts';
 import {
     QRtcSignalingMessage,
     QRtcSignalingTransport,
-    QRtcSignalingTransportCallbacks
+    QRtcSignalingTransportCallbacks,
+    QRtcSignalingType
 } from '../webrtc/qrtc-signaling-contracts.ts';
 import {
     recordRtcSignalTransport,
@@ -310,7 +311,7 @@ export namespace WebRtcConnectionService {
             event: PeerConnectionAttemptExhaustedEvent
         ): void;
 
-        /** A signal the peer could not hand to the transport; a lost offer strands that peer. */
+        /** A signal the peer could not hand to the transport; a lost setup offer then removes that peer. */
         onSignalingFailed?(peer: WebRtcConnectionService.Peer, failure: QRtcPeerConnection.SignalingFailure): void;
     }
 
@@ -763,9 +764,30 @@ export class WebRtcConnectionService {
                 // Churn must not refund the consumed establishment attempts.
                 this.removePeer(peer.peerId, { resetAttemptBudget: false }, issuer);
             },
-            onSignalingFailed: (failure) =>
-                this.notifyPeerLifecycle('onSignalingFailed', (listener) => listener.onSignalingFailed?.(peer, failure))
+            onSignalingFailed: (failure) => {
+                this.notifyPeerLifecycle(
+                    'onSignalingFailed',
+                    (listener) => listener.onSignalingFailed?.(peer, failure)
+                );
+                if (failure.signalType === QRtcSignalingType.Offer) {
+                    this.releaseSetupWithoutOffer(peer);
+                }
+            }
         });
+    }
+
+    /**
+     * A setup whose offer the browser refused, or the transport never took, has no offer outstanding and makes
+     * no other: `onnegotiationneeded` does not fire again. It is released at once, as its establishment timeout
+     * would release it later, without refunding the attempt it spent, so the dialer starts the peer again on a
+     * fresh native connection under the same attempt budget. An established peer keeps its connection.
+     */
+    private releaseSetupWithoutOffer(peer: WebRtcConnectionService.Peer): void {
+        const entry = this.peerEntryByPeerId.get(peer.peerId);
+        if (entry?.peer !== peer || entry.setup.phase !== 'in-flight') {
+            return;
+        }
+        this.removePeer(peer.peerId, { resetAttemptBudget: false }, 'local-offer-failed');
     }
 
     private startPeerChannels(peer: WebRtcConnectionService.Peer, isInitiator: boolean): void {
