@@ -91,6 +91,8 @@ export interface NoticePageInput {
     readonly connectionOf?: NoticePage;
     /** Absent, the app's message listeners take each copy; `false`, a consumer that notes nothing it takes. */
     readonly handsToMessageListeners?: false;
+    /** Absent, the app has a consumer for every copy while it listens; else only for the copies this accepts. */
+    readonly consumes?: (msg: ALMessage) => boolean;
 }
 
 export function createNoticePage(name: string, storage: InboundTestStorage, input: NoticePageInput = {}): NoticePage {
@@ -118,7 +120,7 @@ export function createNoticePage(name: string, storage: InboundTestStorage, inpu
         carrier: 'ws',
         effectWorkerId: name,
         random: () => 0,
-        canDispatchMessage: () => state.listening,
+        canDispatchMessage: (msg: ALMessage) => state.listening && (input.consumes?.(msg) ?? true),
         gateDispatch: async (msg: ALMessage) => {
             heard.push(msg.ordering!.seq!);
             await input.receive?.(msg, heard);

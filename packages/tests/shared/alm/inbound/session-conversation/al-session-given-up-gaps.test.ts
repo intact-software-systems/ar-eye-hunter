@@ -59,6 +59,46 @@ describe('a session whose give-up meets held copies that expired', () => {
     });
 });
 
+describe('a session whose give-up meets a gap of several sequences or only expired copies', () => {
+    // #1185 gap-give-up: one gap of two sequences is told in one notice.
+    it.each(STORAGES)('on %s, tells a gap of two sequences in one notice', async (storage) => {
+        const { page, heard } = createNoticePage(`given-up-two-sequences-${storage}`, storage);
+        await admit(page, { seq: 1, priorSeq: 0 });
+        await admit(page, { seq: 4, priorSeq: 3 });
+        await runUntil(page, 11_000);
+
+        expect(heard).toEqual([1, 'gave-up 2-3', 4]);
+    });
+
+    // #1185 gap-renewal: every copy held behind the gap expired long before the give-up; the gap still ends.
+    it.each(STORAGES)('on %s, gives the gap up and tells the held copy expired when it expired early', async (storage) => {
+        const { page, heard } = createNoticePage(`given-up-only-expired-${storage}`, storage);
+        await admit(page, { seq: 1, priorSeq: 0 });
+        await admit(page, { seq: 3, priorSeq: 2, ttlMs: 500 });
+        await runUntil(page, 12_000);
+
+        expect(heard).toEqual([1, 'gave-up 2-2', 'held-message-expired 3-3']);
+    });
+
+    // #1185 gap-give-up: promise 1, "Never wrong": the give-up never hands 3 on while 1 below the gap is still owed.
+    it.each(STORAGES)('on %s, delivers nothing past the gap while the copy below it waits for a consumer', async (storage) => {
+        const consumers = { first: false };
+        const notices = createNoticePage(`given-up-owed-below-${storage}`, storage, {
+            consumes: (msg) => msg.ordering?.seq !== 1 || consumers.first
+        });
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await admit(notices.page, { seq: 3, priorSeq: 2 });
+        await runUntil(notices.page, 12_000);
+
+        expect(notices.heard).toEqual([]);
+
+        consumers.first = true;
+        await runUntil(notices.page, 14_000);
+
+        expect(notices.heard).toEqual([1, 'gave-up 2-2', 3]);
+    });
+});
+
 describe('a session whose start is given up', () => {
     // #1185 skip-rule: the conversation's first copies all expire before the give-up, so no live copy is held behind the
     // missing start; it is told and the later copies are delivered as each arrives (ruled 2026-12-17, "Starts here").
