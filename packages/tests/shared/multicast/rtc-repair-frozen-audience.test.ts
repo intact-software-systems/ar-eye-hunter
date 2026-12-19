@@ -67,6 +67,7 @@ describe('the RTC origin\'s repair of an ungranted ordered room send to a direct
 
             await acceptGapNack(origin.fixture, { fromPeerId: 'c', logicalRecipientPeerId: 'c', revealing: origin.frames[2]! });
 
+            expect(readControlAdmissionOutcomes(origin.fixture, 'gap-from-c')).toEqual(['committed']);
             expect(origin.frames.map((frame) => resolveALFrozenMulticastAudience(frame.targets)?.recipientPeerIds)).toEqual([['b', 'c'], ['b'], ['b', 'c']]);
             expect(readCopiesOf(origin.fixture.channels.c!.sent.slice(0, sentToCBefore), missing)).toEqual([]);
             expect(readCopiesOf(origin.fixture.channels.c!.sent.slice(sentToCBefore), missing)).toEqual([]);
@@ -144,8 +145,22 @@ describe('the RTC origin\'s repair of an ungranted ordered room send under a hop
 
             await acceptGapNack(origin.fixture, { fromPeerId: 'c', logicalRecipientPeerId: 'c', revealing: origin.frames[2]! });
 
+            expect(readControlAdmissionOutcomes(origin.fixture, 'gap-from-c')).toEqual(['committed']);
             expect(readCopiesOf(origin.fixture.channels.c!.sent.slice(0, sentToCBefore), missing)).toEqual([]);
             expect(readCopiesOf(origin.fixture.channels.c!.sent.slice(sentToCBefore), missing)).toEqual([]);
+        }
+    );
+
+    it.each(['hop', 'subtree'] as const)(
+        'repairs a %s-receipted sequence to a direct leaf its frozen audience holds when that leaf asks for it',
+        async (ack) => {
+            const origin = await createListedTrackOrigin({ ack, audienceBySeq: SEQ_2_WITHOUT_C });
+            const missing = origin.frames[1]!;
+            const sentToBBefore = origin.fixture.channels.b!.sent.length;
+
+            await acceptGapNack(origin.fixture, { fromPeerId: 'b', logicalRecipientPeerId: 'b', revealing: origin.frames[2]! });
+
+            expect(readCopiesOf(origin.fixture.channels.b!.sent.slice(sentToBBefore), missing)).toHaveLength(1);
         }
     );
 
@@ -158,6 +173,7 @@ describe('the RTC origin\'s repair of an ungranted ordered room send under a hop
 
             await acceptGapNack(origin.fixture, { fromPeerId: 'r', logicalRecipientPeerId: 'r', revealing: origin.frames[2]! });
 
+            expect(readControlAdmissionOutcomes(origin.fixture, 'gap-from-r')).toEqual(['committed']);
             expect(readCopiesOf(origin.fixture.channels.r!.sent.slice(0, sentToRBefore), missing)).toEqual([]);
             expect(readCopiesOf(origin.fixture.channels.r!.sent.slice(sentToRBefore), missing)).toEqual([]);
         }
