@@ -171,3 +171,12 @@ Found while gathering the F1 evidence; the coordinator raises them as tasks.
   the audience for, alongside seq 2; seq 2 is repaired at once but delivered only at about 9.2–9.8 s. Same on `main`'s
   code. Evidence: the same two files, and
   `/private/tmp/claude-501/s/935958199887/scratchpad/alm-rtc-audience-check/f1-gap/report-proto.txt`.
+- **An ordered recipient placed below a relay later loses the missed sequences under `hop` and `receiver`.** Relay
+  `b` forwards seq 1 and 2, frozen to `c` and `u`, to `c` alone while the layout leaves `u` unplaced; a layout then puts
+  `u` below `b` and seq 3 shows `u` the gap. Under `none` (at-least-once) the repair is answered and `u` delivers seq
+  1–3 600 ms after seq 3's send (pinned, `rtc-relay-unplaced-ordered-gap-repair.test.ts`). Under `hop` the relay marks
+  `u`'s gap NACK `not-handled`, neither forwards it nor answers it, and `u` delivers seq 3 only after about 7.85 s with
+  seq 1–2 lost. Under `receiver` the relay forwards the NACK but drops the origin's repair copies as duplicates (the
+  relay-holds-the-copy fault above), and `u` delivers seq 3 after about 9.65 s with seq 1–2 lost. Both happen on the
+  pre-F1 code too. Not in this pull request. Evidence:
+  `/private/tmp/claude-501/s/935958199887/scratchpad/alm-rtc-audience-check/relay-ordered/`.
