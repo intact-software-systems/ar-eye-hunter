@@ -26,7 +26,7 @@ export namespace ALSessionNoticeTeller {
         readonly effectWorkerId: string;
         readonly onOrderingSkip?: ALInboundMessageRuntime.Dependencies['onOrderingSkip'];
         readonly diagnostics: ALInboundRuntimeDiagnosticsSink | undefined;
-        readonly memory: Pick<ALSessionLookMemory, 'rememberRecord' | 'rememberLostCommit'>;
+        readonly memory: Pick<ALSessionLookMemory, 'rememberLostCommit'>;
     }
 
     export interface TellInput {
@@ -155,8 +155,8 @@ export class ALSessionNoticeTeller {
             memory.rememberLostCommit(trackKey, look, nowMs);
             return false;
         }
+        // The store told the commit's record to the memory before it answered.
         this.forgetTold(trackKey, held);
-        memory.rememberRecord(trackKey, next, nowMs);
         return true;
     }
 

@@ -101,8 +101,14 @@ export interface ALSessionConversationStore {
 
 /** What one commit on a store changed of its conversation records. */
 export interface ALSessionConversationChange {
+    /**
+     * The commit's place among the store object's commits, taken inside its write after the write read the rows it
+     * guards: a later commit of one conversation's record, which read the earlier one's, holds a higher number however
+     * late the earlier one is told.
+     */
+    readonly commitNumber: number;
     readonly written: readonly ALSessionConversationListing[];
-    /** The tracks whose records the store's cap removed after the commit. */
+    /** The tracks whose records the commit removed: the store's cap's pass after a commit that opened a track. */
     readonly removedTrackKeys: readonly string[];
 }
 

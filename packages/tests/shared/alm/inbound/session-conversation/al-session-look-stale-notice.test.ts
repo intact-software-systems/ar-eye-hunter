@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ALAdmissionReadSession } from '@shared/alm/al-admission-backend.ts';
-import type { ALAdmissionWorkBackend } from '@shared/alm/al-admission-work-backend.ts';
+import type { ALAdmissionReadSession, ALAdmissionWorkBackend } from '@shared/alm/al-admission-work-backend.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 
 import '../../../../setup-browser-indexeddb.ts';

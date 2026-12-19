@@ -1,6 +1,7 @@
 import type { ALAdmissionBackend } from '../../al-admission-backend.ts';
 import type { ALAdmissionWorkBackend } from '../../al-admission-work-backend.ts';
 import type { ALInboundAdmissionMutation, ALInboundCommitBundle } from '../al-inbound-admission-store.ts';
+import type { ALSessionConversationChange } from '../session-conversation/al-session-conversation-read.ts';
 import { toALInboundDeliveredMarkers } from './al-inbound-delivery-progress.ts';
 import { readALInboundOrderingTrackEvicted } from './al-inbound-evicted-ordering-tracks.ts';
 import {
@@ -103,6 +104,8 @@ export namespace ALInboundStoreCaps {
         readonly reportOrderingTracks: ALInboundOrderingTracksReport | undefined;
         readonly maxDeliveredMarkers: number | undefined;
         readonly reportDeliveredMarkers: ALInboundDeliveredMarkersReport | undefined;
+        /** A removal write's place among the store's commits (`ALSessionConversationChange.commitNumber`). */
+        readonly takeCommitNumber: () => number;
     }
 }
 
@@ -136,25 +139,26 @@ export class ALInboundStoreCaps {
     }
 
     /** Only a bundle that opens a track or writes its track's first marker can take the store past a cap. */
-    /** Answers the ordering tracks whose records the cap removed. */
-    async evictPastCaps(bundle: ALInboundCommitBundle): Promise<readonly string[]> {
+    /** Answers the change of the write that removed ordering tracks' records, if the pass removed any. */
+    async evictPastCaps(bundle: ALInboundCommitBundle): Promise<ALSessionConversationChange | undefined> {
         const { backend, maxOrderingTracks, maxDeliveredMarkers, nowMs } = this.dependencies;
-        let removedTrackKeys: readonly string[] = [];
+        let removed: ALSessionConversationChange | undefined;
         if (maxOrderingTracks !== undefined && opensALInboundOrderingTrack(bundle)) {
-            removedTrackKeys = await evictALInboundOrderingTracksPastCap({
+            removed = await evictALInboundOrderingTracksPastCap({
                 backend,
                 orderingPrefix: this.dependencies.orderingPrefix,
                 evictedTracksKey: this.evictedTracksKey,
                 maxTracks: maxOrderingTracks,
                 orderingTrackTtlMs: this.dependencies.orderingTrackTtlMs,
                 nowMs: nowMs(),
-                report: this.dependencies.reportOrderingTracks
+                report: this.dependencies.reportOrderingTracks,
+                takeCommitNumber: this.dependencies.takeCommitNumber
             });
         }
         if (this.deliveredMarkers !== undefined && maxDeliveredMarkers !== undefined) {
             await this.evictDeliveredMarkersPastCap(bundle, this.deliveredMarkers, maxDeliveredMarkers);
         }
-        return removedTrackKeys;
+        return removed;
     }
 
     recordDeliveredMarkers(mutations: readonly ALInboundAdmissionMutation[]): void {
