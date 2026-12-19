@@ -163,7 +163,7 @@ there leave only when read. **Shown** in the measurement.
 - **Message rows.** These grow per send, not per track. One track at its full rate of 2 a second holds about 7,200
   sends an hour, about 10.8 MB.
   - A track cap bounds the track rows only.
-  - Message rows are bounded by the per-track rate times the number of tracks.
+  - On `ws`, message rows are bounded by the per-track rate times the number of tracks. On `rtc` the lower of that and the session bucket below bounds them.
   - On `rtc` a session-wide rate already stands in front of them. The RTC carrier refuses `rate-limited` past 20 own
     sends a second (`web-rtc-overlay-multicast-manager.ts:531`, `toRateLimiter()` given at
     `initialise-browser-rtc-runtime.ts:142`). That puts own RTC message rows at about 20 × 3,600 × 1.5 kB ≈ 108 MB an
@@ -303,7 +303,7 @@ its last send. The rate's buckets live about 1 s.
 
 So `ws`, `rtc` and `rtc-with-ws-fallback` share one count and one judgement.
 
-The cap judgement sits after `charge`'s `already-charged` short-circuits (`al-ordered-track-rate.ts:90-96`). So the
+The cap judgement sits after `charge`'s `already-charged` short-circuits (`al-ordered-track-rate.ts:91-98`). So the
 outbound's charge of a send the facade already offered, and the WS fallback leg of the same msgId, are never judged
 again.
 
@@ -319,7 +319,7 @@ So a send the rate refuses takes no hold.
 (`al-ordered-track-rate.ts:37-41`), and its `trackKey` is the rate id. That id has no epoch and does not tell a room
 send from a world broadcast, so `charge` cannot judge the cap from it.
 
-- `Charge` gains `roomTrack: { trackKey: string; holdUntilMs: number } | undefined`, for a sequenced room send only.
+- `Charge` gains `roomTrack: { trackKey: string; deadlineAtMs: number } | undefined`, for a sequenced room send only.
 - The facade's dispatch sets it from `isALOutboundSequencedRoomSend(message)`, `toALSequenceTrackKey(message)` and
   the message's expiry. `beginOffer` is called for every send with an ordering key, world broadcasts included
   (`browser-rallar-message-dispatch.ts:241-246`).
@@ -504,7 +504,7 @@ ledger's `charge` covers both points without a second check.
      prepared copy.
    - The figure is decoded at the existing limits seam (`readOrderedTrackRateLimits` /
      `decodeALOrderedTrackRateLimits`), so the lane can lower it.
-   - The hold comes from the outbound retention, passed at construction in `initialise-browser-middleware.ts:440`.
+   - The ledger takes the hold, `max(repositoryTtlMs, controlHistoryTtlMs)`, from the outbound retention at construction (`initialise-browser-middleware.ts:440`). It holds a track until `max(nowMs + hold, deadlineAtMs)`, so callers pass only the deadline.
    - Tests:
      - the 257th key is refused, with nothing written and no sequence taken;
      - a held key passes at the bound;
