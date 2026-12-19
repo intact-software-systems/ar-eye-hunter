@@ -7,6 +7,12 @@
 
 **Everything I create feels wonderful to look at, wonderful to touch and wonderful to play with.**
 
+The [implementation report](../../apps/fjordfall/audit/playing/README.md)
+links each phase to its comparisons, playable controls and checks.
+The [two return journeys](../../apps/fjordfall/audit/playing/journeys.md)
+cover a dragon at the mill and the original bird and car route.
+Physical phone measurements and the first-time player trial remain open.
+
 I draw a purple dragon with ears as long as its legs. I turn it sideways,
 pull its nose forward and leave one ear crooked. When it lands, its feet
 touch first. The ears bob once more. My dragon hears splashing and walks

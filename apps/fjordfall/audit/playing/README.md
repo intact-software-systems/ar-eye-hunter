@@ -7,6 +7,20 @@ Start with the [Sculpture Challenge](sculpture.md) and the
 teapot in both. Their [new drawings](drawings.ts) join ten returning
 subjects. All comparisons use the game, without external rendering.
 
+## Try the five initiatives
+
+| Phases | What to try | Evidence and decisions |
+| --- | --- | --- |
+| 1–2 · Beautiful from Every Angle | Round out a car, check a hole, taper the bow and bend just one ear. | [Body and framing](#give-the-drawing-volume) · [Touch and materials](touch.md) |
+| 3–4 · The Joy of Movement | Change the weight, sit on the chair, bank a bird and lend a hop to a robot. | [Contact and rider](contact.md) · [Motion and borrowed tracks](character.md) |
+| 5–6 · Little Lives | Watch a curious friend find a machine. Join a game, hang a portrait and return for a dance. | [Outings and reunions](lives.md) |
+| 7–8 · The Endless Toybox | Try paddles, keep both versions, toss a toy and rebuild a tower. Attach a guest's contribution. | [Experiments and toys](toybox.md) · [Assembly, review and families](experiments.md) |
+| 9–10 · A World Worth Exploring | Start the mill, find the den, dive into the reef, reach the garden, help a traveller and keep a shortcut. | [Four trails and a dive](trails.md) · [Snow tracks](wilderness.md) · [Valley](valley.md) |
+
+[Two whole journeys and the final install](journeys.md) ·
+[Model packing comparison](packing.md) ·
+[What travels with the drawing](../../../../docs/decisions/fjordfall/fj166.md)
+
 ![Sports car from paper to play](sculpture/sports.jpg)
 
 ## What the two passes tell us

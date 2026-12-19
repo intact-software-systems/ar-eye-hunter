@@ -12,7 +12,12 @@ import { readAssetSource } from '../../../../scripts/prepare-game-assets/read-as
 
 const id = 'atlas-beacon';
 const budget = {
-    bytes: 589824, triangles: 4800, materials: 1, textureSize: 256, textureBytes: 1398100, animationSeconds: 6
+    bytes: 589824,
+    triangles: 4800,
+    materials: 1,
+    textureSize: 256,
+    textureBytes: 1398100,
+    animationSeconds: 6
 };
 
 it('rejects an ambiguous vertex layout switch', () => {

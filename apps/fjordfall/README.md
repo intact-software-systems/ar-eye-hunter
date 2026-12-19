@@ -1,5 +1,10 @@
 # Fjordfall
 
+[The Magic of Playing](audit/playing/README.md) follows twelve drawings
+from paper to Play. Try **Make 3D → Try shapes → Full body**. In Build,
+select a drawing and open **Abilities → What if it flew?** to try another
+role. Take the drawing to **Home → Choose world → Discovery trails**.
+
 [The Wonder of Creation](audit/wonder/README.md) starts in **Make 3D → Try shapes**.
 Give a drawing a scarf, introduce two friends, paint a walk-in home,
 rehearse a rescue or follow the stream behind a waterfall.
