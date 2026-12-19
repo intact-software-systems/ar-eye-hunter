@@ -272,6 +272,22 @@ describe('the RTC origin\'s repair of an ungranted ordered room send after a lay
     );
 
     it.each(cases)(
+        'retries a %s-receipted sequence through no relay whose subtree holds none of its frozen audience in any layout in force, the replaced layout %s',
+        async (ack, replaced) => {
+            const origin = await createListedTrackOrigin({
+                ack,
+                audienceBySeq: SEQ_2_TO_C_ALONE,
+                nextHops: R_LEAF,
+                replacedLayoutOverlapMs: OVERLAP_MS[replaced]
+            });
+
+            await acceptRelayedLayout(origin, B_BELOW_RELAY_R);
+
+            expect(readCopiesOf(origin.fixture.channels.r!.sent, origin.frames[1]!)).toEqual([]);
+        }
+    );
+
+    it.each(cases)(
         'commits the relay\'s gap NACK for its own subtree and sends it no copy of a %s-receipted sequence when no layout in force puts the sequence\'s frozen recipient below it, the replaced layout %s',
         async (ack, replaced) => {
             const origin = await createListedTrackOrigin({
