@@ -2,6 +2,7 @@ import {
     getBounds,
     NodeIO,
     Primitive,
+    VertexLayout,
     type Document,
     type Node,
     type vec3
@@ -54,9 +55,12 @@ interface AssetRead {
 export async function optimizeAsset(
     raw: Uint8Array,
     description: AssetDescription,
-    { budget: gameBudget, fullDetailOnly = false }: SelectedAsset
+    { budget: gameBudget, fullDetailOnly = false, separateVertexAttributes }: SelectedAsset
 ): Promise<Either<string, PreparedAssetLevel[]>> {
     const io = new NodeIO();
+    if (separateVertexAttributes) {
+        io.setVertexLayout(VertexLayout.SEPARATE);
+    }
     const maxEdge = Math.min(4096, gameBudget.textureSize ?? 4096);
     const source = await readCheckedAsset({ io, bytes: raw, description, resize: { maxEdge, divisor: 1 } });
     if (!source.right) {

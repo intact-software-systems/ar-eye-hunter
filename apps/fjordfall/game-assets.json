@@ -1,6 +1,7 @@
 [
   {
     "id": "atlas-beacon",
+    "separateVertexAttributes": true,
     "budget": {
       "bytes": 589824,
       "triangles": 4800,
@@ -12,6 +13,7 @@
   },
   {
     "id": "feather-wing",
+    "separateVertexAttributes": true,
     "budget": {
       "bytes": 49152,
       "triangles": 400,
@@ -20,6 +22,7 @@
   },
   {
     "id": "fjord-landmarks",
+    "separateVertexAttributes": true,
     "fullDetailOnly": true,
     "budget": {
       "bytes": 786432,
@@ -38,6 +41,7 @@
   },
   {
     "id": "fjord-meadow",
+    "separateVertexAttributes": true,
     "fullDetailOnly": true,
     "budget": {
       "bytes": 73728,
@@ -47,6 +51,7 @@
   },
   {
     "id": "fjord-wildlife",
+    "separateVertexAttributes": true,
     "fullDetailOnly": true,
     "budget": {
       "bytes": 196608,
@@ -56,6 +61,7 @@
   },
   {
     "id": "pebble-eye",
+    "separateVertexAttributes": true,
     "fullDetailOnly": true,
     "budget": {
       "bytes": 49152,
@@ -65,6 +71,7 @@
   },
   {
     "id": "pip-kettle",
+    "separateVertexAttributes": true,
     "fullDetailOnly": true,
     "budget": {
       "bytes": 147456,
@@ -74,6 +81,7 @@
   },
   {
     "id": "spoke-wheel",
+    "separateVertexAttributes": true,
     "budget": {
       "bytes": 49152,
       "triangles": 460,
@@ -82,6 +90,7 @@
   },
   {
     "id": "striped-fin",
+    "separateVertexAttributes": true,
     "budget": {
       "bytes": 32768,
       "triangles": 300,
