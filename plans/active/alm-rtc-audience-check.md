@@ -22,7 +22,10 @@ own admission does not deliver it to the app, but the bytes are on that page.
 
 ## Evidence
 
-`packages/tests/shared/multicast/rtc-repair-frozen-audience.test.ts` on `main`: 4 failed, 5 passed.
+`packages/tests/shared/multicast/rtc-repair-frozen-audience.test.ts` with `main`'s product code: 4 failed, 5 passed,
+each at its check after the NACK (`:46`, `:77`). In the first red commit the direct cases ran without an accepted
+layout, so the origin's no-layout fan-out had already sent seq 2 to `c` before any NACK; the fix commit gives them the
+layout, and they still fail on `main`'s product code only at the repair.
 
 | Case                                                                 | `main`             |
 | -------------------------------------------------------------------- | ------------------ |
@@ -33,6 +36,11 @@ own admission does not deliver it to the app, but the bytes are on that page.
 
 ## The fix
 
-The existing check applies to every frozen room send: a repair never widens the audience its origin froze. The
-subscribe-grant part stays for granted publications. One check, where it already lives; WS keeps D530's
-`admittedAudience` rule.
+Built in `88ef2479b8` (D1112, amending D519): `computeRtcRepairTargetAdmission` applies the frozen-audience rule to
+every frozen room send; the room-authority gate and the subscribe-grant rule stay for granted publications; a `hop` or
+`subtree` receipt still admits a relay. `isRepairTargetAdmitted` reads it for every message, so both RTC repair paths
+(the requester's repair and the missing-recipient retry) keep one check. Proofs: the red test 9 of 9; a deliberate
+break turns 6 tests red; `packages/tests/shared/multicast` 1,119 passed, `packages/tests/shared/alm/outbound` 1,479
+passed.
+
+Still to show by test: what a refused requester experiences (as the granted case, D530), and that WS needs nothing.
