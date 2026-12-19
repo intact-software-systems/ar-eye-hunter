@@ -352,11 +352,9 @@ function refuseLocalOffers(): MockInstance<SimulatedNativeRtcPeerConnection['set
     return vi.spyOn(SimulatedNativeRtcPeerConnection.prototype, 'setLocalDescription');
 }
 
-function silenceConsole(): readonly MockInstance<(...data: unknown[]) => void>[] {
-    return [
-        vi.spyOn(console, 'error').mockImplementation(() => {}),
-        vi.spyOn(console, 'warn').mockImplementation(() => {})
-    ];
+function silenceConsole(): void {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
 }
 
 function createdAtMs(lifecycle: readonly PeerLifecycleRecord[], startedAtEpochMs: number): readonly number[] {
@@ -454,6 +452,8 @@ describe('a local offer the browser always refuses', () => {
         expect(lifecycle.filter(({ kind }) => kind === 'exhausted').map(({ atEpochMs }) => atEpochMs - startedAtEpochMs))
             .toEqual([EXHAUSTED_AT_MS]);
         expect(failures).toHaveLength(policy.maxAttempts);
+        expect([...vi.mocked(console.error).mock.calls, ...vi.mocked(console.warn).mock.calls].map(([text]) => String(text)))
+            .toEqual(['Failed to connect peer 0-peer. Owners=["group-1"]. Cause=connect-exhausted']);
         expect(fixture.service.peerConnectionAttemptDiagnostics('0-peer')).toMatchObject({
             attempts: policy.maxAttempts,
             exhaustedAtEpochMs: startedAtEpochMs + EXHAUSTED_AT_MS,
