@@ -357,6 +357,7 @@ dialog.swim-workshop[open]:has(.fin-editor) { padding:12px; gap:8px; scroll-padd
     background: var(--ui-panel, #101f2e);
 }
 .motion-preview .rehearsal { flex-wrap: wrap; gap: 4px; }
+.swim-workshop .motion-preview .rehearsal button { flex: 1 1 auto; padding-inline: 6px; font-size: 14px; }
 
 .swim-workshop .choose-swim {
     min-height: 0;

@@ -15,12 +15,16 @@ import type { VoxelMesh } from '../voxel-mesh.ts';
 export class SwimWave {
     readonly facesRight: boolean;
     private readonly pulsing: boolean;
+    private readonly armLength: number;
     private readonly fin;
     private readonly base;
     private readonly center;
     private readonly width;
     constructor(item: WorldObject, volume: Volume) {
         this.pulsing = item.swim?.personality === 'Pulsing';
+        this.armLength = item.swim?.personality === 'Rippling'
+            ? (volume.maxRow - volume.minRow + 1) * BLOCK_SIZE * .55
+            : 0;
         const shape = fishProfile(item.sketch, volume);
         this.facesRight = resolveSwimHeading(item, shape) === 'Right';
         this.width = (volume.maxX - volume.minX + 1) * BLOCK_SIZE;
@@ -39,6 +43,15 @@ export class SwimWave {
         const cosine = new THREE.BufferAttribute(new Float32Array(vertices.count * 3), 3);
         const steering = new THREE.BufferAttribute(new Float32Array(vertices.count * 3), 3);
         for (let i = 0; i < vertices.count; i++) {
+            if (this.armLength) {
+                // Delay the wave down each arm. Shared vertices have the same phase across paint seams.
+                const reach = Math.max(0, 1 - vertices.getY(i) / this.armLength);
+                const curl = this.armLength * .16 * reach ** 2;
+                const delay = vertices.getX(i) / width * 10 - reach * 4;
+                sine.setXYZ(i, .6 * curl * Math.sin(delay), 0, curl * Math.cos(delay));
+                cosine.setXYZ(i, .6 * curl * Math.cos(delay), 0, -curl * Math.sin(delay));
+                continue;
+            }
             const along = .5 + (this.facesRight ? -1 : 1) * vertices.getX(i) / width;
             const lag = along * Math.PI * 1.6;
             const amplitude = width * (.006 + .08 * along * along);

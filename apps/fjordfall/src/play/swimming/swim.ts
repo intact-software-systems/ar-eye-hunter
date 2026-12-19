@@ -16,7 +16,8 @@ export const personalities = [
     'Territorial',
     'Social',
     'Lazy',
-    'Pulsing'
+    'Pulsing',
+    'Rippling'
 ] as const;
 export interface SwimPoint extends GroundPoint {
     readonly depth: number;

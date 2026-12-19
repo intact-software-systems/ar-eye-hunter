@@ -176,3 +176,41 @@ it('contracts a pulsing swimmer across the bell then releases without a sideways
     expect(width(15, true)).toBeCloseTo(resting);
     mesh.dispose();
 });
+
+it('curls trailing arms in different directions while leaving the head and reduced pose still', () => {
+    const grid = fish.sketch.grid.map((_, index) => {
+        const x = index % 64, y = Math.floor(index / 64);
+        return Number(x >= 12 && x < 52 && y >= 10 && y < 52 && (y < 30 || x % 10 < 4));
+    });
+    const item: WorldObject = {
+        ...fish,
+        sketch: { ...fish.sketch, grid },
+        swim: { ...fish.swim!, personality: 'Rippling' }
+    };
+    const mesh = new CreationMesh(item, new MeshLambertMaterial());
+    const surface = mesh.pieces[0].surface.mesh;
+    function offsets(tick: number, reduced: boolean) {
+        mesh.play({ pose, tick, reduced });
+        const vertices = surface.geometry.getAttribute('position');
+        const tips: number[] = [];
+        let head = 0;
+        for (let i = 0; i < vertices.count; i++) {
+            const position = surface.getVertexPosition(i, new Vector3());
+            const offset = position.z - vertices.getZ(i);
+            if (vertices.getY(i) > 3) {
+                head = Math.max(head, Math.abs(offset));
+            }
+            if (vertices.getY(i) < .1) {
+                tips.push(offset);
+            }
+        }
+        return { head, left: Math.min(...tips), right: Math.max(...tips) };
+    }
+    const curl = offsets(0, false);
+    expect(curl.head).toBe(0);
+    expect(curl.left).toBeLessThan(-.05);
+    expect(curl.right).toBeGreaterThan(.05);
+    expect(offsets(10, false)).not.toEqual(curl);
+    expect(offsets(15, true)).toEqual({ head: 0, left: 0, right: 0 });
+    mesh.dispose();
+});

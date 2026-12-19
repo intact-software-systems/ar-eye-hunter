@@ -68,6 +68,8 @@ function turn(body: PlayObject, settings: Swimming, context: SwimContext) {
             const heading = schoolHeading(body, context.school ?? []);
             return heading === undefined ? .012 * Math.cos(time) : towards(heading);
         }
+        case 'Rippling':
+            return .028 * Math.sin(time * 1.6) + .008 * Math.sin(time * 3.2);
         case 'Pulsing':
         case 'Curious':
             return Math.sin(time * .85) * .018;

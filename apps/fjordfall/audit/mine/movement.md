@@ -28,3 +28,20 @@ each other. The octopus preview started with Curious and a fish's tail
 wave. A bell pulse is already available for a jellyfish. Neither setting
 isolates an octopus's trailing arms. A drawing's name is an unreliable
 way to choose its anatomy. Let the maker choose.
+
+## Rippling · 3A
+
+Animate → Swim → Personality → Rippling uses the bottom 55% of the
+drawing. The wave travels down the arms and changes phase across them,
+leaving the painted head still. Separate marks meeting at a seam share
+one phase. This is a visual curl. An arm cannot reach around a particular
+rock or grab an object. The autonomous swimmer follows a winding course.
+A chosen route and manual steering still decide where it goes.
+
+The first mesh check found the head moved. Next, a regression test found
+that Rippling followed exactly the same path as Curious. After correcting
+both, 36 mesh and swimming tests passed. A 390 px browser check reproduced
+clipped text on Watch demo. Buttons now wrap at their natural widths.
+Both WebKit checks passed, including the 320 px controls and a released
+Rippling swimmer after an offline restart. Older builds may reject the
+new personality in a saved world.
