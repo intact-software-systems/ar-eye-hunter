@@ -166,3 +166,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ162](fjordfall/fj162.md#fj162) Keep deliberate choices and rehearse adventures privately — In force
 - [FJ163](fjordfall/fj163.md#fj163) Start The Wonder of Creation with shape comparisons and direct touch — In force
 - [FJ164](fjordfall/fj164.md#fj164) Keep deliberate edits and separate visitor worlds from temporary play — In force
+- [FJ165](fjordfall/fj165.md#fj165) Compare form and movement before adding authored art to The Magic of Playing — In force
