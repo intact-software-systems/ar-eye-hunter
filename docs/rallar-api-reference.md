@@ -2874,7 +2874,7 @@ sessions, which gets no report; in a cluster, a recipient an instance other
 than the dequeuing one drops between ingress and its send; and a recipient
 the dequeue drops from a send handed over from RTC, which the RTC admission
 already recorded as sent, when the report of that send misses the next RTC
-send's 1 s wait (T1 slice 5b, D1118, corrects it when the report lands in
+send's 1 s wait (T1 slice 5b, D1119, corrects it when the report lands in
 time: the report notes the dropped recipient and that send states it at the
 last sequence it was really sent); after a hand-over, every own RTC send of the
 track waits up to 1 s for the report, and past the wait every recipient, a late

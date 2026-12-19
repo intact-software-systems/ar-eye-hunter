@@ -850,7 +850,7 @@ server copy no longer reads as an omission while an RTC frame is in flight
 audience past 256 sessions, and the cross-instance drop above (the limits
 page, Carriers). A recipient the dequeue drops from a send handed over from RTC
 read a gap on the next RTC send; T1 slice 5b reproduced it (ruled 2026-12-09)
-and corrects it in #1204 (ruled 2026-12-19, D1118) when the report lands within
+and corrects it in #1204 (ruled 2026-12-19, D1119) when the report lands within
 the next RTC send's 1 s wait; a later, lost or absent report leaves the gap. T1
 is closed by #1204; what it leaves is stated on the limits page, Carriers. `ordering-gap-repair`, `repair-exhausted` and `fenced-catch-up`
 run over `rtc-with-ws-fallback` on the local lane since T1 slice 5.

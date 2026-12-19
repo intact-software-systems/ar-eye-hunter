@@ -5213,7 +5213,7 @@ The question and its options, word for word as put to the maintainer:
 - Source: #1203 (its body records the design, the evidence and rulings 1 to 10, quoted here); the
   design was written under #1197 and retired by #1203; readiness plan, item 41 (R28).
 
-### D1118
+### D1119
 
 - Date: 2026-12-19
 - Status: In force
@@ -5295,6 +5295,19 @@ The question and its options, word for word as put to the maintainer:
   the write?" Options: "Approve as built (Recommended)", "Refuse". Answer: "Approve as built
   (Recommended)". The registry entry `alm-outbound-admission` in
   [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md) records it.
+- The AppInbox approval (B) of the hand-over end commit's two changes, ruled on 2026-12-19, its own
+  approval and not covered by the dropped-position approval above: the `mayHoldPeerIds` stamp on the
+  ended sent row, and the completion of the message's RTC send rows still new or awaiting their
+  first retry. Question: "RTC connection (#1204): This writes outside AppInbox. It departs from the
+  rule 'AppInbox is mandatory for every incoming database mutation'. It widens an existing write:
+  the hand-over's end commit, in the page's own ALM outbound store (browser IndexedDB or memory; no
+  server database), now also (1) stamps a 'may hold' recipient list on the ended sent-position row
+  and (2) completes the message's RTC send rows that are still new or awaiting their first retry,
+  through the existing ended-sends path. Path: the RTC end of a hand-over, in one fenced commit.
+  What AppInbox would cost instead: not measured (AppInbox is a server pipeline; these rows are
+  browser-local). Do you approve the write?" Options: "Approve as built (Recommended)", "Approve the
+  list, not the row completion", "Refuse". Answer: "Approve as built (Recommended)". The same
+  registry entry records it.
 - Risk 1, in the plan's words: "RTC may already have delivered sequence S to `d` before the
   hand-over; `d` then drops S as stale if S+1 arrives first." Earlier answer: "Get evidence first
   (Recommended)". Then, on 2026-12-19, the question: "RTC connection (#1204), the late-RTC-copy

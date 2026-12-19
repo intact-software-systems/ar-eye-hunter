@@ -1414,7 +1414,7 @@ plans it, and only that plan reads backpressure (D184), so a leg the plan then r
 plan's own next hops and its congestion policy, and would spend a scripted backpressure fault's count, so it would plan
 every such send twice; the wait applies only while a report is pending on the track.
 
-**A dequeue drop of a handed-over send (T1 slice 5b, D1118).** The RTC admission recorded each frozen recipient at
+**A dequeue drop of a handed-over send (T1 slice 5b, D1119).** The RTC admission recorded each frozen recipient at
 the send's sequence in its own pair, which the report never moves back. The RTC end of the hand-over puts the sequence
 on the floor in its commit ([`writeALOutboundMessageEnd`](./message-end/write-al-outbound-message-end.ts),
 `toALOutboundHandOverFloorMutation`), so every later RTC send of the track waits for its report from that end on; the
@@ -1430,7 +1430,7 @@ sequence, and its hold ends at D713's bound; past the wait every recipient reads
 joiner outside the handed-over send's audience holds behind it too. The notes are never pruned, and every RTC send of
 the track lists them all: on fake-indexeddb an admission took about 3 to 4 ms with 0 or 10 notes on its track, 7 ms
 with 100 and 55 ms with 500 (p50).
-A recipient RTC may already have reached gets no note (late-copy ruling of 2026-12-19, D1118): the RTC end of the
+A recipient RTC may already have reached gets no note (late-copy ruling of 2026-12-19, D1119): the RTC end of the
 hand-over stamps `mayHoldPeerIds` on the ended sent row
 ([`computeALOutboundHandOverHolders`](./message-end/compute-al-outbound-hand-over-holders.ts)), every recorded
 recipient served by a send a carrier claimed or sent, or that answered the receipt; a send row gone counts for every

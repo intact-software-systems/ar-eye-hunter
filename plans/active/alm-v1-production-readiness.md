@@ -1021,7 +1021,7 @@ Notes on the rows that need them:
   not serve, and its track stalled until resync or expiry; under the same strategy a late joiner
   waited out a 7 to 10.5 s hold because the WS-leg floor raised its prior. The protocol change is
   built: the WS server's ordering report and the RTC send's bounded wait for it close the three
-  windows and the late joiner's hold (#1030), and a send handed over from RTC too (#1204, D1118).
+  windows and the late joiner's hold (#1030), and a send handed over from RTC too (#1204, D1119).
   What remains is a stated limit for 1.0 on the limits page, Carriers: a report later than the 1 s
   wait, lost, or absent for an audience past 256, and the cross-instance drop (D877, D878, D882),
   under which the left-out recipient and a late joiner hold until D713's bound.
@@ -2535,7 +2535,7 @@ These should be closed:
 
 - **T1.** Closed by #1204. `rtc-with-ws-fallback` is the browser's default strategy, so one
   lifecycle across the hand-over is the parity promise applications meet first. Its rulings are
-  D876 to D882, D927, D928, D976 to D981, D1048, D1058, D1096, D1118 and RTC2. Built:
+  D876 to D882, D927, D928, D976 to D981, D1048, D1058, D1096, D1119 and RTC2. Built:
   - one track across the hand-over, the origin's record on the WS leg, so the server's record counts
     the RTC origin's sends (slice 1, #1006);
   - the WS server's ordering report and the RTC send's bounded wait for it, which close R5's three
@@ -2554,9 +2554,9 @@ These should be closed:
     lands within that send's 1 s wait: the RTC end of the hand-over puts the sequence on the floor,
     and the report writes a dropped position the send reads (slice 5b, #1204; ruled 2026-12-09,
     "Reproduce, fix first (Recommended)", and 2026-12-19, "Separate 'dropped' note (Recommended)",
-    D1118).
+    D1119).
 
-  The maintainer ruled both of slice 5b's questions on 2026-12-19, as D1118 records them: the AppInbox confirmation of the report's dropped-position
+  The maintainer ruled both of slice 5b's questions on 2026-12-19, as D1119 records them: the AppInbox confirmation of the report's dropped-position
   rows ("Approve as built (Recommended)"), and risk 1, RTC may already have delivered the
   handed-over sequence to the dropped recipient ("Note only recipients RTC cannot have reached
   (Recommended)": a recipient RTC may have reached gets no note; one whose copy is then lost for
@@ -3399,13 +3399,13 @@ and added one row to the matrix.
    recommended, two more slices were added, and both are built:
    - 5b, "Reproduce, fix first (Recommended)": the red test reproduced the gap for a recipient the
      WS dequeue drops from a handed-over send; the correction ruled on 2026-12-19, "Separate
-     'dropped' note (Recommended)" (D1118), is built in #1204;
+     'dropped' note (Recommended)" (D1119), is built in #1204;
    - 5c, "Reproduce, build first (Recommended)": a `local-checkpoint` send with a WS fallback that a
      reload resumed hands over; built in #1142.
 
    The maintainer ruled the two questions slice 5b left open on 2026-12-19, the AppInbox
-   confirmation of the report's dropped-position rows and risk 1 (D1118); the rulings of the whole
-   item are D876 to D882, D927, D928, D976 to D981, D1048, D1058, D1096, D1118 and RTC2.
+   confirmation of the report's dropped-position rows and risk 1 (D1119); the rulings of the whole
+   item are D876 to D882, D927, D928, D976 to D981, D1048, D1058, D1096, D1119 and RTC2.
 
    The cancel race joined here on 2026-12-02 is item 40 since 2026-12-09 (a controller ruling, not put to
    the maintainer).

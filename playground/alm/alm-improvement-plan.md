@@ -2115,7 +2115,7 @@ ordering counters.
   D882 and the outbound README's "The RTC send behind a pending report"): the wait bound, a lost report, an audience
   past 256, the cross-instance drop. A recipient the dequeue drops from a send handed over
   from RTC read a gap on the next RTC send; T1 slice 5b reproduced it (ruled 2026-12-09) and corrects it in #1204
-  (ruled 2026-12-19, D1118): the hand-over's RTC end puts its sequence on the floor, the report notes the dropped
+  (ruled 2026-12-19, D1119): the hand-over's RTC end puts its sequence on the floor, the report notes the dropped
   recipient, and the next RTC send states it at the last sequence it was really sent. A report later than the 1 s
   wait, lost or absent leaves the gap. T1 is closed by #1204; what it leaves is stated on the limits page, Carriers.
 
