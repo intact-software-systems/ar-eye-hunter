@@ -18,6 +18,8 @@ export const gestures = [
     'Move',
     'Stretch',
     'Bend',
+    'Squash',
+    'Curl',
     'Join',
     'Scarf'
 ] as const;
@@ -47,28 +49,36 @@ export function playingShapeIssue(before: WorldObject, after: WorldObject) {
     return protectedPartIssue(before, after);
 }
 
+export function directionalGesture(gesture: ShapeSettings['gesture']) {
+    return gesture === 'Move' || gesture === 'Bend' || gesture === 'Stretch' || gesture === 'Squash' ||
+        gesture === 'Curl';
+}
+
 export function computeShapePatch(item: WorldObject, source: Drawing | undefined, edit: PatchEdit) {
     const { amount, hit, gesture, mirror, protect } = edit;
     if (gesture === 'Scarf') {
         return wrapScarf(item, source, { block: hit.block, ink: edit.scarfInk, width: 1 + Math.max(0, amount) });
     }
-    const sideways = gesture === 'Move' || gesture === 'Bend' || gesture === 'Stretch' ? edit.sideways ?? 0 : 0;
+    const sideways = directionalGesture(gesture) ? edit.sideways ?? 0 : 0;
     if (!amount && !sideways) {
         return item;
     }
     if (gesture === 'Move') {
         return movePatch(item, source, edit);
     }
-    if (gesture === 'Stretch' || gesture === 'Bend' || gesture === 'Join') {
+    if (
+        gesture === 'Stretch' || gesture === 'Bend' || gesture === 'Squash' || gesture === 'Curl' || gesture === 'Join'
+    ) {
         const start = hit.block % AREA;
         const x = start % GRID_SIZE + sideways;
         if (x < 0 || x >= GRID_SIZE) {
             return 'Stay inside the drawing grid.';
         }
         const end = start - amount * GRID_SIZE + sideways;
+        const size = gesture === 'Bend' ? 6 : gesture === 'Curl' ? 9 : 2;
         const shaped = computeSilhouette(
             item,
-            { tool: gesture, points: [start, end], size: gesture === 'Bend' ? 6 : 2 },
+            { tool: gesture, points: [start, end], size },
             source
         );
         if (!mirror || gesture === 'Join' || typeof shaped === 'string') {
@@ -85,7 +95,7 @@ export function computeShapePatch(item: WorldObject, source: Drawing | undefined
         }
         return computeSilhouette(
             shaped,
-            { tool: gesture, points: [partner, to], size: gesture === 'Bend' ? 6 : 2 },
+            { tool: gesture, points: [partner, to], size },
             source
         );
     }

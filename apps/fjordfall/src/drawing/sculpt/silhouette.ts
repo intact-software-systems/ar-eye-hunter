@@ -10,7 +10,17 @@ import { visibleSurface } from './block-stroke.ts';
 import { extendSilhouette } from './silhouette-path.ts';
 import { warpSilhouette } from './warp-silhouette.ts';
 
-export const silhouetteTools = ['Raise patch', 'Pinch', 'Stretch', 'Bend', 'Cut', 'Punch', 'Join'] as const;
+export const silhouetteTools = [
+    'Raise patch',
+    'Pinch',
+    'Stretch',
+    'Bend',
+    'Squash',
+    'Curl',
+    'Cut',
+    'Punch',
+    'Join'
+] as const;
 export interface SilhouetteEdit {
     readonly tool: typeof silhouetteTools[number];
     readonly points: readonly number[];
@@ -105,7 +115,7 @@ function reshape(input: Silhouette) {
     if (tool === 'Stretch' || tool === 'Join') {
         return extendSilhouette(input);
     }
-    if (tool === 'Pinch' || tool === 'Bend') {
+    if (tool === 'Pinch' || tool === 'Bend' || tool === 'Squash' || tool === 'Curl') {
         return warpSilhouette(input);
     }
     const path = tool === 'Punch' ? [points[points.length - 1]] : points;

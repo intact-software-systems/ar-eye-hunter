@@ -27,3 +27,25 @@ tests passed including the rejected pivot and lost animation. The two
 reviews led to cancelling a tap on a returning camera drag, checking the
 current target and guarding against loss of its track. Existing Create
 still opens repair on a loose mount. Play declines that edit instead.
+
+## 1B · Compress and curl
+
+Stretch and Bend already handled extension and a short tip. Squash and
+Curl now share the touch and precise silhouette tools. Push an edge
+inwards to compress its connected rows. Curl bows a longer section while
+holding the base still. A failed hole test caught a reconnect step painting
+over empty space. Review caught another case across an empty row. Both are
+covered alongside an isolated dot, the opposite edge and the tail base.
+
+## 1C · Turn and refine depth
+
+Draw in space already starts on skin and previews a stroke from multiple
+angles. After Turn view, use In − and Out + to move the outer contour.
+The anchor and inside of an open handle stay in place. A reviewer flagged
+loss of the last outward step, so In stops with one step left. A replay
+caught controls obscuring the preview, then moving the canvas under the
+finger. A fixed-height tool row keeps the picture and touch surface stable.
+
+The first gesture checks and depth shortcut failed before implementation.
+39 geometry tests passed. Eight touch editor tests and three space tests
+passed in Chromium, including a cancelled stroke and the offline handle.

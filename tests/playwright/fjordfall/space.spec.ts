@@ -179,3 +179,24 @@ function sameFrame(page: Page, first: Buffer, second: Buffer) {
             left.data.every((value, index) => Math.abs(value - right.data[index]) <= 2);
     }, [first.toString('base64'), second.toString('base64')]);
 }
+
+test('turn a new stroke and deepen it without drawing again', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/#studio');
+    await drawPanel(page);
+    await button(page, 'Shape').click();
+    await button(page, 'Draw in space').click();
+    await page.getByLabel('Anchor blocks').press('Enter');
+    const depth = page.getByLabel('Depth blocks');
+    for (const key of ['Space', 'ArrowRight', 'ArrowRight', 'ArrowUp', 'Enter']) {
+        await depth.press(key);
+    }
+    await button(page, 'Turn view').click();
+    await button(page, 'Further out').click({ timeout: 2500 });
+    const status = page.getByRole('dialog').getByRole('status');
+    await expect(status).toContainText('Out to 9');
+    await button(page, 'Closer in').click();
+    await expect(status).toContainText('Out to 8');
+    await button(page, 'Cancel').click();
+    await expect(button(page, 'Undo')).toBeDisabled();
+});

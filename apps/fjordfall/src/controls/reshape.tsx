@@ -24,6 +24,8 @@ const hints = {
     Pinch: 'Tap a waist or drag along its middle to make it narrower.',
     Stretch: 'Start on a block and drag out to make it longer.',
     Bend: 'Drag a tip to curl it. A larger size bends more of the tail.',
+    Squash: 'Drag an outside edge inward. The other edge stays still.',
+    Curl: 'Drag a tip into a curve. Increase size for a longer tail.',
     Cut: 'Draw a line to slice all the way through.',
     Punch: 'Tap a block to make a round hole all the way through.',
     Join: 'Draw from one block to another. Curve out and back for a handle.'

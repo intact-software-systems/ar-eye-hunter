@@ -3,7 +3,12 @@ import { Raycaster, Vector2 } from 'three';
 
 import { AREA, computeVolume, GRID_SIZE, type SceneHit, type Sketch } from '../../drawing/extrusion.ts';
 import { colourNames } from '../../drawing/palette.ts';
-import { computeShapePatch, gestures, type ShapeSettings } from '../../drawing/sculpt/shape-patch.ts';
+import {
+    computeShapePatch,
+    directionalGesture,
+    gestures,
+    type ShapeSettings
+} from '../../drawing/sculpt/shape-patch.ts';
 import type { RuleFocus } from '../../rules/rule-editor.tsx';
 import { pickSurface } from '../../scene/editing/scene-picking.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
@@ -166,7 +171,7 @@ function PatchOptions(
     }
 ) {
     const { gesture, mirror, protect } = settings;
-    const directional = gesture === 'Bend' || gesture === 'Stretch' || gesture === 'Move';
+    const directional = directionalGesture(gesture);
     const outline = gesture === 'Join';
     return (
         <div className="patch-options">
@@ -289,7 +294,7 @@ function useTouchShape(props: ShapeDialogProps) {
     });
     const recess = settings.gesture === 'Recess';
     const minimum = recess || settings.gesture === 'Scarf' ? 0 : -4;
-    const directional = settings.gesture === 'Bend' || settings.gesture === 'Stretch' || settings.gesture === 'Move';
+    const directional = directionalGesture(settings.gesture);
     const editor = useDrag(props, minimum, directional);
     const { failed, patch, select } = editor;
     const amount = patch?.amount ?? 0;

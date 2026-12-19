@@ -116,3 +116,44 @@ it('keeps a spinning pivot attached when trying a quick shape in play', () => {
     expect(playingShapeIssue(original, { ...original, parts: [{ ...wing, clip: undefined }] })).toMatch(/wing/);
     expect(playingShapeIssue(original, original)).toBe('');
 });
+
+it('squashes from the right while keeping the far edge and a detached dot still', () => {
+    const base = bell(12);
+    const grid = [...base.sketch.grid];
+    grid[centre - 4] = 0;
+    grid[centre + 3] = 4;
+    const original = { ...base, sketch: { ...base.sketch, grid } };
+    const result = computeShapePatch(original, undefined, { ...edit, gesture: 'Squash', amount: 0, sideways: -2 });
+    if (typeof result === 'string') {
+        throw Error(result);
+    }
+    const { cells } = computeVolume(result.sketch);
+    expect(cells[centre]).toBe(0);
+    expect(cells[centre - 2]).toBe(2);
+    expect(cells[centre - 4]).toBe(0);
+    expect(cells[centre - 11]).toBe(2);
+    expect(cells[centre + 3]).toBe(4);
+});
+
+it('curls a tail around a bend without moving its base', () => {
+    const base = bell(12);
+    const grid = base.sketch.grid.map((_, i) => i >= centre - 11 && i <= centre ? 4 : 0);
+    const result = computeShapePatch({ ...base, sketch: { ...base.sketch, grid } }, undefined, { ...edit, gesture: 'Curl', amount: 4 });
+    if (typeof result === 'string') {
+        throw Error(result);
+    }
+    const { cells } = computeVolume(result.sketch);
+    expect(cells[centre - 11]).toBe(4);
+    expect(cells[centre]).toBe(0);
+    expect(cells[centre - 4 * 64]).toBe(4);
+});
+
+it('skips detached rows beside a squashed edge', () => {
+    const base = bell(12);
+    const grid = base.sketch.grid.map((ink, i) => Math.floor(i / 64) === 25 ? 0 : ink);
+    const result = computeShapePatch({ ...base, sketch: { ...base.sketch, grid } }, undefined, { ...edit, gesture: 'Squash', amount: 0, sideways: -3 });
+    if (typeof result === 'string') {
+        throw Error(result);
+    }
+    expect(computeVolume(result.sketch).cells[centre - 128]).toBe(2);
+});

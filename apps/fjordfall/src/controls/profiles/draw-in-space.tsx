@@ -68,7 +68,26 @@ function useDrawingPlane(props: ShapeDialogProps) {
         show(typeof next === 'string' ? item : next);
         report(typeof next === 'string' ? next : '');
     }
-    return { drawing, guide, set, preview, error, stroke, apply, clear, select, section, choose };
+    const anchor = guide ? guide.anchor % MAX_DEPTH : 0;
+    const maxDepth = path.reduce((max, p) => Math.max(max, p % MAX_DEPTH), anchor);
+    function shiftDepth(step: number) {
+        // Keep contact points and the open space inside a handle. Move the furthest contour only.
+        const shifted = path.map((point) => point % MAX_DEPTH === maxDepth ? point + step : point);
+        stroke(shifted);
+    }
+    const depthControls = maxDepth > anchor && preview !== item
+        ? (
+            <>
+                <button aria-label="Closer in" disabled={maxDepth <= anchor + 1} onClick={() => shiftDepth(-1)}>
+                    In −
+                </button>
+                <button aria-label="Further out" disabled={maxDepth >= MAX_DEPTH - 1} onClick={() => shiftDepth(1)}>
+                    Out +
+                </button>
+            </>
+        )
+        : undefined;
+    return { drawing, guide, set, preview, error, stroke, apply, clear, select, section, choose, depthControls };
 }
 
 function SpaceDialog(props: ShapeDialogProps) {
@@ -172,6 +191,7 @@ function DrawPath(props: DrawPathProps) {
             <DepthPlane
                 section={section}
                 choose={choose}
+                controls={plane.depthControls}
                 dragging={dragging}
                 guide={highlight?.view ?? guide}
                 stroke={stroke}
@@ -207,6 +227,7 @@ function DrawPath(props: DrawPathProps) {
     );
 }
 interface PlaneProps {
+    readonly controls: ReturnType<typeof useDrawingPlane>['depthControls'];
     readonly section: Section;
     readonly choose: (section: Section) => void;
     readonly dragging: boolean;
@@ -214,7 +235,7 @@ interface PlaneProps {
     readonly stroke: (points: number[]) => void;
     readonly preview: (points: readonly number[] | undefined) => void;
 }
-function DepthPlane({ guide, stroke, preview, section, choose, dragging }: PlaneProps) {
+function DepthPlane({ controls, guide, stroke, preview, section, choose, dragging }: PlaneProps) {
     const palette = ['#19344b', '#244662', '#7793a7', '#ffca56', '#62f8cf'].map((colour) => ({
         ...guide.item.sketch.palette[0],
         colour
@@ -222,7 +243,7 @@ function DepthPlane({ guide, stroke, preview, section, choose, dragging }: Plane
     return (
         <div className="space-plane">
             <strong>
-                Back → Toward you{' '}
+                {controls && !dragging ? controls : 'Back → Toward you '}
                 <select
                     aria-label="Stroke shape"
                     value={section}

@@ -47,3 +47,5 @@ dialog.space-dialog[open] {
     .space-dialog:has(.plane-size[data-large=true]) .space-actions {display:grid; grid-template-columns:1fr 1fr;}
 }
 .space-plane select {appearance:none; height:44px; min-height:44px; font-size:16px;}
+.space-plane strong button { min-height:44px; min-width:44px; margin-right:4px; padding:3px; font-size:14px; }
+.space-plane strong {display:flex; align-items:center; justify-content:center; min-height:44px; gap:2px;}
