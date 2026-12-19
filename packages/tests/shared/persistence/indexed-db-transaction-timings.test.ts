@@ -20,6 +20,10 @@ class FakeTransaction extends EventTarget {
         this.dispatchEvent(new Event('success'));
     }
 
+    fail(): void {
+        this.dispatchEvent(new Event('error'));
+    }
+
     complete(): void {
         this.dispatchEvent(new Event('complete'));
     }
@@ -54,45 +58,61 @@ function openFake(
     return db.transaction(storeNames, mode);
 }
 
+/** A scope's window with nothing in it, so each case states only the fields its transactions set. */
+function toEmptyScopeWindow(scope: IndexedDbTransactionTimings.Scope): IndexedDbTransactionTimings.ScopeWindow {
+    return {
+        ...scope,
+        transactionCount: 0,
+        answeredRequestCount: 0,
+        waitDurationMs: 0,
+        maxWaitDurationMs: 0,
+        runDurationMs: 0,
+        openAtStartCount: 0,
+        openAtStartAgeDurationMs: 0,
+        maxOpenAtStartAgeDurationMs: 0,
+        openAtStartRunDurationMs: 0
+    };
+}
+
+/** An interval read on the recorder's own clock. */
+function toInterval(startMs: number, endMs: number): IndexedDbTransactionTimings.Interval {
+    return { startMs, endMs, clockNowMs: endMs };
+}
+
 describe('IndexedDB transaction timings', () => {
-    it('splits each transaction into its wait for a first answer and its run to its end, by its stores and mode', () => {
+    it('splits each transaction into its wait for a first answer and its run to its end, by owner, stores and mode', () => {
         let nowMs = 0;
         const timings = new IndexedDbTransactionTimings({ nowMs: () => nowMs, capacity: 16 });
         const { db } = createFakeDatabase();
-        timings.observe(db);
+        timings.observe(db, 'outbound');
 
-        const mark = timings.mark();
         const commit = openFake(db, ['work', 'entries'], 'readwrite');
         nowMs = 1;
         const list = openFake(db, 'entries', 'readonly');
         nowMs = 5;
         commit.answer();
         nowMs = 6;
-        commit.answer();
+        commit.fail();
         nowMs = 12;
         commit.complete();
         nowMs = 20;
 
-        expect(timings.summarize(mark)).toEqual({
+        expect(timings.summarize(toInterval(0, 20))).toEqual({
             truncated: false,
             scopes: [
                 {
-                    storeNames: ['entries', 'work'],
-                    mode: 'readwrite',
+                    ...toEmptyScopeWindow({ owner: 'outbound', storeNames: ['entries', 'work'], mode: 'readwrite' }),
                     transactionCount: 1,
+                    answeredRequestCount: 2,
                     waitDurationMs: 5,
                     maxWaitDurationMs: 5,
-                    runDurationMs: 7,
-                    openAtStartCount: 0
+                    runDurationMs: 7
                 },
                 {
-                    storeNames: ['entries'],
-                    mode: 'readonly',
+                    ...toEmptyScopeWindow({ owner: 'outbound', storeNames: ['entries'], mode: 'readonly' }),
                     transactionCount: 1,
                     waitDurationMs: 19,
-                    maxWaitDurationMs: 19,
-                    runDurationMs: 0,
-                    openAtStartCount: 0
+                    maxWaitDurationMs: 19
                 }
             ]
         });
@@ -103,9 +123,8 @@ describe('IndexedDB transaction timings', () => {
         let nowMs = 0;
         const timings = new IndexedDbTransactionTimings({ nowMs: () => nowMs, capacity: 16 });
         const { db } = createFakeDatabase();
-        timings.observe(db);
+        timings.observe(db, 'inbound');
 
-        const mark = timings.mark();
         const first = openFake(db, 'entries', 'readonly');
         const second = openFake(db, 'entries', 'readonly');
         nowMs = 2;
@@ -115,74 +134,127 @@ describe('IndexedDB transaction timings', () => {
         nowMs = 10;
         second.abort();
 
-        expect(timings.summarize(mark).scopes).toEqual([{
-            storeNames: ['entries'],
-            mode: 'readonly',
+        expect(timings.summarize(toInterval(0, 10)).scopes).toEqual([{
+            ...toEmptyScopeWindow({ owner: 'inbound', storeNames: ['entries'], mode: 'readonly' }),
             transactionCount: 2,
+            answeredRequestCount: 1,
             waitDurationMs: 12,
             maxWaitDurationMs: 10,
-            runDurationMs: 1,
-            openAtStartCount: 0
+            runDurationMs: 1
         }]);
     });
 
-    it('counts the transactions already open at the mark by scope, and none that ended before it', () => {
+    it('states the transactions already open at the start by scope: their ages then and their run inside the window', () => {
         let nowMs = 0;
         const timings = new IndexedDbTransactionTimings({ nowMs: () => nowMs, capacity: 16 });
         const { db } = createFakeDatabase();
-        timings.observe(db);
+        timings.observe(db, 'inbound');
         const ended = openFake(db, 'work', 'readwrite');
+        nowMs = 1;
         ended.complete();
-        const held = openFake(db, 'entries', 'readonly');
-        openFake(db, 'entries', 'readonly');
-
-        const mark = timings.mark();
+        const old = openFake(db, 'entries', 'readonly');
         nowMs = 4;
-        held.complete();
+        const young = openFake(db, 'entries', 'readonly');
+        nowMs = 6;
+        // The window runs from 6 to 9: `old` ends inside it, `young` outlives it.
+        nowMs = 8;
+        old.complete();
+        nowMs = 12;
 
-        expect(timings.summarize(mark)).toEqual({
+        expect(timings.summarize({ startMs: 6, endMs: 9, clockNowMs: 12 })).toEqual({
             truncated: false,
             scopes: [{
-                storeNames: ['entries'],
-                mode: 'readonly',
-                transactionCount: 0,
-                waitDurationMs: 0,
-                maxWaitDurationMs: 0,
-                runDurationMs: 0,
-                openAtStartCount: 2
+                ...toEmptyScopeWindow({ owner: 'inbound', storeNames: ['entries'], mode: 'readonly' }),
+                openAtStartCount: 2,
+                openAtStartAgeDurationMs: 5 + 2,
+                maxOpenAtStartAgeDurationMs: 5,
+                openAtStartRunDurationMs: 2 + 3
             }]
         });
+        young.complete();
+    });
+
+    it('reads an interval on the caller\'s clock by its offset from the recorder\'s, and counts only what it created', () => {
+        let nowMs = 100;
+        const timings = new IndexedDbTransactionTimings({ nowMs: () => nowMs, capacity: 16 });
+        const { db } = createFakeDatabase();
+        timings.observe(db, 'outbound');
+        openFake(db, 'before', 'readonly').complete();
+        nowMs = 110;
+        openFake(db, 'inside', 'readonly').complete();
+        nowMs = 120;
+        openFake(db, 'after', 'readonly').complete();
+        nowMs = 130;
+
+        // The caller's clock reads 1_030 when the recorder's reads 130: its interval 1_005 to 1_015 is 105 to 115.
+        const window = timings.summarize({ startMs: 1_005, endMs: 1_015, clockNowMs: 1_030 });
+
+        expect(window.scopes.map((scope) => [scope.storeNames, scope.transactionCount])).toEqual([[['inside'], 1]]);
+    });
+
+    it('keeps the transactions of each owner of one database apart', () => {
+        const timings = new IndexedDbTransactionTimings({ nowMs: () => 0, capacity: 16 });
+        const inbound = createFakeDatabase();
+        const outbound = createFakeDatabase();
+        timings.observe(inbound.db, 'inbound');
+        timings.observe(outbound.db, 'outbound');
+
+        openFake(inbound.db, 'alm-work', 'readonly');
+        openFake(outbound.db, 'alm-work', 'readonly');
+
+        expect(timings.summarize(toInterval(0, 0)).scopes.map((scope) => [scope.owner, scope.transactionCount])).toEqual([
+            ['inbound', 1],
+            ['outbound', 1]
+        ]);
     });
 
     it('keeps a bounded number of transactions and states that a window older than the oldest kept is truncated', () => {
-        const timings = new IndexedDbTransactionTimings({ nowMs: () => 0, capacity: 2 });
+        let nowMs = 0;
+        const timings = new IndexedDbTransactionTimings({ nowMs: () => nowMs, capacity: 2 });
         const { db } = createFakeDatabase();
-        timings.observe(db);
+        timings.observe(db, 'outbound');
 
-        const early = timings.mark();
         for (let index = 0; index < 6; index += 1) {
+            nowMs = index;
             openFake(db, 'entries', 'readonly').complete();
         }
-        const late = timings.mark();
+        nowMs = 10;
         openFake(db, 'entries', 'readonly').complete();
 
-        const truncated = timings.summarize(early);
+        const truncated = timings.summarize(toInterval(0, 10));
         expect(truncated.truncated).toBe(true);
         expect(truncated.scopes[0]!.transactionCount).toBeLessThanOrEqual(4);
-        expect(timings.summarize(late)).toMatchObject({ truncated: false, scopes: [{ transactionCount: 1 }] });
+        expect(timings.summarize(toInterval(10, 10))).toMatchObject({
+            truncated: false,
+            scopes: [{ transactionCount: 1 }]
+        });
     });
 
     it('returns each transaction the database created, unchanged, and times a database observed twice once', () => {
         const timings = new IndexedDbTransactionTimings({ nowMs: () => 0, capacity: 16 });
         const { db, created } = createFakeDatabase();
-        timings.observe(db);
-        timings.observe(db);
+        timings.observe(db, 'outbound');
+        timings.observe(db, 'outbound');
 
-        const mark = timings.mark();
         const transaction = db.transaction('entries', 'readwrite');
 
         expect(transaction).toBe(created[0]);
-        expect(timings.summarize(mark).scopes).toMatchObject([{ transactionCount: 1 }]);
+        expect(timings.summarize(toInterval(0, 0)).scopes).toMatchObject([{ transactionCount: 1 }]);
+    });
+
+    it('returns a transaction it cannot time to its caller, untimed', () => {
+        const timings = new IndexedDbTransactionTimings({ nowMs: () => 0, capacity: 16 });
+        const unreadable = new FakeTransaction('entries', 'readonly');
+        Object.defineProperty(unreadable, 'objectStoreNames', {
+            get: () => {
+                throw new Error('objectStoreNames unreadable');
+            }
+        });
+        const db = { transaction: () => unreadable };
+        timings.observe(db, 'outbound');
+
+        expect(db.transaction()).toBe(unreadable);
+        expect(timings.summarize(toInterval(0, 0)).scopes).toEqual([]);
     });
 
     it('refuses a capacity that is not a positive integer', () => {
@@ -195,7 +267,7 @@ describe('an IndexedDB connection with transaction timings', () => {
         vi.unstubAllGlobals();
     });
 
-    it('wraps the transactions of the database it opens only when it is given a recorder', async () => {
+    it('wraps the transactions of the database it opens only when it is given an observation', async () => {
         vi.stubGlobal('indexedDB', new FakeIndexedDb.IDBFactory());
         const open = () => openIndexedDbWithStores('transaction-timings-hook', [{ name: 'entries', keyPath: 'id' }]);
         const unobserved = new IndexedDbConnection(open, undefined);
@@ -206,30 +278,33 @@ describe('an IndexedDB connection with transaction timings', () => {
         await unobserved.close();
 
         const timings = new IndexedDbTransactionTimings({ nowMs: () => 0, capacity: 16 });
-        const observed = new IndexedDbConnection(open, timings);
+        const observed = new IndexedDbConnection(open, { timings, owner: 'outbound' });
         const db = await observed.open();
-        const mark = timings.mark();
         const transaction = db.transaction('entries', 'readonly');
 
         expect(Object.hasOwn(db, 'transaction')).toBe(true);
         expect(transaction).toBeInstanceOf(FakeIndexedDb.IDBTransaction);
-        expect(timings.summarize(mark).scopes).toMatchObject([{ storeNames: ['entries'], transactionCount: 1 }]);
+        expect(timings.summarize(toInterval(0, 0)).scopes).toMatchObject([
+            { owner: 'outbound', storeNames: ['entries'], transactionCount: 1 }
+        ]);
         await observed.close();
     });
 
-    it('times real transactions by their stores and mode, and records no key or value they read or wrote', async () => {
+    it('times real transactions\' waits, requests and runs, and records no key or value they read or wrote', async () => {
         vi.stubGlobal('indexedDB', new FakeIndexedDb.IDBFactory());
-        const timings = new IndexedDbTransactionTimings({ nowMs: () => performance.now(), capacity: 16 });
+        // Each reading advances the clock, so every wait and run spans at least one reading.
+        let nowMs = 0;
+        const timings = new IndexedDbTransactionTimings({ nowMs: () => (nowMs += 1), capacity: 16 });
         const connection = new IndexedDbConnection(
             () =>
                 openIndexedDbWithStores('transaction-timings', [
                     { name: 'entries', keyPath: 'id' },
                     { name: 'work', keyPath: 'id' }
                 ]),
-            timings
+            { timings, owner: 'outbound' }
         );
         const db = await connection.open();
-        const mark = timings.mark();
+        const startMs = nowMs;
 
         const writes = [1, 2].map((index) => {
             const transaction = db.transaction(['entries', 'work'], 'readwrite');
@@ -244,19 +319,33 @@ describe('an IndexedDB connection with transaction timings', () => {
             read,
             async () => await readIndexedDbRequest(read.objectStore('entries').get('secret-key-2'))
         );
-        const window = timings.summarize(mark);
+        const window = timings.summarize({ startMs, endMs: nowMs, clockNowMs: nowMs });
 
         expect(stored).toEqual({ id: 'secret-key-2', value: 'secret-value' });
         expect(window).toMatchObject({
             truncated: false,
             scopes: [
-                { storeNames: ['entries', 'work'], mode: 'readwrite', transactionCount: 2, openAtStartCount: 0 },
-                { storeNames: ['entries'], mode: 'readonly', transactionCount: 1, openAtStartCount: 0 }
+                {
+                    owner: 'outbound',
+                    storeNames: ['entries', 'work'],
+                    mode: 'readwrite',
+                    transactionCount: 2,
+                    answeredRequestCount: 4,
+                    openAtStartCount: 0
+                },
+                {
+                    owner: 'outbound',
+                    storeNames: ['entries'],
+                    mode: 'readonly',
+                    transactionCount: 1,
+                    answeredRequestCount: 1,
+                    openAtStartCount: 0
+                }
             ]
         });
         for (const scope of window.scopes) {
-            expect(scope.waitDurationMs).toBeGreaterThanOrEqual(0);
-            expect(scope.runDurationMs).toBeGreaterThanOrEqual(0);
+            expect(scope.waitDurationMs).toBeGreaterThan(0);
+            expect(scope.runDurationMs).toBeGreaterThan(0);
         }
         expect(JSON.stringify(window)).not.toMatch(/secret/);
         await connection.close();

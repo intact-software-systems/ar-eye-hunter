@@ -19,7 +19,7 @@ function toIndexedDbQueueBox(workQueue: QueueBoxResourceEntryRepository): Indexe
 }
 
 describe('the IndexedDB transactions of an AL store pair', () => {
-    it('are recorded by the page\'s recorder, which the outbound pair carries, over both pairs of one database', async () => {
+    it('are recorded by the page\'s recorder, which the outbound pair carries, over both pairs of one database by pair', async () => {
         const timings = new IndexedDbTransactionTimings({ nowMs: () => 0, capacity: 64 });
         const dbName = `al-runtime-transaction-timings-${crypto.randomUUID()}`;
         const outbound = createDefaultIndexedDbALOutboundRuntimeStores({
@@ -31,13 +31,14 @@ describe('the IndexedDB transactions of an AL store pair', () => {
         await toIndexedDbQueueBox(outbound.workQueue).getAllKeys();
         await toIndexedDbQueueBox(inbound.workQueue).getAllKeys();
 
-        const mark = timings.mark();
         await toIndexedDbQueueBox(outbound.workQueue).getAllKeys();
         await toIndexedDbQueueBox(inbound.workQueue).getAllKeys();
 
         expect(outbound.transactionTimings).toBe(timings);
-        expect(timings.summarize(mark).scopes).toMatchObject([
-            { storeNames: ['alm-work'], mode: 'readonly', transactionCount: 2 }
+        // Each pair names itself as its transactions' owner: a label, never a key of its namespace.
+        expect(timings.summarize({ startMs: 0, endMs: 0, clockNowMs: 0 }).scopes).toMatchObject([
+            { owner: 'outbound', storeNames: ['alm-work'], mode: 'readonly', transactionCount: 2 },
+            { owner: 'inbound', storeNames: ['alm-work'], mode: 'readonly', transactionCount: 2 }
         ]);
     });
 

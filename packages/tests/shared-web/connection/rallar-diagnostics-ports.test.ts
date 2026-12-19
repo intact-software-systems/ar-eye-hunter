@@ -18,7 +18,7 @@ describe('the page\'s IndexedDB transaction recorder', () => {
         expect(toRallarDiagnosticsPorts(undefined).transactionTimings).toBeUndefined();
         const connection = new IndexedDbConnection(
             () => openIndexedDbWithStores('diagnostics-off-transactions', [{ name: 'entries', keyPath: 'id' }]),
-            ports.transactionTimings
+            ports.transactionTimings === undefined ? undefined : { timings: ports.transactionTimings, owner: 'outbound' }
         );
         const db = await connection.open();
 
