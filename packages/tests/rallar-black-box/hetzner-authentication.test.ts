@@ -93,12 +93,23 @@ it.each(['synchronized', 'staggered'])('%s login gives all 75 agents a full budg
     );
 });
 
-it('keeps each agent in its staggered login wave and runs both RTC controls only after the common barrier', () => {
-    const login = resolveAgentRecipes('auth-staggered');
-    const convergence = resolveAgentRecipes('rtc-convergence');
-    const combined = resolveAgentRecipes('rtc-convergence-staggered');
-    for (const [index, recipe] of combined.recipes.entries()) {
+it.each([
+    ['synchronized', 'rtc-convergence'],
+    ['staggered', 'rtc-convergence-staggered']
+])('gates %s RTC on explicit authentication and the whole cohort’s membership', (schedule, name) => {
+    const login = resolveAgentRecipes('auth-' + schedule);
+    const convergence = resolveAgentRecipes(name);
+    for (const [index, recipe] of convergence.recipes.entries()) {
         expect(recipe.continueOnFailure).toBe(false);
-        expect(recipe.commands).toEqual([...login.recipes[index].commands, ...convergence.recipes[index].commands]);
+        const authentication = login.recipes[index].commands;
+        expect(recipe.commands.slice(0, authentication.length)).toEqual(authentication);
+        const setup = recipe.commands.slice(authentication.length, authentication.length + 4);
+        expect(setup).toMatchObject([
+            { kind: 'http.request', commandId: 'convergence-ensure-group' },
+            { kind: 'http.request', commandId: 'convergence-ensure-member' },
+            { kind: 'barrier', barrierId: 'members-ready' },
+            { kind: 'rtc.connect' }
+        ]);
+        expect(setup[2]).not.toHaveProperty('participants');
     }
 });
