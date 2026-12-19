@@ -82,7 +82,7 @@ function toInterval(startMs: number, endMs: number): IndexedDbTransactionTimings
 describe('IndexedDB transaction timings', () => {
     it('splits each transaction into its wait for a first answer and its run to its end, by owner, stores and mode', () => {
         let nowMs = 0;
-        const timings = new IndexedDbTransactionTimings({ nowMs: () => nowMs, capacity: 16 });
+        const timings = new IndexedDbTransactionTimings({ nowMs: () => nowMs, capacity: 16, mainThreadDelay: undefined });
         const { db } = createFakeDatabase();
         timings.observe(db, 'outbound');
 
@@ -121,7 +121,7 @@ describe('IndexedDB transaction timings', () => {
 
     it('sums the waits of one scope and keeps the longest, and counts an aborted transaction\'s wait to its end', () => {
         let nowMs = 0;
-        const timings = new IndexedDbTransactionTimings({ nowMs: () => nowMs, capacity: 16 });
+        const timings = new IndexedDbTransactionTimings({ nowMs: () => nowMs, capacity: 16, mainThreadDelay: undefined });
         const { db } = createFakeDatabase();
         timings.observe(db, 'inbound');
 
@@ -146,7 +146,7 @@ describe('IndexedDB transaction timings', () => {
 
     it('states the transactions already open at the start by scope: their ages then and their run inside the window', () => {
         let nowMs = 0;
-        const timings = new IndexedDbTransactionTimings({ nowMs: () => nowMs, capacity: 16 });
+        const timings = new IndexedDbTransactionTimings({ nowMs: () => nowMs, capacity: 16, mainThreadDelay: undefined });
         const { db } = createFakeDatabase();
         timings.observe(db, 'inbound');
         const ended = openFake(db, 'work', 'readwrite');
@@ -176,7 +176,7 @@ describe('IndexedDB transaction timings', () => {
 
     it('reads an interval on the caller\'s clock by its offset from the recorder\'s, and counts only what it created', () => {
         let nowMs = 100;
-        const timings = new IndexedDbTransactionTimings({ nowMs: () => nowMs, capacity: 16 });
+        const timings = new IndexedDbTransactionTimings({ nowMs: () => nowMs, capacity: 16, mainThreadDelay: undefined });
         const { db } = createFakeDatabase();
         timings.observe(db, 'outbound');
         openFake(db, 'before', 'readonly').complete();
@@ -193,7 +193,7 @@ describe('IndexedDB transaction timings', () => {
     });
 
     it('keeps the transactions of each owner of one database apart', () => {
-        const timings = new IndexedDbTransactionTimings({ nowMs: () => 0, capacity: 16 });
+        const timings = new IndexedDbTransactionTimings({ nowMs: () => 0, capacity: 16, mainThreadDelay: undefined });
         const inbound = createFakeDatabase();
         const outbound = createFakeDatabase();
         timings.observe(inbound.db, 'inbound');
@@ -210,7 +210,7 @@ describe('IndexedDB transaction timings', () => {
 
     it('keeps a bounded number of transactions and states that a window older than the oldest kept is truncated', () => {
         let nowMs = 0;
-        const timings = new IndexedDbTransactionTimings({ nowMs: () => nowMs, capacity: 2 });
+        const timings = new IndexedDbTransactionTimings({ nowMs: () => nowMs, capacity: 2, mainThreadDelay: undefined });
         const { db } = createFakeDatabase();
         timings.observe(db, 'outbound');
 
@@ -231,7 +231,7 @@ describe('IndexedDB transaction timings', () => {
     });
 
     it('returns each transaction the database created, unchanged, and times a database observed twice once', () => {
-        const timings = new IndexedDbTransactionTimings({ nowMs: () => 0, capacity: 16 });
+        const timings = new IndexedDbTransactionTimings({ nowMs: () => 0, capacity: 16, mainThreadDelay: undefined });
         const { db, created } = createFakeDatabase();
         timings.observe(db, 'outbound');
         timings.observe(db, 'outbound');
@@ -243,7 +243,7 @@ describe('IndexedDB transaction timings', () => {
     });
 
     it('returns a transaction it cannot time to its caller, untimed', () => {
-        const timings = new IndexedDbTransactionTimings({ nowMs: () => 0, capacity: 16 });
+        const timings = new IndexedDbTransactionTimings({ nowMs: () => 0, capacity: 16, mainThreadDelay: undefined });
         const unreadable = new FakeTransaction('entries', 'readonly');
         Object.defineProperty(unreadable, 'objectStoreNames', {
             get: () => {
@@ -257,8 +257,32 @@ describe('IndexedDB transaction timings', () => {
         expect(timings.summarize(toInterval(0, 0)).scopes).toEqual([]);
     });
 
+    it('states the main thread\'s delay over the window on its own clock, beside the window\'s transactions', () => {
+        const asked: (readonly [number, number])[] = [];
+        const timings = new IndexedDbTransactionTimings({
+            nowMs: () => 1_000,
+            capacity: 16,
+            mainThreadDelay: {
+                summarizeDurationMs: (startMs, endMs) => {
+                    asked.push([startMs, endMs]);
+                    return 25;
+                }
+            }
+        });
+
+        // The caller's clock reads 5_000 where the recorder's reads 1_000.
+        const window = timings.summarize({ startMs: 4_900, endMs: 4_950, clockNowMs: 5_000 });
+
+        expect(window.mainThreadDelayDurationMs).toBe(25);
+        expect(asked).toEqual([[900, 950]]);
+        expect(
+            new IndexedDbTransactionTimings({ nowMs: () => 0, capacity: 16, mainThreadDelay: undefined })
+                .summarize(toInterval(0, 0)).mainThreadDelayDurationMs
+        ).toBeUndefined();
+    });
+
     it('refuses a capacity that is not a positive integer', () => {
-        expect(() => new IndexedDbTransactionTimings({ nowMs: () => 0, capacity: 0 })).toThrow('capacity');
+        expect(() => new IndexedDbTransactionTimings({ nowMs: () => 0, capacity: 0, mainThreadDelay: undefined })).toThrow('capacity');
     });
 });
 
@@ -277,7 +301,7 @@ describe('an IndexedDB connection with transaction timings', () => {
         expect(Object.hasOwn(plain, 'transaction')).toBe(false);
         await unobserved.close();
 
-        const timings = new IndexedDbTransactionTimings({ nowMs: () => 0, capacity: 16 });
+        const timings = new IndexedDbTransactionTimings({ nowMs: () => 0, capacity: 16, mainThreadDelay: undefined });
         const observed = new IndexedDbConnection(open, { timings, owner: 'outbound' });
         const db = await observed.open();
         const transaction = db.transaction('entries', 'readonly');
@@ -294,7 +318,7 @@ describe('an IndexedDB connection with transaction timings', () => {
         vi.stubGlobal('indexedDB', new FakeIndexedDb.IDBFactory());
         // Each reading advances the clock, so every wait and run spans at least one reading.
         let nowMs = 0;
-        const timings = new IndexedDbTransactionTimings({ nowMs: () => (nowMs += 1), capacity: 16 });
+        const timings = new IndexedDbTransactionTimings({ nowMs: () => (nowMs += 1), capacity: 16, mainThreadDelay: undefined });
         const connection = new IndexedDbConnection(
             () =>
                 openIndexedDbWithStores('transaction-timings', [

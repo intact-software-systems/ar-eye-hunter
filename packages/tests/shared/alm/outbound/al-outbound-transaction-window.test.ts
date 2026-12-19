@@ -179,7 +179,7 @@ async function measureWindows(timings: IndexedDbTransactionTimings | undefined, 
 describe('the IndexedDB transaction window of an outbound step', () => {
     it('states, last on a peer control\'s admission, the transactions it created and those already open', async () => {
         const clock = { nowMs: Date.now() };
-        const timings = new IndexedDbTransactionTimings({ nowMs: () => clock.nowMs, capacity: 64 });
+        const timings = new IndexedDbTransactionTimings({ nowMs: () => clock.nowMs, capacity: 64, mainThreadDelay: undefined });
         const { admission } = await measureWindows(timings, clock);
 
         expect(admission.transactionWindow).toEqual({
@@ -201,7 +201,7 @@ describe('the IndexedDB transaction window of an outbound step', () => {
 
     it('states it last on a repair dispatch\'s commit, from the start of the hint\'s run, and on no other commit', async () => {
         const clock = { nowMs: Date.now() };
-        const timings = new IndexedDbTransactionTimings({ nowMs: () => clock.nowMs, capacity: 64 });
+        const timings = new IndexedDbTransactionTimings({ nowMs: () => clock.nowMs, capacity: 64, mainThreadDelay: undefined });
         const { repairDispatch, sends } = await measureWindows(timings, clock);
 
         expect(repairDispatch.transactionWindow).toMatchObject({

@@ -53,7 +53,7 @@ describe('the phase timings of one outbound step', () => {
 
     it('states the transactions of the window from its start to now, and no window without a recorder', async () => {
         const step = createTimedStep();
-        const recorder = new IndexedDbTransactionTimings({ nowMs: () => step.clock.nowMs, capacity: 8 });
+        const recorder = new IndexedDbTransactionTimings({ nowMs: () => step.clock.nowMs, capacity: 8, mainThreadDelay: undefined });
         const db = { transaction: () => new FakeTransaction() };
         recorder.observe(db, 'outbound');
         db.transaction();

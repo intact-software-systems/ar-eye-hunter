@@ -20,7 +20,7 @@ function toIndexedDbQueueBox(workQueue: QueueBoxResourceEntryRepository): Indexe
 
 describe('the IndexedDB transactions of an AL store pair', () => {
     it('are recorded by the page\'s recorder, which the outbound pair carries, over both pairs of one database by pair', async () => {
-        const timings = new IndexedDbTransactionTimings({ nowMs: () => 0, capacity: 64 });
+        const timings = new IndexedDbTransactionTimings({ nowMs: () => 0, capacity: 64, mainThreadDelay: undefined });
         const dbName = `al-runtime-transaction-timings-${crypto.randomUUID()}`;
         const outbound = createDefaultIndexedDbALOutboundRuntimeStores({
             dbName,

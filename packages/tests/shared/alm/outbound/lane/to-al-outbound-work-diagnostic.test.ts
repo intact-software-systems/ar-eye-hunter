@@ -42,7 +42,7 @@ const BATCH: ALWorkBatchDiagnostics = {
 /** The recorder's transactions of that batch: one in its claim, one in its run, one in its release flush. */
 function createRecordedBatch(): IndexedDbTransactionTimings {
     const clock = { nowMs: 100 };
-    const timings = new IndexedDbTransactionTimings({ nowMs: () => clock.nowMs, capacity: 16 });
+    const timings = new IndexedDbTransactionTimings({ nowMs: () => clock.nowMs, capacity: 16, mainThreadDelay: undefined });
     const db = { transaction: (storeName: string) => new FakeTransaction(storeName) };
     timings.observe(db, 'outbound');
     clock.nowMs = 105;

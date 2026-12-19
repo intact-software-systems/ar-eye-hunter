@@ -1,9 +1,10 @@
 import * as FakeIndexedDb from 'fake-indexeddb';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
 import { IndexedDbTransactionTimings } from '@shared/persistence/indexed-db-transaction-timings.ts';
 import { IndexedDbConnection, openIndexedDbWithStores } from '@shared/persistence/open-indexed-db.ts';
+import { TimerLagHistory } from '@shared/runtime-health/timer-lag-history.ts';
 
 describe('the page\'s IndexedDB transaction recorder', () => {
     afterEach(() => {
@@ -30,5 +31,18 @@ describe('the page\'s IndexedDB transaction recorder', () => {
         const ports = toRallarDiagnosticsPorts({ recordIndexedDbTransactions: true });
 
         expect(ports.transactionTimings).toBeInstanceOf(IndexedDbTransactionTimings);
+    });
+
+    it('samples the main thread\'s delay beside the recorder, and only once a connection starts it', () => {
+        vi.useFakeTimers();
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+
+        const ports = toRallarDiagnosticsPorts({ recordIndexedDbTransactions: true });
+
+        expect(ports.mainThreadDelay).toBeInstanceOf(TimerLagHistory);
+        expect(vi.getTimerCount()).toBe(0);
+        expect(toRallarDiagnosticsPorts({ recordIndexedDbTransactions: false }).mainThreadDelay).toBeUndefined();
     });
 });
