@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+
 import '../../../../setup-browser-indexeddb.ts';
-import { INBOUND_TEST_SOURCE, runInboundWorkDueNow, type InboundTestRuntime } from '../../inbound-runtime-test-fixture.ts';
+import {
+    createInboundTestRuntime,
+    INBOUND_TEST_SOURCE,
+    runInboundWorkDueNow,
+    type InboundTestRuntime
+} from '../../inbound-runtime-test-fixture.ts';
 import { session, withoutRepair, type SessionCopy } from '../session-copies.ts';
+import { toToldSkipListener } from '../told-skip-port.ts';
 import { admit, createNoticePage, runUntil, setPageTime, useNoticePageClock } from './notice-pages.ts';
-import { STORAGES, toNewGapNacks, type AdmissionStoreOverrides } from './session-look-pages.ts';
+import { overrideAdmissionStore, STORAGES, toNewGapNacks, type AdmissionStoreOverrides } from './session-look-pages.ts';
 
 // Cases carried from #1185's session tests (D1109), judged by what the app hears and what the page asks of the sender.
 useNoticePageClock();
@@ -236,6 +244,41 @@ describe('a session whose app has no consumer for the copy held behind a gap', (
         expect(asksBeforeSleep).toBe(1);
         expect(toNewGapNacks(notices.page, asksBeforeSleep, 0)).toEqual([]);
         expect(committed.effectIds.slice(committedBeforeSleep)).toEqual([]);
+    });
+});
+
+describe('a session read by both lanes of a page', () => {
+    // #1185 gap-timers: only the lane whose copy revealed a gap asks for it; the tab's app hears the give-up once, from
+    // whichever lane's look passes it. An ask is sent over its gap's carrier whichever lane commits it, under one row id
+    // per number, so the other lane's asks show only in what that lane's looks commit.
+    it.each(STORAGES)('on %s, asks only over the carrier that revealed the gap', async (storage) => {
+        const { page, heard } = createNoticePage(`both-lanes-${storage}`, storage);
+        const committedOverRtc = createCommittedAsks();
+        const overRtc = createInboundTestRuntime({
+            stores: overrideAdmissionStore(page.stores, committedOverRtc.overrides),
+            carrier: 'rtc',
+            effectWorkerId: `both-lanes-rtc-${storage}`,
+            random: () => 0,
+            canDispatchMessage: () => true,
+            gateDispatch: async (msg: ALMessage) => {
+                heard.push(msg.ordering!.seq!);
+            },
+            ...toToldSkipListener((skip) => {
+                heard.push(`${skip.reason} ${skip.fromSeq}-${skip.throughSeq}`);
+            })
+        });
+        await admit(page, { seq: 1, priorSeq: 0 });
+        await admit(page, { seq: 3, priorSeq: 2, ttlMs: 900_000 });
+        for (let atMs = 0; atMs <= 12_000; atMs += 250) {
+            setPageTime(page, atMs);
+            await runInboundWorkDueNow(overRtc);
+            await runInboundWorkDueNow(page);
+        }
+
+        expect(heard).toEqual([1, 'gave-up 2-2', 3]);
+        expect(toNewGapNacks(page, 0, 0).map((ask) => ask.number)).toEqual([1, 2, 3]);
+        expect(toNewGapNacks(overRtc, 0, 0)).toEqual([]);
+        expect(committedOverRtc.effectIds).toEqual([]);
     });
 });
 
