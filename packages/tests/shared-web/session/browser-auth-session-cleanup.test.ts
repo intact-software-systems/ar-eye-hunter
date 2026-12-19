@@ -182,7 +182,7 @@ describe('Rallar auth logout and transport cleanup contract', () => {
     // D1116 Q4: a purge whose open meets the database another build reclaimed under the page tells the page to reload.
     it('tells the page\'s reload state of a purge that meets storage another build reclaimed', async () => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
-        recordDisconnectAndPurgeSteps(new ALStorageSchemaMismatchError('rallar-al-runtime', 'schema identity differs or is missing'));
+        recordDisconnectAndPurgeSteps(new ALStorageSchemaMismatchError('rallar-al-runtime', ['schema identity differs or is missing']));
         const facade = createRallarFacade();
         facade.setDefaults({ applicationId: 'purge-app', diagnosticsPorts: { storage: () => {} } });
         await facade.connect();

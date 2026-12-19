@@ -4976,7 +4976,54 @@ The question and its options, word for word as put to the maintainer:
   names it stale. The `storage-reclaimed` signal is remembered per tab too, as the page build it signalled, because two tabs on two
   bundles reclaim each other at every load; a reload onto another bundle is signalled at its own first reclaim. A tab whose `sessionStorage` cannot remember a signal is signalled neither reason, for the same loop; `state()` still names it stale. The clock decoder refuses a clock answer without `build` (the contract requires it since
   #1144); every hosted producer states it (checked 2026-12-19), so this adds no compatibility read.
-- Code and tests: to be named as each slice lands (#1205).
+- Code and tests, by slice of #1205:
+  - The page's own build (Q3): `packages/shared-web/browser/page-reload/page-build.ts`; the `vite.config.ts` of
+    `apps/ar-eye-hunter-v1`, `apps/relic-hunters-v1`, `apps/dropworks`, `apps/grumpy-town`, `apps/rallar-black-box`
+    and `apps/rallar-black-box-headless`; `.github/workflows/deploy.yml`,
+    `scripts/hosted-rallar/controller/rallar-public-spa-env.sh`, `rallar-controller-role.sh`,
+    `rallar-games-prod-profile.sh`; `apps/api-v1/src/configuration/decode-api-v1-platform-build.ts`. Tests:
+    `packages/tests/shared-web/page-reload/page-build.test.ts`, `packages/tests/shared/api/platform-build-environment-spellings.ts`,
+    `packages/tests/hetzner/spa-env-script.test.ts`, `packages/tests/hetzner/deploy-release-gate.test.ts`,
+    `packages/tests/hetzner/bun-server-units-script.test.ts`, `packages/tests/hetzner/api-prod-profile-lifecycle.sh`,
+    `apps/api-v1/test/configuration/platform-build-configuration.test.ts`.
+  - Read and compare; the signal port (Q1, Q2): `packages/shared/api/api-config.ts` (`decodeServerTimeResponse`,
+    `computeIsNewerPlatformBuild`), `browser-server-clock.ts`, `read-server-clock-sample.ts`,
+    `read-socket-clock-sample.ts` and `start-default-browser-server-clock-session.ts` under
+    `packages/shared-web/browser/connection/server-clock/`; `browser-page-reload.ts` and
+    `rallar-page-reload-facade.ts` under `packages/shared-web/browser/page-reload/`;
+    `packages/shared-web/browser/connection/browser-transport-runtime.ts`, the composition files and
+    `rallar-facade-contract.ts`. Tests: `packages/tests/shared/api/compute-is-newer-platform-build.test.ts`,
+    `read-server-clock-sample.test.ts`, `read-socket-clock-sample.test.ts`, `browser-server-clock.test.ts`,
+    `browser-server-clock-session.test.ts` and `start-default-browser-server-clock-session.test.ts` under
+    `packages/tests/shared-web/connection/`; `packages/tests/shared-web/page-reload/browser-page-reload.test.ts`;
+    `packages/tests/shared-web/shared-web-public-api-snapshots.test.ts`.
+  - The storage case (Q4): `packages/shared/alm/open-indexed-db-admission-database.ts`
+    (`ALStorageSchemaMismatchError`), `packages/shared/alm/storage/al-storage-unavailable.ts`,
+    `packages/shared/alm/storage/al-storage-health.ts`, `packages/shared-web/browser/al-runtime/browser-al-storage-availability.ts`,
+    `packages/shared-web/browser/session/session-auth-lifecycle.ts`. Tests:
+    `packages/tests/shared/alm/open-indexed-db-admission-database.test.ts`,
+    `packages/tests/shared/alm/storage/al-storage-health.test.ts`, `al-storage-readiness.test.ts`,
+    `al-storage-unavailable.test.ts`, `packages/tests/shared-web/al-runtime/browser-al-reclaim-under-open-session.test.ts`,
+    `packages/tests/shared-web/page-reload/browser-page-reload-connect.test.ts`,
+    `packages/tests/shared-web/session/browser-auth-session-cleanup.test.ts`.
+  - The apps' safe-point reload (Q6): `packages/shared-web/browser/page-reload/page-reload-at-safe-point.ts`,
+    `packages/shared-react/page-reload/use-page-reload-at-safe-point.ts`; the checks
+    `apps/ar-eye-hunter-v1/src/game/arena-runtime/is-arena-reload-safe-point.ts`,
+    `apps/relic-hunters-v1/src/is-relic-reload-safe-point.ts`, `apps/grumpy-town/src/match/is-town-match-reload-safe-point.ts`,
+    `apps/dropworks/src/multiplayer/is-workshop-reload-safe-point.ts`,
+    `apps/rallar-black-box/src/app/is-operator-reload-safe-point.ts`, wired by each app's `app.tsx` or `main.tsx`,
+    `apps/dropworks/src/multiplayer/workshop-page-reload.ts` and `workshop-view.ts`,
+    `apps/grumpy-town/src/town-page-reload.ts` and `online/online-match.ts`, and
+    `apps/rallar-black-box/src/app/use-operator-page-reload.ts`; the agents' record in
+    `packages/shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-diagnostics.ts`
+    (`startBlackBoxRallarPageReloadRecording`). Tests: `packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts`,
+    `packages/tests/dropworks/multiplayer/is-workshop-reload-safe-point.test.ts`, `workshop-view.test.ts`,
+    `packages/tests/grumpy-town/is-town-match-reload-safe-point.test.ts`, `online-match-page-reload.test.ts`,
+    `packages/tests/rallar-black-box/is-operator-reload-safe-point.test.ts`, `use-operator-page-reload.test.ts`,
+    `packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts`,
+    `packages/tests/relic-hunters/relic-web-app.browser.test.ts`,
+    `packages/tests/shared-test/rallar-browser-runtime/diagnostics.test.ts`.
+  - The rehearsal (Q5) is not built in #1205; its follow-up is `plans/active/alm-tab-signal-upgrade.md`.
 - Source: the maintainer's answers in the session of 2026-12-19, relayed by the coordinating session; #1205.
 
 The questions were drafted with a plain explanation, the options and their costs as recorded in #1205's plan entry

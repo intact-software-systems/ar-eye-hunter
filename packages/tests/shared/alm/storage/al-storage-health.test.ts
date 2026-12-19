@@ -52,6 +52,30 @@ describe('ALStorageHealth', () => {
         ]);
     });
 
+    // A store whose sends alternate between two causes would otherwise state one event per send.
+    it('states each cause at most once while failing, and again after a recovery point', async () => {
+        const { health, events } = createHealth();
+        const transactionFailed: ALStorageUnavailable = { cause: 'transaction-failed', detail: 'AbortError: aborted' };
+
+        health.recordFailure(QUOTA);
+        health.recordFailure(transactionFailed);
+        health.recordFailure(QUOTA);
+        health.recordFailure(transactionFailed);
+        health.recordFailure(SUPERSEDED);
+        health.recordRecoveryPoint(2_000);
+        health.recordFailure(QUOTA);
+
+        await vi.waitFor(() => expect(events).toHaveLength(5));
+        await flushListeners();
+        expect(events.map((event) => event.kind === 'health' ? [event.status, event.lastFailure?.cause] : event.kind)).toEqual([
+            ['failing', 'quota'],
+            ['failing', 'transaction-failed'],
+            ['failing', 'superseded'],
+            ['healthy', 'superseded'],
+            ['failing', 'quota']
+        ]);
+    });
+
     it('states the health keys in a fixed order and keeps the failure on healthy', async () => {
         const { health, events } = createHealth();
 

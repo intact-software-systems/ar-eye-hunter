@@ -112,7 +112,7 @@ describe('toALStorageUnavailable', () => {
 
     // A document that opened the database before refuses it once another build reclaimed it (D1116 Q4).
     it('reads superseded from the refusal of a database another build reclaimed under this document', () => {
-        const error = new ALStorageSchemaMismatchError('al-runtime', 'schema identity differs or is missing');
+        const error = new ALStorageSchemaMismatchError('al-runtime', ['schema identity differs or is missing']);
 
         expect(toALStorageUnavailable(error)).toEqual({
             cause: 'superseded',

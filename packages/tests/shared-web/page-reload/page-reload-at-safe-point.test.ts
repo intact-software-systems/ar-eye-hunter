@@ -4,21 +4,14 @@ import { BrowserPageReload } from '@shared-web/browser/page-reload/browser-page-
 import { startPageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 import type { PlatformBuild } from '@shared/api/api-config.ts';
 
+import { createTabStorage, REFUSING_TAB_STORAGE } from './page-reload-fixtures.ts';
+
 const PAGE: PlatformBuild = { id: 'a'.repeat(40), committedAtEpochMs: 1_000 };
 const SERVER: PlatformBuild = { id: 'b'.repeat(40), committedAtEpochMs: 2_000 };
 
 /** A page of build PAGE in a fresh tab, and an app reloading it at its safe point. */
 function openPage() {
-    const items = new Map<string, string>();
-    const pageReload = new BrowserPageReload({
-        pageBuild: PAGE,
-        tabStorage: {
-            getItem: (key) => items.get(key) ?? null,
-            setItem: (key, value) => {
-                items.set(key, value);
-            }
-        }
-    });
+    const pageReload = new BrowserPageReload({ pageBuild: PAGE, tabStorage: createTabStorage() });
     const reload = vi.fn<() => void>();
     const atSafePoint = startPageReloadAtSafePoint({ pageReload: pageReload.facade, reload });
     return {
@@ -103,17 +96,7 @@ describe('a page reload at the app\'s safe point', () => {
     // A host still serving the old bundle reloads the tab onto it, so a page that forgets the signal would loop.
     it('never reloads a page of a tab that cannot remember the signal, across its page lives', () => {
         const reloads = [1, 2, 3].map(() => {
-            const pageReload = new BrowserPageReload({
-                pageBuild: PAGE,
-                tabStorage: {
-                    getItem: () => {
-                        throw new DOMException('denied', 'SecurityError');
-                    },
-                    setItem: () => {
-                        throw new DOMException('denied', 'SecurityError');
-                    }
-                }
-            });
+            const pageReload = new BrowserPageReload({ pageBuild: PAGE, tabStorage: REFUSING_TAB_STORAGE });
             const reload = vi.fn<() => void>();
             startPageReloadAtSafePoint({ pageReload: pageReload.facade, reload }).reloadIfSafe(true);
             pageReload.serverBuildSink(SERVER);

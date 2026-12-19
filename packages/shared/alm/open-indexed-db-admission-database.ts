@@ -80,8 +80,8 @@ export interface OpenIndexedDbAdmissionDatabaseInput {
  * replaced it since. It is the storage failure `superseded` (D1116 Q4).
  */
 export class ALStorageSchemaMismatchError extends ALStorageUnavailableError {
-    constructor(dbName: string, reason: string) {
-        super({ cause: 'superseded', detail: toSchemaMismatchDetail(dbName, [reason]) });
+    constructor(dbName: string, issues: readonly string[]) {
+        super({ cause: 'superseded', detail: toSchemaMismatchDetail(dbName, issues) });
         this.name = 'ALStorageSchemaMismatchError';
     }
 }
@@ -209,7 +209,7 @@ async function reclaimAdmissionStorage(
 }
 
 function writeSupersededRefusal(dbName: string, issues: readonly string[]): ALStorageSchemaMismatchError {
-    const refusal = new ALStorageSchemaMismatchError(dbName, issues.join('; '));
+    const refusal = new ALStorageSchemaMismatchError(dbName, issues);
     DOCUMENT_ADMISSION_DATABASES.set(dbName, { kind: 'superseded', refusal });
     return refusal;
 }

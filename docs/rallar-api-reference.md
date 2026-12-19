@@ -1814,8 +1814,9 @@ which the store's readiness tries again). Acquired handles close on failure. See
   the database reports;
 - `health`: a store's `ALStorageHealthState` on each change of status
   (`ALStorageHealthStatus`) or of the failure's cause only, `failing` at the
-  first storage failure and at a later failure of another cause, and `healthy` at
-  the first commit after it, with the failure as `lastFailure`; a
+  first storage failure and at the first later failure of each other cause, and
+  `healthy` at the first commit after it, with the failure as `lastFailure`; a
+  cause already stated while failing is not stated again until that commit; a
   database evicted under the document reads `failing` with cause `evicted`, and one
   another build reclaimed under a document that opened it before reads `failing` with
   cause `superseded`. A

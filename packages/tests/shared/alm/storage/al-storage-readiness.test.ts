@@ -267,7 +267,7 @@ describe('ALStorageReadiness', () => {
     // D1116 Q4: the refusal a document meets after another build reclaimed its database is a storage failure.
     it('answers the refusal of a database another build reclaimed under this document as superseded and states it', async () => {
         const events: ALStorageEvent[] = [];
-        const refusal = new ALStorageSchemaMismatchError('al-runtime', 'schema identity differs or is missing');
+        const refusal = new ALStorageSchemaMismatchError('al-runtime', ['schema identity differs or is missing']);
         const readiness = new ALStorageReadiness({
             openStores: async () => {
                 throw refusal;

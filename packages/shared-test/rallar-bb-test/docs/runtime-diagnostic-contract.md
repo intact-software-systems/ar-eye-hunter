@@ -118,9 +118,14 @@ would lose or duplicate evidence. They stay on their build until the run ends; t
 build newer than its agents, or a page of another build reclaimed an agent's ALM storage. The runtime records from its
 construction for the page's life: once for a page already stale then (`rallar.pageReload.state()`), since the
 black-box page installs the runtime only when a run first needs it, after its own facade may have connected and been
-signalled, and then once per signal. The page signals each reason on its own rule, remembered in the tab, so an agent
-page records at most one event per newer server build and one for reclaimed storage; a tab whose `sessionStorage`
-cannot remember a signal is not signalled, so only a page stale at the runtime's construction records there.
+signalled, and then once per signal. `state()` names one reason: a runtime constructed after the page met both
+records only `storage-reclaimed`, which `state()` names first, and records a later newer server build when it is
+signalled. The page signals each reason on its own rule, remembered in the tab, so an agent page records at most one
+signalled event per newer server build and one for reclaimed storage; a tab whose `sessionStorage` cannot remember a
+signal is not signalled, so only a page stale at the runtime's construction records there. The record from `state()`
+is per page life: an agent page reloaded onto the same stale bundle, which the tab does not signal again, records
+once more when its runtime is constructed after that page life met the newer server build or the reclaim, and
+nothing for that page life when its runtime was constructed before.
 
 ## Server Clock Renewal Diagnostics
 
@@ -1429,11 +1434,12 @@ are the sync points of a paired `agent.reload`.
   `oldestUnsavedAgeMs` (a checkpoint store's oldest unsaved change). A store
   starts `healthy` without an event and states only a change of status or of
   the failure's cause, never one event per send: `failing` at its first storage
-  failure, `failing` again at a later failure of another cause, `healthy` at the
-  first recovery point after it. Every emitted event carries the failure that
-  made it `failing`, and the `healthy` that ends it keeps that failure. A later
-  failure of the same cause while the store is already `failing` replaces
-  `lastFailure` without an event.
+  failure, `failing` again at the first later failure of each other cause,
+  `healthy` at the first recovery point after it. Every emitted event carries the
+  failure that made it `failing`, and the `healthy` that ends it keeps the last
+  failure. A later failure of a cause already stated while the store is
+  `failing` replaces `lastFailure` without an event, so a store whose sends
+  alternate between two causes states each cause once until a recovery point.
 
   A durable lane records a storage failure of its open, of a send's commit, of a
   control, receipt or inbound admission, and of a work batch. A committed send,

@@ -6,6 +6,8 @@ import type { ALStorageEvent } from '@shared/alm/storage/al-storage-event.ts';
 import type { ALStorageUnavailable } from '@shared/alm/storage/al-storage-unavailable.ts';
 import type { PlatformBuild } from '@shared/api/api-config.ts';
 
+import { createTabStorage, REFUSING_TAB_STORAGE } from './page-reload-fixtures.ts';
+
 const PAGE: PlatformBuild = { id: 'a'.repeat(40), committedAtEpochMs: 1_000 };
 const SERVER: PlatformBuild = { id: 'b'.repeat(40), committedAtEpochMs: 2_000 };
 const LATER_SERVER: PlatformBuild = { id: 'c'.repeat(40), committedAtEpochMs: 3_000 };
@@ -22,28 +24,6 @@ function toFailing(
 ): Extract<ALStorageEvent, { kind: 'health'; }> {
     return { kind: 'health', storeId, status: 'failing', lastFailure, lastRecoveryPointAtMs: 1, oldestUnsavedAgeMs: undefined };
 }
-
-/** One browser tab's sessionStorage, which survives a reload of the page in it. */
-function createTabStorage(): Pick<Storage, 'getItem' | 'setItem'> & { readonly items: Map<string, string>; } {
-    const items = new Map<string, string>();
-    return {
-        items,
-        getItem: (key) => items.get(key) ?? null,
-        setItem: (key, value) => {
-            items.set(key, value);
-        }
-    };
-}
-
-/** A tab whose sessionStorage the browser denies, as in a sandboxed frame or with site data blocked. */
-const REFUSING_TAB: Pick<Storage, 'getItem' | 'setItem'> = {
-    getItem: () => {
-        throw new DOMException('denied', 'SecurityError');
-    },
-    setItem: () => {
-        throw new DOMException('denied', 'SecurityError');
-    }
-};
 
 /** A page instance in the tab: a fresh load, or a reload onto the bundle the CDN serves. */
 function openPage(tabStorage: Pick<Storage, 'getItem' | 'setItem'>, pageBuild: PlatformBuild | null = PAGE) {
@@ -131,9 +111,9 @@ describe('the page reload signal', () => {
 
     it.each(
         [
-            ['refuses to be read and written', REFUSING_TAB],
-            ['refuses to be read', { ...createTabStorage(), getItem: REFUSING_TAB.getItem }],
-            ['refuses to be written', { getItem: () => null, setItem: REFUSING_TAB.setItem }]
+            ['refuses to be read and written', REFUSING_TAB_STORAGE],
+            ['refuses to be read', { ...createTabStorage(), getItem: REFUSING_TAB_STORAGE.getItem }],
+            ['refuses to be written', { getItem: () => null, setItem: REFUSING_TAB_STORAGE.setItem }]
         ] as const
     )('never signals a page whose tab storage %s, and still answers that it is stale', (_label, tabStorage) => {
         const { pageReload, signals } = openPage(tabStorage);

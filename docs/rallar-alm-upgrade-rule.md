@@ -52,7 +52,8 @@ compatibility window"; "no legacy is retained").
    how many records it deleted; see
    [Reclaiming an unreadable browser store](#reclaiming-an-unreadable-browser-store).
 6. **The rule is rehearsed once.** Before 1.0, one deploy is run against the previous build and
-   its record kept. Not run; see [The rehearsal](#the-rehearsal).
+   its record kept. Not run: a follow-up pull request after #1205 builds it (D1116 Q5); see
+   [The rehearsal](#the-rehearsal).
 
 ## What an application developer does
 
@@ -104,7 +105,7 @@ compatibility window"; "no legacy is retained").
 ## Telling an open tab to reload
 
 Today a page is told when the platform changed under it, and the app decides when to reload
-(D1116 Q2); the platform's own apps do not act on it yet:
+(D1116 Q2):
 
 - The API states its build on every clock answer, since #1144: `GET /api/time` and the socket
   clock reply carry `build`, `{ id, committedAtEpochMs }` or `null` (`ServerTimeResponse` and
@@ -115,7 +116,7 @@ Today a page is told when the platform changed under it, and the app decides whe
   it is started with `RALLAR_BUILD_ID` and `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`, as each Hetzner API
   replica and game server is, and `null` otherwise. `GET /api/config` does not carry it.
 - The browser reads it: its clock decoder refuses a clock answer without `build`
-  (`readServerClockEpoch` in [`api-config.ts`](../packages/shared/api/api-config.ts)), and each
+  (`decodeServerTimeResponse` in [`api-config.ts`](../packages/shared/api/api-config.ts)), and each
   connect's server clock passes every build it adopts to the page's reload state
   ([`browser-server-clock.ts`](../packages/shared-web/browser/connection/server-clock/browser-server-clock.ts)).
 - Each app's Vite build bakes the same two values into its pages (`getPageBuild` in
@@ -146,7 +147,6 @@ Today a page is told when the platform changed under it, and the app decides whe
   such as for a send or an inbound message; only that open meets the refusal and signals.
 - A page learns of any other skew only from what fails, such as a refused frame or a missed
   delivery; the limits page lists those under [Upgrade skew](./rallar-alm-limits.md#upgrade-skew).
-
 - The platform's own apps reload on the signal at their next safe point, through the one shared
   owner ([`page-reload-at-safe-point.ts`](../packages/shared-web/browser/page-reload/page-reload-at-safe-point.ts))
   and one safe-point check each (D1116 Q6, ruled 2026-12-19: "Reload at the next safe point; agents
@@ -268,7 +268,9 @@ What the page sees:
 
 ## The rehearsal
 
-Not run. Before 1.0, the rule is rehearsed once: a deploy of the new build over a running
+Not run. Ruled 2026-12-19 (D1116 Q5): "Local script after merge, then hosted row (Recommended)", a
+local script in its own pull request after #1205, then a hosted observation at the maintainer's next
+real deploy. Before 1.0, the rule is rehearsed once: a deploy of the new build over a running
 previous build, with a page of the previous build open, checking what the limits page lists under
 [Upgrade skew](./rallar-alm-limits.md#upgrade-skew), that the open tab is told to reload, and that
 an unreadable browser store is reclaimed. ALM 1.0 requires it: "There is an upgrade rule. Written,
@@ -280,9 +282,9 @@ signalled to an open tab, and rehearsed once against the previous build."
 
 ## State
 
-| Part                                   | State                                                |
-| -------------------------------------- | ---------------------------------------------------- |
-| The rule                               | Written (this document)                              |
-| The signal to an open tab              | Server states its build (#1144); the page reads none |
-| The reclaim of a browser store         | Built; checked across two pages of one real browser  |
-| The rehearsal against a previous build | Not run                                              |
+| Part                                   | State                                               |
+| -------------------------------------- | --------------------------------------------------- |
+| The rule                               | Written (this document)                             |
+| The signal to an open tab              | Built (#1144, #1205); the platform's apps reload    |
+| The reclaim of a browser store         | Built; checked across two pages of one real browser |
+| The rehearsal against a previous build | Not run                                             |

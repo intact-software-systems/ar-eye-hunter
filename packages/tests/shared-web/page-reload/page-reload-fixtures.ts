@@ -49,3 +49,25 @@ export function createSignallingPageReload(): SignallingPageReload {
 export function startQuietPageReloadAtSafePoint(): PageReloadAtSafePoint {
     return startPageReloadAtSafePoint({ pageReload: QUIET_PAGE_RELOAD.facade, reload: () => {} });
 }
+
+/** One browser tab's sessionStorage, which survives a reload of the page in it. */
+export function createTabStorage(): Pick<Storage, 'getItem' | 'setItem'> & { readonly items: Map<string, string>; } {
+    const items = new Map<string, string>();
+    return {
+        items,
+        getItem: (key) => items.get(key) ?? null,
+        setItem: (key, value) => {
+            items.set(key, value);
+        }
+    };
+}
+
+/** A tab whose sessionStorage the browser denies, as in a sandboxed frame or with site data blocked. */
+export const REFUSING_TAB_STORAGE: Pick<Storage, 'getItem' | 'setItem'> = {
+    getItem: () => {
+        throw new DOMException('denied', 'SecurityError');
+    },
+    setItem: () => {
+        throw new DOMException('denied', 'SecurityError');
+    }
+};
