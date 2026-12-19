@@ -339,10 +339,14 @@ This was read from the artifact after (a). Red 3 has one 3.5 s interval between 
 - The waiting turns are carried into the owed batch, and that batch's `open()` re-arms the 3 s bound from its own
   start (`al-work-loop.ts:537`, `:549-568`; `bounded-turn-queue.ts:37-50`).
 - A wait across a batch boundary is therefore bounded by no single step.
-- This differs from D947's record. Under "The batch's end" it reads "Those waiting when reached (Recommended)", as
-  built, and under "A batch's end with turns waiting" it reads "Run them directly (Recommended)", as built. The code
-  runs them directly only when no batch is owed (`al-work-loop.ts:565-568`). Otherwise it carries them into the owed
-  batch.
+- This is the accepted design.
+  - D947's one-line summary is ambiguous here. It reads "Those waiting when reached (Recommended)" for the batch's
+    end, and "Run them directly (Recommended)" for a batch's end with turns waiting, both "as built".
+  - What was built and accepted already carried waiting turns into the owed batch. #1025 (`4a673a1b63`) built it, and
+    D947 accepts that design as built. Its `runInTurn` doc reads "One handed after the batch's last turns runs in the
+    batch a commit owes, or at once when none is owed."
+  - `completeBatch` calls `close()` only when no batch follows (`al-work-loop.ts:565-568`).
+  - A test pins the carry-over: `packages/tests/shared/alm/work/al-work-loop-turns.test.ts:156`.
 
 **What that batch did next.**
 
@@ -422,8 +426,8 @@ from a scratch branch. Neither was available to this slice.
 - The wait also carries across batches.
   - In red 3 the waiting turns crossed a batch end and the owed batch's 2,056 ms row reservation.
   - The owed batch's `open()` re-arms the 3 s bound, so the 3.5 s interval released nothing.
-  - D947's record says a batch's end runs waiting turns directly. The code does so only when no batch is owed
-    ("Red 3's batch boundary").
+  - This carry-over is the accepted, as-built design (#1025, D947), pinned by `al-work-loop-turns.test.ts:156`.
+    D947's one-line summary words it ambiguously ("Red 3's batch boundary").
 
 **Not shown: what separates red from green.**
 
@@ -524,11 +528,12 @@ the evidence and the code show, not a measurement.
    - Admissions started this way run beside the batch and beside each other. In red 2, admissions started side by
      side coincided with 23 backend conflicts and four `pending-control` results. That they caused them is not
      tested, and `pending-control` also appears in 8 green windows.
-4. **Run waiting turns at a batch's end even when a batch is owed**, as D947's record words it: "A batch's end
-   with turns waiting: 'Run them directly (Recommended)', as built".
-   - The code carries the turns into the owed batch instead (`al-work-loop.ts:537`, `:549-568`).
-   - In red 3 they waited across a batch end and a 2,056 ms reservation of rows.
-   - Cost: the owed batch starts later by the turns' run time.
+4. **Run waiting turns at a batch's end even when a batch is owed.**
+   - Today the turns are carried into the owed batch (`al-work-loop.ts:537`, `:549-568`). This is the accepted,
+     as-built design of #1025 and D947.
+   - In red 3 the turns waited across a batch end and a 2,056 ms reservation of rows.
+   - Cost: it reverses accepted, tested behaviour, so it needs a new maintainer ruling and a change to
+     `al-work-loop-turns.test.ts:156`. The owed batch would also start later, by the turns' run time.
    - It removes one carry-over, not the serial wait.
    - Its effect on reds 1 and 2 is not shown.
 5. **Stop starting waiting turns side by side**, on the overdue release or `close()`, for control admissions.
