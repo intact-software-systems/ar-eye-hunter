@@ -1,5 +1,7 @@
+import { playingShapeIssue } from '../../drawing/sculpt/shape-patch.ts';
 import { replaceObject, type FjordWorld, type WorldObject } from '../fjord-world.ts';
 import { editView, type StudioView } from '../studio-view.ts';
+import { previewBlockRepair } from './revision-preview.ts';
 import type { StudioSession } from './studio-session.ts';
 
 function accept(session: StudioSession, world: FjordWorld, token?: string) {
@@ -26,6 +28,25 @@ export function commitEdit(session: StudioSession, change: WorldChange) {
         return false;
     }
     return recordChange(session, change);
+}
+
+export function shapeInPlay(session: StudioSession, before: WorldObject, after: WorldObject) {
+    const view = session.view;
+    if (
+        session.archiving || session.room || view.mode !== 'Play' || view.testing || view.busy || view.world.game ||
+        view.status !== 'Saved' || !view.world.objects.includes(before) || after.id !== before.id
+    ) {
+        return 'Wait for saving or reopen Shape.';
+    }
+    const issue = playingShapeIssue(before, after);
+    if (issue) {
+        return issue;
+    }
+    if (previewBlockRepair(view, before, after)) {
+        return 'Keep the face and fin attached or use Edit creation.';
+    }
+    const world = replaceObject(view.world, after);
+    return recordChange(session, { world, view, token: undefined }) ? '' : session.view.notice;
 }
 
 export function renameShoreFriend(session: StudioSession, item: WorldObject, name: string) {

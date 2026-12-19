@@ -1,4 +1,4 @@
-import type { PointerEvent } from 'react';
+import { useEffect, useState, type PointerEvent } from 'react';
 
 import { RepeatSwimmer } from '../../swimming/repeat-swimmer.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
@@ -9,6 +9,7 @@ import type { PlayerInput } from '../input/player-input.ts';
 import { stickMotion } from '../input/touch-layout.ts';
 import { MeetResident } from '../meet-resident.tsx';
 import type { PlayControls } from '../play-session.tsx';
+import { ShapeDialog } from '../profiles/shape-handle.tsx';
 import { ShoreHop } from './shore-hop.tsx';
 import { TideControl } from './tide-control.tsx';
 
@@ -57,6 +58,29 @@ export function PlayActions(controls: PlayControls & { readonly occupied: WorldO
     const { occupied } = controls;
     const riding = occupied?.abilities?.rideable;
     const focus = hud.focus && world.objects.find((item) => item.id === hud.focus);
+    const [shaping, shape] = useState<WorldObject>();
+    const quick = canAdjust && !world.game && !hud.driving && !mode && !occupied && focus && !focus.swim;
+    const [reaction, respond] = useState('');
+    useEffect(() => {
+        if (reaction) {
+            const id = window.setTimeout(() => respond(''), 1700);
+            return () => window.clearTimeout(id);
+        }
+    }, [reaction]);
+    function keep(preview: WorldObject) {
+        if (!shaping || focus !== shaping || !quick || !remember()) {
+            return 'Stand near the creation and try again.';
+        }
+        const issue = studio.shapeInPlay(shaping, preview);
+        if (!issue) {
+            respond('Reshaped ' + shaping.name);
+            session.restart();
+        }
+        else {
+            props.returnToPlay?.clear();
+        }
+        return issue;
+    }
     function edit(id: string) {
         remember(id);
         studio.mode('Build');
@@ -65,6 +89,26 @@ export function PlayActions(controls: PlayControls & { readonly occupied: WorldO
     }
     return (
         <>
+            {canAdjust && studio.snapshot().status === 'Retry'
+                ? (
+                    <div className="play-status" role="alert">
+                        <span>Changes unsaved</span>
+                        <button onClick={() => void studio.files.save()}>Retry save</button>
+                    </div>
+                )
+                : reaction && (
+                    <div role="status" className="play-status">
+                        <span>{reaction}</span>
+                    </div>
+                )}
+            {shaping && (
+                <ShapeDialog
+                    studio={studio}
+                    item={shaping}
+                    play={{ input, keep }}
+                    close={() => shape(undefined)}
+                />
+            )}
             <SwimActions {...controls} edit={edit} />
             {hud.shore && (
                 <ShoreHop
@@ -90,7 +134,16 @@ export function PlayActions(controls: PlayControls & { readonly occupied: WorldO
                 flight={canAdjust && !world.game && !hud.driving && (!mode || mode === 'Fly')
                     ? () => watch(mode ? undefined : 'Fly')
                     : undefined}
-                context={focus ? { item: focus, worldId: world.id, edit: () => edit(focus.id) } : undefined}
+                context={focus
+                    ? {
+                        item: focus,
+                        worldId: world.id,
+                        shape: quick
+                            ? { canvas: props.canvas, scene: props.scene, open: () => shape(focus) }
+                            : undefined,
+                        edit: () => edit(focus.id)
+                    }
+                    : undefined}
             />
         </>
     );

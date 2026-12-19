@@ -35,6 +35,8 @@
 .action-wheel .primary { grid-area: 1 / 2 / 2 / 6; }
 .action-wheel .guide-to-creation { grid-area: 2 / 1 / 3 / 4; margin-right: 10px; }
 .action-wheel .edit { grid-area: 2 / 4 / 3 / 7; margin-left: 10px; }
+.action-wheel .quick-shape { grid-area: 3 / 1 / 4 / 4; }
+.action-wheel .quick-shape + .close { grid-area: 3 / 4 / 4 / 7; }
 .action-wheel .close { grid-area: 3 / 3 / 4 / 5; }
 
 .context-actions form { display: grid; gap: 10px; min-width: 0; }

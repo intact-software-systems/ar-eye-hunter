@@ -13,10 +13,10 @@ import { toyMoves } from '../../play/physics/loose-toys.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import type { PlayerInput } from '../input/player-input.ts';
 import type { Display } from '../use-play-session.ts';
-import { ContextActions } from './context-actions.tsx';
+import { ContextActions, type QuickShape } from './context-actions.tsx';
 
 interface ActionButtonsProps {
-    readonly context?: { item: WorldObject; worldId: string; edit: () => void; };
+    readonly context?: { item: WorldObject; worldId: string; edit: () => void; shape?: QuickShape; };
     readonly flight?: () => void;
     readonly input: PlayerInput;
     readonly hud: Display;
@@ -123,6 +123,7 @@ function AvatarActions({ input, hud, occupied, flight, context }: ActionButtonsP
                         storageKey={storageKey}
                         item={context.item}
                         edit={context.edit}
+                        shape={context.shape}
                         input={input}
                         prompt={hud.prompt}
                         primary={(label) => actionButton(input, 'KeyE', label)}

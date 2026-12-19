@@ -3,7 +3,7 @@ import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
 import { createPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 
 import { AREA, computeVolume } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { computeShapePatch } from '../../../../apps/fjordfall/src/drawing/sculpt/shape-patch.ts';
+import { computeShapePatch, playingShapeIssue } from '../../../../apps/fjordfall/src/drawing/sculpt/shape-patch.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 function bell(width: number) {
@@ -105,4 +105,14 @@ it('keeps a Follow turns wing on its pivot support while moving', () => {
     const item = { ...base, parts: [wing] };
     const moved = computeShapePatch(item, undefined, { ...edit, gesture: 'Move', amount: 0, sideways: 2, hit: { ...edit.hit, block: centre } });
     expect(moved).toMatch(/pivot/);
+});
+
+it('keeps a spinning pivot attached when trying a quick shape in play', () => {
+    const before = bell(12);
+    const wing = { ...createPart({ id: 'wing', name: 'wing', blocks: [centre], light: before.light }), clip: createClip('Spin', 'z', 1) };
+    const original = { ...before, parts: [wing] };
+    const detached = { ...original, parts: [{ ...wing, pivot: centre - 1 }] };
+    expect(playingShapeIssue(original, detached)).toMatch(/wing/);
+    expect(playingShapeIssue(original, { ...original, parts: [{ ...wing, clip: undefined }] })).toMatch(/wing/);
+    expect(playingShapeIssue(original, original)).toBe('');
 });

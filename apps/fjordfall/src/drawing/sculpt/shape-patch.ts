@@ -3,6 +3,7 @@ import { lockedDrawingBlocks } from '../../layers/locked-drawing-blocks.ts';
 import { wrapScarf } from '../../materials/wrap-scarf.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { adjacentCell, AREA, computeVolume, GRID_SIZE, type SceneHit } from '../extrusion.ts';
+import { protectedPartIssue } from '../revision/reconcile-parts.ts';
 import { remapPull, sculptStroke, type BlockStroke } from './block-stroke.ts';
 import { movePatch } from './move-patch.ts';
 import { reflect } from './reflected-blocks.ts';
@@ -30,6 +31,20 @@ export interface PatchEdit extends ShapeSettings {
     readonly hit: SceneHit;
     readonly amount: number;
     readonly sideways?: number;
+}
+
+// Quick edits cannot move the centre of a working joint or drop its animation.
+export function playingShapeIssue(before: WorldObject, after: WorldObject) {
+    for (const part of before.parts ?? []) {
+        const next = after.parts?.find((candidate) => candidate.id === part.id);
+        if (
+            !next || next.clip !== part.clip || next.ability !== part.ability ||
+            (part.clip || part.ability !== 'Manual') && next.pivot !== part.pivot
+        ) {
+            return 'Keep the pivot of ' + part.name + ' in place or use Edit creation.';
+        }
+    }
+    return protectedPartIssue(before, after);
 }
 
 export function computeShapePatch(item: WorldObject, source: Drawing | undefined, edit: PatchEdit) {

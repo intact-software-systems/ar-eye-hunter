@@ -8,6 +8,7 @@ import type { RuleFocus } from '../../rules/rule-editor.tsx';
 import { pickSurface } from '../../scene/editing/scene-picking.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { ProfileThumbnail } from '../profile-thumbnail.tsx';
+import { usePlayDialog } from '../session/use-play-dialog.ts';
 import { ModelPreview, useStage } from '../trick-stage.tsx';
 import { useShapePreview, type ShapeDialogProps } from './use-shape-preview.ts';
 import './shape-handle.css';
@@ -332,9 +333,8 @@ function useTouchShape(props: ShapeDialogProps) {
                 : label + ' · Turn from empty space');
     return { close, item, apply, editor, settings, next, base, message, setOptions, right, minimum, amount, recess };
 }
-function ShapeDialog(props: ShapeDialogProps) {
-    const ref = useRef<HTMLDialogElement>(null);
-    useLayoutEffect(() => ref.current?.showModal(), []);
+export function ShapeDialog(props: ShapeDialogProps) {
+    const ref = usePlayDialog(props.play?.input);
     const { close, item, apply, editor, settings, next, base, message, setOptions, right, minimum, amount, recess } =
         useTouchShape(props);
     const { patch, select } = editor;

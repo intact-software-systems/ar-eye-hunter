@@ -2,7 +2,12 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { ActionLabelEditor, useActionLabel } from '../build/action-label-editor.tsx';
 import type { PlayerInput } from '../input/player-input.ts';
+import type { SessionProps } from '../use-play-session.ts';
 import './context-actions.css';
+
+export interface QuickShape extends Pick<SessionProps, 'canvas' | 'scene'> {
+    readonly open: () => void;
+}
 
 interface Props {
     readonly item: WorldObject;
@@ -11,14 +16,52 @@ interface Props {
     readonly storageKey: string;
     readonly primary: (label: string) => ReactNode;
     readonly edit: () => void;
+    readonly shape?: QuickShape;
 }
-export function ContextActions({ item, input, prompt, edit, storageKey, primary }: Props) {
+export function ContextActions({ item, input, prompt, edit, shape, storageKey, primary }: Props) {
     const { label, loading, setLabel, error } = useActionLabel(prompt ? storageKey : '');
     const [panel, show] = useState<'menu' | 'editor' | 'return'>('menu');
     const title = label ? label.icon + ' ' + label.name : prompt;
     const trigger = useRef<HTMLButtonElement>(null);
     const dialog = useRef<HTMLDialogElement>(null);
     const [list, setList] = useState(false);
+    const canvas = shape?.canvas;
+    const scene = shape?.scene;
+    useEffect(() => {
+        if (!canvas || !scene) {
+            return;
+        }
+        let start: PointerEvent | undefined;
+        function begin(event: PointerEvent) {
+            start = event.isPrimary && event.button === 0 && !document.pointerLockElement ? event : undefined;
+        }
+        function move(event: PointerEvent) {
+            if (start && Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) > 6) {
+                start = undefined;
+            }
+        }
+        function end(event: PointerEvent) {
+            const first = start;
+            start = undefined;
+            if (
+                !first || event.timeStamp - first.timeStamp > 700 || first.pointerId !== event.pointerId ||
+                Math.hypot(event.clientX - first.clientX, event.clientY - first.clientY) > 6 || input.previewing
+            ) {
+                return;
+            }
+            if (scene?.pick({ x: event.clientX, z: event.clientY })?.id === item.id) {
+                trigger.current?.click();
+            }
+        }
+        canvas.addEventListener('pointerdown', begin);
+        canvas.addEventListener('pointermove', move);
+        canvas.addEventListener('pointerup', end);
+        return () => {
+            canvas.removeEventListener('pointerdown', begin);
+            canvas.removeEventListener('pointermove', move);
+            canvas.removeEventListener('pointerup', end);
+        };
+    }, [canvas, scene, item.id, input]);
     useEffect(() => {
         function shortcut(event: KeyboardEvent) {
             if (
@@ -53,6 +96,9 @@ export function ContextActions({ item, input, prompt, edit, storageKey, primary 
         }
         else if (action === 'guide') {
             input.navigation.target = { object: item.id, name: item.name, x: item.x, z: item.z };
+        }
+        else if (action === 'shape') {
+            shape?.open();
         }
         else if (action === 'edit') {
             edit();
@@ -100,6 +146,14 @@ export function ContextActions({ item, input, prompt, edit, storageKey, primary 
                                 <button className="edit" onClick={() => dialog.current?.close('edit')}>
                                     Edit creation
                                 </button>
+                                {shape && (
+                                    <button
+                                        className="quick-shape"
+                                        onClick={() => dialog.current?.close('shape')}
+                                    >
+                                        Shape
+                                    </button>
+                                )}
                                 <button className="close" onClick={() => dialog.current?.close('')}>Close</button>
                             </div>
                             {error

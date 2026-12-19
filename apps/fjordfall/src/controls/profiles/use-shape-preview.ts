@@ -3,14 +3,16 @@ import { useState } from 'react';
 import type { RuleFocus } from '../../rules/rule-editor.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { createPlacementDraft } from '../../world/release-creation.ts';
+import type { PlayerInput } from '../input/player-input.ts';
 
 export interface ShapeDialogProps extends RuleFocus {
     readonly close: () => void;
+    readonly play?: { readonly input: PlayerInput; readonly keep: (preview: WorldObject) => string; };
 }
 
 // Hold the drawing layers paired with the opened model throughout a local preview.
-export function useShapePreview({ studio, item, close }: ShapeDialogProps, name: string) {
-    const [source] = useState(studio.snapshot().draftSource);
+export function useShapePreview({ studio, item, close, play }: ShapeDialogProps, name: string) {
+    const [source] = useState(play ? undefined : studio.snapshot().draftSource);
     const [notice, report] = useState('');
     const [saving, setSaving] = useState(false);
     function current() {
@@ -19,6 +21,16 @@ export function useShapePreview({ studio, item, close }: ShapeDialogProps, name:
             !view.pending && !view.busy && !view.revision && !view.outline && !view.testing;
     }
     function apply(preview: WorldObject) {
+        if (play) {
+            const issue = play.keep(preview);
+            if (issue) {
+                report(issue);
+            }
+            else {
+                close();
+            }
+            return;
+        }
         if (!current()) {
             report('Drawing changed. Reopen ' + name + '.');
             return;
