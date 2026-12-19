@@ -8,6 +8,7 @@ import {
 } from 'vitest';
 
 import { newALEventRoute, newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { QRtcPeerConnection } from '@shared/webrtc/qrtc-peer-connection.ts';
@@ -478,6 +479,7 @@ function createObservedService(
         faultPort: createPassThroughTransportFaultPort(),
         createOfferId: new DeterministicRtcOfferIds().createOfferId,
         nowEpochMs,
+        timers: { ...createDefaultTimers(), nowMs: nowEpochMs },
         signalingDiagnostics: { nowEpochMs, record },
         writeRetainedSignalsDueNow: async () => [],
         peerAdmission

@@ -3,7 +3,7 @@ import { IceConfig, PeerId } from '../api/api-config.ts';
 import { AsyncCommand, type AsyncCommandTimeoutEvent } from '../cache/AsyncCommand.ts';
 import { PullPushCommand } from '../cache/PullPushCommand.ts';
 import { Either } from '../resilience/Either.ts';
-import { createDefaultTimers } from '../resilience/timers.ts';
+import type { Timers } from '../resilience/timers.ts';
 import { toError } from '../resilience/to-error.ts';
 import type { TransportFaultPort } from '../transport-faults/transport-fault-port.ts';
 import {
@@ -109,6 +109,8 @@ export namespace WebRtcConnectionService {
     export interface Dependencies extends QRtcPeerConnection.Dependencies {
         readonly faultPort: TransportFaultPort;
         readonly nowEpochMs: () => number;
+        /** Times the backed-off release of a setup whose offer failed (decision RTC2), on the clock of `nowEpochMs`. */
+        readonly timers: Timers;
         /** Brings the transport's retained delivery of each held signal due now; answers the envelopes it brought due. */
         readonly writeRetainedSignalsDueNow: (envelopes: readonly ALMessage[]) => Promise<readonly ALMessage[]>;
         readonly peerAdmission: PeerAdmission;
@@ -386,7 +388,7 @@ export class WebRtcConnectionService {
                 this.notifyPeerLifecycle('onConnectExhausted', (callback) => callback.onConnectExhausted?.(event))
         });
         this.failedOfferRelease = new RtcFailedOfferRelease({
-            timers: { ...createDefaultTimers(), nowMs: dependencies.nowEpochMs },
+            timers: dependencies.timers,
             backoff: FAILED_OFFER_RELEASE_BACKOFF
         });
         this.observations = new RtcServiceObservations(input.sessionId, dependencies);

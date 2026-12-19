@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { toRtcNativeObservationProjection } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/rtc-native-observation-projection.ts';
 import { createBrowserRtcCapture } from '@shared-web/browser/rtc/create-browser-rtc-capture.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { RtcNativeObservationScope } from '@shared/webrtc/rtc-native-observation-scope.ts';
@@ -477,6 +478,7 @@ function createObservedService(diagnostics: RtcSignalingDiagnostics, timeoutEnab
     }, {
         createOfferId: () => 'offer',
         nowEpochMs: () => 1,
+        timers: { ...createDefaultTimers(), nowMs: () => 1 },
         faultPort: createPassThroughTransportFaultPort(),
         signalingDiagnostics: diagnostics,
         writeRetainedSignalsDueNow: async () => [],
