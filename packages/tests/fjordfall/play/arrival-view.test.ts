@@ -9,6 +9,7 @@ import {
     SoloPlay,
     type PlayFrame
 } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { COVE_GROUND } from '../../../../apps/fjordfall/src/world/cove.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const phone = { ...idleInput, aspect: 390 / 844 };
@@ -104,5 +105,19 @@ it('includes the fitted wings beyond the painted body', () => {
     const lens = project(frame.camera, phone.aspect);
     for (const x of [-4.4, 4.4]) {
         expect(Math.abs(new Vector3(x, 2.6, 7.5).project(lens).x)).toBeLessThan(.97);
+    }
+});
+
+it.each([phone.aspect, 320 / 568, 414 / 736, .75, 1.6])('shows the bridge beyond a parked winged car at aspect %f', (aspect) => {
+    const world = garage(1);
+    for (const forward of [1, 3]) {
+        const car = { ...world.objects[0], forward, travelDesign: { version: 1 as const, wings: travelParts.wings } };
+        const frame = new SoloPlay({ ...world, objects: [car] }).advance(0, { ...phone, aspect });
+        const lens = project(frame.camera, aspect);
+        const approach = new Vector3(0, 0, COVE_GROUND[1].maxZ).project(lens);
+        // Leave the top eighth for the HUD and the rails above the bridge deck.
+        expect(approach.y).toBeLessThan(.75);
+        expect(approach.y).toBeGreaterThan(new Vector3(0, 3.8, car.z).project(lens).y);
+        expect(frame.prompt).toMatch(/^Drive/);
     }
 });

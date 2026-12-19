@@ -74,8 +74,8 @@ Small vehicles that fit already keep their usual view.
 [Projection tests](../../../../../packages/tests/fjordfall/play/arrival-view.test.ts)
 and the other play tests passed (478 total), as did the two WebKit
 journeys. Compare the original [return](../day/35-returned.jpg) and
-[whale](../day/18-whale.jpg). The full shared rescue return and
-separate cabin controls are still to come.
+[whale](../day/18-whale.jpg). The [full return](#a-day-in-fjordfall-replayed) and
+[cabin controls](#visit-the-whale-and-find-the-way-out) follow below.
 
 ### Meet the drawing on its painted side
 
@@ -286,3 +286,54 @@ The missing action and wrong arrival view reproduced before the change.
 Both widths completed the trip and drove separately. All 28 focused
 unit checks and four [island journeys](../../../../../tests/playwright/fjordfall/secret-islands.spec.ts)
 passed. Independent review also tried a full-width engine.
+
+## A Day in Fjordfall replayed
+
+One continuous Chromium journey at 390 × 844 went from the bird and
+its round Lagoon house to a second drawing. The car drove on its
+painted wheels, flew, landed and returned to the same world. After
+the whale cabin, the player completed The Floating Village solo, then
+hosted a second player who brought the villager home. The journey used
+a local server and two browser contexts.
+
+| Driving | Flying | After landing |
+| --- | --- | --- |
+| ![Driving](rolling.jpg) | ![Flying](airborne.jpg) | ![Entering Play](first.jpg) |
+
+| Back from the village | Open Friend’s home | Check decorations |
+| --- | --- | --- |
+| ![Bird on Home](recent.jpg) | ![Return](returned.jpg) | ![Round roof, flowers, portrait and lantern](proof.jpg) |
+
+The route used the home badge, with no save number in the selection.
+Export showed Creation 1 and Creation 2. The bird was still resting in
+its house. A second entry reproduced the view without walking backwards.
+
+### One more camera correction
+
+The first repeat with a side-facing car showed the car but lost the
+landmark behind the toolbar. Both nose directions failed the projection
+test. Allowing for fitted wings restored the bridge on the tall phone.
+Review then found four shorter or wider layouts still failed. Reserve
+vertical room for the route as well, only on this parked view. The
+far wing is still behind the body from this angle.
+
+| Before | Re-enter at 390 × 844 | Resize to 320 × 568 |
+| --- | --- | --- |
+| ![Hidden bridge](blocked.jpg) | ![Clear approach](again.jpg) | ![Compact](compact.jpg) |
+
+[Landscape at 844 × 390](wide.jpg) · [Original day](../day/day.md)
+
+## Verification and limits
+
+The final build passed 2,514 Fjordfall unit tests, application and test
+type checks, and the full Day replay. The focused WebKit pass covered
+43 journeys before the last camera correction. The camera checks then
+covered both nose directions across five aspect ratios. All six first
+visit and offline checks passed across WebKit and Chromium. Both
+measured 1,979,060 gzip response bytes including offline installation,
+20,940 below the two-million-byte limit. Screenshots stay outside the app.
+
+The browser runs used simulated phone sizes. A physical phone and a
+first-time maker remain the next test. Let the maker draw a shape with
+a hole, make a friend and find its home after a trip. Observe where
+they pause or need help without naming the tools.

@@ -55,6 +55,14 @@ function parkedCamera(player: Participant, ride: PlayObject, space: PlaySpace) {
     const vertical = .85 * Math.tan(verticalFovDegrees * Math.PI / 360);
     const horizontal = vertical * Math.max(.25, aspect);
     let distance = walkingDistance;
+    // On a sideways car the wings reach towards the camera. Reserve their
+    // span across the road too, so the route stays visible past the body.
+    if (ride.item.forward % 2 && ride.item.travelDesign?.wings && ride.travelSize) {
+        const wingSpan = ride.travelSize.depth - ride.box.depth;
+        // Allow the same distance again vertically for the path beyond the car.
+        const span = ride.box.width + wingSpan;
+        distance = Math.max(distance, span / (2 * horizontal), span / vertical);
+    }
     for (const point of points) {
         const { x, y, z } = new Vector3(point.x, point.y, point.z).applyQuaternion(inverse);
         distance = Math.max(distance, z + Math.abs(x) / horizontal, z + Math.abs(y) / vertical);
