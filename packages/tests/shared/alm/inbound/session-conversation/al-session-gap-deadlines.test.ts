@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import '../../../../setup-browser-indexeddb.ts';
 import { runInboundWorkDueNow } from '../../inbound-runtime-test-fixture.ts';
 import { admit, createNoticePage, runUntil, setPageTime, useNoticePageClock } from './notice-pages.ts';
-import { STORAGES, type AdmissionStoreOverrides } from './session-look-pages.ts';
+import { STORAGES, toNewGapNacks, type AdmissionStoreOverrides } from './session-look-pages.ts';
 
 // Cases carried from #1185's session tests (D1109): each gap keeps the give-up it opened with, 7 s at a stretch of 1,
 // whichever gap below it fills or ends first.
@@ -42,6 +42,45 @@ describe('a session with several gaps open', () => {
         await runUntil(page, 8_230);
 
         expect(heard).toEqual([1, 2, 3, 'gave-up 4-4', 5]);
+    });
+
+    // 2's gap opens at 0 s and ends at 7 s; 4 to 9 open at 4 s and end at 11 s. 7 splits the higher gap at 4.5 s, and
+    // both parts keep its 11 s, not the 7 s of the gap below.
+    it.each(STORAGES)('on %s, gives up the parts of a split higher gap at that gap\'s own deadline', async (storage) => {
+        const { page, heard } = createNoticePage(`deadlines-split-higher-${storage}`, storage);
+        await admit(page, { seq: 1, priorSeq: 0 });
+        await admit(page, { seq: 3, priorSeq: 2 });
+        await runUntil(page, 4_000, 1_000);
+        await admit(page, { seq: 10, priorSeq: 9 });
+        setPageTime(page, 4_500);
+        await admit(page, { seq: 7, priorSeq: 6 });
+        await runUntil(page, 10_500, 500);
+
+        expect(heard).toEqual([1, 'gave-up 2-2', 3]);
+
+        await runUntil(page, 15_000, 1_000);
+
+        expect(heard).toEqual([1, 'gave-up 2-2', 3, 'gave-up 4-6', 7, 'gave-up 8-9', 10]);
+    });
+
+    // #1185 gap-timers: 15 of 60 sends lost, each arriving 600 ms late, open, split and fill gaps that overlap in time;
+    // every gap fills before its first renewal, so each asks only with its request 1.
+    it.each(STORAGES)('on %s, asks for each lost copy once when every one arrives within a second', async (storage) => {
+        const { page, heard } = createNoticePage(`deadlines-late-within-second-${storage}`, storage);
+        const lost = new Set([3, 4, 9, 15, 16, 17, 22, 30, 31, 38, 44, 45, 51, 57, 58]);
+        for (let seq = 1; seq <= 66; seq += 1) {
+            if (seq <= 60 && !lost.has(seq)) {
+                await admit(page, { seq, priorSeq: seq - 1 });
+            }
+            if (lost.has(seq - 6)) {
+                await admit(page, { seq: seq - 6, priorSeq: seq - 7 });
+            }
+            await runUntil(page, seq * 100, 100);
+        }
+        await runUntil(page, 18_000, 1_000);
+
+        expect(heard).toEqual(Array.from({ length: 60 }, (_, index) => index + 1));
+        expect(new Set(toNewGapNacks(page, 0, 0).map((ask) => ask.number))).toEqual(new Set([1]));
     });
 
     // #1185 skip-rule: the look at 2's give-up read the record before 2 was admitted; it must not end 4's gap, which

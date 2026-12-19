@@ -387,6 +387,27 @@ describe('an arrival keeps the terms of each gap it cuts', () => {
         ]);
     });
 
+    it('keeps both parts of a split higher gap under its own terms, not the lowest gap\'s', () => {
+        const later: ALSessionGapTerms = { ...TERMS, dueAtMs: TERMS.dueAtMs.map((atMs) => atMs + 4_000) };
+        const held = conversation(2, [5, 10], [[3, 4]]);
+        const step = computeALSessionArrival({
+            conversation: { ...held, gaps: [...held.gaps, { from: 6, to: 9, ...later }] },
+            name: NAME,
+            copy: toArrival({ seq: 8, priorSeq: 7 }),
+            completedThrough: 0,
+            startOwed: false,
+            broken: null,
+            liveHeldWaitedSeqs: { 5: 4, 10: 9 },
+            nowMs: NOW_MS + 4_500
+        });
+
+        expect(step.status === 'resync-required' ? [] : step.next.gaps).toEqual([
+            { from: 3, to: 4, ...TERMS },
+            { from: 6, to: 7, ...later },
+            { from: 9, to: 9, ...later }
+        ]);
+    });
+
     it('keeps two touching gaps with different terms apart', () => {
         const later: ALSessionGapTerms = { ...TERMS, dueAtMs: TERMS.dueAtMs.map((atMs) => atMs + 2_000) };
         const opened = toALSessionArmedConversation(conversation(2, [5], [[3, 4]]), [{ from: 5, to: 5 }], later);

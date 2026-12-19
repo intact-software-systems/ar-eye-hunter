@@ -177,6 +177,26 @@ describe('a session whose copy\'s lifetime ends before it is handed', () => {
 
         expect(notices.heard).toEqual([1, 'handled 1', 'held-message-expired 2-2', 3]);
     });
+
+    // #1185 held-slot-pass: 2's arrival releases the held 3, whose release waits for 2's delivery and runs only after
+    // 3's lifetime ended.
+    it.each(STORAGES)('on %s, tells a released copy expired when its lifetime ends before its release runs', async (storage) => {
+        const consumers = { second: false };
+        const notices = createNoticePage(`released-expires-unhanded-${storage}`, storage, {
+            consumes: (msg) => msg.ordering?.seq !== 2 || consumers.second
+        });
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await admit(notices.page, { seq: 3, priorSeq: 2, ttlMs: 2_000 });
+        await admit(notices.page, { seq: 2, priorSeq: 1 });
+        await runUntil(notices.page, 3_000);
+        expect(notices.heard).toEqual([1]);
+        consumers.second = true;
+        await runUntil(notices.page, 3_500);
+        await admit(notices.page, { seq: 4, priorSeq: 3 });
+        await runUntil(notices.page, 4_000);
+
+        expect(notices.heard).toEqual([1, 2, 'held-message-expired 3-3', 4]);
+    });
 });
 
 describe('a session whose tab dies holding a copy, with no tab running until the copy\'s rows end', () => {

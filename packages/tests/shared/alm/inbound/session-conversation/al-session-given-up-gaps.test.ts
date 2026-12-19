@@ -196,6 +196,56 @@ describe('a session whose start is given up', () => {
     });
 });
 
+describe('a session whose start and a higher gap are given up together', () => {
+    // #1185 gap-give-up: ruled 2026-12-17, "Starts here, at 41": the start is told as such, not given up; neither gap
+    // asks past its third request.
+    it.each(STORAGES)('on %s, tells the start, then gives up the gap above it, asking nothing more', async (storage) => {
+        const { page, heard } = createNoticePage(`given-up-start-and-higher-${storage}`, storage);
+        await admit(page, { seq: 2, priorSeq: 1 });
+        await admit(page, { seq: 3, priorSeq: 2 });
+        await admit(page, { seq: 5, priorSeq: 4 });
+        await runUntil(page, 12_000, 500);
+
+        expect(heard).toEqual(['started-here 1-1', 2, 3, 'gave-up 4-4', 5]);
+        expect(new Set(toNewGapNacks(page, 0, 0).map((ask) => ask.number))).toEqual(new Set([1, 2, 3]));
+    });
+});
+
+describe('a session whose give-up releases a copy its page refuses', () => {
+    // #1185 gap-timers: 3 is refused at its release after 2's give-up, not held until it expires.
+    it.each(STORAGES)('on %s, tells 2 given up and 3 refused, then delivers 4', async (storage) => {
+        const refusing = { seq: 0 };
+        const { page, heard } = createNoticePage(`given-up-refused-${storage}`, storage, {
+            plan: (plan, msg) =>
+                msg.ordering?.seq === refusing.seq
+                    ? { ...plan, dropReason: 'membership-fenced: left the room', dropReasonCode: 'membership-fenced' }
+                    : plan
+        });
+        await admit(page, { seq: 1, priorSeq: 0 });
+        await admit(page, { seq: 3, priorSeq: 2, ttlMs: 20_000 });
+        refusing.seq = 3;
+        await runUntil(page, 8_000, 1_000);
+        await admit(page, { seq: 4, priorSeq: 3 });
+        await runUntil(page, 8_500);
+
+        expect(heard).toEqual([1, 'gave-up 2-2', 'held-message-refused 3-3', 4]);
+    });
+});
+
+describe('a session whose start was revealed by a copy that expired', () => {
+    // #1185 gap-timers: the start's gap asks on at its own times after 2 expired, and the repair is delivered.
+    it.each(STORAGES)('on %s, asks again for 1 at 1 s and delivers it, telling 2 expired', async (storage) => {
+        const { page, heard } = createNoticePage(`start-revealed-expired-${storage}`, storage);
+        await admit(page, { seq: 2, priorSeq: 1, ttlMs: 800 });
+        await runUntil(page, 1_000);
+        await admit(page, { seq: 1, priorSeq: 0 });
+        await runUntil(page, 1_500);
+
+        expect(toNewGapNacks(page, 0, 0).map((ask) => ask.number)).toEqual([1, 2]);
+        expect(heard).toEqual([1, 'held-message-expired 2-2']);
+    });
+});
+
 describe('a session whose ordered conversation is sent without repair', () => {
     // Ruled 2026-12-16, "Give up here too": no resend is asked for, and the gap ends at the same 7 to 10.5 s.
     it.each(STORAGES)('on %s, gives up the lost 2 behind 3 and 4 without asking for it', async (storage) => {
