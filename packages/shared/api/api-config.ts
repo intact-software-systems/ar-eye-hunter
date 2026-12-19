@@ -33,30 +33,47 @@ export interface PlatformBuild {
     readonly committedAtEpochMs: number;
 }
 
+/** An issue with a stated build; its path names the field it is about. */
+export interface PlatformBuildIssue extends RallarValidationIssue {
+    readonly path: keyof PlatformBuild;
+}
+
 /**
- * The rule a build stated by the API process and baked into a page both meet. Each issue's path names the field it is
- * about: `id` or `committedAtEpochMs`.
+ * The first rule both readers of a build apply, the API process and each page's build: it states both its commit id
+ * and its commit time, or neither. An issue names the field that is missing.
  */
-export function validatePlatformBuild(build: PlatformBuild): readonly RallarValidationIssue[] {
+export function validatePlatformBuildCompleteness(
+    stated: Readonly<Record<keyof PlatformBuild, boolean>>
+): readonly PlatformBuildIssue[] {
+    return stated.id === stated.committedAtEpochMs ? [] : [{
+        path: stated.id ? 'committedAtEpochMs' : 'id',
+        code: 'incomplete-build',
+        message: 'A build states both its commit id and its commit time, or neither.'
+    }];
+}
+
+/** The rule a build stated by the API process and baked into a page both meet. */
+export function validatePlatformBuild(build: PlatformBuild): readonly PlatformBuildIssue[] {
     const { id, committedAtEpochMs } = build;
     // What `git rev-parse HEAD` prints: a SHA-1 or a SHA-256 object name. A page compares ids for equality.
     const isFullCommitId = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(id);
-    return [
-        ...(isFullCommitId
-            ? []
-            : [{
-                path: 'id',
-                code: 'invalid-commit-id',
-                message: 'Value must be a full lower-case hexadecimal commit id.'
-            }]),
-        ...(Number.isSafeInteger(committedAtEpochMs) && committedAtEpochMs >= 0
-            ? []
-            : [{
-                path: 'committedAtEpochMs',
-                code: 'invalid-commit-time',
-                message: 'Value must be a safe integer greater than or equal to 0.'
-            }])
-    ];
+    const isCommitTime = Number.isSafeInteger(committedAtEpochMs) && committedAtEpochMs >= 0;
+    const issues: PlatformBuildIssue[] = [];
+    if (!isFullCommitId) {
+        issues.push({
+            path: 'id',
+            code: 'invalid-commit-id',
+            message: 'Value must be a full lower-case hexadecimal commit id.'
+        });
+    }
+    if (!isCommitTime) {
+        issues.push({
+            path: 'committedAtEpochMs',
+            code: 'invalid-commit-time',
+            message: 'Value must be a safe integer greater than or equal to 0.'
+        });
+    }
+    return issues;
 }
 
 /** A fresh observation from the configured Rallar server, never a cacheable configuration value. */

@@ -1,5 +1,10 @@
 // Relative paths: each app's Vite config loads this file, and a config is loaded without the path aliases.
-import { validatePlatformBuild, type PlatformBuild } from '../../../../shared/api/api-config.ts';
+import {
+    validatePlatformBuild,
+    validatePlatformBuildCompleteness,
+    type PlatformBuild,
+    type PlatformBuildIssue
+} from '../../../../shared/api/api-config.ts';
 import { Either } from '../../../../shared/resilience/Either.ts';
 
 // Each app's Vite build replaces this name with the define below; where nothing defined it, it names no binding.
@@ -15,35 +20,40 @@ export function getPageBuild(): PlatformBuild | null {
  * neither for a local build. A deploy must not ship a page with a wrong build, so any other input fails the build.
  * It lives beside `getPageBuild` so the one defined name has one owner.
  */
-export function createPageBuildDefine(
+export function toPageBuildDefine(
     environment: Readonly<Record<string, string | undefined>>
 ): { readonly __RALLAR_PAGE_BUILD__: string; } {
-    const build = toPageBuild(environment);
+    const build = decodePageBuildEnvironment(environment);
     if (build.left !== undefined) {
+        // A Vite config is the framework's exception boundary: this one throw fails the build for all six apps.
         throw new Error(`The page build is invalid: ${build.left.join(' ')}`);
     }
     return { __RALLAR_PAGE_BUILD__: JSON.stringify(build.right) };
 }
 
-const ENVIRONMENT_NAME_BY_FIELD: Readonly<Record<string, string>> = {
+const ENVIRONMENT_NAME_BY_FIELD: Readonly<Record<keyof PlatformBuild, string>> = {
     id: 'RALLAR_BUILD_ID',
     committedAtEpochMs: 'RALLAR_BUILD_COMMITTED_AT_EPOCH_MS'
 };
 
-function toPageBuild(
+/** Reads the two values as the API process does: the id trimmed, the time as the number its trimmed text spells. */
+function decodePageBuildEnvironment(
     environment: Readonly<Record<string, string | undefined>>
 ): Either<readonly string[], PlatformBuild | null> {
-    const { RALLAR_BUILD_ID: id, RALLAR_BUILD_COMMITTED_AT_EPOCH_MS: committedAt } = environment;
+    const id = environment[ENVIRONMENT_NAME_BY_FIELD.id]?.trim();
+    const committedAt = environment[ENVIRONMENT_NAME_BY_FIELD.committedAtEpochMs]?.trim();
     if (id === undefined && committedAt === undefined) {
         return Either.ofRight(null);
     }
     if (id === undefined || committedAt === undefined) {
-        const missing = id === undefined ? 'RALLAR_BUILD_ID' : 'RALLAR_BUILD_COMMITTED_AT_EPOCH_MS';
-        return Either.ofLeft([`${missing}: A build states both its commit id and its commit time, or neither.`]);
+        const stated = { id: id !== undefined, committedAtEpochMs: committedAt !== undefined };
+        return Either.ofLeft(toEnvironmentMessages(validatePlatformBuildCompleteness(stated)));
     }
-    const build = { id, committedAtEpochMs: /^\d+$/.test(committedAt) ? Number(committedAt) : Number.NaN };
+    const build = { id, committedAtEpochMs: committedAt.length === 0 ? Number.NaN : Number(committedAt) };
     const issues = validatePlatformBuild(build);
-    return issues.length === 0
-        ? Either.ofRight(build)
-        : Either.ofLeft(issues.map((issue) => `${ENVIRONMENT_NAME_BY_FIELD[issue.path]}: ${issue.message}`));
+    return issues.length === 0 ? Either.ofRight(build) : Either.ofLeft(toEnvironmentMessages(issues));
+}
+
+function toEnvironmentMessages(issues: readonly PlatformBuildIssue[]): readonly string[] {
+    return issues.map((issue) => `${ENVIRONMENT_NAME_BY_FIELD[issue.path]}: ${issue.message}`);
 }

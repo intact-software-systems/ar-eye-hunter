@@ -3,13 +3,13 @@ import path from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
-import { createPageBuildDefine } from '../../packages/shared-web/browser/connection/server-clock/page-build.ts';
+import { toPageBuildDefine } from '../../packages/shared-web/browser/connection/server-clock/page-build.ts';
 import { createGameAssetPlugin } from '../../scripts/prepare-game-assets/create-game-asset-plugin.ts';
 
 const directory = import.meta.dirname;
 
 export default defineConfig({
-    define: createPageBuildDefine(process.env),
+    define: toPageBuildDefine(process.env),
     plugins: [react(), createGameAssetPlugin(directory)],
     envPrefix: ['VITE_', 'API_'],
     resolve: {

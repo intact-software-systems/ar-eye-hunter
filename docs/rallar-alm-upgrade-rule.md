@@ -106,11 +106,13 @@ Today nothing tells a page that the platform changed under it:
   [`ws-routes.ts`](../apps/api-v1/src/routes/ws-routes.ts); `ServerTimeResponse` in
   [`api-v1-openapi.yaml`](../apps/api-v1/resources/api-v1-openapi.yaml)). A process states it when
   it is started with `RALLAR_BUILD_ID` and `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`, as each Hetzner API
-  replica is, and `null` otherwise. `GET /api/config` does not carry it.
+  replica and game server is, and `null` otherwise. `GET /api/config` does not carry it.
 - The browser does not read it: its clock decoder reads only `serverPeerId` and `serverNowEpochMs`
   (`readServerClockEpoch` in [`api-config.ts`](../packages/shared/api/api-config.ts)).
-- The browser carries no build id of its own. No app's Vite build states one, and a client
-  instance record's nullable `appVersion` field
+- Each app's Vite build bakes the same two values into its pages (`getPageBuild` in
+  [`page-build.ts`](../packages/shared-web/browser/connection/server-clock/page-build.ts)), and
+  both deploy paths pass them from the checkout; the page does not compare it with the server's
+  build yet. A client instance record's nullable `appVersion` field
   ([`client-types.ts`](../packages/shared/api/client-types.ts)) is set by no code under
   `packages/shared-web/browser` and read by no ALM path.
 - A tab of another build that reclaims the ALM database under an open page closes that page's

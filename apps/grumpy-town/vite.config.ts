@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { defineConfig } from 'vite';
 
-import { createPageBuildDefine } from '../../packages/shared-web/browser/connection/server-clock/page-build.ts';
+import { toPageBuildDefine } from '../../packages/shared-web/browser/connection/server-clock/page-build.ts';
 
 const certificatePath = process.env.GRUMPY_TOWN_TLS_CERT;
 const keyPath = process.env.GRUMPY_TOWN_TLS_KEY;
@@ -12,7 +12,7 @@ if (Boolean(certificatePath) !== Boolean(keyPath)) {
 }
 
 export default defineConfig({
-    define: createPageBuildDefine(process.env),
+    define: toPageBuildDefine(process.env),
     resolve: {
         alias: {
             '@shared-web': path.resolve(import.meta.dirname, '../../packages/shared-web'),

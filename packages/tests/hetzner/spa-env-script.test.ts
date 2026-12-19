@@ -69,7 +69,7 @@ describe('Hetzner SPA public env wiring', () => {
             ].join('\n')
         ], {
             env: {
-                ...process.env,
+                ...toEnvironmentWithoutGit(fixture),
                 PATH: `${fixture}:${process.env.PATH}`,
                 BUILD_LOG: buildLog,
                 RALLAR_BLACK_BOX_SPA_URL: 'https://fixture.example.test/operator',
@@ -115,7 +115,7 @@ describe('Hetzner SPA public env wiring', () => {
         const build = execFileAsync('bash', [
             '-c',
             `set -euo pipefail; source '${roleHelper}'; source '${spaHelper}'; build_rallar_black_box_spa '${fixture}'`
-        ], { env: { ...process.env, PATH: `${fixture}:${process.env.PATH}`, BUILD_LOG: buildLog } });
+        ], { env: { ...toEnvironmentWithoutGit(fixture), PATH: `${fixture}:${process.env.PATH}`, BUILD_LOG: buildLog } });
 
         await expect(build).rejects.toMatchObject({ stderr: expect.stringContaining('not a git repository') });
         await expect(readFile(buildLog, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
@@ -285,3 +285,11 @@ ar-eye.example.test {
         expect((await stat(envFile)).mode & 0o777).toBe(0o600);
     });
 });
+
+/** The test's environment without the variables that point git elsewhere, so a build reads only the checkout it is given. */
+function toEnvironmentWithoutGit(fixture: string): NodeJS.ProcessEnv {
+    return {
+        ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))),
+        GIT_CEILING_DIRECTORIES: path.dirname(fixture)
+    };
+}

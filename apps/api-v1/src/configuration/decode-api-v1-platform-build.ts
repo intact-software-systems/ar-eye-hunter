@@ -1,4 +1,8 @@
-import { validatePlatformBuild, type PlatformBuild } from '@shared/api/api-config.ts';
+import {
+    validatePlatformBuild,
+    validatePlatformBuildCompleteness,
+    type PlatformBuild
+} from '@shared/api/api-config.ts';
 import type { ApiV1ConfigurationValueDecoder } from './decode-api-v1-configuration-values.ts';
 
 /** The rollout writes both values into each replica's unit from the checkout it starts; without them the process states none. */
@@ -9,12 +13,9 @@ export function decodeApiV1PlatformBuild(decoder: ApiV1ConfigurationValueDecoder
     if (!hasId && !hasCommittedAt) {
         return null;
     }
-    if (hasId !== hasCommittedAt) {
-        decoder.invariant(
-            hasId ? committedAtPath : idPath,
-            'incomplete-build',
-            'A build states both its commit id and its commit time, or neither.'
-        );
+    const [incomplete] = validatePlatformBuildCompleteness({ id: hasId, committedAtEpochMs: hasCommittedAt });
+    if (incomplete !== undefined) {
+        decoder.invariant(`publicApi.build.${incomplete.path}`, incomplete.code, incomplete.message);
         return null;
     }
     const build = { id: decoder.nonEmptyString(idPath), committedAtEpochMs: decoder.integer(committedAtPath, 0) };
