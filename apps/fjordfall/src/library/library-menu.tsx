@@ -15,12 +15,14 @@ import { HostControls, ReviewDrafts } from '../multiplayer/host-controls.tsx';
 import { RoomVersions } from '../multiplayer/publication/room-versions.tsx';
 import { RoomCopyActions } from '../multiplayer/room-copy-actions.tsx';
 import { Together } from '../multiplayer/together.tsx';
+import { Thumbnail } from '../rules/target-picker.tsx';
 import { savedWorldLabel, savedWorldName } from '../terrain/favourites/world-favourites.ts';
 import {
     FavouriteNotice,
     useFavouriteWorlds,
     WorldStar
 } from '../terrain/favourites/world-star.tsx';
+import { resolveSaveIdentity, useSaveRoster } from '../terrain/save-identity.ts';
 import type { FjordWorld } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { downloadJson } from './download-json.ts';
@@ -93,13 +95,15 @@ function WorldsDialog({ studio, menu, home }: LibraryMenuProps) {
                         {!room && <button onClick={home}>Home</button>}
                     </WorldsHeading>
                     {failed && files}
-                    <WorldList
-                        studio={studio}
-                        close={close}
-                        settings={settings.open}
-                        filtered={filtered}
-                        filter={filter}
-                    />
+                    {visible && (
+                        <WorldList
+                            studio={studio}
+                            close={close}
+                            settings={settings.open}
+                            filtered={filtered}
+                            filter={filter}
+                        />
+                    )}
                     {!failed && files}
                     {room
                         ? <SharedWorld studio={studio} room={room} close={close} />
@@ -257,17 +261,21 @@ interface WorldEntryProps extends WorldMenuProps {
 function WorldEntry({ slot, studio, close, returnFocus }: WorldEntryProps) {
     const { world, worlds, status } = studio.snapshot();
     const current = slot.id === world.id;
+    const identity = resolveSaveIdentity(slot, useSaveRoster(studio));
+    const title = (current ? 'Current world · ' : '') + savedWorldLabel(worlds, slot);
     return (
         <div className="world-entry">
             <button
+                aria-label={title}
+                aria-description={identity?.label}
                 disabled={status !== 'Saved' || current}
                 onClick={() => {
                     close();
                     void studio.files.switchWorld(slot.id);
                 }}
             >
-                {current && 'Current world · '}
-                {savedWorldLabel(worlds, slot)}
+                {identity && <Thumbnail item={identity.item} fit />}
+                <span>{identity && <small className="save-badge">{identity.label}</small>}{title}</span>
             </button>
             <WorldStar id={slot.id} label={savedWorldName(worlds, slot)} returnFocus={returnFocus} />
         </div>

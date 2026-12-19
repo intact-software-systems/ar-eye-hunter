@@ -152,3 +152,12 @@ it('checks a restored custom spot against nearby creations and leaves the next s
     expect(next).toMatchObject({ x: 2.5, z: -1.5 });
     expect(swimTrial({ prepared, history: [current, next], recipe, route: [] })?.issue).toBeUndefined();
 });
+
+it('names the incoming swimmer without renaming the original or the first resident of a saved island', () => {
+    const studio = workshop();
+    const saved = { ...base, terrain: swimStarter('Archipelago'), objects: [{ ...boot, id: 'resident' }] };
+    const result = prepareIsland({ studio, item: boot }, saved);
+    expect(result.fish?.name).toBe('Creation 2');
+    expect(boot.name).toBe('Creation 1');
+    expect(saved.objects[0].name).toBe('Creation 1');
+});

@@ -25,6 +25,7 @@ import {
     type LaunchSearch
 } from '../release/launch.ts';
 import type { Studio } from '../studio.ts';
+import { friendNotice, useLaunchRelease } from './launch-actions.tsx';
 import { LaunchHeader } from './launch-header.tsx';
 import { LaunchPlacement } from './launch-placement.tsx';
 import { MovementPicker } from './movement-picker.tsx';
@@ -78,6 +79,7 @@ function launchHint(kind: LaunchKind | undefined, model: WorldObject, companion:
 }
 
 interface PlacementInput {
+    readonly named: boolean;
     readonly studio: Studio;
     readonly kind: LaunchKind | undefined;
     readonly source: WorldObject;
@@ -85,16 +87,24 @@ interface PlacementInput {
     readonly companion: CompanionMovement | undefined;
 }
 
-function useLaunchPlacement({ studio, kind, source, model, companion }: PlacementInput) {
+function useLaunchPlacement({ named, studio, kind, source, model, companion }: PlacementInput) {
     const [choice, setChoice] = useState<LaunchChoice>();
     const [error, report] = useState('');
-    function select(destination: Destination, waterOnly = false) {
+    const { friendLocked, release, another } = useLaunchRelease(studio);
+    function select(destination: Destination, action: 'water' | 'meet' | 'preview' = 'preview') {
         if (!kind) {
             return;
         }
         const world = typeof destination === 'string' ? createLaunchWorld(studio, destination) : destination;
-        const initial = prepareLaunch({ source: model, kind, destination: world, nextId: studio.nextId, companion });
-        if (waterOnly && (typeof initial === 'string' || 'issue' in initial || initial.surface !== 'Water')) {
+        const initial = prepareLaunch({
+            source: model,
+            origin: named ? undefined : studio.snapshot().world,
+            kind,
+            destination: world,
+            nextId: studio.nextId,
+            companion
+        });
+        if (action === 'water' && (typeof initial === 'string' || 'issue' in initial || initial.surface !== 'Water')) {
             studio.message('No clear water for this companion. Try another area on the map.');
             return;
         }
@@ -103,9 +113,21 @@ function useLaunchPlacement({ studio, kind, source, model, companion }: Placemen
             return;
         }
         report('');
+        if (action === 'meet' && !('issue' in initial)) {
+            release({ source, model, destination }, initial, true);
+            return;
+        }
         setChoice({ source, model, destination, initial });
     }
-    return { choice, cancelPlacement: () => setChoice(undefined), error, select, clearError: () => report('') };
+    return {
+        friendLocked,
+        another,
+        choice,
+        cancelPlacement: () => setChoice(undefined),
+        error,
+        select,
+        clearError: () => report('')
+    };
 }
 
 export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStudioProps) {
@@ -120,8 +142,25 @@ export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStu
     const view = studio.snapshot();
     const worlds = [view.world, ...view.worlds.filter((o) => o.id !== view.world.id)].filter((o) => !o.game);
     const selection = { kind, source, model, companion };
-    const { choice, cancelPlacement, error, select, clearError } = useLaunchPlacement({ studio, ...selection });
+    const { friendLocked, another, choice, cancelPlacement, error, select, clearError } = useLaunchPlacement({
+        studio,
+        named: !!name.trim(),
+        ...selection
+    });
+    const [changing, showWorlds] = useState(false);
+    const local = companion && !view.world.game && companion !== 'Swim';
+    useLayoutEffect(() => {
+        if (changing && local) {
+            const choices = details.current?.querySelector('.world-choices');
+            choices?.scrollIntoView({ block: 'start' });
+            choices?.querySelector('button')?.focus({ preventScroll: true });
+        }
+    }, [changing, local]);
     function previous() {
+        if (changing && local) {
+            showWorlds(false);
+            return;
+        }
         clearError();
         if (!kind || travel) {
             return back();
@@ -138,7 +177,7 @@ export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStu
                     studio={studio}
                     back={cancelPlacement}
                     cancel={cancel}
-                    findWater={() => select('Archipelago', true)}
+                    findWater={() => select('Archipelago', 'water')}
                 />
             )}
             <LaunchOptions hidden={!!choice}>
@@ -151,29 +190,45 @@ export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStu
                 />
                 <div className="launch-details" ref={details}>
                     <LaunchSource {...selection} name={name} rename={rename} />
-                    {companion && <MovementPicker movement={movement} choose={setMovement} disabled={view.busy} />}
-                    {error && <small role="alert" className="warning">{error}</small>}
-                    {companion && !view.world.game && companion !== 'Swim' && (
-                        <div className="friend-world">
-                            <button
-                                className="primary"
-                                disabled={view.busy}
-                                onClick={() => select(view.world)}
-                            >
-                                Here · {view.world.name}
-                            </button>
-                            <button
-                                onClick={() => {
-                                    const choices = details.current?.querySelector('.world-choices');
-                                    choices?.scrollIntoView({ block: 'start' });
-                                    choices?.querySelector('button')?.focus({ preventScroll: true });
-                                }}
-                            >
-                                Change world
-                            </button>
-                        </div>
+                    {companion && (
+                        <MovementPicker
+                            movement={movement}
+                            choose={(next) => {
+                                setMovement(next);
+                                showWorlds(false);
+                                clearError();
+                            }}
+                            disabled={view.busy}
+                        />
                     )}
-                    {kind && <WorldChoices worlds={worlds} locked={view.busy} open={select} create={select} />}
+                    {error && <small role="alert" className="warning">{error}</small>}
+
+                    {local && !changing && (
+                        <>
+                            <div className="friend-world">
+                                <button
+                                    className="primary"
+                                    disabled={friendLocked}
+                                    onClick={() => select(view.world, 'meet')}
+                                >
+                                    Here · {view.world.name}
+                                </button>
+                                <button onClick={() => showWorlds(true)}>Change world</button>
+                            </div>
+                            <small>
+                                Here starts play now. Change world to choose a spot. {another && friendNotice}
+                            </small>
+                        </>
+                    )}
+                    {kind && (!local || changing) && (
+                        <WorldChoices
+                            studio={studio}
+                            worlds={worlds}
+                            locked={view.busy}
+                            open={select}
+                            create={select}
+                        />
+                    )}
                     {!travel && (
                         <LaunchOptions hidden={!!kind}>
                             <LaunchTypes choose={choose} />

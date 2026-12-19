@@ -98,6 +98,7 @@ function SwimDestinations({ studio, item, choose, chooseArea }: Workshop) {
     const checkWater = useMemo(() => (world: FjordWorld) => !!resolveSwimFit(world, item), [item]);
     return (
         <WorldChoices
+            studio={studio}
             worlds={destinations}
             current={view.world.id}
             locked={view.busy || !!studio.room}

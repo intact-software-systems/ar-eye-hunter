@@ -21,8 +21,7 @@ async function build(page: Page) {
             'Make 3D',
             'Bring to life',
             'Make a friend',
-            'Fjordfall · 0 objects',
-            'Meet companion',
+            'Here · Fjordfall',
             'My companion',
             'Decorate house'
         ]

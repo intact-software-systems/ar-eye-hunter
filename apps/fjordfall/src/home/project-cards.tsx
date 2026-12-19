@@ -5,6 +5,7 @@ import type { Postcard } from '../controls/album/device-album.ts';
 import { Thumbnail } from '../rules/target-picker.tsx';
 import { savedWorldName } from '../terrain/favourites/world-favourites.ts';
 import { LandscapePreview } from '../terrain/landscape-preview.tsx';
+import { resolveSaveIdentity, useSaveRoster } from '../terrain/save-identity.ts';
 import { createObject, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { HomeViewButton, Portrait, type useHomeViews } from './home-view.tsx';
@@ -41,8 +42,12 @@ export function Continue({ home, studio, enter, resumeAdventure }: ContinueProps
     const name = savedWorldName(worlds, world);
     const cue = resumeAdventure ?? (mode === 'Build' && pending ? 'Place in world' : mode);
     const view = home.views?.get(world.id);
-    const preview = view?.landmark ?? item;
-    const label = view?.landmark?.name;
+    const identity = resolveSaveIdentity(world, useSaveRoster(studio));
+    const saved = !view?.landmark && !view?.portrait && mode !== 'Create' && mode !== 'Draw' && !pending
+        ? identity
+        : undefined;
+    const preview = view?.landmark ?? saved?.item ?? item;
+    const label = view?.landmark?.name ?? saved?.label;
     return (
         <div className="resume-row">
             <button
@@ -76,6 +81,7 @@ interface RecentProjectsProps {
 
 export function RecentProjects({ home, studio, locked, open }: RecentProjectsProps) {
     const { worlds, world, draftSaveFailed, draftSaving, status } = studio.snapshot();
+    const roster = useSaveRoster(studio);
     if (draftSaveFailed && status === 'Saved') {
         return (
             <div className="projects" role="alert">
@@ -97,16 +103,21 @@ export function RecentProjects({ home, studio, locked, open }: RecentProjectsPro
             {worlds.slice(0, 3).map((slot) => {
                 const name = savedWorldName(worlds, slot);
                 const choice = home.views?.get(slot.id);
-                const item = choice?.landmark ?? slot.objects.at(-1) ?? createObject(slot, 'preview', { x: 0, z: 0 });
+                const identity = choice?.landmark || choice?.portrait ? undefined : resolveSaveIdentity(slot, roster);
+                const item = choice?.landmark ?? identity?.item;
                 return (
                     <button
                         key={slot.id}
                         disabled={locked && slot.id !== world.id}
                         aria-label={'Open ' + name}
+                        aria-description={identity?.label}
                         onClick={() => open(slot.id)}
                     >
                         <Preview card={choice?.portrait} item={item} world={slot} fallback={<Image />} />
-                        <span>{name}</span>
+                        <span>
+                            {identity && <small className="save-badge">{identity.label}</small>}
+                            <bdi>{name}</bdi>
+                        </span>
                     </button>
                 );
             })}

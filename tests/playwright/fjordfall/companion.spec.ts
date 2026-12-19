@@ -12,7 +12,7 @@ import {
     worldFile
 } from './studio-controls.ts';
 
-async function invite(page: Page, home = 'Fjordfall · 0 objects') {
+async function invite(page: Page, home?: string) {
     await page.goto('/');
     await button(page, 'Start drawing').click();
     await button(page, 'Draw mine').click();
@@ -21,8 +21,14 @@ async function invite(page: Page, home = 'Fjordfall · 0 objects') {
     await button(page, 'Bring to life').click();
     await picture(page, 'choices');
     await button(page, 'Make a friend').click();
-    await button(page, home).click();
-    await button(page, 'Meet companion').click();
+    if (home) {
+        await button(page, 'Change world').click();
+        await button(page, home).click();
+        await button(page, 'Meet companion').click();
+    }
+    else {
+        await button(page, 'Here · Fjordfall').click();
+    }
     await expect(button(page, 'My companion')).toBeVisible();
     await picture(page, 'home');
 }

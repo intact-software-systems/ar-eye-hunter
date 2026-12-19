@@ -167,3 +167,36 @@ trumpet replay passed. Independent reviews closed both depth changes.
 
 The follow-up greeting run also passed all 12 tap checks across phone
 WebKit and Chromium desktop and tablet with Metal rendering.
+
+## 4 · Find my friend's home
+
+Here starts the meeting directly for a ground or flying friend.
+Change world opens the list for a different home or manual placement.
+Swimming keeps its water checks. A blocked position still opens the
+map. The narrow and landscape checks initially found a duplicate list
+and a second confirmation. A regression in the longer path also exposed
+a missing world name reference. After corrections, six discovery checks,
+22 focused phone journeys and a desktop keyboard return passed.
+
+| Width | Launch destination | Home | Worlds |
+| --- | --- | --- | --- |
+| 320 | ![Bird beside paper car](place320.jpg) | ![Continue and recent projects](home320.jpg) | ![Both saves visible](library320.jpg) |
+| 390 | ![Bird and car at launch](place390.jpg) | ![Two covers](home390.jpg) | ![Save list](library390.jpg) |
+
+The bird identifies the home even after the car arrives. Resting
+companions count. Chosen covers and favourites remain available.
+Compare the [original two cars](../day/16-home.jpg). In the first
+repeat the second row was clipped at 320 pixels. Both rows now fit.
+The [identity tests](../../../../../tests/playwright/fjordfall/save-identity.spec.ts),
+favourite and offline cover checks passed, plus both replay widths.
+Recognising these without help still needs a first-time player.
+
+### Keep the names I chose
+
+The repeat exports contain Creation 1 and Creation 2. Only a conflicting
+default copy receives the next available number. Independent review
+reproduced two missed paths, a retained draft launched twice and a
+swimmer entering a saved island. Both now use the same naming rule.
+All 65 focused tests passed. Explicit companion names bypass numbering.
+An older drawing carries only a name. A deliberate name identical to
+an inferred default can still be ambiguous. No save migration was added.

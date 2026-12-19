@@ -58,7 +58,6 @@ for (const [width, height] of [[480, 320], [320, 568]]) {
         const current = button(page, 'Here · Fjordfall');
         await expect(current).toBeInViewport({ ratio: 1 });
         await current.click();
-        await button(page, 'Meet companion').click();
         await button(page, 'My companion').click();
         await button(page, 'Decorate house').click();
         await expect(button(page, 'Save home')).toBeVisible();
@@ -73,6 +72,7 @@ test('distinguish the 3D workshop and find other worlds for a friend', async ({ 
     await expect(button(page, 'Create')).toContainText('3D', { timeout: 2000 });
     await button(page, 'Bring to life').click();
     await button(page, 'Make a friend').click();
+    await expect(button(page, 'All worlds')).toHaveCount(0);
     await button(page, 'Change world').click();
     await expect(button(page, 'All worlds')).toBeFocused();
     await expect(button(page, 'All worlds')).toBeInViewport({ ratio: 1 });

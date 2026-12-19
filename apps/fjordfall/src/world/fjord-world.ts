@@ -122,11 +122,28 @@ export function projectName(landscape: string, worlds: readonly FjordWorld[]) {
 export function createWorld(id: string): FjordWorld {
     return { version: 1, landscape: 'cove', name: 'Fjordfall', id, sketch: createSketch(), objects: [] };
 }
+function nextCreationName(world: FjordWorld) {
+    const taken = new Set(world.objects.map((item) => item.name));
+    let number = world.objects.length + 1;
+    while (taken.has('Creation ' + number)) {
+        number++;
+    }
+    return 'Creation ' + number;
+}
+export function nameLaunchCopy(copy: WorldObject, origin: FjordWorld | undefined, destination: FjordWorld) {
+    const { name } = copy;
+    if (!origin || !/^Creation [1-9]\d*$/.test(name) || !destination.objects.some((item) => item.name === name)) {
+        return copy;
+    }
+    // A retained draft can still carry the number of its first placement.
+    const retained = origin.objects.some((item) => item.name === name);
+    return retained || name === nextCreationName(origin) ? { ...copy, name: nextCreationName(destination) } : copy;
+}
 export function createObject(world: FjordWorld, id: string, point: GroundPoint): WorldObject {
     return {
         ...point,
         id,
-        name: 'Creation ' + (world.objects.length + 1),
+        name: nextCreationName(world),
         sketch: bakedSketch(world.sketch),
         turns: 0,
         forward: 0,

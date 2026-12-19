@@ -174,6 +174,7 @@ test('name a travelling companion and distinguish the local Follow choice', asyn
     await button(page, 'Make a friend').click();
     await page.getByLabel('Companion name').fill('Pebble');
     await picture(page, 'choose-home');
+    await button(page, 'Change world').click();
     await button(page, 'Fjordfall · 0 objects').click();
     await expect(page.getByRole('dialog').getByRole('button', { name: 'Place in world', exact: true })).toHaveCount(0);
     await button(page, 'Meet companion').click();

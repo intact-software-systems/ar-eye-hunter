@@ -85,7 +85,7 @@ function proposeTravelMoves(studio: Studio, source: WorldObject, origin: FjordWo
         const fallback = move === 'Fly' ? 'Sky Islands' : 'Grasslands';
         for (const destination of [origin, fallback] as const) {
             const target = typeof destination === 'string' ? createLaunchWorld(studio, destination) : destination;
-            const trial = prepareLaunch({ source: model, kind, destination: target, nextId: studio.nextId });
+            const trial = prepareLaunch({ source: model, origin, kind, destination: target, nextId: studio.nextId });
             if (typeof trial !== 'string' && 'world' in trial) {
                 const reason = resolveDestinationReason(origin, destination, 'No clear start here. ');
                 offers.push({ move, model, destination, world: trial.world, item: trial.item, reason });

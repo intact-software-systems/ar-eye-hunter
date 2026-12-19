@@ -17,8 +17,7 @@ test('a hand-drawn companion grows through play and remembers its bloom without 
             'Make 3D',
             'Bring to life',
             'Make a friend',
-            'Fjordfall · 0 objects',
-            'Meet companion',
+            'Here · Fjordfall',
             'My companion',
             'Personality',
             'Grow together'

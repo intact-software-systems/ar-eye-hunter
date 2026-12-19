@@ -192,6 +192,7 @@ test('Companion keeps the chosen home in reach and restores each step in short l
     const home = button(page, 'Fjordfall · 0 objects');
     const back = button(page, 'Back');
     await expect(back).toBeFocused();
+    await button(page, 'Change world').click();
     await home.click({ trial: true, timeout: 3000 });
     await page.getByLabel('Companion name').fill('Finn');
     await button(page, 'My worlds').click();
@@ -222,6 +223,8 @@ test('Companion keeps the chosen home in reach and restores each step in short l
     await expect(button(page, 'My worlds')).toHaveAttribute('aria-pressed', 'true');
     expect(await home.evaluate((node) => node.getBoundingClientRect().top)).toBeCloseTo(homeTop, 0);
     await expect(page.getByLabel('Companion name')).toHaveValue('Finn');
+    await back.click();
+    await expect(button(page, 'Here · Fjordfall')).toBeVisible();
     await back.click();
     await expect(button(page, 'Make a friend')).toBeFocused();
     await page.keyboard.press('Enter');

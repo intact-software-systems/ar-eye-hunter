@@ -5,7 +5,9 @@ import {
     type ReactNode
 } from 'react';
 
+import { Thumbnail } from '../rules/target-picker.tsx';
 import type { FjordWorld } from '../world/fjord-world.ts';
+import type { Studio } from '../world/studio.ts';
 import { savedWorldLabel } from './favourites/world-favourites.ts';
 import {
     FavouriteNotice,
@@ -16,6 +18,7 @@ import { LandscapePreview } from './landscape-preview.tsx';
 import { landscapes, type Terrain } from './landscapes.ts';
 import { MeetResidents, ResidentPortrait } from './resident-choice.tsx';
 import { residentFor, type ResidentName } from './residents.ts';
+import { resolveSaveIdentity, useSaveRoster } from './save-identity.ts';
 import { starterTerrain, swimStarter } from './starter-terrain.ts';
 import './world-choices.css';
 
@@ -23,6 +26,7 @@ const allLandscapes = landscapes.map(starterTerrain);
 const swimmingLandscapes = (['Archipelago', 'Fjordfall', 'Snowlands', 'Sky Islands'] as const).map(swimStarter);
 
 interface ChoiceProps {
+    readonly identity?: ReturnType<typeof resolveSaveIdentity>;
     readonly neighbour?: ResidentName;
     readonly label: string;
     readonly terrain?: Terrain;
@@ -33,6 +37,7 @@ interface ChoiceProps {
 }
 
 interface ChoiceList {
+    readonly studio: Studio;
     readonly children?: ReactNode;
     readonly residentChoice?: { readonly busy: boolean; readonly meet: boolean; };
     readonly worlds: readonly FjordWorld[];
@@ -105,12 +110,14 @@ interface SavedChoiceProps {
 
 function SavedChoice({ choices, world, clear, returnFocus }: SavedChoiceProps) {
     const { worlds, checkWater, current, locked, open, chooseArea } = choices;
+    const identity = resolveSaveIdentity(world, useSaveRoster(choices.studio));
     const label = savedWorldLabel(worlds, world, checkWater ? current : undefined);
     const disabled = locked && (current !== world.id || !!checkWater);
     const water = clear === undefined ? 'Checking water…' : clear ? 'Clear water' : 'No clear water';
     return (
         <div className="saved-world">
             <WorldChoice
+                identity={identity}
                 current={!checkWater && world.id === current}
                 label={label}
                 terrain={world.terrain}
@@ -133,16 +140,25 @@ function SavedChoice({ choices, world, clear, returnFocus }: SavedChoiceProps) {
     );
 }
 
-function WorldChoice({ label, terrain, disabled, select, water, neighbour, current }: ChoiceProps) {
+function WorldChoice({ identity, label, terrain, disabled, select, water, neighbour, current }: ChoiceProps) {
     return (
         <button
             aria-label={label}
             aria-current={current || undefined}
             onClick={select}
-            aria-description={neighbour ? 'Meet ' + neighbour : water}
+            aria-description={neighbour
+                ? 'Meet ' + neighbour
+                : [identity?.label, water].filter(Boolean).join(' · ') || undefined}
             disabled={disabled}
         >
-            {terrain && <LandscapePreview terrain={terrain} />}
+            {identity
+                ? (
+                    <div className="save-preview">
+                        <Thumbnail item={identity.item} fit />
+                        <small className="save-badge">{identity.label}</small>
+                    </div>
+                )
+                : terrain && <LandscapePreview terrain={terrain} />}
             {current && <small>Current world</small>}
             <span>{label}</span>
             {neighbour && (

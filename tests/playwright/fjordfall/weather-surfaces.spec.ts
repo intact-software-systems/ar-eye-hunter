@@ -48,7 +48,7 @@ for (const weather of ['Snow', 'Rain'] as const) {
     test(weather + ' collects on a dark companion without covering its face', async ({ page }) => {
         await openWeather(page, weather, 'Blank world');
         await page.getByRole('banner').getByRole('button', { name: 'Draw', exact: true }).click();
-        for (const label of ['Make 3D', 'Bring to life', 'Make a friend', 'Weather · 0 objects', 'Meet companion']) {
+        for (const label of ['Make 3D', 'Bring to life', 'Make a friend', 'Here · Weather']) {
             await button(page, label).click();
         }
         await expect(button(page, 'My companion')).toBeVisible();
@@ -86,7 +86,7 @@ async function openWeather(
         mimeType: 'application/json',
         buffer: Buffer.from(JSON.stringify(fixture))
     });
-    await expect(button(page, 'Worlds')).toHaveText('Weather');
+    await expect(button(page, 'Worlds').getByText('Weather', { exact: true })).toBeAttached();
 }
 
 async function photograph(page: Page, subject: 'tracks' | 'puddles' | 'companion') {

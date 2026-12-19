@@ -9,6 +9,7 @@ import { followingCompanion, type CompanionMovement } from '../../play/travellin
 import { inside } from '../../terrain/voxel-world.ts';
 import {
     createWorld,
+    nameLaunchCopy,
     type FjordWorld,
     type GroundPoint,
     type WorldObject
@@ -64,6 +65,8 @@ export interface Launch extends LaunchCopy {
 }
 
 interface LaunchInput {
+    /** Omit for an explicitly named companion, even when its name matches the workshop default. */
+    readonly origin?: FjordWorld;
     readonly companion?: CompanionMovement;
     readonly source: WorldObject;
     readonly destination: FjordWorld;
@@ -72,7 +75,7 @@ interface LaunchInput {
 }
 
 export function prepareLaunch(
-    { source, destination, kind, nextId, companion }: LaunchInput
+    { source, origin, destination, kind, nextId, companion }: LaunchInput
 ): Launch | LaunchSearch | string {
     if (destination.game) {
         return 'Choose a world without an active game.';
@@ -99,7 +102,7 @@ export function prepareLaunch(
     if (!copy.right) {
         return copy.left!;
     }
-    const model = copy.right.objects[0];
+    const model = nameLaunchCopy(copy.right.objects[0], origin, destination);
     const active = ability ? setAbility(model, ability, true) : model;
     const pending = kind === 'Bird' && active.abilities && !source.abilities?.enabled.some(isTravelControl)
         ? { ...active, abilities: { ...active.abilities, horn: false, lights: false } }

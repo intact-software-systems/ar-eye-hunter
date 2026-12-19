@@ -18,8 +18,7 @@ async function openTricks(page: Page) {
             'Make 3D',
             'Bring to life',
             'Make a friend',
-            'Fjordfall · 0 objects',
-            'Meet companion',
+            'Here · Fjordfall',
             'My companion',
             'Tricks'
         ]
@@ -139,8 +138,7 @@ test('copy my own boot with reduced motion, replay a missed turn and celebrate t
             'Make 3D',
             'Bring to life',
             'Make a friend',
-            'Fjordfall · 0 objects',
-            'Meet companion',
+            'Here · Fjordfall',
             'My companion',
             'Tricks'
         ]

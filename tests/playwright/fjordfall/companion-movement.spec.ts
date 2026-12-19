@@ -19,8 +19,7 @@ test('give a hand-drawn boot flight and remember its movement after reload', asy
     await button(page, 'Fly').click();
     await expect(button(page, 'Fly')).toHaveAttribute('aria-pressed', 'true');
     await picture(page, 'fly-choice');
-    await button(page, 'Fjordfall · 0 objects').click();
-    await button(page, 'Meet companion').click();
+    await button(page, 'Here · Fjordfall').click();
     await expect(button(page, 'My companion')).toBeVisible();
     await picture(page, 'flying');
     await button(page, 'Free flight').click();

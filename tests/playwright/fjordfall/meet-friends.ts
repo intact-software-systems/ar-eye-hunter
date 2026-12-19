@@ -5,8 +5,7 @@ import { button } from './studio-controls.ts';
 export async function meet(page: Page, name?: string) {
     await page.goto('/#studio');
     await drawTrout(page, name);
-    await button(page, 'Fjordfall · 0 objects').click();
-    await button(page, 'Meet companion').click();
+    await button(page, 'Here · Fjordfall').click();
     await button(page, 'My companion').click();
     await expect(button(page, 'Manage')).toBeEnabled();
 }
@@ -25,5 +24,6 @@ export async function prepareSecondFriend(page: Page) {
         await button(page, name).click();
     }
     await drawTrout(page, 'Pebble');
+    await button(page, 'Change world').click();
     await page.getByRole('button', { name: /^Save .*Fjordfall · 0 objects$/ }).click();
 }

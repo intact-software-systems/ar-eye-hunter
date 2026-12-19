@@ -185,6 +185,7 @@ function PlayChoices(
             />
             <div style={{ display: detail ? 'none' : 'contents' }}>
                 <WorldChoices
+                    studio={studio}
                     key={featured ? 'featured' : 'worlds'}
                     residentChoice={residents}
                     worlds={view.worlds}

@@ -18,8 +18,7 @@ test('a walk with my drawing earns one shell for its home and keeps its tricks o
             'Make 3D',
             'Bring to life',
             'Make a friend',
-            'Fjordfall · 0 objects',
-            'Meet companion',
+            'Here · Fjordfall',
             'My companion',
             'Tricks'
         ]
@@ -48,7 +47,7 @@ test('a walk with my drawing earns one shell for its home and keeps its tricks o
         mimeType: 'application/json',
         buffer: Buffer.from(JSON.stringify(cove))
     });
-    await expect(button(page, 'Worlds')).toHaveText('Cove');
+    await expect(button(page, 'Worlds').getByText('Cove', { exact: true })).toBeAttached();
     await page.clock.install({ time: start });
     await page.reload();
     await button(page, 'Enter world').click();

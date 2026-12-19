@@ -6,6 +6,7 @@ import { swimStarter } from '../terrain/starter-terrain.ts';
 import { lagoonSites, type SwimClearance } from '../terrain/swimming-water.ts';
 import {
     createWorld,
+    nameLaunchCopy,
     projectName,
     type FjordWorld,
     type GroundPoint,
@@ -106,14 +107,16 @@ export function prepareIsland({ studio, item, selected }: IslandInput, destinati
         return { error: 'No clear water for this swimmer. Go back and choose another world.' };
     }
     const { terrain, fit } = result;
-    const source = { ...createWorld(studio.snapshot().world.id), objects: [item] };
+    const { world, worlds } = studio.snapshot();
+    const source = { ...createWorld(world.id), objects: [item] };
     const copy = copyWorld(source, new Map(), () => studio.nextId());
     if (!copy.right) {
         return { error: copy.left };
     }
     const smaller = fit.scale < (item.scale ?? 1);
+    const [drawing] = copy.right.objects;
     const fish = {
-        ...copy.right.objects[0],
+        ...(typeof destination === 'string' ? drawing : nameLaunchCopy(drawing, world, destination)),
         ...fit.sites[0].water,
         ...(smaller ? { scale: fit.scale } : {}),
         solid: false
@@ -122,7 +125,7 @@ export function prepareIsland({ studio, item, selected }: IslandInput, destinati
         fit,
         size: smaller ? fit.scale * 100 + '%' : undefined,
         island: typeof destination === 'string'
-            ? { ...copy.right, terrain, name: projectName(terrain.landscape, studio.snapshot().worlds), objects: [] }
+            ? { ...copy.right, terrain, name: projectName(terrain.landscape, worlds), objects: [] }
             : destination,
         fish
     };

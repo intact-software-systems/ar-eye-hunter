@@ -207,15 +207,17 @@ test('reopen identical drawings offline by the same visible save label after rec
 
     const projects = page.getByRole('region', { name: 'Recent projects' }).getByRole('button');
     await expect(projects).toHaveCount(2);
-    const [recent, previous] = await projects.allInnerTexts();
+    const names = projects.locator('bdi');
+    const [recent, previous] = await names.allInnerTexts();
+    await expect(projects.last()).toHaveAccessibleDescription('On paper');
     expect(previous).not.toBe(recent);
     expect(previous).not.toContain(older.id);
     await expect(projects.last()).toHaveAccessibleName('Open ' + previous);
     await activate(projects.last());
     expect((await worldFile(page)).world).toEqual(older);
     await button(page, 'Home').click();
-    await expect(projects.first()).toHaveText(previous);
-    await expect(projects.last()).toHaveText(recent);
+    await expect(names.first()).toHaveText(previous);
+    await expect(names.last()).toHaveText(recent);
 
     await activate(button(page, 'Choose world'));
     const saves = page.getByRole('region', { name: 'My worlds' });

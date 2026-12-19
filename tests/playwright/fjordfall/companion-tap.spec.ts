@@ -14,8 +14,7 @@ for (const movement of ['Ground', 'Fly', 'Swim', 'Visiting']) {
                 'Bring to life',
                 'Make a friend',
                 movement === 'Visiting' ? 'Ground' : movement,
-                movement === 'Swim' ? 'Archipelago' : 'Fjordfall · 0 objects',
-                'Meet companion'
+                ...(movement === 'Swim' ? ['Archipelago', 'Meet companion'] : ['Here · Fjordfall'])
             ]
         ) {
             await button(page, name).click();

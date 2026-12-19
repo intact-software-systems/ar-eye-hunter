@@ -63,9 +63,9 @@ dialog:has(.world-choices):not(:where(.adventure-chooser)) {
 }
 .world-choices {scroll-padding-top: 58px;}
 .saved-world {position: relative;display: grid;min-width:0;}
-.saved-world > button:first-child { min-height: 112px; justify-content: flex-start; }
-.saved-world > button:first-child span { padding-right: 44px; min-height: 38px; text-align:left; }
-.saved-world > button:first-child small { padding-right: 44px; text-align:left; }
+.saved-world > button:first-child { min-height: 112px; justify-content: flex-start; padding-bottom: 54px; }
+.saved-world > button:first-child span { text-align:center; }
+.saved-world > button:first-child small { text-align:center; }
 .world-entry { display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:6px; }
 .world-entry > button:first-child {overflow-wrap:anywhere;}
 .world-entry button.world-star,.saved-world button.world-star {
@@ -88,3 +88,8 @@ dialog:has(.world-choices):not(:where(.adventure-chooser)) {
 .saved-world:has(> .choose-area) { gap: 6px; grid-template-rows: 1fr 44px; }
 .saved-world:has(> .choose-area) .world-star { bottom: 56px; }
 .saved-world > .choose-area { color: var(--mint); padding: 4px; }
+
+.save-preview { display:flex; align-items:center; flex-wrap:wrap; justify-content:center; gap:4px; }
+.save-preview svg, .world-entry svg { flex:none; width:40px; height:40px; }
+.save-preview .save-badge { padding:0; text-align:center; }
+.save-badge { display:block; font-weight:700; font-size:13px; color:var(--mint); line-height:1.25; }

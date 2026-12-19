@@ -12,21 +12,21 @@ interface ActionProps extends Pick<LaunchChoice, 'model' | 'source' | 'destinati
     readonly studio: Studio;
 }
 
-export function LaunchActions({ children, model, source, trial, studio, destination, findWater }: ActionProps) {
-    const { companion } = trial;
-    const dry = companion === 'Swim' && trial.surface !== 'Water';
+export function useLaunchRelease(studio: Studio) {
     const view = studio.snapshot();
     const choice = useSyncExternalStore(studio.companion.subscribe, studio.companion.snapshot);
-    const warning = useId();
-    const another = companion && !!choice.bond;
     const locked = view.busy || view.status !== 'Saved' || view.draftSaving;
-    const launch = launchInstructions(trial);
-    function release(play: boolean) {
-        if (locked || studio.snapshot().busy) {
+    const friendLocked = locked || choice.busy;
+    function release(
+        { source, model, destination }: Pick<LaunchChoice, 'source' | 'model' | 'destination'>,
+        trial: Launch,
+        play: boolean
+    ) {
+        if (trial.companion ? friendLocked : locked) {
             return;
         }
         void releaseCreation(studio, {
-            companion,
+            companion: trial.companion,
             source,
             model,
             destination,
@@ -35,12 +35,24 @@ export function LaunchActions({ children, model, source, trial, studio, destinat
             play
         });
     }
+    return { locked, friendLocked, release, another: !!choice.bond };
+}
+export const friendNotice = 'Your other friend keeps their home, tricks and personality.';
+
+export function LaunchActions(props: ActionProps) {
+    const { children, trial, studio, findWater } = props;
+    const { companion } = trial;
+    const dry = companion === 'Swim' && trial.surface !== 'Water';
+    const { locked, friendLocked, release, another: hasFriend } = useLaunchRelease(studio);
+    const warning = useId();
+    const another = companion && hasFriend;
+    const launch = launchInstructions(trial);
     return (
         <>
             <div className="launch-content">
                 {children}
                 <small>
-                    {launch.hint} Your original stays in {view.world.name}.{' '}
+                    {launch.hint} Your original stays in {studio.snapshot().world.name}.{' '}
                     {!companion && 'Place in world opens the copy in Build without playing.'}
                 </small>
                 {trial.item.disabledRules?.length
@@ -51,20 +63,21 @@ export function LaunchActions({ children, model, source, trial, studio, destinat
                 {(another || dry) && (
                     <small id={warning}>
                         {dry && 'On land your companion waits until you reach water. '}
-                        {another &&
-                            'Your other friend keeps their home, tricks and personality.'}
+                        {another && friendNotice}
                     </small>
                 )}
-                {dry && <button disabled={locked || choice.busy} onClick={findWater}>Find water</button>}
+                {dry && <button disabled={friendLocked} onClick={findWater}>Find water</button>}
                 <button
                     aria-describedby={another || dry ? warning : undefined}
-                    disabled={locked || (!!companion && choice.busy)}
+                    disabled={companion ? friendLocked : locked}
                     className="primary"
-                    onClick={() => release(true)}
+                    onClick={() => release(props, trial, true)}
                 >
                     {launch.action}
                 </button>
-                {!companion && <button disabled={locked} onClick={() => release(false)}>Place in world</button>}
+                {!companion && (
+                    <button disabled={locked} onClick={() => release(props, trial, false)}>Place in world</button>
+                )}
             </div>
         </>
     );

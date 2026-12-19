@@ -7,7 +7,7 @@ async function meet(page: Page) {
         await button(page, name).click();
     }
     await page.getByLabel('Companion name').fill('Pebble');
-    for (const name of ['Fjordfall · 0 objects', 'Meet companion', 'My companion', 'Personality']) {
+    for (const name of ['Here · Fjordfall', 'My companion', 'Personality']) {
         await button(page, name).click();
     }
 }

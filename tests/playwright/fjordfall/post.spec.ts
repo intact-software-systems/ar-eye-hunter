@@ -19,6 +19,7 @@ async function meetCourier(page: Page) {
         await button(page, name).click();
     }
     await page.getByLabel('Companion name').fill('River');
+    await button(page, 'Change world').click();
     await button(page, 'Fjordfall · 1 object').click();
     for (const name of ['Meet companion', 'My companion', 'My friends']) {
         await button(page, name).click();

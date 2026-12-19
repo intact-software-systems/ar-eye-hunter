@@ -21,8 +21,7 @@ test('a curious friend notices an invention but leaves it alone', async ({ page 
             'Make 3D',
             'Bring to life',
             'Make a friend',
-            'Fjordfall · 1 object',
-            'Meet companion'
+            'Here · Fjordfall'
         ]
     ) {
         await button(page, name).click();

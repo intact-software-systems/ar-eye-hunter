@@ -141,8 +141,7 @@ async function meetCompanion(page: Page) {
             'Bring to life',
             'Make a friend',
             'Fly',
-            'Fjordfall · 0 objects',
-            'Meet companion',
+            'Here · Fjordfall',
             'Edit world',
             'Worlds',
             'Home'

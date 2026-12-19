@@ -31,6 +31,7 @@ test('a saved porch lantern warms the grass in front of the companion home at ni
             'Make 3D',
             'Bring to life',
             'Make a friend',
+            'Change world',
             'Fjordfall · 0 objects',
             'Move forward',
             'Move forward',

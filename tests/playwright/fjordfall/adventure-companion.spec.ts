@@ -25,8 +25,13 @@ async function invite(page: Page, movement: 'Fly' | 'Swim') {
     await button(page, 'Make a friend').click();
     await page.getByLabel('Companion name').fill('Scout');
     await button(page, movement).click();
-    await button(page, 'Fjordfall · 0 objects').click();
-    await button(page, 'Meet companion').click();
+    if (movement === 'Swim') {
+        await button(page, 'Fjordfall · 0 objects').click();
+        await button(page, 'Meet companion').click();
+    }
+    else {
+        await button(page, 'Here · Fjordfall').click();
+    }
     await button(page, 'My companion').click();
     await expect(button(page, 'Send home')).toBeEnabled();
     await button(page, 'Close').click();

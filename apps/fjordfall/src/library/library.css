@@ -151,12 +151,13 @@ dialog:has(.worlds-heading) {
     display: grid;
     flex: none;
     gap: 8px;
-    max-height: 168px;
+    max-height: 196px;
     overflow: auto;
     margin: -4px;
     padding: 4px;
 }
 .worlds-saves .world-entry > button:first-child {
+    font-size: 14px; padding: 5px; gap: 6px;
     text-align: left;
     justify-content: flex-start;
 }
