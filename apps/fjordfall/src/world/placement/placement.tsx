@@ -7,6 +7,7 @@ import {
 } from 'react';
 
 import { Depth } from '../../drawing/depth.tsx';
+import { computeSize, computeVolume } from '../../drawing/extrusion.ts';
 import { ChallengeGoalContext } from '../../drawing/guide/challenge-hints.tsx';
 import type { FjordWorld, GroundPoint, WorldObject } from '../fjord-world.ts';
 import { computeFootprint } from '../geometry/footprint.ts';
@@ -111,7 +112,7 @@ function PlacementAdjustments({ studio, item }: { studio: Studio; item: WorldObj
     );
 }
 
-function WaterDepth({ studio, item }: { studio: Studio; item: WorldObject; }) {
+function WaterDepth({ studio, item, spots }: Omit<SpotToolsProps, 'aligned'>) {
     const { world, companions } = studio.snapshot();
     if (!canLower(item) || companions?.length) {
         return null;
@@ -121,12 +122,19 @@ function WaterDepth({ studio, item }: { studio: Studio; item: WorldObject; }) {
     if (!depth && height >= 0) {
         return null;
     }
+    const size = computeSize(computeVolume(item.sketch), item.scale);
+    const submerged = Math.ceil(size.height * 10 + 1) / 10;
     return (
         <div className="row">
-            <small>{height < 0 ? -height + ' m below water' : 'Water depth · ' + depth + ' m'}</small>
+            <small>{height < 0 ? 'Base · ' + -height + ' m deep' : 'Water depth · ' + depth + ' m'}</small>
             <button onClick={() => studio.preview({ ...item, height: height < 0 ? 0 : -depth })}>
                 {height < 0 ? 'Raise to surface' : 'Lower to bottom'}
             </button>
+            {height > -submerged && (
+                <button onClick={() => spots.snap('Water', [], -submerged)}>
+                    Hide underwater
+                </button>
+            )}
         </div>
     );
 }
@@ -209,9 +217,10 @@ function useSpotSearch(studio: Studio, item: WorldObject) {
     const { world, companions } = studio.snapshot();
     const [result, report] = useState<SpotResult>();
     const current = result?.item === item ? result : undefined;
-    const preferred = item.swim ? 'Water' : result?.surface ?? 'Land';
-    function snap(surface: Surface, skip: readonly GroundPoint[] = []) {
-        const next = findSpot(world, { pending: item, companions, gridSnap: studio.gridSnap, skip }, surface);
+    const preferred = item.swim || (item.height ?? 0) < 0 ? 'Water' : result?.surface ?? 'Land';
+    function snap(surface: Surface, skip: readonly GroundPoint[] = [], height = item.height) {
+        const pending = height === undefined ? item : { ...item, height };
+        const next = findSpot(world, { pending, companions, gridSnap: studio.gridSnap, skip }, surface);
         if (typeof next === 'string') {
             report({ item, surface, message: next, visited: [] });
             return;
@@ -258,7 +267,7 @@ function SpotTools({ studio, item, aligned, spots }: SpotToolsProps) {
                     </button>
                 ))}
             </div>
-            <WaterDepth studio={studio} item={item} />
+            <WaterDepth studio={studio} item={item} spots={spots} />
             {!!current?.visited.length && (
                 <button
                     disabled={saving}

@@ -15,6 +15,7 @@ import {
     spawnPad,
     type Footprint
 } from '../geometry/footprint.ts';
+import { computeWaterDepth } from '../geometry/placement-bounds.ts';
 import { createTerrainFitCheck } from './create-terrain-fit-check.ts';
 
 export const surfaces = ['Land', 'Road', 'Water', 'Air'] as const;
@@ -50,12 +51,17 @@ export function findSpot(
         return 'Choose Water for a swimming creation.';
     }
     const heights = members.map((item) => item.height ?? 0);
-    const lift = (surface === 'Air' ? 4 : 0) - Math.min(...heights);
+    const depth = surface === 'Water' && members.length === 1 ? Math.max(0, -heights[0]) : 0;
+    const lift = (surface === 'Air' ? 4 : -depth) - Math.min(...heights);
     if (Math.max(...heights) + lift > 64) {
         return 'Lower the group before lifting it into the air.';
     }
 
-    const clear = createClearanceCheck(world, surface, { members, clearAhead: search.clearAhead ?? 0 });
+    const fits = createClearanceCheck(world, surface, { members, clearAhead: search.clearAhead ?? 0 });
+    const box = depth ? computeFootprint(pending) : undefined;
+    function clear(point: GroundPoint) {
+        return fits(point) && (!box || computeWaterDepth(world.terrain, { ...box, x: point.x, z: point.z }) >= depth);
+    }
     const height = heights[0] + lift;
     if (exact) {
         return clear(pending)
@@ -79,7 +85,8 @@ export function findSpot(
             return { ...pending, x, z, height };
         }
     }
-    return 'No clear ' + surface.toLowerCase() + ' spot within ' + radius + ' m. Try another area.';
+    const goal = depth ? 'deeper water' : surface.toLowerCase();
+    return 'No clear ' + goal + ' spot within ' + radius + ' m. Try another area.';
 }
 
 // A building needs one level foundation, even where individual pieces would fit on different terraces.

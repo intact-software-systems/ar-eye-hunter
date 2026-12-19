@@ -4,6 +4,7 @@ import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout
 import { createPlayObjects } from '../../../../apps/fjordfall/src/play/session/create-play-objects.ts';
 import { createTerrain, type TerrainMaterial } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { findSpot } from '../../../../apps/fjordfall/src/world/release/find-spot.ts';
 import { readWorldFile, validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 
 const edits: Record<string, TerrainMaterial> = {};
@@ -32,4 +33,13 @@ it('requires water under the entire footprint and rejects collisions even below 
         expect(validateWorld({ ...bay, objects: [{ ...treasure, ...patch }] }).join()).toMatch(/water/i);
     }
     expect(validateWorld({ ...submerged, objects: [treasure, { ...treasure, id: 'copy', height: -2.9 }] })).toContain('Objects cannot overlap.');
+});
+
+it('finds the nearest clear water at the requested depth without resurfacing the treasure', () => {
+    const pending = { ...treasure, x: 4 };
+    const moved = findSpot(bay, { pending }, 'Water');
+    expect(moved).toMatchObject({ height: -3 });
+    expect(typeof moved !== 'string' && validateWorld({ ...bay, objects: [moved] })).toEqual([]);
+    const impossible = findSpot(bay, { pending: { ...treasure, height: -6 } }, 'Water');
+    expect(impossible).toMatch(/deeper water/i);
 });

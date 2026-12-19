@@ -4,6 +4,7 @@
 .spot-options [aria-pressed=true] {color:var(--mint);background:var(--ui-selected, #19473f);border-color:var(--mint);}
 .spot-tools small {color:var(--soft);display:grid;gap:4px;}
 .inspector:has(.spot-tools) .row button {flex:1;}
+.inspector .spot-tools .row button {font-size:14px;padding:2px;line-height:1.15;}
 @media(max-width:700px){
  .inspector:has(.spot-tools){gap:8px;}
  .inspector:has(.spot-tools) h2 {font-size:16px;margin:0;}
@@ -98,3 +99,8 @@
 .build .inspector.collapsed .placement-recovery{flex-direction:column;}
 .build .inspector.collapsed .placement-recovery button {display:none;}
 .build .view-tools select[aria-label="Placement angle"] {appearance:none;height:44px;text-align:center;}
+
+@media(min-width:701px){
+    .studio.build .inspector.collapsed > .placement-actions {display:block;}
+    .studio.build .inspector.collapsed .placement-actions .row {flex-direction:column;align-items:stretch;}
+}

@@ -29,3 +29,54 @@ yet the whole chest is above the surface.
 ![Water finding the surface](before320water.jpg)
 ![Second item preview](before390house.jpg)
 ![Positioning an invention](before390machine.jpg)
+
+## Placement replay · using the intended sites
+
+The second run uses the same browser profiles and reduced motion.
+I imported a small shore with six original voxel drawings through Worlds.
+Three were landmarks. The other three could be picked up and moved with
+Reposition. Counts include camera checks and confirmation, exclude import,
+and count each coordinate as one field edit. These are scripted checks of
+what is possible. They do not measure how long a first-time player needs
+to discover the actions.
+
+| Intent | Observation |
+| --- | --- |
+| 04 Bird | Finch → Reposition → Air → X −5, Z 1 → Focus → zoom out three times → Hide tools → Place. Nine taps and two fields. A separate phone check switched to Right, zoomed out three times and returned to 3D. Export recorded height 4 m over Spruce. No sustained flight tested. |
+| 06 Car | Buggy → Reposition → Road → X 0, Z 8 → Place. Four taps and two fields. After Enter world → Drive Buggy, forward faced the bridge. The 320 screenshot shows 29 km/h. Separately, Try nearby road recovered a blocked turn and Next road spot offered a different valid position without saving it. |
+| 07 Treasure | Lower to bottom reached only 1 m in the shallows. The 2 m drawing still showed above the water. Added Hide underwater, which moved the base to −2.1 m at (0, 26.5). After placing, raising and cancelling, the exported object still had its original depth after reload, with no swim setting. |
+| 08 House | Cottage → Reposition → X 5.5, Z 1 → Focus → zoom out twice → Hide tools → Place. Seven taps and two fields. Export confirmed both neighbours and the tree were unchanged. The front faces open ground. No walk-through of the door tested. |
+| 15 Invention | At 390 and desktop, tested pivot rehearsal, attachment, placement on Road, then reopening the attached part and choosing Spin. That verifies access after placement. A complete sweep past a neighbouring obstacle still needs a separate check. |
+
+![Finch above Spruce](site320bird.jpg)
+![Side view of clearance](site320side.jpg)
+![Returning to the same creation after placement](site320arrival.jpg)
+![The gap between neighbours](site320house.jpg)
+![First drive towards the bridge](site320drive.jpg)
+![Water controls in the shallow channel](after320water.jpg)
+![A deeper spot for the whole drawing](after320hidden.jpg)
+
+### Decisions from the replays
+
+* Dragging empty space pans. Dragging the preview near an edge moves the
+  view with it. A tap still aims at a point. The Angle control provides
+  side, overhead and 3D inspection. These are camera presets.
+* Hide tools keeps Place and Cancel on screen. The canvas expands to
+  320 × 472, 390 × 748 or 1254 × 699. Subtracting the 290 × 56 camera
+  strip leaves roughly 74% of the smallest portrait screen and 84% at
+  390. With tools open the canvas remains much smaller. A regression
+  test caught a partially clipped depth button at 320. Compact padding
+  now keeps the full target visible. Recovery actions stay inside the
+  open tools to prevent a tap on the map firing a newly appeared button.
+* The short arrival message offers Move again and Undo placement for
+  seven seconds, retiring on world or selection changes. Reposition
+  remains available afterwards. This confirms placement. It does not provide
+  evidence of a successful save or a simulated first flight.
+* Negative height now stores the base below a level water surface for
+  single stationary scenery. Every occupied column must have enough
+  water. Collision checks still apply. Existing nonnegative heights keep
+  their meaning. Older builds may reject worlds with underwater objects.
+  Raise the object before adding movement or grouping it.
+
+The phone checks exercise WebKit emulation and keyboard-assisted driving.
+Physical touch, unaided discovery, and sustained frame rate are unmeasured.

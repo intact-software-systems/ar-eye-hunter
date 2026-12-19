@@ -9,12 +9,17 @@ test('sink stationary treasure, reposition and cancel without changing its saved
     await drawInQuickWorld(page, 'Archipelago');
     await button(page, 'Draw mine').click();
     await fillSquare(page);
-    for (const label of ['Make 3D', 'Place in world', 'Water', 'Lower to bottom']) {
+    for (const label of ['Make 3D', 'Place in world', 'Water']) {
         await button(page, label).click();
     }
+    await expect(button(page, 'Hide underwater')).toBeInViewport({ ratio: .98 });
+    await button(page, 'Lower to bottom').click();
     const height = page.getByRole('spinbutton', { name: 'Height (m)' });
+    const shallow = Number(await height.inputValue());
+    await button(page, 'Hide underwater').click();
     const depth = Number(await height.inputValue());
-    expect(depth).toBeLessThan(0);
+    expect(depth).toBeLessThan(shallow);
+    expect(depth).toBeLessThan(-2);
     await page.getByLabel('Placement angle').selectOption('Top');
     await button(page, 'Hide tools').click();
     const canvas = page.getByLabel('Fjordfall landscape');
