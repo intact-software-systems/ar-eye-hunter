@@ -52,6 +52,19 @@ describe('computeRtcRepairTargetAdmission for a granted publication', () => {
         }
     );
 
+    it('refuses any target of a message that carries no frozen audience under a receiver receipt, a subscriber included', () => {
+        const input = { ...toInput(createRoom({ d: PUBLISH_AND_SUBSCRIBE }), 'd'), frozenRecipientPeerIds: undefined };
+        expect(computeRtcRepairTargetAdmission(input).left).toEqual({ kind: 'outside-frozen-audience' });
+    });
+
+    it.each(['subtree', 'hop'] as const)(
+        'admits a hop of a message that carries no frozen audience under a %s receipt, reading no subscribe grant',
+        (receiptMode) => {
+            const input = { ...toInput(createRoom({}), 'd'), frozenRecipientPeerIds: undefined, servedRecipientPeerIds: undefined, receiptMode };
+            expect(computeRtcRepairTargetAdmission(input).right).toBe('admitted');
+        }
+    );
+
     it('keeps both recipient checks for a repair that tracks no receipt: only hop receipts target relays', () => {
         expect(computeRtcRepairTargetAdmission({ ...toInput(createRoom({ c: SUBSCRIBE_ONLY }), 'd'), receiptMode: 'none' }).left)
             .toEqual({ kind: 'outside-frozen-audience' });
@@ -107,6 +120,14 @@ describe('computeRtcRepairTargetAdmission for an ordinary room send', () => {
         'refuses a hop outside the frozen audience under a %s receipt whose copy names only peers outside that audience',
         (receiptMode) => {
             const input = { ...toOrdinaryInput('d'), receiptMode, servedRecipientPeerIds: ['d'] };
+            expect(computeRtcRepairTargetAdmission(input).left).toEqual({ kind: 'outside-frozen-audience' });
+        }
+    );
+
+    it.each(['subtree', 'hop'] as const)(
+        'refuses a hop outside the frozen audience under a %s receipt whose copy states no recipients it serves',
+        (receiptMode) => {
+            const input = { ...toOrdinaryInput('d'), receiptMode, servedRecipientPeerIds: undefined };
             expect(computeRtcRepairTargetAdmission(input).left).toEqual({ kind: 'outside-frozen-audience' });
         }
     );

@@ -31,27 +31,34 @@ export interface RtcRepairTargetRefusal {
 /**
  * A repair never widens the audience its origin froze and signed: it targets a frozen recipient, or under a `hop` or
  * `subtree` receipt a hop whose copy serves one, which may be a pure relay asking a copy for its subtree (R-S2c-ii-9).
- * A message that carries no frozen audience keeps the room-membership check its repair planning makes, and a granted
- * one is refused. A granted publication is repaired only while the responder's own snapshot holds its room's authority,
- * and toward a recipient only while its live session's principal still holds `subscribe` there (S3-R8), so a revoked
- * subscriber gets no copy. The receiver's own admission stays the backstop for a stale responder.
+ * A message that carries no frozen audience keeps the room-membership check its repair planning makes; a granted one is
+ * refused unless the repair tracks a `hop` or `subtree` receipt. A granted publication is repaired only while the
+ * responder's own snapshot holds its room's authority, and toward a recipient only while its live session's principal
+ * still holds `subscribe` there (S3-R8), so a revoked subscriber gets no copy. The receiver's own admission stays the
+ * backstop for a stale responder.
  */
 export function computeRtcRepairTargetAdmission(
     input: RtcRepairTargetAdmissionInput
 ): Either<RtcRepairTargetRefusal, 'admitted'> {
-    if (input.granted && !hasRoomAuthority(input)) {
+    if (!input.granted) {
+        return isInFrozenAudience(input)
+            ? Either.ofRight('admitted')
+            : Either.ofLeft({ kind: 'outside-frozen-audience' });
+    }
+    const { snapshot } = input;
+    if (snapshot === null || !hasRoomAuthority(snapshot, input.nowEpochMs)) {
         return Either.ofLeft({ kind: 'no-authority' });
     }
     if (!isInFrozenAudience(input)) {
         return Either.ofLeft({ kind: 'outside-frozen-audience' });
     }
-    return !input.granted || isHopReceipt(input.receiptMode) || isSubscribeHolder(input)
+    return isHopReceipt(input.receiptMode) || isSubscribeHolder(snapshot, input)
         ? Either.ofRight('admitted')
         : Either.ofLeft({ kind: 'no-subscribe-grant' });
 }
 
-function hasRoomAuthority({ snapshot, nowEpochMs }: RtcRepairTargetAdmissionInput): boolean {
-    return snapshot !== null && resolveRoomObservationDenial(snapshot.group, snapshot, nowEpochMs) === undefined;
+function hasRoomAuthority(snapshot: GroupSnapshot, nowEpochMs: number): boolean {
+    return resolveRoomObservationDenial(snapshot.group, snapshot, nowEpochMs) === undefined;
 }
 
 function isInFrozenAudience(input: RtcRepairTargetAdmissionInput): boolean {
@@ -60,11 +67,15 @@ function isInFrozenAudience(input: RtcRepairTargetAdmissionInput): boolean {
         return !input.granted || isHopReceipt(input.receiptMode);
     }
     return frozenRecipientPeerIds.includes(input.targetPeerId) ||
-        (isHopReceipt(input.receiptMode) && servedRecipientPeerIds !== undefined && servedRecipientPeerIds.length > 0);
+        (isHopReceipt(input.receiptMode) &&
+            servedRecipientPeerIds?.some((peerId) => frozenRecipientPeerIds.includes(peerId)) === true);
 }
 
-function isSubscribeHolder({ snapshot, topicId, targetPeerId, nowEpochMs }: RtcRepairTargetAdmissionInput): boolean {
-    return snapshot !== null && computeGrantedSubscribeHolders(snapshot, topicId, nowEpochMs).has(targetPeerId);
+function isSubscribeHolder(
+    snapshot: GroupSnapshot,
+    { topicId, targetPeerId, nowEpochMs }: RtcRepairTargetAdmissionInput
+): boolean {
+    return computeGrantedSubscribeHolders(snapshot, topicId, nowEpochMs).has(targetPeerId);
 }
 
 function isHopReceipt(receiptMode: ALAckAlgo): boolean {
