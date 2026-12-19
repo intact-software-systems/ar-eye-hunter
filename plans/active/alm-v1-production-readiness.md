@@ -1382,7 +1382,7 @@ Notes on the rows that need them:
   overlapping handlers (ruled 2026-12-16) are limits entries under Delivery and repeats.
 - **R28.** [Reproduced: red unit tests, 2026-12-18.] Nothing renews a work claim while its handler
   or its batch runs, so one held past the 10 s lease is swept and run again, and its own release is
-  dropped. Queue item 41. In progress in #1203 (D1112).
+  dropped. Queue item 41. Built in #1203 (D1117).
 
 ### 5.2 Security and trust
 
@@ -4213,7 +4213,7 @@ and added one row to the matrix.
     2026-12-18 and 2026-12-19 (a 60 s hold ceiling; renewal stops at the rows' end, then half a lease before it).
     Built in #1203: `ALWorkLoop` renews every live claim at half the lease through one queue write,
     a lost claim is skipped, aborted and counted
-    ([D1112](../../docs/decisions/alm/d962-onwards.md#d1112)). Unblocked by: nothing. Meets:
+    ([D1117](../../docs/decisions/alm/d962-onwards.md#d1117)). Unblocked by: nothing. Meets:
     `packages/shared/alm/work/` and the three queue stores.
 
 ### Notes for the maintainer, not queued

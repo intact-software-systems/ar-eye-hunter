@@ -152,7 +152,7 @@ export async function releaseObservedResourceInboxEntries(
 /**
  * Every renewal in one statement: each row still reserved as observed gets a reservation start on the database's
  * clock, the clock its reservations stamp and its lease sweep compares against, while its expiry falls after
- * `outliveMs` from that start, the caller's new lease end and its margin (D1112, rulings 9 and 10); a row missing from
+ * `outliveMs` from that start, the caller's new lease end and its margin (D1117, rulings 9 and 10); a row missing from
  * the answer moved, or would expire by that bound.
  */
 export async function renewObservedResourceInboxReservations(

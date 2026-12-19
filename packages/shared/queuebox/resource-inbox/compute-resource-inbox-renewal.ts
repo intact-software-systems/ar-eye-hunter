@@ -28,7 +28,7 @@ export function toValidatedResourceInboxRenewals(observed: readonly ResourceEntr
  * The row with its reservation renewed at `renewedAt`, or undefined where the claim is lost: the row is gone, no
  * longer RESERVED exactly as the claim observed it, or expired by `outliveTs` past the renewal. The caller names a
  * span past its new lease end, so the claim lapses while the row lives and another owner can still take it (rulings 9
- * and 10, D1112); a row expiring at that bound itself is refused, since it is expired from that instant.
+ * and 10, D1117); a row expiring at that bound itself is refused, since it is expired from that instant.
  */
 export function computeResourceInboxRenewal(
     current: ResourceEntry | undefined,

@@ -26,7 +26,7 @@ const AL_WORK_TIMEOUT_SWEEP_SHARE_DIVISOR = 4;
 
 /**
  * The margin a renewed claim's row must outlive its new lease end by, as a divisor of the lease: half a lease (ruling
- * 10, D1112). A refused renewal then leaves another owner more than half a lease, and at most a lease, of the row to
+ * 10, D1117). A refused renewal then leaves another owner more than half a lease, and at most a lease, of the row to
  * recover it in.
  */
 const AL_WORK_RENEWAL_RECOVERY_MARGIN_DIVISOR = 2;
