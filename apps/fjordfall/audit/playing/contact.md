@@ -48,3 +48,27 @@ first measured zero distance. Moving one radius now rolls each tyre one
 radian and a brake holds it still under body lean. A hand-edited clip
 keeps its own timing. The focused run passed 38 unit checks, 15 WebKit
 journeys and both Chromium replays.
+
+## Ride with me
+
+| [Chair before](movement/chair-Walk.webm) | [Creature before](movement/imaginary-Walk.webm) |
+| --- | --- |
+| ![Riding the seat](chair-Walk.jpg) | ![Between two ears](imaginary-Walk.jpg) |
+
+The original chair balanced the pilot on its backrest. The first
+[seat test](../../../../packages/tests/fjordfall/scene/explorer/seated-pilot.test.ts)
+found a floating speck at 7.5 units. The new seat scores neighbouring
+supports on wide drawings and picks the seat at 3.75. Narrow drawings
+still favour the high roof. **Bring to life → Drive → Rider** lets the
+player choose another side or reach higher or lower in preview.
+The [phone check](../../../../tests/playwright/fjordfall/rider.spec.ts)
+first found no Rider controls. It now keeps both choices after takeoff,
+landing and exit on a 320 × 568 viewport.
+
+The two stills show the turn before the final bump adjustment.
+Both Small and Tall riders initially stayed upright after a bump.
+The follow-up measures a brief tilt and return to level while the seat
+stays attached. Reduced motion skips both tilt effects. These are grip
+poses, without hand tracking against a drawn handle. 104 explorer and
+travel unit cases and six WebKit journeys passed. Three matched
+Chromium captures completed, including the bicycle as a third check.

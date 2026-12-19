@@ -95,7 +95,7 @@ export class ExplorerModel extends THREE.Group {
 
     pose(
         seconds: number,
-        options: ExplorerPose & { pilot?: 'Fly' | 'Drive'; }
+        options: ExplorerPose & { pilot?: 'Fly' | 'Drive'; grip?: 'Auto' | 'Low' | 'High'; }
     ) {
         const { walking, reduced, context, gesture } = options;
         const time = reduced ? 0 : seconds;
@@ -105,7 +105,7 @@ export class ExplorerModel extends THREE.Group {
         this.scarf.rotation.set(-.72 - Math.abs(wind) * .45, 0, wind * (.9 + .15 * Math.sin(time * 5)));
         this.gaze.scale.y = Math.min(1, .12 + Math.abs(time % 3.7 - 2.8) * 11);
         if (options.pilot) {
-            this.pilot(options.pilot === 'Fly', time);
+            this.pilot(options.pilot === 'Fly', time, options.grip);
             return;
         }
         if (context?.swimming) {
@@ -127,7 +127,7 @@ export class ExplorerModel extends THREE.Group {
         }
     }
 
-    private pilot(flying: boolean, time: number) {
+    private pilot(flying: boolean, time: number, grip?: 'Auto' | 'Low' | 'High') {
         const lean = flying ? -.27 : -.05;
         // Tilt the coat about the hips. Rest the backs of the boots on the roof.
         this.figure.position.set(0, (4 - this.hip) * this.figure.scale.y, 0);
@@ -136,7 +136,11 @@ export class ExplorerModel extends THREE.Group {
         this.head.rotation.x = -lean + .035 * Math.sin(time * 3);
         this.scarf.rotation.x = flying ? -1.45 + .1 * Math.sin(time * 8) : -.95;
         for (const [index, leg] of this.legs.entries()) {
-            this.arms[index].rotation.set(flying ? 1.5 : 1.2, 0, sides[index] * .12);
+            this.arms[index].rotation.set(
+                grip === 'High' ? 1.8 : grip === 'Low' ? .85 : flying ? 1.5 : 1.2,
+                0,
+                sides[index] * .12
+            );
             leg.thigh.rotation.x = Math.PI / 2;
         }
     }

@@ -41,6 +41,10 @@ export function pilotSeat(mesh: CreationMesh) {
     const size = bounds.getSize(new THREE.Vector3());
     const span = Math.max(size.x, size.y, size.z);
     const scale = Math.min(1 / mesh.root.scale.x, .4 * span / 1.45);
+    const side = mesh.item.pilotFit?.side ?? 'Auto';
+    if (side === 'Left' || side === 'Right') {
+        center.x += size.x * (side === 'Left' ? -.32 : .32);
+    }
     const position = new THREE.Vector3();
     const point = new THREE.Vector3();
     const opposite = new THREE.Vector3();
@@ -57,7 +61,18 @@ export function pilotSeat(mesh: CreationMesh) {
         owner.getVertexPosition(corner, point);
         owner.getVertexPosition(corner + 2, opposite);
         point.lerp(opposite, .5).add(piece.pivot);
-        let score = Math.hypot(point.x - center.x, point.z - center.z) + 2 * (bounds.max.y - point.y);
+        // On wide drawings use the broad seat under the rider, even if a
+        // backrest or an isolated speck reaches higher than the seat.
+        const high = side === 'Auto' && size.x < 2 ? 2 : .22;
+        let score = Math.hypot(point.x - center.x, point.z - center.z) + high * (bounds.max.y - point.y);
+        if (side === 'Auto' && size.x >= 2) {
+            for (const dx of [-1, 1]) {
+                const neighbour = roof.get(column + dx);
+                if (!neighbour || Math.abs(neighbour.row - row) > 2) {
+                    score += span * .35;
+                }
+            }
+        }
         for (const step of [-1, 1, -stride, stride]) {
             if (roof.get(column + step)?.row !== row) {
                 score += 1.5 * BLOCK_SIZE;

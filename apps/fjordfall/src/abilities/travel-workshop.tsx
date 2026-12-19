@@ -147,6 +147,15 @@ export function TravelWorkshop(props: TravelWorkshopProps) {
             recordPainting({ ...painting, item: next, forward: next.forward });
         }
     }
+    function fit(pilotFit: NonNullable<WorldObject['pilotFit']>) {
+        if (typeof model === 'string') {
+            return;
+        }
+        change({ ...model, pilotFit });
+        if (painting) {
+            recordPainting({ ...painting, item: { ...painting.item, pilotFit } });
+        }
+    }
     function face(forward: number) {
         if (typeof model === 'string') {
             return;
@@ -212,7 +221,7 @@ export function TravelWorkshop(props: TravelWorkshopProps) {
             {typeof model === 'string'
                 ? <p role="alert">{model}</p>
                 : (
-                    <div className="recipe-editor" data-compare={!!comparison}>
+                    <div className="recipe-editor" data-compare={!!comparison || !back}>
                         <MotionPreview
                             studio={studio}
                             item={model}
@@ -274,6 +283,47 @@ export function TravelWorkshop(props: TravelWorkshopProps) {
                                     </>
                                 )
                                 : <TravelTools {...{ original, name, model }} change={changeKit} physics={!!back} />}
+                            {back && (
+                                <details className="travel-physics">
+                                    <summary>Rider</summary>
+                                    <label>
+                                        Seat
+                                        <select
+                                            value={model.pilotFit?.side ?? 'Auto'}
+                                            onChange={(event) => {
+                                                const side = event.target.value;
+                                                if (
+                                                    side === 'Auto' || side === 'Left' || side === 'Centre' ||
+                                                    side === 'Right'
+                                                ) {
+                                                    fit({ side, grip: model.pilotFit?.grip ?? 'Auto' });
+                                                }
+                                            }}
+                                        >
+                                            <option>Auto</option>
+                                            <option>Left</option>
+                                            <option>Centre</option>
+                                            <option>Right</option>
+                                        </select>
+                                    </label>
+                                    <label>
+                                        Grip height
+                                        <select
+                                            value={model.pilotFit?.grip ?? 'Auto'}
+                                            onChange={(event) => {
+                                                const grip = event.target.value;
+                                                if (grip === 'Auto' || grip === 'Low' || grip === 'High') {
+                                                    fit({ side: model.pilotFit?.side ?? 'Auto', grip });
+                                                }
+                                            }}
+                                        >
+                                            <option>Auto</option>
+                                            <option>Low</option>
+                                            <option>High</option>
+                                        </select>
+                                    </label>
+                                </details>
+                            )}
                             {(stale || error) && (
                                 <small role="alert">{stale ? 'Drawing changed. Reopen the preview.' : error}</small>
                             )}

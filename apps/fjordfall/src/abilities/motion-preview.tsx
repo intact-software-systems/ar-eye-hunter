@@ -26,7 +26,8 @@ export function MotionPreview({ studio, item, choice, label }: MotionPreviewProp
             if (run.complete && seconds) {
                 run = new AbilityDemo(world, item, choice);
             }
-            scene.play(run.advance(seconds, scene.aspect), seconds);
+            const pilot = choice === 'Drive' || choice === 'Fly' ? choice : undefined;
+            scene.play(run.advance(seconds, scene.aspect), seconds, { pilot });
             if (!seconds) {
                 scene.freezePreview();
             }

@@ -38,3 +38,48 @@ it('hides the pilot when there is nothing to sit on', () => {
     expect(pilot.visible).toBe(false);
     vehicle.dispose();
 });
+
+it('rests on a broad chair seat instead of a raised backrest or floating speck', () => {
+    const grid = boot.sketch.grid.map((_, i) => {
+        const x = i % 64, y = Math.floor(i / 64);
+        return Number((x >= 13 && x <= 20 && y >= 9 && y <= 54) || (x >= 13 && x <= 51 && y >= 30 && y <= 36) || (x === 32 && y === 5));
+    });
+    const item = { ...boot, sketch: { ...boot.sketch, grid } };
+    const seat = (pilotFit?: { side: 'Left' | 'Right'; grip: 'Low'; }) => {
+        const vehicle = new CreationMesh({ ...item, pilotFit }, paint);
+        vehicle.build();
+        const rider = new SeatedPilot(defaultExplorer, vehicle);
+        rider.sit(0, false, false);
+        const point = rider.position.clone();
+        vehicle.dispose();
+        return point;
+    };
+    const automatic = seat();
+    expect(automatic.y).toBeCloseTo(2.5 * boot.scale!);
+    expect(Math.abs(automatic.x)).toBeLessThan(.5);
+    expect(seat({ side: 'Left', grip: 'Low' }).x).toBeLessThan(-1);
+    expect(seat({ side: 'Right', grip: 'Low' }).x).toBeGreaterThan(1);
+});
+
+it.each(['Small', 'Tall'] as const)('keeps a %s rider seated through turns and settles after a bump', (body) => {
+    const vehicle = new CreationMesh({ ...boot, pilotFit: { side: 'Centre', grip: 'High' } }, paint);
+    vehicle.build();
+    const rider = new SeatedPilot({ ...defaultExplorer, body }, vehicle);
+    rider.sit(0, false, false);
+    expect(rider.getObjectByName('Sleeve')!.rotation.x).toBeGreaterThan(1.5);
+    vehicle.root.position.y += .15;
+    rider.sit(.05, false, false);
+    const upright = new THREE.Vector3(0, 1, 0);
+    const lean = () => upright.clone().applyQuaternion(rider.quaternion).distanceTo(upright);
+    expect(lean()).toBeGreaterThan(.01);
+    for (let step = 2; step < 20; step++) {
+        rider.sit(.05 * step, false, false);
+    }
+    expect(lean()).toBeLessThan(.001);
+    vehicle.root.rotation.y = .14;
+    rider.sit(1, false, true);
+    expect(lean()).toBeGreaterThan(.01);
+    rider.sit(1.05, true, true);
+    expect(lean()).toBeCloseTo(0);
+    vehicle.dispose();
+});

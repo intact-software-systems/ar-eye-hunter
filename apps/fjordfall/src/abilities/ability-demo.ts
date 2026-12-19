@@ -128,7 +128,12 @@ export class AbilityDemo {
         const subject = this.result === 'Teleport' ? actor : pose;
         const bottom = frame.occupied ? pose.y + this.size.bottom : Math.min(subject.y + this.size.bottom, actor.y);
         const top = frame.occupied
-            ? bottom + this.size.height + (source.abilities?.rideable ? 1.8 : 0)
+            ? bottom + this.size.height +
+                (source.abilities?.rideable
+                    ? 1.8
+                    : this.name === 'Fly' || this.name === 'Drive'
+                    ? Math.min(1.8, Math.max(this.size.width, this.size.height, this.size.depth) * .5)
+                    : 0)
             : Math.max(subject.y + this.size.bottom + this.size.height, actor.y + 1.8);
         const centre = frame.occupied ? subject : { x: (subject.x + actor.x) / 2, z: (subject.z + actor.z) / 2 };
         const bounds = frame.occupied

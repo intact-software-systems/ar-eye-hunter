@@ -192,6 +192,7 @@ export const worldObject = record({
     villagePart: { enum: villageParts },
     scale: { type: 'number', minimum: .5, maximum: 2 },
     height: { type: 'number', minimum: 0, maximum: 64 },
+    pilotFit: record({ side: { enum: ['Auto', 'Left', 'Centre', 'Right'] }, grip: { enum: ['Auto', 'Low', 'High'] } }),
     rideFeel: { enum: ['Light', 'Heavy'] },
     travelDesign: {
         anyOf: [
