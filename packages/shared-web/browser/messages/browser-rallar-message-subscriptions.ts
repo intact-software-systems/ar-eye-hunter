@@ -284,12 +284,12 @@ export class BrowserRallarMessageSubscriptions {
             }
             await handOver.turn.settled;
         }
-        let failed = false;
+        // Each listener is tried once and handles its own errors: one that throws is logged, and the message counts as
+        // notified. A later hand-over waits for this one, so an ordered lane never hands the next message beside it.
         await notifyConcurrentListeners(listeners, message, (error) => {
-            failed = true;
             console.error('Error notifying Rallar message listener', error);
         });
-        handOvers.finish(handOver, failed ? 'failed' : 'done');
+        handOvers.finish(handOver);
     }
 
     /** The clock the inbound runtime judges a hand-over deadline by; it throws once the connect is gone. */

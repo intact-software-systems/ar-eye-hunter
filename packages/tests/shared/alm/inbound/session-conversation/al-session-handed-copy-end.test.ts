@@ -161,6 +161,43 @@ describe('a session whose room or state events, not its message listeners, took 
         expect(notices.heard).toEqual([1, 2, 'delivery-unfinished 2-2', 3]);
     });
 
+    it.each(STORAGES)('on %s, tells it unfinished when the consumer returned after the lifetime and every completion write was lost', async (storage) => {
+        const losing = { completions: 0 };
+        const hold = createHold(2);
+        const notices = createHoldingPage(`handed-events-lost-${storage}`, storage, hold, {
+            handsToMessageListeners: false,
+            overrides: {
+                commitDeliveryCompletion: async (commit, completion) => completion.seq === 2 && losing.completions-- > 0 ? 'conflict' : await commit(completion)
+            }
+        });
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await runUntil(notices.page, 0);
+        setPageTime(notices.page, 3_750);
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: 1_250 });
+        await admit(notices.page, { seq: 3, priorSeq: 2 });
+        await runUntil(notices.page, 7_750);
+        losing.completions = 3;
+        hold.end();
+        await runUntil(notices.page, 9_000);
+
+        expect(notices.heard).toEqual([1, 2, 'handled 2', 'delivery-unfinished 2-2', 3]);
+    });
+
+    it.each(STORAGES)('on %s, tells it unfinished when the consumer returned after the copy\'s rows ended', async (storage) => {
+        const hold = createHold(2);
+        const notices = createHoldingPage(`handed-events-rows-ended-${storage}`, storage, hold, { handsToMessageListeners: false });
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await runUntil(notices.page, 0);
+        setPageTime(notices.page, 3_750);
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: 1_250 });
+        await admit(notices.page, { seq: 3, priorSeq: 2 });
+        await runUntil(notices.page, 16_000);
+        hold.end();
+        await runUntil(notices.page, 18_000);
+
+        expect(notices.heard).toEqual([1, 2, 'handled 2', 'delivery-unfinished 2-2', 3]);
+    });
+
     it.each(STORAGES)('on %s, tells it unfinished when the tab, connected again, claims it after the lifetime', async (storage) => {
         const failing = createNoticePage(`handed-events-reconnected-${storage}`, storage, {
             handsToMessageListeners: false,

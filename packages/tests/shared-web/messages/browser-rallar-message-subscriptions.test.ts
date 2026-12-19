@@ -230,49 +230,52 @@ describe('a tab processing each message it hands its app at most once', () => {
         expect(received).toEqual(['ws message-1']);
     });
 
-    it('frees a message whose listener failed, so the next hand-over runs it, and keeps it once that run returns', async () => {
+    it('tries each listener once: a listener that failed is logged, the message counts as notified, and no later copy runs any listener again', async () => {
         const fixture = createSubscriptionsFixture();
         const attempts: string[] = [];
         fixture.subscriptions.subscribe('ws', 'app.ask.v1', () => {
-            attempts.push('attempt');
-            if (attempts.length === 1) {
-                throw new Error('The app failed on this message');
-            }
+            attempts.push('failing');
+            throw new Error('The app failed on this message');
+        });
+        fixture.subscriptions.subscribe('ws', 'app.ask.v1', async () => {
+            attempts.push('succeeding');
+            await Promise.reject(new Error('The app rejected this message'));
+        });
+        fixture.subscriptions.subscribe('ws', 'app.ask.v1', () => {
+            attempts.push('sibling');
         });
         const message = toWsMessage('message-1', undefined);
         const reported = vi.spyOn(console, 'error').mockImplementation(() => {});
+        onTestFinished(() => reported.mockRestore());
 
         await fixture.deliver(message);
         await fixture.deliver(message);
-        await fixture.deliver(message);
-        reported.mockRestore();
+        await fixture.deliverRtc(message);
 
-        expect(attempts).toEqual(['attempt', 'attempt']);
+        expect(attempts).toEqual(['failing', 'succeeding', 'sibling']);
+        expect(reported).toHaveBeenCalledTimes(2);
     });
 
-    it('runs a second hand-over that waited once the first run failed, after that run ended', async () => {
+    it('ends a second hand-over that waited on a failing first run without running any listener', async () => {
         const fixture = createSubscriptionsFixture();
         const steps: string[] = [];
         const first = Promise.withResolvers<void>();
         fixture.subscriptions.subscribe('ws', 'app.ask.v1', async () => {
             steps.push('listener started');
-            if (steps.length === 1) {
-                await first.promise;
-                throw new Error('The app failed on this message');
-            }
+            await first.promise;
+            throw new Error('The app failed on this message');
         });
         const message = toWsMessage('message-1', undefined);
-        const reported = vi.spyOn(console, 'error').mockImplementation(() => {});
+        onTestFinished(vi.spyOn(console, 'error').mockImplementation(() => {}).mockRestore);
 
         const firstHandOver = fixture.deliver(message);
-        const secondHandOver = fixture.deliver(message);
+        const secondHandOver = fixture.deliver(message).then(() => steps.push('second hand-over ended'));
         await new Promise((resolve) => setTimeout(resolve, 0));
         expect(steps).toEqual(['listener started']);
         first.resolve();
         await Promise.all([firstHandOver, secondHandOver]);
 
-        expect(steps).toEqual(['listener started', 'listener started']);
-        reported.mockRestore();
+        expect(steps).toEqual(['listener started', 'second hand-over ended']);
     });
 
     it('ends a second hand-over that waited, so a lane\'s dispose does not hang, though the tab handed more messages than it remembers meanwhile', async () => {

@@ -11,8 +11,6 @@ export namespace AtMostOnceRuns {
         | Readonly<{ kind: 'run'; }>
         | Readonly<{ kind: 'done'; }>
         | Readonly<{ kind: 'running'; settled: Promise<void>; }>;
-
-    export type Outcome = 'done' | 'failed';
 }
 
 interface AtMostOnceRun {
@@ -23,15 +21,14 @@ const RUN: AtMostOnceRuns.Turn = { kind: 'run' };
 const DONE: AtMostOnceRuns.Turn = { kind: 'done' };
 
 /**
- * Runs each key to a done outcome at most once. A key runs one at a time: while its run is in progress a caller gets
- * a promise that settles when the run finishes, either way, and asks again. A failed run lets the key run again. A key
- * may also be noted as seen, which runs once like any other. Runs in progress are held apart from the bounded keys,
- * so none is forgotten and every waiter settles: they number at most the runs the callers hold open. Past `maxKeys`
- * the key settled or seen first is forgotten and may run again.
+ * Runs each key at most once. While its run is in progress a caller gets a promise that settles when the run
+ * finishes, and asks again. A key may also be noted as seen, which runs once like any other. Runs in progress are
+ * held apart from the bounded keys, so none is forgotten and every waiter settles: they number at most the runs the
+ * callers hold open. Past `maxKeys` the key done or seen first is forgotten and may run again.
  */
 export class AtMostOnceRuns<K> {
     private readonly running = new Map<K, AtMostOnceRun>();
-    private readonly settled: LatestRepository<K, 'seen' | AtMostOnceRuns.Outcome>;
+    private readonly settled: LatestRepository<K, 'seen' | 'done'>;
 
     constructor(config: AtMostOnceRuns.Config) {
         this.settled = new LatestRepository({ maxEntries: config.maxKeys });
@@ -51,10 +48,10 @@ export class AtMostOnceRuns<K> {
         return RUN;
     }
 
-    finish(key: K, outcome: AtMostOnceRuns.Outcome): void {
+    finish(key: K): void {
         const run = this.running.get(key);
         this.running.delete(key);
-        this.settled.set(key, outcome);
+        this.settled.set(key, 'done');
         run?.waiting?.resolve();
     }
 
@@ -65,7 +62,7 @@ export class AtMostOnceRuns<K> {
         }
     }
 
-    /** Whether the key was seen or begun and is still held, whatever came of it. */
+    /** Whether the key was seen or begun and is still held. */
     isKnown(key: K): boolean {
         return this.running.has(key) || this.settled.read(key) !== undefined;
     }

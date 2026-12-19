@@ -1037,6 +1037,16 @@ Both lanes expose:
 - `send(input)`
 - `onMessage(selector, listener)`
 
+A listener handles its own errors. Rallar tries each listener once per message
+per tab: a tab notifies a message once, to every listener of the carrier it
+arrived on that is subscribed at that moment. A listener that throws or rejects
+is logged, and the message counts as delivered; no later copy runs any listener
+again. A listener on the other carrier, or one added later, does not hear a
+message the tab already notified. A copy handed again while the listeners still
+run waits for them, so an ordered conversation never hands its next message
+beside them. The tab remembers the last 4,096 messages it notified, per session
+and in memory only ([ALM Limits](./rallar-alm-limits.md)).
+
 `messages.rtc.send` and `messages.ws.send` (lane sends) are at-least-once and
 volatile with a 30 s deadline: kept in the memory pair only, no IndexedDB. They
 track no receipt unless the send states `ack` (or `qos.ack`); without one,

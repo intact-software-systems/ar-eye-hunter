@@ -7,25 +7,14 @@ describe('at-most-once runs', () => {
         const runs = new AtMostOnceRuns<string>({ maxKeys: 4 });
 
         expect(runs.begin('a').kind).toBe('run');
-        runs.finish('a', 'done');
+        runs.finish('a');
 
         expect(runs.begin('a').kind).toBe('done');
         expect(runs.isKnown('a')).toBe(true);
         expect(runs.isKnown('b')).toBe(false);
     });
 
-    it('lets a key run again once its run failed, still remembering that it began', () => {
-        const runs = new AtMostOnceRuns<string>({ maxKeys: 4 });
-        runs.begin('a');
-        runs.finish('a', 'failed');
-
-        expect(runs.isKnown('a')).toBe(true);
-        expect(runs.begin('a').kind).toBe('run');
-        runs.finish('a', 'done');
-        expect(runs.begin('a').kind).toBe('done');
-    });
-
-    it('answers a key whose run is in progress with that run, settled once it finishes either way', async () => {
+    it('answers a key whose run is in progress with that run, settled once it finishes', async () => {
         const runs = new AtMostOnceRuns<string>({ maxKeys: 4 });
         runs.begin('a');
         const waiting = runs.begin('a');
@@ -38,19 +27,19 @@ describe('at-most-once runs', () => {
         await Promise.resolve();
         expect(settled).toEqual([]);
 
-        runs.finish('a', 'failed');
+        runs.finish('a');
         await waiting.settled;
         await again.settled;
 
         expect(settled).toEqual(['settled']);
-        expect(runs.begin('a').kind).toBe('run');
+        expect(runs.begin('a').kind).toBe('done');
     });
 
     it('holds at most its keys, the first begun leaving first', () => {
         const runs = new AtMostOnceRuns<string>({ maxKeys: 2 });
         for (const key of ['a', 'b', 'c']) {
             runs.begin(key);
-            runs.finish(key, 'done');
+            runs.finish(key);
         }
 
         expect(runs.isKnown('a')).toBe(false);
@@ -67,12 +56,12 @@ describe('at-most-once runs', () => {
         }
         for (const key of ['b', 'c', 'd']) {
             runs.begin(key);
-            runs.finish(key, 'done');
+            runs.finish(key);
         }
         const settled: string[] = [];
         void waiting.settled.then(() => settled.push('settled'));
 
-        runs.finish('a', 'done');
+        runs.finish('a');
         await Promise.resolve();
 
         expect(settled).toEqual(['settled']);
@@ -84,7 +73,7 @@ describe('at-most-once runs', () => {
         runs.begin('a');
         for (const key of ['b', 'c', 'd']) {
             runs.begin(key);
-            runs.finish(key, 'done');
+            runs.finish(key);
         }
 
         expect(runs.begin('a').kind).toBe('running');
@@ -97,7 +86,7 @@ describe('at-most-once runs', () => {
         expect(runs.isKnown('a')).toBe(true);
         expect(runs.begin('a').kind).toBe('run');
         runs.note('a');
-        runs.finish('a', 'done');
+        runs.finish('a');
         runs.note('a');
         expect(runs.begin('a').kind).toBe('done');
     });
