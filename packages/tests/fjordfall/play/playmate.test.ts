@@ -22,3 +22,12 @@ it('keeps a flying friend’s original fins without adding wings, including afte
     expect(isBond(bad)).toBe(false);
     expect(decodeStoredBond(bad).bond).toEqual({ world: 'sky', object: 'rocket', travelling: true, movement: 'Fly' });
 });
+
+it('restores a toy meeting only for a named toy and never combines it with a fixed spot', () => {
+    const moving = { ...game, byToy: true };
+    const save = { ...visitor, game: moving, friends: [peer] };
+    expect(decodeStoredBond(save).bond?.game).toEqual(moving);
+    for (const invalid of [{ ...moving, toy: null }, { ...moving, spot: { x: 2, z: 3 } }, { ...moving, byToy: 1 }]) {
+        expect(decodeStoredBond({ ...save, game: invalid }).bond).toEqual(visitor);
+    }
+});

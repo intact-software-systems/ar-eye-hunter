@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { button, picture, place } from './studio-controls.ts';
+import { button, fillSquare, picture, place } from './studio-controls.ts';
 
 test('start drawing from a walk, place a creation and return to the avatar', async ({ page }) => {
     await page.goto('/#studio');
@@ -71,4 +71,24 @@ test('keep quick building reachable with movement hints on a narrow touch screen
     await expect(page.getByRole('note', { name: 'Movement controls' })).toBeVisible();
     await button(page, 'Quick build').click({ timeout: 1500 });
     await expect(page.getByRole('dialog', { name: 'Quick build' })).toBeVisible();
+});
+
+test('preview a clear village spot before the first placement and respect later adjustments', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/');
+    for (const label of ['Choose world', 'Little Fjord Village', 'Quick build', 'Draw a creation', 'Draw mine']) {
+        await button(page, label).click();
+    }
+    await fillSquare(page);
+    await button(page, 'Make 3D').click();
+    await button(page, 'Place in world').click();
+    await expect(button(page, 'Place')).toBeEnabled({ timeout: 2000 });
+    const x = page.getByRole('spinbutton', { name: 'X', exact: true });
+    const z = page.getByRole('spinbutton', { name: 'Z', exact: true });
+    await x.fill('0');
+    await z.fill('6');
+    await expect(button(page, 'Place')).toBeDisabled();
+    await expect(z).toHaveValue('6');
+    await button(page, 'Land').click();
+    await expect(button(page, 'Place')).toBeEnabled();
 });

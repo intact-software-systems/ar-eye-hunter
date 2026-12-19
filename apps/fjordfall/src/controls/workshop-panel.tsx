@@ -20,6 +20,7 @@ import { Depth } from '../drawing/depth.tsx';
 import { Swatches } from '../drawing/drawing-tools.tsx';
 import { EditFace } from '../drawing/face-workshop.tsx';
 import { ChallengeGoalContext, useWorkshopStep } from '../drawing/guide/challenge-hints.tsx';
+import { isLittleFjordVillage } from '../games/little-fjord-village.ts';
 import { FinishDrawing } from '../materials/finish-drawing.tsx';
 import { MagicPaint } from '../materials/magic-paint.tsx';
 import { PatternStudio } from '../materials/pattern-studio.tsx';
@@ -39,6 +40,7 @@ import {
 } from '../world/build/brush-tools.tsx';
 import { PhysicalProperties } from '../world/build/physical-properties.tsx';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
+import { findSpot } from '../world/release/find-spot.ts';
 import type { Studio } from '../world/studio.ts';
 import { OutlineTools } from './outline-tools.tsx';
 import { DrawInSpace } from './profiles/draw-in-space.tsx';
@@ -339,6 +341,15 @@ function NewCreationActions(
         studio.beginPlacement('new');
         if (buildSpot && studio.snapshot().pending?.id === item.id) {
             studio.placeAt(buildSpot);
+            // The first spot ahead of the workshop can overlap the doorstep.
+            // Once the maker starts adjusting, leave the position entirely to them.
+            const { world, pending, companions, invalid } = studio.snapshot();
+            if (invalid && pending && !studio.room && isLittleFjordVillage(world)) {
+                const land = findSpot(world, { pending, companions, gridSnap: studio.gridSnap }, 'Land');
+                if (typeof land !== 'string') {
+                    studio.preview(land);
+                }
+            }
         }
     }
     return (
