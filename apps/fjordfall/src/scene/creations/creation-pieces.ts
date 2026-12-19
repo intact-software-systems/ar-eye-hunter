@@ -1,4 +1,7 @@
+import { jsonEquals } from '@shared/repository/state-utils.ts';
 import * as THREE from 'three';
+import { paintedWheelPair } from '../../abilities/travel-design.ts';
+import { createClip } from '../../parts/animation.ts';
 
 import { computeLooseMounts } from '../../drawing/block-mount.ts';
 import { BLOCK_SIZE, blockCenter, computeSize, type Volume } from '../../drawing/extrusion.ts';
@@ -25,6 +28,7 @@ export interface Piece {
     readonly part?: ObjectPart;
     readonly pivot: THREE.Vector3;
     readonly selected: boolean;
+    readonly wheelRadius?: number;
 }
 
 interface PieceAssembly {
@@ -39,6 +43,7 @@ interface PieceAssembly {
 
 export function createPieces({ item, tool, model, volume, material, wave, fineCurves }: PieceAssembly) {
     const pieces: Piece[] = [];
+    const wheels = paintedWheelPair(item);
     const remaining = volume.cells.slice();
     // Derive the contour before separating moving pieces so their joints stay unlit.
     const visible = tool?.isolate ? undefined : visibleSurface(volume, item.parts ?? []);
@@ -56,7 +61,12 @@ export function createPieces({ item, tool, model, volume, material, wave, fineCu
             pivot.fromArray(blockCenter(volume, joint)).multiplyScalar(BLOCK_SIZE);
         }
         surface.mesh.geometry.translate(-pivot.x, -pivot.y, -pivot.z);
-        pieces.push({ surface, part, pivot, selected });
+        // Only generated spins follow the road. Keep hand-edited tracks on their own clock.
+        const wheelRadius = part?.clip && wheels?.includes(part) &&
+                jsonEquals(part.clip, { ...createClip('Spin', 'z', part.travel), reverse: part.clip.reverse })
+            ? pivot.y * (item.scale ?? 1)
+            : undefined;
+        pieces.push({ surface, part, pivot, selected, wheelRadius });
         model.add(surface.mesh);
     };
     const selected = new Uint8Array(remaining.length);

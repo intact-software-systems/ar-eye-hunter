@@ -1,4 +1,5 @@
 import { abilityRules } from '../abilities/ability.ts';
+import { paintedWheelPair } from '../abilities/travel-design.ts';
 import { computeTravelSize } from '../abilities/travel-parts.ts';
 import { BLOCK_SIZE, blockCenter, computeSize, computeVolume } from '../drawing/extrusion.ts';
 import { fishProfile } from '../drawing/fish-profile.ts';
@@ -56,6 +57,7 @@ export class PlayObject {
     routine?: CompanionRoutine;
     inspection?: Inspection;
     swimTicks = 0;
+    readonly paintedTyres: boolean;
     groundMetres = 0;
     get flying() {
         return this.altitude >= .1 && !!this.item.abilities?.enabled.includes('Fly');
@@ -96,6 +98,7 @@ export class PlayObject {
 
     constructor(item: WorldObject, submarine = false) {
         this.submarine = submarine;
+        this.paintedTyres = !!item.abilities?.enabled.includes('Drive') && !!paintedWheelPair(item);
         this.placementHeight = item.height ?? 0;
         this.abilityRules = abilityRules(item);
         this.item = {
@@ -129,6 +132,9 @@ export class PlayObject {
                     }
                 }
             }
+        }
+        if (item.travelDesign?.wings) {
+            this.turn = new TurnFollower(this.box.yaw);
         }
         for (const part of item.parts ?? []) {
             if (part.ability === 'Follow turns' && !part.hidden) {

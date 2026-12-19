@@ -1,3 +1,4 @@
+import { paintMotion, wheelCentres } from '../../abilities/painted-motion.ts';
 import { motionConflict } from '../../abilities/recipes/motion-conflict.ts';
 import { createRecipe } from '../../abilities/recipes/motion-recipe.ts';
 import {
@@ -72,10 +73,30 @@ function proposeShore(studio: Studio, source: WorldObject, origin: FjordWorld): 
     return { move: 'Step ashore', destination, model: source, item: trial.item, world: trial.world, reason: '' };
 }
 
+// The quick route has no wheel chooser. Only fit fresh, unmarked drawings.
+function driveNow(studio: Studio, origin: FjordWorld, source: WorldObject) {
+    const model = proposeTravel(origin, source, 'Drive');
+    if (typeof model === 'string' || source.travelDesign || source.abilities?.enabled.includes('Drive')) {
+        return model;
+    }
+    const joints = wheelCentres(source);
+    if (!joints) {
+        return model;
+    }
+    const painted = paintMotion({
+        item: model,
+        name: 'Drive',
+        joints,
+        ids: [studio.nextId(), studio.nextId()],
+        forward: source.forward || 3
+    });
+    return typeof painted === 'string' ? model : painted;
+}
+
 function proposeTravelMoves(studio: Studio, source: WorldObject, origin: FjordWorld) {
     const offers: MoveOffer[] = [];
     for (const move of ['Fly', 'Drive', 'Walk', 'Crawl'] as const) {
-        const model = move === 'Fly' || move === 'Drive'
+        const model = move === 'Drive' ? driveNow(studio, origin, source) : move === 'Fly'
             ? proposeTravel(origin, source, move)
             : proposeGait(origin, source, move);
         if (typeof model === 'string') {

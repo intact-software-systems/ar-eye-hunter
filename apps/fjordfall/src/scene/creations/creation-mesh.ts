@@ -196,7 +196,12 @@ export class CreationMesh {
         const lean = reduced || pose.travel?.flying ? undefined : this.balance?.sample(pose, tick);
         for (const piece of this.pieces) {
             motion.apply(piece);
-            if (lean) {
+            if (piece.wheelRadius && pose.travel) {
+                piece.surface.mesh.rotation.z = reduced
+                    ? 0
+                    : pose.travel.metres / piece.wheelRadius * (piece.part?.clip?.reverse ? -1 : 1);
+            }
+            else if (lean) {
                 piece.surface.mesh.position.applyQuaternion(lean);
                 piece.surface.mesh.quaternion.premultiply(lean);
             }

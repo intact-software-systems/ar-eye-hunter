@@ -5,7 +5,7 @@ import {
     type Volume
 } from '../../drawing/extrusion.ts';
 import { fishProfile } from '../../drawing/fish-profile.ts';
-import type { PlayFrame } from '../../play/solo-play.ts';
+import type { SoloFrame } from '../../play/solo-play.ts';
 import { bellPulse } from '../../play/swimming/bell-pulse.ts';
 import { resolveSwimHeading } from '../../play/swimming/resolve-swim-heading.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
@@ -58,14 +58,14 @@ export class SwimWave {
     }
 
     private tick = -1;
-    private previous?: PlayFrame['poses'][number];
+    private previous?: SoloFrame['poses'][number];
     private phase = 0;
     private speed = 0;
     private turn = 0;
     reset() {
         this.previous = undefined;
     }
-    advance(pose: PlayFrame['poses'][number], tick: number) {
+    advance(pose: SoloFrame['poses'][number], tick: number) {
         const before = this.previous;
         const elapsed = (tick - this.tick) / 60;
         if (!before || elapsed < 0 || elapsed > .5) {

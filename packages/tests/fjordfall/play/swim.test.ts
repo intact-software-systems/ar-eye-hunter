@@ -439,6 +439,7 @@ it('uses the full drawing to follow a route but only visible blocks for interact
 
 it('pulses forward and coasts at the end of the stroke even without a decorative fin', () => {
     const jelly = { ...fish, swim: { ...fish.swim!, personality: 'Pulsing' as const } };
+    expect(validateWorld({ ...world, objects: [jelly] })).toEqual([]);
     const play = new SoloPlay({ ...world, objects: [jelly] });
     let last = play.advance(0, idleInput).poses[0];
     const strides = [];

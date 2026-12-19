@@ -70,7 +70,7 @@ export class VehicleMotion {
     }
     accept(driver: PlayObject, from: Footprint, box: Footprint) { // Measure the accepted segment before an impact changes the sign of the speed.
         const design = driver.item.travelDesign;
-        if ((design?.wheels || activeGait(driver.item)) && driver.altitude < .1) {
+        if ((design?.wheels || driver.paintedTyres || activeGait(driver.item)) && driver.altitude < .1) {
             driver.groundMetres += Math.sign(this.speed) * Math.hypot(box.x - from.x, box.z - from.z);
         }
         driver.box = box;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 import type { Gait } from '../../abilities/travel-design.ts';
+import { AREA, BLOCK_SIZE, GRID_SIZE, type Volume } from '../../drawing/extrusion.ts';
 import type { Terrain } from '../../terrain/landscapes.ts';
 import { StepSupport } from './step-support.ts';
 
@@ -22,6 +23,36 @@ export namespace JointedLegs {
         readonly flying: boolean;
         readonly terrain?: Terrain;
         readonly reduced: boolean;
+    }
+}
+
+// Two separate bottom runs are a stronger attachment hint than the outer
+// bounds of a raised trunk or tail. The travel frame faces local -X.
+export function walkingStance(volume: Volume, forward: number) {
+    if (forward % 2) {
+        return;
+    }
+    const row = volume.maxRow * GRID_SIZE;
+    const feet = new Set<number>();
+    volume.cells.forEach((ink, i) => {
+        const x = i % AREA - row;
+        if (ink && x >= 0 && x < GRID_SIZE) {
+            feet.add(x);
+        }
+    });
+    const origins: number[] = [];
+    for (let x = volume.minX; x <= volume.maxX; x++) {
+        if (!feet.has(x)) {
+            continue;
+        }
+        const left = x;
+        while (feet.has(x + 1)) {
+            x++;
+        }
+        origins.push((x + left - volume.minX - volume.maxX) * BLOCK_SIZE / 2 * (forward === 0 ? -1 : 1));
+    }
+    if (origins.length === 2) {
+        return origins.sort((a, b) => a - b);
     }
 }
 
@@ -50,7 +81,8 @@ export class JointedLegs {
 
     constructor(
         fit: { readonly clearance: number; readonly side: number; readonly length: number; },
-        gait: { readonly kind: Gait; readonly tint: number; }
+        gait: { readonly kind: Gait; readonly tint: number; },
+        stance?: readonly number[]
     ) {
         const { clearance: height, side, length } = fit;
         const { kind, tint } = gait;
@@ -72,7 +104,9 @@ export class JointedLegs {
                 }
             }
             else {
-                this.hips.push(new THREE.Vector3(0, 0, sign * (side * .72 + height * .24)));
+                this.hips.push(
+                    new THREE.Vector3(0, 0, stance?.[this.hips.length] ?? sign * (side * .72 + height * .24))
+                );
             }
         }
         this.support = new StepSupport(this.hips, height, this.crawling);

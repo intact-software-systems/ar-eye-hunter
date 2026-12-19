@@ -103,7 +103,7 @@ export function withTravelPart(
 export type TravelForm = 'Wings' | 'Wheels';
 
 // A saved drawing retains the wheel labels, pivots and clips, not the workshop's joint selections.
-function paintedWheelPair(item: WorldObject) {
+export function paintedWheelPair(item: WorldObject) {
     const wheels = item.parts?.filter((part) =>
         (part.name === 'Left wheel' || part.name === 'Right wheel') &&
         part.ability === 'Automatic' && part.axis === 'z' && part.clip?.name === 'Spin'

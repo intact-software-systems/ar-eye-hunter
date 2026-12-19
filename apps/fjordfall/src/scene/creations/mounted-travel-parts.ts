@@ -13,7 +13,7 @@ import type { SoloFrame } from '../../play/solo-play.ts';
 import type { Terrain } from '../../terrain/landscapes.ts';
 import type { TravelDesign, TravelPart } from '../../world/fjord-world.ts';
 import type { VoxelMesh } from '../voxel-mesh.ts';
-import { JointedLegs } from './jointed-legs.ts';
+import { JointedLegs, walkingStance } from './jointed-legs.ts';
 
 const foldAngle = Math.PI * .48;
 
@@ -78,7 +78,11 @@ export class MountedTravelParts {
         this.clearance = fit.clearance;
         this.scale = item.scale;
         if (fit.legs) {
-            this.legs = new JointedLegs(fit, fit.legs);
+            this.legs = new JointedLegs(
+                fit,
+                fit.legs,
+                fit.legs.kind === 'Walk' ? walkingStance(volume, item.forward) : undefined
+            );
             this.root.add(this.legs.mesh);
         }
         this.radius = fit.radius * item.scale;

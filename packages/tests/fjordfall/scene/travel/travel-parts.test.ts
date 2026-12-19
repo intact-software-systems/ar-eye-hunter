@@ -434,3 +434,16 @@ it('gathers before opening the wings and folds from the current angle on an earl
         paint.dispose();
     }
 });
+
+it('banks a player-flown drawing through reversals without needing a joint or a companion', () => {
+    const play = new SoloPlay({ ...world, objects: [boot] }, boot.id, { mode: 'workshop' });
+    function steer(turn: number) {
+        const input = { ...idleInput, turn, move: 1, lift: 1 };
+        const pose = play.advance(.2, input).poses[0];
+        expect(pose.travel?.flying).toBe(true);
+        return pose.turnDegrees!;
+    }
+    const first = steer(1);
+    expect(Math.abs(first)).toBeGreaterThan(1);
+    expect(steer(-1) * first).toBeLessThan(0);
+});

@@ -39,6 +39,7 @@ export function computePlayPoses(
             swimTicks,
             flying,
             groundMetres,
+            paintedTyres,
             routine,
             post,
             turn,
@@ -54,7 +55,7 @@ export function computePlayPoses(
         ...(solo && turn ? { turnDegrees: turn.degrees } : {}),
         ...(solo && (routine?.parcel || post) ? { parcel: routine?.parcel ?? post } : {}),
         ...(solo && (item.swimDesign || item.swim?.personality === 'Pulsing') ? { swimTicks } : {}),
-        ...(solo && item.travelDesign
+        ...(solo && (item.travelDesign || paintedTyres)
             ? {
                 travel: {
                     flying: flying ||
