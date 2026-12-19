@@ -5,6 +5,7 @@ import type { ALInboundMessageReference } from '../al-inbound-canonical-message.
 import type { ALInboundRuntimeDiagnosticsSink } from '../al-inbound-runtime-diagnostics.ts';
 import type { ALSessionConversationChange, ALSessionConversationStore } from './al-session-conversation-read.ts';
 import type { ALSessionConversation } from './al-session-conversation.ts';
+import { ALSessionToldChanges } from './al-session-told-changes.ts';
 import { computeALSessionLookAtMs, type ALSessionDueStep } from './compute-al-session-conversation.ts';
 
 /** How often a lane that is not told of every commit on its store (`listsEveryRound`) lists its conversations again. */
@@ -38,12 +39,6 @@ export namespace ALSessionLookMemory {
         /** The lane set this time itself, after a failure, a block or a lost commit, not from the record alone. */
         readonly waits: boolean;
     }
-
-    /** The newest change the lane was told of a track's record, and when, by the lane's count of changes told. */
-    export interface Told {
-        readonly commitNumber: number;
-        readonly toldAt: number;
-    }
 }
 
 /**
@@ -61,10 +56,7 @@ export namespace ALSessionLookMemory {
 export class ALSessionLookMemory {
     private readonly dependencies: ALSessionLookMemory.Dependencies;
     private readonly looks = new LatestRepository<string, ALSessionLookMemory.Look>();
-    /** The newest change told of each track since the list that last held or dropped it. */
-    private readonly told = new LatestRepository<string, ALSessionLookMemory.Told>();
-    /** How many changes the lane applied: a read or list started at a count keeps a track told of since. */
-    private toldCount = 0;
+    private readonly told = new ALSessionToldChanges();
     /** When the lane lists next; `undefined` lists at the next probe. */
     private nextListAtMs: number | undefined;
     private listedAtMs = Number.NEGATIVE_INFINITY;
@@ -111,13 +103,13 @@ export class ALSessionLookMemory {
      */
     rememberChange(change: ALSessionConversationChange, nowMs: number): void {
         for (const { trackKey, conversation } of change.written) {
-            if (this.tellNewer(trackKey, change.commitNumber)) {
+            if (this.told.tellNewer(trackKey, change.commitNumber)) {
                 const waiting = this.looks.read(trackKey);
                 this.rememberListed(trackKey, conversation, waiting && { ...waiting, lostCommit: false }, nowMs);
             }
         }
         for (const trackKey of change.removedTrackKeys) {
-            if (this.tellNewer(trackKey, change.commitNumber)) {
+            if (this.told.tellNewer(trackKey, change.commitNumber)) {
                 this.looks.delete(trackKey);
             }
         }
@@ -125,7 +117,7 @@ export class ALSessionLookMemory {
 
     /** The count of changes told so far: a read started now passes it to what it remembers. */
     getToldCount(): number {
-        return this.toldCount;
+        return this.told.getCount();
     }
 
     /**
@@ -138,7 +130,7 @@ export class ALSessionLookMemory {
         step: Pick<ALSessionDueStep, 'nextLookAtMs' | 'blocked'>,
         tellAtMs: number | undefined
     ): void {
-        if (this.wasToldSince(trackKey, read.readAtCount)) {
+        if (this.told.wasToldSince(trackKey, read.readAtCount)) {
             return;
         }
         this.rememberAt(trackKey, read.conversation, {
@@ -198,7 +190,7 @@ export class ALSessionLookMemory {
 
     /** A read started at `readAtCount` found no record of the track: its look ends, unless a change told since. */
     forgetLook(trackKey: string, readAtCount: number): void {
-        if (!this.wasToldSince(trackKey, readAtCount)) {
+        if (!this.told.wasToldSince(trackKey, readAtCount)) {
             this.looks.delete(trackKey);
         }
     }
@@ -227,18 +219,19 @@ export class ALSessionLookMemory {
     private async list(nowMs: number): Promise<number> {
         this.listedAtMs = nowMs;
         this.forgottenWhileListing = false;
-        const listedAtCount = this.toldCount;
+        const listedAtCount = this.told.getCount();
         try {
             const listed = await this.dependencies.admissionStore.listConversations(nowMs);
             const listedKeys = new Set(listed.conversations.map((listing) => listing.trackKey));
-            for (const [trackKey] of [...this.looks.entriesView(), ...this.told.entriesView()]) {
-                if (!listedKeys.has(trackKey) && !this.wasToldSince(trackKey, listedAtCount)) {
+            const memorized = [...this.looks.entriesView()].map(([trackKey]) => trackKey);
+            for (const trackKey of [...memorized, ...this.told.getTrackKeys()]) {
+                if (!listedKeys.has(trackKey) && !this.told.wasToldSince(trackKey, listedAtCount)) {
                     this.looks.delete(trackKey);
-                    this.told.delete(trackKey);
+                    this.told.forget(trackKey);
                 }
             }
             for (const { trackKey, conversation } of listed.conversations) {
-                if (!this.wasToldSince(trackKey, listedAtCount)) {
+                if (!this.told.wasToldSince(trackKey, listedAtCount)) {
                     this.rememberListed(trackKey, conversation, this.looks.read(trackKey), nowMs);
                 }
             }
@@ -259,21 +252,6 @@ export class ALSessionLookMemory {
         return this.dependencies.listsEveryRound()
             ? nowMs + AL_SESSION_CONVERSATION_LIST_INTERVAL_MS
             : Number.POSITIVE_INFINITY;
-    }
-
-    /** Whether `commitNumber` is newer than every change told of the track: if so, it is told now. */
-    private tellNewer(trackKey: string, commitNumber: number): boolean {
-        const told = this.told.read(trackKey);
-        if (told !== undefined && told.commitNumber >= commitNumber) {
-            return false;
-        }
-        this.toldCount += 1;
-        this.told.set(trackKey, { commitNumber, toldAt: this.toldCount });
-        return true;
-    }
-
-    private wasToldSince(trackKey: string, count: number): boolean {
-        return (this.told.read(trackKey)?.toldAt ?? Number.NEGATIVE_INFINITY) > count;
     }
 
     /**
