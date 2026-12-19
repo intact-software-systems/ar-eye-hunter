@@ -26,7 +26,8 @@ import {
     computeReservedQueueEntry,
     isStoredQueueEntryExpired,
     isStoredQueueEntryReservable,
-    isStoredQueueEntryTimedOut
+    isStoredQueueEntryTimedOut,
+    type IndexedDbQueueComputedWrite
 } from './indexed-db-queue-box-entry.ts';
 import {
     readDeletableCompletedStoredQueueEntries,
@@ -116,11 +117,6 @@ const INDEXED_DB_QUEUE_CLEANUP_MAX_COMPLETED_TO_DELETE = 256;
 const INDEXED_DB_QUEUE_CLEANUP_MAX_COMPLETED_PAGES = 8;
 /** Per-type row budget for advertisement probes, and the least a lease sweep reads per page. */
 const INDEXED_DB_QUEUE_PROBE_MAX_TO_READ = 64;
-
-interface IndexedDbQueueComputedWrite<Result> {
-    readonly mutations: readonly ComputedIndexedDbQueueMutation[];
-    readonly result: Result;
-}
 
 export type IndexedDbQueueBoxOptions =
     | Readonly<{

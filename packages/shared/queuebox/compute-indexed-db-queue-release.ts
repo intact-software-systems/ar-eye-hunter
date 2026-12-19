@@ -8,7 +8,8 @@ import {
 import {
     computeIndexedDbQueuePut,
     isStoredQueueEntryExpired,
-    type ComputedIndexedDbQueueMutation
+    type ComputedIndexedDbQueueMutation,
+    type IndexedDbQueueComputedWrite
 } from './indexed-db-queue-box-entry.ts';
 import {
     isIdempotentHandlerFinalizedRelease,
@@ -34,14 +35,9 @@ interface ComputeIndexedDbQueueReleaseInput {
     readonly storedEntries: ReadonlyMap<string, StoredResourceEntry>;
 }
 
-interface ComputedIndexedDbQueueWrite {
-    readonly mutations: readonly ComputedIndexedDbQueueMutation[];
-    readonly result: Map<Key, ResourceEntry>;
-}
-
 export function computeIndexedDbQueueRelease(
     input: ComputeIndexedDbQueueReleaseInput
-): Either<ResourceInboxLostReservationError, ComputedIndexedDbQueueWrite> {
+): Either<ResourceInboxLostReservationError, IndexedDbQueueComputedWrite<Map<Key, ResourceEntry>>> {
     const result = new Map<Key, ResourceEntry>();
     const mutations: ComputedIndexedDbQueueMutation[] = [];
     for (const release of input.releases) {
@@ -92,7 +88,7 @@ interface ComputeIndexedDbQueueRenewalsInput {
 /** Each observed row the read found still reserved as observed, renewed at its next revision; any other row is lost. */
 export function computeIndexedDbQueueRenewals(
     input: ComputeIndexedDbQueueRenewalsInput
-): ComputedIndexedDbQueueWrite {
+): IndexedDbQueueComputedWrite<Map<Key, ResourceEntry>> {
     const { storedEntries } = input;
     const renewed = computeResourceInboxRenewals(input.observed, (key) => {
         const stored = storedEntries.get(key);
