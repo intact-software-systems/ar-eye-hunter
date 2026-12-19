@@ -57,12 +57,22 @@ export class PipKettle {
         redraw();
     }
 
+    wave(ticks: number, reduced: boolean) {
+        const wave = Math.sin(Math.PI * Math.min(1, ticks / 84));
+        this.root.position.y = 0;
+        this.root.rotation.z = reduced ? .19 : .4 * wave * Math.sin(ticks * Math.PI / 21);
+        this.tipLid(reduced ? -.4 : -.76 * wave);
+    }
+
     react(ticks: number) {
         const hop = Math.sin(Math.PI * Math.min(1, ticks / 26));
         const peek = Math.sin(Math.PI * Math.min(1, Math.max(0, ticks - 5) / 40));
         this.root.position.y = .27 * hop;
         this.root.rotation.z = -.13 * hop;
-        const angle = -.85 * peek;
+        this.tipLid(-.85 * peek);
+    }
+
+    private tipLid(angle: number) {
         // The baked lid shares the body's origin. Keep the rear rim fixed during rotation.
         this.lid.rotation.x = angle;
         this.lid.position.set(0, .84, -.3).applyQuaternion(this.lid.quaternion).multiplyScalar(-1);

@@ -281,3 +281,21 @@ it('leaves a still trail to the rain lily and shelters under its leaves on low g
         wildlife.dispose();
     }
 });
+
+it('brakes with spread wings, then folds them on contact without an asset download', () => {
+    const { at, wildlife } = watch('Highlands');
+    try {
+        at(3.45);
+        const bird = wildlife.root.getObjectByName('Puffin')!;
+        expect(bird.rotation.x).toBeLessThan(-.15);
+        at(3.75);
+        expect(bird.rotation.x).toBeGreaterThan(.1);
+        at(5);
+        expect(bird.rotation.x).toBeCloseTo(0);
+        at(7, { reduced: true });
+        expect(bird.rotation.x).toBeCloseTo(0);
+    }
+    finally {
+        wildlife.dispose();
+    }
+});

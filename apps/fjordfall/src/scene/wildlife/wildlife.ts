@@ -231,6 +231,8 @@ export class Wildlife {
         const approach = 1 - smooth(t, 0, 2.6);
         const depart = smooth(t, 9, 12);
         const flight = approach + depart;
+        const brake = smooth(t, 1.9, 2.43) * (1 - smooth(t, 2.43, 2.6));
+        const settle = smooth(t, 2.6, 2.75) * (1 - smooth(t, 2.75, 3.1));
         bird.show(t < 12);
         bird.material.opacity = smooth(t, 0, .6) * (1 - smooth(t, 11, 12));
         bird.position.set(
@@ -239,13 +241,13 @@ export class Wildlife {
             flight * puffinFlight.towardCamera
         );
         bird.rotation.set(
-            -.18 * flight,
+            -.18 * flight - .24 * brake + .16 * settle,
             .69 + approach - 1.58 * smooth(t, 5.6, 6.3) + 2.36 * smooth(t, 8, 9),
             -.24 * flight,
             'YXZ'
         );
         bird.scale.setScalar(2.58);
-        bird.flex.value = detail ? flight * (.94 + .85 * Math.sin(t * 31)) : -.12;
+        bird.flex.value = 1.08 * brake + (detail ? flight * (.94 + .85 * Math.sin(t * 31)) : -.12);
         this.shadow.visible = flight < .12;
         this.shadow.position.set(0, .016, 0);
         this.shadow.scale.set(.28, .2, 1);

@@ -88,7 +88,15 @@ export class ResidentEncounter {
             this.basket.visible = crossingMetres === undefined;
             if (this.basket.visible) {
                 this.butterfly.visible = false;
-                this.approach = this.basket.place(this.root, frame, view) ? tick : undefined;
+                this.approach = this.basket.place(this.root, frame, view) ? this.approach ?? tick : undefined;
+                if (this.actor instanceof PipKettle) {
+                    if (this.approach !== undefined && !this.basket.moving) {
+                        this.actor.wave(tick - this.approach, reduced);
+                    }
+                    else {
+                        this.actor.react(Infinity);
+                    }
+                }
                 this.gathering?.update(frame, reduced);
                 this.actor.face.glance(this.basket.destination, tick, reduced);
                 return;

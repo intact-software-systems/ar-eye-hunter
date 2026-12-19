@@ -20,7 +20,14 @@ class Planting extends THREE.InstancedMesh {
         this.count = 0;
     }
 
-    place(color: number, position: THREE.Vector3Tuple, size: THREE.Vector3Tuple, lean = 0) {
+    place(
+        { color, position, size, lean = 0 }: {
+            readonly color: number;
+            readonly position: THREE.Vector3Tuple;
+            readonly size: THREE.Vector3Tuple;
+            readonly lean?: number;
+        }
+    ) {
         this.mark.position.set(...position);
         this.mark.scale.set(...size);
         this.mark.rotation.set(0, position[0] + position[2], lean);
@@ -68,7 +75,11 @@ export class VillageShore extends THREE.Group {
                     }
                     const x = (i - 11.5) * .142;
                     const z = edge + (1 - edge) * (.075 + .08 * (1 + Math.cos(i * 1.64)));
-                    foam.place(i % 3 === 0 ? 0x8edcf1 : 0xe6ffff, [x, .018, z], [.078, .023, .037]);
+                    foam.place({
+                        color: i % 3 === 0 ? 0x8edcf1 : 0xe6ffff,
+                        position: [x, .018, z],
+                        size: [.078, .023, .037]
+                    });
                 }
             }
             this.add(foam);
@@ -85,14 +96,37 @@ export class VillageShore extends THREE.Group {
                         continue;
                     }
                     const size = .17 + .16 * Math.abs(Math.sin(i * 7 + edge));
-                    bank.place(0x6b8390, [x, y + .025, z], [size, size * .75, size * .89], i);
-                    bank.place(0x749d50, [x, y + size * .51, z], [size * .91, size * .41, size * .79]);
+                    bank.place({
+                        color: 0x6b8390,
+                        position: [x, y + .025, z],
+                        size: [size, size * .75, size * .89],
+                        lean: i
+                    });
+                    bank.place({
+                        color: 0x749d50,
+                        position: [x, y + size * .51, z],
+                        size: [size * .91, size * .41, size * .79]
+                    });
                     for (const lean of [-.3, .2]) {
-                        bank.place(0x628c45, [x + .1, y + .22, z], [.048, size * 1.6, .065], lean);
+                        bank.place({
+                            color: 0x628c45,
+                            position: [x + .1, y + .22, z],
+                            size: [.048, size * 1.6, .065],
+                            lean: lean
+                        });
                     }
                     const bloom = i % 3 === 0 ? 0xff8574 : i % 3 === 1 ? 0xffdb70 : 0xfffbe6;
-                    this.flowers.place(0x528845, [x, y + .18, z + .08], [.065, .29, .055], side * .28);
-                    this.flowers.place(bloom, [x - side * .08, y + .46, z + .08], [.084, .067, .08]);
+                    this.flowers.place({
+                        color: 0x528845,
+                        position: [x, y + .18, z + .08],
+                        size: [.065, .29, .055],
+                        lean: side * .28
+                    });
+                    this.flowers.place({
+                        color: bloom,
+                        position: [x - side * .08, y + .46, z + .08],
+                        size: [.084, .067, .08]
+                    });
                 }
             }
             for (const d of [3, 6, 9, 12]) {
@@ -104,11 +138,11 @@ export class VillageShore extends THREE.Group {
                 }
                 const h = 2.6 + Math.sin(d + side);
                 for (let ring = 0; ring < 3; ring++) {
-                    pines.place(
-                        [0x194f50, 0x24685a, 0x408368][ring],
-                        [x, y + h * (.31 + ring * .21), z],
-                        [1.2 - ring * .19, h * .7, 1.2 - ring * .19]
-                    );
+                    pines.place({
+                        color: [0x194f50, 0x24685a, 0x408368][ring],
+                        position: [x, y + h * (.31 + ring * .21), z],
+                        size: [1.2 - ring * .19, h * .7, 1.2 - ring * .19]
+                    });
                 }
             }
         }

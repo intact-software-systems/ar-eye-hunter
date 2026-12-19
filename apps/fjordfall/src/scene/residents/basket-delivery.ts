@@ -7,6 +7,7 @@ import type { ResidentEncounter } from './resident-encounter.ts';
 
 export class BasketDelivery extends THREE.Group {
     delivered = false;
+    moving = false;
     private readonly walk: VillageWalk;
     readonly destination = new THREE.Vector3(0, .9, -5);
 
@@ -35,15 +36,15 @@ export class BasketDelivery extends THREE.Group {
     place(root: THREE.Group, frame: PlayFrame, view: ResidentEncounter.View) {
         const point = this.walk.advance(frame.tick, frame.poses);
         this.delivered = point.delivered;
-        const moving = !point.delivered && point.z < 5;
+        this.moving = !point.delivered && point.z < 5;
         root.visible = true;
         root.scale.setScalar(.72);
         root.position.set(
             point.x,
-            point.y + (moving && !view.reduced ? .06 * Math.abs(Math.sin(frame.tick * .17)) : 0),
+            point.y + (this.moving && !view.reduced ? .06 * Math.abs(Math.sin(frame.tick * .17)) : 0),
             point.z
         );
-        root.rotation.y = moving ? Math.PI : 0;
+        root.rotation.y = this.moving ? Math.PI : 0;
         this.position.set(-.68, point.delivered ? .15 : .42, .2);
         return view.walker && Math.hypot(view.walker.x - point.x, view.walker.z - point.z) < 5;
     }

@@ -159,6 +159,13 @@ export function pieceMotion({ pose, tick, reduced, wave, light }: Motion) {
                 ? light
                 : 0;
             surface.mesh.material.emissive.set(glow);
+            if (!glow && time !== undefined && part?.clip?.name === 'Motor') {
+                const turnsPerSecond = part.clip.speed / part.clip.duration;
+                const strength = reduced || turnsPerSecond > .4
+                    ? .23
+                    : .2 + .10 * Math.cos(4 * Math.PI * time * turnsPerSecond);
+                surface.mesh.material.emissive.setHex(0xffbb57).multiplyScalar(strength);
+            }
         }
     };
 }

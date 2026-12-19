@@ -102,13 +102,17 @@ export class SurfaceNets {
                 }
             }
             else if (dot > 0) {
-                this.blend(normals, i, index, normal);
+                this.blend(normals, i, { index, normal });
             }
         }
     }
 
     // Blend light across steps, keeping opposing sides of thin strokes independent.
-    private blend(normals: number[], i: number, index: number, normal: number[]) {
+    private blend(
+        normals: number[],
+        i: number,
+        { index, normal }: { readonly index: number; readonly normal: number[]; }
+    ) {
         // Weight the local corner so an edge does not darken the next flat texel.
         let nx = 3 * normal[0], ny = 3 * normal[1], nz = 3 * normal[2];
         for (const offset of adjacent) {
