@@ -138,7 +138,7 @@ export function resolveALOutboundCarrierPriorSeq(walk: ALOutboundCarrierPriorWal
  * and let them pass as an omission. A hand-over mints nothing and keeps the word its sequence was admitted with.
  */
 export function isALOutboundSequenceSkippingHead(head: ALOutboundOrderingHead | undefined): boolean {
-    return head !== undefined && head.seq > (head.observed?.seq ?? 0) + 1;
+    return head !== undefined && head.seq > (head.observedSeq ?? 0) + 1;
 }
 
 /** The last RTC sequence a recipient last sent `sentPriorSeq` was sent, or undefined where no row says one. */

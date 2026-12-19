@@ -57,6 +57,8 @@ interface OrderedTrackFixture {
     readonly admissions: readonly CarrierAdmission[];
     /** A send on the room's chat channel; absent options, it names the `chat` ordering key. */
     send(strategy: OrderedStrategy, text: string, options?: RallarTypedMessageSendOptions<ChatLine>): Promise<RallarMessageHandle>;
+    /** A send on a second chat channel of the room, whose copies its receivers store (`local-inbox`). */
+    sendStored(strategy: OrderedStrategy, text: string, options?: RallarTypedMessageSendOptions<ChatLine>): Promise<RallarMessageHandle>;
     /** An ordered world broadcast over WS on the app's chat channel, on the `chat` key at a stated sequence. */
     sendWorld(text: string, seq: number): Promise<RallarMessageHandle>;
 }
@@ -70,6 +72,12 @@ const CHAT_DEFINITION: RallarRoomMessageChannelDefinition = {
     roomRef: ORIGIN_ROOM,
     purpose: 'notification',
     access: 'members'
+};
+
+const STORED_CHAT_DEFINITION: RallarRoomMessageChannelDefinition = {
+    ...CHAT_DEFINITION,
+    typeId: 'room.chat.stored.v1',
+    durability: 'local-inbox'
 };
 
 /** A world send takes a topic outside `room.`. */
@@ -137,6 +145,7 @@ async function openOrderedTrackFixture(allowImplicitUserTopics = true): Promise<
     });
     const facade = createRallarTestFacade();
     const channel = facade.messages.room<ChatLine>(CHAT_DEFINITION);
+    const storedChannel = facade.messages.room<ChatLine>(STORED_CHAT_DEFINITION);
     const worldChannel = facade.messages.room<ChatLine>(WORLD_CHAT_DEFINITION);
     return {
         facade,
@@ -144,6 +153,7 @@ async function openOrderedTrackFixture(allowImplicitUserTopics = true): Promise<
         socket,
         admissions,
         send: async (strategy, text, options = { orderingKey: 'chat' }) => await channel.send({ text }, { ...options, strategy }),
+        sendStored: async (strategy, text, options = { orderingKey: 'chat' }) => await storedChannel.send({ text }, { ...options, strategy }),
         sendWorld: async (text, seq) => await worldChannel.send({ text }, { strategy: 'ws', scope: 'world', orderingKey: 'chat', seq })
     };
 }
@@ -304,5 +314,78 @@ describe('a hop-ordered room send past its track\'s rate, through the facade ove
         await facade.connect();
 
         expect(facade.messages.readUsage().orderedTrackRate).toEqual({ sendsPerSecond: 2, burst: 2 });
+    });
+});
+
+describe('two room channels of one room whose receivers store one and not the other (ruling 2026-12-19)', () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+        vi.clearAllMocks();
+        resetRallarFacadeTestRuntime();
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+    });
+
+    it.each(ORDERED_STRATEGIES.flatMap((strategy) =>
+        [
+            { strategy, first: 'stored', other: 'unstored' },
+            { strategy, first: 'unstored', other: 'stored' }
+        ] as const
+    ))(
+        'refuses a $other send on a track of $first ones over $strategy as unsupported, with no carrier attempt',
+        async ({ strategy, first, other }) => {
+            const carriers = await openOrderedTrackFixture();
+            const send = (setting: 'stored' | 'unstored', text: string) =>
+                setting === 'stored' ? carriers.sendStored(strategy, text) : carriers.send(strategy, text);
+            await (await send(first, 'one')).wait({ until: AL_DELIVERY_ADMITTED_STATES });
+
+            const mixed = await send(other, 'mixed');
+            const { lifecycle } = await mixed.wait({ until: AL_DELIVERY_ADMITTED_STATES });
+            const same = await send(first, 'two');
+
+            expect(lifecycle).toMatchObject({
+                state: 'rejected',
+                evidence: { failure: { kind: 'refused', reason: 'unsupported' }, carrierFallback: undefined, attempts: [] }
+            });
+            expect(lifecycle.evidence.reason).toContain(`Ordering track chat:${SESSION_ID}:0 carries ${first}`);
+            expect((await same.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
+            expect(readWrittenMsgIds(carriers)).not.toContain(mixed.msgId);
+            expect(
+                carriers.admissions
+                    .filter(({ verdict }) => verdict.kind === 'admitted')
+                    .map(({ message }) => message.ordering?.seq)
+            ).toEqual([1, 2]);
+        }
+    );
+
+    it('refuses the mix on the room\'s own key, which an RTC send stating a sequence and no key takes', async () => {
+        const carriers = await openOrderedTrackFixture();
+        await (await carriers.sendStored('rtc', 'one', { seq: 1 })).wait({ until: AL_DELIVERY_ADMITTED_STATES });
+
+        const mixed = await carriers.send('rtc', 'mixed', { seq: 2 });
+        const { lifecycle } = await mixed.wait({ until: AL_DELIVERY_ADMITTED_STATES });
+
+        expect(lifecycle).toMatchObject({ state: 'rejected', evidence: { failure: { kind: 'refused', reason: 'unsupported' } } });
+        expect(lifecycle.evidence.reason).toContain(
+            `Ordering track ${toALGroupTargetKey(ORIGIN_ROOM)}:${SESSION_ID}:0 carries stored`
+        );
+    });
+
+    it('lets another key, or the track once its last send expired, take the other setting', async () => {
+        const carriers = await openOrderedTrackFixture();
+        await (await carriers.sendStored('ws', 'one', { orderingKey: 'chat', ttlMs: 1_000 })).wait({
+            until: AL_DELIVERY_ADMITTED_STATES
+        });
+
+        const otherKey = await carriers.send('ws', 'other key', { orderingKey: 'cursor' });
+        await vi.advanceTimersByTimeAsync(1_001);
+        const expired = await carriers.send('ws', 'expired');
+
+        expect((await otherKey.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
+        expect((await expired.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
     });
 });

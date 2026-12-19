@@ -1223,13 +1223,8 @@ remain: sequences follow commit order, so under contention two publications of o
 (a first-in-first-out mint per track would remove it; none is planned), and a track silent for over an hour restarts at
 1 on both sides. Each browser carrier marks the first admission of its own room send that names an ordering key
 (`toALOutboundMintingPlan`): a key alone takes the next sequence, and a stated `seq` at or below the head is refused
-`unsupported` while one above it moves the head (`computeALOutboundSequenceMint`). The head row also records whether
-the track's receivers store it (`storedAtReceiver`, from `local-inbox`), which the track's first mint fixes; a later
-mint whose setting differs is refused `unsupported` and moves nothing, since a receiver keeps stored and unstored
-copies in separate records (ruled 2026-12-19, "Refuse room sends (Recommended)"). It costs no read or write: the field
-rides the head row the mint reads and writes anyway, and a head written before it existed lacks it until its next
-mint sets it. A world send that states its own `seq` reads no head and is not checked (a stated limit). Both carriers'
-durable pairs of one session keep one head per track under the pair input `orderingHeadNamespace` (the session's
+`unsupported` while one above it moves the head (`computeALOutboundSequenceMint`). Both carriers' durable pairs of one
+session keep one head per track under the pair input `orderingHeadNamespace` (the session's
 `toBrowserSessionALOrderingHeadNamespace`; any other pair keeps its heads in its own namespace), so a fallback send's
 WS leg and its RTC leg never take one sequence twice. The two pairs fence on different sender-version rows, so the
 head write is a compare-and-set: the commit re-reads the head inside its transaction and conflicts when it no longer

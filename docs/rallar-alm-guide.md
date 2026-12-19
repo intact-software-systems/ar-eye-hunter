@@ -364,12 +364,13 @@ Use edge order for a fast ordered stream. The ceiling and every ordering limit a
 
 A hop-ordered track is stored at its receivers (`local-inbox`) or not, never both: a receiver keeps
 the two apart, so a mixed track would be heard out of order. The maintainer ruled on 2026-12-19,
-"Refuse room sends (Recommended)": the track's first room send fixes it, and a later room send on
-the track whose `local-inbox` setting differs ends `rejected` with
+"Refuse room sends (Recommended)": the page's first room send on a track fixes it, and a later room
+send of the page on the track whose `local-inbox` setting differs ends `rejected` with
 `{ kind: 'refused', reason: 'unsupported' }` before any carrier attempt, having taken no sequence.
-Two room channels of one room that differ in durability share the room's default key when a send
-states `seq` alone, so give one its own `orderingKey`. An application that numbers its own sends
-outside a room is not checked; mixing there is a stated limit under
+The page keeps this in memory until the track's latest send expires, so a reload or another tab of
+the session starts without it. Two room channels of one room that differ in durability share the
+room's default key when an RTC send states `seq` alone, so give one its own `orderingKey`. An
+application that numbers its own sends outside a room is not checked; mixing there is a stated limit under
 [Ordering](./rallar-alm-limits.md#ordering).
 
 ## Preview capabilities

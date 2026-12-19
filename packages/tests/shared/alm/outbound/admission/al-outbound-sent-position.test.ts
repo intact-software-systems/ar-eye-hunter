@@ -157,14 +157,7 @@ describe('the sent-position mutations of one admission', () => {
 
         const [position, head] = mutations.computeStateWrites([
             ...toALOutboundSentPositionMutations(POSITIONS, deadlineAtMs, 'pair').slice(0, 1),
-            {
-                kind: 'set-ordering-head',
-                trackKey: TRACK_KEY,
-                seq: 5,
-                storedAtReceiver: false,
-                observed: { seq: 4, storedAtReceiver: false },
-                expireAtTimestamp: deadlineAtMs
-            }
+            { kind: 'set-ordering-head', trackKey: TRACK_KEY, seq: 5, observedSeq: 4, expireAtTimestamp: deadlineAtMs }
         ], NOW_MS);
 
         expect(position).toEqual({
@@ -201,13 +194,7 @@ describe('the sent-position mutations of one admission', () => {
         const trackKey = toALOrderingTrackKey(msg)!;
         const observed = { pendingReportSeqs: [{ seq: 4, expiresAtMs: NOW_MS + 1_000 }] };
         const value = { pendingReportSeqs: [{ seq: 4, expiresAtMs: NOW_MS + 1_000 }, { seq: 5, expiresAtMs: NOW_MS + 1_000 }] };
-        const head = {
-            trackKey,
-            seq: 5,
-            storedAtReceiver: false,
-            observed: { seq: 4, storedAtReceiver: false },
-            roomSentFloor: { observed, value }
-        };
+        const head = { trackKey, seq: 5, observedSeq: 4, roomSentFloor: { observed, value } };
 
         const writes = mutations.computeStateWrites(
             toALOutboundOrderingTrackMutations({ msg, orderingHead: head, sentPositions: undefined }, NOW_MS + 1_000),
@@ -218,8 +205,8 @@ describe('the sent-position mutations of one admission', () => {
             { key: toALOutboundOrderingMessageKey(NAMESPACE, trackKey, 5), value: msg.id.msgId, guard: undefined },
             {
                 key: toALOutboundOrderingHeadKey(SESSION_HEADS, trackKey),
-                value: { seq: 5, storedAtReceiver: false },
-                guard: { kind: 'ordering-head', expected: { seq: 4, storedAtReceiver: false } }
+                value: { seq: 5 },
+                guard: { kind: 'ordering-head', expected: { seq: 4 } }
             },
             {
                 key: toALOutboundRoomSentFloorKey(SESSION_HEADS, trackKey),

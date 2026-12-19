@@ -2710,15 +2710,16 @@ key alone is refused `unsupported`, since the checkpoint lane keeps no head. A
 send that states `seq` keeps it while it lies above the head, which moves to
 it; one at or below the head would reuse a position the track already sent, so
 it is refused before any carrier with
-`failure: { kind: 'refused', reason: 'unsupported' }`. The head also fixes
-whether its track is stored at its receivers: a receiver keeps `local-inbox`
-copies and every other durability's apart, so a track's first send decides, and
-a later room send on the track whose `local-inbox` setting differs is refused
-the same way, before any carrier, with no sequence taken and the head unmoved.
-Two room channels of one room that differ in it share the room's default key
-when they state `seq` alone: give one its own `orderingKey`. A head that
-expired decides again. An application that numbers a send outside a
-room asks no head, so nothing refuses its mix; its receivers hear it out of
+`failure: { kind: 'refused', reason: 'unsupported' }`. The page also fixes
+whether a track is stored at its receivers: a receiver keeps `local-inbox`
+copies and every other durability's apart, so the page's first room send on a
+track decides, and a later room send of the page on the track whose
+`local-inbox` setting differs is refused the same way, before any carrier, with
+no sequence taken. The page holds this in memory until the track's latest send
+expires; a reload or another tab of the session starts without it. Two room
+channels of one room that differ in it share the room's default key when an
+RTC send states `seq` alone: give one its own `orderingKey`. An application
+that numbers a send outside a room is not checked; its receivers hear a mix out of
 order (see the ALM limits page, Ordering). A room send's stated
 `seq` starts at 1: `0` is refused at the call (`invalid-track-seq`). A copy
 handed over to WS after its RTC admission keeps the sequence that admission

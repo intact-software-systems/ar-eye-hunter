@@ -11,16 +11,15 @@ import {
     newALBroadcastMessage,
     newALMulticastMessage,
     newALRoute,
-    toALGroupTargetKey,
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
 import { AL_CONTROL_ACK_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import type { ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { DEFAULT_AL_REPOSITORY_TTL_MS, normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import { ALOutboundAdmissionMutations } from '@shared/alm/outbound/admission/al-outbound-admission-mutations.ts';
 import type { ALOutboundPlanner } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
-import { decodeALOutboundOrderingHeadRow } from '@shared/alm/outbound/admission/decode-al-outbound-track-position-row.ts';
 import { computeALOutboundSequenceMint } from '@shared/alm/outbound/admission/sequencing/compute-al-outbound-sequence-mint.ts';
 import { toALOutboundMintingPlan } from '@shared/alm/outbound/admission/sequencing/to-al-outbound-minting-plan.ts';
 import { toALOutboundCanonicalKey } from '@shared/alm/outbound/al-outbound-canonical-message.ts';
@@ -212,6 +211,28 @@ describe('outbound sequence minting', () => {
     });
 });
 
+describe('the WS server\'s mint, which keeps no stored setting per track (ruling 2026-12-19)', () => {
+    it('admits stored and unstored sends on one track in turn, writing the head as `{ seq }` alone', async () => {
+        const computeStateWrites = vi.spyOn(ALOutboundAdmissionMutations.prototype, 'computeStateWrites');
+        onTestFinished(() => computeStateWrites.mockRestore());
+        const { runtime } = createMintingRuntime(createDefaultOutboundTestStores());
+        const ordering = { orderingKey: 'game-1', epoch: 1 };
+
+        const seqs = [
+            await enqueueMintedSeq(runtime, createRoundEvent('unstored', ordering)),
+            await enqueueMintedSeq(runtime, createRoundEvent('stored', ordering, 'local-inbox')),
+            await enqueueMintedSeq(runtime, createRoundEvent('unstored-again', ordering))
+        ];
+
+        expect(seqs).toEqual([1, 2, 3]);
+        const headValues = computeStateWrites.mock.results
+            .flatMap(({ value }) => value as ReturnType<ALOutboundAdmissionMutations['computeStateWrites']>)
+            .filter(({ guard }) => guard?.kind === 'ordering-head')
+            .map(({ value }) => value);
+        expect(headValues).toEqual([{ seq: 1 }, { seq: 2 }, { seq: 3 }]);
+    });
+});
+
 describe('the browser minting plan', () => {
     const base: ALOutboundDispatchPlan<OutboundTestPayload> = {
         msg: createRoomSend('base', {}),
@@ -335,8 +356,7 @@ describe('a browser room send that asks its outbound for a sequence', () => {
                 kind: 'set-ordering-head',
                 trackKey: 'chat:session-a:0',
                 seq: 3,
-                storedAtReceiver: false,
-                observed: { seq: 2, storedAtReceiver: false },
+                observedSeq: 2,
                 expireAtTimestamp: nowMs + 1_000
             },
             {
@@ -353,100 +373,6 @@ describe('a browser room send that asks its outbound for a sequence', () => {
             nowMs + DEFAULT_AL_REPOSITORY_TTL_MS,
             nowMs + DEFAULT_AL_REPOSITORY_TTL_MS
         ]);
-    });
-});
-
-describe('a room conversation\'s stored or unstored setting', () => {
-    // Two room channels of one room with different durability send stating a sequence and no key: the browser gives
-    // both the room's key, so both land on one track.
-    const ROOM_KEY = toALGroupTargetKey(ROOM);
-
-    it.each(
-        [
-            { first: 'unstored', fixed: undefined, other: 'local-inbox' },
-            { first: 'stored', fixed: 'local-inbox', other: undefined }
-        ] as const
-    )('refuses a room send that is not $first like the track\'s first, keeping the head', async (shape) => {
-        const runtime = createBrowserMintingRuntime(createDefaultOutboundTestStores());
-
-        const first = await runtime.enqueueIfAbsent(createRoomSend('first', { orderingKey: ROOM_KEY, seq: 1 }, shape.fixed));
-        const mixed = await runtime.enqueueIfAbsent(createRoomSend('mixed', { orderingKey: ROOM_KEY, seq: 2 }, shape.other));
-        const minted = await runtime.enqueueIfAbsent(createRoomSend('minted', { orderingKey: ROOM_KEY }, shape.other));
-        const same = await runtime.enqueueIfAbsent(createRoomSend('same', { orderingKey: ROOM_KEY }, shape.fixed));
-
-        expect(first.verdict).toMatchObject({ kind: 'admitted' });
-        expect(mixed.verdict).toMatchObject({ kind: 'refused', reason: 'unsupported' });
-        expect(mixed.verdict.kind === 'refused' && mixed.verdict.detail).toContain(
-            `Ordering track ${ROOM_KEY}:${BROWSER_SESSION_ID}:0 carries ${shape.first}`
-        );
-        expect(minted.verdict).toMatchObject({ kind: 'refused', reason: 'unsupported' });
-        expect(same.verdict).toMatchObject({ kind: 'admitted' });
-        expect(same.message.ordering?.seq).toBe(2);
-    });
-
-    it('lets another epoch, or a track whose head expired, take the other setting', async () => {
-        const clock = mockClock();
-        const runtime = createBrowserMintingRuntime(createDefaultOutboundTestStores());
-        await runtime.enqueueIfAbsent(createRoomSend('unstored', { orderingKey: 'chat' }));
-
-        const epoch = await runtime.enqueueIfAbsent(createRoomSend('epoch', { orderingKey: 'chat', epoch: 1 }, 'local-inbox'));
-        clock.nowMs += DEFAULT_AL_REPOSITORY_TTL_MS + ROUND_EVENT_TTL_MS + 1;
-        const expired = await runtime.enqueueIfAbsent(createRoomSend('expired', { orderingKey: 'chat' }, 'local-inbox'));
-
-        expect(epoch.verdict).toMatchObject({ kind: 'admitted' });
-        expect(expired.verdict).toMatchObject({ kind: 'admitted' });
-        expect(expired.message.ordering?.seq).toBe(1);
-    });
-
-    it('fixes the setting on a head written before it was recorded at that head\'s next mint', () => {
-        const plan: ALOutboundDispatchPlan<OutboundTestPayload> = {
-            msg: createRoomSend('after-upgrade', { orderingKey: 'chat' }, 'local-inbox'),
-            dropReasonCode: undefined,
-            lane: 'durable',
-            preparedMessages: [],
-            mintsSequence: true
-        };
-        const unrecorded = decodeALOutboundOrderingHeadRow({ seq: 4 });
-
-        const minted = computeALOutboundSequenceMint({
-            plan,
-            trackKey: 'chat:session-a:0',
-            head: unrecorded,
-            roomFloor: undefined,
-            sharesHead: false,
-            nowMs: Date.now()
-        });
-
-        expect(unrecorded).toEqual({ seq: 4 });
-        expect(minted.plan.dropReasonCode).toBeUndefined();
-        expect(minted.orderingHead).toMatchObject({ seq: 5, storedAtReceiver: true, observed: { seq: 4 } });
-    });
-
-    it('writes the setting into the head row the mint already writes, guarded by the row it read', () => {
-        const nowMs = 1_700_000_000_000;
-        const mutations = new ALOutboundAdmissionMutations({
-            namespace: 'outbound-test',
-            orderingHeadNamespace: 'outbound-test',
-            supersedenceNamespace: 'outbound-test',
-            canonicalScope: 'outbound-test',
-            retention: normalizeALRuntimeStoreRetention(),
-            supersedenceTrackTtlMs: 60_000,
-            durability: 'durable'
-        });
-
-        const writes = mutations.computeStateWrites([{
-            kind: 'set-ordering-head',
-            trackKey: 'chat:session-a:0',
-            seq: 3,
-            storedAtReceiver: false,
-            observed: { seq: 2, storedAtReceiver: false },
-            expireAtTimestamp: nowMs + 1_000
-        }], nowMs);
-
-        expect(writes.map(({ value, guard }) => ({ value, guard }))).toEqual([{
-            value: { seq: 3, storedAtReceiver: false },
-            guard: { kind: 'ordering-head', expected: { seq: 2, storedAtReceiver: false } }
-        }]);
     });
 });
 
@@ -487,13 +413,7 @@ describe('the room-wide sent position a mint moves', () => {
             nowMs
         });
 
-        expect(minted.orderingHead).toEqual({
-            trackKey: 'chat',
-            seq: 5,
-            storedAtReceiver: false,
-            observed: { seq: 4 },
-            roomSentFloor: moved
-        });
+        expect(minted.orderingHead).toEqual({ trackKey: 'chat', seq: 5, observedSeq: 4, roomSentFloor: moved });
     });
 });
 
@@ -511,14 +431,8 @@ function createWorldBroadcast(name: string): ALMessage {
     );
 }
 
-/** A browser room send; absent `durability`, the channel's default, `volatile`. */
-function createRoomSend(
-    name: string,
-    ordering: Readonly<{ orderingKey?: string; seq?: number; epoch?: number; }>,
-    durability?: 'local-inbox'
-): ALMessage {
-    const { epoch, ...options } = ordering;
-    const msg = newALMulticastMessage(
+function createRoomSend(name: string, ordering: Readonly<{ orderingKey?: string; seq?: number; }>): ALMessage {
+    return newALMulticastMessage(
         {
             createdAtEpochMs: Date.now(),
             senderId: BROWSER_SESSION_ID,
@@ -526,14 +440,9 @@ function createRoomSend(
             groupRef: ROOM,
             typeId: 'room.chat.v1',
             resource: { name },
-            options: {
-                ttlMs: ROUND_EVENT_TTL_MS,
-                ...options,
-                ...(durability === undefined ? {} : { qos: { durability: { algo: durability } } })
-            }
+            options: { ttlMs: ROUND_EVENT_TTL_MS, ...ordering }
         }
     );
-    return epoch === undefined || msg.ordering === undefined ? msg : { ...msg, ordering: { ...msg.ordering, epoch } };
 }
 
 /** A page's carrier runtime: its durable pair outlives the page, its memory pair does not. */
@@ -546,7 +455,11 @@ function createBrowserMintingRuntime(stores: OutboundTestStores): ALOutboundMess
     });
 }
 
-function createRoundEvent(name: string, ordering: Readonly<{ orderingKey: string; epoch: number; }>): ALMessage {
+function createRoundEvent(
+    name: string,
+    ordering: Readonly<{ orderingKey: string; epoch: number; }>,
+    durability?: ALDurabilityAlgo
+): ALMessage {
     return newALBroadcastMessage(
         {
             createdAtEpochMs: Date.now(),
@@ -555,7 +468,12 @@ function createRoundEvent(name: string, ordering: Readonly<{ orderingKey: string
             scope: 'room',
             typeId: 'app.event.v1',
             resource: { name },
-            options: { groupRef: ROOM, ttlMs: ROUND_EVENT_TTL_MS, ordering }
+            options: {
+                groupRef: ROOM,
+                ttlMs: ROUND_EVENT_TTL_MS,
+                ordering,
+                ...(durability === undefined ? {} : { qos: { durability: { algo: durability } } })
+            }
         }
     );
 }

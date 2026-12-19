@@ -46,6 +46,7 @@ import type { BrowserDeliverySettlements } from '@shared-web/browser/connection/
 import { resolveRequiredRtcCaptureFailure } from '@shared-web/browser/connection/browser-rtc-capture-intent.ts';
 import { RallarRtcCaptureUnverifiedError } from '@shared-web/browser/connection/rallar-rtc-capture-unverified-error.ts';
 import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
+import { BrowserOrderedTrackStorage } from './browser-ordered-track-storage.ts';
 import type { BrowserRallarDeliveryRegistry } from './browser-rallar-delivery-registry.ts';
 import type { BrowserSessionDeliveries } from './browser-session-deliveries.ts';
 import type { BrowserPublicationRequest, BrowserPublicationStages } from './publication/browser-publication-stages.ts';
@@ -124,6 +125,8 @@ export namespace BrowserRallarMessageDispatch {
  */
 export class BrowserRallarMessageDispatch {
     private readonly input: BrowserRallarMessageDispatch.Input;
+    /** Whether each room track the page sends on is stored at its receivers, fixed by the track's first send. */
+    private readonly trackStorage = new BrowserOrderedTrackStorage();
 
     constructor(input: BrowserRallarMessageDispatch.Input) {
         this.input = input;
@@ -243,7 +246,14 @@ export class BrowserRallarMessageDispatch {
 
         const ledger = context.middleware.orderedTrackRate;
         const msgId = message.id.msgId;
-        const denied = ledger.beginOffer({ msgId, trackKey, nowMs: context.serverTime.readWorkEpochMs() });
+        const nowMs = context.serverTime.readWorkEpochMs();
+        const mixed = this.trackStorage.readRefusal(message, nowMs);
+        if (mixed !== undefined) {
+            const rejected = toUnadmittedAdmission(message, { kind: 'refused', reason: 'unsupported', detail: mixed });
+            await this.writeOrderedLeg({ ...delivery, canFallback: false }, lifetime, rejected);
+            return;
+        }
+        const denied = ledger.beginOffer({ msgId, trackKey, nowMs });
         if (denied !== undefined) {
             const rejected = toUnadmittedAdmission(message, {
                 kind: 'refused',
@@ -254,6 +264,7 @@ export class BrowserRallarMessageDispatch {
             await this.writeOrderedLeg({ ...delivery, canFallback: false }, lifetime, rejected);
             return;
         }
+        this.trackStorage.setTrack(message, nowMs);
 
         try {
             await this.writeOrderedLeg(delivery, lifetime, refusal);
