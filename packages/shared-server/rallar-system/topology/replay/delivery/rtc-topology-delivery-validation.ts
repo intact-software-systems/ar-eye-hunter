@@ -51,10 +51,7 @@ export function readRtcTopologyDeliverySafeInteger(
 }
 
 /** SQLSTATE 57014 also covers manual cancellation. Unrecognised server messages must fail closed. */
-export function isRtcTopologyDeliveryStatementTimeout(error: unknown): boolean {
-    if (!(error instanceof Error)) {
-        return false;
-    }
+export function isRtcTopologyDeliveryStatementTimeout(error: Error): boolean {
     const candidate: RtcTopologyDeliveryDatabaseError = error;
     return candidate.code === '57014' &&
         candidate.severity === 'ERROR' &&

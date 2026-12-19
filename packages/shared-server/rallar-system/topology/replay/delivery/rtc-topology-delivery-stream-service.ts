@@ -180,8 +180,10 @@ export class RtcTopologyDeliveryStreamService {
                 return;
             }
             // The cancelled UPDATE granted no extra time. The existing heartbeat and deadline stay armed.
-            if (isRtcTopologyDeliveryStatementTimeout(error)) {
-                console.warn('RTC topology delivery heartbeat timed out. Keeping the confirmed lease until its deadline');
+            if (error instanceof Error && isRtcTopologyDeliveryStatementTimeout(error)) {
+                console.warn(
+                    'RTC topology delivery heartbeat timed out. Keeping the confirmed lease until its deadline'
+                );
                 return;
             }
             this.stop();
