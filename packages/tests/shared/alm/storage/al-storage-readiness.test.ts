@@ -6,6 +6,7 @@ import {
     vi
 } from 'vitest';
 
+import { ALStorageSchemaMismatchError } from '@shared/alm/open-indexed-db-admission-database.ts';
 import type { ALStorageEvent } from '@shared/alm/storage/al-storage-event.ts';
 import { ALStorageHealth } from '@shared/alm/storage/al-storage-health.ts';
 import { ALStorageReadiness } from '@shared/alm/storage/al-storage-readiness.ts';
@@ -261,5 +262,25 @@ describe('ALStorageReadiness', () => {
         });
 
         await expect(readiness.ready()).rejects.toThrow('still mismatches after reset');
+    });
+
+    // Evidence for C1 (plans/active/alm-tab-signal-upgrade.md, item 3): the refusal a document meets after another
+    // build reclaimed its database is no storage failure today, so it is rethrown and the port states nothing.
+    it('today rethrows the refusal of a database another build reclaimed under this document and states nothing', async () => {
+        const events: ALStorageEvent[] = [];
+        const refusal = new ALStorageSchemaMismatchError('al-runtime', 'schema identity differs or is missing');
+        const readiness = new ALStorageReadiness({
+            openStores: async () => {
+                throw refusal;
+            },
+            startWork: async () => {},
+            storageHealth: new ALStorageHealth({ storeId: 'store-1', storage: (event) => events.push(event) })
+        });
+
+        await expect(readiness.ready()).rejects.toBe(refusal);
+        await expect(readiness.runStoreOperation(async () => {
+            throw refusal;
+        }, (unavailable) => unavailable)).rejects.toBe(refusal);
+        expect(events).toEqual([]);
     });
 });

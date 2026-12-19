@@ -99,14 +99,26 @@ compatibility window"; "no legacy is retained").
 
 Today nothing tells a page that the platform changed under it:
 
-- The API states no build id or version. `GET /api/config` returns `apiBaseUrl`, `wsBaseUrl`,
-  `endpoints`, `serverPeerId`, `clockPeerId` and `rtcReplacedLayoutOverlapMs`, and nothing that
-  names a build (`ApiConfigResponse` in [`api-config.ts`](../packages/shared/api/api-config.ts),
-  served as is by [`config-route.ts`](../apps/api-v1/src/routes/config-route.ts); `ApiConfig` in
-  [`api-v1-openapi.yaml`](../apps/api-v1/resources/api-v1-openapi.yaml)).
-- The browser carries no build id. A client instance record has a nullable `appVersion` field
-  ([`client-types.ts`](../packages/shared/api/client-types.ts)), but no code under
-  `packages/shared-web/browser` sets it, and no ALM path reads it.
+- The API states its build on every clock answer, since #1144: `GET /api/time` and the socket
+  clock reply carry `build`, `{ id, committedAtEpochMs }` or `null` (`ServerTimeResponse` and
+  `PlatformBuild` in [`api-config.ts`](../packages/shared/api/api-config.ts), served by
+  [`config-route.ts`](../apps/api-v1/src/routes/config-route.ts) and
+  [`ws-routes.ts`](../apps/api-v1/src/routes/ws-routes.ts); `ServerTimeResponse` in
+  [`api-v1-openapi.yaml`](../apps/api-v1/resources/api-v1-openapi.yaml)). A process states it when
+  it is started with `RALLAR_BUILD_ID` and `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`, as each Hetzner API
+  replica is, and `null` otherwise. `GET /api/config` does not carry it.
+- The browser does not read it: its clock decoder reads only `serverPeerId` and `serverNowEpochMs`
+  (`readServerClockEpoch` in [`api-config.ts`](../packages/shared/api/api-config.ts)).
+- The browser carries no build id of its own. No app's Vite build states one, and a client
+  instance record's nullable `appVersion` field
+  ([`client-types.ts`](../packages/shared/api/client-types.ts)) is set by no code under
+  `packages/shared-web/browser` and read by no ALM path.
+- A tab of another build that reclaims the ALM database under an open page closes that page's
+  connection (`versionchange`), and the page's next store open refuses with
+  `ALStorageSchemaMismatchError`. The refusal is rethrown, not answered as a storage failure: the
+  next durable send's promise rejects instead of answering a verdict, and the `storage` port states
+  nothing
+  ([`browser-al-reclaim-under-open-session.test.ts`](../packages/tests/shared-web/al-runtime/browser-al-reclaim-under-open-session.test.ts)).
 - A page learns of a skew only from what fails, such as a refused frame or a missed delivery; the
   limits page lists those under [Upgrade skew](./rallar-alm-limits.md#upgrade-skew).
 
@@ -227,9 +239,9 @@ signalled to an open tab, and rehearsed once against the previous build."
 
 ## State
 
-| Part                                   | State                                               |
-| -------------------------------------- | --------------------------------------------------- |
-| The rule                               | Written (this document)                             |
-| The signal to an open tab              | Not built; its own slice                            |
-| The reclaim of a browser store         | Built; checked across two pages of one real browser |
-| The rehearsal against a previous build | Not run                                             |
+| Part                                   | State                                                |
+| -------------------------------------- | ---------------------------------------------------- |
+| The rule                               | Written (this document)                              |
+| The signal to an open tab              | Server states its build (#1144); the page reads none |
+| The reclaim of a browser store         | Built; checked across two pages of one real browser  |
+| The rehearsal against a previous build | Not run                                              |
