@@ -77,10 +77,10 @@ describe('a session whose app returns a copy after its claim ended, before the c
 });
 
 describe('a session whose other tab claims, after the lifetime, a copy this tab handed', () => {
-    // This tab's handler fails 2 at once and the tab stops; its retry is due before 2's lifetime ends at 3 s. The other
-    // tab claims 2 at 3.25 s, the row's second reservation and not one taken over from a lapsed claim: the stored
-    // attempt count says an earlier claim may have handed it, so it is told unfinished, not expired.
-    it.each(STORAGES)('on %s, tells it unfinished once', async (storage) => {
+    // Stated; not ruled. This tab's handler fails 2 at once and the tab stops; its retry is due before 2's lifetime ends
+    // at 3 s. The other tab claims 2 at 3.25 s, a claim that took over no lapsed one, and its memory holds no copy this
+    // tab handed: it tells 2 expired. The attempt count is not read, as it also counts claims that handed nothing.
+    it.each(STORAGES)('on %s, tells it expired', async (storage) => {
         const failing = createNoticePage(`handed-other-tab-${storage}`, storage, {
             receive: async (msg) => {
                 if (msg.ordering?.seq === 2) {
@@ -97,13 +97,13 @@ describe('a session whose other tab claims, after the lifetime, a copy this tab 
         setPageTime(other.page, 3_250);
         await runTabsUntil([other.page], 6_000);
 
-        expect(failing.heard).toEqual([1, 2, 'delivery-unfinished 2-2']);
+        expect(failing.heard).toEqual([1, 2, 'held-message-expired 2-2']);
     });
 });
 
 describe('a session whose copy was reserved and released not ready, and never handed', () => {
-    // A release not ready takes its reservation's attempt back, as when a runtime stops before running a claimed row:
-    // the claim after 2's lifetime is the row's first that counts, so 2 is told expired, as never handed.
+    // A release not ready takes its reservation's attempt back, as when a runtime stops before running a claimed row;
+    // the claim after 2's lifetime, which took over no lapsed one, tells 2 expired, as never handed.
     it.each(STORAGES)('on %s, tells it expired', async (storage) => {
         const notices = createNoticePage(`never-handed-not-ready-${storage}`, storage);
         await admit(notices.page, { seq: 1, priorSeq: 0 });

@@ -32,7 +32,6 @@ import type { ALInboundConversationLook } from './session-conversation/al-sessio
 import type { ALSessionHandedCopy } from './session-conversation/al-session-handed-copies.ts';
 import type { ALSessionDropped } from './session-conversation/compute-al-session-telling.ts';
 import {
-    isALSessionClaimAfterHanding,
     resolveALSessionReleaseEnd,
     type ALSessionDeliveryEnd
 } from './session-conversation/resolve-al-session-delivery-end.ts';
@@ -121,11 +120,8 @@ export namespace ALInboundOrderedDelivery {
         readonly trackKey: string;
         readonly seq: number;
         readonly effectId: string;
-        /**
-         * The release row's own claim: until when it may hand the copy on, whether it took over a lapsed claim, and the
-         * row's attempts with it (`isALSessionClaimAfterHanding`).
-         */
-        readonly claim: Readonly<{ deliverableUntilMs: number; recovered: boolean; attempts: number; }>;
+        /** The release row's own claim: until when it may hand the copy on, and whether it took over a lapsed claim. */
+        readonly claim: Readonly<{ deliverableUntilMs: number; recovered: boolean; }>;
     }
 
     /**
@@ -256,8 +252,8 @@ export class ALInboundOrderedDelivery {
 
     /**
      * How a session's release ends its copy before handing it on (`resolveALSessionReleaseEnd`), or else its plan. An
-     * earlier claim may have handed the copy where its own entry says so (`isALSessionClaimAfterHanding`), or where this
-     * lane handed it and no delivery was recorded.
+     * earlier claim may have handed the copy where this claim took over a lapsed one, or where this lane handed it and
+     * no delivery was recorded.
      */
     private async decideRelease(
         input: ALInboundOrderedDelivery.ReleaseInput,
@@ -268,7 +264,7 @@ export class ALInboundOrderedDelivery {
             ...input,
             claim: {
                 deliverableUntilMs: input.claim.deliverableUntilMs,
-                handedBefore: isALSessionClaimAfterHanding(input.claim) ||
+                handedBefore: input.claim.recovered ||
                     this.dependencies.conversationLook.isHandedUnrecorded(input.trackKey, message)
             },
             orderingObserver: this.dependencies.orderingObserver,

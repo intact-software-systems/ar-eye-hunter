@@ -8,7 +8,6 @@ import type { ALInboundOrderedDelivery } from '../al-inbound-ordered-delivery.ts
 import type { ALPersistedInboundEffect } from '../al-inbound-work-entry.ts';
 import type { ALInboundConversationLook } from './al-session-conversation-look.ts';
 import {
-    isALSessionClaimAfterHanding,
     resolveALSessionDeliveryEnd,
     toALSessionCopyExpiresAtMs,
     type ALSessionDeliveryEnd,
@@ -29,7 +28,7 @@ export namespace ALSessionDeliveryEnds {
     export interface Claimed {
         readonly msg: ALMessage;
         readonly plan: ALMessageHandlingPlan;
-        readonly effect: Pick<ALPersistedInboundEffect, 'deliverableUntilMs' | 'leaseUntilMs' | 'attempts'>;
+        readonly effect: Pick<ALPersistedInboundEffect, 'deliverableUntilMs' | 'leaseUntilMs'>;
         readonly recovered: boolean;
     }
 }
@@ -58,8 +57,7 @@ export class ALSessionDeliveryEnds {
             nowMs: this.dependencies.clock.nowMs(),
             deliverableUntilMs: copy.effect.deliverableUntilMs,
             expiresAtMs: toALSessionCopyExpiresAtMs(copy.msg, copy.plan.effective),
-            handedBefore: isALSessionClaimAfterHanding({ recovered: copy.recovered, attempts: copy.effect.attempts }) ||
-                handedHere,
+            handedBefore: copy.recovered || handedHere,
             leaseUntilMs: copy.effect.leaseUntilMs
         }, stage);
     }

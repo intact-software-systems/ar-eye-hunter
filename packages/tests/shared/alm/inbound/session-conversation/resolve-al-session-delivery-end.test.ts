@@ -1,5 +1,4 @@
 import {
-    isALSessionClaimAfterHanding,
     resolveALSessionDeliveryEnd,
     resolveALSessionUndeliveredReason,
     type ALSessionClaimedCopy
@@ -33,14 +32,6 @@ describe('why a copy the page will not deliver was not delivered', () => {
         expect(undelivered(lifetimeEndMs)).toBe('held-message-expired');
         expect(undelivered(lifetimeEndMs + 10_000)).toBe('held-message-expired');
         expect(undelivered(lifetimeEndMs, Number.MAX_SAFE_INTEGER)).toBe('held-message-lost');
-    });
-});
-
-describe('whether an earlier claim may have handed a copy, as its claim\'s own entry says', () => {
-    it('may have where the claim took over a lapsed one, or the row was reserved before; not on its first reservation', () => {
-        expect(isALSessionClaimAfterHanding({ recovered: true, attempts: 1 })).toBe(true);
-        expect(isALSessionClaimAfterHanding({ recovered: false, attempts: 2 })).toBe(true);
-        expect(isALSessionClaimAfterHanding({ recovered: false, attempts: 1 })).toBe(false);
     });
 });
 
