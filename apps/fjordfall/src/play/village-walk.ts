@@ -2,6 +2,7 @@ import { AREA, BLOCK_SIZE, computeVolume, GRID_SIZE } from '../drawing/extrusion
 import { terrainCell } from '../terrain/voxel-world.ts';
 import type { FjordWorld, GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import { computeFootprint, overlaps, projectedRadius, type Footprint } from '../world/geometry/footprint.ts';
+import type { PlayObject } from './play-object.ts';
 import type { PlayFrame } from './solo-play.ts';
 
 const home = { x: 0, z: 5 };
@@ -12,14 +13,16 @@ interface Crossing {
     readonly hint: string;
 }
 
-function levelSurface(deck: WorldObject, lane: number) {
+function levelSurface(deck: WorldObject, lane: number, volume: ReturnType<typeof computeVolume>) {
     if (deck.villageUse && deck.villageUse !== 'Crossing') {
         return;
     }
-    if (!deck.solid || deck.height || deck.parts?.some((part) => part.hidden || part.clip)) {
+    if (
+        !deck.solid || deck.abilities?.enabled.includes('Spin') || deck.height ||
+        deck.parts?.some((part) => part.hidden || part.clip)
+    ) {
         return;
     }
-    const volume = computeVolume(deck.sketch);
     const box = computeFootprint(deck, volume);
     const unit = BLOCK_SIZE * (deck.scale ?? 1);
     const top = (volume.maxRow - volume.minRow + 1) * unit;
@@ -105,8 +108,9 @@ export function villageCrossing(world: FjordWorld): Crossing {
         if (Math.abs(deck.z - 1) > 1 || Math.abs(deck.x) > 2) {
             continue;
         }
+        const volume = computeVolume(deck.sketch);
         for (const lane of lanes) {
-            const top = levelSurface(deck, lane);
+            const top = levelSurface(deck, lane, volume);
             if (!top) {
                 continue;
             }
@@ -168,5 +172,47 @@ export class VillageWalk {
         const x = z > 4 ? lane * distance : z < exit.z + 1 ? lane + (exit.x - lane) * (exit.z + 1 - z) : lane;
         this.delivered = z === exit.z;
         return { x, z, y: z >= -.4 && z <= 2.4 ? top : 0, delivered: this.delivered };
+    }
+}
+
+// The basket needs 0.4 m either side of its line. Sampling at 0.15 m leaves
+// room for the explorer's 0.32 m radius everywhere between adjacent lines.
+export function walkingDeck(world: FjordWorld, objects: ReadonlyMap<string, PlayObject>) {
+    const route = villageCrossing(world).route;
+    if (!route) {
+        return;
+    }
+    const { deck, lane, top } = route;
+    const body = objects.get(deck.id);
+    if (!body) {
+        return;
+    }
+    const volume = computeVolume(deck.sketch);
+    function edge(direction: number) {
+        let x = lane;
+        while (Math.abs(x) < 2 && levelSurface(deck, x + .15 * direction, volume)) {
+            x += .15 * direction;
+        }
+        return x;
+    }
+    const left = edge(-1), right = edge(1);
+    const half = projectedRadius(body.box, Math.PI / 2);
+    return { body, top, left, right, front: deck.z + half + .32, back: deck.z - half - .32 };
+}
+
+export function supportedDeck(point: GroundPoint, deck: ReturnType<typeof walkingDeck>) {
+    if (
+        !deck || point.z < deck.back || point.z > deck.front || point.x < deck.left - .075 ||
+        point.x > deck.right + .075
+    ) {
+        return;
+    }
+    const { body } = deck;
+    if (
+        !body.breach && !body.open && !body.broken && !body.heldBy && !body.carrier && body.elevation === 0 &&
+        body.box.x === body.item.x && body.box.z === body.item.z &&
+        Math.abs(body.box.yaw - body.item.turns * Math.PI / 2) < .001
+    ) {
+        return deck;
     }
 }

@@ -41,3 +41,25 @@ object count. The corrected WebKit run exported both worlds. They had
 different IDs and identical objects. Only the copy had the festival goal.
 This test ran alongside reopening a repaired crossing, keeping and undoing
 market stalls offline and inviting Pip to the café. All five passed.
+
+## Shared concert · follow the player across the deck
+
+![Little Fjord Village, editor, visitor's approach and shared win](concert.jpg)
+
+The first host attempt exceeded the 12.5 s control wait. With more time
+to join, a visitor picked up Song and stopped before the market.
+A simulation holding forward stopped at z = 2.33. Pip had a route but
+the player treated the entire plank as a wall.
+
+Reuse the verified span for walking. Check neighbouring strips once when
+loading, then check whether the deck has moved or opened before each step.
+Use the real length for the approaches. Review added guards for occupancy,
+a walker standing on top during a lift, and an open span. An open bridge
+test first allowed a walk into the gap. After the guard, all 19 crossing,
+use and encounter checks passed. An independent simulation walked 2 m
+and 2.4 m decks at five lateral positions each and stopped beyond the edge.
+
+The Chromium visitor then walked to the market and both screens showed
+the shared win. The host and visitor left and the original exported
+without a game. This used two browsers, a local in-memory server and a
+390 × 844 touch viewport with keyboard movement. The run took 17.8 s.

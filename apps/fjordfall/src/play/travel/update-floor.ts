@@ -3,8 +3,14 @@ import { groundLevel, supportAt } from '../../terrain/voxel-world.ts';
 import type { Footprint } from '../../world/geometry/footprint.ts';
 import type { Participant } from '../participant.ts';
 import type { PlaySpace } from '../physics/play-space.ts';
+import { supportedDeck } from '../village-walk.ts';
 
 export function updateFloor(player: Participant, space: PlaySpace, box: Footprint) {
+    const deck = !player.driver && supportedDeck(box, space.walkingDeck);
+    if (deck && !space.occupied.has(deck.body)) {
+        player.floor = deck.top;
+        return;
+    }
     if (!player.driver && onRainbowBridge(box, space)) {
         return;
     }

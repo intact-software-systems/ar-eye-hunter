@@ -5,6 +5,7 @@ import { overlaps, type Footprint } from '../../world/geometry/footprint.ts';
 import type { Participant } from '../participant.ts';
 import type { PlayObject } from '../play-object.ts';
 import type { RainbowBridge } from '../rainbow-bridge.ts';
+import { supportedDeck, type walkingDeck } from '../village-walk.ts';
 import {
     intersects,
     overlapsHeight,
@@ -18,6 +19,7 @@ import type { ShellFactory } from './shell-factory.ts';
 export const gateLift = GRID_SIZE * BLOCK_SIZE + 1;
 
 export interface PlaySpace {
+    readonly walkingDeck?: ReturnType<typeof walkingDeck>;
     readonly branch?: FallenBranch;
     readonly machineTrial?: MachineTrial;
     readonly factory?: ShellFactory;
@@ -63,7 +65,8 @@ export function blocksTransition(target: PlayObject, space: PlaySpace, opening =
     if (
         space.walkers.some((point) =>
             intersects(point, target.box, true) &&
-            (overlapsWalker(point, base, height) || overlapsWalker(point, destination, height))
+            ((opening && space.walkingDeck?.body === target && Math.abs(point.elevation - base - height) < .001) ||
+                overlapsWalker(point, base, height) || overlapsWalker(point, destination, height))
         )
     ) {
         return true;
@@ -93,9 +96,16 @@ export function resolveBlocker(body: Footprint, space: PlaySpace, travel: false 
     const feet = travel && travel.bottom !== undefined ? travel.bottom : (space.floor ?? 0) + altitude;
     if (
         !travel &&
-        space.objects.some((o) => o.item.id === 'lift-span' && !o.item.solid && o.open && intersects(body, o.box, true))
+        space.objects.some((o) =>
+            (o === space.walkingDeck?.body || (o.item.id === 'lift-span' && !o.item.solid)) && o.open &&
+            intersects(body, o.box, true)
+        )
     ) {
         return 'open bridge';
+    }
+    const deck = !travel && space.walkingFrom && supportedDeck(body, space.walkingDeck);
+    if (deck && !space.occupied.has(deck.body)) {
+        return resolveObstacle({ body, space, feet: Math.max(feet, deck.top), height, driving, platform: deck.body });
     }
     if (!supportedTravel(body, space, travel)) {
         return 'terrain';

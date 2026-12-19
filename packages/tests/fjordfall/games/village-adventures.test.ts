@@ -1,8 +1,11 @@
 import { expect, it } from 'vitest';
-import { littleFjordVillage } from '../../../../apps/fjordfall/src/games/little-fjord-village.ts';
+import { littleFjordVillage, villagePlank } from '../../../../apps/fjordfall/src/games/little-fjord-village.ts';
 import { applyAction } from '../../../../apps/fjordfall/src/play/actions/apply-action.ts';
 import { Participant } from '../../../../apps/fjordfall/src/play/participant.ts';
+import { blocked, blocksTransition } from '../../../../apps/fjordfall/src/play/physics/play-space.ts';
 import { SimulationState } from '../../../../apps/fjordfall/src/play/session/simulation-state.ts';
+import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { supportedDeck } from '../../../../apps/fjordfall/src/play/village-walk.ts';
 import { SELF } from '../../../../apps/fjordfall/src/rules/object-rule.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 
@@ -87,4 +90,29 @@ it('allows a detour from the bank and ignores broken landmarks', () => {
     expect(walk(0, -4)).toBeUndefined();
     market.broken = false;
     expect(walk(0, -4)).toContain('Across');
+});
+
+it('lets the explorer walk across the same low deck as the basket', () => {
+    const village = littleFjordVillage('walk');
+    const world = { ...village, objects: [...village.objects, villagePlank(village)] };
+    const play = new SoloPlay(world);
+    const messages = new Set<string>();
+    for (let i = 0; i < 120; i++) {
+        const frame = play.advance(1 / 30, { ...idleInput, move: 1 });
+        messages.add(frame.message);
+    }
+    expect(play.walkingView()?.z).toBeLessThan(-3);
+    expect([...messages].some((message) => message.includes('Across'))).toBe(true);
+});
+
+it('refuses to lift a span beneath a visitor and drops support immediately when open', () => {
+    const village = littleFjordVillage('lift');
+    const session = new SimulationState({ ...village, objects: [...village.objects, villagePlank(village)] });
+    const deck = session.walkingDeck!;
+    const point = { x: .6, z: 1, yaw: 0, width: .64, depth: .64 };
+    expect(supportedDeck(point, deck)).toBe(deck);
+    expect(blocksTransition(deck.body, { ...session.space(), walkers: [{ ...point, elevation: deck.top }] }, true)).toBe(true);
+    deck.body.open = true;
+    expect(supportedDeck(point, deck)).toBeUndefined();
+    expect(blocked(point, { ...session.space(), walkingFrom: { ...point, z: 2.5 } }, false)).toBe(true);
 });

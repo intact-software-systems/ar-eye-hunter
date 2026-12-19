@@ -1,6 +1,7 @@
 import { FixedStepClock } from '@shared/resilience/timing/fixed-step-clock.ts';
 import { isLittleFjordVillage } from '../../games/little-fjord-village.ts';
 import { VillageAdventures } from '../../games/village-adventures.ts';
+import { walkingDeck } from '../village-walk.ts';
 
 import { AbilityTrial } from '../../abilities/ability-trial.ts';
 import { adventureFor, type Adventure } from '../../games/create-adventure.ts';
@@ -40,6 +41,7 @@ export class SimulationState {
     readonly pulley = new Pulley(this);
     readonly factory?: ShellFactory;
     readonly village?: VillageAdventures;
+    readonly walkingDeck?: ReturnType<typeof walkingDeck>;
     readonly invitation: ResidentInvitation;
     access?: HostPermissions;
     // One nanosecond of tolerance keeps exact frame splits from losing a step to rounding.
@@ -73,6 +75,7 @@ export class SimulationState {
                 this.players.values(),
                 exclude
             ),
+            walkingDeck: !exclude?.driver ? this.walkingDeck : undefined,
             machineTrial: this.access ? undefined : this.machineTrial,
             factory: this.access ? undefined : this.factory,
             branch: this.branch,
@@ -118,6 +121,9 @@ export class SimulationState {
         this.clock.advance(0);
         this.objects = createPlayObjects(world);
         this.byId = new Map(this.objects.map((object) => [object.item.id, object]));
+        if (!previewId && !preview && isLittleFjordVillage(world)) {
+            this.walkingDeck = walkingDeck(world, this.byId);
+        }
         if (!previewId && !preview) {
             this.challenge = startChallenge(world, this.byId);
             if (!world.game) {
