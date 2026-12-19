@@ -21,7 +21,8 @@
     "pubSub": "local",
     "applicationPool": {
       "maxConnections": 5,
-      "idleTimeoutSeconds": 20
+      "idleTimeoutSeconds": 20,
+      "statementTimeoutMs": 20000
     },
     "listenerPool": {
       "maxConnections": 1,

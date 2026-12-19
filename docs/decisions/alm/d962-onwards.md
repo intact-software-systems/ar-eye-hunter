@@ -4864,7 +4864,7 @@ The question and its options, word for word as put to the maintainer:
 ### D1113
 
 - Date: 2026-12-19
-- Status: In force
+- Status: In force; amended by D1114
 - Other entries: amends D1112
 - Question: Should the holder lease depend on an application database deadline?
 - Options: not recorded
@@ -4880,3 +4880,24 @@ The question and its options, word for word as put to the maintainer:
   `packages/tests/shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.test.ts`.
 - Source: [PR #1201](https://github.com/intact-software-systems/ar-eye-hunter/pull/1201#issuecomment-7855778948)
   and the maintainer's follow-up.
+
+### D1114
+
+- Date: 2026-12-19
+- Status: In force
+- Other entries: amends D1113
+- Question: How should the application pool limit long PostgreSQL statements?
+- Options: a global default, a connection startup setting, or SET LOCAL in write transactions.
+- Decision: “Let's do both recommendations.” Exercise expiration backlogs on disposable
+  PostgreSQL and configure the application pool's statement_timeout at connection startup.
+  The default is 20,000 ms per statement for reads and writes. The listener and migration
+  settings remain independent. Keep normal pool scheduling and the 120 s lease.
+- Reason, as measured in the PR: no individual statement was shown to need 20 s on Hetzner.
+  Even at twice the observed table populations, each synthetic cleanup completed within
+  10 s without contention. Lock waits can still exhaust the limit. PostgreSQL cancels
+  the statement and the driver can reuse the connection after rollback.
+- Code and tests: `apps/api-v1/src/db/api-v1-database-lifecycle.ts`,
+  `apps/api-v1/resources/configuration/defaults-config.json` and
+  `apps/api-v1/test/db/api-v1-query-planning.test.ts`.
+- Source: [Hetzner investigation](https://github.com/intact-software-systems/ar-eye-hunter/pull/1201#issuecomment-7862763415)
+  and [backlog and cancellation trials](https://github.com/intact-software-systems/ar-eye-hunter/pull/1201#issuecomment-7863484811).

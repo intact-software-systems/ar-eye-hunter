@@ -257,6 +257,7 @@ test('configuration decoder validates every numeric policy boundary without fall
         ['http.preflightMaxAgeSeconds', 0],
         ['database.applicationPool.maxConnections', 1],
         ['database.applicationPool.idleTimeoutSeconds', 0],
+        ['database.applicationPool.statementTimeoutMs', 0],
         ['database.listenerPool.maxConnections', 1],
         ['database.listenerPool.idleTimeoutSeconds', 0],
         ['authentication.sessionTtlMs', 1],

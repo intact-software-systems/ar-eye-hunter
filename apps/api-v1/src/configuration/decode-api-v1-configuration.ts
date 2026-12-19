@@ -211,7 +211,10 @@ function decodeDatabase(
         'database.pubSub',
         ['postgres', 'local', 'disabled'] as const
     );
-    const applicationPool = decodeDatabasePool(decoder, 'database.applicationPool');
+    const applicationPool = {
+        ...decodeDatabasePool(decoder, 'database.applicationPool'),
+        statementTimeoutMs: decoder.integer('database.applicationPool.statementTimeoutMs', 0, 2_147_483_647)
+    };
     const listenerPool = decodeDatabasePool(decoder, 'database.listenerPool');
 
     if (mode === 'postgres') {
@@ -228,7 +231,7 @@ function decodeDatabase(
 interface DatabaseConfigurationSources {
     readonly schemaInitialization: 'auto' | 'disabled';
     readonly pubSub: 'postgres' | 'local' | 'disabled';
-    readonly applicationPool: ApiV1DatabasePoolConfiguration;
+    readonly applicationPool: ApiV1DatabaseConfiguration['applicationPool'];
     readonly listenerPool: ApiV1DatabasePoolConfiguration;
 }
 

@@ -472,6 +472,7 @@ test('every committed profile gives the application pool five connections and th
     for (const profile of ['dev', 'prod', 'prod-hardened', 'prod-in-memory'] as const) {
         const configuration = await readApiV1Configuration(readerInput(validConfigurationEnvironment(profile)));
         assert.equal(configuration.database.applicationPool.maxConnections, 5, profile);
+        assert.equal(configuration.database.applicationPool.statementTimeoutMs, 20_000, profile);
         assert.equal(configuration.database.listenerPool.maxConnections, 1, profile);
     }
 });
