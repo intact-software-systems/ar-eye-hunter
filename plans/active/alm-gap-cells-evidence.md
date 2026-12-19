@@ -16,7 +16,8 @@ re-tested here, not inherited.
 - Every renewal a red cell waited for was sent toward the origin 14 to 26 s before the deadline.
 - While a durable batch runs, the origin admits incoming controls in that batch's turn queue, one after another
   (`packages/shared/resilience/bounded-turn-queue.ts:75-89`).
-- Outside a batch, and past the queue's page of turns, `runInTurn` runs a control at once instead
+- Outside a batch, past the queue's page of turns, and while the queue is overdue, `runInTurn` runs a control at once
+  instead
   (`packages/shared/alm/work/al-work-loop.ts:439-449`; `bounded-turn-queue.ts:55`). The greens show that too.
 - Each step of the batch holds the waiting turns for at most 3 s. The wait behind other turns, and behind a chain of
   steps, has no bound, because time spent running turns counts toward none (`bounded-turn-queue.ts:13-20`).
@@ -34,7 +35,7 @@ re-tested here, not inherited.
   read queued behind the page's other IndexedDB transactions (`alm-observation-artifact.md`, `pageRegime`), so it can
   be the hold's own admission load as much as a property of the page. Measured over the 15 s before `send-3` instead,
   the separation disappears: a green ranks second, above two reds.
-- Each red also has one aggravating event. Two of them were not seen in any green window. The third, admissions
+- Each red also has one aggravating event. Two of them were seen in no other green window, apart from the start of the same re-plan at the end of the same cell's owner window. The third, admissions
   started side by side, was seen in two slow greens, after their required commits.
 - No counterfactual was tested for any of the three.
 
@@ -225,12 +226,12 @@ Notes on the measures:
   gap waits.
   - That window is longest for the reds, about 45 s against 17 to 38 s, so it covers more of the hold's own admission
     load.
-  - Over the 15 s before `send-3` alone, the reds rank 3rd and below: a green (50399949847 exposure, `rugr`, owner,
-    901 ms) is above two reds (898 and 751 ms).
+  - Over the 15 s before `send-3` alone, one red ranks first (red 2, 931 ms over 5 probes); a green (50399949847
+    exposure, `rugr`, owner, 901 ms) is second, above the other two reds (898 and 751 ms).
   - The lane's own page probe (`pageRegime`) scored every one of the ten jobs `normal`.
 - The tally is the lane's running `commitConflicts` total on durable `effect-drain`s, from `send-3` to 40 s after it.
 - The renewals leave in time even in the reds: the missing one was sent toward the origin 14 to 26 s before the
-  deadline. In red 3 the time is measured as lost in the queue. In reds 1 and 2 that is inferred.
+  deadline. In red 3 the time is measured as lost in the queue. It is inferred in red 1 and not measured in red 2.
 - The slow greens show the same mechanism: turn waits up to 17.8 s, single admissions up to 11.7 s, commits up to 22.9
   s. Even a normal-regime job (50399949847 main, 16.39 ms/op) had a 10.5 s turn wait. The difference is degree.
 - No single measure above separates red from green with a clear margin. The durable probe median puts the three reds
@@ -294,14 +295,14 @@ Notes on the measures:
 
 - **Red 1:** S3 left 11.2 s late. Because the renewal schedule starts when the gap opens, that used 11 of the 19.5 s
   allowance (`GAP_REQUEST_ADMISSION_ALLOWANCE_MS`). S3's own ACK window then held the first turns until 13.2 s.
-  Neither was seen in any green.
+  No green window had a third send that late (the next latest is 6.9 s).
 - **Red 2:** seven admissions started together after waits up to 9.9 s, then ran side by side, with 23 backend
   conflicts. Admissions starting together were also seen in two slow greens:
   - 50463885070 exposure, `rgr`, sender: six at 21.17 s;
   - 50461797950 exposure, `rgr`, sender: six at 23.61 s.
 
   In both they came after the required commits, and their waits were at most 3.3 s.
-- **Red 3:** a re-plan during the hold, then a `not-handled` verdict. Not seen in any green.
+- **Red 3:** a re-plan during the hold, then a `not-handled` verdict. The re-plan was seen in no other green window, apart from the start of the same re-plan at the end of the same cell's owner window.
 
 **Open:**
 
@@ -362,7 +363,7 @@ points at:
 
 - shorten each control admission on a slow page;
 - stop a renewal from waiting behind controls it supersedes (the queue in red 1 held requests 1 and 2 of both
-  receivers ahead of request 3);
+  receivers ahead of request 3, observed for the owner's request 3 and inferred for `recipient-b`'s);
 - stop the overdue release, or the queue's close, from running admissions side by side;
 - or change the cell's budget, which the maintainer has so far ruled against.
 
