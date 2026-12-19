@@ -41,9 +41,9 @@ import type {
     ALOutboundPreparedMessageDecoder
 } from './admission/al-outbound-admission-store.ts';
 import type { ALOutboundCapturedPolicy } from './admission/al-outbound-admission-validation.ts';
-import type { ALOutboundCommitConflictCount } from './admission/commit-fences/al-outbound-commit-conflicts.ts';
 import type { ALAccountViewAuthority } from './admission/al-outbound-scope-authority.ts';
 import type { ALSessionInvalidationAuthority } from './admission/al-session-invalidation-authority.ts';
+import type { ALOutboundCommitConflictCount } from './admission/commit-fences/al-outbound-commit-conflicts.ts';
 import { admitALOutboundOrderedTrackRate } from './admission/sequencing/admit-al-outbound-ordered-track-rate.ts';
 import type { ALOrderedTrackRate, ALOrderedTrackRateLimit } from './admission/sequencing/al-ordered-track-rate.ts';
 import type { ALOutboundDispatchAdmission } from './al-outbound-dispatch-admission.ts';
@@ -502,7 +502,6 @@ export type ALOutboundRuntimeDiagnosticsEvent =
         runDurationMs: number;
         /** The one release flush that ended the batch. */
         releaseDurationMs: number;
-        /** The claims the work loop's renewals found lost since its previous drain: each released nothing. */
         lostClaimCount: number;
         /** When the batch's run loop started, after its selection and reservation. */
         startedAtMs: number;
@@ -669,10 +668,7 @@ export namespace ALOutboundMessageRuntime {
         readonly canonicalMessage: ALMessage;
         /** The positions the message's recording read, from which each copy's entry is derived; `null`: none. */
         readonly sentPositions: Readonly<Record<string, number>> | null;
-        /**
-         * This message's own signal: `cancel(msgId, traceId)` aborts it directly; disposal aborts every live one; on a
-         * claimed row, the claim's loss aborts it too (`isALWorkClaimLost`).
-         */
+        /** Aborted by `cancel(msgId, traceId)`, by disposal, and by its claim's loss (`isALWorkClaimLost`). */
         readonly signal: AbortSignal;
         readonly expiresAtMs: number | undefined;
         readonly leaseUntilMs: number | undefined;
