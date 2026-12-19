@@ -129,6 +129,42 @@ function chaseDistance(player: Participant) {
     return walkingDistance;
 }
 
+// Ease back from the bank far enough to include the drawing on a portrait screen.
+// Let the walker take control as soon as they leave the approach or turn away.
+function workshopView(player: Participant, space: PlaySpace): PlayFrame['camera'] | undefined {
+    const { x, z, y } = player.eyes;
+    const { yaw, pitch, aspect } = player;
+    if (player.driver || player.held || player.thirdPerson || aspect >= .8 || z <= 5 || z >= 15) {
+        return;
+    }
+    const village = space.terrain?.seed === 174 && space.terrain.landscape === 'Fjordfall' &&
+        space.objects.some((o) => o.item.id === 'market' || o.item.id === 'doorstep');
+    const mill = space.terrain?.seed === 715 && space.objects.some((o) => o.item.id === 'wheel');
+    if (!village && !mill) {
+        return;
+    }
+    const approach = Math.max(0, 1 - Math.hypot(x, z - 10) / 5) * Math.max(0, Math.cos(yaw));
+    const width = Math.min(1, (.8 - aspect) / .32);
+    const slope = village ? .85 : .5;
+    const offset = computeChaseOffset({
+        origin: player.eyes,
+        yaw,
+        distance: (village ? 4 : 3) * approach * width,
+        slope,
+        continuous: true,
+        subject: undefined,
+        objects: space.objects,
+        terrain: space.terrain
+    });
+    return {
+        x: x + Math.sin(yaw) * offset,
+        y: y + offset * slope,
+        z: z + Math.cos(yaw) * offset,
+        pitch: Math.max(-1.45, pitch - offset * (village ? .03 : .025)),
+        yaw
+    };
+}
+
 export function participantCamera(player: Participant, space: PlaySpace, tick: number): PlayFrame['camera'] {
     const { x, z } = player.driver?.box ?? player.pedestrian;
     if (gardenPath(player, space)) {
@@ -136,6 +172,10 @@ export function participantCamera(player: Participant, space: PlaySpace, tick: n
     }
     if (player.arrivalSubject) {
         return parkedCamera(player, player.arrivalSubject, space);
+    }
+    const workshop = workshopView(player, space);
+    if (workshop) {
+        return workshop;
     }
     const riding = player.driver?.item.abilities?.rideable;
     const y = player.driver && riding
