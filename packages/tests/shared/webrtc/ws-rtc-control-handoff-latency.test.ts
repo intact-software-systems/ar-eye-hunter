@@ -338,7 +338,6 @@ class RtcControlHandoffFixture {
             toInboxEntry: (message) => QueueBoxUtilities.toResourceEntryFromMsg(message, 'inbox', Temporal.Now.instant())
         });
         const admission = new ALInboundMessageAdmission({
-            conversationLook: undefined,
             gapRenewalStretch: 1,
             receiptProofs: { kind: 'carrier-authenticated' },
             orderingObserver: 'addressed',

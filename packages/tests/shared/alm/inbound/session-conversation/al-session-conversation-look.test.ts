@@ -12,6 +12,7 @@ import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence
 
 import '../../../../setup-browser-indexeddb.ts';
 import {
+    createInboundTestBackendStores,
     createInboundTestStores,
     INBOUND_TEST_SOURCE,
     runInboundWorkDueNow,
@@ -27,6 +28,7 @@ import {
     ENGINE_TEST_TIMEOUT_MS,
     expectAtOrSoonAfter,
     LIST_ROUND_MS,
+    OWNED_BESIDE_ANOTHER_TAB,
     runEngineUntilDelivered,
     startPage,
     STORAGES,
@@ -128,22 +130,57 @@ describe('with the engine started and nothing woken by hand', { timeout: ENGINE_
         expect(run.timerRows).toBe(0);
     });
 
-    // The gap is opened by a second runtime over the same stores, which tells this one's lane nothing: its memory of
-    // when to look is wrong until its next list of its conversations.
+    // The gap is opened by a second tab owning the work too, over its own store object on the same database, which
+    // tells this one's lane nothing: its memory of when to look is wrong until its next list of its conversations.
     it('with a wrong lane memory, asks at most one list round late and skips on time', async () => {
-        const stores = createInboundTestStores({
+        const opened = createInboundTestBackendStores({
             namespace: 'look-engine-wrong-memory',
             storage: 'memory',
             observer: createPassThroughIndexedDbOperationObserver()
         });
-        const looking = await startPage({ name: 'look-engine-wrong-memory-looking', storage: 'memory', stores });
-        const writing = createPage({ name: 'look-engine-wrong-memory-writing', storage: 'memory', stores });
+        const looking = await startPage({
+            name: 'look-engine-wrong-memory-looking',
+            storage: 'memory',
+            stores: opened.stores,
+            durableWorkOwnership: OWNED_BESIDE_ANOTHER_TAB
+        });
+        const writing = createPage({
+            name: 'look-engine-wrong-memory-writing',
+            storage: 'memory',
+            stores: createInboundTestStores({
+                namespace: 'look-engine-wrong-memory',
+                storage: 'memory',
+                observer: createPassThroughIndexedDbOperationObserver(),
+                backend: opened.backend
+            })
+        });
         await admitFirstAndThird(writing);
 
         const run = await runEngineUntilDelivered(looking, 12_000);
 
         expect(run.asks.length).toBeGreaterThan(0);
         expect(run.asks[0]!.atMs).toBeLessThanOrEqual(1_000 + LIST_ROUND_MS + ENGINE_SLACK_MS);
+        expectAtOrSoonAfter(run.deliveredAtMs, 7_000);
+        expect(run.timerRows).toBe(0);
+    });
+
+    // The gap is opened by a second runtime over the same store object, as the page's other carrier's lane over its
+    // durable store, or over its memory store (the memory pair): the store tells this lane of the record at the commit,
+    // so it asks on time.
+    it.each(['durable', 'volatile'] as const)('told of another runtime\'s commit on its %s store, asks on time and skips on time', async (kind) => {
+        const stores = createInboundTestStores({
+            namespace: `look-engine-told-${kind}`,
+            storage: 'memory',
+            observer: createPassThroughIndexedDbOperationObserver(),
+            ...(kind === 'volatile' ? { durability: 'volatile' } : {})
+        });
+        const looking = await startPage({ name: `look-engine-told-${kind}-looking`, storage: 'memory', stores });
+        const writing = createPage({ name: `look-engine-told-${kind}-writing`, storage: 'memory', stores });
+        await admitFirstAndThird(writing);
+
+        const run = await runEngineUntilDelivered(looking, 12_000);
+
+        expectAtOrSoonAfter(run.asks[0]?.atMs, 1_000);
         expectAtOrSoonAfter(run.deliveredAtMs, 7_000);
         expect(run.timerRows).toBe(0);
     });

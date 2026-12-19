@@ -7,6 +7,7 @@ import { NonRetryableException } from '../../../queuebox/resource-inbox/create-d
 import { EntityStatus, type ResourceEntry } from '../../../queuebox/ResourceEntry.ts';
 import { Either } from '../../../resilience/Either.ts';
 import { createDefaultBackgroundTimers } from '../../../resilience/timers.ts';
+import { ALAdmissionCorruptionError } from '../../al-admission-decoder.ts';
 import { AL_VOLATILE_STORE_EVICTION_INTERVAL_MS } from '../../ALStoreRetention.ts';
 import { ALStorageReadiness } from '../../storage/al-storage-readiness.ts';
 import type { ALStorageRecoveryReporter } from '../../storage/al-storage-recovery-reporter.ts';
@@ -156,13 +157,14 @@ export class ALInboundStoreLane {
         const workPort = createALInboundLaneWorkPort(this.dependencies);
         const gapRenewalStretch = computeALGapRenewalStretch(input.runtime.random);
         const { appHandOvers } = input.runtime;
-        this.conversationLook = createALInboundConversationLook({ ...this.dependencies, appHandOvers });
-        this.admission = new ALInboundMessageAdmission({
+        const ownership = input.durableWorkOwnership;
+        this.conversationLook = createALInboundConversationLook({
             ...this.dependencies,
-            workPort,
-            gapRenewalStretch,
-            conversationLook: this.conversationLook
+            appHandOvers,
+            // A memory lane's store is its page's own; a durable lane's is shared with a tab that may own it too.
+            listsEveryRound: () => ownership !== undefined && !ownership.ownsAlone()
         });
+        this.admission = new ALInboundMessageAdmission({ ...this.dependencies, workPort, gapRenewalStretch });
         this.gapRenewal = new ALInboundGapRenewal({ ...this.dependencies, workPort, stretch: gapRenewalStretch });
         this.controlAdmission = createALInboundLaneControlAdmission(this.dependencies, workPort);
         this.delivery = new ALInboundAdmittedDelivery({
@@ -218,6 +220,7 @@ export class ALInboundStoreLane {
     async dispose(): Promise<void> {
         this.disposed = true;
         this.removeForeignCommitListener?.();
+        this.conversationLook.dispose();
         this.admission.dispose();
         const workDisposed = this.work.dispose();
         this.delivery.dispose();
@@ -523,6 +526,14 @@ export class ALInboundStoreLane {
             });
             settled = outcome.status;
             return result;
+        }
+        catch (error) {
+            if (error instanceof ALAdmissionCorruptionError) {
+                // A row of this lane's store does not decode: the list this starts drops a conversation record that
+                // does not, which nothing else would read on an idle page.
+                this.conversationLook.forget();
+            }
+            throw error;
         }
         finally {
             evidence?.publishClaim(settled ?? 'threw');

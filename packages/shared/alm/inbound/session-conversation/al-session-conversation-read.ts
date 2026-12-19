@@ -1,4 +1,5 @@
 import type { ALOrderingTrackSnapshot } from '../../../al-contracts/al-runtime.ts';
+import type { Unsubscribe } from '../../../cache/RepositoryInterfaces.ts';
 import type { ALAdmissionBackend } from '../../al-admission-backend.ts';
 import { toALAdmissionVerdictDecoder, type ALAdmissionCorruptionError } from '../../al-admission-decoder.ts';
 import type { ALAdmissionWorkBackend, ALAdmissionWorkWriteContext } from '../../al-admission-work-backend.ts';
@@ -89,6 +90,31 @@ export interface ALSessionConversationStore {
      * the record its read found unreadable. A conflict writes nothing: the next list or attempt finds the row again.
      */
     writeBrokenConversation(trackKey: string, nowMs: number): Promise<'committed' | 'conflict'>;
+
+    /**
+     * Each change a commit on this store object made to its conversation records, after the commit, to every lane over
+     * it: the page's lanes of both carriers and its memory pair share the object, so each learns what the others wrote
+     * without reading it.
+     */
+    onConversationsChanged(listener: (change: ALSessionConversationChange) => void): Unsubscribe;
+}
+
+/** What one commit on a store changed of its conversation records. */
+export interface ALSessionConversationChange {
+    readonly written: readonly ALSessionConversationListing[];
+    /** The tracks whose records the store's cap removed after the commit. */
+    readonly removedTrackKeys: readonly string[];
+}
+
+/** The session conversation records among a commit's mutations. */
+export function toALSessionWrittenConversations(
+    mutations: readonly ALInboundAdmissionMutation[]
+): readonly ALSessionConversationListing[] {
+    return mutations.flatMap((mutation) =>
+        mutation.kind === 'set-ordering' && isALSessionConversation(mutation.snapshot)
+            ? [{ trackKey: mutation.trackKey, conversation: mutation.snapshot }]
+            : []
+    );
 }
 
 /** The conversation a track read by its key holds. */

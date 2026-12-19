@@ -95,6 +95,7 @@ function createWaitingOwnership(): WaitingOwnership {
     return {
         owned,
         isOwned: () => owned.peek() === true,
+        ownsAlone: () => owned.peek() === true,
         announceCommit: () => undefined,
         onForeignCommit: () => () => undefined,
         takeOver: async () => {

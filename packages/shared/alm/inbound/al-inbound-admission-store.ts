@@ -7,6 +7,8 @@ import type {
 } from '../../al-contracts/al-policy.ts';
 import type { ALOrderingTrackSnapshot, ALReadyable, ALSeqRange } from '../../al-contracts/al-runtime.ts';
 import { toALOrderingTrackKey } from '../../al-contracts/al-runtime.ts';
+import type { Unsubscribe } from '../../cache/RepositoryInterfaces.ts';
+import { SynchronousNotifications } from '../../cache/synchronous-notifications.ts';
 import {
     PersistenceWriteExpiredError,
     requireLivePersistenceWrite
@@ -95,7 +97,9 @@ import {
     decodeALInboundOrderingRecord,
     readALSessionConversationListings,
     readALSessionNoticedRecord,
+    toALSessionWrittenConversations,
     writeALSessionBrokenConversation,
+    type ALSessionConversationChange,
     type ALSessionConversationList,
     type ALSessionConversationStore
 } from './session-conversation/al-session-conversation-read.ts';
@@ -642,6 +646,9 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
     private readonly effects: ALInboundDurableEffectStore;
     private readonly nowMs: () => number;
     private readonly caps: ALInboundStoreCaps;
+    private readonly conversationChanges = new SynchronousNotifications<ALSessionConversationChange>((error) =>
+        console.error('Conversation change listener failed', error)
+    );
 
     constructor(input: ProviderBackedALInboundAdmissionStore.Dependencies) {
         this.namespace = input.namespace;
@@ -919,7 +926,22 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
             return 'conflict';
         }
         this.caps.recordDeliveredMarkers(written);
+        this.publishConversationChange(written, []);
         return 'committed';
+    }
+
+    onConversationsChanged(listener: (change: ALSessionConversationChange) => void): Unsubscribe {
+        return this.conversationChanges.subscribe(listener);
+    }
+
+    private publishConversationChange(
+        mutations: readonly ALInboundAdmissionMutation[],
+        removedTrackKeys: readonly string[]
+    ): void {
+        const written = toALSessionWrittenConversations(mutations);
+        if (written.length > 0 || removedTrackKeys.length > 0) {
+            this.conversationChanges.capture([{ written, removedTrackKeys }]).publish();
+        }
     }
 
     private async writeDeliveryCompletion(
@@ -958,7 +980,8 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
             bundle.admissionExpiresAtMs
         );
         if (status === 'committed') {
-            await this.caps.evictPastCaps(bundle);
+            // Told after the caps' pass, as the bundle's own caller learns its commit.
+            this.publishConversationChange(bundle.mutations, await this.caps.evictPastCaps(bundle));
         }
         return status;
     }

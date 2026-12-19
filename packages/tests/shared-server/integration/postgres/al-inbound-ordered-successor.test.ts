@@ -570,7 +570,7 @@ function toSlotKey(seq: number): string {
     return `buffered:${TRACK_KEY}:${seq}`;
 }
 
-/** A session's lane lists its conversations at its first round, and again each list interval after. */
+/** A session's lane lists its conversations at its first round; after it, its store tells it each record it writes. */
 const CONVERSATION_LISTING = toAutocommitRead('ordering:');
 
 /** A delivery's readiness reads: the message, its owner row and the track's progress. */

@@ -26,7 +26,6 @@ import { readALInboundEffectFacts, type ALInboundEffectFacts } from './prepare-a
 import { readALInboundMessageAuthorization, toALInboundReceiver } from './read-al-inbound-message-authorization.ts';
 import { resolveALInboundSignFailurePolicy } from './receipt-proof/is-al-inbound-recipient-receipt.ts';
 import { signALInboundReceiptControls } from './receipt-proof/sign-al-inbound-receipt-controls.ts';
-import type { ALInboundConversationLook } from './session-conversation/al-session-conversation-look.ts';
 
 /** A replay past its deadline wrote nothing, so it has no work to announce. */
 const REPLAY_EXPIRED: ALInboundMessageAdmission.ReplayResult = {
@@ -93,8 +92,6 @@ export namespace ALInboundMessageAdmission {
         readonly workPort: ALWorkQueuePort;
         /** The factor the lane stretches every gap renewal interval by. */
         readonly gapRenewalStretch: number;
-        /** The lane's look at a session's conversations, told of each record an admission writes; none at the WS server. */
-        readonly conversationLook: Pick<ALInboundConversationLook, 'noteCommitted'> | undefined;
     }
 
     export type ReplayOutcome =
@@ -281,7 +278,6 @@ export class ALInboundMessageAdmission {
                 pending: toPendingAdmission(preparation.admitted, decision.deadline, source)
             });
         }
-        this.dependencies.conversationLook?.noteCommitted(signed.mutations);
         this.recordResyncRequired(msg, source, plan);
         this.recordOrderingPosition(msg, source, plan);
         return Either.ofRight({

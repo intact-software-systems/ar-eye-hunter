@@ -62,7 +62,6 @@ it.each(['get', 'put'] as const)('rolls back admission when native %s completion
                     fromPeerId: source.kind === 'trusted-server' ? undefined : source.peerId
                 });
             const admission = new ALInboundMessageAdmission({
-                conversationLook: undefined,
                 gapRenewalStretch: 1,
                 readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
                 receiptProofs: { kind: 'carrier-authenticated' },

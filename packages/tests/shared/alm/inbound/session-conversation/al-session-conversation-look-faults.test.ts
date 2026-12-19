@@ -29,6 +29,7 @@ import {
     expectAtOrSoonAfter,
     LIST_ROUND_MS,
     overrideAdmissionStore,
+    OWNED_BESIDE_ANOTHER_TAB,
     startPage,
     STORAGES,
     T0,
@@ -247,13 +248,28 @@ describe('with the engine started, a lane told nothing of another tab\'s commit'
         vi.setSystemTime(T0);
     });
 
-    // The looking lane remembers its gap at 2 to give up at 7 s. The writing runtime, over the same stores, fills it and
-    // opens a gap at 4 whose renewals are due at 4.1 s and 6.1 s, and tells the looking lane nothing: only its list at 6 s finds
-    // it. The writing runtime's own first ask may be sent by the looking lane's engine, which runs the shared rows.
+    // The looking lane remembers its gap at 2 to give up at 7 s. The writing runtime, a second tab owning the work too
+    // over its own store object on the same database, fills it and opens a gap at 4 whose renewals are due at 4.1 s and
+    // 6.1 s, and tells the looking lane nothing: only its list at 6 s finds it. The writing runtime's own first ask may
+    // be sent by the looking lane's engine, which runs the shared rows.
     it.each(STORAGES)('on %s, asks at its next list for a gap whose ask is earlier than the look it remembered', async (storage) => {
-        const stores = createStores(storage, 'faults-earlier');
-        const looking = await startPage({ name: `faults-earlier-looking-${storage}`, storage, stores });
-        const writing = createPage({ name: `faults-earlier-writing-${storage}`, storage, stores });
+        const { backend, stores } = createBackendStores(storage, 'faults-earlier');
+        const looking = await startPage({
+            name: `faults-earlier-looking-${storage}`,
+            storage,
+            stores,
+            durableWorkOwnership: OWNED_BESIDE_ANOTHER_TAB
+        });
+        const writing = createPage({
+            name: `faults-earlier-writing-${storage}`,
+            storage,
+            stores: createInboundTestStores({
+                namespace: 'faults-earlier',
+                storage,
+                observer: createPassThroughIndexedDbOperationObserver(),
+                backend
+            })
+        });
         await admitFirstAndThird(looking);
         await advanceEngineTo(3_100);
         const known = toNewGapNacks(looking, 0, 0).length;
@@ -268,6 +284,36 @@ describe('with the engine started, a lane told nothing of another tab\'s commit'
         const renewals = asks.filter((ask) => ask.number !== 1);
         expect(renewals.map((ask) => ask.number)).toEqual([2, 3]);
         expectAtOrSoonAfter(renewals[0]?.atMs, 2 * LIST_ROUND_MS);
+        expectAtOrSoonAfter(renewals[1]?.atMs, 6_100);
+    });
+});
+
+describe('with the engine started, a lane over the store another runtime of its page commits to', { timeout: ENGINE_TEST_TIMEOUT_MS }, () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+        vi.setSystemTime(T0);
+    });
+
+    // As above, but the writing runtime commits to the looking lane's own store object, as the page's other carrier's
+    // lane does: the store tells the looking lane of the record at the commit, so the renewal due at 4.1 s goes on time.
+    it.each(STORAGES)('on %s, asks on time for a gap the other runtime opened', async (storage) => {
+        const stores = createStores(storage, 'faults-told');
+        const looking = await startPage({ name: `faults-told-looking-${storage}`, storage, stores });
+        const writing = createPage({ name: `faults-told-writing-${storage}`, storage, stores });
+        await admitFirstAndThird(looking);
+        await advanceEngineTo(3_100);
+        const known = toNewGapNacks(looking, 0, 0).length;
+        await writing.runtime.admitIncomingMessage(session({ orderingKey: 'chat', seq: 2, priorSeq: 1 }), INBOUND_TEST_SOURCE);
+        await writing.runtime.admitIncomingMessage(session({ orderingKey: 'chat', seq: 5, priorSeq: 4 }), INBOUND_TEST_SOURCE);
+
+        const asks: SentAsk[] = [];
+        await advanceEngineTo(7_000 + ENGINE_SLACK_MS, (atMs) => {
+            asks.push(...toNewGapNacks(looking, known + asks.length, atMs));
+        });
+
+        const renewals = asks.filter((ask) => ask.number !== 1);
+        expect(renewals.map((ask) => ask.number)).toEqual([2, 3]);
+        expectAtOrSoonAfter(renewals[0]?.atMs, 4_100);
         expectAtOrSoonAfter(renewals[1]?.atMs, 6_100);
     });
 });
@@ -395,7 +441,11 @@ describe('a lane memory', () => {
 });
 
 function createStores(storage: InboundTestStorage, namespace: string) {
-    return createInboundTestStores({ namespace, storage, observer: createPassThroughIndexedDbOperationObserver() });
+    return createBackendStores(storage, namespace).stores;
+}
+
+function createBackendStores(storage: InboundTestStorage, namespace: string) {
+    return createInboundTestBackendStores({ namespace, storage, observer: createPassThroughIndexedDbOperationObserver() });
 }
 
 /** `count` copies of `orderingKey`'s conversation, from 1, each naming the one before as its prior. */
