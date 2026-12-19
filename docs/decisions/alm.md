@@ -80,7 +80,7 @@ sentence, or the question); its status.
 - [D22](alm/d1-d476.md#d22): `receiver` becomes a fourth `ALAckAlgo` value, distinct from `hop`, so the conformance matrix row closes … Status: In force.
 - [D23](alm/d1-d476.md#d23): Broadcast-ACK aggregation state lives in memory for `live-only` channels and durably through AppInbox for … Status: In force.
 - [D24](alm/d1-d476.md#d24): WS `seq` and `orderingKey` are client-assigned, not server-issued (2026-09-23). Status: In force; amended by D150.
-- [D25](alm/d1-d476.md#d25): Missing-recipient retry goes through the relay tree, narrowed by the frozen audience, rather than … Status: In force.
+- [D25](alm/d1-d476.md#d25): Missing-recipient retry goes through the relay tree, narrowed by the frozen audience, rather than … Status: In force; amended by D1118.
 - [D26](alm/d1-d476.md#d26): The frozen audience is pinned on the existing `GroupSnapshot.group.snapshotVersion`, not a separate audience … Status: In force.
 - [D27](alm/d1-d476.md#d27): A replacement's admission settles its superseded predecessor synchronously, in the same commit, in S2a — … Status: In force.
 - [D28](alm/d1-d476.md#d28): Hosted lifecycle recipes observe receipts on the receiver, where they are local, and correlate afterwards. Status: In force.
@@ -645,7 +645,7 @@ sentence, or the question); its status.
 - [D587](alm/d477-d681.md#d587): S8-R6, the relay. Status: In force.
 - [D588](alm/d477-d681.md#d588): S8-R7, the failure vocabulary at the origin. Status: In force.
 - [D589](alm/d477-d681.md#d589): S8-R8, the cutover. Status: In force.
-- [D590](alm/d477-d681.md#d590): S8-R9, standing questions kept out. Status: In force.
+- [D590](alm/d477-d681.md#d590): S8-R9, standing questions kept out. Status: In force; amended by D1118.
 - [D591](alm/d477-d681.md#d591): S8-R10, proof and measurement. Status: In force.
 - [D592](alm/d477-d681.md#d592): S8-R11, budgets. Status: In force.
 - [D593](alm/d477-d681.md#d593): S8-R12, the landing. Status: In force.

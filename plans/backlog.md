@@ -245,10 +245,11 @@ and it has no status list.
   it was admitted. No product caller sends one; one that did degrades to WS
   under the fallback or is refused under `rtc` alone.
 - A forwarded hop-end lost behind a completed relay, narrowed by #1198 (D25,
-  D587): over a bootstrap overlay, or a layout that does not place the
-  recipient, the retry re-asks the completed relay only once no other hop
-  still owes, so while another next hop stays unconfirmed the recipient waits
-  on it, until the receipt's retry budget or deadline.
+  D587) and #1207 (D1118): over a bootstrap overlay the retry re-asks the
+  completed relay only once no other hop still owes, so while another next hop
+  stays unconfirmed the recipient waits on it, until the receipt's retry budget
+  or deadline; over a layout that does not place the recipient, no hop gets a
+  retried copy for it until a layout places it.
 - The flood of distinct forged statements at a relay (S8-ii, D600, D602): a
   child may send any number of distinct forged statements about a recipient,
   and each is stored, forwarded once and refused at the origin; each retried

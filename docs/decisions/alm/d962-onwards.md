@@ -4929,7 +4929,7 @@ The question and its options, word for word as put to the maintainer:
 
 - Date: 2026-12-19
 - Status: In force
-- Other entries: amends D519.
+- Other entries: amends D519, D25, D590.
 - Question: an RTC responder repairs a gap NACK's missing sequences to the requester after the
   control admission judged the requester against the message that revealed the gap only. Should the
   repair target check that D519 applies to granted publications apply to every frozen room send?
