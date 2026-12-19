@@ -183,3 +183,55 @@ test('fill only the tapped pocket across a gap and undo the whole fill', async (
     await stroke(page, [[20, 20]]);
     expect((await worldFile(page)).world.sketch.grid).toEqual(filled);
 });
+
+test('inspect a small pocket at enlarged scale, drag away to cancel or release inside to fill', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await button(page, 'Rectangle').click();
+    await stroke(page, [[36, 36], [40, 40]]);
+    await button(page, 'Colour #5d83da').click();
+    await button(page, 'Fill').click();
+    const paper = page.getByLabel('Drawing canvas');
+    const box = (await paper.boundingBox())!;
+    const step = Math.min(box.width, box.height) / 64;
+    const x = box.x + box.width / 2 + 6.5 * step;
+    const y = box.y + box.height / 2 + 6.5 * step;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    const enlarged = await paper.evaluate((canvas: HTMLCanvasElement) => {
+        const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height / 2).data;
+        let blue = 0;
+        for (let i = 0; i < data.length; i += 4) {
+            if (data[i + 2] > 185 && data[i] < 125 && data[i + 1] < 170) {
+                blue++;
+            }
+        }
+        return blue;
+    });
+    expect.soft(enlarged).toBeGreaterThan(500);
+    await page.mouse.move(box.x + box.width + 2, y);
+    await page.mouse.up();
+    const before = (await worldFile(page)).world.sketch.grid;
+    expect(before.filter(Boolean)).toHaveLength(16);
+    await button(page, 'Close').click();
+    await page.mouse.move(x - 4 * step, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y);
+    await page.mouse.up();
+    const after = (await worldFile(page)).world.sketch.grid;
+    expect(after.filter((ink) => ink === 6)).toHaveLength(9);
+    expect(after[0]).toBe(0);
+});
+
+test('zoomed fill cancels at the visible paper boundary', async ({ page }) => {
+    await button(page, 'Fill').click();
+    const paper = page.getByLabel('Drawing canvas');
+    const box = (await paper.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await paper.dispatchEvent('wheel', { deltaY: -1000, clientX: x, clientY: y });
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, box.y - 5);
+    await page.mouse.up();
+    expect((await worldFile(page)).world.sketch.grid.some(Boolean)).toBe(false);
+});

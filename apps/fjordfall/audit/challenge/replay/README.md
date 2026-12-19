@@ -28,3 +28,16 @@ removes the last mark even after switching twice. Export retained the
 first ink alone. A narrow brush layout initially pushed the canvas by
 44 px. Retesting the compact row covered both portrait and landscape.
 The six frames above replay the audit recipes in WebKit at 390 × 844.
+
+### Place a fill precisely
+
+Hold Fill over a small pocket to magnify the target in the opposite
+corner. Slide to retarget or release off the page to cancel. This keeps
+the crab's open claws under the maker's control. The initial test found
+no enlarged pixels and nine newly coloured cells after release outside.
+A second failing case found a spill when zoom brought offscreen cells
+under the release point. The gesture now checks both visible bounds and
+the grid. [Six checks](../../../../../tests/playwright/fjordfall/drawing-assists.spec.ts)
+passed across WebKit and Chromium including undo, retarget and zoom.
+Independent reviews checked the magnifier, the compact brush layout
+and the release boundary.

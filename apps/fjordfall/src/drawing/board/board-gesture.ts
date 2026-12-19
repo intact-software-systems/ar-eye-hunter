@@ -35,6 +35,28 @@ export interface BoardProps {
     readonly studio: Studio;
     readonly tool: Stroke['tool'];
 }
+
+function magnifyFill(pen: CanvasRenderingContext2D, step: number, index: number) {
+    const { width, height } = pen.canvas;
+    const { a: scale, e, f } = pen.getTransform();
+    const pixel = step * scale;
+    const x = e + (index % GRID_SIZE + .5) * pixel;
+    const y = f + (Math.floor(index / GRID_SIZE) + .5) * pixel;
+    const size = Math.min(112 * scale, Math.min(width, height) * .42);
+    const span = Math.min(7 * pixel, size / 2);
+    const pad = 8 * scale;
+    const left = x < width / 2 ? width - pad - size : pad;
+    const top = y < height / 2 ? height - pad - size : pad;
+    pen.save();
+    pen.resetTransform();
+    pen.imageSmoothingEnabled = false;
+    pen.drawImage(pen.canvas, x - span / 2, y - span / 2, span, span, left, top, size, size);
+    pen.lineWidth = 2 * scale;
+    pen.strokeStyle = '#60edc3';
+    pen.strokeRect(left, top, size, size);
+    pen.restore();
+}
+
 export class BoardGesture {
     private readonly feed: RefObject<DrawingFeed>;
     private readonly canvas: HTMLCanvasElement;
@@ -187,10 +209,26 @@ export class BoardGesture {
             this.view.y += after.y - before.y;
             this.redraw();
         }
+        else if (this.tool === 'Fill' && this.base) {
+            if (this.targetFill(event, index)) {
+                this.redraw();
+            }
+        }
         else if (index >= 0 && this.path?.append(index, event.pressure)) {
             this.redraw();
         }
     };
+
+    private targetFill(event: PointerEvent, index: number) {
+        const visible = event.offsetX >= 0 && event.offsetX < this.canvas.clientWidth && event.offsetY >= 0 &&
+            event.offsetY < this.canvas.clientHeight;
+        const target = visible && index >= 0 ? index : undefined;
+        if (this.path?.points[0] === target) {
+            return false;
+        }
+        this.path = target === undefined ? undefined : new StrokePath(target);
+        return true;
+    }
 
     private readonly end = (event: PointerEvent) => {
         if (event.pointerId === this.markerPointer) {
@@ -209,7 +247,12 @@ export class BoardGesture {
         this.penPointer = undefined;
         this.base = undefined;
         if (base && event.type === 'pointerup' && this.object === this.studio.snapshot().selected) {
-            this.commit(base);
+            if (this.tool === 'Fill') {
+                this.targetFill(event, cell(this.canvas, this.view, event));
+            }
+            if (this.path) {
+                this.commit(base);
+            }
         }
         this.path = undefined;
         this.redraw();
@@ -265,6 +308,9 @@ export class BoardGesture {
             revealCursor(this.canvas, this.view);
         }
         const { pen, step } = renderBoard(this.canvas, { ...this.view, options: this.options }, visible);
+        if (this.tool === 'Fill' && this.path && this.base) {
+            magnifyFill(pen, step, this.path.points[0]);
+        }
         drawHints({ pen, step, guide: this.guide, visible, studio: this.studio, cursor });
         for (const pointer of this.pointers?.visible(this.object) ?? []) {
             const x = (pointer.cell % GRID_SIZE + 0.5) * step;
