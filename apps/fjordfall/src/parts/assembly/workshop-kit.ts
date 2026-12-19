@@ -63,7 +63,7 @@ export interface KitChoice {
 
 export function attachmentHint(kit: KitChoice | undefined, fit: Pick<Assembly, 'pivot' | 'divisor'>) {
     if (fit.pivot === 'Hinge' && kit?.kind !== 'Door') {
-        return 'Drag the joint. Test the swing here, then use Interact in Play.';
+        return 'Tap beside the joint or drag it. Use Interact in Play.';
     }
     if (fit.pivot === 'Centre') {
         return 'Test the spin here. Choose Spin in Parts to keep it.';
@@ -76,7 +76,7 @@ export function attachmentHint(kit: KitChoice | undefined, fit: Pick<Assembly, '
         case 'Wing':
         case 'Ear':
         case 'Foot':
-            return 'Drag the dot or use arrows to move the joint. Reset to try again.';
+            return 'Tap beside the dot or drag it. Rotate turns the part.';
         case 'Seat':
             return 'A decorative seat. Move it into place with the arrows.';
         case 'Sail':
@@ -84,7 +84,7 @@ export function attachmentHint(kit: KitChoice | undefined, fit: Pick<Assembly, '
         case 'Roof':
             return fit.divisor === 1 ? 'Move the roof with the arrows.' : 'Try Full for a wider roof.';
         default:
-            return 'Drag the dot to snap the copy in place. Choose Hinge to make it swing.';
+            return 'Tap beside the dot or drag it. Choose Hinge to swing.';
     }
 }
 

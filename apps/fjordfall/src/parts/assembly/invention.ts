@@ -17,6 +17,7 @@ export interface Assembly {
     readonly offset?: readonly [number, number];
     readonly pivot?: 'Fixed' | 'Hinge' | 'Centre';
     readonly kit?: KitChoice['kind'];
+    readonly orientation?: readonly [number, number, number];
 }
 
 export function sampleDrawing(donor: WorldObject, divisor: number) {
@@ -34,6 +35,27 @@ export function sampleDrawing(donor: WorldObject, divisor: number) {
         samples.set(x + y * GRID_SIZE + z * AREA, source);
     });
     return { samples, cells };
+}
+
+// Each signed axis picks one input coordinate. Reverse around the sampled
+// bounds so a turn cannot move the pivot by adding empty padding.
+function rotateKit(samples: Map<number, number>, axes: NonNullable<Assembly['orientation']>) {
+    const limits = [0, 0, 0];
+    for (const key of samples.keys()) {
+        limits[0] = Math.max(limits[0], key % GRID_SIZE);
+        limits[1] = Math.max(limits[1], Math.floor(key % AREA / GRID_SIZE));
+        limits[2] = Math.max(limits[2], Math.floor(key / AREA));
+    }
+    const turned = new Map<number, number>();
+    for (const [block, source] of samples) {
+        const point = [block % GRID_SIZE, Math.floor(block % AREA / GRID_SIZE), Math.floor(block / AREA)];
+        const [x, y, z] = axes.map((axis) => {
+            const index = Math.abs(axis) - 1;
+            return axis > 0 ? point[index] : limits[index] - point[index];
+        });
+        turned.set(x + GRID_SIZE * y + AREA * z, source);
+    }
+    return turned;
 }
 
 function partName(name: string, parts: readonly ObjectPart[] = []) {
@@ -70,6 +92,9 @@ export function assemble(request: Assembly): WorldObject | string {
     const copy = sampleDrawing(donor, divisor);
     if (!copy.samples.size) {
         return 'Choose a drawing with visible blocks.';
+    }
+    if (request.kit && request.orientation) {
+        copy.samples = rotateKit(copy.samples, request.orientation);
     }
     const start = fitAttachment(volume, copy.samples, request);
     if (start === undefined) {

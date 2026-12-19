@@ -104,3 +104,26 @@ it('explains why even a quarter door cannot fit when every occupied column reach
     expect(assemble({ ...request, base: recessed, offset: [0, 64] })).toMatch(/move the copy/i);
     expect(assemble({ ...request, base: recessed })).toMatchObject({ parts: [{ id: 'door' }] });
 });
+
+it('turns a kit ear through all three axes without losing blocks or introducing illegal depth', () => {
+    const ear = workshopKit(world, base).find((part) => part.kind === 'Ear')!;
+    const dimensions = (orientation: readonly [number, number, number]) => {
+        const model = assemble({ base, donor: ear.item, side: 'Top', kit: 'Ear', divisor: 1, id: 'ear', orientation });
+        if (typeof model === 'string') {
+            throw Error(model);
+        }
+        expect(validateWorld({ ...world, objects: [model] })).toEqual([]);
+        const blocks = model.parts![0].blocks;
+        expect(blocks.length).toEqual(computeVolume(ear.item.sketch).count);
+        const span = (values: number[]) => Math.max(...values) - Math.min(...values) + 1;
+        return [
+            span(blocks.map((b) => b % GRID_SIZE)),
+            span(blocks.map((b) => Math.floor(b % AREA / GRID_SIZE))),
+            span(blocks.map((b) => Math.floor(b / AREA)))
+        ];
+    };
+    expect(dimensions([1, 2, 3])).toEqual([6, 8, 2]);
+    expect(dimensions([1, -3, 2])).toEqual([6, 2, 8]);
+    expect(dimensions([3, 2, -1])).toEqual([2, 8, 6]);
+    expect(dimensions([-2, 1, 3])).toEqual([8, 6, 2]);
+});

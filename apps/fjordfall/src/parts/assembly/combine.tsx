@@ -99,13 +99,25 @@ interface AssemblyProps {
 }
 const sizes = [{ name: 'Full', divisor: 1 }, { name: 'Half', divisor: 2 }, { name: 'Quarter', divisor: 4 }] as const;
 
-type Fit = Required<Pick<Assembly, 'side' | 'divisor' | 'offset' | 'pivot'>>;
+type Fit = Required<Pick<Assembly, 'side' | 'divisor' | 'offset' | 'pivot' | 'orientation'>>;
+
+const upright: Fit['orientation'] = [1, 2, 3];
+function rotatePart([x, y, z]: Fit['orientation'], turn: 'Tilt' | 'Turn' | 'Roll'): Fit['orientation'] {
+    if (turn === 'Tilt') {
+        return [x, -z, y];
+    }
+    if (turn === 'Turn') {
+        return [z, y, -x];
+    }
+    return [-y, x, z];
+}
 
 function startFit(choice: DrawingChoice | KitChoice): Fit {
     return {
         side: 'kind' in choice ? choice.side : 'Top',
         divisor: 'kind' in choice ? choice.divisor : 2,
         offset: [0, 0],
+        orientation: upright,
         pivot: 'kind' in choice && (choice.kind === 'Wing' || choice.kind === 'Door') ? 'Hinge' : 'Fixed'
     };
 }
@@ -120,7 +132,7 @@ function useAssembly({ studio, base, choice, close }: AssemblyProps) {
     const kit = 'kind' in choice ? choice : undefined;
     // Evaluate the same snap candidates the buttons select. Nudging the active
     // joint must not rescan the other faces on every pointer movement.
-    const { divisor, pivot } = fit;
+    const { divisor, pivot, orientation } = fit;
     const room = studio.room;
     const source = useMemo(() => room ? drawingGift(choice.item).objects[0] : choice.item, [room, choice]);
     const snaps = useMemo(() =>
@@ -129,8 +141,8 @@ function useAssembly({ studio, base, choice, close }: AssemblyProps) {
                 return 'Doors fit the front.';
             }
             const donor = kit ? orientKitPart(kit, side) : source;
-            return assemble({ base, donor, id, side, divisor, pivot, kit: kit?.kind });
-        }), [base, source, divisor, id, kit, pivot]);
+            return assemble({ base, donor, id, side, divisor, pivot, orientation, kit: kit?.kind });
+        }), [base, source, divisor, id, kit, pivot, orientation]);
     const donor = useMemo(() => kit ? orientKitPart(kit, fit.side) : source, [source, kit, fit.side]);
     const single = useMemo(() =>
         fit.offset.some(Boolean)
@@ -145,7 +157,18 @@ function useAssembly({ studio, base, choice, close }: AssemblyProps) {
         const side = fit.side === 'Left' ? 'Right' : 'Left';
         const wing = orientKitPart(kit, side);
         // Attach the partner first to keep the active joint under the pointer.
-        const other = assemble({ base, donor: wing, id: partner, ...fit, side, kit: 'Wing' });
+        // Conjugate the rotation by reflection across the width axis.
+        const [x, y, z] = fit.orientation;
+        const reflect = (axis: number) => Math.abs(axis) === 1 ? -axis : axis;
+        const other = assemble({
+            base,
+            donor: wing,
+            id: partner,
+            ...fit,
+            side,
+            kit: 'Wing',
+            orientation: [-reflect(x), reflect(y), reflect(z)]
+        });
         if (typeof other === 'string') {
             return 'Other wing · ' + other;
         }
@@ -272,6 +295,7 @@ function AssemblyEditor(props: AssemblyProps) {
 }
 
 function AttachmentOptions({ suggestion, kit, fit, adjust, snaps }: ReturnType<typeof useAssembly>) {
+    const [turning, rotate] = useState(false);
     return (
         <>
             <div className="invention-options" role="group" aria-label="Attach on">
@@ -290,16 +314,31 @@ function AttachmentOptions({ suggestion, kit, fit, adjust, snaps }: ReturnType<t
                     </button>
                 ))}
             </div>
-            <div className="invention-options" role="group" aria-label="Copy size">
-                {sizes.map(({ name, divisor }) => (
-                    <button
-                        key={name}
-                        aria-pressed={divisor === fit.divisor}
-                        onClick={() => adjust({ divisor })}
-                    >
-                        {name}
+            <div className="invention-options" role="group" aria-label={turning ? 'Part rotation' : 'Copy size'}>
+                {kit && (
+                    <button aria-pressed={turning} onClick={() => rotate(!turning)}>
+                        {turning ? 'Size' : 'Rotate part'}
                     </button>
-                ))}
+                )}
+                {turning
+                    ? (['Turn', 'Tilt', 'Roll'] as const).map((turn) => (
+                        <button
+                            key={turn}
+                            onClick={() =>
+                                adjust({ orientation: rotatePart(fit.orientation, turn), offset: fit.offset })}
+                        >
+                            {turn} 90°
+                        </button>
+                    ))
+                    : sizes.map(({ name, divisor }) => (
+                        <button
+                            key={name}
+                            aria-pressed={divisor === fit.divisor}
+                            onClick={() => adjust({ divisor })}
+                        >
+                            {name}
+                        </button>
+                    ))}
             </div>
             <div className="invention-options" role="group" aria-label="Pivot">
                 {(['Fixed', 'Hinge', 'Centre'] as const).map((pivot) => (
@@ -315,7 +354,7 @@ function AttachmentOptions({ suggestion, kit, fit, adjust, snaps }: ReturnType<t
                         {pivot}
                     </button>
                 ))}
-                <button onClick={() => adjust({})}>Reset</button>
+                <button onClick={() => adjust({ orientation: upright })}>Reset</button>
             </div>
         </>
     );

@@ -118,3 +118,49 @@ test('a blocked opposite wing leaves the first wing untouched', async ({ page })
     await button(page, 'Cancel').click();
     await expect(page.getByLabel('Edit part').getByRole('option')).toHaveCount(2);
 });
+
+test('rotate the part independently and tap beside its joint to shift the snap', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await drawSquare(page);
+    for (const name of ['Make 3D', 'Parts', 'Combine']) {
+        await button(page, name).click();
+    }
+    await page.getByLabel('Copy from').selectOption({ label: 'Ear · Kit' });
+    await button(page, 'Rotate part').click();
+    await button(page, 'Roll 90°').click();
+    const joint = page.getByRole('img', { name: 'Suggested joint' });
+    const box = (await joint.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2 + 28, box.y + box.height / 2);
+    await expect.poll(async () => (await joint.boundingBox())!.x).toBeGreaterThan(box.x);
+    await picture(page, 'turned-ear');
+    await button(page, 'Attach part').click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    const part = (await worldFile(page)).world.objects[0].parts![0];
+    const xs = part.blocks.map((b) => b % 64);
+    expect(Math.max(...xs) - Math.min(...xs) + 1).toBe(8);
+});
+
+test('four keyboard turns restore the sail after a blocked deep orientation', async ({ page }) => {
+    await drawSquare(page);
+    for (const name of ['Make 3D', 'Parts', 'Combine']) {
+        await button(page, name).click();
+    }
+    await page.getByLabel('Copy from').selectOption({ label: 'Sail · Kit' });
+    await button(page, 'Front').click();
+    const attach = button(page, 'Attach part');
+    await expect(attach).toBeEnabled();
+    await button(page, 'Rotate part').press('Enter');
+    const rotation = button(page, 'Turn 90°');
+    const preview = page.getByLabel('Invention preview');
+    const before = await preview.screenshot();
+    await rotation.focus();
+    await rotation.press('Enter');
+    await expect(attach).toBeDisabled();
+    await expect(page.getByRole('alert')).toContainText('does not fit');
+    for (let i = 0; i < 3; i++) {
+        await rotation.press('Enter');
+    }
+    await expect(attach).toBeEnabled();
+    await expect.poll(async () => before.equals(await preview.screenshot())).toBe(true);
+});

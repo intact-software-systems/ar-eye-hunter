@@ -41,11 +41,21 @@ export function useJointDrag({ adjust, fit, part }: JointDrag) {
         start.current = undefined;
         event.currentTarget.style.removeProperty('--joint-drag');
         if (event.type === 'pointerup') {
+            let dx = event.clientX - origin.x;
+            let dy = event.clientY - origin.y;
+            if (part && Math.hypot(dx, dy) < 5) {
+                const marker = event.currentTarget.querySelector('.joint-marker')?.getBoundingClientRect();
+                if (!marker) {
+                    return;
+                }
+                dx = event.clientX - marker.x - marker.width / 2;
+                dy = event.clientY - marker.y - marker.height / 2;
+            }
             const [x, y] = dragSteps({
                 side: fit.side,
                 frame: frame.current,
-                dx: Math.round((event.clientX - origin.x) / 14),
-                dy: Math.round((event.clientY - origin.y) / 14)
+                dx: Math.round(dx / 14),
+                dy: Math.round(dy / 14)
             });
             if (x || y) {
                 adjust({ offset: [fit.offset[0] + x, fit.offset[1] + y] });

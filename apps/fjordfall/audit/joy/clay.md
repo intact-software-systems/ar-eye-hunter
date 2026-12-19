@@ -93,3 +93,45 @@ width with Pencil and 96 px with Brush. The first change caused a second
 row with Brush. Reserving a colour between the two scroll buttons kept the
 palette in one 56 px row in both modes at ten sampled widths from 320 to
 500 px. Smaller screens still use a compact picker.
+
+## Revisiting movement and revisions
+
+Fresh 320 × 568 WebKit runs with reduced motion after the movement
+changes resolved the earlier ambiguity.
+
+| Row | Attempt and result |
+| --- | --- |
+| 02 | Kept Walk, selected Swim and released into Archipelago. The saved swimming copy retained its gait artwork. |
+| 09 | Parked at X = 12, changed one drawing pixel at the tail, chose Update creation and reopened placement. The block count rose from 2,940 to 2,946. X remained 12. |
+| 13 | Kept Fly and Drive, then chose Swim. The saved swimming copy had both wing and wheel designs. A wheel design on a fish does not confer driving. The source retains travel controls. |
+| 14 | Replayed the swimming companion's Find water, Meet companion and return visit with the phone-sized browser. The remembered home was reachable again. |
+
+![Swimming copy after choosing Walk](key2swim.jpg)
+![Revising one pixel](key9edit.jpg)
+![A swimming preview with wings and wheels](key13choice.jpg)
+
+The flight rehearsal, Back, parked preview, reopening offline, editable
+pond, rotation, dive and companion checks passed across 13 browser cases.
+
+## Placing and turning kit parts
+
+Rotate part opens three quarter turns. Turn, Tilt and Roll cover the
+24 orientations that preserve the block grid. Try tapping beside the
+dot to shift a joint, dragging it or using the labelled arrows. Turn view
+only moves the camera. Reset returns the part upright and recentres its
+snap. The saved model contains ordinary attached blocks. The rotation is
+local to the kit preview. Saved donor drawings with their own painted faces
+retain the existing attachment controls.
+
+The first ear test showed no change after a tilt. The corrected
+preview gives it eight blocks of width after a roll, confirmed after placement. Each
+axis preserved the number of occupied blocks in the unit test. Testing
+all of the parts domain passed 102 checks.
+
+A native selector failed the repeated keyboard turn check. The explicit
+quarter-turn buttons let Enter perform each turn. A full sail facing the
+front became too deep on the first turn. Attach part was disabled and the
+reason appeared. Three further turns restored the exact original preview
+and enabled attachment again. All eleven assembly browser checks passed.
+
+![A rolled kit ear with the joint moved to the right](turned-ear.png)
