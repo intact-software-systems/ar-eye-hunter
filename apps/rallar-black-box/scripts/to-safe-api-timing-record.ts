@@ -43,6 +43,15 @@ const IDENTITY_FIELDS = [
     'sessionId'
 ];
 const DETAIL_IDENTITIES = ['clientId', 'type', 'topicId', 'contextId', 'resourceId', 'senderId'];
+const LOGIN_PHASES = [
+    'ingressMs',
+    'lookupMs',
+    'admissionMs',
+    'verificationMs',
+    'sessionIssueMs',
+    'responseMs',
+    'otherMs'
+];
 const DETAIL_NUMBERS = [
     'attempt',
     'attempts',
@@ -75,6 +84,7 @@ const DETAIL_CLOSED_STRINGS: Readonly<Record<string, readonly string[]>> = {
     readRow: ['result', 'status']
 };
 const COMPONENTS = [
+    'auth',
     'http',
     'app-inbox',
     'app-inbox-phase',
@@ -122,6 +132,9 @@ export function toSafeApiTimingRecord(
     }
     if (record.component === 'group-topology-publication') {
         return toSafeTopologyPromotionRecord(record);
+    }
+    if (record.component === 'auth' && record.operation !== 'login') {
+        return undefined;
     }
     const wsReceipt = record.component === 'ws-receipt' ? toSafeApiWsReceiptObservation(record.wsReceipt) : undefined;
     if (record.component === 'ws-receipt' && (wsReceipt === undefined || record.operation !== wsReceipt.kind)) {
@@ -183,6 +196,18 @@ function toSafeTopologyPromotionRecord(record: ApiTimingEnvelope): ApiTimingEnve
 
 function toSafeTimingContext(record: ApiTimingEnvelope): ApiJsonObject {
     const safe: Record<string, ApiJsonValue> = {};
+    if (
+        isNonNegativeApiTimingNumber(record.httpStatus) && Number.isInteger(record.httpStatus) &&
+        record.httpStatus <= 599
+    ) {
+        safe.httpStatus = record.httpStatus;
+    }
+    if (record.component === 'auth') {
+        if (isApiJsonObject(record.details)) {
+            safe.details = toNumericDetails(record.details, LOGIN_PHASES);
+        }
+        return safe;
+    }
     for (const field of IDENTITY_FIELDS) {
         if (isSafeApiTimingIdentity(record[field])) {
             safe[field] = record[field];
@@ -193,12 +218,6 @@ function toSafeTimingContext(record: ApiTimingEnvelope): ApiJsonObject {
     }
     if (typeof record.path === 'string' && /^\/api\/[A-Za-z0-9_./%:-]{1,512}$/.test(record.path)) {
         safe.path = record.path;
-    }
-    if (
-        isNonNegativeApiTimingNumber(record.httpStatus) && Number.isInteger(record.httpStatus) &&
-        record.httpStatus <= 599
-    ) {
-        safe.httpStatus = record.httpStatus;
     }
     if (isApiJsonObject(record.details)) {
         const details = toSafeTimingDetails(record.component, record.details);
@@ -213,18 +232,23 @@ function toSafeTimingContext(record: ApiTimingEnvelope): ApiJsonObject {
     return safe;
 }
 
+function toNumericDetails(details: ApiJsonObject, fields: readonly string[]): Record<string, number> {
+    const safe: Record<string, number> = {};
+    for (const field of fields) {
+        if (isNonNegativeApiTimingNumber(details[field])) {
+            safe[field] = details[field];
+        }
+    }
+    return safe;
+}
+
 function toSafeTimingDetails(
     component: string,
     details: ApiJsonObject
 ): Readonly<Record<string, string | number | boolean>> {
-    const safe: Record<string, string | number | boolean> = {};
+    const safe: Record<string, string | number | boolean> = toNumericDetails(details, DETAIL_NUMBERS);
     for (const field of DETAIL_IDENTITIES) {
         if (isSafeApiTimingIdentity(details[field])) {
-            safe[field] = details[field];
-        }
-    }
-    for (const field of DETAIL_NUMBERS) {
-        if (isNonNegativeApiTimingNumber(details[field])) {
             safe[field] = details[field];
         }
     }
