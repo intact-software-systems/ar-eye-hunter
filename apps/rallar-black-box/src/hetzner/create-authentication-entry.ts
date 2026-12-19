@@ -8,11 +8,14 @@ import { createBudgetedManifestEntry, type HetznerDistributedManifestEntry } fro
 import { toAgentIdsByRecipeId, toRoleMapEntry } from './role-map-entry.ts';
 
 export function createAuthenticationEntry(
-    experiment: 'synchronized' | 'staggered' | 'staggered-convergence'
+    schedule: 'synchronized' | 'staggered',
+    experiment: 'login' | 'convergence'
 ): HetznerDistributedManifestEntry {
-    const convergence = experiment === 'staggered-convergence';
-    const schedule = convergence ? 'staggered' : experiment;
-    const name = convergence ? 'rtc-convergence-staggered-75-agent' : 'auth-' + schedule + '-75-agent';
+    const convergence = experiment === 'convergence';
+    const convergenceName = schedule === 'synchronized'
+        ? 'rtc-convergence-75-agent'
+        : 'rtc-convergence-staggered-75-agent';
+    const name = convergence ? convergenceName : 'auth-' + schedule + '-75-agent';
     const intervalMs = schedule === 'synchronized' ? 0 : 12_000;
     const afterLogin = convergence ? createRtcConvergenceCommands() : [];
     const waves = Array.from({ length: 5 }, (_, index) => ({
@@ -24,10 +27,10 @@ export function createAuthenticationEntry(
     const entry = createBudgetedManifestEntry({
         filePath: 'apps/rallar-black-box/manifests/hetzner/diagnostic/' + name + '.json',
         title: convergence
-            ? 'RTC convergence after staggered login 75 agents'
+            ? 'RTC convergence after ' + schedule + ' login 75 agents'
             : 'Authentication ' + schedule + ' 75 agents',
         description: convergence
-            ? 'Authenticate five waves of 15 agents 12 seconds apart before the common RTC convergence test.'
+            ? 'Require all 75 agents to authenticate and join before starting RTC convergence.'
             : 'Start five groups of 15 browsers ' + intervalMs +
                 ' ms apart and wait for all 75 to authenticate.',
         distributedRunId: 'hetzner-diagnostic-' + name,
@@ -44,9 +47,12 @@ export function createAuthenticationEntry(
         stress: false,
         barrier: true,
         groupAssertions: [],
-        metadata: convergence
-            ? { participantCount: 75, transport: 'realtime', schedule, intervalMs }
-            : { family: 'authentication', schedule, intervalMs }
+        metadata: {
+            family: 'authentication',
+            schedule,
+            intervalMs,
+            ...(convergence ? { participantCount: targetAgentIds.length, transport: 'realtime' } : {})
+        }
     });
     return toRoleMapEntry(entry, roles);
 }

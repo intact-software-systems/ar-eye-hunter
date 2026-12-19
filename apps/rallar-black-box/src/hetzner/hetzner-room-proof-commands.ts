@@ -5,7 +5,10 @@ import {
     RALLAR_BLACK_BOX_RTC_CONNECT_ESTABLISHMENT_TIMEOUT_MS,
     RALLAR_BLACK_BOX_RTC_ROOM_CONNECT_TIMEOUT_MS
 } from '@shared-test/rallar-bb-test/fixtures/live-rtc-setup.ts';
-import type { RallarBlackBoxTestCommand } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
+import type {
+    RallarBlackBoxTestBarrierCommand,
+    RallarBlackBoxTestCommand
+} from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 
 interface RoomConnection {
     readonly group: RallarBlackBoxDistributedGroupRef;
@@ -29,13 +32,17 @@ export interface HetznerRoomProofInput extends RoomSetup, RoomControl {
 
 export function toHetznerRoomProofCommands(input: HetznerRoomProofInput): readonly RallarBlackBoxTestCommand[] {
     return [
-        ...toRoomSetup(input, 10_000),
+        ...toRoomSetup(input, 10_000, undefined),
         ...toRoomControl(input),
         toRoomProofAbsenceWait(input)
     ];
 }
 
-export function toRoomSetup(input: RoomSetup, readyTimeoutMs: number): readonly RallarBlackBoxTestCommand[] {
+export function toRoomSetup(
+    input: RoomSetup,
+    readyTimeoutMs: number,
+    membershipBarrier: RallarBlackBoxTestBarrierCommand | undefined
+): readonly RallarBlackBoxTestCommand[] {
     return [
         ...createRallarBlackBoxEnsureGroupCommands({
             commandPrefix: input.prefix,
@@ -45,13 +52,13 @@ export function toRoomSetup(input: RoomSetup, readyTimeoutMs: number): readonly 
             memberRequestId: input.memberRequestId,
             timeoutMs: RALLAR_BLACK_BOX_ENSURE_GROUP_TIMEOUT_MS
         }),
+        ...(membershipBarrier ? [membershipBarrier] : []),
         toRoomProofConnect(input, readyTimeoutMs)
     ];
 }
 
 function toRoomProofConnect(input: RoomConnection, readyTimeoutMs: number): RallarBlackBoxTestCommand {
     const group = input.group;
-    const roomRef = group;
     return {
         kind: 'rtc.connect',
         commandId: `${input.prefix}-connect`,
@@ -60,7 +67,7 @@ function toRoomProofConnect(input: RoomConnection, readyTimeoutMs: number): Rall
         roomId: group.groupId,
         applicationId: group.applicationId,
         workspaceId: group.workspaceId,
-        roomRef,
+        roomRef: group,
         transport: 'realtime',
         timeoutMs: RALLAR_BLACK_BOX_RTC_ROOM_CONNECT_TIMEOUT_MS,
         rallar: { timeoutMs: RALLAR_BLACK_BOX_RTC_CONNECT_ESTABLISHMENT_TIMEOUT_MS },
@@ -75,18 +82,17 @@ function toRoomProofConnect(input: RoomConnection, readyTimeoutMs: number): Rall
 export function toRoomControl(input: RoomControl, layoutBarrierId?: string): readonly RallarBlackBoxTestCommand[] {
     const waitForReadyPeersMs = layoutBarrierId ? 15_000 : 0;
     const group = input.group;
-    const roomRef = group;
     return [{
         kind: 'rtc.send',
         commandId: `${input.prefix}-send-control`,
         connection: input.connection,
         applicationId: group.applicationId,
         workspaceId: group.workspaceId,
-        roomRef,
+        roomRef: group,
         transport: 'realtime',
         send: {
             roomId: group.groupId,
-            roomRef,
+            roomRef: group,
             ...(layoutBarrierId ? { waitForReadyPeersMs, layoutBarrierId } : {}),
             data: {
                 topic: input.controlTopic,

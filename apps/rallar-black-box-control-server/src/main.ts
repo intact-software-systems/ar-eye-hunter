@@ -4,7 +4,7 @@ import { createConsoleRallarTimingSink } from '@shared-server/rallar-system/obse
 import { createDefaultBackgroundTimers, createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { ControlAgentSockets } from './control-agent-sockets.ts';
-import { ControlArtifactRecorder, DEFAULT_CONTROL_ARTIFACT_RECORDER_CONFIG } from './control-artifact-recorder.ts';
+import { ControlArtifactRecorder } from './control-artifact-recorder.ts';
 import { startControlDeadlineSweep } from './control-deadline-sweep.ts';
 import {
     readBlackBoxControlServerConfiguration,
@@ -60,7 +60,7 @@ const artifactRecorder = new ControlArtifactRecorder({
     storageDir: security.storageDir,
     commandSnapshots: controlService,
     timers,
-    config: DEFAULT_CONTROL_ARTIFACT_RECORDER_CONFIG
+    config: security.artifactRecorder
 });
 const agentSockets = new ControlAgentSockets(controlService);
 const snapshotPersistence = new ControlSnapshotPersistence({

@@ -52,13 +52,13 @@ it('injects the same terminal failure after the real checks in both cleanup mode
     }
 });
 
-it('keeps one authored hold and budgets the membership release and longest wave', () => {
-    const authored = createSignalingExperiment('authored', 'coordinated');
+it('budgets the longest membership delay without repeating the membership barrier', () => {
+    const concurrent = createSignalingExperiment('concurrent', 'coordinated');
     const waves = createSignalingExperiment('waves', 'coordinated');
     const immediate = createSignalingExperiment('waves', 'immediate');
-    const seconds = Number(authored.manifest.metadata.recommendedTerminalTimeoutSeconds);
-    expect(waves.manifest.metadata.recommendedTerminalTimeoutSeconds).toBe(seconds + 120 + 49);
-    expect(immediate.manifest.metadata.recommendedTerminalTimeoutSeconds).toBe(seconds + 120 + 49 - 30);
+    const seconds = Number(concurrent.manifest.metadata.recommendedTerminalTimeoutSeconds);
+    expect(waves.manifest.metadata.recommendedTerminalTimeoutSeconds).toBe(seconds + 49);
+    expect(immediate.manifest.metadata.recommendedTerminalTimeoutSeconds).toBe(seconds + 49 - 30);
     for (const entry of immediate.manifest.recipes) {
         expect(entry.recipe?.commands.at(-1)?.commandId).toBe('same-peers');
     }
@@ -74,4 +74,14 @@ it.each([['aged-waves', 45], ['shifted-waves', 54]] as const)('changes only the 
             commands.map((command) => command.commandId === 'observe-send-failures' ? { ...command, timeoutMs: (30 + extraSeconds) * 1000 } : command)
         );
     }
+});
+
+it.each(['synchronized', 'concurrent', 'waves'])('uses one membership release and the selected login schedule for %s', (schedule) => {
+    const { manifest } = createSignalingExperiment(schedule, 'coordinated');
+    const delays = manifest.recipes.map(({ recipe }) => {
+        const commands = recipe?.commands ?? [];
+        expect(commands.filter((command) => command.kind === 'barrier' && command.barrierId === 'members-ready')).toHaveLength(1);
+        return commands.find((command) => command.commandId === 'before-login')?.timeoutMs;
+    });
+    expect(delays).toEqual(schedule === 'synchronized' ? [1000, 1000, 1000, 1000, 1000] : [1000, 13000, 25000, 37000, 49000]);
 });

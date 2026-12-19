@@ -78,6 +78,12 @@
             }
           },
           {
+            "kind": "barrier",
+            "commandId": "members-ready",
+            "barrierId": "members-ready",
+            "timeoutMs": 180000
+          },
+          {
             "kind": "rtc.connect",
             "commandId": "convergence-connect",
             "connection": "convergenceRtc",
@@ -355,7 +361,7 @@
     "expectedFailure": false,
     "participantCount": 100,
     "transport": "realtime",
-    "recommendedTerminalTimeoutSeconds": 1236
+    "recommendedTerminalTimeoutSeconds": 1416
   },
   "description": "Require the same reciprocal layout and peers at two checkpoints 30 seconds apart. Every agent must send and receive a fresh control at each checkpoint."
 }

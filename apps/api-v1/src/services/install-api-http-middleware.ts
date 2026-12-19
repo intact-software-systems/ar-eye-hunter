@@ -17,7 +17,7 @@ import { createStateApiResilienceMiddleware } from './state-api-resilience-middl
 export interface InstallApiHttpMiddlewareInput {
     readonly http: ApiV1HttpConfiguration;
     readonly stateApi: ApiV1StateApiConfiguration;
-    readonly timing: RallarTimingSink;
+    readonly timing: RallarTimingSink | undefined;
 }
 
 /** Timing runs outermost, so a preflight the CORS middleware answers by itself is timed as well. */
