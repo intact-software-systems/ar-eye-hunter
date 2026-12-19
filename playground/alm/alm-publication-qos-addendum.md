@@ -835,7 +835,7 @@ cross-instance record and outside class, and the server's record under
 for rows a producer writes straight to the outbox are Slice 5's. Slice 4 is
 complete.
 
-As amended (T1, closed by #1204; its plan [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/affa6495cff7573ed07a52c2e3e69e78850b4bae/plans/active/alm-fallback-continuity.md)): the three residual
+As amended (T1, closed by #1204; its plan [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/95b78b32bf6b284719222d53b9bb00bf4cd1ca83/plans/active/alm-fallback-continuity.md)): the three residual
 windows are closed but for stated limits, and slice 5b's case is built, below. The WS server sends the origin a live
 ordering report of each WS-leg sequence once its dequeue published it, naming
 the audience the route captured and the sessions it sent nothing; the origin

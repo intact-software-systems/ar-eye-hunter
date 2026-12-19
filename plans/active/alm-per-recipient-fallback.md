@@ -5,7 +5,7 @@ Decided: 2026-12-08 (section 11, rulings 1, 2 and 3)\
 Motivated by: Grumpy Town's `TownMatchTransport`, which hand-rolled a per-recipient WS
 fallback around `rallar.realtime` because no built-in carrier does it.\
 Related: T1, closed by #1204 (one send lifecycle across the hand-over of `rtc-with-ws-fallback`;
-its plan, deleted then, is [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/affa6495cff7573ed07a52c2e3e69e78850b4bae/plans/active/alm-fallback-continuity.md) at `affa6495cf`). That work fixes the _whole-audience_ hand-over's continuity; this one
+its plan, deleted then, is [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/95b78b32bf6b284719222d53b9bb00bf4cd1ca83/plans/active/alm-fallback-continuity.md) at `95b78b32bf`). That work fixes the _whole-audience_ hand-over's continuity; this one
 adds a _per-recipient_ hand-over for `live` channels. They compose, and neither blocks the other.
 
 ## 1. Summary

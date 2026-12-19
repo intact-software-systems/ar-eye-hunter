@@ -2105,7 +2105,7 @@ ordering counters.
   toward the origin; a minted sequence continues across a reopened store; `readUsage().ordering` counts the position
   events; and the WS leg's `admitted` receipt narrows D525's stall to three residual windows, as the addendum's "As
   applied (S4-ii)" under Slice 4 states.
-- **T1 (D525, D64, D630; closed by #1204; its plan [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/affa6495cff7573ed07a52c2e3e69e78850b4bae/plans/active/alm-fallback-continuity.md)).** D525's trade is closed but for stated limits, and slice 5b's case is built, below.
+- **T1 (D525, D64, D630; closed by #1204; its plan [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/95b78b32bf6b284719222d53b9bb00bf4cd1ca83/plans/active/alm-fallback-continuity.md)).** D525's trade is closed but for stated limits, and slice 5b's case is built, below.
   The WS server's live ordering report names each WS-leg sequence's captured audience and the sessions it sent
   nothing; the origin records each audience member it does not name dropped at that sequence, the `admitted`
   receipt's position write is deleted, the floor keeps only the sequences whose report has not landed, and an RTC

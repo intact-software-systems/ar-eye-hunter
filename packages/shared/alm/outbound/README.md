@@ -1403,7 +1403,7 @@ live pending report waits for it before its admission, reading the floor every 2
 ([`ALOutboundOrderingReportWait`](./server-control/al-outbound-ordering-report-wait.ts), run by the RTC overlay manager). The sends of one track take turns in call
 order through their wait and their admission, so a later send never mints before an earlier one still waiting. The
 report lands about when the WS copy reaches its recipients, which cannot deliver the RTC send before it anyway. A report
-that never lands (the origin's socket closed before it; "A lost report" in
+that never lands (the origin's socket closed before it; D878, and the Carriers entry on the report wait in
 [the ALM limits page](../../../../docs/rallar-alm-limits.md)) keeps its sequence on the floor until its message
 expires; the first RTC send to wait it out remembers it, so later sends on the track wait only for a sequence above it
 (only a sequence its first read found pending: one minted during the wait had less than the bound), and a recipient
