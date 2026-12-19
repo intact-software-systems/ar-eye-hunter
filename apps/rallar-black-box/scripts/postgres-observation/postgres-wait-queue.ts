@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { RtcPoolReservation } from './rtc-pool-reservation.ts';
+import { RtcPoolReservation, type RtcReservationMode } from './rtc-pool-reservation.ts';
 
 interface Job {
     readonly lease?: boolean;
@@ -89,10 +89,10 @@ export function observePick({ arrival, head, connections, opening }: PickInput):
     };
 }
 
-let reserveReads = false;
+let reservationMode: RtcReservationMode = 'shared';
 
-export function enableQueueObservation(reserve: boolean): void {
-    reserveReads = reserve;
+export function enableQueueObservation(mode: RtcReservationMode): void {
+    reservationMode = mode;
     enabled = true;
 }
 
@@ -148,7 +148,7 @@ export function createRtcReservation(
     acquire: ConstructorParameters<typeof RtcPoolReservation>[0],
     max: number
 ): RtcPoolReservation | undefined {
-    return enabled ? new RtcPoolReservation(acquire, max, reserveReads) : undefined;
+    return enabled ? new RtcPoolReservation(acquire, max, reservationMode) : undefined;
 }
 
 export function recordAssignment(trace?: object): void {

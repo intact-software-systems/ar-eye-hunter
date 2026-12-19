@@ -309,6 +309,7 @@ describe('ALWorkLoop', () => {
             runDurationMs: 2 * PHASE_RUN_MS,
             releaseDurationMs: PHASE_RELEASE_MS,
             queueWaitMs: PHASE_QUEUE_WAIT_MS,
+            lostClaimCount: 0,
             startedAtMs: runLoopStartedAtMs,
             end: 'drained'
         }]);
@@ -358,6 +359,7 @@ describe('ALWorkLoop', () => {
             runDurationMs: 0,
             releaseDurationMs: PHASE_RELEASE_MS,
             queueWaitMs: 0,
+            lostClaimCount: 0,
             startedAtMs: PHASE_BATCH_START_MS,
             end: 'drained'
         }]);
@@ -368,6 +370,7 @@ describe('ALWorkLoop', () => {
         const pending: ALWorkClaim[] = [];
         let dueAtMs: number | undefined;
         const port: ALWorkQueuePort = {
+            ...fakePort({ claims: [], onRelease: () => {} }),
             workTypes: AL_TEST_TYPES,
             retainIfAbsent: async (entry) => entry,
             readPage: async () => ({ entries: [], nextCursor: null }),
@@ -492,6 +495,7 @@ describe('ALWorkLoop', () => {
             signalFirstClaimEntered = resolve;
         });
         const port: ALWorkQueuePort = {
+            ...fakePort({ claims: [], onRelease: () => {} }),
             workTypes: AL_TEST_TYPES,
             retainIfAbsent: async (entry) => entry,
             readPage: async () => ({ entries: [], nextCursor: null }),

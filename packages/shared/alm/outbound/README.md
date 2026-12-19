@@ -1902,7 +1902,8 @@ first, with one diagnostic; the exceptions follow. So a handle settles and its l
 `expired` at the deadline with nothing read. Every lane of a browser runtime keeps the watch,
 because one runtime of the session drains its durable work and a memory pair belongs to its runtime.
 Where the Locks API is missing, or its request fails, every connect owns the session's durable work:
-two tabs then drain one IndexedDB store, and a tab can state a row expired that the other tab sent.
+two tabs then drain one IndexedDB store, and a tab can state a row expired that the other tab sent,
+a row it released or one whose claim it lost (below) alike.
 A runtime whose durable rows another process claims too (`sharesDurableWork`, the WS server, whose
 instances share one PostgreSQL store) keeps no watch on its durable lane, because it cannot know
 what became of a row it released. The watch holds at most `AL_OUTBOUND_HELD_SEND_DEADLINE_LIMIT`
@@ -1914,8 +1915,9 @@ handle keeps the state it already had. A claim reserved just before the deadline
 starts just after the watch stated the message can state `expired` a second time, with no second
 diagnostic; so can each other copy's attempt that is in flight at the deadline. A copy the watch
 never held (its first attempt was running when the message was stated) that is then released
-`not-ready` or for a retry is held anew and stated again, with a second diagnostic. An attempt that
-outlives its 10 s work lease shares its row with the claim that takes the row next: when that claim
+`not-ready` or for a retry is held anew and stated again, with a second diagnostic. An attempt whose
+claim's 10 s work lease ran out unrenewed (its renewal missed or lost) shares its row with the claim
+that takes the row next: when that claim
 states the message `expired` and the stale attempt then throws or answers `not-ready`, its copy is
 held anew and stated again, with a second diagnostic; when the stale attempt answers for a retry
 and the next claim sends the copy before the deadline, the hold stays and the sent message is stated
@@ -1957,7 +1959,16 @@ states none of its own. Either way, an attempt that already stated `attempt-star
 still terminates with its own `attempt-settled` (`outcome: 'cancelled'`, `willRetry:
 false`) -- stated directly when the abort lands before the carrier runs (inside the
 admission-store reads `writeAttemptedSend` makes first), or by the carrier's own
-settlement when it lands during or after the send. The page remembers the cancel for
+settlement when it lands during or after the send. The loss of the attempt's work claim (a renewal found the
+row taken over by another owner, ended or expired) aborts the same signal, and that attempt states `outcome:
+'cancelled'` with `willRetry: false` and a detail naming the lost claim, whether the abort lands before the carrier
+runs or the carrier answers `cancelled` to it: this owner does not run the row again, and whether another does is
+not known here. The lost claim releases nothing. On a lane with the held-send watch its row is watched as any held
+row is (review round 3). Where only this runtime claims the row (a memory lane, or a browser lane whose connect
+holds the session's Web Lock), the row's next claim takes it from the watch and settles the message, and a row no
+claim takes by its deadline, or that has expired already, is stated `expired` by the watch, since an expired row is
+never claimed again. Where the Locks API is missing or its request fails, every tab owns the durable work, and the
+watch can state `expired` a message another tab took over and sent (see the two-tab sentence above). The page remembers the cancel for
 `DEFAULT_AL_REPOSITORY_TTL_MS` (60 minutes, D181), which is its own immediate guard, and the lane that holds
 the message ends it where it is stored, in a commit the cancel starts and `dispose` joins, so the next owner
 drains nothing for it (D752). `handOver(msgId)` aborts the same signal, ends the message the same way and

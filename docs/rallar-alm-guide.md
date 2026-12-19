@@ -122,12 +122,14 @@ and [Admission and invocation paths](../packages/shared/alm/inbound/README.md#ad
   same.
 - **Two instances run the same work after a lease expired.** A claim holds its row for the 10 s
   work lease (`AL_INBOUND_WORK_LEASE_MS` in
-  [`al-inbound-work-entry.ts`](../packages/shared/alm/inbound/al-inbound-work-entry.ts)). A row a
-  batch completed early stays reserved until the batch ends, so a batch that outlives its lease
-  lets another instance claim it: an ordered message reads `completed` and is not dispatched again,
-  an unordered one is handed over a second time. A batch stops handing on new claims at half the
-  lease (`AL_INBOUND_HAND_ON_BATCH_AGE_MS`), but a batch of its own 16 claims can still pass the
-  lease on a database at about 0.6 s a claim.
+  [`al-inbound-work-entry.ts`](../packages/shared/alm/inbound/al-inbound-work-entry.ts)), and the
+  work loop renews every claim it still holds at half the lease
+  ([`ALWorkClaimLeases`](../packages/shared/alm/work/al-work-claim-leases.ts)), so a long batch or
+  handler keeps its rows. A lease still runs out when its renewal is missed or loses: a crash, a
+  throttled or frozen page, an event loop blocked past the lease, a store that does not answer, or
+  a batch that threw, whose unreleased claims are left to their lease end. Another instance then
+  claims the row: an ordered message reads `completed` and is not dispatched again, an unordered one
+  is handed over a second time, and the first owner's outcome is discarded.
 - **The page reloaded.** A receiving page keeps its dedup rows in memory unless the sender sent
   the message `local-inbox`
   ([`resolveALInboundStoreDurability`](../packages/shared/alm/inbound/lane/resolve-al-inbound-store-durability.ts)).

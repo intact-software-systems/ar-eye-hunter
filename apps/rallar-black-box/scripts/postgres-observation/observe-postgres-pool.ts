@@ -9,7 +9,13 @@ import { bindHeartbeatQuery } from './heartbeat/observe-heartbeats.ts';
 import { PostgresTransactionLeases } from './postgres-transaction-leases.ts';
 import { ahead, assignments, transactionPicks } from './postgres-wait-queue.ts';
 import { readLivenessCapture } from './read-liveness-capture.ts';
-import { generationReads, readRtcReserve, reservedReads } from './rtc-pool-reservation.ts';
+import {
+    generationReads,
+    readReservationMode,
+    renewalRoutes,
+    reservedReads
+} from './rtc-pool-reservation.ts';
+import { bindRenewalQuery } from './topology-health/observe-topology-health.ts';
 
 interface Wait {
     readonly waiting: number;
@@ -20,6 +26,7 @@ interface Wait {
 }
 
 interface Dispatch {
+    readonly finishRenewal: ReturnType<typeof bindRenewalQuery>;
     readonly phase: ReturnType<typeof bindHeartbeatQuery>;
     wait?: Wait;
     deferredAt?: number;
@@ -27,6 +34,7 @@ interface Dispatch {
 
 interface PoolObservation {
     readonly transactions: PostgresTransactionLeases;
+    readonly captureRenewal: typeof bindRenewalQuery | undefined;
     readonly captureHeartbeat: typeof bindHeartbeatQuery | undefined;
     observe(source: Channel, receive: (payload: ApiJsonObject) => void): void;
     write(record: object): void;
@@ -66,8 +74,10 @@ async function observePostgresPool(directory: string): Promise<void> {
         flush();
     });
 
+    const capture = readLivenessCapture(process.env);
     const pool: PoolObservation = {
-        captureHeartbeat: readLivenessCapture(process.env) ? bindHeartbeatQuery : undefined,
+        captureRenewal: capture ? bindRenewalQuery : undefined,
+        captureHeartbeat: capture ? bindHeartbeatQuery : undefined,
         transactions: new PostgresTransactionLeases(),
         observe,
         write(record) {
@@ -76,7 +86,7 @@ async function observePostgresPool(directory: string): Promise<void> {
     };
     observeTransactions(pool);
     observeQueries(pool);
-    const reserve = readRtcReserve(process.env);
+    const reserve = readReservationMode(process.env);
     const treatment = process.env.RALLAR_BLACK_BOX_SCHEDULING_DELAY;
     if (treatment !== undefined) {
         const { replayRtcSchedulingDelay } = await import('./replay-rtc-scheduling-delay.ts');
@@ -115,7 +125,11 @@ function observeQueries(pool: PoolObservation): void {
     const dispatches = new WeakMap<object, Dispatch>();
     const active: object[] = [];
     pool.observe(query.start, (trace) => {
-        dispatches.set(trace, { phase: captureHeartbeat?.() });
+        const finishRenewal = pool.captureRenewal?.();
+        if (finishRenewal) {
+            renewalRoutes.set(trace, { poolMax: null, reserved: null });
+        }
+        dispatches.set(trace, { phase: captureHeartbeat?.(), finishRenewal });
         active.push(trace);
     });
     pool.observe(channel('postgres:pool'), (event) => {
@@ -173,11 +187,25 @@ function recordQuery(pool: PoolObservation, trace: ApiJsonObject, dispatch: Disp
     // supplies queue pressure evidence, and neither timestamp reports ordinary query assignment.
     const end = dispatch.deferredAt;
     transactions.query(trace, { queued, sent, firstByte, complete });
-    dispatch.phase?.('query-pre-send', sent - queued);
-    dispatch.phase?.('query-response', firstByte - sent);
     const deferredMs = end !== undefined && queued <= end && end <= sent ? sent - end : null;
     const wait = deferredMs === null ? undefined : dispatch.wait;
     const assigned = assignments.get(trace);
+    const timing = {
+        assignmentMs: assigned !== undefined && assigned >= queued && assigned <= sent ? assigned - queued : null,
+        queryPreSendMs: sent - queued,
+        queryResponseMs: firstByte - sent,
+        queryCompletionMs: complete - firstByte
+    };
+    dispatch.phase?.('query-pre-send', timing.queryPreSendMs);
+    dispatch.phase?.('query-response', timing.queryResponseMs);
+    if (dispatch.finishRenewal) {
+        const route = renewalRoutes.get(trace) ?? { poolMax: null, reserved: null };
+        dispatch.finishRenewal({
+            ...timing,
+            waiting: wait?.waiting ?? null,
+            ...route
+        });
+    }
     pool.write({
         kind: 'query',
         generationRead: generationReads.has(trace),
@@ -185,10 +213,7 @@ function recordQuery(pool: PoolObservation, trace: ApiJsonObject, dispatch: Disp
         atEpochMs: Date.now(),
         ahead: ahead.get(trace) ?? null,
         transactionPick: transactionPicks.get(trace) ?? null,
-        assignmentMs: assigned !== undefined && assigned >= queued && assigned <= sent ? assigned - queued : null,
-        queryPreSendMs: sent - queued,
-        queryResponseMs: firstByte - sent,
-        queryCompletionMs: complete - firstByte,
+        ...timing,
         deferredMs,
         ...(wait ?? { waiting: null, leased: null, idle: null, opening: null, connections: null })
     });

@@ -361,6 +361,7 @@ test('configuration startup summary is useful and contains no secret-derived dat
         },
         applicationPool: { maxConnections: 5 },
         appInbox: { newLaneConcurrency: 4, newLaneHeldRows: 16 },
+        holderLossDetectionMs: 126_000,
         topologyPlanning: { rttReplanMinimumLayoutAgeMs: 15_000 },
         appliedEnvironmentOverrideNames: [
             'AUTH_ADMIN_CLIENT_IDS',
@@ -459,10 +460,19 @@ test('all committed profiles preserve the default finite ICE admission policy', 
     }
 });
 
+test('each profile renews a two-minute lease every ten seconds', async () => {
+    for (const profile of ['dev', 'prod', 'prod-hardened', 'prod-in-memory'] as const) {
+        const configuration = await readApiV1Configuration(readerInput(validConfigurationEnvironment(profile)));
+        assert.equal(configuration.topology.delivery.leaseDurationMs, 120_000, profile);
+        assert.equal(configuration.topology.delivery.heartbeatIntervalMs, 10_000, profile);
+    }
+});
+
 test('every committed profile gives the application pool five connections and the listener one', async () => {
     for (const profile of ['dev', 'prod', 'prod-hardened', 'prod-in-memory'] as const) {
         const configuration = await readApiV1Configuration(readerInput(validConfigurationEnvironment(profile)));
         assert.equal(configuration.database.applicationPool.maxConnections, 5, profile);
+        assert.equal(configuration.database.applicationPool.statementTimeoutMs, 20_000, profile);
         assert.equal(configuration.database.listenerPool.maxConnections, 1, profile);
     }
 });
