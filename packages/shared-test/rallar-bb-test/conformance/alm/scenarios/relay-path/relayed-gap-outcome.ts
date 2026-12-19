@@ -1,7 +1,10 @@
+import type { ALInboundOrderingSkipReason } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
+
 import type {
     RallarBlackBoxTestCommand,
     RallarBlackBoxTestLoopCommand,
-    RallarBlackBoxTestWaitCommand
+    RallarBlackBoxTestWaitCommand,
+    RallarBlackBoxTestWaitMatch
 } from '../../../../rallar-black-box-test-contracts.ts';
 
 import { RESPONSE_MARGIN_MS } from '../../alm-conformance-budgets.ts';
@@ -10,11 +13,23 @@ import { toResultAssertion } from '../../alm-conformance-message-commands.ts';
 import { toReceivedCommand } from '../../alm-conformance-receiver-commands.ts';
 import type { AlmConformanceRole } from '../../alm-conformance-roles.ts';
 import type { AlmConformanceStepInput } from '../../alm-conformance-scenario-definition.ts';
-import { toCommandId } from '../../alm-conformance-step-identities.ts';
+import { toCommandId, toConnectionName, toScenarioTypeId } from '../../alm-conformance-step-identities.ts';
 import { computeCommandsTimeoutMs } from '../../cell/compute-commands-timeout-ms.ts';
 
 /** The held sequence of every origin's track: the one a receiver either is handed in order or gives up. */
 const HELD_SEQ = 2;
+
+/** Every reason a page can name for a skip, so a branch can claim none but `gave-up` on a told track. */
+const SKIP_REASONS: Readonly<Record<ALInboundOrderingSkipReason, true>> = {
+    'conversation-broken': true,
+    'delivery-unfinished': true,
+    'gave-up': true,
+    'held-message-expired': true,
+    'held-message-lost': true,
+    'held-message-refused': true,
+    'held-message-replaced': true,
+    'started-here': true
+};
 
 export interface RelayedGapOutcomeInput {
     /** The origins whose tracks the page hears. */
@@ -23,18 +38,19 @@ export interface RelayedGapOutcomeInput {
     readonly deliveredCount: number;
     /** The ordering key of `origin`'s track. */
     readonly toOrderingKey: (origin: AlmConformanceRole) => string;
+    /** A `{resultCache…}` reference to `origin`'s peer id, the sender id its copies arrive under. */
+    readonly toPeerIdReference: (origin: AlmConformanceRole) => string;
 }
 
 /**
  * A receiver whose wait for a held send outlasts its give-up is told a skip of it and refuses the late copy, so for
- * each track it hears the page ends with exactly one outcome of the held send: handed over in order, or one told
- * `gave-up` skip in its place. One branch per set of tracks the page was told a skip of claims exactly those skips,
- * none on the other tracks, and exactly the copies that leaves; the branches are exclusive, so exactly one passes. A
- * page that holds fewer copies than its skips leave (silence) or as many as if none were skipped while told one
- * (both) passes none, and the assertion after them fails. Order is the track waits' claim: a held send handed over
- * after its successor was released could only follow a give-up, so it is a page that was told and handed both.
- * Every branch runs after the page released every track's third send: each outcome is decided by then, so the
- * claims read what is recorded and wait for nothing.
+ * each track it hears the page ends with exactly one outcome of the held send: handed over in order with no skip told
+ * on the track, or one told `gave-up` skip of it alone and no copy of it. One branch per set of tracks the page was
+ * told a skip of claims that outcome track by track, and exactly the copies it leaves; the branches are exclusive, so
+ * exactly one passes. A track with no copy and no skip (silence), with both, or with a told skip of any other range
+ * or reason passes no branch, and the assertion after them fails. Order is the track waits' claim. Every branch runs
+ * after the page released every track's third send: each outcome is decided by then, so the claims read what is
+ * recorded and wait for nothing.
  */
 export function toRelayedGapOutcomeCommands(
     step: AlmConformanceStepInput,
@@ -83,10 +99,13 @@ function toBranch(
     const name = `gap-outcome-told-${told.length === 0 ? 'none' : told.join('-')}`;
     const count = input.deliveredCount - told.length;
     const commands: readonly RallarBlackBoxTestCommand[] = [
-        ...input.origins.map((origin) =>
+        ...input.origins.flatMap((origin) =>
             told.includes(origin)
-                ? toGaveUpWait(step, `${name}-gave-up-${origin}`, input.toOrderingKey(origin))
-                : toNoneToldWait(step, `${name}-none-${origin}`, input.toOrderingKey(origin))
+                ? toToldTrackClaims(step, input, { name, origin })
+                : [
+                    toNoneToldWait(step, `${name}-none-${origin}`, input.toOrderingKey(origin)),
+                    toHeldCopyWait(step, input, { name, origin, absent: false })
+                ]
         ),
         {
             ...toReceivedCommand({ ...step, index: count, count, absent: false }),
@@ -106,6 +125,85 @@ function toBranch(
         count: 1,
         timeoutMs: computeCommandsTimeoutMs(commands, `${step.role}'s ${name}`),
         commands
+    };
+}
+
+interface RelayedGapTrackClaim {
+    /** The branch's name. */
+    readonly name: string;
+    readonly origin: AlmConformanceRole;
+}
+
+/**
+ * A told track: its one `gave-up` skip of the held send, no told skip of any other reason or range on it, and no copy
+ * of the held send. A second identical skip matches the same claim; the waits cannot count it.
+ */
+function toToldTrackClaims(
+    step: AlmConformanceStepInput,
+    input: RelayedGapOutcomeInput,
+    { name, origin }: RelayedGapTrackClaim
+): readonly RallarBlackBoxTestWaitCommand[] {
+    const orderingKey = input.toOrderingKey(origin);
+    const otherReasons = Object.keys(SKIP_REASONS).filter((reason) => reason !== 'gave-up');
+    return [
+        toGaveUpWait(step, `${name}-gave-up-${origin}`, orderingKey),
+        ...otherReasons.map((reason) =>
+            toNoOtherSkipWait(step, `${name}-no-${reason}-${origin}`, {
+                payloadFields: { 'data.orderingKey': orderingKey, 'data.reason': reason }
+            })
+        ),
+        toNoOtherSkipWait(step, `${name}-no-seq-1-${origin}`, {
+            payloadFields: { 'data.orderingKey': orderingKey, 'data.fromSeq': 1 }
+        }),
+        toNoOtherSkipWait(step, `${name}-no-seq-3-up-${origin}`, {
+            payloadFields: { 'data.orderingKey': orderingKey },
+            payloadMinimums: { 'data.throughSeq': HELD_SEQ + 1 }
+        }),
+        toHeldCopyWait(step, input, { name, origin, absent: true })
+    ];
+}
+
+/** No told skip on the track matches `claim`: its fields, and any floors it names. */
+function toNoOtherSkipWait(
+    step: AlmConformanceStepInput,
+    name: string,
+    claim: Pick<RallarBlackBoxTestWaitMatch, 'payloadFields' | 'payloadMinimums'>
+): RallarBlackBoxTestWaitCommand {
+    const wait = toDiagnosticWait({
+        step,
+        name,
+        topic: ALM_TOLD_SKIP_TOPIC,
+        historyFrom: 'cell',
+        payloadFields: claim.payloadFields,
+        absent: true
+    });
+    return {
+        ...wait,
+        match: {
+            ...wait.match,
+            ...(claim.payloadMinimums === undefined ? {} : { payloadMinimums: claim.payloadMinimums })
+        },
+        timeoutMs: 0
+    };
+}
+
+/** The page's copy of `origin`'s held send, named by the cell's type, the send's sequence, and the origin's peer id. */
+function toHeldCopyWait(
+    step: AlmConformanceStepInput,
+    input: RelayedGapOutcomeInput,
+    { name, origin, absent }: RelayedGapTrackClaim & { readonly absent: boolean; }
+): RallarBlackBoxTestWaitCommand {
+    return {
+        kind: 'wait',
+        commandId: toCommandId(step, `${name}-${absent ? 'no-' : ''}held-copy-${origin}`),
+        match: {
+            kind: 'message',
+            connection: toConnectionName(step),
+            payloadFields: { 'data.typeId': toScenarioTypeId(step), 'data.payload.seq': HELD_SEQ },
+            contains: `"senderId":"${input.toPeerIdReference(origin)}"`
+        },
+        ...(absent ? { absent: true } : {}),
+        timeoutMs: 0
     };
 }
 

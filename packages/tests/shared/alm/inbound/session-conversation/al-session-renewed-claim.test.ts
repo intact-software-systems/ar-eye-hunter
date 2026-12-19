@@ -2,9 +2,10 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 
 import { AL_INBOUND_WORK_LEASE_MS } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import { AL_INBOUND_WORK_PAGE_SIZE } from '@shared/alm/inbound/read-al-inbound-work-selection.ts';
+import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 
 import '../../../../setup-browser-indexeddb.ts';
-import { INBOUND_TEST_SOURCE, type InboundTestStorage } from '../../inbound-runtime-test-fixture.ts';
+import { INBOUND_TEST_SOURCE, readInboundTestWorkRows, type InboundTestStorage } from '../../inbound-runtime-test-fixture.ts';
 import { session } from '../session-copies.ts';
 import {
     countClaimedDeliveries,
@@ -59,6 +60,11 @@ describe('a session whose app holds a copy past its claim\'s first lease, the cl
 
         expect(holding.heard).toEqual([1, 2, 'handled 2', 3]);
         expect(await readEndedForGood(holding.page)).toEqual([]);
+        expect((await readInboundTestWorkRows(holding.page.stores)).map((row) => row.entry.status)).toEqual([
+            EntityStatus.COMPLETED,
+            EntityStatus.COMPLETED,
+            EntityStatus.COMPLETED
+        ]);
     });
 
     it.each(STORAGES)('on %s, with two tabs, the other tells nothing at the first lease end, and 3 follows the copy', async (storage) => {

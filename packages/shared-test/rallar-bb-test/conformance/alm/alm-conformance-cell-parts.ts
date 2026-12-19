@@ -14,7 +14,7 @@ import {
     toStatsCommand
 } from './alm-conformance-session-commands.ts';
 import { toCommandId, toConnectionName } from './alm-conformance-step-identities.ts';
-import { isAlmToldSkipGuarded, toNoneToldSkipWaits } from './cell/alm-cell-told-skip-waits.ts';
+import { toToldSkipGuardWaits } from './cell/alm-cell-told-skip-waits.ts';
 import { computeCommandsTimeoutMs } from './cell/compute-commands-timeout-ms.ts';
 import { isAlmCellCueSubscription } from './cell/to-alm-cell-arming.ts';
 import { toCellHistoryMarkedCommands } from './cell/to-cell-history-marked-commands.ts';
@@ -90,7 +90,7 @@ export function toAlmConformanceCellParts(input: AlmConformanceCellPartsInput): 
         body: toCellHistoryMarkedCommands(input, [
             ...toBaselinedCommands(input),
             toStatsCommand(input, 'stats'),
-            ...(isAlmToldSkipGuarded(input, input.commands) ? toNoneToldSkipWaits(input) : []),
+            ...toToldSkipGuardWaits(input, input.commands),
             ...(input.deliveryDiagnostics ? toDeliveryDiagnosticEvidenceCommands(input) : [])
         ])
     };

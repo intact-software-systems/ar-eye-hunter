@@ -55,15 +55,29 @@ export function isAlmTrackBreakListenerInstalled(step: AlmConformanceStepInput):
 }
 
 /**
- * A role whose page records the skips its app is told, and whose commands wait for none, ends its cell proving it was
- * told none: a session that gives a sequence up delivers on, so the cell would otherwise pass over a sender's fault. A
- * role that waits for the skips it is told keeps its own list instead.
+ * A role whose page records the skips its app is told ends its cell proving it was told none of the cell's keys its
+ * commands do not judge: a session that gives a sequence up delivers on, so the cell would otherwise pass over a
+ * sender's fault. A role that waits for skips of the cell's track, or for any skip it does not name by key, keeps its
+ * own list instead. A role that judges only some of the cell's per-origin tracks (`<track>:<origin>`) is still
+ * guarded on every other key of the cell: the track itself, its numbered tracks, each other origin's track, and the
+ * scenario's bare key.
  */
-export function isAlmToldSkipGuarded(
+export function toToldSkipGuardWaits(
     step: AlmConformanceStepInput,
     commands: readonly RallarBlackBoxTestCommand[]
-): boolean {
-    return isAlmTrackBreakListenerInstalled(step) && !commands.some(isToldSkipWait);
+): readonly RallarBlackBoxTestWaitCommand[] {
+    if (!isAlmTrackBreakListenerInstalled(step)) {
+        return [];
+    }
+    const judged = commands.flatMap(toToldSkipWaits).map(toJudgedOrderingKey);
+    if (judged.length === 0) {
+        return toNoneToldSkipWaits(step);
+    }
+    const track = toOrderingKey(step);
+    const origins = step.roles.map((role) => `${track}:${role}`);
+    return judged.every((key) => key !== undefined && origins.includes(key))
+        ? toUnjudgedToldSkipWaits(step, origins.filter((origin) => !judged.includes(origin)))
+        : [];
 }
 
 /**
@@ -72,11 +86,37 @@ export function isAlmToldSkipGuarded(
  * guard reads its own cell's history, and only after the role's every arrival wait, at no cost: a skip is told in its
  * place in the delivery chain, before any copy above it is delivered.
  */
-export function toNoneToldSkipWaits(step: AlmConformanceStepInput): readonly RallarBlackBoxTestWaitCommand[] {
+function toNoneToldSkipWaits(step: AlmConformanceStepInput): readonly RallarBlackBoxTestWaitCommand[] {
     return [
         toNoneToldSkipWait(step, 'none-told-on-track', `"orderingKey":"${toOrderingKey(step)}`),
         toNoneToldSkipWait(step, 'none-told-on-key', `"orderingKey":"${step.scenarioKey}"`)
     ];
+}
+
+/** {@link toNoneToldSkipWaits} with the cell's prefix spelled out key by key, leaving out the judged origins' tracks. */
+function toUnjudgedToldSkipWaits(
+    step: AlmConformanceStepInput,
+    unjudgedOrigins: readonly string[]
+): readonly RallarBlackBoxTestWaitCommand[] {
+    const track = toOrderingKey(step);
+    return [
+        toNoneToldSkipWait(step, 'none-told-on-track', `"orderingKey":"${track}"`),
+        toNoneToldSkipWait(step, 'none-told-on-numbered-track', `"orderingKey":"${track}-`),
+        ...unjudgedOrigins.map((origin) =>
+            toNoneToldSkipWait(
+                step,
+                `none-told-on-track-${origin.slice(track.length + 1)}`,
+                `"orderingKey":"${origin}"`
+            )
+        ),
+        toNoneToldSkipWait(step, 'none-told-on-key', `"orderingKey":"${step.scenarioKey}"`)
+    ];
+}
+
+/** The key a told-skip wait names, or `undefined` for one that names none. */
+function toJudgedOrderingKey(wait: RallarBlackBoxTestWaitCommand): string | undefined {
+    const key = wait.match.payloadFields?.['data.orderingKey'];
+    return typeof key === 'string' ? key : undefined;
 }
 
 function toNoneToldSkipWait(
@@ -95,16 +135,16 @@ function toNoneToldSkipWait(
     return { ...absence, timeoutMs: 0 };
 }
 
-/** A wait nested in a parallel group or a loop counts: a role may claim the skips it is told among alternatives. */
-function isToldSkipWait(command: RallarBlackBoxTestCommand): boolean {
+/** The waits for a told skip among the commands; one nested in a parallel group or a loop counts. */
+function toToldSkipWaits(command: RallarBlackBoxTestCommand): readonly RallarBlackBoxTestWaitCommand[] {
     switch (command.kind) {
         case 'wait':
-            return command.match.topic === ALM_TOLD_SKIP_TOPIC && command.absent !== true;
+            return command.match.topic === ALM_TOLD_SKIP_TOPIC && command.absent !== true ? [command] : [];
         case 'parallel':
-            return command.groups.some((group) => group.commands.some(isToldSkipWait));
+            return command.groups.flatMap((group) => group.commands.flatMap(toToldSkipWaits));
         case 'loop':
-            return command.commands.some(isToldSkipWait);
+            return command.commands.flatMap(toToldSkipWaits);
         default:
-            return false;
+            return [];
     }
 }

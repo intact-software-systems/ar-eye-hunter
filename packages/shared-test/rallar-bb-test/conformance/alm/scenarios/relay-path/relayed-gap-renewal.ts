@@ -483,7 +483,8 @@ function toHeldOutcomeCommands(
         ...toRelayedGapOutcomeCommands(step, {
             origins,
             deliveredCount,
-            toOrderingKey: (origin) => toOriginOrderingKey(step, origin)
+            toOrderingKey: (origin) => toOriginOrderingKey(step, origin),
+            toPeerIdReference: (origin) => toPeerIdReference(step, origin)
         })
     ];
 }
