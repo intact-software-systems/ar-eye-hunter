@@ -105,7 +105,11 @@ it.each(['Bounce', 'Shake'] as const)('follows the rendered whole creation durin
 
 it('adds a denser contact core without spreading the shadow past the drawing', () => {
     const contacts = new ContactShadows();
-    const pixels = contacts.material.map!.image.data;
+    const texture = contacts.material.map;
+    if (!(texture instanceof THREE.DataTexture) || !(texture.image.data instanceof Uint8Array)) {
+        throw Error('Expected a byte texture');
+    }
+    const pixels = texture.image.data;
     expect(pixels[4 * (15 * 32 + 15) + 3]).toBeGreaterThan(156);
     expect(pixels[3]).toBe(0);
     contacts.material.map!.dispose();

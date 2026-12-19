@@ -29,7 +29,7 @@ it('keeps the ordinary eye point on wide displays and when the bank behind is bl
     const village = littleFjordVillage('test');
     const wall = {
         ...village,
-        terrain: { ...village.terrain, edits: { ...village.terrain.edits, '0,0,11': 'Rock' as const, '0,1,11': 'Rock' as const, '0,2,11': 'Rock' as const } }
+        terrain: { ...village.terrain!, edits: { ...village.terrain!.edits, '0,0,11': 'Rock' as const, '0,1,11': 'Rock' as const, '0,2,11': 'Rock' as const } }
     };
     for (const [world, aspect] of [[village, 1.5], [wall, .46]] as const) {
         const play = new SoloPlay(world);

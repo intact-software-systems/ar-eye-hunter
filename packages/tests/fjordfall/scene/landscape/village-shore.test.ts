@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { littleFjordVillage } from '../../../../../apps/fjordfall/src/games/little-fjord-village.ts';
 import { VillageShore } from '../../../../../apps/fjordfall/src/scene/landscape/village-shore.ts';
 
-const { terrain } = littleFjordVillage('test');
+const terrain = littleFjordVillage('test').terrain!;
 
 it('leaves the path and exits clear on Low, then adds colour without rebuilding the bank', () => {
     const shore = new VillageShore(terrain);

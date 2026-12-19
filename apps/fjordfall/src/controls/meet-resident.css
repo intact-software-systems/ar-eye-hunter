@@ -36,3 +36,8 @@ dialog.resident-visit:not(:has(.face-workshop)) { width: min(94vw, 420px); }
     0%, 22%, 85%, 100% { transform: translate(0); }
     32%, 74% { transform: translate(-4px, 2px); }
 }
+
+/* Keep the basket and the crossing visible below the invitation. */
+.resident-prompt[data-village] {
+    top: max(13%, calc(56px + env(safe-area-inset-top)));
+}

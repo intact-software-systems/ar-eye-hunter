@@ -4,6 +4,7 @@ import { extrude } from '../../../../apps/fjordfall/src/library/village/village-
 import { resolveGuestActivity } from '../../../../apps/fjordfall/src/play/resident-guest.ts';
 import { assignUse, seatFits } from '../../../../apps/fjordfall/src/play/village-use.ts';
 import { villageCrossing, VillageWalk } from '../../../../apps/fjordfall/src/play/village-walk.ts';
+import type { FjordWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 
 const world = littleFjordVillage('market');
@@ -42,7 +43,11 @@ it('stops when a roof drops straight down on the route', () => {
 it('prefers a marked side lane when the short path is blocked, then returns to the short lane', () => {
     const span = villagePlank(world);
     const wall = { ...chair, id: 'wall', x: 0, z: 3 };
-    const withRoad = { ...world, terrain: { ...world.terrain!, edits: { ...world.terrain!.edits, '1,-1,3': 'Road' } } };
+    const terrain = world.terrain!;
+    const withRoad: FjordWorld = {
+        ...world,
+        terrain: { ...terrain, edits: { ...terrain.edits, '1,-1,3': 'Road' } }
+    };
     const blocked = { ...withRoad, objects: [...world.objects.filter((item) => item.id !== 'port-light'), span, wall] };
     expect(villageCrossing(blocked).route?.lane).toBe(1);
     expect(villageCrossing({ ...withRoad, objects: [...world.objects, span] }).route?.lane).toBe(0);

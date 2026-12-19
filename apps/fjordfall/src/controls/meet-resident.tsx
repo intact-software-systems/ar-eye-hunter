@@ -7,6 +7,7 @@ import {
 import { createSketch } from '../drawing/extrusion.ts';
 import { FaceWorkshop } from '../drawing/face-workshop.tsx';
 import { QuickSketch } from '../drawing/quick-sketch.tsx';
+import { isLittleFjordVillage } from '../games/little-fjord-village.ts';
 import type { Drawing } from '../layers/drawing-layers.ts';
 import type { LibraryVersion } from '../library/library-version.ts';
 import { UseCopy } from '../library/placement/use-copy.tsx';
@@ -50,7 +51,11 @@ export function MeetResident({ canvas, scene, ...props }: MeetResidentProps) {
         }), [canvas, scene]);
     return (
         <>
-            <button className="resident-prompt" onClick={() => show(true)}>
+            <button
+                data-village={isLittleFjordVillage(props.studio.snapshot().world) || undefined}
+                className="resident-prompt"
+                onClick={() => show(true)}
+            >
                 <ResidentPortrait name={props.name} />How did you do that?
             </button>
             {open && <ResidentVisit {...props} close={() => show(false)} />}
