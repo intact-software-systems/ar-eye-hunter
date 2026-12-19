@@ -2060,6 +2060,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "statements": [
         "insert:rtc_topology_delivery_log",
         "insert:rtc_topology_delivery_stream",
+        "lock",
         "update:rtc_topology_delivery_stream"
       ],
       "basis": "Topology delivery and replay statements, run by the delivery stream service and the replay consumer on their own timers."

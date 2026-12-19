@@ -90,7 +90,7 @@ describe('the RTC origin\'s repair of an ungranted ordered room send to a direct
         }
     );
 
-    // D1112: the repair authority read plans the named message's repair through the same audience check, so the control
+    // D1118: the repair authority read plans the named message's repair through the same audience check, so the control
     // is not handled before the control admission's validation could state a refusal.
     it.each(['receiver', 'none'] as const)(
         'leaves unhandled a gap NACK naming a %s sequence its frozen audience leaves the requester out of, and sends it no copy of the gap',

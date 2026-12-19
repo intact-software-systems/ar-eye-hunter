@@ -30,9 +30,10 @@ import { HEARTBEAT_DELAY_MS } from '../../../apps/rallar-black-box/scripts/postg
 import { RTC_DISPATCH_GAPS_MS } from '../../../apps/rallar-black-box/scripts/postgres-observation/observe-rtc-dispatch.ts';
 import { readLivenessCapture } from '../../../apps/rallar-black-box/scripts/postgres-observation/read-liveness-capture.ts';
 import { measureClosingStalls } from '../../../apps/rallar-black-box/scripts/postgres-observation/replay-closing-stalls.ts';
-import { readRtcReserve } from '../../../apps/rallar-black-box/scripts/postgres-observation/rtc-pool-reservation.ts';
+import { readReservationMode } from '../../../apps/rallar-black-box/scripts/postgres-observation/rtc-pool-reservation.ts';
 import { startPostgresWaitSampling } from '../../../apps/rallar-black-box/scripts/postgres-observation/start-postgres-wait-sampling.ts';
 import { successfulEnqueueTime } from '../../../apps/rallar-black-box/scripts/postgres-observation/successful-enqueue-time.ts';
+import { readRestartC } from '../../../apps/rallar-black-box/scripts/postgres-observation/topology-health/renewal-hold.ts';
 import { toSafeApiTimingRecord } from '../../../apps/rallar-black-box/scripts/to-safe-api-timing-record.ts';
 import { writeDistributedRunArtifactAnalysis } from '../../../apps/rallar-black-box/scripts/write-distributed-run-artifact-analysis.ts';
 import { computeRtcPoolPressure } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-pool-pressure.ts';
@@ -48,6 +49,7 @@ import {
     computeSocketClosures,
     type BrowserSocketSnapshot
 } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-socket-closures.ts';
+import { computeTopologyHealth } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-topology-health.ts';
 import { computeRtcTransactions } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/transactions/compute-rtc-transactions.ts';
 import { AL_VOLATILE_STORE_EVICTION_INTERVAL_MS } from '../../../packages/shared/alm/ALStoreRetention.ts';
 import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
@@ -62,6 +64,7 @@ import {
     waitForOwnedWorkerAgents,
     type OwnedHeadlessWorkerLaunch
 } from './owned-headless-worker.ts';
+import { readJournal, readReplacement } from './read-rtc-evidence.ts';
 import { readNativeDistributedRun, runOwnedWorkerManifest } from './run-owned-worker-manifest.ts';
 import { startRtcIntervention } from './start-rtc-intervention.ts';
 
@@ -96,7 +99,9 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         readFullStackApiBaseUrl({ VITE_RALLAR_API_BASE_URL: process.env.VITE_RALLAR_API_BASE_URL_C })
     ];
     const variant = process.env.RALLAR_BLACK_BOX_SIGNALING_VARIANT ?? 'coordinated';
-    const reserve = readRtcReserve(process.env);
+    const reservation = readReservationMode(process.env);
+    const reserve = reservation === 'generation';
+    const restart = readRestartC(process.env);
     const capture = readLivenessCapture(process.env);
     const formation = readFormationPressure(process.env);
     const answerDelay = readAnswerDelayMode();
@@ -154,6 +159,7 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
             runId: manifest.controlRunId,
             storage,
             timingPath: timingPaths[0],
+            expectedAgents,
             signal
         });
         const sampler = await startPostgresWaitSampling(storage).catch(async (error) => {
@@ -299,6 +305,26 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
                     return journals.has(file) ? JSON.parse(await readFile(join(storage, file), 'utf8')) : [];
                 }));
                 const server = await readJournal(join(directory, 'socket.jsonl'));
+                const firstCleanupAtEpochMs = teardown.firstCleanupAtEpochMs;
+                const holdFile = join(directory, 'renewal-hold.json');
+                const health = computeTopologyHealth({
+                    events: await readJournal(join(directory, 'topology-health.jsonl')),
+                    timings: records[index],
+                    pool: pools[index],
+                    firstCleanupAtEpochMs,
+                    hold: existsSync(holdFile) ? JSON.parse(await readFile(holdFile, 'utf8')) : null
+                });
+                const replacement = restart && index === 2
+                    ? await readReplacement({
+                        directory: join(storage, 'restart', 'api-' + new URL(url).port),
+                        runId: manifest.controlRunId,
+                        events: join(artifactDir, 'events.jsonl'),
+                        firstCleanupAtEpochMs,
+                        shutdownAtEpochMs: health?.shutdown?.atEpochMs ?? null,
+                        agents,
+                        browsers
+                    })
+                    : null;
                 const heartbeats = computeHeartbeatWaits({
                     events: await readJournal(join(directory, 'heartbeat.jsonl')),
                     pressureStartedAtEpochMs,
@@ -306,6 +332,8 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
                 });
                 return {
                     ...pressureEvidence,
+                    health,
+                    replacement,
                     expected: agents.length,
                     heartbeats,
                     completions: computeHeartbeatCompletions({
@@ -351,7 +379,33 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
                 if (!('heartbeats' in replica)) {
                     continue;
                 }
-                const { expected, evidence, heartbeats } = replica;
+                const { expected, evidence, heartbeats, health, replacement } = replica;
+                expect.soft(health?.registered, 'Missing original stream registration').toBe(true);
+                const renewals = health?.renewals.filter((row) => row.outcome === 'renewed') ?? [];
+                expect.soft(renewals.length, 'No completed natural renewal').toBeGreaterThan(0);
+                expect.soft(
+                    renewals.filter((row) =>
+                        row.driver?.reserved !== (reservation === 'renewal') || row.driver.poolMax === null ||
+                        row.intervalDeltaMs === null || row.deadlineMarginMs === null
+                    ),
+                    'Missing renewal timing, pool limit or requested routing'
+                ).toEqual([]);
+                if (restart && index === 2) {
+                    expect.soft(health?.shutdown?.reason).toBe('lease-deadline');
+                    expect.soft(health?.shutdown?.heldMs).toBeGreaterThan(0);
+                    expect.soft(evidence?.serverCloses.filter((row) => row.requested && row.code === 1012))
+                        .toHaveLength(expected);
+                    expect.soft(replacement?.registered).toBe(true);
+                    expect.soft(replacement?.shutdown, 'Replacement topology health failed before cleanup').toBeNull();
+                    expect.soft(replacement?.opens).toBeGreaterThanOrEqual(expected);
+                    expect.soft(replacement?.recovery?.recovered, 'Missing post-restart traffic or delivery').toBe(
+                        expected
+                    );
+                }
+                else if (restart) {
+                    expect.soft(health?.shutdown).toBeNull();
+                    expect.soft(evidence?.serverCloses).toHaveLength(0);
+                }
                 if (formation) {
                     expect.soft(heartbeats?.all.started, 'Missing heartbeat evidence').toBeGreaterThan(0);
                 }
@@ -549,6 +603,13 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
             }
         }
         expect(result.right, 'See the distributed run and trace for the recipe outcome').toBe(true);
+        if (variant === 'immediate') {
+            expect(teardown.layout.closingControl?.unknownReadinessAgents).toBe(0);
+            expect(teardown.layout.closingControl?.allReceivedAfterFirstReleaseMs).not.toBeNull();
+        }
+        else {
+            expect(teardown.checkpointConvergence).toBe('unchanged');
+        }
         expect(teardown.layout.pairedSendAgents).toBe(credentials.length);
         expect(teardown.layout.changedLayoutAgents).toBe(0);
         expect(teardown.layout.openingReceiptAgents).toBe(credentials.length);
@@ -560,7 +621,3 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         await stopWorkers();
     }
 });
-
-async function readJournal(path: string): Promise<ApiJsonValue[]> {
-    return (await readFile(path, 'utf8')).split('\n').filter(Boolean).map((line): ApiJsonValue => JSON.parse(line));
-}

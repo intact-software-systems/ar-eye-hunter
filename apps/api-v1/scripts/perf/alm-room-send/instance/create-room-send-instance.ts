@@ -98,6 +98,7 @@ export async function createDefaultRoomSendInstance(
             pubSub: 'postgres',
             applicationPool: {
                 maxConnections: input.applicationPoolMaxConnections,
+                statementTimeoutMs: ROOM_SEND_API_V1_DEFAULTS.statementTimeoutMs,
                 idleTimeoutSeconds: poolIdleTimeoutSeconds
             },
             listenerPool: { maxConnections: listenerPoolMaxConnections, idleTimeoutSeconds: poolIdleTimeoutSeconds }

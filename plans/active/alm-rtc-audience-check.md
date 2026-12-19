@@ -50,7 +50,7 @@ check after the NACK (`:123`, `:137`), each unit case `expected undefined to dee
 
 ## The fix
 
-Built in `88ef2479b8` (D1112, amending D519): `computeRtcRepairTargetAdmission` applies the frozen-audience rule to
+Built in `88ef2479b8` (D1118, amending D519): `computeRtcRepairTargetAdmission` applies the frozen-audience rule to
 every frozen room send; the room-authority gate and the subscribe-grant rule stay for granted publications; a `hop` or
 `subtree` receipt still admits a relay (superseded by the hop case below: it admits a hop only for a subtree that holds
 some of the audience). `isRepairTargetAdmitted` reads it for every message, so both RTC repair paths
@@ -58,7 +58,7 @@ some of the audience). `isRepairTargetAdmitted` reads it for every message, so b
 break turns 6 tests red; `packages/tests/shared/multicast` 1,119 passed, `packages/tests/shared/alm/outbound` 1,479
 passed.
 
-The hop case (D1112's hop rule): under a `hop` or `subtree` receipt `computeRtcRepairTargetAdmission` admits a hop
+The hop case (D1118's hop rule): under a `hop` or `subtree` receipt `computeRtcRepairTargetAdmission` admits a hop
 only when it is a frozen recipient or the repair's copy toward it serves one, read from the served recipients the
 targeted repair plan already states for its copy (`toRtcServedRecipientPeerIds`). A layout that cannot place every
 recipient keeps the hop admitted, as that helper does. This amends D519/PL22's exemption for granted publications too.
@@ -81,7 +81,7 @@ sequence's captured audience (`ws-queue-box-server-ordered-repair.test.ts:277`).
   each guarding line turns its case red.
 - **The origin's direct and relay refusals commit the NACK.** The manager cases that asserted only "no copy" now also
   read the control admission `committed`, and an in-audience direct leaf under a hop receipt is served. A gap NACK
-  naming a sequence whose audience leaves the requester out is `not-handled` (D1112's named-message bullet); with
+  naming a sequence whose audience leaves the requester out is `not-handled` (D1118's named-message bullet); with
   `readRepairAuthority`'s planning bypassed it reads `rejected`.
 - **A re-routed receipt retry is held to the check.** Under a hop receipt, the origin's first receipt retry for the
   un-ACKed hop `c` sent seq 2, frozen to `c`, to the relay `r` (visited `["c","a","r"]`) once the replaced layout was

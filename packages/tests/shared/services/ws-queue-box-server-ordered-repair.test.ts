@@ -269,7 +269,7 @@ describe('the WS server repairs its own ordered publication', () => {
         expect(readSeqs(server.sockets.c)).toEqual([]);
     });
 
-    // The shape of the RTC leak D1112 closed: the requester is admitted to the sequence its NACK names and to one sequence
+    // The shape of the RTC leak D1118 closed: the requester is admitted to the sequence its NACK names and to one sequence
     // of its range, not to the other. Each sequence is served by its own row's captured audience.
     it.each([
         { track: 'a relayed browser-origin track', toMessage: (seq: number) => browserEvent(seq), toPeerId: 'a', trackKey: A_TRACK_KEY },

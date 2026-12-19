@@ -1,3 +1,4 @@
+import { computeWsConnectionHolderLossBoundMs } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-loss-bound.ts';
 import { ApiV1ConfigurationError } from './api-v1-configuration-error.ts';
 import type { ApiV1Configuration, ApiV1ConfigurationProfile } from './api-v1-configuration.ts';
 import type { ApiV1ConfigurationSourceValue } from './decode-api-v1-configuration-source.ts';
@@ -40,6 +41,7 @@ export interface ApiV1ConfigurationStartupSummary {
         readonly newLaneConcurrency: ApiV1Configuration['appInbox']['newLaneConcurrency'];
         readonly newLaneHeldRows: ApiV1Configuration['appInbox']['newLaneHeldRows'];
     };
+    readonly holderLossDetectionMs: number;
     readonly topologyPlanning: {
         readonly rttReplanMinimumLayoutAgeMs: ApiV1Configuration['topology']['planning']['rttReplanMinimumLayoutAgeMs'];
     };
@@ -53,6 +55,7 @@ interface ApiV1ConfigurationStartupSummaryInput {
     readonly database: Pick<ApiV1Configuration['database'], 'mode' | 'pubSub' | 'applicationPool'>;
     readonly appInbox: Pick<ApiV1Configuration['appInbox'], 'newLaneConcurrency' | 'newLaneHeldRows'>;
     readonly topology: {
+        readonly delivery: Pick<ApiV1Configuration['topology']['delivery'], 'leaseDurationMs'>;
         readonly replay: ApiV1Configuration['topology']['replay'];
         readonly planning: Pick<ApiV1Configuration['topology']['planning'], 'rttReplanMinimumLayoutAgeMs'>;
     };
@@ -110,6 +113,7 @@ export function toApiV1ConfigurationStartupSummary(
             newLaneConcurrency: configuration.appInbox.newLaneConcurrency,
             newLaneHeldRows: configuration.appInbox.newLaneHeldRows
         },
+        holderLossDetectionMs: computeWsConnectionHolderLossBoundMs(configuration.topology.delivery.leaseDurationMs),
         topologyPlanning: {
             rttReplanMinimumLayoutAgeMs: configuration.topology.planning.rttReplanMinimumLayoutAgeMs
         },

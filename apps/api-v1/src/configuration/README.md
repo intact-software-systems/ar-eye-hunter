@@ -24,6 +24,33 @@ uses production infrastructure with public registration and bundled ordinary use
 `prod-hardened` always enables production hardening, admin-only registration, and disabled static
 clients. Hardening is owned only by the selected profile.
 
+## PostgreSQL application statements
+
+`database.applicationPool.statementTimeoutMs` defaults to 20,000 milliseconds.
+It accepts whole milliseconds from 0 (disabled) through 2,147,483,647.
+The API and game servers pass it as PostgreSQL's `statement_timeout` when each
+application connection opens. It takes precedence over the same URL parameter
+on this pool. The listener retains its original connection settings. This
+setting has no effect on PGlite or separately run migrations.
+
+The limit applies to each read or write, including time spent waiting on
+database locks. It excludes waiting for a pool connection. Each statement in
+a transaction has its own limit. A cancelled statement raises SQLSTATE
+`57014`. Roll back a failed transaction before reusing its connection.
+
+## Process liveness
+
+The default `topology.delivery.leaseDurationMs` is 120,000 ms. The heartbeat runs
+every 10,000 ms by default. Only a successful renewal extends the lease.
+If PostgreSQL confirms a renewal statement timeout, the process logs a warning
+and tries again on the next scheduled heartbeat while the lease is still valid.
+SQLSTATE `57014` also covers manual cancellation, so the service requires
+severity `ERROR` and the message `canceling statement due to statement timeout`.
+Other errors, including unrecognized localized messages, explicit lease loss
+and local expiry fence the process.
+Startup reports `holderLossDetectionMs` as lease + lapse margin + poll interval.
+The default is 126,000 ms. Database stalls can delay the first successful poll.
+
 ## Public WebSocket authority
 
 `RALLAR_API_BASE_URL` and `RALLAR_WS_BASE_URL` name the same public host, including any

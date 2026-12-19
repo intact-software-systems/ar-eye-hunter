@@ -1,4 +1,8 @@
-import { computeRtcLayoutReport, type RtcLayoutReport } from './compute-rtc-layout-report.ts';
+import {
+    computeCheckpointConvergence,
+    computeRtcLayoutReport,
+    type RtcLayoutReport
+} from './compute-rtc-layout-report.ts';
 import {
     readRtcTeardownObservations,
     type AgentObservations,
@@ -6,6 +10,7 @@ import {
 } from './read-rtc-teardown-observations.ts';
 
 export interface RtcTeardownReport extends LaneOverlap {
+    readonly checkpointConvergence: ReturnType<typeof computeCheckpointConvergence>;
     readonly layout: RtcLayoutReport;
     readonly observedAgents: number;
     readonly expectedAgents: number;
@@ -44,8 +49,10 @@ export async function computeRtcTeardownReport(input: RtcTeardownReportInput): P
         cleanups.length === expectedAgents;
     const outcomesCollectedAgents = agents.filter((agent) => agent.outcome !== undefined).length;
     const missing = (count: number) => Math.max(0, expectedAgents - count);
+    const layout = computeRtcLayoutReport(agents, input);
     return {
-        layout: computeRtcLayoutReport(agents, input),
+        layout,
+        checkpointConvergence: malformedRows ? 'incomplete' : computeCheckpointConvergence(agents, layout),
         observedAgents: agents.length,
         malformedRows,
         expectedAgents,
@@ -63,23 +70,19 @@ export async function computeRtcTeardownReport(input: RtcTeardownReportInput): P
         missingClosingLayoutAgents: missing(layouts.length),
         firstCleanupAtEpochMs: cleanups.length === expectedAgents && cleanups.length ? Math.min(...cleanups) : null,
         firstCleanupAfterLastClosingLayoutMs: complete ? Math.min(...cleanups) - Math.max(...layouts) : null,
-        openingSendAgents:
-            agents.filter((agent) =>
-                agent.sends.some(({ at }) =>
-                    agent.openingLayout !== undefined && at >= agent.openingLayout &&
-                    (agent.closingLayout === undefined || at < agent.closingLayout)
-                )
-            ).length,
-        closingSendAgents: agents.filter(completedClosingSend).length,
+        openingSendAgents: agents.filter((agent) => completedSend(agent, 'opening')).length,
+        closingSendAgents: agents.filter((agent) => completedSend(agent, 'closing')).length,
         closingReceiptAgents: agents.filter((agent) => agent.receipts.length > 0).length,
         ...computeLaneOverlap(agents, Math.min(...layouts))
     };
 }
 
 // The convergence recipe sends once after each ready layout. Missing releases cannot establish send phase.
-function completedClosingSend(agent: AgentObservations) {
-    const { closingLayout } = agent;
-    return closingLayout !== undefined && agent.sends.some(({ at }) => at >= closingLayout);
+function completedSend(agent: AgentObservations, phase: 'opening' | 'closing') {
+    const start = phase === 'opening' ? agent.openingLayout : agent.closingLayout;
+    const end = phase === 'opening' ? agent.closingLayout : undefined;
+    return start !== undefined &&
+        agent.sends.some(({ at, data }) => data.status === 'sent' && at >= start && (end === undefined || at < end));
 }
 
 // Same-host clocks only. Strictly earlier cleanup shows temporal overlap, not who initiated a close.
@@ -119,7 +122,7 @@ function computeLaneOverlap(agents: readonly AgentObservations[], firstRelease: 
             }
         }
         if (affected) {
-            if (completedClosingSend(agent)) {
+            if (completedSend(agent, 'closing')) {
                 affectedClosingSenders++;
             }
             else {
