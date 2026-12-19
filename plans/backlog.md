@@ -250,29 +250,42 @@ and it has no status list.
   stays unconfirmed the recipient waits on it, until the receipt's retry budget
   or deadline; over a layout that does not place the recipient, no hop gets a
   retried copy for it until a layout places it.
-- RTC overlap subtree repair marks an unreached recipient visited (found in
-  #1207, not fixed there; red on `main` too): during a layout overlap the
-  origin's subtree repair copy toward a relay carries the frozen recipient in
-  `visitedPeerIds` although no copy reached it, so the relay never forwards to
-  it and sends the sequence to a neighbour outside its audience instead.
 - An RTC `receiver` retry does not reach a child a newer layout places below a
   relay that already holds the copy (found in #1207, not fixed there; shown on
   `main`'s code too): the relay drops each retried copy as a duplicate and
   forwards none, so the receipt ends `receipt-exhausted` at about 8 s with that
-  recipient unconfirmed.
+  recipient unconfirmed. The same drop loses the origin's ordered gap repair to
+  such a child under `receiver`, so the next sequence comes after about 9.65 s
+  and the missed ones are lost; under `hop` that loss is a stated limit
+  (D1126), and under `none` the repair is answered within about 600 ms
+  (`rtc-relay-unplaced-ordered-gap-repair.test.ts`). `leader` receipts share
+  it in a no-row variant, found in #1210: a relay that admitted the copy before
+  its own layout placed the leader below it forwarded to nobody and keeps no
+  row, so the retry reaches no leader. Red tests in
+  `rtc-relay-late-placed-child-receiver-repair.test.ts`. The fix awaits a
+  maintainer ruling.
 - An ordered late joiner stalls about 8 s over RTC (found in #1207, not fixed
   there; shown on `main`'s code too): it NACKs a sequence it was never in the
   audience for beside the one it missed; the missed one is repaired at once
-  but delivered only at about 9.2 to 9.8 s.
-- An ordered RTC recipient a newer layout places below a relay loses the
-  sequences it missed while unplaced under `hop` and `receiver` (found in
-  #1207, not fixed there; shown on the code before #1207 too): under `hop` the
-  relay marks its gap NACK `not-handled`, so the next sequence is delivered
-  only after about 7.85 s and the missed ones are lost; under `receiver` the
-  relay drops the origin's repair copies as duplicates, the fault above, and
-  the next sequence is delivered after about 9.65 s. Under `none` with
-  at-least-once the repair is answered within about 600 ms
-  (`rtc-relay-unplaced-ordered-gap-repair.test.ts`).
+  but delivered only at about 9.2 to 9.8 s. Cause: the receiver ignores prior
+  `0` on a track it holds at position 0
+  (`packages/shared/alm/inbound/admission/is-al-ordering-track-start-owed.ts:86`;
+  D527's rule against D710's held start). Handed to the inbound owner (#1195);
+  the red test is kept at `ba72e5f18b` and was removed from #1210.
+- An AR Eye joiner whose first director output arrives late misses it (Case
+  C, found in #1210; shown by a scratch test on the edge-order page fixture,
+  not committed): its edge-order stream starts at the later output once the
+  500 ms entry window ends, with no gap reported
+  (`packages/shared-web/browser/messages/edge-order/compute-edge-order-stream-step.ts:131-141`,
+  `edge-order-stream-waits.ts:13`), so it asks no `requestSync`. The late copy
+  (for example the WS hand-over of `director-match-started`) is then dropped
+  as late (`edge-order-receiver.ts:160-162`). Only the periodic reliable
+  snapshot, sent at most once a second while the arena revision changes,
+  repairs the match state
+  (`apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/use-arena-network-transport-support.ts:16,115-195`,
+  inferred), and the "Arena match started" banner is lost
+  (`apps/ar-eye-hunter-v1/src/game/arena-runtime/messages/use-arena-director-message-acceptance.ts:103-123`,
+  inferred).
 - The flood of distinct forged statements at a relay (S8-ii, D600, D602): a
   child may send any number of distinct forged statements about a recipient,
   and each is stored, forwarded once and refused at the origin; each retried

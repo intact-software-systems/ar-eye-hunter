@@ -761,7 +761,7 @@ sentence, or the question); its status.
 - [D703](alm/d682-d851.md#d703): The maintainer's rulings of 2026-11-21 on receipt truth, part C (the relay statement rules, D642), each asked … Status: In force.
 - [D704](alm/d682-d851.md#d704): Item 2: a relay encodes each control's signed content once per scan, and a retried copy's grouping compares … Status: In force; confirmed by D924.
 - [D705](alm/d682-d851.md#d705): Item 1: with no recorder left a relay forwards the control and the origin judges it (D703 ruling 3; replaces … Status: In force; confirmed by D924.
-- [D706](alm/d682-d851.md#d706): Item 4: one own-word rule for the hop-end, the outside-audience NACK and the relayed gap NACK (D703 ruling 6 … Status: In force.
+- [D706](alm/d682-d851.md#d706): Item 4: one own-word rule for the hop-end, the outside-audience NACK and the relayed gap NACK (D703 ruling 6 … Status: In force; confirmed by D1126.
 - [D707](alm/d682-d851.md#d707): Item 3: the origin reads an honest repeat `duplicate` (D703 ruling 5, "Origin only"). Status: In force; confirmed by D924.
 - [D708](alm/d682-d851.md#d708): Item 5: the WS server refuses an ACK from a captured recipient it never sent the message (D703 ruling 2 … Status: In force; confirmed by D924.
 - [D709](alm/d682-d851.md#d709): Item 5's remainder is inherent: a member speaks only for itself and can ACK before it delivers, or ACK and … Status: In force.
@@ -1168,4 +1168,5 @@ sentence, or the question); its status.
 - [D1114](alm/d962-onwards.md#d1114): How should the application pool limit long PostgreSQL statements? Status: In force; amended by D1115.
 - [D1115](alm/d962-onwards.md#d1115): What happens when a PostgreSQL renewal statement times out? Status: In force.
 - [D1117](alm/d962-onwards.md#d1117): How should the ALM work loop keep the claims it still holds, so that a handler or a batch held past the 10 s lease is not run again? Status: In force.
-- [D1118](alm/d962-onwards.md#d1118): Should the RTC repair target check apply to every frozen room send, so a repair never widens an ordinary send's frozen audience, nor sends a hop-receipted sequence to a hop whose subtree holds none of it; and should a first send over a layout that cannot place a recipient go only to the audience? Status: In force.
+- [D1118](alm/d962-onwards.md#d1118): Should the RTC repair target check apply to every frozen room send, so a repair never widens an ordinary send's frozen audience, nor sends a hop-receipted sequence to a hop whose subtree holds none of it; and should a first send over a layout that cannot place a recipient go only to the audience? Status: In force; amended by D1126.
+- [D1126](alm/d962-onwards.md#d1126): Should an ordered recipient a relay's layout places late get gap repair under a `hop` or `subtree` receipt, and which hops may an RTC copy resent during a layout overlap leave unvisited? Status: In force.

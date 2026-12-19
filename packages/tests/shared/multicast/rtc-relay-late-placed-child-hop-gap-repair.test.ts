@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { newALBroadcastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { AL_CONTROL_NACK_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 
 import {
     acceptMeshLayout,
@@ -15,21 +16,23 @@ import {
 import { createOriginSnapshot, ORIGIN_ROOM, useFakeClock } from './rtc-origin-overlay-fixture.ts';
 
 /**
- * D1118 (F1h) at a relay under `hop` receipts: `u` is in each sequence's frozen audience but the first layout has no row
- * for it, so `b` sends seq 1 and 2 to `c` alone. Once a layout puts `u` below `b`, seq 3 shows `u` the gap, and ordered
- * gap repair is the resend that serves it: `b` passes `u`'s gap NACK up and the origin's repair reaches `u` through `b`.
+ * A stated limit (D706, kept by D1126): under a `hop` or `subtree` receipt a recipient behind a relay gets no gap
+ * repair. `u` is in each sequence's frozen audience but the first layout has no row for it, so `b` sends seq 1 and 2
+ * to `c` alone. Once a layout puts `u` below `b`, seq 3 shows `u` the gap; `b` relays a rowless gap NACK only under
+ * `none`, so `u` holds seq 3 to its bounded give-up and never gets seq 1 or 2. The `none` case repairs in 600 ms
+ * (`rtc-relay-unplaced-ordered-gap-repair.test.ts`).
  */
 const UNPLACING_U: SessionNextHops = { a: ['b'], b: ['a', 'c', 'd'], c: ['b'], d: ['b'] };
 const U_BELOW_B: SessionNextHops = { a: ['b'], b: ['a', 'c', 'd', 'u'], c: ['b'], d: ['b'], u: ['b'] };
 const SESSIONS = ['a', 'b', 'c', 'd', 'u'];
 
-/** Well past the gap repair, and inside each send's 30 s deadline. */
+/** Past the receiver's bounded hold of 7 to 10.5 s, and inside each send's 30 s deadline. */
 const SETTLE_MS = 15_000;
 
 describe('an ordered hop-receipted recipient a relay did not forward to while its layout left it unplaced', () => {
     useFakeClock();
 
-    it('gets the missed sequences repaired in order once a layout places it below the relay', async () => {
+    it('gets only the next sequence once a layout places it below the relay, after its bounded hold, and never the missed ones (D706)', async () => {
         const mesh = createMesh();
         const startedAtMs = Date.now();
         const sent: TransportCopy[] = [];
@@ -42,14 +45,20 @@ describe('an ordered hop-receipted recipient a relay did not forward to while it
         await exchangeFor(mesh, 200, sent);
         const thirdSentAtMs = Date.now();
         const third = await send(mesh, 3, sent);
-        const delivered = await exchangeUntilDelivered(mesh, sent);
+        const deliveredAfterMs = await exchangeUntilDelivered(mesh, sent) - thirdSentAtMs;
+        await exchangeFor(mesh, thirdSentAtMs + SETTLE_MS - Date.now(), sent);
 
         expect(readEdges(sent, first, startedAtMs, thirdSentAtMs)).toEqual(['a>b', 'b>c']);
         expect(readEdges(sent, second, startedAtMs, thirdSentAtMs)).toEqual(['a>b', 'b>c']);
-        expect(delivered.map((message) => message.ordering?.seq)).toEqual([1, 2, 3]);
+        expect(mesh.peers.get('u')!.delivered.map((message) => message.ordering?.seq)).toEqual([3]);
+        // Measured on this fixture: 8.85 s from seq 3's send.
+        expect(deliveredAfterMs).toBeGreaterThanOrEqual(7_000);
+        expect(deliveredAfterMs).toBeLessThanOrEqual(10_500);
+        // Under `none` the relay commits the same NACK and relays it up.
+        const nackOutcomes = readGapNackOutcomesAtRelay(mesh, 'u');
+        expect(nackOutcomes.length).toBeGreaterThan(0);
+        expect(nackOutcomes.filter((outcome) => outcome !== 'not-handled')).toEqual([]);
         expect(readCopiesTo(sent, 'd', [first, second, third])).toBe(0);
-        // The `none` case repairs through one NACK in 600 ms on this fixture; a hop receipt adds no round to that repair.
-        expect(Date.now() - thirdSentAtMs).toBeLessThanOrEqual(1_000);
     }, 60_000);
 });
 
@@ -78,13 +87,22 @@ async function exchangeFor(mesh: LayoutMesh, totalMs: number, sent: TransportCop
     }
 }
 
-/** Exchanges until `u` delivered three messages, or the settle window ends. */
-async function exchangeUntilDelivered(mesh: LayoutMesh, sent: TransportCopy[]): Promise<readonly ALMessage[]> {
+/** Exchanges until `u` delivered a message, or the settle window ends; returns the clock then. */
+async function exchangeUntilDelivered(mesh: LayoutMesh, sent: TransportCopy[]): Promise<number> {
     const u = mesh.peers.get('u')!;
-    for (let elapsedMs = 0; elapsedMs < SETTLE_MS && u.delivered.length < 3; elapsedMs += 50) {
+    for (let elapsedMs = 0; elapsedMs < SETTLE_MS && u.delivered.length === 0; elapsedMs += 50) {
         await exchangeFor(mesh, 50, sent);
     }
-    return u.delivered;
+    return Date.now();
+}
+
+/** The relay `b`'s admission outcomes of the NACKs `fromPeerId` sent it. */
+function readGapNackOutcomesAtRelay(mesh: LayoutMesh, fromPeerId: string): readonly string[] {
+    return mesh.peers.get('b')!.diagnostics.flatMap((event) =>
+        event.kind === 'admission-outcome' && event.typeId === AL_CONTROL_NACK_TYPE_ID && event.fromPeerId === fromPeerId
+            ? [event.outcome]
+            : []
+    );
 }
 
 /** The edges that carried `message`'s first copies between `fromMs` and `untilMs`, each once, in carrying order. */

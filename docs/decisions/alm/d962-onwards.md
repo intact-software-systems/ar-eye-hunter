@@ -5218,7 +5218,7 @@ The question and its options, word for word as put to the maintainer:
 ### D1118
 
 - Date: 2026-12-19
-- Status: In force
+- Status: In force; amended by D1126
 - Other entries: amends D519, D25, D590.
 - Question: an RTC responder repairs a gap NACK's missing sequences to the requester after the
   control admission judged the requester against the message that revealed the gap only. Should the
@@ -5322,6 +5322,12 @@ The question and its options, word for word as put to the maintainer:
       holds replanning; 17 tests change; no current caller affected), "Same, plus WS for the whole
       send", "Hold the whole send", "New per-recipient hold". Answer: "Waiting recipient may miss
       best-effort (Recommended)".
+    - Implementer correction, from #1210 (D1126): the chosen option's "ordered gap repair" does not
+      exist behind a relay under `hop` or `subtree`. D706 closes relayed gap recovery under those
+      modes, so a recipient placed below a relay after it missed sequences never gets them there;
+      D1126 keeps D706 and states the limit. Under `none` the repair runs. Under `receiver` a
+      relay that already holds the copy drops the repair as a duplicate, a fault D1126 does not
+      decide.
     - Built, narrowed to a layout that has an adjacency and no row, or a row without edges, for a
       recipient: the routing
       decision in `resolve-al-owned-child-peer-ids.ts` sends a copy only to a neighbour that is a
@@ -5367,3 +5373,92 @@ The question and its options, word for word as put to the maintainer:
   `packages/tests/shared/multicast/rtc-relay-gap-repair.test.ts`,
   `packages/tests/shared/services/ws-queue-box-server-ordered-repair.test.ts`
 - Source: #1207.
+
+### D1126
+
+- Date: 2026-12-19
+- Status: In force
+- Other entries: amends D1118; confirms D706.
+- Question: two questions from #1210, the faults #1207 (D1118) left behind relays. First, put to
+  the maintainer: under a `hop` or `subtree` receipt, a recipient behind a relay gets no gap
+  repair, by D706, so an ordered recipient placed late loses the sequences it missed, which D1118's
+  F1 record says a resend serves. What should happen? Second, decided by the implementer: during a
+  layout overlap, which hops may a resent copy leave unvisited, so that a relay reaches the frozen
+  recipient its admission states (F4)?
+- Options: the first question's, word for word below. The second's: not recorded; none was put to
+  the maintainer.
+- Decision: the first ruled by the maintainer, the second decided by the implementer.
+  - **Late-placed recipient under `hop` and `subtree` (F1h): D706 stands and the limit is stated.**
+    Ruled by the maintainer, 2026-12-19, word for word: "Late-placed recipient (#1210): under a hop
+    or subtree receipt, a recipient behind a relay gets no gap repair at all, by an earlier decision
+    (D706). So an ordered recipient placed late loses the messages it missed, and #1207's record
+    says otherwise. No product code uses hop or subtree receipts today. What should happen?"
+    Options: "Keep D706 and state the limit (Recommended)", "Reopen D706: repair under hop and
+    subtree". Answer: "Keep D706 and state the limit (Recommended)".
+    - Three gates keep the repair closed: the relay forwards a gap NACK it holds no row for only
+      under `none` (`packages/shared/alm/inbound/control/al-inbound-control-admission.ts:446-450`,
+      D728 6c); the origin takes only the recipient's own word under a hop receipt
+      (`packages/shared/alm/outbound/control/validate-al-outbound-relayed-nack.ts:27-47`); the
+      recipient signs no gap NACK under `hop`
+      (`packages/shared/alm/inbound/receipt-proof/is-al-inbound-recipient-receipt.ts:43-54`,
+      ruling 19).
+    - What a recipient sees, pinned by `rtc-relay-late-placed-child-hop-gap-repair.test.ts`: the
+      relay leaves its gap NACKs `not-handled` (under `none` it commits the same NACK); it delivers
+      the next sequence after its bounded hold, 8.85 s on that fixture, within 7 to 10.5 s
+      (`packages/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.ts:125-129`), and never the
+      missed ones; no copy goes to the peer outside the audience. No product caller asks for `hop`
+      or `subtree`.
+    - This corrects D1118's F1 record, whose chosen option names "ordered gap repair" among the
+      resends that serve an unplaced recipient: behind a relay that repair runs under `none` only.
+      The limit is stated in the
+      [ALM limits page](../../rallar-alm-limits.md#delivery-and-repeats).
+  - **A resent copy leaves unvisited only the hops it alone carries toward a frozen recipient
+    (F4).** Decided by the implementer. The targeted repair (`toRtcTargetedRepairCopy`) and the
+    origin's missing-recipient retry (`toRtcRetriedCopies`) restamp each copy they keep
+    (`toRtcResentCopy`). A dispatch hop that gets no copy is left unvisited in a copy when, in a
+    layout in force, the layout does not link the hop to this peer, the hop sits in the copy's
+    branch, and it is a frozen recipient or leads to one (`toRtcCarriedHopPeerIds`,
+    `packages/shared/multicast/dispatch-plan/to-rtc-carried-hop-peer-ids.ts`). Every other hop of
+    the dispatch stays visited. Pinned by `rtc-repair-frozen-audience.test.ts` (the `hop` and
+    `subtree` repairs to a relay with the replaced layout in force, and the receiver retry toward a
+    recipient a newer layout places below a relay),
+    `web-rtc-overlay-missing-recipient-repair.test.ts` ("the RTC origin's receiver retry through a
+    relay during a layout overlap (D1118)") and `dispatch-plan/to-rtc-carried-hop-peer-ids.test.ts`.
+    - Before, during an overlap the re-plan also addressed the frozen recipient through the replaced
+      layout, so the relay's copy named it visited although only the relay's copy was sent; the
+      relay never forwarded to it and, holding one layout, sent the sequence to a neighbour outside
+      the audience instead.
+    - A hop whose terminal NACK refused the message stays visited in every copy
+      (`ALOutboundRepairRequest.refusedPeerIds`), so the retry routes nothing through it.
+    - Each unsent carried hop goes to the first kept copy that carries it, so it gets one copy.
+    - A sibling the layout links directly to this peer stays visited, so the copy's hop never owns
+      it (R-S2c-ii-8); each route keeps its own copy, as D573 and D1107 count them
+      (`rtc-two-route-repair-charge.test.ts`, unedited).
+    - A layout in force without an adjacency, or a message without a frozen audience, proves nothing
+      the copy carries: the copy is resent as planned. Only test fixtures build a layout without an
+      adjacency.
+    - The retry keeps the recipients its re-plan states each kept copy serves
+      (`toRtcCopiesAddressedToAny`), and reads the layouts in force only on this path.
+    - Unchanged, read from the code (not tested by #1210): the alternate-parent retry
+      (`planRtcAlternateParentRepair`) marks the failed and refused hops visited on purpose, so its
+      fresh plan routes around them; unvisiting one would route back through it. The relay forward
+      retry (`toRtcRelayForwardRetryPlan`) narrows the relay's own forwarding plan to the children
+      its row still owes; the children it drops already answered.
+    - This amends the old contract of `toRtcTargetedRepairCopy` ("the siblings of that peer stay
+      visited and it never owns them") and, for a resent copy, the rule of
+      `toRtcTransportVisitedPeerIds` that a copy names every next hop of its dispatch visited.
+  - Not decided here: the relay's duplicate drop under `receiver` and its no-row variant under
+    `leader` (F1r, F2), and an ordered late joiner's start on a track held at position 0 (F3j), a
+    receiver ordering rule. `plans/backlog.md` lists both.
+- Reason, as the question gives it for the first: "No product code uses hop or subtree receipts
+  today." For the second, the implementer's: a copy serves what its admission states (D1118), and a
+  hop marked visited that no copy reached is never reached.
+- Code and tests: `packages/shared/multicast/dispatch-plan/to-rtc-carried-hop-peer-ids.ts`,
+  `packages/shared/multicast/web-rtc-overlay-missing-recipient-repair.ts`,
+  `packages/shared/multicast/to-rtc-transport-visited-peer-ids.ts`,
+  `packages/tests/shared/multicast/dispatch-plan/to-rtc-carried-hop-peer-ids.test.ts`,
+  `packages/tests/shared/multicast/rtc-repair-frozen-audience.test.ts`,
+  `packages/tests/shared/multicast/web-rtc-overlay-missing-recipient-repair.test.ts`,
+  `packages/tests/shared/multicast/rtc-relay-late-placed-child-hop-gap-repair.test.ts`,
+  `docs/rallar-alm-limits.md`
+- Source: #1210.
