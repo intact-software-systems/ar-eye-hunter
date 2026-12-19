@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { decodeALPeerControlMessage } from '@shared/al-contracts/al-control.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
 import { decodeALInboundOrderingSnapshot } from '@shared/alm/inbound/al-inbound-ordering-validation.ts';
@@ -105,9 +106,12 @@ async function runPagesUntil(pages: readonly InboundTestRuntime[], atMs: number)
     }
 }
 
-/** The kinds of the controls each send carried to the sender, in order, as the sender hears its answers. */
+/** The controls each send carried to the sender, in order, as the sender hears its answers. */
 function readControlKinds(page: InboundTestRuntime): readonly string[] {
-    return page.controlSends.flat().map((msg) => `${msg.typeId}`);
+    return page.controlSends.flat().map((msg) => {
+        const control = decodeALPeerControlMessage(msg).right;
+        return control === undefined ? 'undecoded' : `${control.type} ${JSON.stringify(control.payload)}`;
+    });
 }
 
 /** Replaces a row of the track with a value no decoder reads. */
