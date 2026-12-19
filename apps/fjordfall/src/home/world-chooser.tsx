@@ -15,6 +15,7 @@ import { MyIsland } from './my-island.tsx';
 import { nordicWalk } from './nordic-walk.ts';
 import { RouteBuilder } from './route-builder.tsx';
 import { secretIslands } from './secret-islands.ts';
+import { DiscoveryTrails } from './trails/discovery-trails.tsx';
 interface WorldChooserProps {
     readonly studio: Studio;
     readonly enter: () => void;
@@ -24,7 +25,7 @@ interface WorldChooserProps {
     readonly locked: boolean;
 }
 
-type WorldDetail = 'Route' | 'Design' | 'Island' | 'Festival';
+type WorldDetail = 'Trails' | 'Route' | 'Design' | 'Island' | 'Festival';
 
 function useWorldDetail(dialog: React.RefObject<HTMLDialogElement | null>) {
     const [detail, setDetail] = useState<WorldDetail>();
@@ -106,6 +107,14 @@ export function WorldChooser({ studio, enter, close, open, create, locked }: Wor
                         <X />
                     </button>
                 </div>
+                {detail === 'Trails' && !studio.room && (
+                    <DiscoveryTrails
+                        worlds={studio.snapshot().worlds}
+                        createId={() => studio.nextId()}
+                        open={open}
+                        locked={locked}
+                    />
+                )}
                 {detail === 'Route' && !studio.room && (
                     <RouteBuilder
                         worlds={studio.snapshot().worlds}
@@ -207,6 +216,13 @@ function PlayChoices(
                     )}
                     {featured && !studio.room && (
                         <>
+                            <button
+                                className="island-start"
+                                disabled={locked}
+                                onClick={(e) => visit('Trails', e.currentTarget)}
+                            >
+                                Discovery trails
+                            </button>
                             <button className="island-start" disabled={locked} onClick={() => explore(nordicWalk)}>
                                 Follow the stream
                             </button>

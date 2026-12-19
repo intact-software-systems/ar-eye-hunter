@@ -1,0 +1,103 @@
+import { useState } from 'react';
+import { Thumbnail } from '../../rules/target-picker.tsx';
+import { projectName, type FjordWorld } from '../../world/fjord-world.ts';
+import { visibleArtwork } from '../../world/miniature-copy.ts';
+import { validateWorld } from '../../world/world-file.ts';
+import { forestTrail } from './forest.ts';
+import { millTrail } from './mill.ts';
+import { valleyTrail } from './valley.ts';
+
+const trails = [
+    {
+        name: 'The Mountain Workshop',
+        build: millTrail,
+        options: ['Carry water', 'Start the motor'],
+        hint: 'Follow the stream. Walk through the bucket or interact with your motor to restart the wheel.'
+    },
+    {
+        name: 'The Enchanted Forest',
+        build: forestTrail,
+        options: ['Carry a lantern', 'Follow a tiny traveller'],
+        hint: 'Follow the fireflies along the path under the roots. Daylight marks both exits.'
+    },
+    {
+        name: 'The Forgotten Valley',
+        build: valleyTrail,
+        options: ['Turn the gears', 'Carry the key'],
+        hint:
+            'Follow the gold road right. Walk through your key first if you chose one. Interact with the switch, then Keep open.'
+    }
+];
+
+interface TrailProps {
+    readonly worlds: readonly FjordWorld[];
+    readonly open: (world: FjordWorld, meet: boolean) => void;
+    readonly locked: boolean;
+    readonly createId: () => string;
+}
+
+export function DiscoveryTrails({ worlds, open, locked, createId }: TrailProps) {
+    const [trail, visit] = useState(trails[0]);
+    const [key, choose] = useState('');
+    const [alternate, switchPath] = useState(false);
+    const [issue, report] = useState('');
+    const drawings = worlds.flatMap((world) =>
+        world.objects.map((item) => ({ key: JSON.stringify([world.id, item.id]), item, world }))
+    );
+    const source = drawings.find((d) => d.key === key);
+    function explore() {
+        const world = trail.build(createId(), source ? visibleArtwork(source.item) : undefined, alternate);
+        const [problem] = validateWorld(world);
+        if (problem) {
+            report(problem);
+            return;
+        }
+        open({ ...world, name: projectName(world.name, worlds) }, false);
+    }
+    return (
+        <div className="world-choices island-builder" onChange={() => report('')}>
+            <strong>Discovery trails</strong>
+            <label>
+                Destination<select
+                    aria-label="Destination"
+                    value={trail.name}
+                    onChange={(event) => {
+                        visit(trails[event.target.selectedIndex]);
+                        switchPath(false);
+                    }}
+                >
+                    {trails.map((t) => <option key={t.name}>{t.name}</option>)}
+                </select>
+            </label>
+            <p>{trail.hint}</p>
+            <label>
+                Your drawing<select
+                    aria-label="Your drawing"
+                    value={key}
+                    onChange={(event) => choose(event.target.value)}
+                >
+                    <option value="">Try an example</option>
+                    {drawings.map((d) => <option key={d.key} value={d.key}>{d.world.name} · {d.item.name}</option>)}
+                </select>
+            </label>
+            {source && (
+                <div className="row">
+                    <Thumbnail fit item={source.item} />
+                    <small>Only the painted shape travels.</small>
+                </div>
+            )}
+            <label>
+                Approach<select
+                    aria-label="Approach"
+                    value={trail.options[Number(alternate)]}
+                    onChange={(event) => switchPath(event.target.selectedIndex === 1)}
+                >
+                    {trail.options.map((o) => <option key={o}>{o}</option>)}
+                </select>
+            </label>
+            <small>Explore a new world. Your originals stay here.</small>
+            {issue && <span role="alert">{issue}</span>}
+            <button className="primary" onClick={explore} disabled={locked}>Explore</button>
+        </div>
+    );
+}

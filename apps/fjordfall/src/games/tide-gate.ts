@@ -69,7 +69,13 @@ export function tideGate(world: FjordWorld) {
                 return changed;
             }
             const original = signal(raised);
-            const rules = device.rules.map((rule) => jsonEquals(rule, original) ? signal(keep) : rule);
+            const rules = device.rules.map((rule) => {
+                if (jsonEquals(rule, original)) {
+                    return signal(keep);
+                }
+                const condition = { kind: 'Has item', name: 'Key' } as const;
+                return jsonEquals(rule, { ...original, condition }) ? { ...signal(keep), condition } : rule;
+            });
             return replaceObject(changed, { ...device, rules });
         }
     };
