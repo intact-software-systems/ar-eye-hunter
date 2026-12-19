@@ -5372,16 +5372,18 @@ The question and its options, word for word as put to the maintainer:
 
 - Date: 2026-12-19
 - Status: In force
-- Other entries: amends D1118; confirms D706.
-- Question: two questions from #1210, the faults #1207 (D1118) left behind relays. First, put to
+- Other entries: amends D25, D686, D1118; confirms D706.
+- Question: three questions from #1210, the faults #1207 (D1118) left behind relays. First, put to
   the maintainer: under a `hop` or `subtree` receipt, a recipient behind a relay gets no gap
   repair, by D706, so an ordered recipient placed late loses the sequences it missed, which D1118's
   F1 record says a resend serves. What should happen? Second, decided by the implementer: during a
   layout overlap, which hops may a resent copy leave unvisited, so that a relay reaches the frozen
-  recipient its admission states (F4)?
-- Options: the first question's, word for word below. The second's: not recorded; none was put to
-  the maintainer.
-- Decision: the first ruled by the maintainer, the second decided by the implementer.
+  recipient its admission states (F4)? Third, put to the maintainer: a relay that already passed a
+  `receiver` or `leader` receipted message on drops the origin's resend as a duplicate, so a
+  recipient a newer layout places below it is never served (F1r, F2). Fix it?
+- Options: the first and third questions', word for word below. The second's: not recorded; none
+  was put to the maintainer.
+- Decision: the first and third ruled by the maintainer, the second decided by the implementer.
   - **Late-placed recipient under `hop` and `subtree` (F1h): D706 stands and the limit is stated.**
     Ruled by the maintainer, 2026-12-19, word for word: "Late-placed recipient (#1210): under a hop
     or subtree receipt, a recipient behind a relay gets no gap repair at all, by an earlier decision
@@ -5431,9 +5433,7 @@ The question and its options, word for word as put to the maintainer:
     relay during a layout overlap (D1118)" and "the RTC origin's targeted repair copy to a relay
     during a layout overlap (D1126)") and `dispatch-plan/resolve-rtc-carried-hop-peer-ids.test.ts`.
     - The receiver retry toward a recipient a newer layout places below a relay reaches that
-      recipient's new parent only: the relay forwards the retry to the parent, which already holds
-      the copy and drops it as a duplicate (F1r, F2), so the recipient behind it is not reached by
-      this decision.
+      recipient's new parent only; the parent passes it on by the third ruling below.
     - Before, during an overlap the re-plan also addressed the frozen recipient through the replaced
       layout, so the relay's copy named it visited although only the relay's copy was sent; the
       relay never forwarded to it and, holding one layout, sent the sequence to a neighbour outside
@@ -5441,7 +5441,9 @@ The question and its options, word for word as put to the maintainer:
     - A hop whose terminal NACK refused the message stays visited in every copy of the retry and
       of the targeted repair, so neither routes anything through it: both read the standing
       refusals of the message's receipt row (`ALOutboundRepairRequest.refusedPeerIds`), which the
-      targeted repair passes on to its copy (`toRtcTargetedRepairDispatchPlan`).
+      targeted repair passes on to its copy (`toRtcTargetedRepairDispatchPlan`). Under a `hop`
+      receipt the row expects only the origin's own hops, so a recipient below a relay that refused
+      is not among those refusals.
     - Each unsent carried hop goes to the first kept copy that carries it, so it gets one copy.
     - A sibling the layout links directly to this peer stays visited, so the copy's hop never owns
       it (R-S2c-ii-8); each route keeps its own copy, as D573 and D1107 count them
@@ -5461,15 +5463,84 @@ The question and its options, word for word as put to the maintainer:
     - This amends the old contract of `toRtcTargetedRepairCopy` ("the siblings of that peer stay
       visited and it never owns them") and, for a resent copy, the rule of
       `toRtcTransportVisitedPeerIds` that a copy names every next hop of its dispatch visited.
-  - Not decided here: the relay's duplicate drop under `receiver` and its no-row variant under
-    `leader` (F1r, F2), and an ordered late joiner's start on a track held at position 0 (F3j), a
+  - **A relay passes the parent's resend under `receiver` and `leader` on to the hops a newer
+    layout places below it (F1r, F2).** Ruled by the maintainer, 2026-12-19, word for word: "Late-placed
+    recipient (#1210): a relay that already passed a receipted message on never passes the sender's
+    retry to a session a newer layout puts below it. The fix widens browser-local stored rows at
+    the relay and lets it resend an already-ended message as a retried forward. Fix it?" Options:
+    "Fix at the relay (Recommended)" (about 80 lines across the receiver's admission and control
+    code and the sender's dispatch: widen or open the relay's record and index on the retry, and
+    add a named rule that lets a relay resend an ended message as a retried forward; restores
+    delivery and the receipt on RTC for receiver and leader receipts; no server write, reverses no
+    decision; cost: edits files the ordered-delivery PR owns (hunks agreed first) and a sender file
+    #1204 touches, so it merges after #1204), "Forward only, no record change", "Leave it and state
+    the limit". Answer: "Fix at the relay (Recommended)".
+    - Before the question the maintainer was told: the fault; who it reaches (AR Eye's match
+      started and ended events, rooms of 5 or more sessions, corrected 1 to 8 s later by WS or a
+      snapshot, the banner can be lost); what the fix writes; that the prototype was green; and what
+      was not checked: real IndexedDB, any browser run, and that the WS server never reaches the
+      new code.
+    - The rule: on the parent's copy of a message under a `receiver` or `leader` receipt, the next
+      hops the relay's current layout names for the retried copy that its relay row never waited on
+      widen the row (`toALInboundLatePlacedHopsRow`,
+      `packages/shared/alm/inbound/control/to-al-inbound-late-placed-hops-row.ts`), and the
+      control-owner index gains them under the message's sender, so their answers reach the row
+      (`toALInboundControlOwnersMutation`, `al-inbound-control-rows.ts`). The parent is answered from
+      the widened row, which forwards the copy to the hops it still waits on. A relay with no row
+      opens one for the copy of the peer it first admitted the message from when the receipt does
+      not count it (the `leader` case: a relay that forwarded to nobody). The relay's own outbound
+      store then sends that retried forward although its sent row ended when its receipt completed:
+      the dispatch of a relay's retried forward under a logical receipt is not refused as
+      `message-ended` (`isALOutboundEndedForDispatch`,
+      `packages/shared/alm/outbound/message-end/is-al-outbound-ended-for-dispatch.ts`); the
+      retransmission of an admitted copy states the relay's peer (`relayPeerId`), and no other
+      dispatch does, so the origin's own resends of an ended message are still refused.
+    - What it writes: browser-local ALM store rows only. On the relay's inbound store,
+      `set-control-pending` and `set-control-owners` (keys `${ns}:control:pending:<msgId>:<senderId>`
+      and `${ns}:control:owners:<msgId>`, through `applyALInboundControlMutation`,
+      `packages/shared/alm/inbound/control/al-inbound-control-rows.ts`), in the IndexedDB database
+      `rallar-al-runtime`'s object store (`packages/shared/alm/al-runtime-stores.ts:151,228`), or in
+      memory on the volatile lane (`:412`); on the relay's outbound store, the sent row the retried
+      forward re-opens. These are `browser-or-memory` writes, outside the server AppInbox rule
+      (`docs/app-inbox-direct-write-registry.md:280`). This writes outside AppInbox: no server
+      write. The WS lanes compose no `forwardRetriedCopy`, so their reads name no retried next hop
+      and never reach the new branches; pinned by "a receiver relay row complete before a newer
+      layout placed a frozen recipient below the relay (D1126)" in
+      `compute-al-inbound-duplicate-changes.test.ts` and by `al-inbound-ws-relay-retried-copy.test.ts`.
+    - Pinned by `rtc-relay-late-placed-child-receiver-repair.test.ts`: the ordered `receiver` repair,
+      the ack-timeout retry (also with the relay's inbound rows in IndexedDB), and the `leader`
+      send. The relay's second terminal ACK reaches the origin after the receipt completed and is
+      rejected there with no effect.
+    - This amends D25's relay tree, each peer's local hop view, for these receipts: a relay row's
+      child hops are no longer only those of its first admission. It amends D686's "a dispatch
+      answers `skipped`/`message-ended`" for a relay's retried forward under a `receiver` or
+      `leader` receipt.
+    - Three limits, on the [ALM limits page](../../rallar-alm-limits.md#delivery-and-repeats): a
+      counted recipient that keeps no row answers with its own ACK only, so a child a newer layout
+      places below it is not served; the copy of a new parent after the recorded parent left does
+      not widen the row; after a re-open the relay's own sent row stays ended, so its own
+      ack-timeout retries toward the new child are refused and only the origin's next resend serves
+      it again.
+  - Not decided here: an ordered late joiner's start on a track held at position 0 (F3j), a
     receiver ordering rule that the ordered-delivery work (#1195) owns. F3j's red test,
     `packages/tests/shared/multicast/rtc-ordered-late-joiner-gap.test.ts`, is not on `main`; it is
     reachable at `refs/pull/1210/head`, commit `ba72e5f18b`.
 - Reason, as the question gives it for the first: "No product code uses hop or subtree receipts
   today." For the second, the implementer's: a copy serves what its admission states (D1118), and a
-  hop marked visited that no copy reached is never reached.
+  hop marked visited that no copy reached is never reached. For the third, as the chosen option
+  gives it: "restores delivery and the receipt on RTC for receiver and leader receipts; no server
+  write, reverses no decision".
 - Code and tests: `packages/shared/multicast/dispatch-plan/resolve-rtc-carried-hop-peer-ids.ts`,
+  `packages/shared/alm/inbound/control/to-al-inbound-late-placed-hops-row.ts`,
+  `packages/shared/alm/inbound/admission/compute-al-inbound-duplicate-changes.ts`,
+  `packages/shared/alm/inbound/control/al-inbound-control-rows.ts`,
+  `packages/shared/alm/outbound/message-end/is-al-outbound-ended-for-dispatch.ts`,
+  `packages/shared/alm/outbound/compute-al-outbound-dispatch.ts`,
+  `packages/shared/alm/outbound/al-outbound-repair-admission.ts`,
+  `packages/shared/alm/outbound/al-outbound-repair-retransmission.ts`,
+  `packages/tests/shared/alm/inbound/compute-al-inbound-duplicate-changes.test.ts`,
+  `packages/tests/shared/alm/inbound/al-inbound-ws-relay-retried-copy.test.ts`,
+  `packages/tests/shared/multicast/rtc-relay-late-placed-child-receiver-repair.test.ts`,
   `packages/shared/multicast/web-rtc-overlay-missing-recipient-repair.ts`,
   `packages/shared/multicast/dispatch-plan/to-rtc-targeted-repair-dispatch-plan.ts`,
   `packages/shared/multicast/rtc-repair-planner.ts`,

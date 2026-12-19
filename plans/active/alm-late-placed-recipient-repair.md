@@ -1,7 +1,8 @@
 # ALM slice C: a late-placed recipient loses messages under hop or receiver repair behind a relay
 
-Status: slice 1 (evidence) done. F4 fixed (D1126). F1h ruled a stated limit (D1126). F3j out of scope, owned by the ordered-delivery work of the inbound
-owner (#1195). F1r and F2, with a `leader` variant, wait on maintainer ruling Q1. Started 2026-12-19 from `main`
+Status: slice 1 (evidence) done. F4 fixed (D1126); its refusal case under `hop` stays red (see F4 below). F1h ruled a
+stated limit (D1126). F3j out of scope, owned by the ordered-delivery work of the inbound owner (#1195). F1r, F2 and
+the `leader` variant fixed at the relay by ruling Q1 (D1126), with three stated limits. Started 2026-12-19 from `main`
 `444f18b53c` (#1207).
 
 ## The problem
@@ -49,7 +50,7 @@ Root causes below are shown by tests and temporary instrumentation, since revert
 
 | Fault                 | Test                                                                                     | Root cause                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | State                                                                                                                                                                         |
 | --------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| F1r and F2: one cause | `rtc-relay-late-placed-child-receiver-repair.test.ts` (3 cases, red)                     | A relay answers a receipted duplicate from the parent from its relay row alone (`toParentAnswer`, `packages/shared/alm/inbound/admission/compute-al-inbound-duplicate-changes.ts:219-240`). The row's `expectedFromPeerIds` holds the children of the first admission (`compute-al-inbound-admission.ts:315`), so a child a newer layout placed gets nothing. Under `none` the duplicate goes to the current layout's next hops instead (`:109-121`). The `leader` case (`0c57f8e425`): a relay that admitted the copy before its layout placed the leader forwarded to nobody and keeps no row. | Waits on ruling Q1. Inbound (another session's files)                                                                                                                         |
+| F1r and F2: one cause | `rtc-relay-late-placed-child-receiver-repair.test.ts` (3 cases, red)                     | A relay answers a receipted duplicate from the parent from its relay row alone (`toParentAnswer`, `packages/shared/alm/inbound/admission/compute-al-inbound-duplicate-changes.ts:219-240`). The row's `expectedFromPeerIds` holds the children of the first admission (`compute-al-inbound-admission.ts:315`), so a child a newer layout placed gets nothing. Under `none` the duplicate goes to the current layout's next hops instead (`:109-121`). The `leader` case (`0c57f8e425`): a relay that admitted the copy before its layout placed the leader forwarded to nobody and keeps no row. | Fixed at the relay (ruling Q1, D1126)                                                                                                                                         |
 | F1h                   | `rtc-relay-late-placed-child-hop-gap-repair.test.ts` (limit pin, green)                  | Not a bug: D706 closes relayed gap recovery under `hop` and `subtree`. Three gates: `al-inbound-control-admission.ts:446-450` (D728 6c), `validate-al-outbound-relayed-nack.ts:27-47` (own word), `is-al-inbound-recipient-receipt.ts:43-54` (ruling 19).                                                                                                                                                                                                                                                                                                                                        | Ruled a stated limit (D1126); limits page entry added                                                                                                                         |
 | F3j                   | removed from #1210; kept at `ba72e5f18b`                                                 | The receiver ignores prior `0` on a track it holds at position 0 (`packages/shared/alm/inbound/admission/is-al-ordering-track-start-owed.ts:86`; D527 against D710's held start). Its bounded hold ends 7 to 10.5 s later (`gap-renewal/al-inbound-gap-renewal.ts:125-129`).                                                                                                                                                                                                                                                                                                                     | Out of #1210: owned by the ordered-delivery work (#1195), which keeps the red test for its sender-marked "never sent to you" zero; an unmarked-`0` reading is not to be built |
 | F4                    | `rtc-repair-frozen-audience.test.ts`, `web-rtc-overlay-missing-recipient-repair.test.ts` | On `main`, the targeted repair reused the re-plan's copy toward the relay, whose `visitedPeerIds` also named the recipient the replaced layout addressed directly; only the relay's copy was sent, so the relay skipped it and fell back to every ownable neighbour (`resolve-al-owned-child-peer-ids.ts:52-56`).                                                                                                                                                                                                                                                                                | Fixed: `4e6701dd8e`, `c64ac1e57e` (red), `fb5f18fc9a`, `77b67d3e44` (red), `b6ef733350` (D1126)                                                                               |
@@ -84,24 +85,18 @@ variant did: it is the frozen-audience `receiver` retry that AR Eye's director l
 
 ## Ruling Q1 (F1r, F2 and the `leader` variant)
 
-Option a's evidence, from prototype patches kept outside the repository and run on the mesh fixture's real inbound and
-outbound runtimes (shown): the fix needs three changes, not one. The relay row must widen to the child a newer layout
-placed (`compute-al-inbound-duplicate-changes.ts`), the control-owner index must widen with it, or the child's ACK is
-dropped at the owner lookup (`al-inbound-control-rows.ts:83-100`), and the relay's own outbound store must resend a
-message whose sent row ended when its hop receipt completed (`packages/shared/alm/outbound/compute-al-outbound-dispatch.ts:346-348`).
-With all three both receiver cases pass and the `alm` and `multicast` suites show no new failure. The relay's second
-terminal ACK is refused by the origin as already admitted and dropped by the RTC lane, with no effect on the receipt.
-The `leader` variant needs a fourth piece: open a row on the parent's duplicate when the current layout gives next
-hops; with it all three cases pass.
+Ruled "Fix at the relay (Recommended)"; question, options and what it writes in D1126. The relay row widens, or a
+relay that keeps none opens one, to the hops a newer layout names for the parent's resend, the owner index widens with
+it, and the relay's outbound store sends that retried forward although its sent row ended. The three limits it leaves
+are on the limits page and in `plans/backlog.md`. The WS lanes never reach the new branches (pinned).
 
-AR Eye impact of F2, from the evidence (receiver side shown on the edge-order page fixture; the WS hand-over shown by
-existing unit tests): the sender re-admits the whole frozen envelope on WS when the RTC receipt exhausts. When nothing
-follows the event, the WS copy delivers it about 8 s late. When a later output follows, that output waits 3 s, is
-skipped as a gap, and the gap's sync request brings a snapshot with the match state; the event itself, and its banner,
-is lost. Case C above is the third case.
+F4 under `hop`: the targeted repair now reads the receipt row's standing refusals, but a `hop` row expects only the
+origin's own hops, so a refusal by a recipient below a relay is not in it and the `hop` case of "keeps the recipient
+that refused ..." in `rtc-repair-frozen-audience.test.ts` stays red.
 
 ## Boundaries
 
-Not edited here: `packages/shared/alm/inbound/**`, `packages/tests/shared/alm/inbound/**`,
+Not edited here, except the files ruling Q1 cleared with the inbound owner: `packages/shared/alm/inbound/**`,
+`packages/tests/shared/alm/inbound/**`,
 `packages/shared-web/browser/messages`, `packages/shared-web/browser/al-runtime`, and the files #1204 and the sender
 resend work change.

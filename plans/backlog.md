@@ -250,20 +250,18 @@ and it has no status list.
   stays unconfirmed the recipient waits on it, until the receipt's retry budget
   or deadline; over a layout that does not place the recipient, no hop gets a
   retried copy for it until a layout places it.
-- An RTC `receiver` retry does not reach a child a newer layout places below a
-  relay that already holds the copy (found in #1207, not fixed there; shown on
-  `main`'s code too): the relay drops each retried copy as a duplicate and
-  forwards none, so the receipt ends `receipt-exhausted` at about 8 s with that
-  recipient unconfirmed. The same drop loses the origin's ordered gap repair to
-  such a child under `receiver`, so the next sequence comes after about 9.65 s
-  and the missed ones are lost; under `hop` that loss is a stated limit
-  (D1126), and under `none` the repair is answered within about 600 ms
-  (`rtc-relay-unplaced-ordered-gap-repair.test.ts`). `leader` receipts share
-  it in a no-row variant, found in #1210: a relay that admitted the copy before
-  its own layout placed the leader below it forwarded to nobody and keeps no
-  row, so the retry reaches no leader. Red tests in
-  `rtc-relay-late-placed-child-receiver-repair.test.ts`. The fix awaits a
-  maintainer ruling.
+- An RTC `receiver` or `leader` resend through a relay that answers it from no
+  row as a counted recipient (its first layout gave it no children) reaches no
+  child a newer layout places below it: the relay sends its own ACK only, and
+  the receipt ends `receipt-exhausted` (#1210, D1126; limits page).
+- A relay that takes a new parent's copy after its recorded parent left does
+  not widen its row to the hops a newer layout places below it, so under
+  `receiver` and `leader` a session placed there is not served by that copy
+  (#1210, D1126; limits page).
+- After a relay re-opens a message for a session a newer layout placed below
+  it, its own sent row stays ended, so its own ack-timeout retries toward that
+  session are refused as `message-ended`; only the origin's next resend serves
+  it again (#1210, D1126; limits page).
 - An ordered late joiner stalls about 8 s over RTC (found in #1207, not fixed
   there; shown on `main`'s code too): it NACKs a sequence it was never in the
   audience for beside the one it missed; the missed one is repaired at once
