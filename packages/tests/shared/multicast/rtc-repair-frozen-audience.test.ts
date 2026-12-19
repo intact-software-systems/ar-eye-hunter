@@ -263,10 +263,15 @@ describe('the RTC origin\'s repair of an ungranted ordered room send after a lay
         }
     );
 
-    it.each(['hop', 'subtree'] as const)(
-        'repairs a %s-receipted sequence to the relay asking for its own subtree once the replaced layout is gone, and the relay carries it on to the frozen recipient below it',
-        async (ack) => {
-            const origin = await createListedTrackOrigin({ ack, audienceBySeq: SEQ_2_TO_C_ALONE, nextHops: R_LEAF, replacedLayoutOverlapMs: OVERLAP_MS.gone });
+    it.each(cases)(
+        'repairs a %s-receipted sequence to the relay asking for its own subtree, the replaced layout %s, and the relay carries it on to the frozen recipient below it alone',
+        async (ack, replaced) => {
+            const origin = await createListedTrackOrigin({
+                ack,
+                audienceBySeq: SEQ_2_TO_C_ALONE,
+                nextHops: R_LEAF,
+                replacedLayoutOverlapMs: OVERLAP_MS[replaced]
+            });
             const missing = origin.frames[1]!;
             await acceptRelayedLayout(origin, B_AND_C_BELOW_RELAY_R);
             const sentToRBefore = origin.fixture.channels.r!.sent.length;
