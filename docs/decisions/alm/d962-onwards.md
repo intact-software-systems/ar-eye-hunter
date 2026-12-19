@@ -4954,9 +4954,11 @@ The question and its options, word for word as put to the maintainer:
     The check asks that a recipient the copy serves is a frozen one, not only that the copy names
     some; a copy that states no served recipients serves none.
     The served recipients are the ones the targeted repair plan already states for its one copy
-    (`toRtcServedRecipientPeerIds`, which `toRtcTargetedRepairDispatchPlan` calls); a layout that
-    cannot place every recipient makes the copy serve all of them, so such a hop stays admitted, as
-    before. A direct leaf outside a sequence's audience, and a relay whose subtree holds none of
+    (`toRtcServedRecipientPeerIds`, which `toRtcTargetedRepairDispatchPlan` calls). Since F1 (below)
+    no copy serves a recipient a layout in force does not place, so over a layout that cannot place
+    every recipient a hop is admitted only when its subtree holds a placed frozen recipient; a
+    layout without an adjacency still makes the copy serve all of them. A direct leaf outside a
+    sequence's audience, and a relay whose subtree holds none of
     it, now get no copy. This amends D519's (PL22's) `hop`/`subtree` exemption for granted
     publications too: the exemption skips only the `subscribe` check now, not the frozen audience.
     The origin's missing-recipient retry runs only under a logical receipt, where each failed peer
@@ -5047,8 +5049,11 @@ The question and its options, word for word as put to the maintainer:
       (`resolve-rtc-unplaced-audience-hold.ts`), re-checked at each dequeue, and released once a
       plan routes it toward some recipient: a layout that places one, or a lane toward a placed
       one turning ready. On a leg with a WS fallback it is handed over, since the origin owns no ready
-      child (`isRtcOriginRouteUnavailable`); a volatile one on a plain `rtc` leg ends
-      `unroutable` (`no-route`), as a volatile send at a carrier gap does today.
+      child (`isRtcOriginRouteUnavailable`). A volatile one on a plain `rtc` leg ends
+      `unroutable` (`no-route`), as a volatile send at a carrier gap does today: the implementer's
+      refinement of the ruling's "held, or handed to WS", since the existing carrier-gap hold
+      takes persisted sends only. A recipient whose row in the adjacency has no edges counts as
+      placed.
     - The limit this leaves is stated in the [ALM limits page](../../rallar-alm-limits.md#delivery-and-repeats):
       a best-effort (`none`, `hop`, `subtree`) limited-audience send can miss a recipient the
       layout has no row for yet.
