@@ -177,8 +177,11 @@ Browser sessions only; nothing is written on the server.
    a wrong memory costs at most 3 s. Only the carrier that revealed a gap asks for it; either carrier's lane may skip it.
 5. A sender out of presence, or an app that is not listening, postpones a skip; neither can end the wait for good.
 6. The app is told: `onOrderingTrackBreak` with `gave-up`, `held-message-expired` and `held-message-replaced`, carried
-   over from #1185 with its tests, and a new reason for a held message the page refuses at delivery, as ruled. What
-   is still to be told is stored in the skip's own commit and told in its place between the messages around it. The
+   over from #1185 with its tests, and a new reason for a held message the page refuses at delivery, as ruled. As
+   built the reasons are eight: those three, `held-message-refused`, `started-here`, `delivery-unfinished`,
+   `conversation-broken`, and `held-message-lost`, decided while building and not asked: a held message the page
+   could no longer deliver before its lifetime ended (its rows were gone first), told apart from one that expired.
+   What is still to be told is stored in the skip's own commit and told in its place between the messages around it. The
    resynchronization
    callback stays for copies refused past the window or the hold limits.
 7. The waits stay 1 s, 3 s and 7 to 10.5 s, as ruled. Time asleep, or with the page closed, counts: a page that wakes
@@ -211,7 +214,7 @@ Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was r
   claim, read for that claim and not for the row, and never before its first lease's end: the store refuses to renew
   a claim within half a lease of the rows' end, and such a claim keeps its first lease (D1117, ruling 10). A renewed
   lease keeps its "recovered" mark. Reviewed ready at `b7a88c91f0` after two rounds.
-- **Task 5, built (2026-12-19; nine fix rounds, the last review ready).** #1185's value is carried: its 260 test
+- **Task 5, built (2026-12-19; eleven fix rounds, the last review ready; round 12 open, below).** #1185's value is carried: its 260 test
   titles were classified (63 already covered, 52 carried, the rest dropped with the design they tested), and its
   breaks have equivalents. Also built, each by a ruling in section 2:
   - _Late repair ask._ A gap opened by a message with no repair takes the ask of the first "repair" message held above
@@ -225,8 +228,35 @@ Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was r
   - _Lane._ New cell `ordering-skips-told` (rtc); receivers that record skips and expect none end each cell with a
     zero-told-skips check; `buffered-track-drains` buffers 64 on both carriers and the family limit is 2,682 s (the
     rtc two-agent family's 2,490 s worst case plus the 192 s it cleared before).
-- **Left in slice 2.** The hosted full scope on the pushed head (the first browser run of the lane changes), the
-  bird's-eye and final reviews, 50 seeds per mode, then ready.
+- **Bird's-eye review of slice 2 (2026-12-19), no critical finding.** Its three important findings and their state:
+  - _The server shares store code this slice changed, and nothing proved the server unchanged._ The server's own
+    files are unchanged since the head before task 5 (rechecked each round). Proof of its rows and answers is the
+    hosted medium-scale Postgres job and the ready gate's Postgres lanes; not yet read on the current head.
+  - _A standing 3 s read on an idle page._ Kept in round 10 with proof of what it covers, then shown wrong by the
+    hosted lane (next bullet). Open.
+  - _Three skips the app is not told_, against section 8. Listed under "Open against Done" below.
+  - Also done from it: the at-most-once gate runs on the shared single-flight helper and a bounded cache (no second
+    implementation); a conversation's "stored" mark is taken back when no carrier takes the send.
+- **Hosted full scope on `d54c5ff755` (run 50526692993, 2026-12-19).** `ws` (both families) and `rtc-with-ws-fallback`
+  passed, the new `ordering-skips-told` cell and the zero-told-skips check included. Three `rtc` jobs failed, one cell
+  each:
+  - `volatile-default` (two-agent): **caused by this slice.** The cell wants no admission-store operation while
+    unstored messages are sent; the 3 s conversation list is one. It fails whenever a list falls in the cell's
+    window. The check stays; round 12 makes an idle lane read nothing.
+  - `relayed-gap-renewal` (three-agent): the same command and message fail on `main` (runs 50380170582, 50463885070).
+    The sender admitted request 2 after an 11.2 s queue wait and never request 3.
+  - `relayed-unreceipted-gap-renewal` (re-plan exposure job, which nothing waits for): the receiver gave message 2 up
+    about 9 s after the gap opened and told the skip, as ruled; the sender's repair was committed 13.2 s after it and
+    was refused as stale. On `main` the receiver waits without bound, so the same slow repair is delivered. Whether
+    the sender's stall is as long on `main` is being read from `main`'s runs.
+- **Left in slice 2.** Round 12 and its review; a hosted full scope on that head; the hosted Postgres results; the
+  final review; 50 seeds per mode; then ready.
+
+Open against Done (section 8), not accepted as limits: three skips the app is not told.
+
+- No subscriber at the moment of the skip: the skip is dropped (`al-inbound-ordering-skip.ts:60`).
+- A buffer past 256 held messages: the app hears `onResyncRequired`, not a skip per message.
+- An unreadable record with no later message: nothing is told (also in the limits of task 3).
 
 - **A conversation record the page cannot read.** As ruled: the page deletes the record and the copies held under
   it, tells the app `conversation-broken` once, and the next message enters as a fresh start. Decided while building,
@@ -284,6 +314,10 @@ Limits of task 5, stated:
 - The refusal's memory is per page: a reload or another tab starts empty, and so does a conversation forgotten past
   256. An app that numbers its own messages and mixes stored and unstored on one key is not refused.
 - `relayed-gap-renewal` over rtc keeps about 2.5 s between the latest request 3 (4.5 s) and the earliest give-up (7 s).
+- Two first sends over RTC that overlap on one conversation and are both refused by their carrier leave the
+  conversation's setting fixed.
+- A slow sender loses where it used to be late: a repair that arrives after the give-up (7 to 10.5 s) is refused as
+  stale and the app has already been told the skip. Seen in the hosted re-plan exposure job (repair at 13.2 s).
 - Found, not changed: the sign-in fence test (`browser-rtc-capture-acquisition.test.ts`, "fences capture after missing
   storage") passes on an incidental pause in the send path, on `main` too. It is in `plans/backlog.md`.
 
