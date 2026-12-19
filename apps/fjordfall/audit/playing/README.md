@@ -45,3 +45,17 @@ lost edits on cancel and on a second taper, and detached bicycle rims.
 All eight focused WebKit journeys and fifteen painted movement tests
 passed after correction. The revised hole check also exercised filling
 and reopening. [Packing the art](packing.md) freed space for the tools.
+
+## See the whole toy
+
+All twelve original entries cropped the creation. After the first fix
+all twelve repeat entries framed it without moving the walking start.
+This applies to a lone nearby sculpture without rules and to a parked
+ride. The normal first-person view is retained for toys that fit. Use
+Camera or walk away to leave the framing. Review found Fly without
+wheels missed the check. The new tests for the sculpture and the flyer
+failed on the cropped corners, then passed in the 480 play checks.
+
+![All twelve arrivals at 390 by 844](arrivals.jpg)
+
+[Adjust a tip or a pair](touch.md) · [Feel a change of weight](contact.md)

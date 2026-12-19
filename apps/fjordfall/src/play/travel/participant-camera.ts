@@ -4,9 +4,10 @@ import {
     Vector3
 } from 'three';
 
+import { isTravelControl } from '../../abilities/ability.ts';
 import { BLOCK_SIZE } from '../../drawing/extrusion.ts';
 import { samplePartPose } from '../../parts/follow-turns.ts';
-import { nearestInteraction } from '../nearest-interaction.ts';
+import { nearestInteraction, nearestVisible } from '../nearest-interaction.ts';
 import { step, type Participant } from '../participant.ts';
 import type { PlaySpace } from '../physics/play-space.ts';
 import type { PlayObject } from '../play-object.ts';
@@ -30,17 +31,31 @@ function rideCorners(player: Participant, ride: PlayObject) {
     return corners(axes(ride, bounds, player.eyes), ride.box.yaw);
 }
 
-export function frameParkedRide(player: Participant, space: PlaySpace) {
+export function arrivalSubject(player: Participant, space: PlaySpace, target?: PlayObject) {
+    if (target) {
+        return target.item.abilities?.enabled.some(isTravelControl) ? target : undefined;
+    }
+    if (space.objects.length === 1) {
+        return nearestVisible({
+            player: player.eyes,
+            view: player,
+            space,
+            eligible: (object) => !object.item.rules.length
+        });
+    }
+}
+
+export function frameArrival(player: Participant, space: PlaySpace) {
     if (player.thirdPerson) {
         return;
     }
-    const ride = nearestInteraction(player.eyes, player, space);
-    if (!ride?.item.abilities?.enabled.includes('Drive')) {
+    const ride = arrivalSubject(player, space, nearestInteraction(player.eyes, player, space));
+    if (!ride) {
         return;
     }
     const points = rideCorners(player, ride);
     if (frustum(player).some((plane) => points.some((point) => plane(point) < 0))) {
-        player.arrivalRide = ride;
+        player.arrivalSubject = ride;
         player.thirdPerson = true;
     }
 }
@@ -119,8 +134,8 @@ export function participantCamera(player: Participant, space: PlaySpace, tick: n
     if (gardenPath(player, space)) {
         return { x, z, y: 4 - player.eyes.y, yaw: player.yaw, pitch: -player.pitch, roll: Math.PI };
     }
-    if (player.arrivalRide) {
-        return parkedCamera(player, player.arrivalRide, space);
+    if (player.arrivalSubject) {
+        return parkedCamera(player, player.arrivalSubject, space);
     }
     const riding = player.driver?.item.abilities?.rideable;
     const y = player.driver && riding

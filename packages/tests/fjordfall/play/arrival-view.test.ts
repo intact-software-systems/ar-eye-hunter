@@ -121,3 +121,24 @@ it.each([phone.aspect, 320 / 568, 414 / 736, .75, 1.6])('shows the bridge beyond
         expect(frame.prompt).toMatch(/^Drive/);
     }
 });
+
+it('shows the whole first sculpture on entry without offering a ride', () => {
+    const base = garage(1);
+    const { abilities, ...statue } = base.objects[0];
+    const play = new SoloPlay({ ...base, objects: [statue] });
+    for (const time of [0, .1]) {
+        const frame = play.advance(time, phone);
+        expect(frame.prompt).toBe('');
+        expectCarFits(frame.camera, 0, phone.aspect);
+    }
+    expect(play.advance(.05, { ...phone, camera: true }).camera.z).toBe(10);
+});
+
+it('fits a flying creation without wheels when returning on foot', () => {
+    const base = garage(1);
+    const flyer = { ...base.objects[0], abilities: { ...defaults, enabled: ['Fly' as const] } };
+    const play = new SoloPlay({ ...base, objects: [flyer] });
+    const frame = play.advance(.05, phone);
+    expectCarFits(frame.camera, 0, phone.aspect);
+    expect(frame.prompt).toMatch(/^Drive/);
+});
