@@ -15,6 +15,7 @@ import { createDefaultRallarBlackBoxTestRuntime } from '@shared-test/rallar-bb-t
 import { RALLAR_BLACK_BOX_WAIT_ABSENCE_VIOLATED } from '@shared-test/rallar-bb-test/wait/wait-for-event.ts';
 
 import { toConformanceInput } from './alm-conformance-test-input.ts';
+import { toNestedCommands } from './to-nested-commands.ts';
 import { writeAlmCellStartEvents } from './write-alm-cell-start-events.ts';
 
 const GUARD_NAMES = ['none-told-on-track', 'none-told-on-key'] as const;
@@ -24,20 +25,29 @@ const TOLD_BY_DESIGN: Readonly<Record<string, readonly string[]>> = {
     'ordering-skips-told': ['receiver'],
     'repair-exhausted': ['receiver', 'recipient-b'],
     'lost-stream-start-bounded': ['receiver'],
-    'hand-over-late-joiner': ['recipient-b']
+    'hand-over-late-joiner': ['recipient-b'],
+    'relayed-unreceipted-gap-renewal': ['sender', 'receiver', 'recipient-b']
 };
 
 function toRecordedCells(carrier: (typeof ALM_CONFORMANCE_CARRIERS)[number]): readonly AlmConformanceScenario[] {
     return createAlmConformanceRecipes({ ...toConformanceInput(carrier), trackBreakListener: 'record' });
 }
 
+/** Written by hand: the cells whose every page hears a track it may give a sequence of up, so every connect listens. */
+const LISTENING_SENDERS: ReadonlySet<string> = new Set(['relayed-unreceipted-gap-renewal']);
+
 function toListeningRecipes(scenario: AlmConformanceScenario): readonly RallarBlackBoxTestRecipe[] {
-    return [scenario.receiver, scenario.recipientB]
+    return [LISTENING_SENDERS.has(scenario.scenarioKey) ? scenario.sender : undefined, scenario.receiver, scenario.recipientB]
         .filter((recipe): recipe is RallarBlackBoxTestRecipe => recipe !== undefined);
 }
 
 function toUnlisteningRecipes(scenario: AlmConformanceScenario): readonly RallarBlackBoxTestRecipe[] {
-    return [scenario.sender, scenario.successor, scenario.publisherB, scenario.sibling]
+    return [
+        LISTENING_SENDERS.has(scenario.scenarioKey) ? undefined : scenario.sender,
+        scenario.successor,
+        scenario.publisherB,
+        scenario.sibling
+    ]
         .filter((recipe): recipe is RallarBlackBoxTestRecipe => recipe !== undefined);
 }
 
@@ -50,7 +60,9 @@ function findCommand(recipe: RallarBlackBoxTestRecipe, name: string): RallarBlac
 }
 
 function isToldSkipExpected(recipe: RallarBlackBoxTestRecipe): boolean {
-    return recipe.commands.some((command) => command.kind === 'wait' && command.match.topic === ALM_TOLD_SKIP_TOPIC && command.absent !== true);
+    return toNestedCommands(recipe.commands).some((command) =>
+        command.kind === 'wait' && command.match.topic === ALM_TOLD_SKIP_TOPIC && command.absent !== true
+    );
 }
 
 function requireGuard(recipe: RallarBlackBoxTestRecipe, name: string): RallarBlackBoxTestWaitCommand {
