@@ -131,6 +131,13 @@ export function createDisplayReader(playback: Playback) {
         display.companionGuide = guide(frame);
         display.shore = shore?.(frame);
         if (sandbox && !input.view && !display.shore) {
+            display.whaleCabin = sandbox.whaleCabin;
+            if (display.whaleCabin?.place === 'dock') {
+                display.prompt = 'Drive whale';
+            }
+            else if (display.whaleCabin) {
+                display.message ||= 'Whale cabin';
+            }
             display.pulley = sandbox.pulley.control;
             const action = tide?.action(sandbox, frame);
             display.tide = display.pulley?.status && action !== 'Keep open' ? undefined : action;

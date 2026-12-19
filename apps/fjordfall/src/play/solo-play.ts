@@ -39,6 +39,7 @@ import { exitVehicle } from './travel/vehicle-interaction.ts';
 import { flightReach, type CompanionMovement } from './travelling-companion.ts';
 import { TripCamera } from './trip-camera.ts';
 import { visibleDistance } from './visible-distance.ts';
+import { whaleCabin } from './whale-cabin.ts';
 
 export interface WalkingView extends GroundPoint {
     readonly yaw: number;
@@ -429,6 +430,9 @@ export class SoloPlay {
         }
         this.session.meal = FishMeal.start(this.session.byId.get(id), this.session.space(), this.session.tick);
         return !!this.session.meal;
+    }
+    get whaleCabin() {
+        return whaleCabin(this.session);
     }
     focus() {
         const player = this.session.players.get('solo');

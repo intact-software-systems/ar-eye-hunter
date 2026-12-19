@@ -58,3 +58,20 @@ test('copy a sign for a trusted visitor without its source links', async ({ page
     const { world } = await worldFile(page);
     expect(world.objects.filter((item) => item.id.startsWith('sign-'))).toHaveLength(3);
 });
+
+test('separates boarding the cabin from driving, with a labelled way back to land', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/');
+    await button(page, 'Choose world').click();
+    await button(page, 'Secret islands').click();
+    await expect(button(page, 'Drive whale')).toBeInViewport({ ratio: 1 });
+    await button(page, 'Board cabin').click();
+    await expect(page.getByText('Whale cabin', { exact: true })).toBeVisible();
+    await expect(button(page, 'Return to shore')).toBeInViewport({ ratio: 1 });
+    await button(page, 'Return to shore').click();
+    await expect(button(page, 'Return to shore')).toBeHidden();
+    await button(page, 'Edit world').click();
+    await button(page, 'Enter world').click();
+    await button(page, 'Drive whale').click();
+    await expect(button(page, 'Gas')).toBeVisible();
+});

@@ -30,8 +30,15 @@ export function performAbility(session: SimulationState, { player, target, kind 
         }
         return;
     }
+    if (player.teleportUntil <= session.tick) {
+        teleport(session, player, target);
+    }
+}
+
+// Explicit cabin buttons can leave immediately. Contact rules still wait for the cooldown.
+export function teleport(session: SimulationState, player: Participant, target: PlayObject) {
     const destination = session.byId.get(target.item.abilities?.destination ?? '');
-    if (!destination || player.teleportUntil > session.tick || player.driver) {
+    if (!destination || player.driver) {
         return;
     }
     const exit = resolveExit(destination, session.space(player));
@@ -39,5 +46,6 @@ export function performAbility(session: SimulationState, { player, target, kind 
         player.pedestrian = exit.point;
         player.floor = exit.floor;
         player.teleportUntil = session.tick + 60;
+        return true;
     }
 }

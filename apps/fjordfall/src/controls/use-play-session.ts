@@ -43,6 +43,7 @@ export interface SessionProps {
 }
 
 export interface Display {
+    whaleCabin?: SoloPlay['whaleCabin'];
     reunion?: { readonly dismiss: () => void; };
     canReplay?: boolean;
     tide?: GateAction;

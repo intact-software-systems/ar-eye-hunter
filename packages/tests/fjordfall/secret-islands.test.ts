@@ -136,3 +136,38 @@ it.each(['ship', 'shore'])('leaves a full width engine for the %s without waitin
     }
     expect(frame.camera.z).toBeCloseTo(destination === 'shore' ? 9.5 : 7, 1);
 });
+
+it.each(['wheel', 'mural'])('offers both driving and a direct way into the %s cabin and back to land', (drawing) => {
+    const mural = { ...secretIslands('sample').objects[0].sketch, grid: Array<number>(4096).fill(3) };
+    const islands = secretIslands('voyage', drawing === 'mural' ? mural : undefined);
+    const play = new SoloPlay(islands);
+    const outside = play.advance(.05, idleInput);
+    expect(outside.prompt).toMatch(/^Drive Whale/);
+    const dock = play.whaleCabin;
+    expect(dock?.place).toBe('dock');
+    dock?.use();
+    const cabin = play.advance(1 / 60, idleInput);
+    expect(cabin.camera.x).toBeCloseTo(-8, 1);
+    const centre = cabin.camera.x - (cabin.camera.z + .5) * Math.tan(cabin.camera.yaw);
+    expect(centre).toBeCloseTo(-7, 1);
+    expect(play.whaleCabin?.place).toBe('cabin');
+    play.whaleCabin?.use();
+    const ashore = play.advance(1 / 60, idleInput);
+    expect(ashore.camera.z).toBeCloseTo(9.5);
+    expect(ashore.camera.y).toBeGreaterThan(1);
+});
+
+it('ignores unrelated boats with a matching id and leaves their ordinary interaction intact', () => {
+    const islands = secretIslands('custom');
+    const play = new SoloPlay({ ...islands, objects: islands.objects.filter((item) => item.id !== 'helm') });
+    expect(play.advance(.05, idleInput).prompt).toMatch(/^Drive/);
+    expect(play.whaleCabin).toBeUndefined();
+});
+
+it.each(['heart', 'exit', 'helm', 'dock'])('does not advertise the cabin route after moving %s away', (id) => {
+    const islands = secretIslands('custom');
+    const objects = islands.objects.map((item) => item.id === id ? { ...item, x: 25 } : item);
+    const play = new SoloPlay({ ...islands, objects });
+    expect(play.advance(.05, idleInput).prompt).toMatch(/^Drive/);
+    expect(play.whaleCabin).toBeUndefined();
+});

@@ -75,6 +75,11 @@ function AvatarActions({ input, hud, occupied, flight, context }: ActionButtonsP
                 {driving && lights && actionButton(input, 'KeyF', 'Lights')}
             </div>
             {flight && <button onClick={flight}>Free flight</button>}
+            {hud.whaleCabin && (
+                <button onClick={hud.whaleCabin.use}>
+                    {hud.whaleCabin.place === 'dock' ? 'Board cabin' : 'Return to shore'}
+                </button>
+            )}
             {flying && <>{actionButton(input, 'KeyR', 'Ascend')}{actionButton(input, 'KeyQ', 'Descend')}</>}
             {driving && (
                 <span className="pedals">

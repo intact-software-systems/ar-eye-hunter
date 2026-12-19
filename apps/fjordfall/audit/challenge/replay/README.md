@@ -267,3 +267,22 @@ The [mirrored drives](../../../../../tests/playwright/fjordfall/painted-travel.s
 now hold Forward until the speed rises, preserve opposite spins and
 keep the comparison in place. Four WebKit checks and both 390 px
 replays passed. All 64 focused unit checks passed after the reopen fix.
+
+### Visit the whale and find the way out
+
+| Width | At the dock | In the cabin | Back outside | Driving |
+| --- | --- | --- | --- | --- |
+| 320 | ![Dock](320dock.jpg) | ![Cabin](320cabin.jpg) | ![Shore](320shore.jpg) | ![Drive](320drive.jpg) |
+| 390 | ![Dock](390dock.jpg) | ![Cabin](390cabin.jpg) | ![Shore](390shore.jpg) | ![Drive](390drive.jpg) |
+
+Drive whale used to be the obvious action even when the visitor wanted
+to go inside. Board cabin now faces the fittings and puts Return to
+shore within reach immediately. The buttons use the existing landing
+checks. Walking through still works and keeps its cooldown. The controls
+depend on the linked cabin and dock, so a broken link cannot strand a
+visitor through the new boarding action.
+
+The missing action and wrong arrival view reproduced before the change.
+Both widths completed the trip and drove separately. All 28 focused
+unit checks and four [island journeys](../../../../../tests/playwright/fjordfall/secret-islands.spec.ts)
+passed. Independent review also tried a full-width engine.
