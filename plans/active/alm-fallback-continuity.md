@@ -1452,6 +1452,8 @@ A slice that crosses a budget raises it to the smallest whole KiB above its meas
    - A red test on `main` first: a send handed from RTC to WS whose dequeue drops one recipient, then the next RTC send
      on the track, which that recipient must not read as a gap.
    - Meets `packages/shared/alm/outbound/admission/`, after R7 and #1124.
+   - Underway on branch `claude/alm-rtc-connection` (2026-12-19), after R7 (#1133) and #1124 merged. The same pull
+     request repairs a failed local RTC offer, which no slice owned (readiness plan, G2's `hand-over-mid-stream` note).
 7. **Slice 5c: a `local-checkpoint` send resumed after a reload (ruling 18).**
    - A red test first: a `local-checkpoint` send with a WS fallback that a reload resumed is listed and hands over.
    - Met (as built; see "Slice 5c as built"): `outbound/fallback-carrier/` (the resumed listing reads every lane),

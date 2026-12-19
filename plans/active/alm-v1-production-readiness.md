@@ -1981,6 +1981,8 @@ Notes on the rows that need them:
   `new`/`stable`, and nothing renegotiates a peer whose negotiation failed, so the room never
   reached its ready peers. No queue item covers RTC negotiation repair; a slice for it, beside
   `checkpoint-recovery`'s refused answer, is proposed.
+  Underway on 2026-12-19 on branch `claude/alm-rtc-connection`, beside T1 slice 5b: a red test at the peer-connection
+  seam first, then the repair where negotiation is owned.
 - **G3.** #797 says the Postgres integration suite had eight failures on ALM receipt and
   presence-lease paths; #799 covers `native-receiver-receipts`, which the backlog still records
   timing out at 5 s. Both predate the last three weeks of work. Triage them first: close, or fix.
