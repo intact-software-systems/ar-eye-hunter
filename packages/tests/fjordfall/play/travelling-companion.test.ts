@@ -431,3 +431,13 @@ it.each(['Fly', 'Swim'] as const)('keeps the %s companion level on arrival, turn
     }
     expect(fly(0, 0).turnDegrees).toBe(0);
 });
+
+it('lets a drawing fly on its own fins both at home and in a different world', () => {
+    for (const here of [true, false]) {
+        const play = new SoloPlay(here ? home : createWorld('away'));
+        const item = play.setCompanion({ home: source, travelling: true, here, movement: 'Fly', withoutWings: true });
+        expect(item).toBeDefined();
+        expect(item?.travelDesign).toBeUndefined();
+        expect(play.advance(1 / 60, idleInput).poses.find((pose) => pose.id === item?.id)?.y).toBeGreaterThan(0);
+    }
+});

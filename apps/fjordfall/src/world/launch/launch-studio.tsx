@@ -25,6 +25,7 @@ import {
     type LaunchSearch
 } from '../release/launch.ts';
 import type { Studio } from '../studio.ts';
+import { CompanionPreview } from './companion-preview.tsx';
 import { friendNotice, useLaunchRelease } from './launch-actions.tsx';
 import { LaunchHeader } from './launch-header.tsx';
 import { LaunchPlacement } from './launch-placement.tsx';
@@ -41,6 +42,7 @@ export interface LaunchStudioProps {
 }
 
 export interface LaunchChoice {
+    readonly withoutWings?: true;
     readonly model: WorldObject;
     readonly source: WorldObject;
     readonly destination: Destination;
@@ -64,7 +66,7 @@ function suggestedMovement(source: WorldObject): CompanionMovement {
 
 function launchHint(kind: LaunchKind | undefined, model: WorldObject, companion: CompanionMovement | undefined) {
     if (companion === 'Swim') {
-        return 'Meet your companion near open water. Try Archipelago. It waits until you reach water.';
+        return 'Meet your companion near open water. It waits until you reach water.';
     }
     if (companion === 'Ground' && originalStarter(model.sketch.grid) === 'Trout') {
         return 'Meet your trout. Try swimming together. Choose Swim, then Archipelago.';
@@ -79,6 +81,7 @@ function launchHint(kind: LaunchKind | undefined, model: WorldObject, companion:
 }
 
 interface PlacementInput {
+    readonly withoutWings?: true;
     readonly named: boolean;
     readonly studio: Studio;
     readonly kind: LaunchKind | undefined;
@@ -87,7 +90,7 @@ interface PlacementInput {
     readonly companion: CompanionMovement | undefined;
 }
 
-function useLaunchPlacement({ named, studio, kind, source, model, companion }: PlacementInput) {
+function useLaunchPlacement({ named, studio, kind, source, model, companion, withoutWings }: PlacementInput) {
     const [choice, setChoice] = useState<LaunchChoice>();
     const [error, report] = useState('');
     const { friendLocked, release, another } = useLaunchRelease(studio);
@@ -114,10 +117,10 @@ function useLaunchPlacement({ named, studio, kind, source, model, companion }: P
         }
         report('');
         if (action === 'meet' && !('issue' in initial)) {
-            release({ source, model, destination }, initial, true);
+            release({ source, model, destination, withoutWings }, initial, true);
             return;
         }
-        setChoice({ source, model, destination, initial });
+        setChoice({ source, model, destination, withoutWings, initial });
     }
     return {
         friendLocked,
@@ -134,6 +137,7 @@ export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStu
     const details = useRef<HTMLDivElement>(null);
     const [movement, setMovement] = useState(() => suggestedMovement(source));
     const companion = travel?.kind === 'Companion' ? movement : undefined;
+    const [extraWings, addWings] = useState(true);
     const [name, rename] = useState('');
     const model = travel?.kind === 'Companion'
         ? { ...travel.model, name: name.trim() || source.name }
@@ -145,6 +149,7 @@ export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStu
     const { friendLocked, another, choice, cancelPlacement, error, select, clearError } = useLaunchPlacement({
         studio,
         named: !!name.trim(),
+        withoutWings: companion === 'Fly' && !extraWings ? true : undefined,
         ...selection
     });
     const [changing, showWorlds] = useState(false);
@@ -203,6 +208,17 @@ export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStu
                     )}
                     {error && <small role="alert" className="warning">{error}</small>}
 
+                    {travel && (companion === 'Fly' || companion === 'Swim') && !choice && !changing && (
+                        <CompanionPreview
+                            studio={studio}
+                            model={travel.model}
+                            movement={companion}
+                            extraWings={extraWings}
+                            addWings={addWings}
+                            tryWater={() => select('Archipelago', 'water')}
+                            disabled={view.busy}
+                        />
+                    )}
                     {local && !changing && (
                         <>
                             <div className="friend-world">

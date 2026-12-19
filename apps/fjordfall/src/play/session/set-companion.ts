@@ -16,7 +16,8 @@ import type { SimulationState } from './simulation-state.ts';
 
 export function setCompanion(
     session: SimulationState,
-    { home, travelling, here, entry = 'arrival', movement = 'Ground', resting = [] }: SoloPlay.SetCompanionInput
+    { home, travelling, here, entry = 'arrival', movement = 'Ground', withoutWings, resting = [] }:
+        SoloPlay.SetCompanionInput
 ): WorldObject | undefined {
     if (session.access || session.previewId || session.previewMode || (session.game && (!session.adventure || here))) {
         return;
@@ -25,7 +26,8 @@ export function setCompanion(
         const { body, original } = session.companion;
         if (
             here && original && session.companion.source === home && session.companion.travelling === travelling &&
-            session.companion.movement === movement
+            session.companion.movement === movement &&
+            (movement !== 'Fly' || !travelling || !!body.item.travelDesign?.wings === !withoutWings)
         ) {
             setResting(session, resting);
             return body.item;
@@ -76,7 +78,7 @@ export function setCompanion(
     if (!model) {
         return;
     }
-    const item = travelling ? followingCompanion(model, movement) : model;
+    const item = travelling ? followingCompanion(model, movement, withoutWings) : model;
     const [body] = createPlayObjects({ ...session.world, objects: [item] });
     if (promoted) {
         continueOuting(promoted, body);

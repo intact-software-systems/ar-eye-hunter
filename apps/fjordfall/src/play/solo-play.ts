@@ -144,6 +144,7 @@ export namespace SoloPlay {
         readonly here: boolean;
         readonly entry?: 'arrival' | 'meeting';
         readonly movement?: CompanionMovement;
+        readonly withoutWings?: true;
     }
     export interface Preview {
         readonly mode: 'camera' | 'workshop' | 'trial';
@@ -264,7 +265,7 @@ export class SoloPlay {
     startAtCreation(
         id: string,
         aspect = 1,
-        meeting?: { readonly travelling: boolean; readonly movement?: CompanionMovement; }
+        meeting?: { readonly travelling: boolean; readonly movement?: CompanionMovement; readonly withoutWings?: true; }
     ) {
         startAtCreation(this.session, { id, aspect, meeting });
     }

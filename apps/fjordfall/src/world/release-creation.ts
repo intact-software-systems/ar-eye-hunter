@@ -23,12 +23,13 @@ interface Release {
     readonly model: WorldObject;
     readonly item: WorldObject;
     readonly companion?: CompanionMovement;
+    readonly withoutWings?: true;
     readonly play: boolean | 'Become' | 'Ashore';
 }
 
 export async function releaseCreation(
     studio: Studio,
-    { destination, world, source, model, item, play, companion, wake }: Release
+    { destination, world, source, model, item, play, companion, withoutWings, wake }: Release
 ) {
     const view = studio.snapshot();
     if (
@@ -69,7 +70,12 @@ export async function releaseCreation(
     );
     if (play && saved && studio.snapshot().world === saved) {
         if (companion) {
-            const home = { world: saved.id, object: item.id, travelling: true };
+            const home = {
+                world: saved.id,
+                object: item.id,
+                travelling: true,
+                ...(companion === 'Fly' && withoutWings ? { withoutWings } : {})
+            };
             void studio.companion.choose(companion === 'Ground' ? home : { ...home, movement: companion });
         }
         if (wake) {

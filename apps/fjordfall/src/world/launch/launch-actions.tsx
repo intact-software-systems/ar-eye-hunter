@@ -5,7 +5,7 @@ import { launches, type Launch } from '../release/launch.ts';
 import type { Studio } from '../studio.ts';
 import type { LaunchChoice } from './launch-studio.tsx';
 
-interface ActionProps extends Pick<LaunchChoice, 'model' | 'source' | 'destination'> {
+interface ActionProps extends Pick<LaunchChoice, 'model' | 'source' | 'destination' | 'withoutWings'> {
     readonly children: React.ReactNode;
     readonly findWater: () => void;
     readonly trial: Launch;
@@ -18,7 +18,10 @@ export function useLaunchRelease(studio: Studio) {
     const locked = view.busy || view.status !== 'Saved' || view.draftSaving;
     const friendLocked = locked || choice.busy;
     function release(
-        { source, model, destination }: Pick<LaunchChoice, 'source' | 'model' | 'destination'>,
+        { source, model, destination, withoutWings }: Pick<
+            LaunchChoice,
+            'source' | 'model' | 'destination' | 'withoutWings'
+        >,
         trial: Launch,
         play: boolean
     ) {
@@ -27,6 +30,7 @@ export function useLaunchRelease(studio: Studio) {
         }
         void releaseCreation(studio, {
             companion: trial.companion,
+            withoutWings,
             source,
             model,
             destination,

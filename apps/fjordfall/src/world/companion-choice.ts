@@ -56,6 +56,7 @@ export interface CompanionBond {
     readonly object: string;
     readonly travelling: boolean;
     readonly movement?: CompanionMovement;
+    readonly withoutWings?: true;
     readonly tricks?: readonly CompanionTrick[];
     readonly trickPreference?: TrickPreference;
     readonly discoveries?: readonly ('Trout' | 'Sunstone' | 'Shell')[];

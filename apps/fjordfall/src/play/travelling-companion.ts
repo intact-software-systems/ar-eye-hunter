@@ -50,14 +50,17 @@ export function restingCompanion(source: WorldObject): WorldObject {
     return rest;
 }
 
-export function followingCompanion(item: WorldObject, movement: CompanionMovement): WorldObject {
+export function followingCompanion(item: WorldObject, movement: CompanionMovement, withoutWings = false): WorldObject {
     if (movement === 'Swim') {
         const { abilities, travelDesign, ...drawing } = item;
         return { ...drawing, swim: { mode: 'Free swim', radius: 6, route: [], personality: 'Friendly' } };
     }
     if (movement === 'Fly') {
-        const { abilities, ...drawing } = item;
-        return { ...drawing, travelDesign: { version: 1, wings: item.travelDesign?.wings ?? travelParts.wings } };
+        const { abilities, travelDesign, ...drawing } = item;
+        if (withoutWings) {
+            return drawing;
+        }
+        return { ...drawing, travelDesign: { version: 1, wings: travelDesign?.wings ?? travelParts.wings } };
     }
     return { ...item, behavior: { ...defaultBehavior(item), spacing: followingDistance(item) } };
 }

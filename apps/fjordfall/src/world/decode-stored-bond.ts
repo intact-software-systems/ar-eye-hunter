@@ -161,6 +161,7 @@ const bondFields = [
     'object',
     'travelling',
     'movement',
+    'withoutWings',
     'tricks',
     'trickPreference',
     'discoveries',
@@ -179,7 +180,8 @@ export function isBond(value: unknown): value is CompanionBond {
         'travelling' in value && typeof value.travelling === 'boolean' &&
         (!('movement' in value) || value.movement === 'Ground' || value.movement === 'Fly' ||
             value.movement === 'Swim') &&
-        isTrickBook(value) && (!('game' in value) || validGame(value.game)) &&
+        (!('withoutWings' in value) || value.withoutWings === true) && isTrickBook(value) &&
+        (!('game' in value) || validGame(value.game)) &&
         (!('house' in value) || (isHouse(value.house) && checkSouvenir(value.house, value) === value.house)) &&
         (!('discoveries' in value) || areDiscoveries(value.discoveries)) &&
         (!('garden' in value) || isGarden(value.garden)) &&
@@ -196,6 +198,9 @@ function decodeBond(value: unknown): CompanionBond | undefined {
     }
     // Recover independent memories on read only. Reject malformed edits in full.
     const bond = { ...value };
+    if ('withoutWings' in bond && bond.withoutWings !== true) {
+        delete bond.withoutWings;
+    }
     if ('game' in bond && !validGame(bond.game)) {
         delete bond.game;
     }

@@ -48,3 +48,15 @@ dialog.swim-workshop:has(.launch-options) { overflow: hidden; gap: 8px; padding:
 
 .friend-world { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
 .friend-world button { padding: 4px; overflow-wrap: anywhere; }
+
+.friend-preview { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.friend-preview .motion-preview { display:contents; }
+.friend-preview .swim-window { grid-column:1/-1; height:min(26dvh,220px); }
+.swim-workshop .launch-details .friend-preview .swim-window { min-height:0; }
+.friend-preview button { font-size:14px; padding:4px; }
+
+@media(max-height:680px){
+    .launch-details:has(.friend-preview) { gap:6px; }
+    .launch-details:has(.friend-preview) .world-choices { overflow:visible; flex-shrink:0; }
+    .friend-preview .swim-window { height:20dvh; }
+}

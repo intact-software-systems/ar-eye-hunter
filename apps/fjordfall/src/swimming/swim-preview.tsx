@@ -11,6 +11,7 @@ import type { FjordWorld } from '../world/fjord-world.ts';
 import { LoopOverlay, loopView } from './loop-view.tsx';
 
 interface PreviewProps {
+    readonly sideView?: boolean;
     readonly wake?: (dt: number) => { pose: PartPose; wakeTime: number; };
     readonly rate?: number;
     readonly clip?: AnimationClip;
@@ -22,6 +23,7 @@ interface PreviewProps {
 }
 
 interface PreviewScene {
+    readonly sideView?: boolean;
     readonly wake?: PreviewProps['wake'];
     readonly world: FjordWorld;
     readonly clip?: AnimationClip;
@@ -29,7 +31,7 @@ interface PreviewScene {
     readonly editing: boolean;
 }
 
-function preview(scene: FjordScene, { world, clip, placement, editing, wake }: PreviewScene) {
+function preview(scene: FjordScene, { world, clip, placement, editing, wake, sideView }: PreviewScene) {
     const model = world.objects.at(-1)!;
     if (clip) {
         const tool = focusTool(model.id, model.parts?.find((part) => part.whole));
@@ -57,21 +59,39 @@ function preview(scene: FjordScene, { world, clip, placement, editing, wake }: P
     return (dt: number) => {
         const frame = session.advance(dt, idleInput);
         const fish = frame.poses.find((pose) => pose.id === model.id) ?? model;
-        const camera = { ...frame.camera, ...(overview ?? { x: fish.x, y: 2.4, z: fish.z + 5, pitch: -.56, yaw: 0 }) };
+        const yaw = sideView && 'yaw' in fish ? fish.yaw - .22 : 0;
+        const distance = sideView ? 3.6 : 5;
+        const camera = {
+            ...frame.camera,
+            ...(overview ??
+                {
+                    x: fish.x + distance * Math.sin(yaw),
+                    y: sideView ? 1.7 : 2.4,
+                    z: fish.z + distance * Math.cos(yaw),
+                    pitch: -.56,
+                    yaw
+                })
+        };
         scene.play({ ...frame, camera }, dt);
     };
 }
 
-export function SwimPreview({ world, clip, wake, rate = 1, paused, editLoop, placement, quality }: PreviewProps) {
+export function SwimPreview(
+    { world, clip, wake, sideView, rate = 1, paused, editLoop, placement, quality }: PreviewProps
+) {
     const editing = !!editLoop;
     const postcard = useRef<(() => HTMLCanvasElement | null) | null>(null);
-    const start = useCallback((scene: FjordScene) => preview(scene, { world, clip, placement, editing, wake }), [
-        wake,
-        world,
-        clip,
-        placement,
-        editing
-    ]);
+    const start = useCallback(
+        (scene: FjordScene) => preview(scene, { world, clip, placement, editing, wake, sideView }),
+        [
+            sideView,
+            wake,
+            world,
+            clip,
+            placement,
+            editing
+        ]
+    );
     return (
         <PreviewCanvas
             world={world}

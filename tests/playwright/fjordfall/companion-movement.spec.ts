@@ -18,7 +18,16 @@ test('give a hand-drawn boot flight and remember its movement after reload', asy
     await expect(button(page, 'Ground')).toHaveAttribute('aria-pressed', 'true');
     await button(page, 'Fly').click();
     await expect(button(page, 'Fly')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByLabel('Fly preview')).toBeVisible();
+    const wings = button(page, 'Extra wings');
+    await expect(wings).toHaveAttribute('aria-pressed', 'true');
     await picture(page, 'fly-choice');
+    await wings.click();
+    await expect(wings).toHaveAttribute('aria-pressed', 'false');
+    await button(page, 'Ground').click();
+    await expect(page.getByLabel('Fly preview')).toHaveCount(0);
+    await button(page, 'Fly').click();
+    await expect(wings).toHaveAttribute('aria-pressed', 'false');
     await button(page, 'Here · Fjordfall').click();
     await expect(button(page, 'My companion')).toBeVisible();
     await picture(page, 'flying');
@@ -104,6 +113,8 @@ test('invite a trout into the water beside the island', async ({ page }) => {
     await expect(page.getByText(/Try swimming/)).toHaveCount(0);
     await expect(button(page, 'Swim')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByText(/near open water/)).toBeVisible();
+    await expect(page.getByLabel('Swimming preview')).toBeVisible();
+    await expect(button(page, 'Try Archipelago')).toBeVisible();
     await picture(page, 'swim-choice');
     await button(page, 'Archipelago').click();
     await expect(page.getByText(/Preview .*Archipelago .*Water/)).toBeVisible();

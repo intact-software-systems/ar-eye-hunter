@@ -231,3 +231,19 @@ three adventure journeys. A [real local room](../../../../../tests/playwright/fj
 passed with two phone viewports and with a desktop host and phone guest.
 The first visit measured 1,977,322 gzip response bytes in WebKit at
 this stage, including offline installation.
+
+### Try wings and water before choosing a home
+
+| Width | Bird with wings | Rocket with its own fins | Fish in water |
+| --- | --- | --- | --- |
+| 320 | ![Bird](bird320.jpg) | ![Rocket](rocket320.jpg) | ![Fish](fish320.jpg) |
+| 390 | ![Bird](bird390.jpg) | ![Rocket](rocket390.jpg) | ![Fish](fish390.jpg) |
+
+Fly shows the drawing with its fitted wings. Turn off Extra wings to
+keep just the painted silhouette. The [returning rocket](rocket-reload390.jpg)
+keeps the choice with the companion. Older companions still receive
+wings. Review caught a malformed optional setting discarding the whole
+friend. Reading now drops just that setting. Swim shows a side view
+and Try Archipelago opens placement in water. Both widths reached the
+water preview. The five movement checks, 32 focused unit tests and six
+recipe replays passed.

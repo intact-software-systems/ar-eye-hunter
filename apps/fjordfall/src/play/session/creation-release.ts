@@ -12,7 +12,7 @@ export function startAtCreation(session: SimulationState, { id, aspect = 1, meet
     id: string;
     aspect?: number;
     visit?: boolean;
-    meeting?: { readonly travelling: boolean; readonly movement?: CompanionMovement; };
+    meeting?: { readonly travelling: boolean; readonly movement?: CompanionMovement; readonly withoutWings?: true; };
 }) {
     if (meeting && !session.players.size) {
         const home = session.world.objects.find((item) => item.id === id);

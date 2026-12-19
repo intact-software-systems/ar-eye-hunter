@@ -191,6 +191,7 @@ function useVisitor(
     const { world } = studio.snapshot();
     const travelling = bond?.travelling;
     const preference = bond?.movement;
+    const withoutWings = bond?.withoutWings;
     const house = bond?.house;
     const resting = useMemo(() => allowed && !adventure ? restingFriends(world, friends) : undefined, [
         allowed,
@@ -223,11 +224,12 @@ function useVisitor(
             travelling: travelling ?? false,
             here,
             movement: preference,
+            withoutWings,
             resting: resting?.passive
         });
         active.current = !!item || !!resting?.passive.length;
         setVisit({ world, item });
-    }, [allowed, solo, reset, travelling, preference, here, drawing, world, resting]);
+    }, [allowed, solo, reset, travelling, preference, withoutWings, here, drawing, world, resting]);
     useEffect(() => {
         if (!allowed || visit?.world !== world) {
             return;
