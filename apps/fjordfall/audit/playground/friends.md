@@ -39,4 +39,13 @@ Review prompted three corrections. Place the meeting outside the projected
 toy edge and reject water or void before normal movement checks. Avoid
 naming a cause before the player inspects the bridge. Drop the signal
 when the path disappears. Two focused tests passed after these changes.
-The full offline pair journey still needs observation.
+
+A 390 × 844 WebKit replay paired Pipkin with Pebble, passed the star in
+both directions, then used Quick build. The editor still contained a
+friend's drawing. Choosing Create a copy let us place a toy and leave
+both friends available. In My friends we selected that toy and chose
+Meet by Creation 1. After an offline reload the choice was still active.
+Forget meeting cleared it. The replay took 13.2 seconds. Movement of
+the meeting when the toy moves was checked separately in simulation.
+
+![Pipkin visiting Pebble with the saved meeting selected offline](meeting.jpg)

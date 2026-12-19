@@ -298,3 +298,24 @@ draw something unrelated or finish an adventure alone.
   visitor, keep the market and come home offline. Show what the maker chose,
   what the world did in response and what survived. Repeat with residents
   off. Publish where players needed help and what they chose to do next.
+
+## Implementation and replay
+
+The [Playability Challenge](../../apps/fjordfall/audit/playground/README.md)
+records the starting build, failed attempts and repeated journeys. The
+five initiatives now meet in **Choose world → Little Fjord Village**.
+The village is an optional project. Existing saved villages retain their
+own objects. Start a fresh village to see the complete set of landmarks.
+
+| Phases | How to try them | Evidence |
+| --- | --- | --- |
+| 0 | Compare the twenty drawings, ridiculous inventions and destination attempts at both widths. | [Drawing sheet](../../apps/fjordfall/audit/playground/drawings.md) and [routes](../../apps/fjordfall/audit/playground/destinations.md) |
+| 1–2 | Tap a stationary drawing in solo Play, choose Shape, then Keep or Cancel. Open the workshop for fitted parts and motion. | [Hand tools](../../apps/fjordfall/audit/playground/hands.md) |
+| 3–4 | Open Quick build → Village. Fit a fish or lay a plank. Follow Pip, preview stalls and open the harbour. | [Village and boat](../../apps/fjordfall/audit/playground/village.md) |
+| 5–6 | Compare the banks, move the market, wait for night and follow a landing bird. | [Framing](../../apps/fjordfall/audit/playground/workshop-view.md), [shore](../../apps/fjordfall/audit/playground/shore.md), [light](../../apps/fjordfall/audit/playground/windows.md), [surfaces](../../apps/fjordfall/audit/playground/weight.md) and [motion](../../apps/fjordfall/audit/playground/motion.md) |
+| 7–8 | Wave with a companion, choose whether to teach it and set up a meeting by a favourite toy. | [Friends](../../apps/fjordfall/audit/playground/friends.md) |
+| 9–10 | Find the owl, flooded street, giant and hare. Rehearse a village celebration and share a separate copy. | [Concert](../../apps/fjordfall/audit/playground/adventures.md) and [FJ168](../../docs/decisions/fjordfall/fj168.md#fj168) |
+
+The independent field trial and sustained physical phone measurements
+remain open. Automated replays cannot answer whether a first-time player
+will find these choices unaided.

@@ -148,7 +148,8 @@ function GestureReview({ studio, item, part, tool }: MotionFocus) {
             <>
                 <p>
                     {clip
-                        ? (clip.duration / speed).toFixed(1) + ' seconds · ' + clip.keys.length + ' keys. Drag again to replace.'
+                        ? (clip.duration / speed).toFixed(1) + ' seconds · ' + clip.keys.length +
+                            ' keys. Drag again to replace.'
                         : tool.gesture.axis
                         ? 'Drag left or right to turn ' + part.name + '. Tap Replay recording to see it loop.'
                         : 'Drag across the view to move left, right, up or down. Use Front for the closest match.'}
