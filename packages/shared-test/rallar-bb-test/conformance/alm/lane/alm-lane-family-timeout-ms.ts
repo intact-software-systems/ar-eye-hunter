@@ -6,14 +6,15 @@
  * (run 45009025510) the two-agent family over rtc took 846 s, of which an estimated 150 s was `churn-bounded-tracks`
  * and 90 s `buffered-track-drains`. At their worst those two take 980 s (890 s of budget, 60 s of grace, 30 s of send
  * lifetime) and 622 s (370 + 60 + 192), so the family's worst case was 2,208 s over rtc
- * (`alm-conformance-fairness.test.ts`). `ordering-skips-told`, run after that measurement, adds at most 270 s (180 s of
- * budget, 60 s of grace, 30 s of send lifetime), so `buffered-track-drains` buffers 32 sends over rtc rather than 64,
- * which lowers its worst case by 128 s of loop budget and its sends' matching lifetime, and the family stays inside
- * this limit, at 2,362 s, without raising it. Over ws it was 976 s before the wait and the cancel's grace were counted,
- * and is about 1,198 s with them. The three-agent family over rtc is 2,129 s at worst
- * (`alm-relayed-gap-renewal.test.ts`). The limit clears the largest, 2,362 s, by 38 s. The rtc leg that runs the
- * two-agent family runs `addressed` and `same-context` after it, which took 1.1 and 1.4 minutes in that run, so this
- * limit plus those and their own waits fits the full scope's 55-minute global timeout, which sits under the job's 60
- * minutes, and this limit ends a hung family before the global timeout can.
+ * (`alm-conformance-fairness.test.ts`), and the limit cleared it by 192 s. `ordering-skips-told`, run after that
+ * measurement, adds at most 270 s (180 s of budget, 60 s of grace, 30 s of send lifetime), and `buffered-track-drains`
+ * keeps 64 sends over rtc (ruled 2026-12-19, "Keep the test as strong as today, so 64 is it?"), so the family's worst
+ * case over rtc is now 2,490 s. The limit is that worst case plus the same 192 s it cleared before, 2,682 s, raised for
+ * those two by the ruling. Over ws it was 976 s before the wait and the cancel's grace were counted, and is about
+ * 1,198 s with them. The three-agent family over rtc is 2,129 s at worst (`alm-relayed-gap-renewal.test.ts`). The rtc
+ * leg that runs the two-agent family runs `addressed` and `same-context` after it, which took 1.1 and 1.4 minutes in
+ * that run, so this limit plus those and their own waits, about 2,830 s, fits the full scope's 55-minute (3,300 s)
+ * global timeout, which sits under the job's 60 minutes, and this limit ends a hung family before the global timeout
+ * can.
  */
-export const ALM_LANE_FAMILY_TIMEOUT_MS = 2_400_000;
+export const ALM_LANE_FAMILY_TIMEOUT_MS = 2_682_000;

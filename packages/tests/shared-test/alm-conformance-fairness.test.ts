@@ -269,17 +269,14 @@ describe('own-share-under-inbound', () => {
     );
 });
 
-/**
- * Over `ws` the server buffers 64; over `rtc` 32, so the rtc two-agent family stays inside its timeout beside
- * `ordering-skips-told` (`ALM_LANE_FAMILY_TIMEOUT_MS` below).
- */
-const BUFFERED_COUNTS = { ws: 64, rtc: 32 } as const;
+/** 64 on every carrier (ruled 2026-12-19); the rtc two-agent family's limit was raised for it (below). */
+const BUFFERED_COUNT = 64;
 const BUFFERED_SEND_BUDGET_MS = 2_000;
 
 describe('buffered-track-drains', () => {
     const toCues = (carrier: AlmConformanceCarrier): string => `alm-${carrier}-buffered-track-drains-cues`;
 
-    it.each([['ws', BUFFERED_COUNTS.ws], ['rtc', BUFFERED_COUNTS.rtc]] as const)(
+    it.each([['ws', BUFFERED_COUNT], ['rtc', BUFFERED_COUNT]] as const)(
         'holds seq 2 at the %s transport while %i later sends leave bare and paced behind it, and the receiver delivers them all',
         (carrier, bufferedCount) => {
             const scenario = findScenario(carrier, 'buffered-track-drains');
@@ -395,7 +392,7 @@ describe('buffered-track-drains', () => {
         const senderBodyMs = scenario.sender.commands.slice(RAISED_SENDER_PROLOGUE.indexOf('storage-counters-connected'), cueSend + 2)
             .reduce((sum, command) => sum + (command.timeoutMs ?? 0), 0);
         expect(scenario.receiver.commands[cueWait]?.timeoutMs).toBe(senderBodyMs);
-        expect(senderBodyMs).toBeGreaterThan(BUFFERED_COUNTS[carrier as keyof typeof BUFFERED_COUNTS] * BUFFERED_SEND_BUDGET_MS);
+        expect(senderBodyMs).toBeGreaterThan(BUFFERED_COUNT * BUFFERED_SEND_BUDGET_MS);
         for (const recipe of [scenario.sender, scenario.receiver]) {
             expect(computeAlmRecipeRunTimeoutMs(recipe, ORDINARY_RUN_MS), recipe.recipeId)
                 .toBe(ORDINARY_RUN_MS + senderBodyMs);
@@ -478,7 +475,9 @@ describe('ALM_LANE_FAMILY_TIMEOUT_MS', () => {
             computeWorstCaseCellMs('buffered-track-drains') +
             computeAlmLaneWorstCaseCellMs([skipsTold.sender, skipsTold.receiver]);
 
-        expect(worstCaseMs).toBeLessThan(ALM_LANE_FAMILY_TIMEOUT_MS);
+        // 2,490 s at 64 buffered sends; the limit adds the 192 s it cleared the family by before ordering-skips-told.
+        expect(worstCaseMs).toBe(2_490_000);
+        expect(ALM_LANE_FAMILY_TIMEOUT_MS).toBe(worstCaseMs + 192_000);
     });
 });
 

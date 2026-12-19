@@ -1139,7 +1139,7 @@ arrivals, reads `rallar.alm.inbound.admissions` `gte` 20, `rallar.alm.own.admiss
 `rallar.alm.overloaded` false; it then reconnects without the field. `buffered-track-drains` (`ws` and `rtc`) sends seq
 1 on one ordering key and observes it `transport-accepted`, so it opens the receiver's track; it then holds seq 2 by the
 message id its send returned (the type's hold covers it until that id is known), holds the type again, sends seq 3 to
-66 (to 34 over `rtc`) as literal bare send commands (a loop index counts from 0 and a sequence is not substituted),
+66 on both carriers (64, ruled 2026-12-19) as literal bare send commands (a loop index counts from 0 and a sequence is not substituted),
 each followed by a 75 ms absence wait as the pause, all in one iteration of a `loop` whose budget is 2,000 ms a send,
 releases the type, so those sends leave together and the receiver's gap opens only then, far inside a browser
 session's 7 s wait before it gives a gap up, and releases seq 2, which alone is observed admitted; it then cues `released-2`. The sends leave in sequence order, since a stated sequence

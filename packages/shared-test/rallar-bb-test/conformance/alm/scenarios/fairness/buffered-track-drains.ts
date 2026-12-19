@@ -32,14 +32,15 @@ import {
 import { FAIRNESS_SEND_INTERVAL_MS } from './to-send-loop-command.ts';
 
 /**
- * How many sequences, from 3, arrive ahead of seq 2, so seq 2's arrival releases them all at once. Over `rtc` it is 32,
- * not 64: the cell's worst case, 4 s a send, must leave the rtc two-agent family inside `ALM_LANE_FAMILY_TIMEOUT_MS`
- * beside `ordering-skips-told`, and 64 would pass it by 90 s; 32 leaves 38 s. A loop cannot name them: its index counts
- * from 0 with no offset, a sequence is a number a loop does not substitute, and an outer loop fixes an inner loop's
- * index before it runs. So each is a literal send with a pause after it, and one iteration of a loop holds them all, so
- * they share one budget.
+ * How many sequences, from 3, arrive ahead of seq 2, so seq 2's arrival releases them all at once: 64 on every carrier,
+ * the most this cell has proven a buffered release to carry. The maintainer ruled on 2026-12-19, "Keep the test as
+ * strong as today, so 64 is it?", to keep 64 over `rtc` too and raise `ALM_LANE_FAMILY_TIMEOUT_MS` for it, since the
+ * cell's worst case, 4 s a send, beside `ordering-skips-told` passed the earlier limit. A loop cannot name them: its
+ * index counts from 0 with no offset, a sequence is a number a loop does not substitute, and an outer loop fixes an
+ * inner loop's index before it runs. So each is a literal send with a pause after it, and one iteration of a loop holds
+ * them all, so they share one budget.
  */
-const BUFFERED_COUNTS = { ws: 64, rtc: 32 } as const;
+const BUFFERED_COUNT = 64;
 /**
  * The most one buffered send and its pause may take. Unlike a progress-bounded loop, the buffered sends need a fixed
  * budget: every one of them must outlive the loop and the drain (`computeBufferedTrackTtlMs`), within a volatile
@@ -50,6 +51,8 @@ const BUFFERED_COUNTS = { ws: 64, rtc: 32 } as const;
 const BUFFERED_SEND_ITERATION_CEILING_MS = 2_000;
 const BUFFERED_TRACK_LIFETIME = 'the buffered track\'s lifetime';
 const HELD_SEQ = 2;
+const BUFFERED_SEQS = Array.from({ length: BUFFERED_COUNT }, (_, offset) => offset + HELD_SEQ + 1);
+const BUFFERED_SENDS_BUDGET_MS = BUFFERED_SEQS.length * BUFFERED_SEND_ITERATION_CEILING_MS;
 /** The receiver counts the track once the sender cued that seq 2 is released and admitted. */
 const RELEASED_CUE = `released-${HELD_SEQ}`;
 /** A count above zero starts with a digit from 1 to 9, and `promoted` is the last key `effect-drain` emits. */
@@ -84,7 +87,7 @@ export const bufferedTrackDrains: AlmConformanceScenarioDefinition = {
     toRecipientCommands: (receiver) => [
         ...toCueListenCommands(toCueStep(receiver)),
         { ...toCueWait(toCueStep(receiver), RELEASED_CUE), timeoutMs: computeReleasedCueWaitMs(receiver) },
-        toReceivedCommand({ ...receiver, index: 1, count: toBufferedSeqs(receiver).length + 2, absent: false }),
+        toReceivedCommand({ ...receiver, index: 1, count: BUFFERED_SEQS.length + 2, absent: false }),
         ...(receiver.input.carrier === 'rtc' ? [toPromotionWait(receiver)] : [])
     ]
 };
@@ -120,8 +123,8 @@ function toBufferedSends(sender: AlmConformanceStepInput): readonly RallarBlackB
             kind: 'loop',
             commandId: toCommandId(sender, 'buffered-sends'),
             count: 1,
-            timeoutMs: computeBufferedSendsBudgetMs(sender),
-            commands: toBufferedSeqs(sender).flatMap((seq) => [
+            timeoutMs: BUFFERED_SENDS_BUDGET_MS,
+            commands: BUFFERED_SEQS.flatMap((seq) => [
                 { ...toTrackSend(sender, seq), ttlMs },
                 toPauseCommand(sender, `pause-${seq}`, FAIRNESS_SEND_INTERVAL_MS)
             ])
@@ -162,17 +165,8 @@ function computeBufferedTrackTtlMs(sender: AlmConformanceStepInput): number {
         toHeldFaultCommands(sender, 'hold-buffered', 'until-cleared'),
         BUFFERED_TRACK_LIFETIME
     );
-    return heldBlockMs + holdBufferedMs + computeBufferedSendsBudgetMs(sender) + afterLoopMs +
+    return heldBlockMs + holdBufferedMs + BUFFERED_SENDS_BUDGET_MS + afterLoopMs +
         toVerdictTimeoutMs(sender.input.deadlineMs);
-}
-
-function toBufferedSeqs(step: AlmConformanceStepInput): readonly number[] {
-    const count = step.input.carrier === 'rtc' ? BUFFERED_COUNTS.rtc : BUFFERED_COUNTS.ws;
-    return Array.from({ length: count }, (_, offset) => offset + HELD_SEQ + 1);
-}
-
-function computeBufferedSendsBudgetMs(step: AlmConformanceStepInput): number {
-    return toBufferedSeqs(step).length * BUFFERED_SEND_ITERATION_CEILING_MS;
 }
 
 /** A track send without its lifetime: its command timeout reads none, so the lifetime can be sized from it. */
