@@ -404,16 +404,19 @@ newer copy of its key replaces it (`toALInboundReplacedHeldSlots`), so it is tol
 slot ended at the lifetime. It still counts against the buffer's 256 copies and its bytes for those 10 s, unlike then:
 the copy that closes its gap releases every live slot in one commit, which holds at most 256 effects, so the cap guards
 that commit. A full buffer of such copies refuses that copy `resync-required` up to 10 s longer than before
-(`al-session-expired-held-copy.test.ts`). No row is kept past that end, so no claim outlives the rows it holds; a
-renewed claim would need the rows to cover the renewed lease too.
+(`al-session-expired-held-copy.test.ts`). No row is kept past that end, so no claim outlives the rows it holds. Claim
+renewal (#1203) is to stop at the rows' end, which it never moves: the claim lapses with the rows and the live tab tells
+`delivery-unfinished` (ruled 2026-12-18: "Renewal stops at the rows' end"; "Rows follow the renewed lease" was turned
+down).
 
-The lifetime is read from the row wherever a decision needs it (`resolve-al-session-delivery-end.ts`). A claim made at
-or after it hands the copy to no one. A copy the app may already have is told `delivery-unfinished`, never expired: one
-whose claim took the row over from an ended claim, and one this lane handed before with no delivery recorded, its
-handler having failed or asked for it again, or its completion's writes lost. No row records that a copy was handed (the
-attempt count also counts claims that handed nothing), so the lane remembers it (`ALSessionHandedCopies`): a later claim
-or look on that lane reads it. The memory drops a copy once the track's progress passes it or its record no longer lists
-it, and keeps at most 256 tracks: a copy whose track the cap evicted is told as if this lane had not handed it,
+The lifetime is read from the row wherever a decision needs it (`resolve-al-session-delivery-end.ts`), and one function
+chooses the reason (`resolveALSessionUndeliveredReason`). A claim made at or after it hands the copy to no one. A copy
+the app may already have is told `delivery-unfinished` where the lane deciding knows it was handed: one whose claim took
+the row over from an ended claim, and one this lane handed before with no delivery recorded, its handler having failed
+or asked for it again, or its completion's writes lost. No row records that a copy was handed (the attempt count also
+counts claims that handed nothing), so the lane remembers it (`ALSessionHandedCopies`): a later claim or look on that
+lane reads it. The memory drops a copy once the track's progress passes it or its record no longer lists it, and keeps
+at most 256 tracks: a copy whose track the cap evicted is told as if this lane had not handed it,
 `held-message-expired` (or `held-message-lost`) where its claim did not take over a lapsed one. Any other claim tells
 `held-message-expired`, or `held-message-lost` with no lifetime, each in the completion it would have written. While a
 claim lasts nothing is told of the copy, another tab hands nothing after it, and the handler's return commits as usual,

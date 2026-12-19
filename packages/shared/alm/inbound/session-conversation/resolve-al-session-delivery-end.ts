@@ -10,7 +10,10 @@ import type { ALInboundOrderingSkipReason } from './al-inbound-ordering-skip.ts'
  * handed to the app only while it is deliverable; once claimed, only its completion or the claim's timeout ends it,
  * and a claim that times out ends it unfinished (ruled 2026-12-18: "a message should be "RESERVED", exactly like in
  * Appinbox while being handled. ... A message can not be expired when still RESERVED, unless timeout barrier
- * reached"). A copy that may have been handed is never told expired: that says the app never had it.
+ * reached"). A copy a claim may have handed is told unfinished only where the lane deciding knows it: its claim took
+ * the row over from a lapsed one, or the lane handed it itself (`ALSessionHandedCopies`). Another tab, this tab after
+ * its connection ended, a track that memory evicted, and a copy whose rows ended with no tab running tell it expired or
+ * lost: the limits page states each.
  */
 export type ALSessionDeliveryEnd = Extract<
     ALInboundOrderingSkipReason,
