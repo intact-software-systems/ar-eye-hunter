@@ -1750,7 +1750,7 @@ by release.
    message with a WS fallback hands over after a reload (#1122), as does a resumed
    `local-checkpoint` one (#1142). A recipient the WS dequeue drops from a handed-over send reads
    the omission on the next RTC send once the report lands within that send's 1 s wait (T1 slice
-   5b, #1204, D1118; T1 stays open on two questions to the maintainer). Not evidenced: that
+   5b, #1204, D1118; T1 is closed by #1204). Not evidenced: that
    recipient, when the report is later than 1 s, lost or absent, still reads a gap; and replies
    travel over WS only (D441 to D446).
 10. Runtime disposal, multi-tab claims, quota/eviction, blocked upgrades, and

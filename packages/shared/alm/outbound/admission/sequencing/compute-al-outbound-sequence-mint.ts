@@ -91,8 +91,9 @@ export function toALOutboundReportedOrderingHead(
  * 2026-12-19): a report that names a recipient the dequeue dropped notes it, and that send states it below the
  * sequence. The recording carrier's own end of the hand-over put the sequence there first
  * (`toALOutboundHandOverFloorMutation`), so this adds it only where that end did not commit before this admission, as
- * an end retained as work. A head the carrier never moved to the sequence, or a message with no deadline, writes no
- * track row.
+ * an end retained as work, or where the hand-over met a row an earlier end had ended (a receipt exhausted, say), whose
+ * hand-over writes neither floor nor stamp: every send of that row ran, as on `main`. A head the carrier never moved to
+ * the sequence, or a message with no deadline, writes no track row.
  */
 function toALOutboundHandedOverHead<TPrepared>(
     input: ALOutboundSequenceMintInput<TPrepared>

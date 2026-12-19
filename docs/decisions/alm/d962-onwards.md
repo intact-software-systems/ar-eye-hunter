@@ -531,7 +531,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb635b3eba8a1e353853b2344b4d21172/plans/active/alm-fallback-continuity.md#L516-L539) at
   `2bce325bb6`, section 7, "Rulings", 11, lines 516 to 539; #1006.
 
 Record, verbatim from the source:
@@ -573,7 +573,7 @@ Record, verbatim from the source:
   through the control outbox; the dequeuing instance rarely holds the origin's socket.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb635b3eba8a1e353853b2344b4d21172/plans/active/alm-fallback-continuity.md#L540-L558) at
   `2bce325bb6`, section 7, "Rulings", 12, lines 540 to 558; #1030.
 
 Record, verbatim from the source:
@@ -611,7 +611,7 @@ Record, verbatim from the source:
   be taken off it, or each RTC send on its track waits the full 1 s.
 - Code and tests: `packages/tests/shared/alm/outbound/al-outbound-ordering-report-cost.test.ts`
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb635b3eba8a1e353853b2344b4d21172/plans/active/alm-fallback-continuity.md#L559-L589) at
   `2bce325bb6`, section 7, "Rulings", 13, lines 559 to 589; #1030.
 
 Record, verbatim from the source:
@@ -659,7 +659,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `packages/shared/al-contracts/al-control.ts`
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb635b3eba8a1e353853b2344b4d21172/plans/active/alm-fallback-continuity.md#L590-L610) at
   `2bce325bb6`, section 7, "Rulings", 14, lines 590 to 610; #1030.
 
 Record, verbatim from the source:
@@ -700,7 +700,7 @@ Record, verbatim from the source:
   0 with the floor guard.
 - Code and tests: `packages/tests/shared/alm/outbound/al-outbound-ordering-report-cost.test.ts`
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb635b3eba8a1e353853b2344b4d21172/plans/active/alm-fallback-continuity.md#L612-L656) at
   `2bce325bb6`, section 7, "Rulings", 15, lines 612 to 656; #1030.
 
 Record, verbatim from the source:
@@ -764,7 +764,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `docs/app-inbox-direct-write-registry.md`
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb635b3eba8a1e353853b2344b4d21172/plans/active/alm-fallback-continuity.md#L657-L670) at
   `2bce325bb6`, section 7, "Rulings", 16, lines 657 to 670; #1006.
 
 Record, verbatim from the source:
@@ -2620,7 +2620,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb635b3eba8a1e353853b2344b4d21172/plans/active/alm-fallback-continuity.md#L479-L490) at
   `2bce325bb6`, section 7, "Rulings", 8, lines 479 to 490; #1006.
 
 Record, verbatim from the source:
@@ -2874,7 +2874,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb635b3eba8a1e353853b2344b4d21172/plans/active/alm-fallback-continuity.md#L1146-L1150) at
   `2bce325bb6`, the B6 slice, "The receipt end (review I2)", lines 1146 to 1150.
 
 ### D1059
@@ -3874,7 +3874,7 @@ Record, verbatim from the source:
   `packages/tests/shared/alm/work/al-work-loop-hold.test.ts`,
   `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/hand-over/hand-over-reload.ts`
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/affa6495cff7573ed07a52c2e3e69e78850b4bae/plans/active/alm-fallback-continuity.md#L1255-L1267) at
   `affa6495cf`, "Slice 4 as built", "Not closed here", lines 1255 to 1267; #1142.
 
 Record, verbatim from the source:
@@ -5217,16 +5217,32 @@ The question and its options, word for word as put to the maintainer:
 
 - Date: 2026-12-19
 - Status: In force
-- Question: T1 slice 5b (ruling 17 of `plans/active/alm-fallback-continuity.md`, "Reproduce, fix
-  first (Recommended)", 2026-12-09): a recipient the WS dequeue drops from a send handed over from
-  RTC was already recorded as sent by the send's RTC admission, so it reads a gap on the next RTC
-  send of the track. The red test reproduced it on #1204: expected `{ d: 1 }`, got `{}`. Which
-  correction should be built? The sequence of asks, as the plan records it:
+- Question: T1 slice 5b. Ruled first on 2026-12-09 (ruling 17 of T1's design). Asked (header "T1
+  open item"): "T1 (RTC-to-WS hand-over) has one recorded open item, and its last slice deletes the
+  plan, so the item needs a new home. Here is the problem. A send can be handed from RTC to WS, and
+  then the server drops one recipient at dequeue. That recipient was already counted as sent in the
+  sender's RTC record. So the next RTC send on the same track looks like a gap to it, and it waits
+  for a message that never comes until its hold expires. What should happen to it?" Options:
+  - "Reproduce, fix first (Recommended)": A red test first on main; if red, a slice 5b fixes it and
+    T1 closes after it. Cost: T1 stays open one slice longer; the fix is in
+    packages/shared/alm/outbound/admission/, where R7 and #1124 are active, so it queues behind
+    them.
+  - "State as a limit, close T1": The limits page gains the line, the backlog keeps the item. Cost:
+    the promise 'the track's order is kept across the hand-over' has a stated hole.
+  - "Queue as own item, close T1": The readiness plan gains a queue item. Cost: the same hole,
+    tracked instead of stated.
+  - Answer: "Reproduce, fix first (Recommended)".
+
+  The red test reproduced it on #1204: expected `{ d: 1 }`, got `{}`. Which correction should be
+  built? The sequence of asks on 2026-12-19; the question text of the first two asks is not
+  recorded:
   - First ask. Answer: "I don't fully understand option 1. Explain it clearer".
-  - Second ask, after a plain explanation. Answer: "I am torn between A and B. Why not B?".
+  - Second ask, after a plain explanation, between "Correct the RTC record, and wait for the
+    report" (A) and "Separate 'dropped' row, and wait for the report" (B), as #1204's description
+    names them. Answer: "I am torn between A and B. Why not B?".
   - Asked whether to decide now, or whether the builder should first check what depends on the
     forward-only rule. Answer: "Check first".
-  - The findings, as the plan summarizes them: `main` relies on forward-only sent positions;
+  - The findings, as #1204 summarizes them: `main` relies on forward-only sent positions;
     setting the entry back fails when two handed-over messages both drop the recipient and needs a
     fence exemption; the note was correct in every order tested.
   - Asked: "RTC connection (#1204), dropped recipient after a WS hand-over, asked again with the
@@ -5249,7 +5265,9 @@ The question and its options, word for word as put to the maintainer:
     its commit, so every later RTC send of the track waits up to 1 s for the report from that end
     on; the WS leg's first admission finds the sequence there and adds nothing. An end retained as
     work after a conflict adds nothing, since it may run after the report; the WS leg's admission
-    adds it then.
+    adds it then. So does the WS leg's admission of a row an earlier end ended before the
+    hand-over (a receipt exhausted, say): that hand-over writes neither floor nor stamp
+    (`writeALOutboundMessageEnd`), and every send of the row ran, as on `main`.
 - Reason, as the question or the chosen option gives it: entries stay forward-only, which `main`
   relies on; setting the entry back fails when two handed-over messages both drop the recipient;
   the note was correct in every order tested.
@@ -5258,7 +5276,14 @@ The question and its options, word for word as put to the maintainer:
   every recipient reads at least the handed-over sequence, so a late joiner outside the
   handed-over send's audience holds behind it too, which before 5b it did not. The notes are never
   pruned and every RTC send of the track lists them; on fake-indexeddb an admission took about 3
-  to 4 ms with 0 or 10 notes on its track, 7 ms with 100 and 55 ms with 500 (p50).
+  to 4 ms with 0 or 10 notes on its track, 7 ms with 100 and 55 ms with 500 (p50). A handed-over
+  sequence the WS leg never admits stays on the room floor until its message expires: the WS leg
+  refuses it (capacity, a track's rate), the readmit throws (`writeFallback` in
+  `browser-message-fallback-controller.ts`), or the page closes between the end's commit and the
+  WS admission. No report is asked for, so every RTC send of the track pays the 1 s wait once for
+  it, and past the wait outsiders and late joiners read the sequence and hold behind it until
+  D713's bound; a scratch run measured the next send's wait at 1 068 ms and the one after at
+  54 ms.
 - The AppInbox confirmation of the report's dropped-position rows, ruled on 2026-12-19. Question:
   "RTC connection (#1204): This writes outside AppInbox. It departs from the rule 'AppInbox is
   mandatory for every incoming database mutation'. Rows written: one 'dropped-position' row per
@@ -5293,17 +5318,21 @@ The question and its options, word for word as put to the maintainer:
     the RTC row's canonical row and each send row it names, and writes `mayHoldPeerIds` on the
     ended sent row in the end's commit: every recipient the row records that a send serves which a
     carrier claimed or sent (RESERVED, COMPLETED, or a counted attempt), or that answered the
-    receipt (acknowledged, outside the audience or refused). A send row gone, or one that serves
-    every recipient, counts for all. A send this page completed without sending after its
-    in-memory hand-over mark (`ALOutboundSendControls.recordEndedBeforeEffect`, from the lane's
-    settle-before-effect read) and a send no carrier claimed (NEW, or RETRY with no counted attempt:
-    a not-ready carrier submitted nothing) count for none; the end commit completes each unclaimed
-    one under its read's guard, as an admission past a superseded sequence does. The decoder
+    receipt (acknowledged, outside the audience or refused). A send row gone counts for every
+    recipient, and so does a claimed or sent one that serves every recipient. A send this page
+    completed without sending after its in-memory hand-over mark
+    (`ALOutboundSendControls.recordEndedBeforeEffect`, from the lane's settle-before-effect read),
+    while its row still reads that first claim (attempt 1), and a send no carrier claimed (NEW, or
+    RETRY with no counted attempt: a not-ready carrier submitted nothing) count for none, whomever
+    they serve; a recorded send another tab claimed again after this page's lease lapsed counts. The
+    end commit completes each unclaimed one under its read's guard, as an admission past a
+    superseded sequence does. The decoder
     refuses a stamp naming a recipient the row does not record.
   - The report: the WS leg reads the RTC row (one more read, only for a report that names drops)
     and writes no dropped-position row for a stamped recipient; with no stamp (the row ended
-    another way, or an end retained as work after a conflict) it writes none, which is `main`'s
-    behaviour.
+    another way before the hand-over) it writes none, which is `main`'s behaviour. An end retained
+    as work after a conflict stamps when it runs (`runEnd`, which ends it as `handed-over`); only
+    the floor waits for the WS leg's admission, since a retained end has no `handOverFloorAtMs`.
   - Proven against `ALInboundMessageRuntime` at `d` (rtc-peer source `b`): RTC sent 2 toward `d`
     before the hand-over, the WS server drops `d`, arrival 1, 3, 2 delivers [1, 2, 3] and 3 states
     `d` at 2; RTC never sent 2, the WS server drops `d`, 3 states `d` at 1 and [1, 3] is
@@ -5334,5 +5363,6 @@ The question and its options, word for word as put to the maintainer:
   `packages/tests/shared/alm/outbound/server-control/to-al-outbound-ordering-report-commit.test.ts`,
   `packages/tests/shared/alm/outbound/admission/sequencing/al-outbound-dropped-positions.test.ts`,
   `packages/tests/shared/alm/outbound/admission/sequencing/al-outbound-room-sent-floor.test.ts`
-- Source: `plans/active/alm-fallback-continuity.md`, section 7 under ruling 17 and section 8's
-  slice 5b as built; #1204.
+- Source: #1204; ruling 17 as T1's design recorded it, at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/affa6495cff7573ed07a52c2e3e69e78850b4bae/plans/active/alm-fallback-continuity.md)
+  on `main` before #1204 deleted the plan.
