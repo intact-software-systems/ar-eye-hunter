@@ -5006,6 +5006,8 @@ The question and its options, word for word as put to the maintainer:
     fields (`{ ...release.claim, ...live.lease }`), so `recovered` survives a renewal while it stays
     on `ALWorkClaim`. `ALWorkLease.recovered` is not made optional: whichever of the two lands
     second copies `recovered` in `renewALWorkLeases`.
+    A check owed by whichever of the two lands second, #1197 being merged: it tests #1197's
+    lease-end ordering of RESERVED rows (D1110) and #1195's rows' end together on the merged tree.
   - **The registry.** Ruling 1's write is recorded in the `rows` of the three stores' entries of
     `docs/app-inbox-direct-write-registry.md`, with the question and answer; no store's review
     changes, and `alm-receipt-record` stays `under-review`. The browser and in-memory stores' write
@@ -5117,6 +5119,5 @@ The question and its options, word for word as put to the maintainer:
   `packages/tests/shared/queuebox/queue-reservation-renewal.test.ts`,
   `packages/tests/shared-server/queuebox/p-sql-queue-box-renewal.test.ts`,
   `packages/tests/shared-server/integration/postgres/queuebox-reservation-renewal.test.ts`
-- Source: the design `plans/active/alm-claim-renewal.md` (#1197) and its "Rulings of 2026-12-18"
-  and ruling 10 of 2026-12-19;
-  #1203; readiness plan, item 41 (R28).
+- Source: #1203 (its body records the design, the evidence and rulings 1 to 10, quoted here); the
+  design was written under #1197 and retired by #1203; readiness plan, item 41 (R28).
