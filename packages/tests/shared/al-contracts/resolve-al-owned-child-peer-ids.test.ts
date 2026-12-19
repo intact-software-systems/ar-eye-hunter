@@ -206,6 +206,22 @@ describe('the children a peer owns while a replaced layout is in force', () => {
             })).toEqual([]);
         });
 
+        // `x` is placed by the replaced layout alone, behind the sender: it needs a path child, finds none, and so
+        // keeps the fallback that floods every ownable neighbour; only a recipient no layout in force places is waived.
+        it('keeps every ownable neighbour for a recipient only the replaced layout places, behind its sender', () => {
+            const replaced = { ...REPLACED, a: ['b', 'x'], x: ['a'] };
+            const copy = { ...createFrozenMulticast(['c', 'x']), diagnostics: { visitedPeerIds: ['a', 'c', 'b'] } };
+
+            expect(resolveALOwnedChildPeerIds(copy, {
+                nowMs: 0,
+                selfPeerId: 'b',
+                fromPeerId: 'a',
+                overlayNeighborPeerIds: ACCEPTED.b,
+                overlayNextHopsBySessionId: ACCEPTED,
+                previousOverlayLayout: { neighborPeerIds: replaced.b, nextHopsBySessionId: replaced }
+            })).toEqual(['e']);
+        });
+
         it('owns nothing when one layout has the recipient visited and the other puts it behind the sender', () => {
             // The promotion kept `a-b` and moved `c` from under `b` to under `a`.
             const accepted = { a: ['b', 'c'], b: ['a', 'e'], c: ['a'], e: ['b', 'f'], f: ['e'] };
