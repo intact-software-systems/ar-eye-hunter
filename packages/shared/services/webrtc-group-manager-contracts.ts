@@ -1,4 +1,5 @@
 import { GroupId, PeerId } from '../api/api-config.ts';
+import type { Timers } from '../resilience/timers.ts';
 
 export interface WebRtcGroupManagerState {
     readonly groupIds: readonly GroupId[];
@@ -15,6 +16,8 @@ export interface WebRtcGroupManagerOptions {
     readonly onOverlayAdopted: () => Promise<void>;
     /** Ends every reconcile pass: a connection slot may have been freed by what the pass closed or saw closed. */
     readonly onReconcilePassEnded: () => void;
+    /** Schedules the deadline wake: a retained peer's expiry or a desired peer's cooldown end. */
+    readonly timers: Timers;
 }
 
 export interface WebRtcGroupPeerSelection {

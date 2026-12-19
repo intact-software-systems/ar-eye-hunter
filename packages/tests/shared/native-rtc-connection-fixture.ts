@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
 
 import { newALEventRoute, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import type { TransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import type {
@@ -115,6 +116,7 @@ export function createNativeRtcConnectionFixture(
         faultPort: ports.faultPort,
         createOfferId: new DeterministicRtcOfferIds().createOfferId,
         nowEpochMs: () => Date.now(),
+        timers: createDefaultTimers(),
         writeRetainedSignalsDueNow: async (envelopes: readonly ALMessage[]) => {
             broughtDueSenderIds.push(...envelopes.map((envelope) => envelope.id.senderId));
             return [];

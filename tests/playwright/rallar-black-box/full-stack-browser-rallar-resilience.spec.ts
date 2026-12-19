@@ -21,14 +21,14 @@ import type { ClientEvent, ClientSnapshot } from '@shared/api/client-types.ts';
 import type { GroupEvent, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { StateEventCursor } from '@shared/api/state-event-types.ts';
 
+import { createUniqueRegisteredUser } from './create-unique-registered-user.ts';
 import {
     decodeFullStackAuthSession,
     expectFullStackApiReady,
     loginThroughUi,
     readBrowserAuthSession,
     readFullStackConfig,
-    uniqueSuffix,
-    type FullStackUser
+    uniqueSuffix
 } from './full-stack-helpers.ts';
 
 interface WsLifecycleRecord {
@@ -93,7 +93,6 @@ const repoRoot = path.resolve(
 );
 const rallarModuleUrl = `/@fs${path.join(repoRoot, 'packages/shared-web/browser/rallar.ts')}`;
 const MUTATION_REQUEST_ID_PATH = /\/requests\/([^/]+)$/;
-const REGISTERED_USERNAME_MAX_LENGTH = 64;
 
 test.describe('full-stack Browser Rallar resilience', () => {
     test.skip(!config.enabled, config.skipReason);
@@ -543,7 +542,7 @@ test.describe('full-stack Browser Rallar resilience', () => {
         await expectFullStackApiReady(request, config);
 
         const suffix = uniqueSuffix();
-        const user = uniqueRegisteredUser(config.userA, 'people');
+        const user = createUniqueRegisteredUser(config.userA, 'people');
         await loginThroughUi({
             page,
             config,
@@ -786,8 +785,8 @@ test.describe('full-stack Browser Rallar resilience', () => {
         await expectFullStackApiReady(request, config);
 
         const suffix = uniqueSuffix();
-        const userA = uniqueRegisteredUser(config.userA, 'direct-rtc-a');
-        const userB = uniqueRegisteredUser(config.userB, 'direct-rtc-b');
+        const userA = createUniqueRegisteredUser(config.userA, 'direct-rtc-a');
+        const userB = createUniqueRegisteredUser(config.userB, 'direct-rtc-b');
         const browserBContext = await browser.newContext();
         let senderProbe: JSHandle<RealtimeSenderProbe> | undefined;
         let receiverProbe: JSHandle<RealtimeReceiverProbe> | undefined;
@@ -1143,28 +1142,6 @@ function hasActiveSession(
         session.sessionId === sessionId &&
         session.status === 'active'
     );
-}
-
-/** The actor, label and one UUID make the username unique and keep it within the API's 64-character limit. */
-function uniqueRegisteredUser(
-    base: FullStackUser,
-    label: string
-): FullStackUser {
-    const id = `${base.actor}-${label}-${crypto.randomUUID()}`.replace(
-        /[^a-zA-Z0-9_.-]/g,
-        '-'
-    );
-    if (id.length > REGISTERED_USERNAME_MAX_LENGTH) {
-        throw new Error(
-            `Registered test username ${id} exceeds the API's ${REGISTERED_USERNAME_MAX_LENGTH} characters.`
-        );
-    }
-    return {
-        username: id,
-        password: base.password,
-        clientId: id,
-        actor: id
-    };
 }
 
 async function fulfillTransient(
