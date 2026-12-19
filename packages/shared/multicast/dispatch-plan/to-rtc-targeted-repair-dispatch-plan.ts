@@ -10,10 +10,7 @@ import {
     toRtcRetryExpectedPeerIdsUpdate,
     toRtcTargetedRepairCopy
 } from '../web-rtc-overlay-missing-recipient-repair.ts';
-import {
-    toRtcServedRecipientPeerIds,
-    type ToRtcServedRecipientPeerIdsInput
-} from './to-rtc-served-recipient-peer-ids.ts';
+import { toRtcCopyReach, type ToRtcServedRecipientPeerIdsInput } from './to-rtc-served-recipient-peer-ids.ts';
 
 export interface ToRtcTargetedRepairDispatchPlanInput {
     readonly msg: ALMessage;
@@ -29,23 +26,28 @@ export interface ToRtcTargetedRepairDispatchPlanInput {
 
 /**
  * A targeted repair's one copy to the peer that asked. The peer relays it onward as any first hop does, so the copy
- * serves the recipients of the peer's subtree, rooted away from this peer.
+ * serves the recipients of the peer's subtree, rooted away from this peer, and the same reach decides which of the
+ * dispatch's other hops the copy leaves unvisited for the peer to carry it on to (D1118).
  */
 export function toRtcTargetedRepairDispatchPlan(
     input: ToRtcTargetedRepairDispatchPlanInput
 ): ALOutboundDispatchPlan<ALOutboundTransportMessage> {
     const { msg, peerId, selfPeerId, effective } = input;
+    const reach = toRtcCopyReach({ msg, selfPeerId, nextHopPeerId: peerId, layouts: input.layouts });
     return {
         dropReasonCode: undefined,
         lane: 'volatile',
         msg,
-        preparedMessages: [toRtcTargetedRepairCopy({ dispatch: input.dispatch, msg, peerId, selfPeerId })],
-        servedRecipientPeerIds: toRtcServedRecipientPeerIds({
-            msg,
-            selfPeerId,
-            nextHopPeerIds: [peerId],
-            layouts: input.layouts
-        }),
+        preparedMessages: [
+            toRtcTargetedRepairCopy({
+                dispatch: input.dispatch,
+                msg,
+                peerId,
+                selfPeerId,
+                reach
+            })
+        ],
+        servedRecipientPeerIds: reach.servedRecipientPeerIds && [reach.servedRecipientPeerIds],
         ackTracking: toALOutboundAckTrackingPlan(
             effective,
             [peerId],

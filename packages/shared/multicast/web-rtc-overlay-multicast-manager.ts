@@ -201,8 +201,8 @@ interface RtcOriginAdmittedMessage {
     readonly message: ALMessage;
 }
 
-/** A targeted repair's room authority, with the layouts it routes the repaired copy over. */
-interface RtcTargetedRepairAdmission {
+/** A repair's room authority, with the layouts it routes the repaired copies over. */
+interface RtcRepairAdmission {
     readonly admission: RtcRoomSnapshotAdmission;
     readonly layouts: ToRtcServedRecipientPeerIdsInput['layouts'];
 }
@@ -1239,6 +1239,7 @@ export class WebRtcOverlayMulticastManager {
                 request,
                 selfPeerId,
                 adjacency: toRtcAcceptedOverlayAdjacency(this.readOutboundObservation(msg), selfPeerId),
+                layouts: this.readRepairAdmission(msg, undefined).layouts,
                 planOutgoingMessage: (repairMsg) => this.planOutgoingMessage(repairMsg, 'replan'),
                 isRepairTargetAdmitted
             });
@@ -1260,7 +1261,7 @@ export class WebRtcOverlayMulticastManager {
             return undefined;
         }
 
-        const { admission, layouts } = this.readTargetedRepairAdmission(msg, peerId);
+        const { admission, layouts } = this.readRepairAdmission(msg, peerId);
         if (admission.kind === 'unauthorized' || admission.kind === 'pending') {
             return toRtcTargetedRepairRefusalPlan(msg, admission.kind);
         }
@@ -1275,7 +1276,7 @@ export class WebRtcOverlayMulticastManager {
         });
     }
 
-    private readTargetedRepairAdmission(msg: ALMessage, peerId: string): RtcTargetedRepairAdmission {
+    private readRepairAdmission(msg: ALMessage, recipientPeerId: string | undefined): RtcRepairAdmission {
         const roomRef = readALTargetGroupRef(msg);
         const { overlayId, layoutChanges } = this.readOutboundObservation(msg);
         const overlay = overlayId ? this.overlayCache.read(overlayId) : undefined;
@@ -1286,7 +1287,7 @@ export class WebRtcOverlayMulticastManager {
             layoutChanges,
             selfPeerId: this.connectionService.input.sessionId,
             fromPeerId: undefined,
-            recipientPeerId: peerId,
+            recipientPeerId,
             ingressHopVerdict: 'judged',
             nowMs: this.clock.nowMs()
         });

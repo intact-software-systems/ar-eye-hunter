@@ -176,6 +176,7 @@ async function createDirectRecipientsFixture(): Promise<DirectRecipientsFixture>
                 request,
                 selfPeerId: 'a',
                 adjacency: undefined,
+                layouts: { overlayNextHopsBySessionId: undefined },
                 planOutgoingMessage: toDirectRecipientsPlan,
                 isRepairTargetAdmitted: () => true
             });

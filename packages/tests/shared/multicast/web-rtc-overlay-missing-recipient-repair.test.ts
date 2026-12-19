@@ -1086,6 +1086,7 @@ function planRefusedRetry(input: RefusedRetryInput): readonly (string | undefine
         },
         selfPeerId: 'a',
         adjacency: undefined,
+        layouts: { overlayNextHopsBySessionId: undefined },
         planOutgoingMessage: (msg) => {
             const visited = msg.diagnostics?.visitedPeerIds ?? [];
             const hops = input.nextHopPeerIds.filter((peerId) => !visited.includes(peerId));

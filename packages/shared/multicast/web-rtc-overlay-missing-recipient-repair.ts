@@ -23,6 +23,11 @@ import {
     type ALOutboundTransportMessage
 } from '../alm/outbound/al-outbound-transport-message.ts';
 import type { OverlayTree } from '../alm/outbound/transition-al-outbound-pending-ack.ts';
+import {
+    toRtcCopyReach,
+    type RtcCopyReach,
+    type ToRtcServedRecipientPeerIdsInput
+} from './dispatch-plan/to-rtc-served-recipient-peer-ids.ts';
 import type { RtcSignedPublicationCarrier } from './publication/rtc-signed-publication-carrier.ts';
 import type { RtcInboundRoutes } from './resolve-rtc-upstream-peer-id.ts';
 import { toRtcTransportVisitedPeerIds } from './to-rtc-transport-visited-peer-ids.ts';
@@ -46,6 +51,8 @@ export interface PlanRtcFailedPeerRepairInput {
     readonly selfPeerId: string;
     /** Absent when the origin holds no accepted layout to route by. */
     readonly adjacency: ALOverlayAdjacency | undefined;
+    /** The layouts in force the retried copies are routed over. */
+    readonly layouts: ToRtcServedRecipientPeerIdsInput['layouts'];
     readonly planOutgoingMessage: (msg: ALMessage) => ALOutboundDispatchPlan<ALOutboundTransportMessage>;
     /**
      * Whether a missing recipient, or the hop a re-routed retry addresses, may still get a copy: a target refused here is
@@ -59,9 +66,25 @@ export interface ToRtcTargetedRepairCopyInput {
     readonly msg: ALMessage;
     readonly peerId: string;
     readonly selfPeerId: string;
+    /** What the copy to the peer reaches over each layout in force. */
+    readonly reach: RtcCopyReach;
+}
+
+interface ToRtcResentCopyInput {
+    /** A copy of `dispatch`, addressed to one of `sentHopPeerIds`. */
+    readonly copy: ALOutboundTransportMessage;
+    readonly msg: ALMessage;
+    readonly selfPeerId: string;
+    readonly dispatch: ALOutboundDispatchPlan<ALOutboundTransportMessage>;
+    readonly sentHopPeerIds: ReadonlySet<string>;
+    /** What the copy reaches over each layout in force. */
+    readonly reach: RtcCopyReach;
 }
 
 interface RtcMissingRecipientRepairInput {
+    readonly msg: ALMessage;
+    readonly selfPeerId: string;
+    readonly layouts: ToRtcServedRecipientPeerIdsInput['layouts'];
     readonly outgoing: ALOutboundDispatchPlan<ALOutboundTransportMessage>;
     readonly ackTracking: ALOutboundAckTrackingPlan;
     readonly request: ALOutboundRepairRequest;
@@ -126,6 +149,9 @@ export function planRtcFailedPeerRepair(
     return outgoing?.ackTracking !== undefined && isALLogicalReceiptMode(outgoing.ackTracking.mode) &&
             frozen !== undefined
         ? toMissingRecipientRepairPlan({
+            msg: input.msg,
+            selfPeerId: input.selfPeerId,
+            layouts: input.layouts,
             outgoing,
             ackTracking: outgoing.ackTracking,
             request: input.request,
@@ -197,21 +223,31 @@ function toRtcRelayForwardRetryPlan(
 }
 
 /**
- * The copy a targeted repair resends to one peer: the copy the repaired dispatch addresses to it, so the
- * siblings of that peer stay visited and it never owns them. A peer the dispatch no longer addresses gets a
- * copy that names only the sender and itself.
+ * The copy a targeted repair resends to one peer: the copy the repaired dispatch addresses to it, restamped as the one
+ * copy sent (`toRtcResentCopy`). A peer the dispatch no longer addresses gets a copy that names only the sender and
+ * itself.
  */
 export function toRtcTargetedRepairCopy(input: ToRtcTargetedRepairCopyInput): ALOutboundTransportMessage {
-    const { msg, peerId } = input;
+    const { msg, peerId, selfPeerId } = input;
     const planned = input.dispatch.preparedMessages.find((prepared) => isAddressedToAny(prepared, new Set([peerId])));
-    return planned ?? toALOutboundTransportMessage({
+    if (planned !== undefined) {
+        return toRtcResentCopy({
+            copy: planned,
+            msg,
+            selfPeerId,
+            dispatch: input.dispatch,
+            sentHopPeerIds: new Set([peerId]),
+            reach: input.reach
+        });
+    }
+    return toALOutboundTransportMessage({
         ...msg,
         forwarding: { ...msg.forwarding, nextHopPeerIds: [peerId] },
         diagnostics: {
             ...msg.diagnostics,
             visitedPeerIds: toRtcTransportVisitedPeerIds({
                 visitedPeerIds: msg.diagnostics?.visitedPeerIds,
-                selfPeerId: input.selfPeerId,
+                selfPeerId,
                 nextHopPeerIds: [peerId]
             })
         }
@@ -236,19 +272,81 @@ function toMissingRecipientRepairPlan(
         frozen: frozen.recipientPeerIds,
         confirmed: frozen.recipientPeerIds.filter((peerId) => !failed.has(peerId)),
         tree: {
-            nextHopPeerIds: outgoing.preparedMessages.flatMap((prepared) => prepared.forwarding?.nextHopPeerIds ?? []),
+            nextHopPeerIds: toDispatchHopPeerIds(outgoing),
             completedHopPeerIds: request.completedHopPeerIds
         },
         refusedHopPeerIds: request.refusedPeerIds,
         adjacency: input.adjacency
     });
-    const copies = toRtcCopiesAddressedToAny(outgoing, new Set(repair.nextHopPeerIds));
+    const copies = toRtcResentCopiesAddressedToAny(input, new Set(repair.nextHopPeerIds));
     return copies.preparedMessages.length === 0 ? undefined : {
         ...outgoing,
         ...copies,
         ackTracking: { ...input.ackTracking, expectedPeerIdsUpdate: 'replace' },
         repairTracking: request.repair
     };
+}
+
+/**
+ * The retry's copies addressed to one of `peerIds`, each restamped as resent beside those alone (`toRtcResentCopy`), with
+ * the recipients its hop's subtree serves, read from the same reach.
+ */
+function toRtcResentCopiesAddressedToAny(
+    input: RtcMissingRecipientRepairInput,
+    peerIds: ReadonlySet<string>
+): Pick<ALOutboundDispatchPlan<ALOutboundTransportMessage>, 'preparedMessages' | 'servedRecipientPeerIds'> {
+    const { outgoing, msg, selfPeerId, layouts } = input;
+    const resent = outgoing.preparedMessages.flatMap((copy) => {
+        const nextHopPeerId = copy.forwarding?.nextHopPeerIds?.[0];
+        if (nextHopPeerId === undefined || !peerIds.has(nextHopPeerId)) {
+            return [];
+        }
+        const reach = toRtcCopyReach({ msg, selfPeerId, nextHopPeerId, layouts });
+        const resentCopy = toRtcResentCopy({
+            copy,
+            msg,
+            selfPeerId,
+            dispatch: outgoing,
+            sentHopPeerIds: peerIds,
+            reach
+        });
+        return [{ copy: resentCopy, served: reach.servedRecipientPeerIds ?? [] }];
+    });
+    return {
+        preparedMessages: resent.map((entry) => entry.copy),
+        servedRecipientPeerIds: resent.map((entry) => entry.served)
+    };
+}
+
+/**
+ * A copy of `dispatch` resent when only the hops `sentHopPeerIds` get one. Of a frozen multicast, a hop of the dispatch
+ * sent none that the copy's hop alone carries it on to in a layout in force is left unvisited, so the copy can reach the
+ * recipients it states it serves (D1118); every other hop of the dispatch stays visited, so the copy's hop never owns it
+ * (R-S2c-ii-8). A copy that states no served recipients, or whose reach no layout proves, is resent as planned.
+ */
+function toRtcResentCopy(input: ToRtcResentCopyInput): ALOutboundTransportMessage {
+    const { carriedPeerIds, servedRecipientPeerIds } = input.reach;
+    if (servedRecipientPeerIds === undefined || carriedPeerIds === undefined) {
+        return input.copy;
+    }
+    const visitedHopPeerIds = toDispatchHopPeerIds(input.dispatch).filter((hopPeerId) =>
+        input.sentHopPeerIds.has(hopPeerId) || !carriedPeerIds.has(hopPeerId)
+    );
+    return {
+        ...input.copy,
+        diagnostics: {
+            ...input.copy.diagnostics,
+            visitedPeerIds: toRtcTransportVisitedPeerIds({
+                visitedPeerIds: input.msg.diagnostics?.visitedPeerIds,
+                selfPeerId: input.selfPeerId,
+                nextHopPeerIds: visitedHopPeerIds
+            })
+        }
+    };
+}
+
+function toDispatchHopPeerIds(dispatch: ALOutboundDispatchPlan<ALOutboundTransportMessage>): readonly string[] {
+    return dispatch.preparedMessages.flatMap((prepared) => prepared.forwarding?.nextHopPeerIds ?? []);
 }
 
 /** A plan's copies addressed to one of `peerIds`, each with the recipients the plan states it serves. */
