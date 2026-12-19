@@ -37,10 +37,18 @@ describe('computeRtcRepairTargetAdmission for a granted publication', () => {
     });
 
     it.each(['subtree', 'hop'] as const)(
-        'admits a pure relay outside the frozen audience under a %s receipt: it asks a copy for its subtree, never for itself',
+        'admits a pure relay outside the frozen audience under a %s receipt whose copy serves a frozen recipient below it',
         (receiptMode) => {
-            expect(computeRtcRepairTargetAdmission({ ...toInput(createRoom({ c: SUBSCRIBE_ONLY }), 'd'), receiptMode }).right)
-                .toBe('admitted');
+            const input = { ...toInput(createRoom({ c: SUBSCRIBE_ONLY }), 'd'), receiptMode, servedRecipientPeerIds: ['c'] };
+            expect(computeRtcRepairTargetAdmission(input).right).toBe('admitted');
+        }
+    );
+
+    it.each(['subtree', 'hop'] as const)(
+        'refuses a hop outside the frozen audience under a %s receipt whose copy serves no frozen recipient',
+        (receiptMode) => {
+            const input = { ...toInput(createRoom({ d: PUBLISH_AND_SUBSCRIBE }), 'd'), receiptMode, servedRecipientPeerIds: [] };
+            expect(computeRtcRepairTargetAdmission(input).left).toEqual({ kind: 'outside-frozen-audience' });
         }
     );
 
@@ -79,13 +87,25 @@ describe('computeRtcRepairTargetAdmission for an ordinary room send', () => {
         expect(computeRtcRepairTargetAdmission(toOrdinaryInput('c')).right).toBe('admitted');
     });
 
-    it.each(['subtree', 'hop'] as const)('admits a pure relay outside the frozen audience under a %s receipt', (receiptMode) => {
-        expect(computeRtcRepairTargetAdmission({ ...toOrdinaryInput('d'), receiptMode }).right).toBe('admitted');
-    });
+    it.each(['subtree', 'hop'] as const)(
+        'admits a pure relay outside the frozen audience under a %s receipt whose copy serves a frozen recipient below it',
+        (receiptMode) => {
+            const input = { ...toOrdinaryInput('d'), receiptMode, servedRecipientPeerIds: ['b'] };
+            expect(computeRtcRepairTargetAdmission(input).right).toBe('admitted');
+        }
+    );
+
+    it.each(['subtree', 'hop'] as const)(
+        'refuses a hop outside the frozen audience under a %s receipt whose copy serves no frozen recipient',
+        (receiptMode) => {
+            const input = { ...toOrdinaryInput('d'), receiptMode, servedRecipientPeerIds: [] };
+            expect(computeRtcRepairTargetAdmission(input).left).toEqual({ kind: 'outside-frozen-audience' });
+        }
+    );
 
     it('admits any target of a message that carries no frozen audience: its repair planning checks room membership', () => {
-        expect(computeRtcRepairTargetAdmission({ ...toOrdinaryInput('d'), frozenRecipientPeerIds: undefined }).right)
-            .toBe('admitted');
+        const input = { ...toOrdinaryInput('d'), frozenRecipientPeerIds: undefined, servedRecipientPeerIds: undefined };
+        expect(computeRtcRepairTargetAdmission(input).right).toBe('admitted');
     });
 });
 
@@ -103,6 +123,7 @@ function toInput(snapshot: GroupSnapshot | null, targetPeerId: string): RtcRepai
         snapshot,
         frozenRecipientPeerIds: FROZEN_RECIPIENT_PEER_IDS,
         targetPeerId,
+        servedRecipientPeerIds: FROZEN_RECIPIENT_PEER_IDS.filter((peerId) => peerId === targetPeerId),
         topicId: PUBLICATION_TOPIC_ID,
         receiptMode: 'receiver',
         nowEpochMs: NOW_MS

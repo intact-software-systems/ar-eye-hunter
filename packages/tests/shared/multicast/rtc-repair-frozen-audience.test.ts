@@ -107,9 +107,51 @@ describe('the RTC origin\'s repair of an ungranted ordered room send through a r
     });
 });
 
+describe('the RTC origin\'s repair of an ungranted ordered room send under a hop receipt', () => {
+    useFakeClock();
+
+    it.each(['hop', 'subtree'] as const)(
+        'sends no copy of a %s-receipted sequence to a direct leaf its frozen audience leaves out when that leaf asks for it',
+        async (ack) => {
+            const origin = await createListedTrackOrigin({ ack, audienceBySeq: SEQ_2_WITHOUT_C });
+            const missing = origin.frames[1]!;
+            const sentToCBefore = origin.fixture.channels.c!.sent.length;
+
+            await acceptGapNack(origin.fixture, { fromPeerId: 'c', logicalRecipientPeerId: 'c', revealing: origin.frames[2]! });
+
+            expect(readCopiesOf(origin.fixture.channels.c!.sent.slice(0, sentToCBefore), missing)).toEqual([]);
+            expect(readCopiesOf(origin.fixture.channels.c!.sent.slice(sentToCBefore), missing)).toEqual([]);
+        }
+    );
+
+    it.each(['hop', 'subtree'] as const)(
+        'sends no copy of a %s-receipted sequence to a relay asking for its own subtree when that subtree holds none of the sequence\'s frozen audience',
+        async (ack) => {
+            const origin = await createListedTrackOrigin({ ack, audienceBySeq: SEQ_2_WITHOUT_C, nextHops: C_BELOW_RELAY_R });
+            const missing = origin.frames[1]!;
+            const sentToRBefore = origin.fixture.channels.r!.sent.length;
+
+            await acceptGapNack(origin.fixture, { fromPeerId: 'r', logicalRecipientPeerId: 'r', revealing: origin.frames[2]! });
+
+            expect(readCopiesOf(origin.fixture.channels.r!.sent.slice(0, sentToRBefore), missing)).toEqual([]);
+            expect(readCopiesOf(origin.fixture.channels.r!.sent.slice(sentToRBefore), missing)).toEqual([]);
+        }
+    );
+
+    it('repairs a subtree-receipted sequence to the relay asking for its own subtree, which holds the sequence\'s frozen audience', async () => {
+        const origin = await createListedTrackOrigin({ ack: 'subtree', audienceBySeq: SEQ_2_TO_C_ALONE, nextHops: C_BELOW_RELAY_R });
+        const missing = origin.frames[1]!;
+        const sentToRBefore = origin.fixture.channels.r!.sent.length;
+
+        await acceptGapNack(origin.fixture, { fromPeerId: 'r', logicalRecipientPeerId: 'r', revealing: origin.frames[2]! });
+
+        expect(readCopiesOf(origin.fixture.channels.r!.sent.slice(sentToRBefore), missing)).toHaveLength(1);
+    });
+});
+
 interface ListedTrackInput {
-    /** `receiver` and `hop` ask that receipt; `none` asks none, and the track is repaired all the same (6c). */
-    readonly ack: 'receiver' | 'hop' | 'none';
+    /** `receiver`, `hop` and `subtree` ask that receipt; `none` asks none, and the track is repaired all the same (6c). */
+    readonly ack: 'receiver' | 'hop' | 'subtree' | 'none';
     readonly audienceBySeq: ListedAudienceBySeq;
     /** The accepted layout's adjacency; absent, a layout of the origin's direct edges to `b` and `c` alone. */
     readonly nextHops?: SessionNextHops;
@@ -164,7 +206,9 @@ function createListedFrame(seq: number, input: ListedTrackInput): ALMessage {
             ordering: { orderingKey: 'listed-track', seq }
         }
     });
-    return input.ack === 'hop' ? { ...frame, qos: { ...frame.qos, ack: { algo: 'hop' satisfies ALAckAlgo } } } : frame;
+    return input.ack === 'hop' || input.ack === 'subtree'
+        ? { ...frame, qos: { ...frame.qos, ack: { algo: input.ack satisfies ALAckAlgo } } }
+        : frame;
 }
 
 function readFirstCopy(fixture: RtcOriginOverlayFixture, message: ALMessage): ALMessage {
