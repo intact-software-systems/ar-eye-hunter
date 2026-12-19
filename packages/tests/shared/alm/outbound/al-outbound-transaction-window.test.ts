@@ -94,11 +94,11 @@ async function measureWindows(timings: IndexedDbTransactionTimings | undefined):
     const events: ALOutboundRuntimeDiagnosticsEvent[] = [];
     const stores = createDefaultOutboundTestStores();
     const runtime = createDefaultOutboundTestRuntime({
-        stores,
+        // The durable pair carries the page's recorder, as an IndexedDB pair of a page with diagnostics on does.
+        stores: { ...stores, transactionTimings: timings },
         planOutgoingMessage: toPlan,
         planRepairMessage: async (msg) => toPlan(msg),
         diagnostics: (event) => events.push(event),
-        transactionTimings: timings,
         sendPreparedMessage: async () => ({ status: 'sent', submissionAttempted: true })
     });
     const track = [1, 2, 3].map(toOrderedMessage);

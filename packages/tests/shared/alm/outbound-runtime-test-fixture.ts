@@ -116,8 +116,6 @@ interface OutboundTestRuntimeInput<TPrepared> {
     readonly orderedTrackRate?: ALOrderedTrackRate;
     readonly dequeue?: ALOutboundMessageRuntime.DequeueSource;
     readonly diagnostics?: ALOutboundRuntimeDiagnosticsSink;
-    /** The page's IndexedDB transaction recorder; absent, as when diagnostics are off, no step states a window. */
-    readonly transactionTimings?: ALOutboundMessageRuntime.Dependencies<TPrepared>['transactionTimings'];
     /** The carrier every settlement this runtime states is stamped with; `ws` unless a test says otherwise. */
     readonly carrier?: ALDeliveryCarrier;
     /** How the owner knows who spoke a recipient's control; the carrier authenticates it unless a test says otherwise. */
@@ -272,7 +270,6 @@ export function createOutboundTestRuntimeFor<TPrepared>(
             decodePreparedMessage: options.decodePreparedMessage,
             dequeue: options.dequeue ?? createOutboundTestDequeueDependencies(options.planOutgoingMessage).dequeue,
             diagnostics: options.diagnostics,
-            transactionTimings: options.transactionTimings,
             carrier: options.carrier ?? 'ws',
             recipientAuthentication: options.recipientAuthentication ?? { kind: 'carrier' },
             settlements: options.settlements,
