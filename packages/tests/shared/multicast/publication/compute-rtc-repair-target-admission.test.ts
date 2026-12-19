@@ -19,7 +19,7 @@ const NOW_MS = Date.now();
 /** `a` froze its send to `b` and `c`; `d` joined after the freeze. */
 const FROZEN_RECIPIENT_PEER_IDS = ['b', 'c'];
 
-describe('computeRtcRepairTargetAdmission', () => {
+describe('computeRtcRepairTargetAdmission for a granted publication', () => {
     it('admits a frozen recipient whose principal still holds subscribe', () => {
         expect(computeRtcRepairTargetAdmission(toInput(createRoom({ c: SUBSCRIBE_ONLY }), 'c')).right).toBe('admitted');
     });
@@ -65,12 +65,41 @@ describe('computeRtcRepairTargetAdmission', () => {
     });
 });
 
+describe('computeRtcRepairTargetAdmission for an ordinary room send', () => {
+    it('refuses a target outside the frozen audience: a repair never widens it', () => {
+        expect(computeRtcRepairTargetAdmission(toOrdinaryInput('d')).left).toEqual({ kind: 'outside-frozen-audience' });
+    });
+
+    it('refuses a target outside the frozen audience of a repair that tracks no receipt', () => {
+        expect(computeRtcRepairTargetAdmission({ ...toOrdinaryInput('d'), receiptMode: 'none' }).left)
+            .toEqual({ kind: 'outside-frozen-audience' });
+    });
+
+    it('admits a frozen recipient by the audience alone, reading neither the snapshot nor a grant', () => {
+        expect(computeRtcRepairTargetAdmission(toOrdinaryInput('c')).right).toBe('admitted');
+    });
+
+    it.each(['subtree', 'hop'] as const)('admits a pure relay outside the frozen audience under a %s receipt', (receiptMode) => {
+        expect(computeRtcRepairTargetAdmission({ ...toOrdinaryInput('d'), receiptMode }).right).toBe('admitted');
+    });
+
+    it('admits any target of a message that carries no frozen audience: its repair planning checks room membership', () => {
+        expect(computeRtcRepairTargetAdmission({ ...toOrdinaryInput('d'), frozenRecipientPeerIds: undefined }).right)
+            .toBe('admitted');
+    });
+});
+
+function toOrdinaryInput(targetPeerId: string): RtcRepairTargetAdmissionInput {
+    return { ...toInput(null, targetPeerId), granted: false };
+}
+
 function createRoom(grants: Parameters<typeof createPublicationRoomSnapshot>[0]['grants']): GroupSnapshot {
     return createPublicationRoomSnapshot({ sessionIds: ['a', 'b', 'c', 'd'], snapshotVersion: 4, keys: {}, grants });
 }
 
 function toInput(snapshot: GroupSnapshot | null, targetPeerId: string): RtcRepairTargetAdmissionInput {
     return {
+        granted: true,
         snapshot,
         frozenRecipientPeerIds: FROZEN_RECIPIENT_PEER_IDS,
         targetPeerId,

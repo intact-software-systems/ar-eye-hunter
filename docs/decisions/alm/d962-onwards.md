@@ -4838,3 +4838,37 @@ The question and its options, word for word as put to the maintainer:
 >   2. "(b) Re-plan on duplicate"
 >   3. "(c) Leave it"
 > - Answer: "(a) One transaction (Recommended)".
+
+### D1112
+
+- Date: 2026-12-19
+- Status: In force
+- Other entries: amends D519.
+- Question: an RTC responder repairs a gap NACK's missing sequences to the requester after the
+  control admission judged the requester against the message that revealed the gap only. Should the
+  repair target check that D519 applies to granted publications apply to every frozen room send?
+- Options: not recorded; none was put to the maintainer. The fix was set aside as its own pull
+  request by `plans/active/alm-ordered-delivery.md` on #1195's branch ("On `main` the RTC sender
+  re-sends a message meant for others to a neighbour that asks").
+- Decision: decided by the implementer.
+  - **A repair never widens the audience its origin froze, on every room send.**
+    `computeRtcRepairTargetAdmission` refuses `outside-frozen-audience` a target that the
+    message's frozen audience leaves out, for an ordinary (ungranted) room send as for a granted
+    publication: a direct requester, and the logical recipient a relay asks a copy for. Under a
+    `hop` or `subtree` receipt a target is a hop and is admitted (R-S2c-ii-9), as before. A
+    message that carries no frozen audience (a unicast, a non-room send) keeps only the room
+    membership check of `planTargetedRepairDispatch`.
+  - **The grant part stays for granted publications.** The snapshot `no-authority` gate, the
+    refusal of a granted publication without a frozen audience, and the `subscribe` check (S3-R8)
+    apply only to a message repaired as granted, as before.
+  - **One check, where it lived.** The carrier's `isRepairTargetAdmitted` no longer passes an
+    ordinary send unchecked; the requester-targeted repair (`toRequesterAdmittedPlan`) and the
+    origin's missing-recipient retry (`planRtcFailedPeerRepair`) read it as before.
+- Reason, as the plan states it: the copy carries the message's payload to a page outside its
+  frozen audience; the receiver's own admission does not deliver it, but the bytes are on that
+  page.
+- Code and tests: `packages/shared/multicast/publication/compute-rtc-repair-target-admission.ts`,
+  `packages/shared/multicast/publication/rtc-signed-publication-carrier.ts`,
+  `packages/tests/shared/multicast/rtc-repair-frozen-audience.test.ts`,
+  `packages/tests/shared/multicast/publication/compute-rtc-repair-target-admission.test.ts`
+- Source: #1207.

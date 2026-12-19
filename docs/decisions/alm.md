@@ -574,7 +574,7 @@ sentence, or the question); its status.
 - [D516](alm/d477-d681.md#d516): S3-R5, relay and application permission. Status: In force.
 - [D517](alm/d477-d681.md#d517): S3-R6, a granted topic at a peer. Status: In force; amended by D951; confirmed by D1066.
 - [D518](alm/d477-d681.md#d518): S3-R7, the RTC audience and its receipt. Status: In force; amended by D1067; confirmed by D1066.
-- [D519](alm/d477-d681.md#d519): S3-R8, fallback and repair under role churn. Status: In force; confirmed by D1066.
+- [D519](alm/d477-d681.md#d519): S3-R8, fallback and repair under role churn. Status: In force; amended by D1112; confirmed by D1066.
 - [D520](alm/d477-d681.md#d520): S3-R9, confidentiality. Status: In force.
 - [D521](alm/d477-d681.md#d521): S3-R10, the proof. Status: In force; confirmed by D1066.
 - [D522](alm/d477-d681.md#d522): S3-R11, where it lives. Status: In force.
@@ -1163,3 +1163,4 @@ sentence, or the question); its status.
 - [D1107](alm/d962-onwards.md#d1107): T17: one un-numbered `retransmit` repair request is charged twice when its hint runs again across a layout change: where does the second charge come from, and what is the rule, and what bounds the uncharged resends? Status: In force.
 - [D1110](alm/d962-onwards.md#d1110): How do the queue stores order RESERVED rows by lease end, and what does the browser store's reclaim need so that a real browser does not refuse it? Status: In force.
 - [D1111](alm/d962-onwards.md#d1111): A not-yet-in-sync NACK's retry is lost when a same-sender commit lands between the NACK's commit and the retry's schedule: should the NACK and its retry commit together? Status: In force.
+- [D1112](alm/d962-onwards.md#d1112): Should the RTC repair target check apply to every frozen room send, so a repair never widens an ordinary send's frozen audience? Status: In force.

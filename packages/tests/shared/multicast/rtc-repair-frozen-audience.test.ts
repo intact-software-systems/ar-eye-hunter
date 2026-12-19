@@ -106,7 +106,7 @@ interface ListedTrackInput {
     /** `receiver` and `hop` ask that receipt; `none` asks none, and the track is repaired all the same (6c). */
     readonly ack: 'receiver' | 'hop' | 'none';
     readonly audienceBySeq: ListedAudienceBySeq;
-    /** The accepted layout's adjacency; absent, the origin's direct edges to `b` and `c` alone. */
+    /** The accepted layout's adjacency; absent, a layout of the origin's direct edges to `b` and `c` alone. */
     readonly nextHops?: SessionNextHops;
 }
 
@@ -125,11 +125,11 @@ interface GapNackInput {
 
 /** The origin `a` has sent seq 1..3 of one ordered at-least-once room track, each listed to its own audience. */
 async function createListedTrackOrigin(input: ListedTrackInput): Promise<ListedTrackOrigin> {
-    const nextHops = input.nextHops ?? { a: ['b', 'c'] };
+    const nextHops = input.nextHops ?? { a: ['b', 'c'], b: ['a'], c: ['a'] };
     const fixture = createRtcOriginOverlayFixture({
         snapshot: createOriginSnapshot([...new Set(['a', 'b', 'c', ...Object.keys(nextHops)])], 4),
         nextHopPeerIds: nextHops.a!,
-        nextHopsBySessionId: input.nextHops
+        nextHopsBySessionId: nextHops
     });
     const frames: ALMessage[] = [];
     for (const seq of [1, 2, 3]) {

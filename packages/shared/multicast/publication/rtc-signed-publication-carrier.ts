@@ -212,10 +212,10 @@ export class RtcSignedPublicationCarrier {
     }
 
     /**
-     * A repair of a granted publication, or of a frame its origin marked granted (Q5) though this page does not grant
-     * its topic yet: the origin serves its own only while it holds `publish`, and a repair serves only targets the
-     * responder still admits; `plan` reads the same admission for the recipients it retries. A refused requester gets no
-     * copy, never a widened one. Any other repair is planned as it is.
+     * A repair serves only targets the responder admits: none outside the audience its origin froze, and for a granted
+     * publication, or a frame its origin marked granted (Q5) though this page does not grant its topic yet, none whose
+     * subscribe grant lapsed; the origin serves its own granted one only while it holds `publish`. `plan` reads the same
+     * admission for the recipients it retries. A refused requester gets no copy, never a widened one.
      */
     planRepair(
         msg: ALMessage,
@@ -254,12 +254,10 @@ export class RtcSignedPublicationCarrier {
 
     private isRepairTargetAdmitted(input: RtcRepairTargetInput): boolean {
         const { msg } = input;
-        if (!this.isRepairedAsGranted(msg)) {
-            return true;
-        }
         return computeRtcRepairTargetAdmission({
+            granted: this.isRepairedAsGranted(msg),
             snapshot: this.readRoomSnapshot(msg),
-            frozenRecipientPeerIds: resolveALFrozenMulticastAudience(msg.targets)?.recipientPeerIds ?? [],
+            frozenRecipientPeerIds: resolveALFrozenMulticastAudience(msg.targets)?.recipientPeerIds,
             targetPeerId: input.targetPeerId,
             topicId: msg.route.topicId,
             receiptMode: input.receiptMode,
