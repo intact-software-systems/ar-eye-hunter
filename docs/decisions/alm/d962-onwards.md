@@ -5067,12 +5067,12 @@ The question and its options, word for word as put to the maintainer:
       to 1 ms before the rows vanish. Tested with #1195: when that gap is 1 ms or 200 ms the other
       tab is too late and reports 'held-message-expired' for a message the app still holds; with
       gaps of 2.5 s or more it reports 'delivery-unfinished'."
-  - Options: "Stop half a lease earlier (Recommended)" (the store refuses a renewal whose lease
-    end plus 5 s would reach the rows' end; the other tab then always has 5 to 10 s to recover;
-    no extra writes; a handler loses up to 5 s more of hold before the rows' end, and an
-    outbound send in flight is cancelled up to 15 s before its deadline instead of 10 s), "Keep
-    as built, state the limit", "Leave it to #1195 only".
-  - Answer: "Stop half a lease earlier (Recommended)".
+      - Options: "Stop half a lease earlier (Recommended)" (the store refuses a renewal whose lease
+        end plus 5 s would reach the rows' end; the other tab then always has 5 to 10 s to recover;
+        no extra writes; a handler loses up to 5 s more of hold before the rows' end, and an
+        outbound send in flight is cancelled up to 15 s before its deadline instead of 10 s), "Keep
+        as built, state the limit", "Leave it to #1195 only".
+      - Answer: "Stop half a lease earlier (Recommended)".
 - Limits (`docs/rallar-alm-limits.md`, "Delivery and repeats"): renewal makes a second run rare,
   not impossible. A crash, a missed renewal (a throttled or frozen browser page, an event loop
   blocked past the lease) or a renewal that loses to a sweep still redelivers; application dispatch,
