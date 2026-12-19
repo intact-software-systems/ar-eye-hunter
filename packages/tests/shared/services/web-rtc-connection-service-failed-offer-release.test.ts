@@ -324,21 +324,21 @@ describe('a local offer the browser refuses', () => {
         vi.useFakeTimers();
         const { fixture, nativeRuntime, manager, failures, lifecycle } = await createRefusedOfferRoom(IMPOLITE_ROOM);
         const stranded = fixture.nativePeer('0-peer');
-        let refuse: (error: Error) => void = () => {};
-        const settingLocal = vi.spyOn(stranded, 'setLocalDescription').mockImplementationOnce(() =>
+        let refuse: ((error: Error) => void) | undefined;
+        vi.spyOn(stranded, 'setLocalDescription').mockImplementationOnce(() =>
             new Promise<void>((_resolve, reject) => {
                 refuse = reject;
             })
         );
         const negotiation = fireNegotiationNeeded(stranded);
         await vi.advanceTimersByTimeAsync(0);
-        expect(settingLocal).toHaveBeenCalledOnce();
+        expect(refuse, 'the browser is still setting the local offer').toBeDefined();
         fixture.service.disconnectPeer('0-peer', { resetAttemptBudget: false });
         await manager.whenReconciled();
         const replacement = fixture.nativePeer('0-peer');
         expect(replacement).not.toBe(stranded);
 
-        refuse(new DOMException(CHROMIUM_NO_IDENTITY_REFUSAL, 'OperationError'));
+        refuse?.(new DOMException(CHROMIUM_NO_IDENTITY_REFUSAL, 'OperationError'));
         await negotiation;
         await manager.whenReconciled();
 
@@ -368,9 +368,12 @@ function refuseLocalOffers(): MockInstance<SimulatedNativeRtcPeerConnection['set
     return vi.spyOn(SimulatedNativeRtcPeerConnection.prototype, 'setLocalDescription');
 }
 
-function silenceConsole(): void {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
+/** The page's console errors and warnings, kept off the test output: the product's own log of what failed. */
+function captureConsoleLog(): readonly string[] {
+    const logged: string[] = [];
+    vi.spyOn(console, 'error').mockImplementation((text) => logged.push(String(text)));
+    vi.spyOn(console, 'warn').mockImplementation((text) => logged.push(String(text)));
+    return logged;
 }
 
 function createdAtMs(lifecycle: readonly PeerLifecycleRecord[], startedAtEpochMs: number): readonly number[] {
@@ -386,7 +389,7 @@ describe('consecutive local offers the browser refuses', () => {
         fireNegotiationNeededOnChannelCreation();
         refuseLocalOffers().mockRejectedValueOnce(CHROMIUM_REFUSAL).mockRejectedValueOnce(CHROMIUM_REFUSAL)
             .mockRejectedValueOnce(CHROMIUM_REFUSAL);
-        silenceConsole();
+        captureConsoleLog();
 
         const { nativeRuntime, lifecycle } = await createRefusedOfferRoom(IMPOLITE_ROOM);
         await vi.advanceTimersByTimeAsync(0);
@@ -408,7 +411,7 @@ describe('consecutive local offers the browser refuses', () => {
         const startedAtEpochMs = Date.now();
         fireNegotiationNeededOnChannelCreation();
         refuseLocalOffers().mockRejectedValueOnce(CHROMIUM_REFUSAL).mockRejectedValueOnce(CHROMIUM_REFUSAL);
-        silenceConsole();
+        captureConsoleLog();
         const { fixture, lifecycle, manager } = await createRefusedOfferRoom(IMPOLITE_ROOM);
         await vi.advanceTimersByTimeAsync(1_000);
         fixture.nativePeer('0-peer').setConnected();
@@ -427,7 +430,7 @@ describe('consecutive local offers the browser refuses', () => {
         vi.useFakeTimers();
         fireNegotiationNeededOnChannelCreation();
         refuseLocalOffers().mockRejectedValueOnce(CHROMIUM_REFUSAL).mockRejectedValueOnce(CHROMIUM_REFUSAL);
-        silenceConsole();
+        captureConsoleLog();
         const { fixture, nativeRuntime, lifecycle, manager } = await createRefusedOfferRoom(IMPOLITE_ROOM);
         await vi.advanceTimersByTimeAsync(500);
 
@@ -444,15 +447,15 @@ describe('consecutive local offers the browser refuses', () => {
 });
 
 describe('a local offer the browser always refuses', () => {
-    async function createExhaustedRoom(): Promise<RefusedOfferRoom & { readonly startedAtEpochMs: number; }> {
+    async function createExhaustedRoom(): Promise<RefusedOfferRoom & { readonly startedAtEpochMs: number; readonly consoleLog: readonly string[]; }> {
         vi.useFakeTimers();
         const startedAtEpochMs = Date.now();
         fireNegotiationNeededOnChannelCreation();
         refuseLocalOffers().mockRejectedValue(CHROMIUM_REFUSAL);
-        silenceConsole();
+        const consoleLog = captureConsoleLog();
         const room = await createRefusedOfferRoom(IMPOLITE_ROOM);
         await vi.advanceTimersByTimeAsync(EXHAUSTED_AT_MS);
-        return { ...room, startedAtEpochMs };
+        return { ...room, startedAtEpochMs, consoleLog };
     }
 
     const policy = DEFAULT_WEB_RTC_PEER_CONNECTION_ATTEMPT_BUDGET_POLICY;
@@ -461,15 +464,15 @@ describe('a local offer the browser always refuses', () => {
     const EXHAUSTED_AT_MS = 15_000;
 
     it('spreads the attempt budget over the backoff, then dials no more while the budget cools down', async () => {
-        const { fixture, failures, lifecycle, startedAtEpochMs } = await createExhaustedRoom();
+        const { fixture, failures, lifecycle, startedAtEpochMs, consoleLog } = await createExhaustedRoom();
         await vi.advanceTimersByTimeAsync(policy.cooldownMs - 1);
 
         expect(createdAtMs(lifecycle, startedAtEpochMs)).toEqual(BACKED_OFF_CREATIONS_MS);
         expect(lifecycle.filter(({ kind }) => kind === 'exhausted').map(({ atEpochMs }) => atEpochMs - startedAtEpochMs))
             .toEqual([EXHAUSTED_AT_MS]);
         expect(failures).toHaveLength(policy.maxAttempts);
-        expect([...vi.mocked(console.error).mock.calls, ...vi.mocked(console.warn).mock.calls].map(([text]) => String(text)))
-            .toEqual(['Failed to connect peer 0-peer. Owners=["group-1"]. Cause=connect-exhausted']);
+        // Each released refusal is reported to the lifecycle listeners, not logged; only the exhausted dial is.
+        expect(consoleLog).toEqual(['Failed to connect peer 0-peer. Owners=["group-1"]. Cause=connect-exhausted']);
         expect(fixture.service.peerConnectionAttemptDiagnostics('0-peer')).toMatchObject({
             attempts: policy.maxAttempts,
             exhaustedAtEpochMs: startedAtEpochMs + EXHAUSTED_AT_MS,
