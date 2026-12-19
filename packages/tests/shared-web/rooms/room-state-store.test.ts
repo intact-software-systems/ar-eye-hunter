@@ -9,6 +9,7 @@ import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 
 import { createTestGroup } from '../../create-test-group.ts';
 import { createGroupSnapshotFixture } from '../authoritative-group-fixtures.ts';
+import { QUIET_PAGE_RELOAD } from '../page-reload/page-reload-fixtures.ts';
 
 interface RoomSnapshotFixtureInput {
     readonly groupId: string;
@@ -252,7 +253,7 @@ describe('room send fence', () => {
     it('lets a floor the send states stand alone, with no roster, when no room snapshot is cached', () => {
         const store = new RoomStateStore({
             runtime: new BrowserFacadeRuntimeState(
-                new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: { recordServerBuild: () => {} } })
+                new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD })
             ),
             readSession: () => stateMocks.session,
             stateCache: createRallarStateCacheReadPort()

@@ -1,16 +1,11 @@
-import { getPageBuild } from '@shared-web/browser/connection/server-clock/page-build.ts';
-import type { RallarUnsubscribe } from '@shared-web/browser/rallar-shared-contracts.ts';
+import type { BrowserServerClock } from '@shared-web/browser/connection/server-clock/browser-server-clock.ts';
 import { computeIsNewerPlatformBuild, decodePlatformBuild, type PlatformBuild } from '@shared/api/api-config.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { Try } from '@shared/resilience/Either.ts';
 
-import type {
-    RallarPageReloadFacade,
-    RallarPageReloadListener,
-    RallarPageReloadSignal,
-    RallarPageReloadState
-} from './rallar-page-reload-facade.ts';
+import { getPageBuild } from './page-build.ts';
+import type { RallarPageReloadFacade, RallarPageReloadSignal } from './rallar-page-reload-facade.ts';
 
 export namespace BrowserPageReload {
     export interface Input {
@@ -21,12 +16,18 @@ export namespace BrowserPageReload {
          */
         readonly tabStorage: Pick<Storage, 'getItem' | 'setItem'>;
     }
+
+    /** The page's reload state as the transport runtime holds it: the public facade, and the sink its connects feed. */
+    export interface Port {
+        readonly facade: RallarPageReloadFacade;
+        readonly serverBuildSink: BrowserServerClock.ServerBuildSink;
+    }
 }
 
 const SIGNALLED_SERVER_BUILD_KEY = 'rallar.page-reload.signalled-server-build';
 
 /** The page's reload state: one per page, fed by each connect's server clock. */
-export class BrowserPageReload implements RallarPageReloadFacade {
+export class BrowserPageReload implements BrowserPageReload.Port {
     readonly #input: BrowserPageReload.Input;
     readonly #signals = new SynchronousNotifications<RallarPageReloadSignal>((error) => {
         console.error('Error notifying Rallar page reload listener', error);
@@ -35,21 +36,16 @@ export class BrowserPageReload implements RallarPageReloadFacade {
     /** Read from the tab on the first server build; undefined until then. */
     #signalledServerBuild: PlatformBuild | null | undefined;
 
-    constructor(input: BrowserPageReload.Input) {
-        this.#input = input;
-    }
-
-    state(): RallarPageReloadState {
-        return { stale: this.#toSignal(this.#serverBuild) };
-    }
-
-    onSignal(listener: RallarPageReloadListener): RallarUnsubscribe {
-        const subscription = this.#signals.subscribe(listener);
-        return () => subscription.unsubscribe();
-    }
+    readonly facade: RallarPageReloadFacade = {
+        state: () => ({ stale: this.#toSignal(this.#serverBuild) }),
+        onSignal: (listener) => {
+            const subscription = this.#signals.subscribe(listener);
+            return () => subscription.unsubscribe();
+        }
+    };
 
     /** Each build a connect's server clock adopts; a build no later than the last one signalled stays quiet. */
-    recordServerBuild(build: PlatformBuild | null): void {
+    readonly serverBuildSink: BrowserServerClock.ServerBuildSink = (build) => {
         this.#serverBuild = build;
         const signal = this.#toSignal(build);
         const signalled = this.#readSignalledServerBuild();
@@ -58,6 +54,10 @@ export class BrowserPageReload implements RallarPageReloadFacade {
         }
         this.#writeSignalledServerBuild(signal.serverBuild);
         this.#signals.publishLatest(signal);
+    };
+
+    constructor(input: BrowserPageReload.Input) {
+        this.#input = input;
     }
 
     /** A tab that cannot remember, or holds something else under the key, remembers nothing. */
@@ -65,7 +65,11 @@ export class BrowserPageReload implements RallarPageReloadFacade {
         if (this.#signalledServerBuild === undefined) {
             this.#signalledServerBuild = Try.compute(() => {
                 const stored = this.#input.tabStorage.getItem(SIGNALLED_SERVER_BUILD_KEY);
-                return stored === null ? null : decodePlatformBuild(JSON.parse(stored) as ApiJsonValue) ?? null;
+                if (stored === null) {
+                    return null;
+                }
+                const value: ApiJsonValue = JSON.parse(stored);
+                return decodePlatformBuild(value) ?? null;
             }).fold(() => null, (build) => build);
         }
         return this.#signalledServerBuild;
@@ -77,6 +81,7 @@ export class BrowserPageReload implements RallarPageReloadFacade {
         Try.compute(() => this.#input.tabStorage.setItem(SIGNALLED_SERVER_BUILD_KEY, JSON.stringify(build)));
     }
 
+    /** A build of null on either side never signals (D1116 Q1). */
     #toSignal(serverBuild: PlatformBuild | null): RallarPageReloadSignal | null {
         const { pageBuild } = this.#input;
         return pageBuild !== null && serverBuild !== null && computeIsNewerPlatformBuild(serverBuild, pageBuild)
@@ -94,6 +99,3 @@ export function createDefaultBrowserPageReload(): BrowserPageReload {
         }
     });
 }
-
-/** The page's one reload state, which every facade on the page and every connect share. */
-export const browserPageReload = createDefaultBrowserPageReload();

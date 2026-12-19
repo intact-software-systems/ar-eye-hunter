@@ -1,7 +1,7 @@
 import type { UserConfig } from 'vite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { getPageBuild, toPageBuildDefine } from '@shared-web/browser/connection/server-clock/page-build.ts';
+import { getPageBuild, toPageBuildDefine } from '@shared-web/browser/page-reload/page-build.ts';
 
 import {
     BUILD,

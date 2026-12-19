@@ -28,6 +28,7 @@ import {
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
 import { createDefaultTestSession } from '../api-middleware-test-double.ts';
 import { createClientSnapshotFixture, createGroupSnapshotFixture } from '../authoritative-group-fixtures.ts';
+import { QUIET_PAGE_RELOAD } from '../page-reload/page-reload-fixtures.ts';
 import { createWebRtcGroupManager } from './browser-state-cache-lifecycle-fixtures.ts';
 
 describe('Rallar state store', () => {
@@ -385,7 +386,7 @@ function createStateStoreFixture(
     readSession: () => AuthSession | undefined = () => undefined
 ): StateStoreFixture {
     const runtime = new BrowserFacadeRuntimeState(
-        new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: { recordServerBuild: () => {} } })
+        new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD })
     );
     const stateCache: RallarStateCacheReadPort = {
         ...createRallarStateCacheReadPort(),

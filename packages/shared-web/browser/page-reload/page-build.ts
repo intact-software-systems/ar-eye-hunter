@@ -4,8 +4,8 @@ import {
     validatePlatformBuildCompleteness,
     type PlatformBuild,
     type PlatformBuildIssue
-} from '../../../../shared/api/api-config.ts';
-import { Either } from '../../../../shared/resilience/Either.ts';
+} from '../../../shared/api/api-config.ts';
+import { Either } from '../../../shared/resilience/Either.ts';
 
 // Each app's Vite build replaces this name with the define below; where nothing defined it, it names no binding.
 declare const __RALLAR_PAGE_BUILD__: PlatformBuild | null;

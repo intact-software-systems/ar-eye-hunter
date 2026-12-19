@@ -13,7 +13,7 @@ export interface StartDefaultBrowserServerClockSessionInput {
     readonly readSocket: ReadSocketClockSampleInput['readSocket'];
     readonly signal: AbortSignal | undefined;
     readonly renewalDiagnostics: BrowserServerClockSession.RenewalFailureSink;
-    readonly serverBuildSink: BrowserServerClock.Dependencies['serverBuildSink'];
+    readonly serverBuildSink: BrowserServerClock.ServerBuildSink;
 }
 
 /** A connection is usable only within these explicit clock-rate and monotonic precision assumptions. */

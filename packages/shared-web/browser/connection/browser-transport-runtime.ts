@@ -18,9 +18,10 @@ import {
 } from '@shared-web/browser/connection/initialise-browser-middleware.ts';
 import type { RallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
 import {
-    browserPageReload,
+    createDefaultBrowserPageReload,
     type BrowserPageReload
 } from '@shared-web/browser/page-reload/browser-page-reload.ts';
+import type { RallarPageReloadFacade } from '@shared-web/browser/page-reload/rallar-page-reload-facade.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import type { RallarRtcIceConfigRefreshOptions } from '@shared-web/browser/rallar-rtc-facade.ts';
 import { readALBrowserLocks } from '@shared/alm/storage/al-browser-locks.ts';
@@ -93,8 +94,8 @@ export namespace BrowserTransportRuntime {
     export interface Input {
         /** Opens each connect's session channel to the session's other tabs. */
         readonly openSessionChannelPort: BrowserALSessionChannel.OpenPort;
-        /** The page's reload state, which each connect's server clock tells the server's build. */
-        readonly pageReload: Pick<BrowserPageReload, 'recordServerBuild'>;
+        /** The page's reload state: each connect's server clock feeds its sink, and the page's facades read it. */
+        readonly pageReload: BrowserPageReload.Port;
     }
 
     export interface IceAcquisition {
@@ -122,6 +123,8 @@ export namespace BrowserTransportRuntime {
 
 export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
     readonly deliverySettlements = new BrowserDeliverySettlements();
+    /** The reload state this runtime's connects feed, which every facade composed over it exposes. */
+    readonly pageReload: RallarPageReloadFacade;
     private readonly input: BrowserTransportRuntime.Input;
     private activeConnection: BrowserTransportRuntime.Connection | undefined;
     private activeDurableWork: BrowserALDurableWorkClaim | undefined;
@@ -137,6 +140,7 @@ export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
 
     constructor(input: BrowserTransportRuntime.Input) {
         this.input = input;
+        this.pageReload = input.pageReload.facade;
     }
 
     public readRtcCaptureConfiguration(): RtcSignalingDiagnostics.CaptureConfiguration | undefined {
@@ -272,7 +276,7 @@ export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
                 this.readConnectionIceCandidates(connection, serverNowEpochMs, signal),
             deliverySettlements: epoch.settlements,
             durableWorkOwnership: durableWork,
-            pageReload: this.input.pageReload
+            serverBuildSink: this.input.pageReload.serverBuildSink
         })
             .then((connected) => this.acceptConnection(connected, connection, releaseCallerSignal))
             .catch((error) => {
@@ -548,7 +552,8 @@ export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
     }
 }
 
+/** The page's one transport runtime, and with it the page's one reload state. */
 export const browserTransportRuntime = new BrowserTransportRuntime({
     openSessionChannelPort: openBrowserALSessionChannelPort,
-    pageReload: browserPageReload
+    pageReload: createDefaultBrowserPageReload()
 });

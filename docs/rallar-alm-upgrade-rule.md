@@ -110,7 +110,7 @@ Today nothing tells a page that the platform changed under it:
 - The browser does not read it: its clock decoder reads only `serverPeerId` and `serverNowEpochMs`
   (`readServerClockEpoch` in [`api-config.ts`](../packages/shared/api/api-config.ts)).
 - Each app's Vite build bakes the same two values into its pages (`getPageBuild` in
-  [`page-build.ts`](../packages/shared-web/browser/connection/server-clock/page-build.ts)), and
+  [`page-build.ts`](../packages/shared-web/browser/page-reload/page-build.ts)), and
   both deploy paths pass them from the checkout; the page does not compare it with the server's
   build yet. A client instance record's nullable `appVersion` field
   ([`client-types.ts`](../packages/shared/api/client-types.ts)) is set by no code under

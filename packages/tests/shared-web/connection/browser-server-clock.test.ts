@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { BrowserServerClock } from '@shared-web/browser/connection/server-clock/browser-server-clock.ts';
+import type { PlatformBuild } from '@shared/api/api-config.ts';
 import { CommandTimedOutError } from '@shared/cache/Command.ts';
 
 const configuration = {
@@ -150,6 +151,24 @@ describe('browser server clock lifetime', () => {
         expect(clock.readWindow().left?.code).toBe('discontinuity');
         serverNow = 10_000;
         expect((await clock.refresh()).left?.code).toBe('discontinuity');
+        await clock.close();
+    });
+
+    it('tells the build sink only the builds of observations it adopts', async () => {
+        const adopted = { id: 'a'.repeat(40), committedAtEpochMs: 1_000 };
+        const refused = { id: 'b'.repeat(40), committedAtEpochMs: 2_000 };
+        let reply = { serverPeerId: 'server-a', serverNowEpochMs: 10_000, build: adopted };
+        const heard: (PlatformBuild | null)[] = [];
+        const clock = new BrowserServerClock(configuration, {
+            serverBuildSink: (build) => heard.push(build),
+            nowMonotonicMs: () => 100,
+            fetch: async () => Response.json(reply)
+        });
+        await clock.refresh();
+        reply = { serverPeerId: 'server-a', serverNowEpochMs: 11_000, build: refused };
+        expect((await clock.refresh()).left?.code).toBe('discontinuity');
+
+        expect(heard).toEqual([adopted]);
         await clock.close();
     });
 

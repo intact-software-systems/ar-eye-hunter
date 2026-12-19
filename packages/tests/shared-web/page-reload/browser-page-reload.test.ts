@@ -24,7 +24,7 @@ function createTabStorage(): Pick<Storage, 'getItem' | 'setItem'> & { readonly i
 function openPage(tabStorage: Pick<Storage, 'getItem' | 'setItem'>, pageBuild: PlatformBuild | null = PAGE) {
     const pageReload = new BrowserPageReload({ pageBuild, tabStorage });
     const signals: RallarPageReloadSignal[] = [];
-    pageReload.onSignal((signal) => {
+    pageReload.facade.onSignal((signal) => {
         signals.push(signal);
     });
     return { pageReload, signals };
@@ -33,50 +33,50 @@ function openPage(tabStorage: Pick<Storage, 'getItem' | 'setItem'>, pageBuild: P
 describe('the page reload signal', () => {
     it('signals a page older than its server once, and keeps answering that it is stale', () => {
         const { pageReload, signals } = openPage(createTabStorage());
-        expect(pageReload.state()).toEqual({ stale: null });
+        expect(pageReload.facade.state()).toEqual({ stale: null });
 
-        pageReload.recordServerBuild(SERVER);
-        pageReload.recordServerBuild(SERVER);
+        pageReload.serverBuildSink(SERVER);
+        pageReload.serverBuildSink(SERVER);
 
         const signal = { reason: 'server-build-newer', pageBuild: PAGE, serverBuild: SERVER };
         expect(signals).toEqual([signal]);
-        expect(pageReload.state()).toEqual({ stale: signal });
+        expect(pageReload.facade.state()).toEqual({ stale: signal });
     });
 
     it('stays quiet after a reload onto the same old bundle, until the server runs a later build', () => {
         const tabStorage = createTabStorage();
         const first = openPage(tabStorage);
-        first.pageReload.recordServerBuild(SERVER);
+        first.pageReload.serverBuildSink(SERVER);
         expect(first.signals).toHaveLength(1);
 
         // The app reloads on the signal; the CDN still serves the page's old bundle to the same tab.
         const reloaded = openPage(tabStorage);
-        reloaded.pageReload.recordServerBuild(SERVER);
+        reloaded.pageReload.serverBuildSink(SERVER);
         expect(reloaded.signals).toEqual([]);
-        expect(reloaded.pageReload.state().stale?.serverBuild).toEqual(SERVER);
+        expect(reloaded.pageReload.facade.state().stale?.serverBuild).toEqual(SERVER);
 
-        reloaded.pageReload.recordServerBuild(LATER_SERVER);
+        reloaded.pageReload.serverBuildSink(LATER_SERVER);
         expect(reloaded.signals).toEqual([
             { reason: 'server-build-newer', pageBuild: PAGE, serverBuild: LATER_SERVER }
         ]);
     });
 
     it('signals again in a new tab', () => {
-        openPage(createTabStorage()).pageReload.recordServerBuild(SERVER);
+        openPage(createTabStorage()).pageReload.serverBuildSink(SERVER);
 
         const newTab = openPage(createTabStorage());
-        newTab.pageReload.recordServerBuild(SERVER);
+        newTab.pageReload.serverBuildSink(SERVER);
 
         expect(newTab.signals).toHaveLength(1);
     });
 
     it('does not signal a server build committed before one already signalled in the tab', () => {
         const { pageReload, signals } = openPage(createTabStorage());
-        pageReload.recordServerBuild(LATER_SERVER);
-        pageReload.recordServerBuild(SERVER);
+        pageReload.serverBuildSink(LATER_SERVER);
+        pageReload.serverBuildSink(SERVER);
 
         expect(signals.map((signal) => signal.serverBuild)).toEqual([LATER_SERVER]);
-        expect(pageReload.state().stale?.serverBuild).toEqual(SERVER);
+        expect(pageReload.facade.state().stale?.serverBuild).toEqual(SERVER);
     });
 
     it.each(
@@ -88,18 +88,18 @@ describe('the page reload signal', () => {
         ] as const
     )('never signals when %s', (_label, pageBuild, serverBuild) => {
         const { pageReload, signals } = openPage(createTabStorage(), pageBuild);
-        pageReload.recordServerBuild(serverBuild);
+        pageReload.serverBuildSink(serverBuild);
 
         expect(signals).toEqual([]);
-        expect(pageReload.state()).toEqual({ stale: null });
+        expect(pageReload.facade.state()).toEqual({ stale: null });
     });
 
     it('answers that the page is current again once the server runs its build', () => {
         const { pageReload } = openPage(createTabStorage());
-        pageReload.recordServerBuild(SERVER);
-        pageReload.recordServerBuild(PAGE);
+        pageReload.serverBuildSink(SERVER);
+        pageReload.serverBuildSink(PAGE);
 
-        expect(pageReload.state()).toEqual({ stale: null });
+        expect(pageReload.facade.state()).toEqual({ stale: null });
     });
 
     it('signals once per page when the tab storage refuses to remember', () => {
@@ -112,21 +112,21 @@ describe('the page reload signal', () => {
             }
         };
         const { pageReload, signals } = openPage(refusing);
-        pageReload.recordServerBuild(SERVER);
-        pageReload.recordServerBuild(SERVER);
+        pageReload.serverBuildSink(SERVER);
+        pageReload.serverBuildSink(SERVER);
 
         expect(signals).toHaveLength(1);
     });
 
     it('ignores a remembered value that is not a build', () => {
         const tabStorage = createTabStorage();
-        openPage(tabStorage).pageReload.recordServerBuild(SERVER);
+        openPage(tabStorage).pageReload.serverBuildSink(SERVER);
         for (const key of tabStorage.items.keys()) {
             tabStorage.items.set(key, '{"id":"not a commit"}');
         }
 
         const reloaded = openPage(tabStorage);
-        reloaded.pageReload.recordServerBuild(SERVER);
+        reloaded.pageReload.serverBuildSink(SERVER);
 
         expect(reloaded.signals).toHaveLength(1);
     });

@@ -174,7 +174,7 @@ The SPA may use a separate origin when its API base URL points directly to the p
 Each browser app's Vite build (`ar-eye-hunter-v1`, `relic-hunters-v1`, `rallar-black-box`,
 `rallar-black-box-headless`, `dropworks`, `grumpy-town`) reads the same two build variables and
 bakes them into its pages (`getPageBuild` in
-[`page-build.ts`](../packages/shared-web/browser/connection/server-clock/page-build.ts)), spelled
+[`page-build.ts`](../packages/shared-web/browser/page-reload/page-build.ts)), spelled
 as the API reads them. `deploy.yml` and the Hetzner SPA build pass both from the checkout; a build
 without them bakes in none, and a build with one alone or an invalid one fails.
 

@@ -30,6 +30,7 @@ import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 import { createDefaultBrowserServerClockFixture } from '../connection/browser-server-clock-fixture.ts';
+import { QUIET_PAGE_RELOAD } from '../page-reload/page-reload-fixtures.ts';
 
 interface AuthFixture {
     readonly lifecycle: BrowserSessionAuthLifecycle;
@@ -497,7 +498,7 @@ function createDefaultAuthFixture(
     emitState: () => void,
     closeDataScopes: BrowserSessionAuthLifecycle.Input['closeDataScopes'] = () => Promise.resolve()
 ): AuthFixture {
-    const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: { recordServerBuild: () => {} } });
+    const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
     const runtime = new BrowserFacadeRuntimeState(transportRuntime);
     onTestFinished(() => runtime.clearAuthExpiryTimer());
     const middleware = createDefaultApiMiddlewareTestDouble();

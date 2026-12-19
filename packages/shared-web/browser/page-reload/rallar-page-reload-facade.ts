@@ -16,12 +16,16 @@ export interface RallarPageReloadState {
 export type RallarPageReloadListener = (signal: RallarPageReloadSignal) => void | Promise<void>;
 
 /**
- * The platform's word that this page is out of date. Messaging keeps running; the app decides when to reload. A
- * signal is stated once per server build per tab, a reload included, so a page that reloads onto the same old
- * bundle hears nothing more until a later server build; `state()` still answers whether it is stale.
+ * The platform's word that this page is out of date. Messaging keeps running; the app decides when to reload. It
+ * signals a server build committed after the last one signalled in this tab, a reload included (none yet: any build
+ * newer than the page's), so a page that reloads onto the same old bundle hears nothing more until a later server
+ * build; `state()` still answers whether it is stale.
  */
 export interface RallarPageReloadFacade {
     state(): RallarPageReloadState;
-    /** Never replays a signal already stated in this tab. */
+    /**
+     * A later subscriber hears no earlier signal, and a signal stated with no listener is not stated again: subscribe
+     * before `rallar.connect()`, or read `state()`.
+     */
     onSignal(listener: RallarPageReloadListener): RallarUnsubscribe;
 }

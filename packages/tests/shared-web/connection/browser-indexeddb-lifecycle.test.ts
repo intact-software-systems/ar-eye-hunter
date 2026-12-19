@@ -24,6 +24,7 @@ import { NO_DECLARATIONS } from '../../shared/api/ws-topic-policy/ws-topic-polic
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
 import { UNAVAILABLE_PUBLICATION_CRYPTO } from '../../shared/signature/publication-crypto-fixtures.ts';
+import { QUIET_PAGE_RELOAD } from '../page-reload/page-reload-fixtures.ts';
 
 beforeEach(() => {
     vi.stubGlobal('fetch', async (url: RequestInfo | URL) => {
@@ -55,7 +56,7 @@ describe('browser IndexedDB terminal ownership', () => {
             });
             return request;
         });
-        const runtime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: { recordServerBuild: () => {} } });
+        const runtime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         onTestFinished(() => {
             runtime.shutdown();
             for (const database of opened) {
@@ -174,7 +175,7 @@ describe('browser IndexedDB terminal ownership', () => {
                 publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
                 topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
                 durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
-                pageReload: { recordServerBuild: () => {} },
+                serverBuildSink: () => {},
                 readIceCandidates: (signal) => connectionHttp.readIceCandidates({ signal }),
                 scope: { applicationId: 'indexeddb-lifecycle', workspaceId: 'failure' }
             }

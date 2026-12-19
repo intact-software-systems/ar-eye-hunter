@@ -77,15 +77,12 @@ export function validatePlatformBuild(build: PlatformBuild): readonly PlatformBu
 }
 
 /**
- * Whether `candidate` is a build other than `reference` and committed after it (D1116 Q1). A build of `null` on
- * either side is never newer, and neither is a different build committed at the same time.
+ * Whether `candidate` is a build other than `reference` and committed after it (D1116 Q1). A different build
+ * committed at the same time is not newer. Both sides state a build: where either states `null`, nothing is newer,
+ * and the caller does not ask.
  */
-export function computeIsNewerPlatformBuild(
-    candidate: PlatformBuild | null,
-    reference: PlatformBuild | null
-): boolean {
-    return candidate !== null && reference !== null && candidate.id !== reference.id &&
-        candidate.committedAtEpochMs > reference.committedAtEpochMs;
+export function computeIsNewerPlatformBuild(candidate: PlatformBuild, reference: PlatformBuild): boolean {
+    return candidate.id !== reference.id && candidate.committedAtEpochMs > reference.committedAtEpochMs;
 }
 
 /** A fresh observation from the configured Rallar server, never a cacheable configuration value. */

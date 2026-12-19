@@ -44,9 +44,11 @@ export namespace BrowserServerClock {
         readonly roundTripMs?: number;
     }
 
+    /** Hears the server's build from each observation the clock adopts. */
+    export type ServerBuildSink = (build: PlatformBuild | null) => void;
+
     export interface Dependencies extends ServerClockSampleDependencies {
-        /** Hears the server's build from each observation this clock adopts. */
-        readonly serverBuildSink: (build: PlatformBuild | null) => void;
+        readonly serverBuildSink: ServerBuildSink;
     }
 }
 

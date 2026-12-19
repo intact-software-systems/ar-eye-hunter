@@ -17,6 +17,7 @@ import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-sub
 import { UNAVAILABLE_PUBLICATION_CRYPTO } from '../../shared/signature/publication-crypto-fixtures.ts';
 import { installFakePageLifecyclePerTest } from '../al-runtime/fake-page-lifecycle.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
+import { QUIET_PAGE_RELOAD } from '../page-reload/page-reload-fixtures.ts';
 import { createDefaultBrowserServerClockFixture } from './browser-server-clock-fixture.ts';
 
 const rtcCaptureReceipt = await vi.hoisted(async () => (await import('../rtc/browser-rtc-capture-fixture.ts')).createBrowserRtcCaptureReceiptFixture());
@@ -56,7 +57,7 @@ describe('the page lifecycle of a connected browser transport', () => {
             serverClock: createDefaultBrowserServerClockFixture()
         }));
         const openPort = vi.fn<BrowserTransportRuntime.Input['openSessionChannelPort']>();
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openPort, pageReload: { recordServerBuild: () => {} } });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openPort, pageReload: QUIET_PAGE_RELOAD });
         let replacement: Promise<BrowserTransportRuntime.Connection> | undefined;
         let channelClosed = false;
         openPort.mockReturnValue(undefined).mockImplementationOnce(() => {
@@ -105,7 +106,7 @@ describe('the page lifecycle of a connected browser transport', () => {
                 serverBuildSink: () => {}
             })
         }));
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: { recordServerBuild: () => {} } });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         onTestFinished(() => transport.shutdown());
         const roomOperation = new AbortController();
         const connecting = transport.init({ ...toInitOptions(), signal: roomOperation.signal });
@@ -149,7 +150,7 @@ describe('the page lifecycle of a connected browser transport', () => {
                 serverBuildSink: () => {}
             })
         }));
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: { recordServerBuild: () => {} } });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         const caller = new AbortController();
         const cancelled = expect(transport.init({ ...toInitOptions(), signal: caller.signal })).rejects.toBeInstanceOf(Error);
         const requestSignal = await entered.promise;
@@ -191,7 +192,7 @@ describe('the page lifecycle of a connected browser transport', () => {
             serverClock,
             checkpoints: [recordFlushes('ws', flushes), recordFlushes('rtc', flushes)]
         });
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: { recordServerBuild: () => {} } });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         onTestFinished(async () => {
             transport.shutdown();
             await serverClock.close();
@@ -230,7 +231,7 @@ describe('the page lifecycle of a connected browser transport', () => {
             checkpoints: [],
             serverClock
         });
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: { recordServerBuild: () => {} } });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         onTestFinished(() => transport.shutdown());
         await expect(transport.init(toInitOptions())).rejects.toThrow('server clock calibration ended');
         expect(transport.isReady()).toBe(false);
@@ -275,7 +276,7 @@ describe('the page lifecycle of a connected browser transport', () => {
         const transportUp = Promise.withResolvers<BrowserConnectedMiddleware>();
         mocks.readSession.mockReturnValue(middleware.session);
         mocks.initialiseMiddleware.mockReturnValue(transportUp.promise);
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: { recordServerBuild: () => {} } });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
 
         const pending = transport.init(toInitOptions());
         transport.shutdown();
@@ -312,7 +313,7 @@ async function connectTransport(locks: ALBrowserLocks | undefined = undefined): 
         serverClock,
         checkpoints: [recordFlushes('ws', flushes), recordFlushes('rtc', flushes)]
     });
-    const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: { recordServerBuild: () => {} } });
+    const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
     onTestFinished(() => transport.shutdown());
     await transport.init(toInitOptions());
     return { transport, flushes, serverClock };

@@ -2,7 +2,7 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import { defineConfig } from 'vite';
 
-import { toPageBuildDefine } from '../../packages/shared-web/browser/connection/server-clock/page-build.ts';
+import { toPageBuildDefine } from '../../packages/shared-web/browser/page-reload/page-build.ts';
 
 export default defineConfig({
     define: toPageBuildDefine(process.env),

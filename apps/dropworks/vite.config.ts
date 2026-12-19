@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { defineConfig } from 'vite';
 
-import { toPageBuildDefine } from '../../packages/shared-web/browser/connection/server-clock/page-build.ts';
+import { toPageBuildDefine } from '../../packages/shared-web/browser/page-reload/page-build.ts';
 
 const certificatePath = process.env.DROPWORKS_TLS_CERT;
 const keyPath = process.env.DROPWORKS_TLS_KEY;
