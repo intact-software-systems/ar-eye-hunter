@@ -119,6 +119,24 @@ describe('computeMissingRecipientRepair', () => {
         })).toEqual({ nextHopPeerIds: ['r', 'x'] });
     });
 
+    // D1118: a layout whose adjacency does not place the missing recipient proves no hop leads to it, so the retry
+    // waits for a layout that places it instead of copying every completed hop.
+    it.each<{ layout: string; below: Readonly<Record<string, readonly string[]>>; expected: readonly string[]; }>([
+        { layout: 'does not place c', below: {}, expected: [] },
+        { layout: 'puts c below x', below: { x: ['a', 'c'], c: ['x'] }, expected: ['x'] }
+    ])('over a layout that $layout, addresses the completed hops toward c alone when no hop still owes', ({
+        below,
+        expected
+    }) => {
+        expect(computeMissingRecipientRepair({
+            frozen: ['r', 'x', 'c'],
+            confirmed: ['r', 'x'],
+            tree: { nextHopPeerIds: ['r', 'x'], completedHopPeerIds: ['r', 'x'] },
+            refusedHopPeerIds: [],
+            adjacency: { selfPeerId: 'a', nextHopsBySessionId: { a: ['r', 'x'], r: ['a'], x: ['a'], ...below } }
+        })).toEqual({ nextHopPeerIds: expected });
+    });
+
     it('addresses nobody once every frozen recipient is confirmed', () => {
         expect(computeMissingRecipientRepair({
             frozen: ['r', 'b'],

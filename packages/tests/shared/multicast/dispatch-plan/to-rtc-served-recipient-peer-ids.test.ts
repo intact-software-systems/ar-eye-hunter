@@ -41,13 +41,16 @@ describe('the recipients each first-hop copy of a frozen multicast serves', () =
         })).toEqual([['b', 'd'], ['c', 'd']]);
     });
 
-    it('makes each copy serve every recipient when a layout cannot place them all', () => {
+    it('makes no copy serve a recipient its layout does not place (F1)', () => {
         expect(toRtcServedRecipientPeerIds({
             msg: createFrozenMulticast(['b', 'c', 'x']),
             selfPeerId: 'a',
             nextHopPeerIds: ['b', 'c'],
             layouts: { overlayNextHopsBySessionId: RELAY_TREE }
-        })).toEqual([['b', 'c', 'x'], ['b', 'c', 'x']]);
+        })).toEqual([['b'], ['c']]);
+    });
+
+    it('makes each copy serve every recipient over a layout without an adjacency', () => {
         expect(toRtcServedRecipientPeerIds({
             msg: createFrozenMulticast(['b', 'c']),
             selfPeerId: 'a',

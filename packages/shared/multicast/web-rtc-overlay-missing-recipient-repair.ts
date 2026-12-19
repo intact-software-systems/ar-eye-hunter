@@ -47,7 +47,10 @@ export interface PlanRtcFailedPeerRepairInput {
     /** Absent when the origin holds no accepted layout to route by. */
     readonly adjacency: ALOverlayAdjacency | undefined;
     readonly planOutgoingMessage: (msg: ALMessage) => ALOutboundDispatchPlan<ALOutboundTransportMessage>;
-    /** Whether a missing recipient may still get a copy: a recipient refused here is skipped, never replaced. */
+    /**
+     * Whether a missing recipient, or the hop a re-routed retry addresses, may still get a copy: a target refused here is
+     * skipped, never replaced.
+     */
     readonly isRepairTargetAdmitted: RtcSignedPublicationCarrier.RepairTargetAdmission;
 }
 
@@ -110,7 +113,7 @@ function isReachedThroughAny(
 /**
  * The retry for the peers a receipt failed. The origin of a frozen `receiver` multicast retries only the
  * missing recipients it still admits as repair targets, through the tree over the current room; every other
- * retry re-plans around the failed hops through an alternate parent.
+ * retry re-plans around the failed hops through an alternate parent, and sends only to the hops it admits.
  */
 export function planRtcFailedPeerRepair(
     input: PlanRtcFailedPeerRepairInput
@@ -222,8 +225,12 @@ function toMissingRecipientRepairPlan(
     if (outgoing.dropReason) {
         return outgoing;
     }
+    // A failed peer of a logical receipt is a recipient the receipt expects, judged as a target of its own: only a hop
+    // receipt reads the recipients a copy serves.
     const failed = new Set(
-        request.failedPeerIds.filter((peerId) => input.isRepairTargetAdmitted(peerId, input.ackTracking.mode))
+        request.failedPeerIds.filter((peerId) =>
+            input.isRepairTargetAdmitted(peerId, input.ackTracking.mode, undefined)
+        )
     );
     const repair = computeMissingRecipientRepair({
         frozen: frozen.recipientPeerIds,
@@ -272,20 +279,75 @@ function planRtcAlternateParentRepair(
         ...msg,
         diagnostics: { ...msg.diagnostics, visitedPeerIds: [...excludedPeerIds] }
     });
-    if (dispatchPlan.preparedMessages.length === 0) {
+    const retry = toRtcReceiptCopiesAddressedToAny(
+        dispatchPlan,
+        toAdmittedHopPeerIds(dispatchPlan, input.isRepairTargetAdmitted)
+    );
+    if (retry.preparedMessages.length === 0) {
         return undefined;
     }
     return {
         ...dispatchPlan,
+        ...retry,
         msg,
-        ackTracking: dispatchPlan.ackTracking === undefined
+        ackTracking: retry.ackTracking === undefined
             ? undefined
             : {
-                ...dispatchPlan.ackTracking,
-                expectedPeerIdsUpdate: toRtcRetryExpectedPeerIdsUpdate(dispatchPlan.ackTracking.mode)
+                ...retry.ackTracking,
+                expectedPeerIdsUpdate: toRtcRetryExpectedPeerIdsUpdate(retry.ackTracking.mode)
             },
         repairTracking: request.repair
     };
+}
+
+/**
+ * A plan's copies addressed to one of `peerIds`, and its receipt over their hops alone: the hops it sends through, and
+ * under `hop` and `subtree` the hops it expects, so the receipt never waits on a hop the plan sends no copy (D1118).
+ * Under `receiver` and `leader` the receipt expects logical recipients, which no copy narrows.
+ */
+function toRtcReceiptCopiesAddressedToAny(
+    plan: ALOutboundDispatchPlan<ALOutboundTransportMessage>,
+    peerIds: ReadonlySet<string>
+): Pick<
+    ALOutboundDispatchPlan<ALOutboundTransportMessage>,
+    'preparedMessages' | 'servedRecipientPeerIds' | 'ackTracking' | 'receiptNextHopPeerIds'
+> {
+    const copies = toRtcCopiesAddressedToAny(plan, peerIds);
+    const sentHopPeerIds = new Set(
+        copies.preparedMessages.flatMap((prepared) => prepared.forwarding?.nextHopPeerIds ?? [])
+    );
+    const isSentHop = (peerId: string) => sentHopPeerIds.has(peerId);
+    const { ackTracking } = plan;
+    return {
+        ...copies,
+        receiptNextHopPeerIds: plan.receiptNextHopPeerIds?.filter(isSentHop),
+        ackTracking: ackTracking && {
+            ...ackTracking,
+            expectedPeerIds: isALLogicalReceiptMode(ackTracking.mode)
+                ? ackTracking.expectedPeerIds
+                : ackTracking.expectedPeerIds.filter(isSentHop),
+            nextHopPeerIds: ackTracking.nextHopPeerIds.filter(isSentHop)
+        }
+    };
+}
+
+/**
+ * The hops of a re-routed retry the repair admits, each with the frozen recipients the plan states its copy serves: a
+ * re-route that excludes the failed hops can leave the planner no route toward a recipient, and its fallback then
+ * addresses every neighbour, a hop whose subtree holds none of the audience included.
+ */
+function toAdmittedHopPeerIds(
+    plan: ALOutboundDispatchPlan<ALOutboundTransportMessage>,
+    isRepairTargetAdmitted: RtcSignedPublicationCarrier.RepairTargetAdmission
+): ReadonlySet<string> {
+    const receiptMode = plan.ackTracking?.mode ?? 'none';
+    return new Set(plan.preparedMessages.flatMap((prepared, index) => {
+        const hopPeerId = prepared.forwarding?.nextHopPeerIds?.[0];
+        return hopPeerId !== undefined &&
+                isRepairTargetAdmitted(hopPeerId, receiptMode, plan.servedRecipientPeerIds?.[index])
+            ? [hopPeerId]
+            : [];
+    }));
 }
 
 /**

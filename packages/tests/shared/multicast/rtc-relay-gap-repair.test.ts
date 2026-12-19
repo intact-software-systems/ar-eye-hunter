@@ -160,6 +160,9 @@ describe('a gap below a publish-only RTC relay on a receipted ordered granted tr
         // Seq 3 names the leaf's prior as 1, so the leaf sees no gap; a stale gap NACK still asks for seq 2.
         await gap.relay.receive(await toGapNack(gap, { fromPeerId: 'c', logicalRecipientPeerId: 'c', revealing: gap.frames[2]! }), 'c');
         const admissions = await acceptAtOrigin(gap, await readRelayUpwardControls(gap));
+        const sentAtAdmission = gap.chain.origin.channels.r!.sent.slice(sentBefore);
+        // Past the longest bounded hold the leaf keeps its gap open (10.5 s).
+        await vi.advanceTimersByTimeAsync(11_000);
 
         expect(gap.frames.map((frame) => frame.targets)).toMatchObject([
             { recipientPeerIds: ['c'] },
@@ -171,7 +174,10 @@ describe('a gap below a publish-only RTC relay on a receipted ordered granted tr
         );
         // The NACK names seq 3, which the leaf is owed, so it commits; the repair of seq 2 then admits no copy for it.
         expect(admissions.get('gap')).toBe('committed');
-        expect(gap.chain.origin.channels.r!.sent.slice(sentBefore)).toEqual([]);
+        expect(sentAtAdmission).toEqual([]);
+        // Only the receipt retries of the sequences the leaf is owed follow: no repair, no refusal control.
+        expect(gap.chain.origin.channels.r!.sent.slice(sentBefore).map((sent) => sent.ordering?.seq).filter((seq) => seq !== 1 && seq !== 3))
+            .toEqual([]);
     });
 
     it('serves nothing for the relay\'s gap NACK once the origin\'s publish is revoked (D519)', async () => {
