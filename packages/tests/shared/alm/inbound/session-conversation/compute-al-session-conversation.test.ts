@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
     toALSessionArmedConversation,
-    toALSessionAskedGap,
     toALSessionGapTerms,
     type ALSessionConversation,
     type ALSessionGap,
@@ -16,6 +15,7 @@ import {
     type ALSessionArrivalStep,
     type ALSessionDueStep
 } from '@shared/alm/inbound/session-conversation/compute-al-session-conversation.ts';
+import { toALSessionAskedGap } from '@shared/alm/inbound/session-conversation/to-al-inbound-armed-session-read.ts';
 
 const NOW_MS = 1_800_000_000_000;
 

@@ -9,10 +9,10 @@ import {
 import {
     isALSessionConversation,
     toALSessionArmedConversation,
-    toALSessionAskedGap,
     toALSessionGapTerms,
     type ALSessionGap,
-    type ALSessionGapAsk
+    type ALSessionGapAsk,
+    type ALSessionGapTerms
 } from './al-session-conversation.ts';
 
 export interface ToALInboundArmedSessionReadInput {
@@ -65,4 +65,16 @@ export function toALInboundArmedSessionRead(
             openedGaps: []
         }
     };
+}
+
+/**
+ * A gap a copy without repair revealed, asked for by a copy sent with repair held above it, under that copy's `terms`:
+ * at the ask times of a gap opened under them when this one opened, those after `nowMs`, when the copy's own gap NACK
+ * asks, and its give-up kept, so a later copy neither moves nor repeats its asks.
+ */
+export function toALSessionAskedGap(gap: ALSessionGap, terms: ALSessionGapTerms, nowMs: number): ALSessionGap {
+    const giveUpAtMs = gap.dueAtMs[gap.dueAtMs.length - 1]!;
+    const shiftMs = giveUpAtMs - terms.dueAtMs[terms.dueAtMs.length - 1]!;
+    const asksAtMs = terms.dueAtMs.slice(0, -1).map((atMs) => atMs + shiftMs).filter((atMs) => atMs > nowMs);
+    return { ...gap, ...terms, dueAtMs: [...asksAtMs, giveUpAtMs] };
 }
