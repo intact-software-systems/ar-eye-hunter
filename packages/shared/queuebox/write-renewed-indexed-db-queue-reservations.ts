@@ -17,7 +17,9 @@ export interface WriteRenewedIndexedDbQueueReservationsInput {
  * changed after the read conflicts the whole write, so each row is then read again and renewed on its own: the row
  * that writer changed is lost alone. Those rows commit one by one, so a row that then fails is lost alone too: the
  * failure is raised only when no row was renewed, since a caller that retries its old observations would otherwise
- * lose the rows already renewed.
+ * lose the rows already renewed. Where another row was renewed the failure itself is dropped: the row is left out of
+ * the result, so the caller counts its claim lost, and the queue has no channel for an error it does not raise (its
+ * operation observer is told of operations before they run, not of their failures).
  */
 export async function writeRenewedIndexedDbQueueReservations(
     input: WriteRenewedIndexedDbQueueReservationsInput
