@@ -39,9 +39,10 @@ export function resolveRtcUnplacedAudienceHold(input: ResolveRtcUnplacedAudience
 }
 
 function isRtcUnplacedAudienceHeld(input: ResolveRtcUnplacedAudienceHoldInput): boolean {
-    const { forwarding } = input.plan.handlingPlan;
+    const { dropReason, forwarding } = input.plan.handlingPlan;
     const { nextHopsBySessionId } = input.overlay;
     const recipientPeerIds = resolveALFrozenMulticastAudience(input.msg.targets)?.recipientPeerIds ?? [];
-    return forwarding.persist && forwarding.nextHopPeerIds.length === 0 && nextHopsBySessionId !== undefined &&
+    return !dropReason && forwarding.persist && forwarding.nextHopPeerIds.length === 0 &&
+        nextHopsBySessionId !== undefined &&
         recipientPeerIds.some((peerId) => !Object.hasOwn(nextHopsBySessionId, peerId));
 }
