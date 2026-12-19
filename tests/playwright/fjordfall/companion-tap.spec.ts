@@ -30,7 +30,7 @@ for (const movement of ['Ground', 'Fly', 'Swim', 'Visiting']) {
         const care = page.getByRole('dialog', { name: 'My companion' });
         // Use the settled trout silhouette in the starting camera, including its higher position on arrival.
         await page.waitForTimeout(1300);
-        const [x, y] = movement === 'Visiting' ? [233, 141] : movement === 'Fly' ? [251, 151] : [230, 160];
+        const [x, y] = movement === 'Visiting' ? [233, 141] : movement === 'Fly' ? [251, 80] : [230, 160];
         if (movement === 'Ground') {
             await page.mouse.click(x, y, { button: 'right' });
             await expect(care).toBeHidden();

@@ -1,7 +1,7 @@
 import type { Participant } from '../participant.ts';
 import { swimAlongside } from '../swimming/swim-alongside.ts';
 import type { Steering } from '../swimming/swimmer-view.ts';
-import { flyAlongside, scoutAhead } from '../travelling-companion.ts';
+import { flightReach, flyAlongside, scoutAhead } from '../travelling-companion.ts';
 import type { SimulationState } from './simulation-state.ts';
 
 export function moveCompanion(
@@ -33,7 +33,14 @@ export function moveCompanion(
         });
     }
     else if (companion.movement === 'Fly') {
-        flyAlongside({ body: companion.body, leader, terrain: session.terrain, arrival });
+        const body = companion.body;
+        // Keep the wings above the ridge until the player looks down or starts a ride.
+        if (rider || swimmer || session.flight || player.pitch <= 0) {
+            companion.skyGreeting = false;
+        }
+        const rise = companion.skyGreeting ? Math.min(.61, player.pitch * 1.7) : 0;
+        const y = leader.y + flightReach(body) * Math.tan(rise);
+        flyAlongside({ body, leader: { ...leader, y }, terrain: session.terrain, arrival });
     }
     else {
         companion.waiting = !swimAlongside({

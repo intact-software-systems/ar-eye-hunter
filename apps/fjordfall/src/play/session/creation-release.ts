@@ -48,12 +48,15 @@ export function startAtCreation(session: SimulationState, { id, aspect = 1, meet
     const player = new Participant('solo', spawn);
     faceCreation(player, body);
     if (meeting?.travelling) {
+        if (meeting.movement === 'Fly') {
+            player.pitch = .36;
+        }
+        else if (meeting.movement !== 'Swim') {
+            body.box = { ...body.box, yaw: player.yaw + .24 };
+        }
         moveCompanion(session, player, { arrival: true });
         if (meeting.movement === 'Swim' && !session.companion?.waiting) {
             faceCreation(player, body);
-        }
-        if (meeting.movement === 'Fly') {
-            player.pitch = 0;
         }
     }
     if (body.item.abilities?.enabled.some(controlsMotion) || (session.game && body.item.abilities?.rideable)) {

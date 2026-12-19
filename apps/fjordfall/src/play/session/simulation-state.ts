@@ -143,6 +143,7 @@ export class SimulationState {
     readonly restingOriginals = new Map<PlayObject, PlayObject>();
     companion?: {
         waiting: boolean;
+        skyGreeting: boolean;
         body: PlayObject;
         source: WorldObject;
         original: PlayObject | undefined;

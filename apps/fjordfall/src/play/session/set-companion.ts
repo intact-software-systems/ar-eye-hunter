@@ -81,7 +81,15 @@ export function setCompanion(
     if (promoted) {
         continueOuting(promoted, body);
     }
-    session.companion = { body, source: home, original, travelling, movement, waiting: false };
+    session.companion = {
+        body,
+        source: home,
+        original,
+        travelling,
+        movement,
+        waiting: false,
+        skyGreeting: entry === 'meeting' && movement === 'Fly'
+    };
     placeCompanion(session, session.companion, entry);
     // Start from the arrival heading. Entering a new world is not a turn.
     if (travelling && (movement === 'Fly' || movement === 'Swim' && item.swimDesign?.fin)) {

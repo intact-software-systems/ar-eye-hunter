@@ -77,6 +77,26 @@ journeys. Compare the original [return](../day/35-returned.jpg) and
 [whale](../day/18-whale.jpg). The full shared rescue return and
 separate cabin controls are still to come.
 
+### Meet the drawing on its painted side
+
+| Ground | Ground | Sky | Sky |
+| --- | --- | --- | --- |
+| ![Fish tail](fish-world.jpg) | ![Forked tongue](snake-world.jpg) | ![Bat](bat-world.jpg) | ![Dragon](dragon-world.jpg) |
+
+The fish and snake could turn edge-on. A small angle to the painted
+face shows the tail, tongue and depth together. The first flight now
+clears the ridge behind the wings. Four WebKit replays at 1.55 seconds
+retained the saved position, rotation and scale. The first sky adjustment
+also lifted ordinary companions when looking up. A regression reproduced
+that side effect. The rise is now limited to a flying greeting.
+[Greeting tests](../../../../../packages/tests/fjordfall/play/companion-greeting.test.ts)
+and related tests passed (65 total). The wings still compete with some
+drawings. The motion work below covers that choice separately.
+
+The landscape tap test hit sky at the old location. Tapping the visible
+trout passed in WebKit. A parallel Chromium pass timed out saving
+before the tap in some cases. Separate retries are pending.
+
 ## 3 · Keep my signature
 
 ### Try a finish at the size I will keep
