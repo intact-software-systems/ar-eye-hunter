@@ -337,6 +337,9 @@
     "queueWriteCallers packages/shared/alm/receipt-record/al-receipt-record-worker.ts#releaseALReceiptRecordWork": {
       "class": "downstream-work"
     },
+    "queueWriteCallers packages/shared/alm/work/al-work-claim-leases.ts#ALWorkClaimLeases.renew": {
+      "class": "downstream-work"
+    },
     "queueWriteCallers packages/shared/alm/work/al-work-loop.ts#ALWorkLoop.claimExpedited": {
       "class": "downstream-work"
     },
@@ -372,6 +375,12 @@
       "stores": ["alm-inbound-admission", "alm-outbound-admission", "alm-receipt-record"],
       "count": 1,
       "methods": ["releaseEntries"]
+    },
+    "queueWriteCallers packages/shared/alm/work/al-work-queue-port.ts#renewALWorkLeases": {
+      "class": "transport-direct",
+      "stores": ["alm-inbound-admission", "alm-outbound-admission", "alm-receipt-record"],
+      "count": 1,
+      "methods": ["renewReservations"]
     },
     "queueWriteCallers packages/shared/alm/work/al-work-queue-port.ts#reserveALWorkTimeouts": {
       "class": "transport-direct",
