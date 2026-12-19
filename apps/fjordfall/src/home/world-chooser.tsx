@@ -2,6 +2,7 @@ import { X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { Adventures, FeaturedAdventures } from '../games/adventures.tsx';
+import { littleFjordVillage } from '../games/little-fjord-village.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
 import { useResidentChoice } from '../terrain/resident-choice.tsx';
 import { residentFor } from '../terrain/residents.ts';
@@ -179,9 +180,9 @@ function PlayChoices(
 ) {
     const residents = useResidentChoice();
     const view = studio.snapshot();
-    function explore(build: typeof nordicWalk | typeof secretIslands) {
+    function explore(build: typeof nordicWalk | typeof secretIslands | typeof littleFjordVillage) {
         const world = build(studio.nextId());
-        open({ ...world, name: projectName(world.name, view.worlds) }, false);
+        open({ ...world, name: projectName(world.name, view.worlds) }, build === littleFjordVillage && residents.meet);
     }
     const design = detail === 'Design';
     return (
@@ -222,6 +223,13 @@ function PlayChoices(
                                 onClick={(e) => visit('Trails', e.currentTarget)}
                             >
                                 Discovery trails
+                            </button>
+                            <button
+                                className="island-start"
+                                disabled={locked}
+                                onClick={() => explore(littleFjordVillage)}
+                            >
+                                Little Fjord Village
                             </button>
                             <button className="island-start" disabled={locked} onClick={() => explore(nordicWalk)}>
                                 Follow the stream

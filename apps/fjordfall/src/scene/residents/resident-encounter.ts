@@ -2,11 +2,13 @@ import * as THREE from 'three';
 
 import type { ThreeRigidModels } from '../../../../../packages/game-assets/three/three-rigid-models.ts';
 
+import { isLittleFjordVillage } from '../../games/little-fjord-village.ts';
 import type { PlayFrame } from '../../play/solo-play.ts';
 import type { FjordWorld, GroundPoint } from '../../world/fjord-world.ts';
 import type { CreationMesh } from '../creations/creation-mesh.ts';
 import { Butterfly } from '../face/butterfly.ts';
 import { hitsVisibleActor } from '../hits-visible-actor.ts';
+import { BasketDelivery } from './basket-delivery.ts';
 import { GuestPlacement } from './guest-placement.ts';
 import { PipKettle } from './pip-kettle.ts';
 import { ResidentActor } from './resident-actor.ts';
@@ -27,6 +29,7 @@ export class ResidentEncounter {
     private readonly target = new THREE.Vector3();
     private readonly visit: GuestPlacement;
     private readonly site: ResidentSite;
+    private readonly basket?: BasketDelivery;
     private copyId?: string;
     private lastTick = 0;
     private glanceUntil?: number;
@@ -46,6 +49,10 @@ export class ResidentEncounter {
         this.actor = name === 'Pip' ? new PipKettle() : new ResidentActor(name);
         this.root.add(this.actor.root);
         if (name === 'Pip') {
+            if (isLittleFjordVillage(world)) {
+                this.basket = new BasketDelivery(world);
+                this.root.add(this.basket);
+            }
             this.butterfly = new Butterfly();
             this.butterfly.scale.setScalar(.065);
             this.root.add(this.butterfly);
@@ -71,6 +78,15 @@ export class ResidentEncounter {
         const { tick, camera } = frame;
         const { reduced, walker } = view;
         const crossingMetres = this.visit.place(this.root, frame, reduced);
+        if (this.basket && this.butterfly) {
+            this.basket.visible = crossingMetres === undefined;
+            if (this.basket.visible) {
+                this.butterfly.visible = false;
+                this.approach = this.basket.place(this.root, frame, view) ? tick : undefined;
+                this.actor.face.glance(this.basket.destination, tick, reduced);
+                return;
+            }
+        }
         const home = crossingMetres === undefined;
         if (home) {
             this.greet(frame, walker);
@@ -148,6 +164,7 @@ export class ResidentEncounter {
     dispose() {
         this.root.removeFromParent();
         this.actor?.dispose();
+        this.basket?.dispose();
         this.butterfly?.dispose();
     }
 }

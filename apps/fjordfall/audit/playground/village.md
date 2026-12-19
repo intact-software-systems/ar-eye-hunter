@@ -38,3 +38,22 @@ One found the vessel silhouette weak. The other missed the taxi driver.
 Neither could infer the bridge trigger or delivery from this view.
 Prioritise a clear view of the landing and an on-request explanation of
 missing support. Keep feedback away from the moving parcel.
+
+## 2A · A basket for the market
+
+![Pip waits, walks across a plank and sets down the basket at both widths](crossing.jpg)
+
+Choose world → Little Fjord Village creates an independent editable
+harbour. The ordinary drawing route starts with Quick build → Draw a
+creation or Place from library. Return to Quick build → Village to
+centre a suitable object with Use as crossing or lay a starter plank.
+Geometry decides whether Pip can walk. An existing drawing can work
+without a label. Turning off residents hides the visit. The basket belongs
+to Pip's solo visit and leaves no inventory or score.
+
+The original phone build failed at the missing destination. The replay
+passed on 320 and 390 in WebKit including Undo, Redo and an offline
+export after reload. Four unit checks cover geometry, a stranded walker
+and one delivery. Review identified the turns at the banks and the need
+to watch moving obstacles. We now check the whole turn and the live
+position of moving solids. The route stays within the wooden approaches.

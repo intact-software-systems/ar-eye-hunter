@@ -8,6 +8,7 @@ import type { Studio } from '../../world/studio.ts';
 import { NewIdea } from '../encounters/draw-together.tsx';
 import type { PlayerInput } from '../input/player-input.ts';
 import { IdeasHere } from './ideas-here.tsx';
+import { VillageTools } from './village-tools.tsx';
 import './quick-build.css';
 
 interface Props {
@@ -161,6 +162,7 @@ export function QuickBuild({ studio, input, remember }: Props) {
                                 Draw a creation
                             </button>
                             <button onClick={() => showLibrary(true)}>Place from library</button>
+                            <VillageTools studio={studio} remember={remember} close={() => dialog.current?.close('')} />
                             <button onClick={() => dialog.current?.close('terrain')}>Edit terrain</button>
                             <button onClick={() => offer(remember())}>Ideas here</button>
                         </>
