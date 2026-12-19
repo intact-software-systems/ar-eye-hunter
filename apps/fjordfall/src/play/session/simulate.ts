@@ -63,6 +63,9 @@ export function simulate(session: SimulationState, { elapsedSeconds, inputs, sol
             });
         }
         for (const player of players) {
+            if (session.loose.active) {
+                player.clearEdges();
+            }
             player.interactWith({ ...session.space(), inventions: soloSandbox }, session.tick);
         }
         advanceObjectsAndRules(session, players, { steering: solo?.steering, inventions: soloSandbox });
@@ -112,6 +115,7 @@ function advanceObjectsAndRules(
         }
     }
     if (inventions) {
+        session.loose.advance();
         session.pulley.advance();
         session.factory?.advance(session.space());
         const message = moveTransports(session.space(), session.tick);

@@ -98,6 +98,24 @@ function presentSolo(
             };
         }
     }
+    if (session.loose.active) {
+        display = { ...display, prompt: '' };
+    }
+    const rolling = session.loose.rolling;
+    if (rolling) {
+        display = { ...display, rolling };
+    }
+    if (!view && player?.held) {
+        const { width, height, depth } = player.held.bounds;
+        const hand = player.thirdPerson
+            ? undefined
+            : { id: player.held.item.id, diameter: Math.hypot(width, height, depth), height };
+        const landing = session.loose.landing;
+        const camera = landing && hand
+            ? { ...display.camera, pitch: Math.min(display.camera.pitch, -.44) }
+            : display.camera;
+        display = { ...display, hand, landing, camera };
+    }
     if (session.shellBank) {
         display = { ...display, shellBank: true, branchLift: session.branch?.lift };
         if (

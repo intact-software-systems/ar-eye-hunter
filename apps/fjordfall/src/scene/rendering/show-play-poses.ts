@@ -1,10 +1,11 @@
+import { Vector3 } from 'three';
 import { physicsFor } from '../../play/physics/material-physics.ts';
-import type { PlayFrame } from '../../play/solo-play.ts';
+import type { SoloFrame } from '../../play/solo-play.ts';
 import { firstPersonRadius } from '../camera/camera-fit.ts';
 import { meetingFocus, meetingTicks, reactionAtTick } from '../companion-reaction.ts';
 
 import type { SceneStage } from './scene-stage.ts';
-export function showPlayPoses(stage: SceneStage, frame: PlayFrame, focus: string | undefined) {
+export function showPlayPoses(stage: SceneStage, frame: SoloFrame, focus: string | undefined) {
     for (const entry of stage.objects.values()) {
         entry.root.visible = false;
     }
@@ -24,6 +25,23 @@ export function showPlayPoses(stage: SceneStage, frame: PlayFrame, focus: string
         mesh.scale.setScalar(entry.item.scale ?? 1);
         mesh.rotation.set(pose.rx, pose.yaw, pose.rz, 'YXZ');
         entry.play({ pose, tick: frame.tick, reduced: stage.reducedMotion.matches, terrain: stage.terrain });
+        if (frame.hand?.id === pose.id) {
+            const hand = frame.hand;
+            const half = Math.tan(stage.camera.fov * Math.PI / 360) * .42;
+            const size = .45 * half * Math.min(1, stage.camera.aspect);
+            const shrink = size / hand.diameter;
+            mesh.scale.multiplyScalar(shrink);
+            mesh.position.set(.57 * half * stage.camera.aspect, -.39 * half, -.42).applyQuaternion(
+                stage.camera.quaternion
+            ).add(stage.camera.position);
+            mesh.position.y -= hand.height * shrink / 2;
+        }
+        if (frame.rolling?.id === pose.id && !stage.reducedMotion.matches) {
+            const { angle, direction, radius } = frame.rolling;
+            mesh.rotateOnWorldAxis(new Vector3(-Math.cos(direction), 0, Math.sin(direction)), angle);
+            mesh.position.y += radius;
+            mesh.translateY(-radius);
+        }
         if (stage.lighthouse && pose.id === 'lighthouse') {
             stage.lighthouse.play({
                 powered: pose.lit,
@@ -44,6 +62,12 @@ export function showPlayPoses(stage: SceneStage, frame: PlayFrame, focus: string
         else if (pose.lit && !stage.reducedMotion.matches) {
             stage.lamps.lightDrawing(pose, entry.item.light);
         }
+    }
+    if (frame.landing) {
+        const { x, z, bottom, width, height, depth } = frame.landing;
+        stage.selection.visible = true;
+        stage.selection.box.min.set(x - width / 2, bottom + .01, z - depth / 2);
+        stage.selection.box.max.set(x + width / 2, bottom + height, z + depth / 2);
     }
     showCabins(stage, frame.tick);
     showGreetings(stage, frame.tick);

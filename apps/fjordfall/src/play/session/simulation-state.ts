@@ -15,6 +15,7 @@ import type {
 } from '../../world/fjord-world.ts';
 import { Participant, step } from '../participant.ts';
 import type { FallenBranch } from '../physics/fallen-branch.ts';
+import { LooseToys } from '../physics/loose-toys.ts';
 import { MachineTrial } from '../physics/machine-trial.ts';
 import { computePlaySpace } from '../physics/play-space.ts';
 import { Pulley } from '../physics/pulley.ts';
@@ -33,6 +34,7 @@ import { createPlayObjects } from './create-play-objects.ts';
 export class SimulationState {
     shellBank?: boolean;
     branch?: FallenBranch;
+    readonly loose = new LooseToys(this);
     readonly pulley = new Pulley(this);
     readonly factory?: ShellFactory;
     readonly invitation: ResidentInvitation;

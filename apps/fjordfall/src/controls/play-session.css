@@ -548,3 +548,38 @@ dialog.play-options[open] {
 }
 .keep-crossing[open] { display: grid; gap: 8px; }
 .keep-crossing p { margin: 4px 0; }
+
+.play .hud.bottom.loose-toy {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: min(192px, 58vw);
+}
+
+.play .hud.bottom.loose-toy button {
+    min-width: 0;
+    min-height: 44px;
+    padding: 4px;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.play .loose-toy > button:last-child {
+    grid-column: span 2;
+}
+
+.play .loose-toy .restore-tower {
+    grid-column: 1 / -1;
+}
+
+.play .loose-toy .control-label {
+    display: none;
+}
+
+.play .loose-toy .compact-action {
+    display: grid;
+    justify-items: center;
+}
+
+.play .hud.bottom.loose-toy > button.primary:not(:hover) {
+    background: var(--ui-primary, var(--mint));
+}

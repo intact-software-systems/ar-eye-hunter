@@ -22,6 +22,7 @@ import { nearestVisible } from './nearest-interaction.ts';
 import { defaultWalkingPitch, Participant } from './participant.ts';
 import type { CartPose } from './physics/cart.ts';
 import { branchFits, FallenBranch } from './physics/fallen-branch.ts';
+import type { LooseToys } from './physics/loose-toys.ts';
 import type { Pulley } from './physics/pulley.ts';
 import { resolveSpawn } from './physics/walking-position.ts';
 import type { PlayObject } from './play-object.ts';
@@ -94,6 +95,9 @@ export interface PlayFrame {
 }
 
 export interface SoloFrame extends PlayFrame {
+    readonly landing?: LooseToys['landing'];
+    readonly rolling?: LooseToys['rolling'];
+    readonly hand?: { readonly id: string; readonly diameter: number; readonly height: number; };
     readonly shellBank?: true;
     readonly branchLift?: number;
     readonly poses: readonly (Pose & {
@@ -433,13 +437,17 @@ export class SoloPlay {
         this.session.meal = FishMeal.start(this.session.byId.get(id), this.session.space(), this.session.tick);
         return !!this.session.meal;
     }
+    get loose() {
+        return this.session.loose;
+    }
     get whaleCabin() {
         return whaleCabin(this.session);
     }
     focus() {
         const player = this.session.players.get('solo');
         if (
-            !player || player.driver || player.spectating || player.held || this.session.previewId || this.session.game
+            this.loose.active || !player || player.driver || player.spectating || player.held ||
+            this.session.previewId || this.session.game
         ) {
             return;
         }

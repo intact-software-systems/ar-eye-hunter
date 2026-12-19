@@ -56,6 +56,9 @@ export class Participant {
     get held() {
         return this.carrying?.target;
     }
+    get carryOrigin() {
+        return this.carrying?.origin;
+    }
     pickUp(target: PlayObject) {
         const { box, floor, altitude, placementHeight } = target;
         this.carrying = { target, origin: { box, floor, altitude, placementHeight } };
@@ -233,8 +236,15 @@ export class Participant {
             return;
         }
         target.floor = floor;
-        target.heldBy = '';
+        this.releaseHeld();
         target.altitude = 0;
+    }
+    releaseHeld() {
+        const target = this.held;
+        if (!target) {
+            return;
+        }
+        target.heldBy = '';
         this.carrying = undefined;
     }
 

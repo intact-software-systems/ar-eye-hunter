@@ -33,3 +33,33 @@ redo, offline recovery, and a flyer and swimmer with independent names
 in the same Archipelago. The app type check passed.
 
 ![A dragon tries swimming](paddle.png)
+
+## Pick it up · 4C
+
+The mill bucket filled the centre of the first-person view. A loose toy
+offered only Drop. The mill replay now checks that a small drawing sits
+below eye level in first person while its simulation pose stays intact.
+Switching cameras shows the full drawing.
+
+In solo free play, pick up a solid drawing without its own movement.
+**Place** snaps to a nearby toy or sets it down. **Roll** slows as it
+travels. **Toss** follows an arc. The mint outline marks the intended
+destination. A blocked destination leaves the drawing in hand. Obstacles
+along the path can stop it early. The same swept collision and settling
+rules handle inventions and toys.
+
+**Undo release** returns the toy to your hand. Pick up a tower's support
+and the blocks fall. While holding that support, use **Undo tower** to
+restore the stack if its old space is clear. These actions last for the
+current visit. They leave the saved world unchanged.
+
+The first simulation checks caught an immediate second grab, a lingering
+focus box in flight and a stack that stayed down after Undo. A six-block
+support also stopped the toy against its side. Placement now raises the
+toy before sliding it across. Six focused cases passed, including both
+tower heights. WebKit at 320 × 568 showed the camera label wrapping and a
+dark action on a dark background. The camera icon and mint primary button
+kept the action legible in the retest.
+
+![Aim a toss on a small phone](toy-aim.png)
+![After the toss the outline is gone and Undo is available](toy-tossed.png)

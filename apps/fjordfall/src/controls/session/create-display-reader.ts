@@ -131,6 +131,7 @@ export function createDisplayReader(playback: Playback) {
         display.companionGuide = guide(frame);
         display.shore = shore?.(frame);
         if (sandbox && !input.view && !display.shore) {
+            display.loose = sandbox.loose.control;
             display.whaleCabin = sandbox.whaleCabin;
             if (display.whaleCabin?.place === 'dock') {
                 display.prompt = 'Drive whale';

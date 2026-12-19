@@ -9,6 +9,7 @@ import {
 
 import { activeGait } from '../../abilities/travel-design.ts';
 import { actionLabelKey } from '../../play/action-label.ts';
+import { toyMoves } from '../../play/physics/loose-toys.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import type { PlayerInput } from '../input/player-input.ts';
 import type { Display } from '../use-play-session.ts';
@@ -59,6 +60,33 @@ export function ActionButtons(props: ActionButtonsProps) {
 }
 
 function AvatarActions({ input, hud, occupied, flight, context }: ActionButtonsProps) {
+    const loose = hud.loose;
+    if (loose?.mode) {
+        return (
+            <div className="hud bottom loose-toy">
+                {loose.restore && <button className="restore-tower" onClick={loose.restore}>Undo tower</button>}
+                {toyMoves.map((mode) => (
+                    <button
+                        key={mode}
+                        aria-pressed={loose.mode === mode}
+                        onClick={() => loose.choose(mode)}
+                    >
+                        {mode}
+                    </button>
+                ))}
+                {actionButton(input, 'KeyC', 'Camera')}
+                <button className="primary" disabled={!loose.ready} onClick={loose.release}>
+                    {!loose.ready
+                        ? 'Find space'
+                        : loose.base
+                        ? 'Stack on ' + loose.base
+                        : loose.mode === 'Place'
+                        ? 'Place here'
+                        : loose.mode + ' now'}
+                </button>
+            </div>
+        );
+    }
     const storageKey = context ? actionLabelKey(context.worldId, context.item) : '';
     const vehicle = occupied?.abilities;
     const { flying, pedal } = resolveVehicleControls(occupied);
@@ -74,6 +102,7 @@ function AvatarActions({ input, hud, occupied, flight, context }: ActionButtonsP
                 {driving && horn && actionButton(input, 'KeyH', hud.game?.hornLabel ?? 'Honk')}
                 {driving && lights && actionButton(input, 'KeyF', 'Lights')}
             </div>
+            {loose?.undo && <button onClick={loose.undo}>Undo release</button>}
             {flight && <button onClick={flight}>Free flight</button>}
             {hud.whaleCabin && (
                 <button onClick={hud.whaleCabin.use}>
