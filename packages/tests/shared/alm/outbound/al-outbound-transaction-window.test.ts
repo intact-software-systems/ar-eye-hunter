@@ -127,6 +127,7 @@ function toOtherLaneScope(
  */
 async function measureWindows(timings: IndexedDbTransactionTimings | undefined, clock: ManualClock): Promise<MeasuredWindows> {
     const events: ALOutboundRuntimeDiagnosticsEvent[] = [];
+    let hintPlanTransaction: (() => void) | undefined;
     const stores = createDefaultOutboundTestStores();
     const runtime = createDefaultOutboundTestRuntime({
         // The durable pair carries the page's recorder, as an IndexedDB pair of a page with diagnostics on does.
@@ -134,7 +135,11 @@ async function measureWindows(timings: IndexedDbTransactionTimings | undefined, 
         nowMs: () => clock.nowMs,
         workNowMs: () => clock.nowMs,
         planOutgoingMessage: toPlan,
-        planRepairMessage: async (msg) => toPlan(msg),
+        planRepairMessage: async (msg) => {
+            // The hint's repair plan opens a read before its dispatch starts: the hint's window holds it.
+            hintPlanTransaction?.();
+            return toPlan(msg);
+        },
         diagnostics: (event) => events.push(event),
         sendPreparedMessage: async () => ({ status: 'sent', submissionAttempted: true })
     });
@@ -152,6 +157,10 @@ async function measureWindows(timings: IndexedDbTransactionTimings | undefined, 
             clock.nowMs += 1;
             return await readWithin(read);
         });
+        hintPlanTransaction = () => {
+            db.transaction('repair-plan', 'readonly');
+            clock.nowMs += 1;
+        };
     }
     // The admission starts ADMISSION_STARTS_AFTER_MS after the other lane's read opened.
     clock.nowMs += ADMISSION_STARTS_AFTER_MS;
@@ -192,7 +201,7 @@ describe('the IndexedDB transaction window of an outbound step', () => {
         expect(Object.keys(admission).at(-1)).toBe('transactionWindow');
     });
 
-    it('states it last on a repair dispatch\'s commit, and on no other commit', async () => {
+    it('states it last on a repair dispatch\'s commit, from the start of the hint\'s run, and on no other commit', async () => {
         const clock = { nowMs: Date.now() };
         const timings = new IndexedDbTransactionTimings({ nowMs: () => clock.nowMs, capacity: 64 });
         const { repairDispatch, sends } = await measureWindows(timings, clock);
@@ -201,7 +210,9 @@ describe('the IndexedDB transaction window of an outbound step', () => {
             truncated: false,
             scopes: [
                 { owner: 'other-lane', storeNames: ['entries'], openAtStartCount: 1 },
-                { owner: 'other-lane', storeNames: ['alm-work'], openAtStartCount: 1 }
+                { owner: 'other-lane', storeNames: ['alm-work'], openAtStartCount: 1 },
+                // Opened by the hint's run before its dispatch: inside the window, which starts at the hint's run.
+                { owner: 'other-lane', storeNames: ['repair-plan'], transactionCount: 1, openAtStartCount: 0 }
             ]
         });
         expect(Object.keys(repairDispatch).at(-1)).toBe('transactionWindow');
