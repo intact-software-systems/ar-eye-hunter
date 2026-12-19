@@ -1,7 +1,6 @@
 import { PSqlFragment } from '@shared-server/postgres/p-sql-fragment.ts';
 import type { PSqlExecutorCounters, PSqlParameter, PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 
-import { PostgresOperationDeadline } from './postgres-operation-deadline.ts';
 import type { PostgresStatementCensus } from './postgres-statement-census.ts';
 
 /** postgres.js sends an unprepared statement unnamed, which PostgreSQL plans with its parameters on each execution. */
@@ -27,14 +26,9 @@ export interface PostgresTransactionSqlSource extends PostgresSqlSource {
     savepoint<T>(write: (transaction: PostgresTransactionSqlSource) => Promise<T>): Promise<T>;
 }
 
-export interface PostgresReservedSqlSource extends PostgresSqlSource {
-    batch<Setting, Result>(queries: [PromiseLike<Setting>, PromiseLike<Result>]): Promise<[Setting, Result]>;
-    release(): void;
-}
-
 export interface PostgresSqlClientSource extends PostgresSqlSource {
-    reserve(): Promise<PostgresReservedSqlSource>;
     begin<T>(write: (transaction: PostgresTransactionSqlSource) => Promise<T>): Promise<T>;
+    notify(channel: string, payload: string): Promise<void | object>;
     listen(
         channel: string,
         onMessage: (payload: string) => void | Promise<void>,
@@ -91,24 +85,19 @@ interface PostgresCountingSql {
 /** The census, when given, records every statement of the client and of the transactions it opens. */
 export function createPostgresSqlClient(
     client: PostgresSqlClientSource,
-    census: PostgresStatementCensus | undefined,
-    operationTimeoutMs: number
+    census: PostgresStatementCensus | undefined
 ): PostgresSql {
     const recording: PostgresStatementRecording = { counters: { statements: 0, executorWaitMs: 0 }, census };
-    async function begin<T>(write: (transaction: PSqlSql) => Promise<T>): Promise<T> {
-        const deadline = new PostgresOperationDeadline(operationTimeoutMs);
-        return deadline.run(client, (transaction) => write(createTransactionSql(transaction, recording, deadline)));
-    }
-    const sql = createCountingSql({
-        source: client,
-        recording,
-        startPlannedStatement: startUnpreparedStatement,
-        run: (execute) => new PostgresOperationDeadline(operationTimeoutMs).runStatement(client, execute)
-    });
+    const sql = createCountingSql(client, recording, startUnpreparedStatement);
     return Object.assign(sql, {
-        begin,
+        begin: async <T>(write: (transaction: PSqlSql) => Promise<T>): Promise<T> =>
+            await unwrapTransactionResult(
+                client.begin(async (transaction) => ({
+                    value: await write(createTransactionSql(transaction, recording))
+                }))
+            ),
         getExecutorCounters: (): PSqlExecutorCounters => ({ ...recording.counters }),
-        notify: (channel: string, payload: string) => sql<object>`select pg_notify(${channel}, ${payload})`,
+        notify: (channel: string, payload: string) => client.notify(channel, payload),
         listen: (channel: string, onMessage: (payload: string) => void | Promise<void>, onSubscribed?: () => void) =>
             client.listen(channel, (payload) => {
                 // postgres.js ignores returned promises. A failed delivery must stay local to this notification.
@@ -135,18 +124,12 @@ async function deliverPostgresNotification(
 
 function createTransactionSql(
     transaction: PostgresTransactionSqlSource,
-    recording: PostgresStatementRecording,
-    deadline: PostgresOperationDeadline
+    recording: PostgresStatementRecording
 ): PostgresTransactionSql {
-    const sql = createCountingSql({
-        source: transaction,
-        recording,
-        startPlannedStatement: startCustomPlannedStatement,
-        run: (execute) => deadline.execute(transaction, execute)
-    });
+    const sql = createCountingSql(transaction, recording, startCustomPlannedStatement);
     const savepoint = async <T>(write: (nested: PSqlSql) => Promise<T>): Promise<T> =>
         await unwrapTransactionResult(
-            transaction.savepoint(async (nested) => ({ value: await write(createTransactionSql(nested, recording, deadline)) }))
+            transaction.savepoint(async (nested) => ({ value: await write(createTransactionSql(nested, recording)) }))
         );
     return Object.assign(sql, {
         begin: savepoint,
@@ -163,15 +146,11 @@ async function unwrapTransactionResult<T>(result: Promise<Readonly<{ value: T; }
     return (await result).value;
 }
 
-interface CreateCountingSqlInput {
-    readonly source: PostgresSqlSource;
-    readonly recording: PostgresStatementRecording;
-    readonly startPlannedStatement: PostgresPlannedStatementStart;
-    readonly run: <T>(execute: (connection: PostgresSqlSource) => PromiseLike<T>) => Promise<T>;
-}
-
-function createCountingSql(input: CreateCountingSqlInput): PostgresCountingSql {
-    const { source, recording, startPlannedStatement, run } = input;
+function createCountingSql(
+    source: PostgresSqlSource,
+    recording: PostgresStatementRecording,
+    startPlannedStatement: PostgresPlannedStatementStart
+): PostgresCountingSql {
     const { counters, census } = recording;
     function sql<Result>(strings: TemplateStringsArray, ...values: readonly PSqlParameter[]): Promise<Result>;
     function sql(values: readonly PSqlParameter[]): object;
@@ -185,10 +164,10 @@ function createCountingSql(input: CreateCountingSqlInput): PostgresCountingSql {
         counters.statements += 1;
         const calledAt = performance.now();
         const text = PSqlFragment.getPlannedPerExecutionText(stringsOrValues);
-        const pending = run((connection) => text === undefined
-            ? connection<Result>(stringsOrValues, ...values)
-            : startPlannedStatement<Result>(connection, { strings: stringsOrValues, text, values }));
-        return pending.finally(() => {
+        const pending = text === undefined
+            ? source<Result>(stringsOrValues, ...values)
+            : startPlannedStatement<Result>(source, { strings: stringsOrValues, text, values });
+        return Promise.resolve(pending).finally(() => {
             const executorWaitMs = performance.now() - calledAt;
             counters.executorWaitMs += executorWaitMs;
             census?.record({ strings: stringsOrValues, values, executorWaitMs });
@@ -199,7 +178,7 @@ function createCountingSql(input: CreateCountingSqlInput): PostgresCountingSql {
 
 /**
  * postgres.js sends an unprepared statement with parameters as two round trips, a describe and then the execution; in
- * the single-statement path it never leaves a plan-cache setting behind.
+ * auto-commit there is no transaction a plan-cache setting could be scoped to.
  */
 function startUnpreparedStatement<Result>(
     source: PostgresSqlSource,

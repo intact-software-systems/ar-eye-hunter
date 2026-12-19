@@ -26,7 +26,8 @@ export interface Relay {
     readonly response: number;
 }
 
-// Confirm the route against the driver flags of the matched query.
+// Only single-query relays reach this join. Confirm the operation against
+// that exact query's driver flags before attributing its wait to a treatment.
 function route(relay: Relay, row: QueryDispatch): Assignment['route'] {
     if (relay.operation === 'local-send' && row.generationRead && row.reserved !== null) {
         return row.reserved ? 'localReserved' : 'localShared';
@@ -45,8 +46,7 @@ interface QueryObservations {
 export function correlateQuery(observations: QueryObservations, relay: Relay): QueryDispatch | undefined {
     const row = observations.queries.get(relay.key);
     if (
-        row && observations.relays.get(relay.key)?.length === 1 &&
-        row.at >= relay.earliestCompletion + Math.floor(row.leaseWaitMs ?? 0) &&
+        row && observations.relays.get(relay.key)?.length === 1 && row.at >= relay.earliestCompletion &&
         row.at <= relay.at
     ) {
         return row;
@@ -81,9 +81,7 @@ export function computeAssignments(
         }
         // A query can already have a connection when dispatch returns while the driver
         // still defers its send. Count that tail only once, entirely after assignment.
-        // A reserved batch acquires its connection before the driver starts timing the query.
-        const preSendMs = relay.preSend + (row.leaseWaitMs ?? 0);
-        const returned = (row.leaseWaitMs ?? relay.preSend) - (row.deferredMs ?? 0);
+        const returned = row.deferredMs === null ? relay.preSend : relay.preSend - row.deferredMs;
         const beforeDeferralMs = Math.min(row.assignmentMs, returned);
         if (row.wait && row.deferredMs !== null && row.assignmentMs < returned) {
             continue;
@@ -94,10 +92,10 @@ export function computeAssignments(
             ordinal: dispatch.ordinal,
             ahead: row.ahead,
             transactionPick: row.transactionPick,
-            preSendMs,
+            preSendMs: relay.preSend,
             beforeDeferralMs,
             deferredToAssignmentMs: row.assignmentMs - beforeDeferralMs,
-            assignedToSendMs: preSendMs - row.assignmentMs,
+            assignedToSendMs: relay.preSend - row.assignmentMs,
             waiting: wait?.waiting ?? null,
             fullyLeased: wait?.fullyLeased ?? null
         });

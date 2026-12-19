@@ -26,7 +26,6 @@ export async function createPostgresWsReplica(input: PostgresWsReplicaInput): Pr
     const lifecycle = await createDefaultApiV1DatabaseLifecycle({
         database: {
             mode: 'postgres',
-            operationTimeoutMs: 20_000,
             url: requirePostgresDatabaseUrl(),
             schemaInitialization: 'disabled',
             pubSub: 'disabled',

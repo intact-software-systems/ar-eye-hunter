@@ -1,6 +1,5 @@
 import { createDefaultBackgroundTimers, type Timers } from '@shared/resilience/timers.ts';
 
-import { PostgresDeadlineError } from '../../../../postgres/postgres-deadline-error.ts';
 import type {
     RtcTopologyReplayCursorRetirementInput,
     RtcTopologyReplayCursorRetirementResult,
@@ -175,10 +174,6 @@ export class RtcTopologyDeliveryStreamService {
         }
         catch (error) {
             if (this.#stopped || this.#fenceIfExpired()) {
-                return;
-            }
-            // Only a confirmed abort can wait for the next heartbeat. Leave the last confirmed deadline armed.
-            if (error instanceof PostgresDeadlineError && error.outcome === 'aborted') {
                 return;
             }
             this.stop();

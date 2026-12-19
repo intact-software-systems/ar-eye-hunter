@@ -147,7 +147,6 @@ it('attributes only the single renewal query across concurrent completion contex
             return { status: 'registered', stream };
         },
         async renewStreamLease() {
-            bindRenewalQuery()?.({ poolMax: null, reserved: null, assignmentMs: null, waiting: null, queryPreSendMs: 1, queryResponseMs: 1, queryCompletionMs: 1 });
             captures.push(bindRenewalQuery());
             if (captures.length === 2) {
                 captures.push(bindRenewalQuery());
@@ -161,28 +160,12 @@ it('attributes only the single renewal query across concurrent completion contex
     const second = repository.renewStreamLease(input);
     expect(bindRenewalQuery()).toBeUndefined();
     for (const [index, finish] of captures.entries()) {
-        finish?.({
-            poolMax: 5,
-            reserved: false,
-            assignmentMs: null,
-            waiting: 375,
-            queryPreSendMs: index + 2,
-            queryResponseMs: 6,
-            queryCompletionMs: 4
-        }, 627);
+        finish?.({ poolMax: 5, reserved: true, assignmentMs: null, waiting: null, queryPreSendMs: index + 2, queryResponseMs: 6, queryCompletionMs: 4 });
     }
     complete.resolve();
     await Promise.all([first, second]);
     const lines = readFileSync(join(directory, 'topology-health.jsonl'), 'utf8').trim().split('\n');
     const rows = lines.map((line) => JSON.parse(line)).filter((row) => row.status === 'renewed');
-    expect(rows[0]).toMatchObject({
-        poolMax: 5,
-        reserved: false,
-        assignmentMs: 627,
-        waiting: 375,
-        queryPreSendMs: 629,
-        queryResponseMs: 6,
-        queryCompletionMs: 4
-    });
+    expect(rows[0]).toMatchObject({ poolMax: 5, reserved: true, queryPreSendMs: 2, queryResponseMs: 6, queryCompletionMs: 4 });
     expect(rows[1]).not.toHaveProperty('queryPreSendMs');
 });

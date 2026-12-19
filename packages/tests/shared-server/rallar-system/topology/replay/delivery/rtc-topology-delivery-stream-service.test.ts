@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import { PostgresDeadlineError } from '@shared-server/postgres/postgres-deadline-error.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 
 import type {
@@ -239,66 +238,23 @@ describe('RTC topology delivery stream service', () => {
             expect(timers.pendingDueTimes()).toEqual([]);
         });
 
-        it('retains the original deadline on a confirmed abort and accepts the next heartbeat', async () => {
+        it('fences once when renewal outcome is uncertain', async () => {
+            const failure = new Error('database connection reset');
             const timers = createTimers();
             const scheduler = createScheduler([]);
-            const repository = createRepository({
-                renewStreamLease: renewInOrder([Promise.reject(new PostgresDeadlineError('aborted')), renewedAnswer()])
-            });
+            const renewals = [Promise.reject<RtcTopologyDeliveryStreamLeaseRenewalResult>(failure)];
+            const repository = createRepository({ renewStreamLease: renewInOrder(renewals) });
             const healthFailures: Error[] = [];
             const service = createService({ repository, scheduler, timers, healthFailures });
             await service.start();
 
-            timers.advanceTo(HEARTBEAT);
+            timers.advanceTo(10_000);
             await scheduler.run(HEARTBEAT);
-            expect(timers.pendingDueTimes()).toEqual([LEASE]);
-            timers.advanceTo(2 * HEARTBEAT);
-            await scheduler.run(HEARTBEAT);
-            expect(timers.pendingDueTimes()).toEqual([LEASE + 2 * HEARTBEAT]);
-            expect(healthFailures).toEqual([]);
+            timers.advanceTo(10 * LEASE);
+
+            expect(healthFailures).toEqual([failure]);
+            expect(scheduler.cancelledIntervals()).toEqual([HEARTBEAT, COMPACTION]);
         });
-
-        it('fences on the original deadline if all heartbeats time out', async () => {
-            const timers = createTimers();
-            const scheduler = createScheduler([]);
-            const repository = createRepository({
-                renewStreamLease: async () => {
-                    throw new PostgresDeadlineError('aborted');
-                }
-            });
-            const healthFailures: Error[] = [];
-            const service = createService({ repository, scheduler, timers, healthFailures });
-            await service.start();
-
-            for (let tick = HEARTBEAT; tick < LEASE; tick += HEARTBEAT) {
-                timers.advanceTo(tick);
-                await scheduler.run(HEARTBEAT);
-            }
-            expect(healthFailures).toEqual([]);
-            timers.advanceTo(LEASE);
-            expect(healthFailures).toHaveLength(1);
-            expect(healthFailures[0]).toBeInstanceOf(RtcTopologyDeliveryLeaseLostError);
-        });
-
-        it.each([new Error('database connection reset'), new PostgresDeadlineError('unknown')])(
-            'fences once when renewal outcome is uncertain (%s)',
-            async (failure) => {
-                const timers = createTimers();
-                const scheduler = createScheduler([]);
-                const renewals = [Promise.reject<RtcTopologyDeliveryStreamLeaseRenewalResult>(failure)];
-                const repository = createRepository({ renewStreamLease: renewInOrder(renewals) });
-                const healthFailures: Error[] = [];
-                const service = createService({ repository, scheduler, timers, healthFailures });
-                await service.start();
-
-                timers.advanceTo(10_000);
-                await scheduler.run(HEARTBEAT);
-                timers.advanceTo(10 * LEASE);
-
-                expect(healthFailures).toEqual([failure]);
-                expect(scheduler.cancelledIntervals()).toEqual([HEARTBEAT, COMPACTION]);
-            }
-        );
 
         it('moves the deadline with each answered renewal, counted from its send', async () => {
             const timers = createTimers();

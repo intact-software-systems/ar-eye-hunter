@@ -1,14 +1,11 @@
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import {
     generationReads,
-    batchAdmissions,
-    recordLeaseAssignment,
     readReservationMode,
     renewalRoutes,
     reservedReads,
     rtcDelivery,
-    RtcPoolReservation,
-    withRtcStatement
+    RtcPoolReservation
 } from '../../../apps/rallar-black-box/scripts/postgres-observation/rtc-pool-reservation.ts';
 const select = 'select selector.selector_ordinal::int as selector_ordinal, 1 from runtime_state_store entry';
 const env = { RALLAR_BLACK_BOX_SCHEDULING_DELAY: 'dispatch-control', RALLAR_BLACK_BOX_RTC_RESERVE: '1' };
@@ -144,62 +141,4 @@ it('records unreserved renewals and rejects a protected single-slot pool', () =>
     expect(new RtcPoolReservation(acquire, 5, 'shared').route(query, renewal)).toBe(false);
     expect(renewalRoutes.get(query.trace)).toEqual({ poolMax: 5, reserved: false });
     expect(() => new RtcPoolReservation(acquire, 1, 'renewal').route(query, renewal)).toThrow(/at least two/);
-});
-
-it('pairs a two-statement batch with the original admission and application SQL on the same slot', () => {
-    const reservation = new RtcPoolReservation(async () => {
-        throw Error('unexpected reserve');
-    }, 5, 'shared');
-    const update = { trace: {}, reject: () => {} };
-    const read = { trace: {}, reject: () => {} };
-    renewalRoutes.set(update.trace, { poolMax: null, reserved: null });
-    const lease = {};
-    const setting = "select set_config('statement_timeout', $1, true)";
-    const parts = (text: string) => [{ built: { text: setting } }, { built: { text } }];
-    recordLeaseAssignment(lease, { job: {}, leaseWaitMs: 31, protected: false });
-    reservation.observeBatch(lease, update, parts(renewal));
-    expect(batchAdmissions.get(update.trace)?.leaseWaitMs).toBe(31);
-    recordLeaseAssignment(lease, { job: {}, leaseWaitMs: 22, protected: false });
-    rtcDelivery.run(true, () => reservation.observeBatch(lease, read, parts(select)));
-    expect(batchAdmissions.get(read.trace)?.leaseWaitMs).toBe(22);
-    expect(renewalRoutes.get(update.trace)).toEqual({ poolMax: 5, reserved: false });
-    expect(generationReads.has(read.trace)).toBe(true);
-    expect(reservedReads.has(read.trace)).toBe(false);
-});
-
-it('serializes protected batches on one pool slot until each borrower releases it', async () => {
-    const release = vi.fn();
-    const acquire = vi.fn(async () => ({ send: vi.fn(), release }));
-    const pool = new RtcPoolReservation(acquire, 5, 'generation');
-    const begin = () => rtcDelivery.run(true, () => withRtcStatement(select, () => pool.borrowBatch()));
-    expect(withRtcStatement(select, () => pool.borrowBatch())).toBeUndefined();
-    expect(rtcDelivery.run(true, () => withRtcStatement('select 1', () => pool.borrowBatch()))).toBeUndefined();
-    const first = await begin();
-    expect(first).toBeDefined();
-    const next = vi.fn();
-    const second = begin()?.then((lease) => {
-        next();
-        return lease;
-    });
-    await Promise.resolve();
-    expect(next).not.toHaveBeenCalled();
-    first?.release();
-    (await second)?.release();
-    expect(next).toHaveBeenCalledOnce();
-    expect(acquire).toHaveBeenCalledOnce();
-    expect(release).not.toHaveBeenCalled();
-    await pool.release();
-    expect(release).toHaveBeenCalledOnce();
-});
-
-it('lets the next protected operation acquire a fresh slot after admission times out', async () => {
-    const acquire = vi.fn(async () => ({ send: vi.fn(), release: vi.fn() }))
-        .mockRejectedValueOnce(new Error('queue timeout'));
-    const pool = new RtcPoolReservation(acquire, 5, 'generation');
-    const begin = () => rtcDelivery.run(true, () => withRtcStatement(select, () => pool.borrowBatch()));
-    await expect(begin()).rejects.toThrow('queue timeout');
-    const next = await begin();
-    expect(acquire).toHaveBeenCalledTimes(2);
-    next?.release();
-    await pool.release();
 });

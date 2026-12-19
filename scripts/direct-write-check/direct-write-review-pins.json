@@ -697,7 +697,7 @@
     "transactionOpeners apps/api-v1/src/db/pglite-sql-adapter.ts#attachPGliteBegin": {
       "class": "adapter"
     },
-    "transactionOpeners apps/api-v1/src/db/postgres-operation-deadline.ts#PostgresOperationDeadline.run": {
+    "transactionOpeners apps/api-v1/src/db/postgres-sql-adapter.ts#createPostgresSqlClient.begin": {
       "class": "adapter"
     },
     "transactionOpeners apps/api-v1/src/db/postgres-sql-adapter.ts#createTransactionSql.savepoint": {

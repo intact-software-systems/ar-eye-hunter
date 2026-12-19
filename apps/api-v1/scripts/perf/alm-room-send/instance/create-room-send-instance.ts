@@ -93,7 +93,6 @@ export async function createDefaultRoomSendInstance(
     const lifecycle = await createDefaultApiV1DatabaseLifecycle({
         database: {
             mode: 'postgres',
-            operationTimeoutMs: ROOM_SEND_API_V1_DEFAULTS.operationTimeoutMs,
             url: databaseUrl,
             schemaInitialization: 'disabled',
             pubSub: 'postgres',

@@ -262,7 +262,6 @@ function decodePostgresDatabase(
     }
     return {
         mode: 'postgres',
-        operationTimeoutMs: decoder.integer('database.operationTimeoutMs', 1, MAX_TIMER_DELAY_MS),
         url,
         schemaInitialization: 'disabled',
         pubSub: pubSub === 'disabled' ? 'disabled' : 'postgres',

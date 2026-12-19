@@ -20,7 +20,7 @@ test('PostgreSQL client adapter counts the statements of a complete current clie
     const events: string[] = [];
     const client = fakePostgresClient(7, events);
 
-    const adapted = toApiV1PostgresClient(client, undefined, 20_000);
+    const adapted = toApiV1PostgresClient(client, undefined);
     await adapted`select 1`;
     await adapted.end();
     assert.deepEqual(adapted.getExecutorCounters?.()?.statements, 1);
@@ -31,20 +31,18 @@ test('PostgreSQL client adapter counts the statements of a complete current clie
                 Object.assign(() => Promise.resolve([]), {
                     begin: () => Promise.resolve()
                 }),
-                undefined,
-                20_000
+                undefined
             ),
         /required API-v1 capabilities/u
     );
     const withoutUnsafe = {
-        reserve: () => Promise.resolve(),
         begin: () => Promise.resolve(),
         notify: () => Promise.resolve(),
         listen: () => Promise.resolve(),
         end: () => Promise.resolve()
     };
     assert.throws(
-        () => toApiV1PostgresClient(Object.assign(() => Promise.resolve([]), withoutUnsafe), undefined, 20_000),
+        () => toApiV1PostgresClient(Object.assign(() => Promise.resolve([]), withoutUnsafe), undefined),
         /required API-v1 capabilities/u,
         'a client that cannot send a statement unprepared cannot plan one per execution'
     );
@@ -64,14 +62,12 @@ test('database lifecycle constructs PostgreSQL application and listener pools ex
         {
             connectionUrl: 'postgres://user:secret@database.test/rallar?search_path=tenant',
             max: 7,
-            operationTimeoutMs: 20_000,
             idleTimeoutSeconds: 23,
             census: undefined
         },
         {
             connectionUrl: 'postgres://user:secret@database.test/rallar?search_path=tenant',
             max: 2,
-            operationTimeoutMs: 20_000,
             idleTimeoutSeconds: 0,
             census: undefined
         }
@@ -310,10 +306,6 @@ function fakePGliteResource(events: string[]): ApiV1PGliteResource {
 
 function fakePostgresClient(max: number, events: string[]): ApiV1PostgresClient {
     return Object.assign(fakeDatabase(), {
-        reserve: async () => Object.assign(fakeDatabase(), {
-            batch: <Setting, Result>(queries: [PromiseLike<Setting>, PromiseLike<Result>]) => Promise.all(queries),
-            release: () => undefined
-        }),
         notify: (channel: string, payload: string) => {
             events.push(`postgres:notify:${channel}:${payload}`);
             return Promise.resolve();
@@ -336,8 +328,8 @@ function fakeDatabase(): PSqlSql {
             return Promise.resolve([]);
         },
         {
-            begin<T>(operation: PSqlTransactionWrite<T>): Promise<T> {
-                return operation(Object.assign(fakeDatabase(), { unsafe: async () => [] }));
+            begin<T>(_operation: PSqlTransactionWrite<T>): Promise<T> {
+                return Promise.reject(new Error('transaction not used'));
             }
         }
     ) as PSqlSql;
@@ -353,7 +345,6 @@ function toApiV1DatabaseLifecycleInput(
 function postgresConfiguration(): ApiV1DatabaseConfiguration {
     return {
         mode: 'postgres',
-        operationTimeoutMs: 20_000,
         url: 'postgres://user:secret@database.test/rallar?schema=tenant',
         schemaInitialization: 'disabled',
         pubSub: 'postgres',

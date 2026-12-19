@@ -501,13 +501,11 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
                 expect(waiting.every((row) => row.ahead !== null), 'Missing queue snapshot for waiting query').toBe(
                     true
                 );
-                const blocked = waiting.filter((row) =>
-                    row.ahead?.head === 'transaction' || row.ahead?.head === 'reserve'
-                );
+                const blocked = waiting.filter((row) => row.ahead?.head === 'transaction');
                 if (index === 0 && !reserve) {
-                    expect(blocked.length, 'No waits behind a connection lease on A').toBeGreaterThan(0);
+                    expect(blocked.length, 'No waits behind a transaction on A').toBeGreaterThan(0);
                 }
-                expect(blocked.every((row) => row.transactionPick !== null), 'Missing lease eligibility').toBe(
+                expect(blocked.every((row) => row.transactionPick !== null), 'Missing transaction eligibility').toBe(
                     true
                 );
                 if (delayMode === 'dispatch-control') {

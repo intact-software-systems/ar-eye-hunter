@@ -43,39 +43,26 @@ function classifyShutdown(error: Error | undefined, renewalErrors: WeakSet<Error
     return { source: 'unknown', reason: 'unknown' };
 }
 
-// Only the lease UPDATE receives a pool route. Suppress timing if several updates match.
+// renewStreamLease executes one UPDATE. If that changes, never attribute
+// a single query's duration to an ambiguous renewal.
 class Renewal {
-    private updates = 0;
+    private starts = 0;
     timing: DriverTiming | undefined;
 
-    bind(): (timing: DriverTiming, leaseWaitMs?: number) => void {
-        return (timing, leaseWaitMs) => {
-            if (timing.poolMax === null) {
-                return;
+    bind(): (timing: DriverTiming) => void {
+        this.starts++;
+        this.timing = undefined;
+        return (timing: DriverTiming) => {
+            if (this.starts === 1) {
+                this.timing = timing;
             }
-            this.updates++;
-            if (this.updates !== 1) {
-                this.timing = undefined;
-                return;
-            }
-            // A batch trace begins after reserve() resolves. Include admission only
-            // in the renewal view. The pool journal retains the raw phase key.
-            this.timing = leaseWaitMs === undefined ? timing : {
-                ...timing,
-                assignmentMs: leaseWaitMs,
-                queryPreSendMs: leaseWaitMs + timing.queryPreSendMs
-            };
         };
     }
 }
 
 const currentRenewal = new AsyncLocalStorage<Renewal>();
 
-export function isRenewingLease(): boolean {
-    return currentRenewal.getStore() !== undefined;
-}
-
-export function bindRenewalQuery(): ReturnType<Renewal['bind']> | undefined {
+export function bindRenewalQuery(): ((timing: DriverTiming) => void) | undefined {
     return currentRenewal.getStore()?.bind();
 }
 

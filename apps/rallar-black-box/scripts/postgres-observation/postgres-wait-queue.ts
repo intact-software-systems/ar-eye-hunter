@@ -1,17 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-
 import { RtcPoolReservation, type RtcReservationMode } from './rtc-pool-reservation.ts';
-
-export interface PoolWait {
-    readonly waiting: number;
-    readonly leased: number;
-    readonly idle: number;
-    readonly opening: number;
-    readonly connections: number;
-}
-
-export const leaseWaits = new WeakMap<object, PoolWait>();
 
 interface Job {
     readonly lease?: boolean;
@@ -63,12 +52,12 @@ interface PickObserver {
     blocked(): void;
 }
 
-// Only the first pick in an arriving query or lease's synchronous drain concerns its original head.
+// Only the first pick in the arriving query's synchronous drain concerns its original head.
 // A successful pick discards the counters. On failure every usable connection was nonquiet,
-// since the driver always grants a lease a usable quiet connection.
+// since the driver always grants a transaction a usable quiet connection.
 export function observePick({ arrival, head, connections, opening }: PickInput): PickObserver | undefined {
-    const trace = arrival.lease ? arrival : arrival.q?.trace;
-    if (!trace || (head.kind !== 'transaction' && head.kind !== 'reserve') || ahead.get(trace)?.head !== head.kind) {
+    const trace = arrival.q?.trace;
+    if (!trace || head.kind !== 'transaction' || ahead.get(trace)?.head !== 'transaction') {
         return;
     }
     const counts: TransactionPick = {
@@ -128,7 +117,7 @@ export function observeWaiting(waiting: Waiting): Waiting {
     const { push, shift, remove, take } = waiting;
     waiting.push = (job) => {
         const head = waiting.peek();
-        const trace = job.lease ? job : job.q?.trace;
+        const trace = job.q?.trace;
         if (trace && waiting.length === counts.queries + counts.transactions + counts.reserves) {
             ahead.set(trace, { ...counts, head: head ? head.kind ?? 'query' : null });
         }
@@ -171,7 +160,7 @@ export function recordAssignment(trace?: object): void {
 interface Builder {
     onLoad(
         options: { filter: RegExp; },
-        read: (args: { path: string; }) => { contents: string; loader: 'js' | 'ts'; } | undefined
+        read: (args: { path: string; }) => { contents: string; loader: 'js'; } | undefined
     ): void;
 }
 
@@ -184,40 +173,9 @@ export function installQueueObservation(): void {
         throw new Error('Pool observation requires Bun');
     }
     const pool = fileURLToPath(new URL('./pool.js', import.meta.resolve('postgres')));
-    const adapter = fileURLToPath(new URL('../../../api-v1/src/db/postgres-sql-adapter.ts', import.meta.url));
     runtime.Bun.plugin({
         name: 'postgres-wait-queue',
         setup(builder: Builder) {
-            // postgres.js traces the parent batch but writes exchanges for its parts.
-            // Observe send and first byte on the first exchange. Completion stays with the parent.
-            builder.onLoad({ filter: /postgres\/src\/connection\.js$/ }, ({ path }) => {
-                const source = readFileSync(path, 'utf8');
-                const anchor = '      x.batch = b\n';
-                if (path !== fileURLToPath(new URL('./connection.js', import.meta.resolve('postgres'))) ||
-                    source.split(anchor).length !== 2) {
-                    throw new Error('Unexpected PostgreSQL batch layout');
-                }
-                return {
-                    contents: source.replace(anchor, anchor + '      if (i === 0 && query.trace) x.trace = query.trace\n'),
-                    loader: 'js'
-                };
-            });
-            builder.onLoad({ filter: /postgres-sql-adapter\.ts$/ }, ({ path }) => {
-                const source = readFileSync(path, 'utf8');
-                if (path !== adapter || reservationMode === 'shared') {
-                    return { contents: source, loader: 'ts' };
-                }
-                const anchor = 'const pending = run(';
-                if (source.split(anchor).length !== 2) {
-                    throw new Error('Unexpected PostgreSQL statement entry');
-                }
-                const hook = fileURLToPath(new URL('./rtc-pool-reservation.ts', import.meta.url));
-                const scoped = source.replace(anchor, `const pending = withRtcStatement(stringsOrValues.join(' '), run, `);
-                return {
-                    contents: 'import { withRtcStatement } from ' + JSON.stringify(hook) + '\n' + scoped,
-                    loader: 'ts'
-                };
-            });
             builder.onLoad({ filter: /postgres\/src\/pool\.js$/ }, ({ path }) => {
                 if (path !== pool) {
                     return;
@@ -230,25 +188,12 @@ export function installQueueObservation(): void {
                     source = source.replace(anchor, replacement);
                 }
                 replaceOnce(
-                    '  async function lease(kind) {',
-                    `  async function lease(kind, protecting = false) {
-    if (kind === 'reserve' && !protecting) {
-      const borrowed = rtcReserve?.borrowBatch()
-      if (borrowed) return borrowed
-    }`
-                );
-                replaceOnce(
                     '  return pool\n',
-                    '  const rtcReserve = createRtcReservation(() => lease(\'reserve\',true),options.max)\n  return pool\n'
+                    '  const rtcReserve = createRtcReservation(() => lease(\'reserve\'),options.max)\n  return pool\n'
                 );
                 replaceOnce(
                     'const free = !lease',
                     'if (!lease && rtcReserve?.route(q,built.text)) return\n    const free = !lease'
-                );
-                replaceOnce(
-                    'const run = c => (q.connection = c, c.batch(q, parts)',
-                    `if (lease) rtcReserve?.observeBatch(lease, q, parts)
-    const run = c => (q.connection = c, c.batch(q, parts)`
                 );
                 replaceOnce(
                     '    if (ending)\n      return ending',
@@ -256,17 +201,6 @@ export function installQueueObservation(): void {
                 );
                 replaceOnce('  function close() {', '  function close() {\n    void rtcReserve?.release()');
                 replaceOnce('waiting = Queue()', 'waiting = observeWaiting(Queue())');
-                replaceOnce(
-                    'waiting.push(wait({ lease: true, kind, resolve, reject, queued: listened(channels.pool) ? now() : 0 }))\n      drain()',
-                    `const job = wait({ lease: true, kind, resolve, reject, queued: listened(channels.pool) ? now() : 0 })
-      waiting.push(job)
-      drain(job)
-      if (rtcReserve && waiting.length) leaseWaits.set(job, pool.stats)`
-                );
-                replaceOnce(
-                    '    c.lease = x',
-                    '    c.lease = x\n    if (rtcReserve) recordLeaseAssignment(x, { job, leaseWaitMs: now() - job.queued, protected: false })'
-                );
                 replaceOnce('job.q.connection = c', 'recordAssignment(job.q.trace)\n    job.q.connection = c');
                 replaceOnce('waiting.push(wait(job))\n    drain()', 'waiting.push(wait(job))\n    drain(job)');
                 replaceOnce('function drain()', 'function drain(arrival)');
@@ -286,12 +220,9 @@ export function installQueueObservation(): void {
         break
       }`
                 );
-                const hooks = 'import { createRtcReservation, observeWaiting, observePick, recordAssignment, leaseWaits } from ' +
+                const hooks = 'import { createRtcReservation, observeWaiting, observePick, recordAssignment } from ' +
                     JSON.stringify(fileURLToPath(import.meta.url)) + '\n';
-                const observer = fileURLToPath(new URL('./rtc-pool-reservation.ts', import.meta.url));
-                const admission = 'import { recordLeaseAssignment } from ' +
-                    JSON.stringify(observer) + '\n';
-                return { contents: hooks + admission + source, loader: 'js' };
+                return { contents: hooks + source, loader: 'js' };
             });
         }
     });

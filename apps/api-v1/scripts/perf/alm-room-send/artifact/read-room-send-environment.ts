@@ -9,7 +9,6 @@ import {
 } from 'node:os';
 
 import { createDefaultApiV1DatabaseLifecycle } from '../../../../src/db/api-v1-database-lifecycle.ts';
-import { ROOM_SEND_API_V1_DEFAULTS } from '../room-send-api-v1-defaults.ts';
 import type { RoomSendArtifactEnvironment, RoomSendArtifactSource } from './to-room-send-artifact.ts';
 
 interface PostgresServerVersionRow {
@@ -63,7 +62,6 @@ async function readPostgresServerVersion(databaseUrl: string): Promise<string> {
     const lifecycle = await createDefaultApiV1DatabaseLifecycle({
         database: {
             mode: 'postgres',
-            operationTimeoutMs: ROOM_SEND_API_V1_DEFAULTS.operationTimeoutMs,
             url: databaseUrl,
             schemaInitialization: 'disabled',
             pubSub: 'postgres',

@@ -41,7 +41,7 @@ test('a PostgreSQL notification handler can lose its database connection without
                 assert.equal(returned, undefined);
             }
         };
-        const sql = createPostgresSqlClient(fake.client, undefined, 20_000);
+        const sql = createPostgresSqlClient(fake.client, undefined);
         await sql.listen('ws-channel', async (payload) => {
             deliveries.push(payload);
             if (payload === 'in-flight') throw disconnected;
@@ -59,7 +59,7 @@ test('a PostgreSQL notification handler can lose its database connection without
 
 test('Postgres SQL client counts every statement of its root and transaction handles on one executor and forwards the client capabilities', async () => {
     const fake = createFakePostgresClient();
-    const sql = createPostgresSqlClient(fake.client, undefined, 20_000);
+    const sql = createPostgresSqlClient(fake.client, undefined);
 
     assert.deepEqual(sql.getExecutorCounters(), { statements: 0, executorWaitMs: 0 });
     assert.deepEqual(await sql<readonly Record<string, number>[]>`select ${1} as one`, [{ one: 1 }]);
@@ -86,13 +86,12 @@ test('Postgres SQL client counts every statement of its root and transaction han
     await sql.notify('channel', 'payload');
     await sql.listen('channel', () => undefined);
     await sql.end();
-    assert.deepEqual(fake.calls.at(-1), { handle: 'root', text: 'select pg_notify(?, ?)', values: ['channel', 'payload'] });
-    assert.deepEqual(fake.events, ['listen:channel', 'end']);
+    assert.deepEqual(fake.events, ['notify:channel:payload', 'listen:channel', 'end']);
 });
 
 test('a counter scope over the Postgres client credits only its own statements, inside its transaction and savepoint, and carries none of the client lifecycle', async () => {
     const fake = createFakePostgresClient();
-    const sql = createPostgresSqlClient(fake.client, undefined, 20_000);
+    const sql = createPostgresSqlClient(fake.client, undefined);
     const scoped = createPSqlCounterScope(sql, { timesBeginWait: true });
     const other = createPSqlCounterScope(sql, { timesBeginWait: true });
 
@@ -124,7 +123,7 @@ test('a counter scope over the Postgres client credits only its own statements, 
 test('with a census, every statement of the root, transaction and savepoint handles is recorded under its shape', async () => {
     const fake = createFakePostgresClient();
     const census = new PostgresStatementCensus();
-    const sql = createPostgresSqlClient(fake.client, census, 20_000);
+    const sql = createPostgresSqlClient(fake.client, census);
 
     await sql`select ${'abc'} as one`;
     await sql`select ${'de'} as one`;
@@ -150,7 +149,7 @@ test('with a census, every statement of the root, transaction and savepoint hand
 test('at the root a statement planned per execution is sent unprepared as its positional text, counted and recorded like any other', async () => {
     const fake = createFakePostgresClient();
     const census = new PostgresStatementCensus();
-    const sql = createPostgresSqlClient(fake.client, census, 20_000);
+    const sql = createPostgresSqlClient(fake.client, census);
     const statement = PSqlFragment.of`select * from rows where id = ${7} and name = ${'seven'}`;
 
     await sql(...statement.toPlannedPerExecution().toStatement());
@@ -169,7 +168,7 @@ test('at the root a statement planned per execution is sent unprepared as its po
 test('in a transaction a statement planned per execution goes out between two plan-cache settings in one pipelined write, counted and recorded once', async () => {
     const fake = createFakePostgresClient();
     const census = new PostgresStatementCensus();
-    const sql = createPostgresSqlClient(fake.client, census, 20_000);
+    const sql = createPostgresSqlClient(fake.client, census);
     const statement = PSqlFragment.of`select * from rows where id = ${7}`.toPlannedPerExecution();
 
     const results = await sql.begin(async (transaction) => {
@@ -197,7 +196,7 @@ test('in a transaction a statement planned per execution goes out between two pl
 
 test('without a census the client records nothing beside its counters', async () => {
     const fake = createFakePostgresClient();
-    const sql = createPostgresSqlClient(fake.client, undefined, 20_000);
+    const sql = createPostgresSqlClient(fake.client, undefined);
 
     await sql`select ${1} as one`;
 
@@ -210,13 +209,12 @@ function createFakePostgresClient(): FakePostgresClient {
     const client = Object.assign(
         createFakeHandle('root', calls),
         {
-            reserve: async () => Object.assign(createFakeHandle('root', calls), {
-                batch: <Setting, Result>(queries: [PromiseLike<Setting>, PromiseLike<Result>]) => Promise.all(queries),
-                release: () => undefined
-            }),
             begin: async <T>(write: (transaction: PostgresTransactionSqlSource) => Promise<T>): Promise<T> => {
                 const result = await write(createFakeTransactionHandle('transaction', calls));
                 return Array.isArray(result) ? (await Promise.all(result)) as T : result;
+            },
+            notify: async (channel: string, payload: string) => {
+                events.push(`notify:${channel}:${payload}`);
             },
             listen: async (channel: string) => {
                 events.push(`listen:${channel}`);
@@ -250,17 +248,12 @@ function createFakeHandle(handle: RecordedCall['handle'], calls: RecordedCall[])
             return { helper: stringsOrValues };
         }
         const text = (stringsOrValues as TemplateStringsArray).join('?');
-        if (text.startsWith("select set_config('statement_timeout'")) {
-            return Promise.resolve([] as Result);
-        }
         calls.push({ handle, text, values });
-        return Promise.resolve((text === 'select ? as one' ? [{ one: 1 }] : [{ answered: text }]) as Result);
+        return Promise.resolve((handle === 'root' ? [{ one: 1 }] : [{ answered: text }]) as Result);
     }
     return Object.assign(sql, {
         unsafe: <Result>(text: string, values: readonly PSqlParameter[], options: { readonly prepare: false; }) => {
-            if (!text.startsWith('set local statement_timeout')) {
-                calls.push({ handle, text, values, options });
-            }
+            calls.push({ handle, text, values, options });
             return Promise.resolve([] as Result);
         }
     });

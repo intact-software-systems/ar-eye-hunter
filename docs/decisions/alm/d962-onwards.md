@@ -4764,7 +4764,7 @@ The third question and its options, word for word as put to the maintainer on 20
 ### D1111
 
 - Date: 2026-12-18
-- Status: In force
+- Status: In force; amended by D1112
 - Other entries: confirms D854
 - Question: How do database deadlines affect the holder lease and loss detection?
 - Options: “Derive it from lease + lapse margin + poll interval (126 seconds by default)” or
@@ -4782,3 +4782,23 @@ The third question and its options, word for word as put to the maintainer on 20
   `packages/tests/shared-server/integration/postgres/rtc-topology-delivery-stream-lease.test.ts`.
 - Source: Maintainer answers in the discussion of [PR #1201](https://github.com/intact-software-systems/ar-eye-hunter/pull/1201)
   and [PostgreSQL evidence](https://github.com/intact-software-systems/ar-eye-hunter/pull/1201#issuecomment-7854529743).
+
+### D1112
+
+- Date: 2026-12-19
+- Status: In force
+- Other entries: amends D1111
+- Question: Should the holder lease depend on an application database deadline?
+- Options: not recorded
+- Decision: “We need to Remove your timeout mechanism completely. Keep the lease configs.
+  Investigate how to configure postgres sql transactional timeouts and leave read out for now.”
+  Restore normal driver scheduling for reads and writes. Remove the special renewal retry
+  for an aborted database operation. Keep the 120 s lease, local fence, expiry checks and
+  derived 126 s default detection window. No new PostgreSQL setting is enabled.
+- Reason, as measured in the PR: the adapter comparison failed the performance gate.
+  Reserving a connection alone increased elapsed time in four local read trials.
+- Code and tests: `apps/api-v1/src/db/postgres-sql-adapter.ts`,
+  `apps/api-v1/test/db/postgres-sql-adapter.test.ts` and
+  `packages/tests/shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.test.ts`.
+- Source: [PR #1201](https://github.com/intact-software-systems/ar-eye-hunter/pull/1201#issuecomment-7855778948)
+  and the maintainer's follow-up.

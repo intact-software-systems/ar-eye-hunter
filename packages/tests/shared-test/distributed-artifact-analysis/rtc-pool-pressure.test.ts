@@ -248,7 +248,6 @@ it('reports only complete connection partitions from a blocked transaction at th
 });
 
 interface PublisherOptions {
-    readonly reserveHead?: boolean;
     readonly unrelatedGenerationRead?: boolean;
     readonly firstCleanupAtEpochMs?: number | null;
     readonly operation?: string;
@@ -288,9 +287,7 @@ function publisherPool(replicas: number, options: PublisherOptions = {}) {
         assignmentMs: 75,
         generationRead,
         reserved,
-        ahead: options.reserveHead
-            ? { queries: 0, transactions: 0, reserves: 2, head: 'reserve' }
-            : { queries: 0, transactions: 2, reserves: 0, head: 'transaction' },
+        ahead: { queries: 0, transactions: 2, reserves: 0, head: 'transaction' },
         transactionPick: { connections: 5, opening: 0, leased: 5, inflight: 0, unavailable: 0, typesPending: false }
     }, { ...query, generationRead: options.unrelatedGenerationRead ?? false, reserved, queryPreSendMs: 50 }];
     const records = Array.from({ length: replicas }, () => [dispatch, { ...relay, operation }]);
@@ -373,54 +370,4 @@ it('separates reserved local currentness reads from shared cluster publication a
     for (const [report] of [publisherPool(1, { operation: 'cluster-notice' }), publisherPool(1, { generationRead: false, reserved: true })]) {
         expect(report.byRoute.unclassified).toMatchObject({ assignments: 1, preSendMs: 80 });
     }
-});
-
-it('separates reserved batch acquisition from measured driver phases for either lease queue head', () => {
-    const timing = { ...relay, details: { ...relay.details, queryPreSendMs: 2 } };
-    const batch = {
-        ...query,
-        queryPreSendMs: 2,
-        generationRead: true,
-        reserved: false,
-        leaseWaitMs: 70,
-        assignmentMs: 70,
-        deferredMs: 70,
-        transactionPick: { connections: 5, opening: 0, leased: 5, inflight: 0, unavailable: 0, typesPending: false }
-    };
-    for (const head of ['transaction', 'reserve']) {
-        const record = { ...batch, ahead: { queries: 0, transactions: 1, reserves: 1, head } };
-        const report = computeRtcPoolPressure([timing, dispatch], [record]);
-        expect(report.overall).toMatchObject({ measured: 1, correlated: 1, preSendMs: 72, deferredWithWaitMs: 70 });
-        expect(report.assignments).toMatchObject([{
-            ordinal: 7,
-            route: 'localShared',
-            preSendMs: 72,
-            beforeDeferralMs: 0,
-            deferredToAssignmentMs: 70,
-            assignedToSendMs: 2,
-            transactionPick: batch.transactionPick,
-            waiting: 3
-        }]);
-    }
-    for (
-        const records of [
-            [batch, batch],
-            [{ ...batch, leaseWaitMs: 99, assignmentMs: 99 }],
-            [{ ...batch, leaseWaitMs: null }],
-            [{ ...batch, assignmentMs: 71 }]
-        ]
-    ) {
-        expect(computeRtcPoolPressure([timing, dispatch], records).assignments).toEqual([]);
-    }
-});
-
-it('keeps reserve-head waits distinct from transaction-head pressure', () => {
-    const [report] = publisherPool(1, { reserveHead: true });
-    expect(report).toMatchObject({
-        waiting: 1,
-        blockedTransaction: 0,
-        transactionHeadToAssignmentMs: null,
-        blockedReserve: 1,
-        reserveHeadToAssignmentMs: 74
-    });
 });

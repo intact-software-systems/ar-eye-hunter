@@ -7,10 +7,9 @@ import { isApiJsonObject, type ApiJsonObject } from '../../../../packages/shared
 
 import { bindHeartbeatQuery } from './heartbeat/observe-heartbeats.ts';
 import { PostgresTransactionLeases } from './postgres-transaction-leases.ts';
-import { ahead, assignments, leaseWaits, transactionPicks, type PoolWait } from './postgres-wait-queue.ts';
+import { ahead, assignments, transactionPicks } from './postgres-wait-queue.ts';
 import { readLivenessCapture } from './read-liveness-capture.ts';
 import {
-    batchAdmissions,
     generationReads,
     readReservationMode,
     renewalRoutes,
@@ -18,17 +17,25 @@ import {
 } from './rtc-pool-reservation.ts';
 import { bindRenewalQuery } from './topology-health/observe-topology-health.ts';
 
+interface Wait {
+    readonly waiting: number;
+    readonly leased: number;
+    readonly idle: number;
+    readonly opening: number;
+    readonly connections: number;
+}
+
 interface Dispatch {
     readonly finishRenewal: ReturnType<typeof bindRenewalQuery>;
     readonly phase: ReturnType<typeof bindHeartbeatQuery>;
-    wait?: PoolWait;
+    wait?: Wait;
     deferredAt?: number;
 }
 
 interface PoolObservation {
     readonly transactions: PostgresTransactionLeases;
-    readonly captureRenewal?: typeof bindRenewalQuery;
-    readonly captureHeartbeat?: typeof bindHeartbeatQuery;
+    readonly captureRenewal: typeof bindRenewalQuery | undefined;
+    readonly captureHeartbeat: typeof bindHeartbeatQuery | undefined;
     observe(source: Channel, receive: (payload: ApiJsonObject) => void): void;
     write(record: object): void;
 }
@@ -69,7 +76,8 @@ async function observePostgresPool(directory: string): Promise<void> {
 
     const capture = readLivenessCapture(process.env);
     const pool: PoolObservation = {
-        ...(capture && { captureRenewal: bindRenewalQuery, captureHeartbeat: bindHeartbeatQuery }),
+        captureRenewal: capture ? bindRenewalQuery : undefined,
+        captureHeartbeat: capture ? bindHeartbeatQuery : undefined,
         transactions: new PostgresTransactionLeases(),
         observe,
         write(record) {
@@ -90,18 +98,20 @@ function observeTransactions(pool: PoolObservation): void {
     const { transactions, captureHeartbeat } = pool;
     const transaction = tracingChannel('postgres:transaction');
 
-    const transactionPhases = new WeakMap<object, NonNullable<ReturnType<typeof bindHeartbeatQuery>>>();
+    const transactionPhases = captureHeartbeat
+        ? new WeakMap<object, NonNullable<ReturnType<typeof bindHeartbeatQuery>>>()
+        : undefined;
     pool.observe(transaction.start, (trace) => {
         transactions.begin(trace);
         const phase = captureHeartbeat?.();
         if (phase) {
-            transactionPhases.set(trace, phase);
+            transactionPhases?.set(trace, phase);
         }
     });
     pool.observe(transaction.asyncEnd, (trace) => {
         const record = transactions.finish(trace);
         if (record) {
-            const phase = transactionPhases.get(trace);
+            const phase = transactionPhases?.get(trace);
             phase?.('transaction-wait', record.waitedMs);
             phase?.('transaction-held', record.heldMs);
             pool.write(record);
@@ -110,7 +120,7 @@ function observeTransactions(pool: PoolObservation): void {
 }
 
 function observeQueries(pool: PoolObservation): void {
-    const { captureHeartbeat } = pool;
+    const { transactions, captureHeartbeat } = pool;
     const query = tracingChannel('postgres:query');
     const dispatches = new WeakMap<object, Dispatch>();
     const active: object[] = [];
@@ -123,7 +133,21 @@ function observeQueries(pool: PoolObservation): void {
         active.push(trace);
     });
     pool.observe(channel('postgres:pool'), (event) => {
-        recordPoolLease(pool, event);
+        if (
+            event.event === 'lease' &&
+            (event.kind === 'reserve' || event.kind === 'transaction') && isNonnegativeNumber(event.waited)
+        ) {
+            transactions.acquire(event, event.waited);
+            pool.write({
+                kind: 'lease',
+                atEpochMs: Date.now(),
+                leaseKind: event.kind,
+                waitedMs: event.waited
+            });
+        }
+        if (event.event === 'release') {
+            transactions.release(event);
+        }
         const current = active.at(-1);
         const dispatch = current && dispatches.get(current);
         if (dispatch && event.event === 'wait' && isApiJsonObject(event.stats)) {
@@ -147,24 +171,6 @@ function observeQueries(pool: PoolObservation): void {
     });
 }
 
-function recordPoolLease(pool: PoolObservation, event: ApiJsonObject): void {
-    if (
-        event.event === 'lease' &&
-        (event.kind === 'reserve' || event.kind === 'transaction') && isNonnegativeNumber(event.waited)
-    ) {
-        pool.transactions.acquire(event, event.waited);
-        pool.write({
-            kind: 'lease',
-            atEpochMs: Date.now(),
-            leaseKind: event.kind,
-            waitedMs: event.waited
-        });
-    }
-    if (event.event === 'release') {
-        pool.transactions.release(event);
-    }
-}
-
 function recordQuery(pool: PoolObservation, trace: ApiJsonObject, dispatch: Dispatch | undefined): void {
     const { transactions } = pool;
 
@@ -177,12 +183,15 @@ function recordQuery(pool: PoolObservation, trace: ApiJsonObject, dispatch: Disp
         transactions.query(trace, null);
         return;
     }
+    // A deferred write may also reflect a lease's promise chain. Only a synchronous wait event
+    // supplies queue pressure evidence, and neither timestamp reports ordinary query assignment.
+    const end = dispatch.deferredAt;
     transactions.query(trace, { queued, sent, firstByte, complete });
-    const window = { queued, sent };
-    const { job, wait, deferredMs, leaseWaitMs } = readAdmission(trace, dispatch, window);
+    const deferredMs = end !== undefined && queued <= end && end <= sent ? sent - end : null;
+    const wait = deferredMs === null ? undefined : dispatch.wait;
     const assigned = assignments.get(trace);
     const timing = {
-        assignmentMs: inPreSendWindow(assigned, window) ? assigned - queued : null,
+        assignmentMs: assigned !== undefined && assigned >= queued && assigned <= sent ? assigned - queued : null,
         queryPreSendMs: sent - queued,
         queryResponseMs: firstByte - sent,
         queryCompletionMs: complete - firstByte
@@ -195,56 +204,22 @@ function recordQuery(pool: PoolObservation, trace: ApiJsonObject, dispatch: Disp
             ...timing,
             waiting: wait?.waiting ?? null,
             ...route
-        }, leaseWaitMs);
+        });
     }
     pool.write({
         kind: 'query',
         generationRead: generationReads.has(trace),
         reserved: reservedReads.has(trace),
         atEpochMs: Date.now(),
-        ahead: ahead.get(job) ?? null,
-        transactionPick: transactionPicks.get(job) ?? null,
+        ahead: ahead.get(trace) ?? null,
+        transactionPick: transactionPicks.get(trace) ?? null,
         ...timing,
-        ...(leaseWaitMs !== undefined && { leaseWaitMs, assignmentMs: leaseWaitMs }),
         deferredMs,
         ...(wait ?? { waiting: null, leased: null, idle: null, opening: null, connections: null })
     });
 }
 
-interface PreSendWindow {
-    readonly queued: number;
-    readonly sent: number;
-}
-
-function inPreSendWindow(at: number | undefined, window: PreSendWindow): at is number {
-    return at !== undefined && at >= window.queued && at <= window.sent;
-}
-
-interface QueryAdmission {
-    readonly job: object;
-    readonly wait: PoolWait | undefined;
-    readonly deferredMs: number | null;
-    readonly leaseWaitMs?: number;
-}
-
-// Reserved batches wait before query dispatch. Other deferrals include scheduling.
-function readAdmission(trace: object, dispatch: Dispatch, window: PreSendWindow): QueryAdmission {
-    const admission = batchAdmissions.get(trace);
-    if (admission) {
-        const wait = leaseWaits.get(admission.job);
-        return {
-            job: admission.job,
-            wait,
-            deferredMs: wait ? admission.leaseWaitMs : null,
-            leaseWaitMs: admission.leaseWaitMs
-        };
-    }
-    const end = dispatch.deferredAt;
-    const deferredMs = inPreSendWindow(end, window) ? window.sent - end : null;
-    return { job: trace, wait: dispatch.wait, deferredMs };
-}
-
-function readWait(stats: ApiJsonObject): PoolWait | undefined {
+function readWait(stats: ApiJsonObject): Wait | undefined {
     const { waiting, leased, idle, opening, connections } = stats;
     if (
         isNonnegativeNumber(waiting) && isNonnegativeNumber(leased) && isNonnegativeNumber(idle) &&

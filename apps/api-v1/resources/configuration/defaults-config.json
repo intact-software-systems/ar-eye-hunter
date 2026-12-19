@@ -19,7 +19,6 @@
     "dataDirectory": "memory://",
     "schemaInitialization": "auto",
     "pubSub": "local",
-    "operationTimeoutMs": 20000,
     "applicationPool": {
       "maxConnections": 5,
       "idleTimeoutSeconds": 20

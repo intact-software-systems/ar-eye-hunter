@@ -100,7 +100,6 @@ const CONFIGURATION_KEYS_BY_PATH: Readonly<Record<string, ReadonlySet<string>>> 
         'dataDirectory',
         'schemaInitialization',
         'pubSub',
-        'operationTimeoutMs',
         'applicationPool',
         'listenerPool'
     ]),

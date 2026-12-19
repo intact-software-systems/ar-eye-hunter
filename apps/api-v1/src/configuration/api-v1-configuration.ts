@@ -52,7 +52,6 @@ interface ApiV1DatabaseCommonConfiguration {
 
 export interface ApiV1PostgreSqlDatabaseConfiguration extends ApiV1DatabaseCommonConfiguration {
     readonly mode: 'postgres';
-    readonly operationTimeoutMs: number;
     readonly url: string;
     readonly schemaInitialization: 'disabled';
     readonly pubSub: 'postgres' | 'disabled';

@@ -8,7 +8,6 @@ import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgre
 import { newALTraceId } from '@shared/al-contracts/trace/al-trace-id.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 
-import defaults from '../../../resources/configuration/defaults-config.json' with { type: 'json' };
 import { toApiV1PostgresClient } from '../../../src/db/api-v1-database-lifecycle.ts';
 import {
     createStateWriteServiceRuntime,
@@ -46,7 +45,7 @@ export async function seedCompleteState(
     scope: StateScope,
     workload: (typeof WORKLOADS)[number]
 ): Promise<void> {
-    const pgSql = toApiV1PostgresClient(sql, undefined, defaults.database.operationTimeoutMs);
+    const pgSql = toApiV1PostgresClient(sql, undefined);
     const runtimeRepository = new PSqlRuntimeStateRepository(pgSql);
     const authSessionRepository = new AuthSessionRepository(runtimeRepository);
     const runtime = createStateWriteServiceRuntime({
