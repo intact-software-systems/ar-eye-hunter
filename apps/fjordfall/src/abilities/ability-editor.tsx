@@ -33,6 +33,7 @@ import {
 import { DemoButton } from './demo-button.tsx';
 import { PortalPicker } from './portal-picker.tsx';
 import { TravelAppearance } from './travel-appearance.tsx';
+import { WhatIf } from './what-if.tsx';
 import { WorldEffectChoice, WorldEffectSettings } from './world-effect-settings.tsx';
 
 const help: Record<Ability, string> = {
@@ -93,6 +94,7 @@ export function AbilityEditor(focus: AbilityFocus) {
     return (
         <>
             {studio.snapshot().mode === 'Build' && <h2>What can {item.name} do?</h2>}
+            <WhatIf key={item.id} studio={studio} item={item} />
             <div className="ability-shortcuts">
                 <WorldEffectChoice {...focus} open={() => select({ name: 'World effect', item, world })} />
                 <button onClick={() => open(true)}>
