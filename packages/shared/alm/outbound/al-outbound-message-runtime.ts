@@ -950,7 +950,8 @@ export class ALOutboundMessageRuntime<TPrepared> {
             intent: 'repair',
             phase: 'immediate',
             origin: 'repair',
-            options: { attemptIdentity: retransmission.attemptIdentity }
+            options: { attemptIdentity: retransmission.attemptIdentity },
+            repairHint: undefined
         });
         return ALOutboundMessageRuntime.toEnqueueResult(computed, retransmission.msg);
     }
@@ -1116,7 +1117,8 @@ export class ALOutboundMessageRuntime<TPrepared> {
             intent: 'enqueue',
             phase: 'immediate',
             origin: 'send',
-            options: { explicitPlan }
+            options: { explicitPlan },
+            repairHint: undefined
         };
     }
 

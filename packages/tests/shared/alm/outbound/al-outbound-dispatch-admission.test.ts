@@ -139,7 +139,16 @@ function recordDecisionStoreRounds(backend: InMemoryAdmissionBackend, isCommitti
 }
 
 function toDispatch(msg: ALMessage): ALOutboundDispatchAdmission.Input<OutboundTestPayload> {
-    return { msg, batchPredecessorSeqs: [], planner: OUTBOUND_TEST_SEND_PLANNER, intent: 'enqueue', phase: 'immediate', origin: 'send', options: {} };
+    return {
+        msg,
+        batchPredecessorSeqs: [],
+        planner: OUTBOUND_TEST_SEND_PLANNER,
+        intent: 'enqueue',
+        phase: 'immediate',
+        origin: 'send',
+        options: {},
+        repairHint: undefined
+    };
 }
 
 /** A send that asks its outbound for the next sequence of its track. */

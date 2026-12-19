@@ -652,6 +652,7 @@ export class ALOutboundStoreLane<TPrepared> {
                 await this.repairRetransmission.retransmitFromRepairHint({
                     msgId: effect.payload.msgId,
                     request: effect.payload.request,
+                    effectId: effect.effectId,
                     attemptIdentity: effect.effectId,
                     claims: effect.attempts
                 });

@@ -486,8 +486,20 @@ describe('the repair budget runs out', () => {
 
         // The hint of seq 3 runs twice under one identity, as a conflict or an expired lease re-runs it:
         // its sends are deduplicated by their identity, and so is the attempt they charge.
-        await retransmission.retransmitFromRepairHint({ msgId: third.id.msgId, request: gap, attemptIdentity: 'repair-hint-3', claims: 1 });
-        await retransmission.retransmitFromRepairHint({ msgId: third.id.msgId, request: gap, attemptIdentity: 'repair-hint-3', claims: 1 });
+        await retransmission.retransmitFromRepairHint({
+            msgId: third.id.msgId,
+            request: gap,
+            effectId: 'repair-hint-3',
+            attemptIdentity: 'repair-hint-3',
+            claims: 1
+        });
+        await retransmission.retransmitFromRepairHint({
+            msgId: third.id.msgId,
+            request: gap,
+            effectId: 'repair-hint-3',
+            attemptIdentity: 'repair-hint-3',
+            claims: 1
+        });
         await runOutboundWorkTask(runtime);
         expect(repairs).toEqual([first.id.msgId, second.id.msgId]);
         expect(await readRepairAttempts(stores, [first, second])).toEqual([1, 1]);
@@ -495,8 +507,20 @@ describe('the repair budget runs out', () => {
         const rows = [...stores.backend.workQueue.peekKeys()].sort();
 
         // The hint of seq 4 reports the same gap: each sequence names its first attempt's sends, written once.
-        await retransmission.retransmitFromRepairHint({ msgId: fourth.id.msgId, request: gap, attemptIdentity: 'repair-hint-4', claims: 1 });
-        await retransmission.retransmitFromRepairHint({ msgId: fourth.id.msgId, request: gap, attemptIdentity: 'repair-hint-4', claims: 1 });
+        await retransmission.retransmitFromRepairHint({
+            msgId: fourth.id.msgId,
+            request: gap,
+            effectId: 'repair-hint-4',
+            attemptIdentity: 'repair-hint-4',
+            claims: 1
+        });
+        await retransmission.retransmitFromRepairHint({
+            msgId: fourth.id.msgId,
+            request: gap,
+            effectId: 'repair-hint-4',
+            attemptIdentity: 'repair-hint-4',
+            claims: 1
+        });
         await runOutboundWorkTask(runtime);
         expect(repairs).toEqual([first.id.msgId, second.id.msgId]);
         expect(await readRepairAttempts(stores, [first, second])).toEqual([1, 1]);
@@ -534,10 +558,22 @@ describe('the repair budget runs out', () => {
 
         // Two such hints are two identities: the first charges one attempt, and the second finds the budget spent.
         // That exhaustion ends the message, and its count with it.
-        await retransmission.retransmitFromRepairHint({ msgId: first.id.msgId, request: withoutRanges, attemptIdentity: 'repair-hint-a', claims: 1 });
+        await retransmission.retransmitFromRepairHint({
+            msgId: first.id.msgId,
+            request: withoutRanges,
+            effectId: 'repair-hint-a',
+            attemptIdentity: 'repair-hint-a',
+            claims: 1
+        });
         await runOutboundWorkTask(runtime);
         expect(await readRepairAttempts(stores, [first])).toEqual([1]);
-        await retransmission.retransmitFromRepairHint({ msgId: first.id.msgId, request: withoutRanges, attemptIdentity: 'repair-hint-b', claims: 1 });
+        await retransmission.retransmitFromRepairHint({
+            msgId: first.id.msgId,
+            request: withoutRanges,
+            effectId: 'repair-hint-b',
+            attemptIdentity: 'repair-hint-b',
+            claims: 1
+        });
         await runOutboundWorkTask(runtime);
 
         expect(repairs).toEqual([first.id.msgId]);
@@ -577,7 +613,13 @@ describe('a ranged hint whose sequences have left the sent cache', () => {
             failedPeerIds: []
         };
 
-        await retransmission.retransmitFromRepairHint({ msgId: revealing.id.msgId, request: gapBeforeTheCache, attemptIdentity: 'repair-hint-42', claims: 1 });
+        await retransmission.retransmitFromRepairHint({
+            msgId: revealing.id.msgId,
+            request: gapBeforeTheCache,
+            effectId: 'repair-hint-42',
+            attemptIdentity: 'repair-hint-42',
+            claims: 1
+        });
         await runOutboundWorkTask(runtime);
 
         expect(repairs).toEqual([]);
@@ -624,6 +666,7 @@ describe('a retransmission re-admits the message it sent', () => {
                 missingRanges: [{ from: 1, to: 1 }],
                 failedPeerIds: []
             },
+            effectId: 'repair-hint-trace',
             attemptIdentity: 'repair-hint-trace',
             claims: 1
         });

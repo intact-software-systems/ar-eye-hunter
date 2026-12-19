@@ -152,8 +152,8 @@ export namespace ALOutboundDispatchAdmission {
         readonly phase: ALOutboundDispatchPhase;
         readonly origin: ALOutboundCommitOrigin;
         readonly options: ALOutboundCommitDispatchOptions;
-        /** What the repair hint's run spent before this dispatch; present exactly when a hint's run commits it. */
-        readonly repairHint?: ALOutboundRepairHintPhases.Fields;
+        /** The repair hint's run that commits this dispatch and what it spent before it; undefined for every other. */
+        readonly repairHint: ALOutboundRepairHintPhases | undefined;
     }
 
     export interface CommitResultInput<TPrepared> {

@@ -976,7 +976,8 @@ function toFenceSendDispatch(msg: ALMessage): ALOutboundDispatchAdmission.Input<
         intent: 'enqueue',
         phase: 'immediate',
         origin: 'send',
-        options: { explicitPlan: false }
+        options: { explicitPlan: false },
+        repairHint: undefined
     };
 }
 

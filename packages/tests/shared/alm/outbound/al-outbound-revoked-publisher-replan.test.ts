@@ -93,6 +93,7 @@ describe('a re-plan of a stored own message its sender may no longer publish', (
         await createRetransmission(stores, [], toRefusingPlanner('no-publish-grant')).retransmitFromRepairHint({
             msgId: message.id.msgId,
             request: { trigger: 'repair', failedPeerIds: [], missingRanges: [] },
+            effectId: 'hint-1',
             attemptIdentity: 'hint-1',
             claims: 1
         });

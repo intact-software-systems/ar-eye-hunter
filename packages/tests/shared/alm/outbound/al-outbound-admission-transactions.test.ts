@@ -129,7 +129,7 @@ function createTransactionDispatchAdmission(
 }
 
 function toSendDispatch(msg: ALMessage): ALOutboundDispatchAdmission.Input<OutboundTestPayload> {
-    return { msg, batchPredecessorSeqs: [], intent: 'enqueue', phase: 'immediate', origin: 'send', options: {}, planner: SEND_PLANNER };
+    return { msg, batchPredecessorSeqs: [], intent: 'enqueue', phase: 'immediate', origin: 'send', options: {}, planner: SEND_PLANNER, repairHint: undefined };
 }
 
 async function createAdmissionFixture(name: string): Promise<AdmissionTransactionFixture> {

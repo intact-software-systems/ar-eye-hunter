@@ -40,9 +40,9 @@ interface ALOutboundRetransmitOptions {
     readonly attemptIdentity: string;
 }
 
-/** A retransmit's commit: a hint's names the phases its run spent before it; a direct retransmit's names none. */
+/** A retransmit's commit: a hint's names the run that made it; a direct retransmit's names none. */
 interface ALOutboundRetransmitCommitOptions extends ALOutboundRetransmitOptions {
-    readonly repairHint: ALOutboundRepairHintPhases.Fields | undefined;
+    readonly repairHint: ALOutboundRepairHintPhases | undefined;
 }
 
 /** A repair dispatch as its hint is about to commit it, with the message's sent row as the hint read it. */
@@ -139,6 +139,8 @@ export interface ALOutboundCommitRepairInput<TPrepared> {
     /** The hint's gap request number, which the requester's count is charged up to; `undefined` for an unnumbered hint. */
     readonly requestNumber: number | undefined;
     readonly attemptIdentity: string;
+    /** The hint's run that commits the repair, and what it spent before it; undefined for a repair no hint's run made. */
+    readonly repairHint: ALOutboundRepairHintPhases | undefined;
 }
 
 export namespace ALOutboundRepairRetransmission {
@@ -146,6 +148,8 @@ export namespace ALOutboundRepairRetransmission {
     export interface HintRun {
         readonly msgId: string;
         readonly request: ALOutboundRepairHint;
+        /** The hint's work row, which every dispatch of the run names as `repairHintEffectId`. */
+        readonly effectId: string;
         /** The hint's own run's is its work row's effect id; a sequence of its page has that sequence's attempt. */
         readonly attemptIdentity: string;
         /** The claims of the hint's work row so far, this run's included: 1 on its first run. */
@@ -196,10 +200,9 @@ export class ALOutboundRepairRetransmission<TPrepared> {
      */
     async retransmitFromRepairHint(run: ALOutboundRepairRetransmission.HintRun): Promise<void> {
         const { request } = run;
-        const hintEffectId = run.attemptIdentity;
         const trackKey = request.orderingTrackKey;
         if (trackKey === undefined || request.missingRanges.length === 0) {
-            await this.repairByMsgId(run, this.createHintPhases(hintEffectId));
+            await this.repairByMsgId(run, this.createHintPhases(run.effectId));
             return;
         }
 
@@ -208,7 +211,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             AL_MESSAGE_RESOURCE_LIMITS.repairPageMessages
         );
         for (const seq of page) {
-            const phases = this.createHintPhases(hintEffectId);
+            const phases = this.createHintPhases(run.effectId);
             const cached = await phases.withRead(() =>
                 this.dependencies.admissionStore.readSentMessageByOrdering(trackKey, seq)
             );
@@ -314,8 +317,9 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             requesterKey: toALOutboundRepairRequesterKey(request),
             maxAttempts: repair.maxAttempts,
             requestNumber: request.gapRequestNumber,
-            attemptIdentity
-        }, phases.toFields());
+            attemptIdentity,
+            repairHint: phases
+        });
     }
 
     /**
@@ -430,7 +434,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
         if (!retryPlan || retryPlan.dropReason) {
             return;
         }
-        await this.commitRetransmit(msg, () => retryPlan, { attemptIdentity, repairHint: phases.toFields() });
+        await this.commitRetransmit(msg, () => retryPlan, { attemptIdentity, repairHint: phases });
     }
 
     /**
@@ -459,7 +463,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
         }
         await this.commitRetransmit(retryPlan.msg, () => retryPlan, {
             attemptIdentity,
-            repairHint: phases.toFields()
+            repairHint: phases
         });
     }
 
@@ -510,14 +514,10 @@ export class ALOutboundRepairRetransmission<TPrepared> {
      * budget spent, in the commit that ends the message; only that commit's success, never a read of this owner's
      * own, states the exhaustion, so it is stated once across replays and reloads.
      */
-    private async commitRepairPlan(
-        repair: ALOutboundCommitRepairInput<TPrepared>,
-        repairHint: ALOutboundRepairHintPhases.Fields
-    ): Promise<void> {
-        const { computed, committed } = await this.dependencies.dispatchAdmission.commit({
-            ...toALOutboundRepairDispatchInput(repair),
-            repairHint
-        });
+    private async commitRepairPlan(repair: ALOutboundCommitRepairInput<TPrepared>): Promise<void> {
+        const { computed, committed } = await this.dependencies.dispatchAdmission.commit(
+            toALOutboundRepairDispatchInput(repair)
+        );
         if (committed && computed.verdict.kind === 'skipped' && computed.verdict.reason === 'repair-exhausted') {
             this.settleRepairExhausted(repair.msg, computed.verdict.detail);
         }
@@ -542,7 +542,8 @@ export function toALOutboundRepairDispatchInput<TPrepared>(
                 requestNumber: repair.requestNumber
             },
             attemptIdentity: repair.attemptIdentity
-        }
+        },
+        repairHint: repair.repairHint
     };
 }
 

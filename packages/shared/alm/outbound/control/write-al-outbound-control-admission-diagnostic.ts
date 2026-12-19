@@ -4,6 +4,7 @@ import type { ALReceiptProofRefusal } from '../../../al-contracts/receipt-proof/
 import { toALMessageTrace, type ALMessageTrace } from '../../../al-contracts/trace/to-al-message-trace.ts';
 import type { IndexedDbTransactionTimings } from '../../../persistence/indexed-db-transaction-timings.ts';
 import type { ALWorkClaimRun } from '../../work/al-work-loop.ts';
+import { ALOutboundPhaseTimings } from '../al-outbound-commit-phases.ts';
 import {
     writeALOutboundRuntimeDiagnostic,
     type ALOutboundRuntimeDiagnosticsSink
@@ -114,49 +115,48 @@ export namespace ALOutboundControlAdmissionPhases {
  * passes through it changed.
  */
 export class ALOutboundControlAdmissionPhases {
-    private readonly input: ALOutboundControlAdmissionPhases.Input;
-    /** Where the admission's transaction window starts: where its phases were created, before its first read. */
-    private readonly windowStartedAtMs: number;
-    private readonly durationsMs: Record<ALOutboundControlAdmissionPhase, number> = {
-        authorityRead: 0,
-        decisionRead: 0,
-        recipientProof: 0,
-        commit: 0,
-        retain: 0
-    };
-    private readOperationCount = 0;
+    private readonly timings: ALOutboundPhaseTimings<ALOutboundControlAdmissionPhase>;
     private commitAttemptCount = 0;
 
     constructor(input: ALOutboundControlAdmissionPhases.Input) {
-        this.input = input;
-        this.windowStartedAtMs = input.nowMs();
+        this.timings = new ALOutboundPhaseTimings({
+            nowMs: input.nowMs,
+            getReadOperationCount: input.getReadOperationCount,
+            transactionTimings: input.transactionTimings,
+            // The admission's window starts where its phases are created, before its first read.
+            windowStartedAtMs: input.nowMs()
+        });
     }
 
     async withAuthorityRead<T>(read: () => Promise<T>): Promise<T> {
-        return await this.withReadPhase('authorityRead', read);
+        return await this.timings.timeRead('authorityRead', read);
     }
 
     async withDecisionRead<T>(read: () => Promise<T>): Promise<T> {
-        return await this.withReadPhase('decisionRead', read);
+        return await this.timings.timeRead('decisionRead', read);
     }
 
     async withRecipientProof<T>(read: () => Promise<T>): Promise<T> {
-        return await this.withReadPhase('recipientProof', read);
+        return await this.timings.timeRead('recipientProof', read);
     }
 
     async withCommit<T>(commit: () => Promise<T>): Promise<T> {
         this.commitAttemptCount += 1;
-        return await this.withPhase('commit', commit);
+        return await this.timings.time('commit', commit);
     }
 
     async withRetain<T>(retain: () => Promise<T>): Promise<T> {
-        return await this.withPhase('retain', retain);
+        return await this.timings.time('retain', retain);
     }
 
     /** The phases of an admission that took `durationMs` in all; what they do not cover is `otherDurationMs`. */
     toFields(durationMs: number): ALOutboundControlAdmissionPhases.Fields {
-        const { authorityRead, decisionRead, recipientProof, commit, retain } = this.durationsMs;
-        const { transactionTimings } = this.input;
+        const { timings } = this;
+        const authorityRead = timings.getDurationMs('authorityRead');
+        const decisionRead = timings.getDurationMs('decisionRead');
+        const recipientProof = timings.getDurationMs('recipientProof');
+        const commit = timings.getDurationMs('commit');
+        const retain = timings.getDurationMs('retain');
         return {
             authorityReadDurationMs: authorityRead,
             decisionReadDurationMs: decisionRead,
@@ -164,37 +164,10 @@ export class ALOutboundControlAdmissionPhases {
             commitDurationMs: commit,
             retainDurationMs: retain,
             otherDurationMs: Math.max(0, durationMs - authorityRead - decisionRead - recipientProof - commit - retain),
-            readOperationCount: this.readOperationCount,
+            readOperationCount: timings.getReadOperationCount(),
             commitAttemptCount: this.commitAttemptCount,
-            ...(transactionTimings === undefined
-                ? {}
-                : { transactionWindow: this.summarizeTransactions(transactionTimings) })
+            ...timings.summarizeTransactions()
         };
-    }
-
-    private summarizeTransactions(transactionTimings: IndexedDbTransactionTimings): IndexedDbTransactionTimings.Window {
-        const nowMs = this.input.nowMs();
-        return transactionTimings.summarize({ startMs: this.windowStartedAtMs, endMs: nowMs, clockNowMs: nowMs });
-    }
-
-    private async withReadPhase<T>(phase: ALOutboundControlAdmissionPhase, read: () => Promise<T>): Promise<T> {
-        const operationsBefore = this.input.getReadOperationCount();
-        try {
-            return await this.withPhase(phase, read);
-        }
-        finally {
-            this.readOperationCount += this.input.getReadOperationCount() - operationsBefore;
-        }
-    }
-
-    private async withPhase<T>(phase: ALOutboundControlAdmissionPhase, run: () => Promise<T>): Promise<T> {
-        const startedAtMs = this.input.nowMs();
-        try {
-            return await run();
-        }
-        finally {
-            this.durationsMs[phase] += Math.max(0, this.input.nowMs() - startedAtMs);
-        }
     }
 }
 

@@ -115,7 +115,8 @@ export class ALOutboundMessageEffects<TPrepared> {
             intent: 'enqueue',
             phase: 'immediate',
             origin: 'drain',
-            options: { pendingAdmission: entry }
+            options: { pendingAdmission: entry },
+            repairHint: undefined
         });
         evidence?.recordAdmission(result.computed.verdict.kind, result.committed);
         evidence?.recordStage('pending-settlement');
