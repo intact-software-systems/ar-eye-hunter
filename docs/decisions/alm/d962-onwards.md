@@ -5036,7 +5036,10 @@ The question and its options, word for word as put to the maintainer:
       unplaced recipient as served, so a repair copy is filtered the same way. Relays forward by the
       same decision: a relay keeps only the children toward a recipient its adjacency places, and
       none when it places none; a placed recipient behind it in every layout in force still keeps
-      every neighbour, as before. The origin's missing-recipient retry
+      every neighbour, as before. The relay behaviour is part of the same ruling, not ruled
+      separately: the rule is "send only to in-audience neighbours", and it lives in the one shared
+      routing function, which has no origin-only parameter; review found that it reaches relays too
+      (pinned by `rtc-relay-unplaced-ordered-gap-repair.test.ts`). The origin's missing-recipient retry
       (`computeMissingRecipientRepair`) no longer copies every completed hop for a recipient the
       layout does not place: no hop gets a copy for it until a layout places it. A layout without an
       adjacency (test fixtures only; an accepted server layout always carries one) keeps its
@@ -5060,6 +5063,7 @@ The question and its options, word for word as put to the maintainer:
   `packages/shared/multicast/dispatch-plan/resolve-rtc-unplaced-audience-hold.ts`,
   `packages/shared/multicast/compute-rtc-origin-hop-acceptance.ts`,
   `packages/tests/shared/multicast/rtc-unplaced-frozen-audience-dispatch.test.ts`,
+  `packages/tests/shared/multicast/rtc-relay-unplaced-ordered-gap-repair.test.ts`,
   `packages/tests/shared/multicast/rtc-repair-frozen-audience.test.ts`,
   `packages/tests/shared/multicast/publication/compute-rtc-repair-target-admission.test.ts`,
   `packages/tests/shared/multicast/rtc-relay-gap-repair.test.ts`,
