@@ -225,9 +225,12 @@ function toMissingRecipientRepairPlan(
     if (outgoing.dropReason) {
         return outgoing;
     }
-    // A failed peer of a logical receipt is a recipient the receipt expects: its retry serves that recipient.
+    // A failed peer of a logical receipt is a recipient the receipt expects, judged as a target of its own: only a hop
+    // receipt reads the recipients a copy serves.
     const failed = new Set(
-        request.failedPeerIds.filter((peerId) => input.isRepairTargetAdmitted(peerId, input.ackTracking.mode, [peerId]))
+        request.failedPeerIds.filter((peerId) =>
+            input.isRepairTargetAdmitted(peerId, input.ackTracking.mode, undefined)
+        )
     );
     const repair = computeMissingRecipientRepair({
         frozen: frozen.recipientPeerIds,
