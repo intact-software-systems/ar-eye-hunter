@@ -17,13 +17,10 @@
     height: 26px;
     background: transparent;
 }
+.pair-toy[data-visitor=true] { transform: translateX(-40%) rotate(-12deg); }
+.pair-toy[data-visitor=false] { transform: translateX(40%) rotate(12deg); }
 @media (prefers-reduced-motion: no-preference) {
-    .pair-toy.passing { animation: pair-pass 1.3s ease-in-out infinite alternate; }
-}
-@keyframes pair-pass {
-    from { transform: translateX(-40%) rotate(-12deg); }
-    50% { transform: translateY(-6px); }
-    to { transform: translateX(40%) rotate(12deg); }
+    .pair-toy { transition: transform .45s ease-in-out; }
 }
 .new-idea .stage-guide .quick-paper::after {
     content:"";

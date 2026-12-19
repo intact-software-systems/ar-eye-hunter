@@ -1,6 +1,8 @@
 import { Waves } from 'lucide-react';
 import { useState } from 'react';
+import { nestPicture } from '../../scene/companion-house.ts';
 import { harmless } from '../../scene/neighbour-toy.ts';
+import { cabin } from '../../world/house-decorations.ts';
 
 import { chooseCorner } from '../../play/favourite-corner.ts';
 import { Thumbnail } from '../../rules/target-picker.tsx';
@@ -185,6 +187,7 @@ function Introduction({ state, friend, meet }: IntroductionProps) {
 function FavouriteGame({ state }: Pick<FriendListProps, 'state'>) {
     const { studio, bond, busy, world } = state;
     const { game, ...without } = bond;
+    const [declined, decline] = useState(false);
     if (!game || game.world !== world.id) {
         return null;
     }
@@ -201,9 +204,27 @@ function FavouriteGame({ state }: Pick<FriendListProps, 'state'>) {
         }
     }
     const toy = toys.find((item) => item.id === game.toy);
+    const portrait = peer && !declined && !bond.house?.mural && world.objects.find((item) => item.id === peer.object);
     return (
         <>
             <span>Favourite game · {game.kind} {toy?.name ?? 'the star'}</span>
+            {portrait && (
+                <>
+                    <span>Gift from {portrait.name} for your companion’s home</span>
+                    <Thumbnail fit item={portrait} />
+                    <button
+                        disabled={busy}
+                        onClick={() =>
+                            void studio.companion.choose({
+                                ...bond,
+                                house: { ...(bond.house ?? cabin), mural: nestPicture(portrait) }
+                            })}
+                    >
+                        Hang portrait
+                    </button>
+                    <button onClick={() => decline(true)}>Maybe later</button>
+                </>
+            )}
             {toys.length > 0 && (
                 <select
                     aria-label="Favourite toy"

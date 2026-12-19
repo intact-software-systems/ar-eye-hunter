@@ -30,7 +30,14 @@ export function NeighbourGame({ state, game, stop }: NeighbourGameProps) {
     const { drawing, studio, bond } = state;
     const [hide, change] = useState(game.favourite?.kind === 'Hide');
     const [rounds, count] = useState(0);
+    const [visiting, changeHands] = useState(true);
     const [turn, pass] = useState<'watching' | 'player' | Recipient>('watching');
+    useEffect(() => {
+        if (turn === 'watching' && !shy && !game.exchange) {
+            const timer = window.setInterval(() => changeHands((previous) => !previous), 1300);
+            return () => window.clearInterval(timer);
+        }
+    }, [turn, shy, game.exchange]);
     const resident = state.world.objects.find((item) => item.id === game.resident.object);
     useEffect(() => {
         if (turn === 'player') {
@@ -105,7 +112,18 @@ export function NeighbourGame({ state, game, stop }: NeighbourGameProps) {
                             <rect fill="#ffd795" x="3" y="36" width="42" height="5" rx="2" />
                         </svg>
                     )
-                    : <span aria-hidden="true" className={shy ? 'pair-toy' : 'pair-toy passing'}>{token}</span>}
+                    : shy
+                    ? <span aria-hidden="true" className="pair-toy">{token}</span>
+                    : (
+                        <span
+                            className="pair-toy"
+                            role="img"
+                            data-visitor={visiting}
+                            aria-label={visiting ? 'Visitor has the toy' : 'Resident has the toy'}
+                        >
+                            {token}
+                        </span>
+                    )}
                 {game.exchange
                     ? 'A stage for the show?'
                     : shy

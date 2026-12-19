@@ -64,6 +64,8 @@ test('two friends offer a quiet game after their greeting', async ({ page }) => 
     await expect(page.getByRole('status').filter({ hasText: 'First meeting' })).toBeVisible();
     const invitation = page.getByRole('status').filter({ hasText: 'Pass the star?' });
     await expect(invitation).toBeInViewport({ ratio: .99, timeout: 25000 });
+    await expect(invitation.getByLabel('Visitor has the toy')).toBeVisible();
+    await expect(invitation.getByLabel('Resident has the toy')).toBeVisible();
     await picture(page, 'star');
     await button(page, 'Join in').click();
     const game = page.getByRole('group', { name: 'Play together' });
@@ -84,8 +86,24 @@ test('two friends offer a quiet game after their greeting', async ({ page }) => 
     await button(page, 'My friends').click();
     await expect(page.getByText('Favourite game · Pass the star')).toBeVisible();
     await expect(button(page, 'Move meeting')).toBeEnabled({ timeout: 2000 });
+    await button(page, 'Hang portrait').click({ timeout: 3000 });
+    await expect(button(page, 'Hang portrait')).toHaveCount(0);
     await button(page, 'Move meeting').click();
     await expect(button(page, 'Move meeting')).toBeEnabled();
+    for (const action of ['Back', 'Close', 'Quick build', 'Draw a creation', 'Resume play']) {
+        await button(page, action).click();
+    }
+    await expect(page.getByText(/Our dance ·/)).toBeVisible({ timeout: 15000 });
+    await button(page, 'Stop dance').click();
+    await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+    });
+    await page.context().setOffline(true);
+    await page.reload();
+    await button(page, 'Enter world').click();
+    await button(page, 'My companion').click();
+    await button(page, 'My friends').click();
+    await expect(button(page, 'Hang portrait')).toHaveCount(0);
     await button(page, 'Forget meeting').click();
     await expect(button(page, 'Meet here')).toBeEnabled();
     await button(page, 'Forget game').click();

@@ -197,6 +197,10 @@ export function useIntroductions(scene: FjordScene, state: ReturnType<typeof use
             return;
         }
         const timer = window.setInterval(() => {
+            const saved = guest.game;
+            const place = saved && saved.world === world?.id ? saved.spot : undefined;
+            const position = play.solo.current?.walkingView();
+            const nearby = place && position && Math.hypot(position.x - place.x, position.z - place.z) <= 2;
             const resident = candidates.find((friend) => {
                 const { outing } = friend;
                 if (!outing) {
@@ -206,6 +210,21 @@ export function useIntroductions(scene: FjordScene, state: ReturnType<typeof use
             });
             if (resident) {
                 met.current.add(resident.object);
+                if (
+                    nearby && resident.object === saved?.peer && !resident.outing &&
+                    guest.personality !== 'Shy' && resident.personality !== 'Shy'
+                ) {
+                    show({
+                        guest,
+                        resident,
+                        visitor,
+                        first: false,
+                        automatic: true,
+                        activity: 'Dance',
+                        exchange: { resident: true, trick: pairDance(guest, resident), duet: true }
+                    });
+                    return;
+                }
                 const party = resident.house &&
                     (resident.house.left !== 'Empty' || resident.house.right !== 'Empty' || resident.house.mural);
                 show({
