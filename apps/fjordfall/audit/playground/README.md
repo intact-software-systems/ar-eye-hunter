@@ -37,3 +37,9 @@ remain unknown. Offline checks used reload in the same browser profile.
 
 - [Twenty drawings, angle comparisons, reviews and saved inputs](drawings.md)
 - [Working harbour and five invention attempts](village.md)
+- [Destination inventory and route replays](destinations.md)
+
+A second guest attempt hit the same 25 s timeout. Bringing the moving page
+to the foreground and waiting an additional 1.2 s before holding W completed
+both wins and the return in 46.0 s. This changed two conditions together.
+The failure remains unexplained. Keep checking readiness and focus on later runs.
