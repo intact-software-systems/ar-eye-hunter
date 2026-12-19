@@ -4210,7 +4210,7 @@ and added one row to the matrix.
     `claude/alm-claim-renewal-evidence` (`6d1f39f6d3`), red on `main` in 4 of its 5 cases on memory
     and on IndexedDB. Ruled on 2026-12-18: building it is its own pull request; all seven design
     questions as recommended, the first "Approve the write (Recommended)"; three more rulings on
-    2026-12-18 and 2026-12-19 (a 60 s hold ceiling, renewal stops half a lease before the rows' end).
+    2026-12-18 and 2026-12-19 (a 60 s hold ceiling; renewal stops at the rows' end, then half a lease before it).
     Built in #1203: `ALWorkLoop` renews every live claim at half the lease through one queue write,
     a lost claim is skipped, aborted and counted
     ([D1112](../../docs/decisions/alm/d962-onwards.md#d1112)). Unblocked by: nothing. Meets:

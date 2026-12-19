@@ -4887,7 +4887,8 @@ The question and its options, word for word as put to the maintainer:
     answers each renewed lease by queue key; the port now carries its `leaseMs`, which the renewed
     lease end and the renewal's due time are computed from
     (`packages/shared/alm/work/al-work-queue-port.ts#renewALWorkLeases`). A renewal only moves a
-    reserved row's lease end later, so it owes no `ALWorkLoop.committed()`.
+    reserved row's lease end later, so it owes no `ALWorkLoop.committed()`. A renewed row is ready
+    later than the readiness memory says, so the next probe may come early; that costs nothing.
   - **The live-claim owner.** `packages/shared/alm/work/al-work-claim-leases.ts#ALWorkClaimLeases`,
     one per `ALWorkLoop`, holds every claim from its reservation until its release is handed to the
     queue: selected, expedited, successor and finalization claims, and a claim retained after its
@@ -4907,7 +4908,10 @@ The question and its options, word for word as put to the maintainer:
     `leaseUntilMs` and every deadline taken from it (the outbound hold and the RTC send expiry) stay
     at the first lease end. Only its release names the renewed snapshot and lease end, so the
     release still passes its guard; `ALWorkClaimLeases.takeReleases` waits for a renewal in flight
-    before it hands the releases on.
+    before it hands the releases on. The finished row keeps the last renewed `startTs`, because a
+    release copies it from the store's current row, so PostgreSQL's release timing
+    (`reservationStartedAt`, `p-sql-queue-release-timing.ts`) and the captured-policy timing report
+    the last renewal, not the first reservation.
   - **A batch that throws.** A batch's release flush drops every claim still held that it neither
     released nor retained (`ALWorkClaimLeases.dropUnretained`): a claim group, turn or successor
     step that threw left them live, renewed for the process's life. They are not released, a throw
@@ -5006,8 +5010,10 @@ The question and its options, word for word as put to the maintainer:
     fields (`{ ...release.claim, ...live.lease }`), so `recovered` survives a renewal while it stays
     on `ALWorkClaim`. `ALWorkLease.recovered` is not made optional: whichever of the two lands
     second copies `recovered` in `renewALWorkLeases`.
-    A check owed by whichever of the two lands second, #1197 being merged: it tests #1197's
-    lease-end ordering of RESERVED rows (D1110) and #1195's rows' end together on the merged tree.
+    A check #1195 owes when it lands (it was owed by whichever of #1195 and #1197 merged second,
+    and #1197 is merged): it tests #1197's lease-end ordering of RESERVED rows (D1110) and #1195's
+    claim-row rule (a browser session's copy is kept until the claim's first lease end) together on
+    the merged tree.
   - **The registry.** Ruling 1's write is recorded in the `rows` of the three stores' entries of
     `docs/app-inbox-direct-write-registry.md`, with the question and answer; no store's review
     changes, and `alm-receipt-record` stays `under-review`. The browser and in-memory stores' write
@@ -5103,7 +5109,8 @@ The question and its options, word for word as put to the maintainer:
   `packages/shared/alm/work/al-work-batch-report.ts`, `packages/shared/queuebox/queue-box-types.ts`,
   `packages/shared/queuebox/resource-inbox/compute-resource-inbox-renewal.ts`,
   `packages/shared/queuebox/in-memory-queue-box.ts`, `packages/shared/queuebox/indexed-db-queue-box.ts`,
-  `packages/shared/queuebox/write-computed-indexed-db-queue-mutations.ts`,
+  `packages/shared/queuebox/write-renewed-indexed-db-queue-reservations.ts`,
+  `packages/shared/queuebox/indexed-db-queue-box-entry.ts`,
   `packages/shared/queuebox/compute-indexed-db-queue-release.ts`,
   `packages/shared-server/queuebox/postgres/p-sql-queue-box.ts`,
   `packages/shared-server/queuebox/postgres/p-sql-resource-inbox-reservation-repository.ts`,
