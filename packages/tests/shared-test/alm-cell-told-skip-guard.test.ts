@@ -124,10 +124,26 @@ describe('the told-skip guard of a cell whose recipient records track breaks', (
             toListeningRecipes(scenario).filter(isToldSkipExpected).map((recipe) => ({ scenario, recipe }))
         );
 
-        for (const { scenario, recipe } of expecting) {
+        for (const { scenario, recipe } of expecting.filter(({ scenario }) => !LISTENING_SENDERS.has(scenario.scenarioKey))) {
             expect(TOLD_BY_DESIGN[scenario.scenarioKey], recipe.recipeId).toBeDefined();
             expect(toNames(recipe), recipe.recipeId).not.toContain(GUARD_NAMES[0]);
             expect(toNames(recipe), recipe.recipeId).not.toContain(GUARD_NAMES[1]);
+        }
+    });
+
+    it('guards every rtc page that judges only per-origin tracks on the cell\'s other keys, the cells being rtc-only', () => {
+        const carrier = 'rtc';
+        const judging = toRecordedCells(carrier).filter((scenario) => LISTENING_SENDERS.has(scenario.scenarioKey));
+        expect(judging.length).toBeGreaterThan(0);
+
+        for (const scenario of judging) {
+            for (const recipe of toListeningRecipes(scenario)) {
+                expect(TOLD_BY_DESIGN[scenario.scenarioKey], recipe.recipeId).toBeDefined();
+                expect(requireGuard(recipe, GUARD_NAMES[0]).match.contains, recipe.recipeId)
+                    .toBe(`"orderingKey":"alm-${carrier}-${scenario.scenarioKey}"`);
+                expect(requireGuard(recipe, GUARD_NAMES[1]).match.contains, recipe.recipeId)
+                    .toBe(`"orderingKey":"${scenario.scenarioKey}"`);
+            }
         }
     });
 

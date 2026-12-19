@@ -88,6 +88,15 @@ exactly one `{resultCache.<commandId>.<path>}` reference with the `wait.timeoutF
 when the wait starts. A reference naming no finite number fails the wait with `RALLAR_BLACK_BOX_WAIT_INVALID`, and any
 other text is refused when the recipe is loaded.
 
+## Wait Counts
+
+`wait.count` takes the form of the WS and RTC waits' `count`: an exact non-negative integer, or a `{min,max}` range
+with either end. A wait without it ends at its first match, so two identical events read as one. A counting wait holds
+its whole window instead, then counts the matching events its history holds: it passes, with `value.count`, only when
+the number is the count or falls in the range, and otherwise fails with `RALLAR_BLACK_BOX_WAIT_COUNT_MISMATCHED`.
+With `timeoutMs: 0` it reads the history once. A count beside `absent: true`, or one that names no bound, is refused
+when the recipe is loaded.
+
 ## Wait Result References
 
 A `{resultCache.<commandId>.<path>}` token in `wait.match.contains` stands for the string or number
