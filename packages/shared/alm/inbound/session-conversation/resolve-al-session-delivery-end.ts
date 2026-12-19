@@ -45,6 +45,15 @@ export function resolveALSessionUndeliveredReason(copy: ALSessionUndeliveredCopy
     return copy.deliverableUntilMs < copy.expiresAtMs ? 'held-message-lost' : 'held-message-expired';
 }
 
+/**
+ * Whether an earlier claim of a copy's row may have handed it to the app, as the claim's own entry says: this claim took
+ * the row over from one whose lease lapsed, or the row was reserved before. A reservation released not ready takes its
+ * attempt back, so `attempts` counts this claim and each earlier one that ran.
+ */
+export function isALSessionClaimAfterHanding(claim: Readonly<{ recovered: boolean; attempts: number; }>): boolean {
+    return claim.recovered || claim.attempts > 1;
+}
+
 /** When a stored copy's lifetime ends, or, for one that names none, never. */
 export function toALSessionCopyExpiresAtMs(msg: ALMessage, effective: ALQosEffectivePolicy): number {
     return resolveALMessageExpireAtMs(msg, effective) ?? Number.MAX_SAFE_INTEGER;
@@ -57,8 +66,8 @@ export interface ALSessionClaimedCopy {
     /** When the copy's lifetime ends (`toALSessionCopyExpiresAtMs`). */
     readonly expiresAtMs: number;
     /**
-     * Whether an earlier claim may have handed the copy to the app: this claim took the row over from one whose lease
-     * lapsed with no completion, or this lane handed it and no delivery was recorded (`ALSessionHandedCopies`).
+     * Whether an earlier claim may have handed the copy to the app (`isALSessionClaimAfterHanding`), or this lane handed
+     * it and no delivery was recorded (`ALSessionHandedCopies`).
      */
     readonly handedBefore: boolean;
     /** When the claim times out; `undefined` for a claim with no lease. */

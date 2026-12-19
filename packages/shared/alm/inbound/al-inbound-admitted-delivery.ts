@@ -320,7 +320,11 @@ export class ALInboundAdmittedDelivery {
                         trackKey: effect.payload.trackKey,
                         seq: effect.payload.seq,
                         effectId: effect.effectId,
-                        claim: { deliverableUntilMs: effect.deliverableUntilMs, recovered: claim.recovered }
+                        claim: {
+                            deliverableUntilMs: effect.deliverableUntilMs,
+                            recovered: claim.recovered,
+                            attempts: effect.attempts
+                        }
                     },
                     effect,
                     claim
