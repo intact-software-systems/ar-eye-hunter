@@ -9,6 +9,7 @@ import {
 import { toBrowserSessionALRuntimeStoreIds } from '@shared-web/browser/al-runtime/browser-al-runtime-identity.ts';
 import type { BrowserConnectedMiddleware } from '@shared-web/browser/connection/initialise-browser-middleware.ts';
 import type { RallarWsLifecycleEvent } from '@shared-web/browser/rallar-realtime-facade.ts';
+import { ALStorageSchemaMismatchError } from '@shared/alm/open-indexed-db-admission-database.ts';
 import type { ALStorageEvent } from '@shared/alm/storage/al-storage-event.ts';
 
 import { createAuthSessionApiHttpError } from '../auth-session-contract-fixtures.ts';
@@ -176,6 +177,20 @@ describe('Rallar auth logout and transport cleanup contract', () => {
                 lastRecoveryPointAtMs: undefined
             }))
         );
+    });
+
+    // D1116 Q4: a purge whose open meets the database another build reclaimed under the page tells the page to reload.
+    it('tells the page\'s reload state of a purge that meets storage another build reclaimed', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        recordDisconnectAndPurgeSteps(new ALStorageSchemaMismatchError('rallar-al-runtime', 'schema identity differs or is missing'));
+        const facade = createRallarFacade();
+        facade.setDefaults({ applicationId: 'purge-app', diagnosticsPorts: { storage: () => {} } });
+        await facade.connect();
+        expect(facade.pageReload.state()).toEqual({ stale: null });
+
+        await expect(facade.auth.logout()).resolves.toBeUndefined();
+
+        expect(facade.pageReload.state()).toEqual({ stale: { reason: 'storage-reclaimed', pageBuild: null } });
     });
 
     it('logs a purge that failed for a reason other than storage, beside the failing health it states', async () => {

@@ -1,6 +1,6 @@
 # ALM tab signal and upgrade rehearsal (C1, G5)
 
-Status: rulings in (D1116); building slice 1. Branched from `main` `c3bc711240` on 2026-12-19. The pull request is the delivery record.
+Status: rulings in (D1116); slices 1 to 3 built, slice 4 next. Branched from `main` `c3bc711240` on 2026-12-19. The pull request is the delivery record.
 
 ## What the readiness plan asks
 
@@ -43,18 +43,22 @@ is rehearsed once ... Not run").
    defines one, nothing under `packages/shared-web/browser` reads one, and neither `rallar-public-spa-env.sh` nor
    `deploy.yml` passes one. Without it a page cannot compare. #1144's follow-up: "C1-c: the Cloudflare SPA build
    (`deploy.yml`, `rallar-public-spa-env.sh`) states the page's own build."
-3. **The tab-to-tab case: a newer tab reclaims the database under an open session.** Evidence test
-   `packages/tests/shared-web/al-runtime/browser-al-reclaim-under-open-session.test.ts` (happy-dom, fake IndexedDB, a
-   connected WS owner of this build; another document reclaims with a newer schema id). Recorded on `main`
-   `c3bc711240`:
+3. **The tab-to-tab case: a newer tab reclaims the database under an open session.** Built in slice 3 (Q4). Evidence
+   test `packages/tests/shared-web/al-runtime/browser-al-reclaim-under-open-session.test.ts` (happy-dom, fake
+   IndexedDB, a connected WS owner of this build; another document reclaims with a newer schema id):
    - before the reclaim a durable send answers `{ kind: 'admitted', durable: true }`;
-   - after it the next durable send's promise rejects with `ALStorageSchemaMismatchError` instead of answering a
-     verdict; the inbound store's readiness rejects with the same error;
-   - the work loop logs `ALM work batch failed ALStorageSchemaMismatchError` on each batch;
-   - the `storage` port states nothing after the reclaim (no `health`, no `reset`), and nothing tells the page to
-     reload. The cause: `toALStorageUnavailable` does not map `ALStorageSchemaMismatchError`
-     (`al-storage-unavailable.ts:44-52`), so `ALStorageReadiness.recordStorageFailure` rethrows it
-     (`al-storage-readiness.ts:111-118`).
+   - after it the next durable send answers `storage-unavailable` with cause `superseded`, and both stores state
+     `health` `failing` with that cause; no work batch fails;
+   - `ALStorageSchemaMismatchError` is an `ALStorageUnavailableError` with cause `superseded`
+     (`open-indexed-db-admission-database.ts`), and the document refuses every later open with it, a reclaim back by
+     a page of its own build included;
+   - `pageReload` signals `storage-reclaimed` once per page build in a tab (`browser-page-reload.ts`), from the
+     storage port of each connect and of each ended session's purge (`toPageDiagnosticsPorts` in
+     `browser-transport-runtime.ts`);
+   - a store already failing for another cause states `superseded` too: health states a change of cause while
+     failing (`al-storage-health.ts`);
+   - an idle page is signalled only at its next use of storage: nothing reopens the database after `versionchange`
+     (stated in `docs/rallar-alm-upgrade-rule.md`).
 4. **G5, the rehearsal.** Not run (`docs/rallar-alm-upgrade-rule.md`, "The rehearsal", empty table). The signal can be
    seen in a rehearsal only when the _previous_ build already has C1-b, so the rehearsal follows C1-b on `main`.
 
@@ -72,6 +76,9 @@ question was asked on its own; the full drafted options and costs are in D1116.
 - Q4, a database reclaimed under an open page: "Storage failure plus reload signal (Recommended)". Storage failure
   cause `superseded` on the `storage` port, and the same reload signal with reason `storage-reclaimed`.
 - Q5, the rehearsal: "Local script after merge, then hosted row (Recommended)". Not built in #1205.
+- Q6, when the platform's own apps reload: "Reload at the next safe point; agents never (Recommended)". Each game and
+  the operator page reload at their next safe point; black-box agent pages and headless agents never reload by
+  themselves and record the signal in their run evidence.
 
 Not asked: how long a blocked upgrade waits. The runtime closes its connection on `versionchange`
 (`open-indexed-db.ts:151`), and a blocked reclaim is refused at once and retried (C2, ruled).
@@ -86,7 +93,10 @@ Not asked: how long a blocked upgrade waits. The runtime closes its connection o
 3. **The storage case.** `ALStorageSchemaMismatchError` at a document that opened the database before is a storage
    failure `superseded` (Q4), stated on the `storage` port, and raises the reload signal with reason
    `storage-reclaimed`. The two evidence tests flip.
-4. **Documents.** The upgrade rule's rule 3 and "What an application developer does", the API reference, the limits
+4. **The apps' safe-point reload (Q6).** Each game and the black-box operator page subscribe to `rallar.pageReload` and
+   reload at their next safe point; black-box agent pages and headless agents record the signal and never reload. One
+   safe-point check and one test per app.
+5. **Documents.** The upgrade rule's rule 3 and "What an application developer does", the API reference, the limits
    page's "Removed by" lines; this plan entry is removed or reduced to the G5 follow-up before the candidate is
    reported.
 

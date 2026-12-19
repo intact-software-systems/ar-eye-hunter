@@ -1409,12 +1409,13 @@ are the sync points of a paired `agent.reload`.
   `ALStorageUnavailable`: `cause` and `detail`), `lastRecoveryPointAtMs`
   (the store's last recovery point, or `undefined` before its first) and
   `oldestUnsavedAgeMs` (a checkpoint store's oldest unsaved change). A store
-  starts `healthy` without an event and states only a change of status, never
-  one event per send: `failing` at its first storage failure, `healthy` at the
+  starts `healthy` without an event and states only a change of status or of
+  the failure's cause, never one event per send: `failing` at its first storage
+  failure, `failing` again at a later failure of another cause, `healthy` at the
   first recovery point after it. Every emitted event carries the failure that
   made it `failing`, and the `healthy` that ends it keeps that failure. A later
-  failure while the store is already `failing` replaces `lastFailure` without
-  an event.
+  failure of the same cause while the store is already `failing` replaces
+  `lastFailure` without an event.
 
   A durable lane records a storage failure of its open, of a send's commit, of a
   control, receipt or inbound admission, and of a work batch. A committed send,

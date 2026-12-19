@@ -40,7 +40,8 @@ compatibility window"; "no legacy is retained").
      ([`production-deployment.md`](./production-deployment.md), "Repository workflow"). Between
      the two, a new page meets the old API.
 3. **An open tab is told to reload.** A page that stays open across a deploy runs the old build
-   against the new API until it reloads. The platform must tell it to. Not built; see
+   against the new API until it reloads. The platform must tell it to. The signal is built
+   (`rallar.pageReload`); the platform's own apps do not reload on it yet. See
    [Telling an open tab to reload](#telling-an-open-tab-to-reload).
 4. **What a skew costs is listed.** Each cost of a page, an API instance or a stored row on another
    build is listed in the limits page under
@@ -54,8 +55,9 @@ compatibility window"; "no legacy is retained").
 
 ## What an application developer does
 
-- **Handle the reload signal once it exists.** Its shape is not designed yet. Until it exists, a
-  page has no way to learn that the platform moved under it.
+- **Handle the reload signal.** Subscribe with `rallar.pageReload.onSignal` before
+  `rallar.connect()`, and reload when the app is at a safe point; messaging keeps running until
+  then ([API reference, Page Reload](./rallar-api-reference.md#page-reload)).
 - **Make every handler idempotent.** A reload, a reconnect to a new API build, or a resend after
   a refused frame can deliver a message again. Delivery is at-least-once; see
   [Delivery is at-least-once](./rallar-alm-guide.md#delivery-is-at-least-once).
@@ -97,7 +99,8 @@ compatibility window"; "no legacy is retained").
 
 ## Telling an open tab to reload
 
-Today nothing tells a page that the platform changed under it:
+Today a page is told when the platform changed under it, and the app decides when to reload
+(D1116 Q2); the platform's own apps do not act on it yet:
 
 - The API states its build on every clock answer, since #1144: `GET /api/time` and the socket
   clock reply carry `build`, `{ id, committedAtEpochMs }` or `null` (`ServerTimeResponse` and
@@ -107,12 +110,18 @@ Today nothing tells a page that the platform changed under it:
   [`api-v1-openapi.yaml`](../apps/api-v1/resources/api-v1-openapi.yaml)). A process states it when
   it is started with `RALLAR_BUILD_ID` and `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`, as each Hetzner API
   replica and game server is, and `null` otherwise. `GET /api/config` does not carry it.
-- The browser does not read it: its clock decoder reads only `serverPeerId` and `serverNowEpochMs`
-  (`readServerClockEpoch` in [`api-config.ts`](../packages/shared/api/api-config.ts)).
+- The browser reads it: its clock decoder refuses a clock answer without `build`
+  (`readServerClockEpoch` in [`api-config.ts`](../packages/shared/api/api-config.ts)), and each
+  connect's server clock passes every build it adopts to the page's reload state
+  ([`browser-server-clock.ts`](../packages/shared-web/browser/connection/server-clock/browser-server-clock.ts)).
 - Each app's Vite build bakes the same two values into its pages (`getPageBuild` in
   [`page-build.ts`](../packages/shared-web/browser/page-reload/page-build.ts)), and
-  both deploy paths pass them from the checkout; the page does not compare it with the server's
-  build yet. A client instance record's nullable `appVersion` field
+  both deploy paths pass them from the checkout. The page's reload state compares the two
+  (`computeIsNewerPlatformBuild` in [`api-config.ts`](../packages/shared/api/api-config.ts), D1116
+  Q1) and signals `{ reason: 'server-build-newer', pageBuild, serverBuild }` on `rallar.pageReload`
+  once per server build in a tab
+  ([`browser-page-reload.ts`](../packages/shared-web/browser/page-reload/browser-page-reload.ts);
+  [API reference, Page Reload](./rallar-api-reference.md#page-reload)). A client instance record's nullable `appVersion` field
   ([`client-types.ts`](../packages/shared/api/client-types.ts)) is set by no code under
   `packages/shared-web/browser` and read by no ALM path.
 - A tab of another build that reclaims the ALM database under an open page closes that page's
@@ -123,16 +132,20 @@ Today nothing tells a page that the platform changed under it:
   channel asks for it), each store states `health` `failing` with cause `superseded` on the
   `storage` port
   ([`browser-al-reclaim-under-open-session.test.ts`](../packages/tests/shared-web/al-runtime/browser-al-reclaim-under-open-session.test.ts)),
-  and `pageReload` signals `{ reason: 'storage-reclaimed', pageBuild }` once per tab, a reload
-  included, since two builds that keep loading pages reclaim in turn at each load (below)
+  and `pageReload` signals `{ reason: 'storage-reclaimed', pageBuild }` once per page build in a
+  tab, a reload onto the same bundle included, since two builds that keep loading pages reclaim in
+  turn at each load (below)
   ([`browser-page-reload.test.ts`](../packages/tests/shared-web/page-reload/browser-page-reload.test.ts),
   [`browser-page-reload-connect.test.ts`](../packages/tests/shared-web/page-reload/browser-page-reload-connect.test.ts)).
-- A page learns of a skew only from what fails, such as a refused frame or a missed delivery; the
-  limits page lists those under [Upgrade skew](./rallar-alm-limits.md#upgrade-skew).
+- An idle page is not told of a reclaim at once. The reclaim closes its connection
+  (`versionchange`), but nothing opens the database again until the page next uses its storage,
+  such as for a send or an inbound message; only that open meets the refusal and signals.
+- A page learns of any other skew only from what fails, such as a refused frame or a missed
+  delivery; the limits page lists those under [Upgrade skew](./rallar-alm-limits.md#upgrade-skew).
 
-**State: not built.** The ruling requires that an open tab is told to reload once the platform
-under it has changed. How the signal is carried, what it names and what the page does with it are
-decided by its own slice.
+**State: the signal is built; the apps' reload is not.** The platform's own apps reload on the
+signal at their next safe point, and black-box agents never do (D1116 Q6); that is a later slice of
+#1205.
 
 ## Reclaiming an unreadable browser store
 

@@ -67,6 +67,11 @@ export interface BrowserTransportRuntimePort {
     isReady(): boolean;
     isInitializing(): boolean;
     init(options: BrowserTransportInitOptions): Promise<BrowserTransportRuntime.Connection>;
+    /**
+     * The ports this page's stores write to, a connect's or an ended session's purge: those supplied, whose `storage`
+     * the page's reload state reads first, so a port that throws cannot hide an event from it.
+     */
+    toPageDiagnosticsPorts(diagnosticsPorts: RallarDiagnosticsPorts): RallarDiagnosticsPorts;
     refreshIceConfig(options?: RallarRtcIceConfigRefreshOptions): Promise<void>;
     shutdown(reason?: string): void;
 }
@@ -88,8 +93,8 @@ export namespace BrowserTransportRuntime {
         readonly serverClock: BrowserServerClockSession.Port;
         readonly middleware: ApiMiddleware;
         /**
-         * Immutable ports supplied to this connect, retained across cached reuse. Its stores' `storage` events also reach
-         * the page's reload state, through a tee the initializer is given in place of `storage`.
+         * Immutable ports supplied to this connect, retained across cached reuse. Its initializer is given them as
+         * `toPageDiagnosticsPorts` makes them, so its stores' `storage` events also reach the page's reload state.
          */
         readonly diagnosticsPorts: RallarDiagnosticsPorts;
         readonly rtcCapture: RtcSignalingDiagnostics.Readout<RtcSignalingDiagnostics.CaptureReceipt>;
@@ -98,7 +103,10 @@ export namespace BrowserTransportRuntime {
     export interface Input {
         /** Opens each connect's session channel to the session's other tabs. */
         readonly openSessionChannelPort: BrowserALSessionChannel.OpenPort;
-        /** The page's reload state: each connect's server clock and storage port feed it; the page's facades read it. */
+        /**
+         * The page's reload state: each connect's server clock, and the storage port of each connect and purge, feed it;
+         * the page's facades read it.
+         */
         readonly pageReload: BrowserPageReload.Port;
     }
 
@@ -183,6 +191,18 @@ export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
 
     public isInitializing(): boolean {
         return this.pendingConnection !== undefined;
+    }
+
+    public toPageDiagnosticsPorts(diagnosticsPorts: RallarDiagnosticsPorts): RallarDiagnosticsPorts {
+        const { storage } = diagnosticsPorts;
+        const { storageSink } = this.input.pageReload;
+        return Object.freeze({
+            ...diagnosticsPorts,
+            storage: (event: ALStorageEvent): void => {
+                storageSink(event);
+                storage(event);
+            }
+        });
     }
 
     public async refreshIceConfig(options: RallarRtcIceConfigRefreshOptions = {}): Promise<void> {
@@ -521,18 +541,11 @@ export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
         options: BrowserConnectOptions
     ): Promise<BrowserTransportRuntime.Construction> {
         const diagnosticsPorts = Object.freeze({ ...options.diagnosticsPorts });
-        const { storage } = diagnosticsPorts;
-        const { storageSink } = this.input.pageReload;
-        // The page's reload state reads every event before the app's own port, so a port that throws cannot hide one.
         // The connection keeps the ports as supplied: its consumers compare them by identity.
-        const tappedStorage = (event: ALStorageEvent): void => {
-            storageSink(event);
-            storage(event);
-        };
         const { middleware, checkpoints, rtcCaptureReceipt, serverClock } = await initialiseMiddleware(
             session,
             AppTopics.rtcSignaling,
-            { ...options, diagnosticsPorts: Object.freeze({ ...diagnosticsPorts, storage: tappedStorage }) }
+            { ...options, diagnosticsPorts: this.toPageDiagnosticsPorts(diagnosticsPorts) }
         );
 
         return {

@@ -6,14 +6,19 @@ import { SynchronousNotifications } from '@shared/cache/synchronous-notification
 import { Try } from '@shared/resilience/Either.ts';
 
 import { getPageBuild } from './page-build.ts';
-import type { RallarPageReloadFacade, RallarPageReloadSignal } from './rallar-page-reload-facade.ts';
+import type {
+    RallarPageReloadFacade,
+    RallarPageReloadServerBuildNewerSignal,
+    RallarPageReloadSignal,
+    RallarPageReloadStorageReclaimedSignal
+} from './rallar-page-reload-facade.ts';
 
 export namespace BrowserPageReload {
     export interface Input {
         readonly pageBuild: PlatformBuild | null;
         /**
-         * This tab's sessionStorage, which outlives a reload: it remembers the last server build signalled and whether
-         * reclaimed storage was, so a page that reloads onto the same old bundle is not signalled again.
+         * This tab's sessionStorage, which outlives a reload: it remembers the last server build signalled and the page
+         * build last signalled reclaimed storage, so a page that reloads onto the same old bundle is not signalled again.
          */
         readonly tabStorage: Pick<Storage, 'getItem' | 'setItem'>;
     }
@@ -28,6 +33,7 @@ export namespace BrowserPageReload {
 }
 
 const SIGNALLED_SERVER_BUILD_KEY = 'rallar.page-reload.signalled-server-build';
+/** Holds the page build signalled, as JSON: `null` for a local build. */
 const SIGNALLED_STORAGE_RECLAIM_KEY = 'rallar.page-reload.signalled-storage-reclaim';
 
 /** The page's reload state: one per page, fed by each connect's server clock and storage port. */
@@ -40,7 +46,7 @@ export class BrowserPageReload implements BrowserPageReload.Port {
     /** Read from the tab on the first server build; undefined until then. */
     #signalledServerBuild: PlatformBuild | null | undefined;
     /** Set by the first store that states `superseded`; the page refuses its storage from then on. */
-    #storageReclaim: RallarPageReloadSignal | null = null;
+    #storageReclaim: RallarPageReloadStorageReclaimedSignal | null = null;
 
     readonly facade: RallarPageReloadFacade = {
         state: () => ({ stale: this.#storageReclaim ?? this.#toSignal(this.#serverBuild) }),
@@ -62,17 +68,22 @@ export class BrowserPageReload implements BrowserPageReload.Port {
         this.#signals.publishLatest(signal);
     };
 
-    /** The first store to state that another build reclaimed the page's storage signals, once per tab (D1116 Q4). */
+    /**
+     * The first store to state that another build reclaimed the page's storage signals, once per page build in a tab
+     * (D1116 Q4): a reload onto the bundle already signalled stays quiet.
+     */
     readonly storageSink: ALStorageEventSink = (event) => {
         if (this.#storageReclaim !== null || !isStorageSuperseded(event)) {
             return;
         }
-        const signal: RallarPageReloadSignal = { reason: 'storage-reclaimed', pageBuild: this.#input.pageBuild };
+        const { pageBuild } = this.#input;
+        const signal: RallarPageReloadStorageReclaimedSignal = { reason: 'storage-reclaimed', pageBuild };
         this.#storageReclaim = signal;
-        if (this.#readTabItem(SIGNALLED_STORAGE_RECLAIM_KEY) !== null) {
+        const signalledBuild = JSON.stringify(pageBuild);
+        if (this.#readTabItem(SIGNALLED_STORAGE_RECLAIM_KEY) === signalledBuild) {
             return;
         }
-        this.#writeTabItem(SIGNALLED_STORAGE_RECLAIM_KEY, 'signalled');
+        this.#writeTabItem(SIGNALLED_STORAGE_RECLAIM_KEY, signalledBuild);
         this.#signals.publishLatest(signal);
     };
 
@@ -109,9 +120,7 @@ export class BrowserPageReload implements BrowserPageReload.Port {
     }
 
     /** A build of null on either side never signals (D1116 Q1). */
-    #toSignal(
-        serverBuild: PlatformBuild | null
-    ): Extract<RallarPageReloadSignal, { reason: 'server-build-newer'; }> | null {
+    #toSignal(serverBuild: PlatformBuild | null): RallarPageReloadServerBuildNewerSignal | null {
         const { pageBuild } = this.#input;
         return pageBuild !== null && serverBuild !== null && computeIsNewerPlatformBuild(serverBuild, pageBuild)
             ? { reason: 'server-build-newer', pageBuild, serverBuild }

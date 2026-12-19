@@ -12,6 +12,7 @@ import * as websocketFactory from '@shared-web/browser/websocket/create-browser-
 import { AL_ADMISSION_SCHEMA_ID, openIndexedDbAdmissionDatabase } from '@shared/alm/open-indexed-db-admission-database.ts';
 import type { ALStorageEvent, ALStorageEventSink } from '@shared/alm/storage/al-storage-event.ts';
 import type { AuthSession, PlatformBuild } from '@shared/api/api-config.ts';
+import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
 import '../../setup-browser-indexeddb.ts';
@@ -67,7 +68,7 @@ describe('the page reload signal of a connect', () => {
         expect('recordServerBuild' in pageReload).toBe(false);
     });
 
-    it('reaches the composed facade when a store of the connect meets the storage another build reclaimed under the page', async () => {
+    it('reaches the composed facade when a store of the connect meets the storage another build reclaimed under the page, though the app\'s port throws', async () => {
         const finished = new Error('The connect\'s stores stated their storage');
         const dbName = toBrowserALRuntimeDbName(defaultStateScope());
         // This page opened its ALM database before; a page of another build reclaims it since.
@@ -84,14 +85,20 @@ describe('the page reload signal of a connect', () => {
         const createQueueBox = websocketFactory.createBrowserWebSocketQueueBox;
         vi.spyOn(websocketFactory, 'createBrowserWebSocketQueueBox').mockImplementation(async (queueBoxInput) => {
             // The connect's own WS client with its stores, over a socket the test opens; the connect ends once heard.
-            const connecting = createQueueBox({ ...queueBoxInput, socket: new JsonWebSocketClient('ws://test') });
+            const connecting = createQueueBox({ ...queueBoxInput, socket: new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort()) });
             await vi.waitFor(() => TestWebSocket.instances.at(-1)!.open());
             await (await connecting).close();
             throw finished;
         });
 
         const appStorage: ALStorageEvent[] = [];
-        await expect(initConnect((event) => appStorage.push(event))).rejects.toBe(finished);
+        // The app's own port throws on the failure: the page's reload state has read it first.
+        await expect(initConnect((event) => {
+            appStorage.push(event);
+            if (event.kind === 'health' && event.lastFailure?.cause === 'superseded') {
+                throw new Error('The app\'s storage port failed');
+            }
+        })).rejects.toBe(finished);
 
         const signal = { reason: 'storage-reclaimed', pageBuild: PAGE };
         await vi.waitFor(() => expect(heard).toEqual([signal]));

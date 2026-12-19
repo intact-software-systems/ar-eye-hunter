@@ -201,7 +201,9 @@ await rallar.auth.registerAndLogin({
 
 `pageReload.onSignal(listener)` returns an unsubscribe function. The listener receives a `RallarPageReloadSignal`, `{ reason: 'server-build-newer', pageBuild, serverBuild }`, for a server build committed after the last one signalled in this tab, or, when none was signalled yet, for any server build newer than the page's: the tab's `sessionStorage` remembers the last server build signalled, so a reload does not signal that build again. A page that reloads onto the same old bundle, as when the CDN still serves it, hears nothing more until the server runs a build committed later still; a new tab is signalled afresh. A tab duplicated from another copies its `sessionStorage`, so it is not a new tab, and same-origin frames of one tab share that memory. Where `sessionStorage` refuses to store, the page signals once per page instead.
 
-The listener receives `{ reason: 'storage-reclaimed', pageBuild }` (`pageBuild` is `null` for a local build) at the first store that states `superseded`, once per tab: the tab's `sessionStorage` remembers that it was signalled, so a reload is not signalled again, whatever reclaims its storage then. Two tabs on two bundles reclaim each other's database at every load ([upgrade rule](./rallar-alm-upgrade-rule.md#reclaiming-an-unreadable-browser-store)), so an app that reloaded on each such signal would not stop. A new tab is signalled afresh, and where `sessionStorage` refuses to store, once per page. The two reasons are remembered apart: each is signalled on its own rule, in the order it happens.
+The listener receives `{ reason: 'storage-reclaimed', pageBuild }` (`pageBuild` is `null` for a local build) at the first store that states `superseded`, once per page build in a tab: the tab's `sessionStorage` remembers the page build it signalled, so a reload onto the same bundle is not signalled again. Two tabs on two bundles reclaim each other's database at every load ([upgrade rule](./rallar-alm-upgrade-rule.md#reclaiming-an-unreadable-browser-store)), so an app that reloaded on each such signal would not stop. A reload onto another bundle is signalled at its own first reclaim. A new tab is signalled afresh, and where `sessionStorage` refuses to store, once per page. The two reasons are remembered apart: each is signalled on its own rule, in the order it happens.
+
+A page learns of a reclaim only when it next uses its storage: the reclaim closes the page's connection at once (`versionchange`), and a store meets the refusal at its next open, such as for a send or an inbound message. An idle page is not signalled until then.
 
 Subscribe before `rallar.connect()`: the first signal can fire during the connect. A signal with no listener is not replayed, and a later subscriber hears no earlier signal; read `state()` instead.
 
@@ -1806,8 +1808,9 @@ which the store's readiness tries again). Acquired handles close on failure. See
   except after a cleanup's reclaim, which each store of the next connect to open
   the database reports;
 - `health`: a store's `ALStorageHealthState` on each change of status
-  (`ALStorageHealthStatus`) only, `failing` at the first storage failure and
-  `healthy` at the first commit after it, with the failure as `lastFailure`; a
+  (`ALStorageHealthStatus`) or of the failure's cause only, `failing` at the
+  first storage failure and at a later failure of another cause, and `healthy` at
+  the first commit after it, with the failure as `lastFailure`; a
   database evicted under the document reads `failing` with cause `evicted`, and one
   another build reclaimed under a document that opened it before reads `failing` with
   cause `superseded`. A

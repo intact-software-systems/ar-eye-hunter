@@ -16,7 +16,10 @@ const SUPERSEDED: ALStorageUnavailable = {
 };
 
 /** What a store of the page states when its next open meets the database another build reclaimed under it. */
-function toFailing(storeId: string, lastFailure: ALStorageUnavailable = SUPERSEDED): ALStorageEvent {
+function toFailing(
+    storeId: string,
+    lastFailure: ALStorageUnavailable = SUPERSEDED
+): Extract<ALStorageEvent, { kind: 'health'; }> {
     return { kind: 'health', storeId, status: 'failing', lastFailure, lastRecoveryPointAtMs: 1, oldestUnsavedAgeMs: undefined };
 }
 
@@ -65,7 +68,9 @@ describe('the page reload signal', () => {
         const reloaded = openPage(tabStorage);
         reloaded.pageReload.serverBuildSink(SERVER);
         expect(reloaded.signals).toEqual([]);
-        expect(reloaded.pageReload.facade.state().stale?.serverBuild).toEqual(SERVER);
+        expect(reloaded.pageReload.facade.state()).toEqual({
+            stale: { reason: 'server-build-newer', pageBuild: PAGE, serverBuild: SERVER }
+        });
 
         reloaded.pageReload.serverBuildSink(LATER_SERVER);
         expect(reloaded.signals).toEqual([
@@ -87,8 +92,8 @@ describe('the page reload signal', () => {
         pageReload.serverBuildSink(LATER_SERVER);
         pageReload.serverBuildSink(SERVER);
 
-        expect(signals.map((signal) => signal.serverBuild)).toEqual([LATER_SERVER]);
-        expect(pageReload.facade.state().stale?.serverBuild).toEqual(SERVER);
+        expect(signals).toEqual([{ reason: 'server-build-newer', pageBuild: PAGE, serverBuild: LATER_SERVER }]);
+        expect(pageReload.facade.state()).toEqual({ stale: { reason: 'server-build-newer', pageBuild: PAGE, serverBuild: SERVER } });
     });
 
     it.each(
@@ -193,6 +198,35 @@ describe('the page reload signal of reclaimed storage', () => {
         expect(reloaded.pageReload.facade.state()).toEqual({ stale: { reason: 'storage-reclaimed', pageBuild: PAGE } });
     });
 
+    // The tab reloaded onto another bundle, which a later reclaim superseded in turn: that bundle has not been told.
+    it('signals again after a reload onto another bundle whose storage is reclaimed', () => {
+        const tabStorage = createTabStorage();
+        openPage(tabStorage).pageReload.storageSink(toFailing('outbound'));
+
+        const reloaded = openPage(tabStorage, SERVER);
+        reloaded.pageReload.storageSink(toFailing('outbound'));
+        reloaded.pageReload.storageSink(toFailing('inbound'));
+        const reloadedAgain = openPage(tabStorage, SERVER);
+        reloadedAgain.pageReload.storageSink(toFailing('outbound'));
+
+        expect(reloaded.signals).toEqual([{ reason: 'storage-reclaimed', pageBuild: SERVER }]);
+        expect(reloadedAgain.signals).toEqual([]);
+    });
+
+    // A local build has no build to compare; it is remembered as its own.
+    it('tells a local build from a built one after a reload', () => {
+        const tabStorage = createTabStorage();
+        openPage(tabStorage, null).pageReload.storageSink(toFailing('outbound'));
+
+        const built = openPage(tabStorage);
+        built.pageReload.storageSink(toFailing('outbound'));
+        const local = openPage(tabStorage, null);
+        local.pageReload.storageSink(toFailing('outbound'));
+
+        expect(built.signals).toHaveLength(1);
+        expect(local.signals).toHaveLength(1);
+    });
+
     it('signals again in a new tab', () => {
         openPage(createTabStorage()).pageReload.storageSink(toFailing('outbound'));
 
@@ -218,6 +252,7 @@ describe('the page reload signal of reclaimed storage', () => {
         pageReload.serverBuildSink(SERVER);
         pageReload.storageSink(toFailing('outbound'));
         pageReload.serverBuildSink(LATER_SERVER);
+        expect(pageReload.facade.state()).toEqual({ stale: { reason: 'storage-reclaimed', pageBuild: PAGE } });
         pageReload.serverBuildSink(PAGE);
 
         expect(signals).toEqual([

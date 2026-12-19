@@ -6,6 +6,7 @@ import type { ALStorageUnavailable } from '@shared/alm/storage/al-storage-unavai
 
 const QUOTA: ALStorageUnavailable = { cause: 'quota', detail: 'QuotaExceededError: full' };
 const CLOSED: ALStorageUnavailable = { cause: 'closed', detail: 'InvalidStateError: closed' };
+const SUPERSEDED: ALStorageUnavailable = { cause: 'superseded', detail: 'ALM storage "al-runtime" does not match its required schema' };
 const LAG: ALStorageUnavailable = { cause: 'checkpoint-lag', detail: 'The oldest unsaved change is 10001 ms old.' };
 
 describe('ALStorageHealth', () => {
@@ -21,7 +22,7 @@ describe('ALStorageHealth', () => {
         const { health, events } = createHealth();
 
         health.recordFailure(QUOTA);
-        health.recordFailure(CLOSED);
+        health.recordFailure({ cause: 'quota', detail: 'QuotaExceededError: still full' });
 
         await vi.waitFor(() => expect(events).toHaveLength(1));
         await flushListeners();
@@ -35,6 +36,22 @@ describe('ALStorageHealth', () => {
     });
 
     // The harness waits match the emitted JSON as text, so the key order is part of the event.
+    // A store an earlier failure already holds failing still states that another build reclaimed its database.
+    it('states a later failure of another cause while failing', async () => {
+        const { health, events } = createHealth();
+
+        health.recordFailure(CLOSED);
+        health.recordFailure(SUPERSEDED);
+        health.recordFailure(SUPERSEDED);
+
+        await vi.waitFor(() => expect(events).toHaveLength(2));
+        await flushListeners();
+        expect(events.map((event) => event.kind === 'health' ? [event.status, event.lastFailure] : event.kind)).toEqual([
+            ['failing', CLOSED],
+            ['failing', SUPERSEDED]
+        ]);
+    });
+
     it('states the health keys in a fixed order and keeps the failure on healthy', async () => {
         const { health, events } = createHealth();
 

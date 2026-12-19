@@ -14,14 +14,15 @@ export namespace ALStorageHealth {
 }
 
 /**
- * One durable store's health. It starts `healthy` and states only a change of status: the first
- * failure, and the first recovery point after it. A recovery point is a committed send, an inbound
- * admission that wrote work, a flushed batch, or a completed checkpoint; a committed control or
- * receipt records none. Only a checkpoint store reads `delayed`.
+ * One durable store's health. It starts `healthy` and states a change of status or of the last
+ * failure's cause: the first failure, a failure of another cause while failing, and the first recovery
+ * point after them. A recovery point is a committed send, an inbound admission that wrote work, a
+ * flushed batch, or a completed checkpoint; a committed control or receipt records none. Only a
+ * checkpoint store reads `delayed`.
  */
 export class ALStorageHealth {
     private readonly state = new ObservableLatestValue<ALStorageHealthState>({
-        equals: (left, right) => left.status === right.status
+        equals: (left, right) => left.status === right.status && left.lastFailure?.cause === right.lastFailure?.cause
     });
     private readonly input: ALStorageHealth.Input;
     private lastRecoveryPointAtMs: number | undefined = undefined;
