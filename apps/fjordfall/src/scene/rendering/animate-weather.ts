@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { gardenInRain, irrigatedGarden, rainBloom } from '../../games/rain-garden.ts';
 import { ExplorerModel } from '../explorer/explorer-model.ts';
 import { RainPath } from '../landscape/rain-path.ts';
-import { resolveWalkerFeet } from '../landscape/weather-surfaces/snow-tracks.ts';
+import { resolveWalkerFeet } from '../landscape/weather-surfaces/footprints.ts';
 
 import type { SceneStage } from './scene-stage.ts';
 interface WeatherView {

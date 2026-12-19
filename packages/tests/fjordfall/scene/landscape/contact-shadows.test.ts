@@ -102,3 +102,13 @@ it.each(['Bounce', 'Shake'] as const)('follows the rendered whole creation durin
     expect(shadowHeight(contacts, 1.05, .05) !== undefined).toBe(name === 'Shake');
     drawing.dispose();
 });
+
+it('adds a denser contact core without spreading the shadow past the drawing', () => {
+    const contacts = new ContactShadows();
+    const pixels = contacts.material.map!.image.data;
+    expect(pixels[4 * (15 * 32 + 15) + 3]).toBeGreaterThan(156);
+    expect(pixels[3]).toBe(0);
+    contacts.material.map!.dispose();
+    contacts.material.dispose();
+    contacts.geometry.dispose();
+});

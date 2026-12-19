@@ -97,7 +97,7 @@ it('fills exposed grass hollows in play time, leaves water and sheltered ground 
     expect(surface.puddles.count).toBe(0);
 });
 
-it('alternates grounded prints by distance, skipping camera movement, jumps, gaps and non-snow, then ages them away', () => {
+it('alternates grounded prints by distance, skipping camera movement, jumps and gaps, then ages them away', () => {
     const surface = new WeatherSurfaces(new WeatherShelter());
     function walk(tick: number, z: number, y = 0) {
         surface.draw(snow, { ...view, weather: 'Snow', tick, walker: { x: 0, y, z } });
@@ -119,6 +119,8 @@ it('alternates grounded prints by distance, skipping camera movement, jumps, gap
     expect(surface.tracks.count).toBe(1);
     surface.draw(rain, { ...view, tick: 1524, walker: { x: 0, y: 0, z: 0 } });
     surface.draw(rain, { ...view, tick: 1536, walker: { x: 0, y: 0, z: .7 } });
+    expect(surface.tracks.count).toBe(1);
+    surface.draw(rain, { ...view, tick: 1610, walker: { x: 0, y: 0, z: .7 } });
     expect(surface.tracks.count).toBe(0);
 });
 
@@ -181,4 +183,30 @@ it('keeps a visible explorer sheltered from the breeze under solid drawings on c
     weather.draw(rain, sunny, [drawing]);
     expect(weather.shelter.covers(explorer)).toBe(false);
     drawing.dispose();
+});
+
+for (const floor of ['Wood', 'Grass', 'Sand', 'Water'] as const) {
+    it('marks grounded ' + floor + ' under the walker briefly without modifying terrain', () => {
+        const terrain = { ...rain, weather: 'Clear' as const, season: 'Winter' as const, iceWalking: true, edits: { '0,-1,9': floor, '-1,-1,9': floor } };
+        const before = JSON.stringify(terrain);
+        const surface = new WeatherSurfaces(new WeatherShelter());
+        function walk(tick: number, z: number) {
+            surface.draw(terrain, { ...view, weather: 'Clear', tick, walker: { x: 0, y: 0, z } });
+        }
+        walk(0, 9.9);
+        walk(12, 9.2);
+        expect(surface.tracks.count).toBe(1);
+        walk(310, 9.2);
+        expect(surface.tracks.count).toBe(0);
+        expect(JSON.stringify(terrain)).toBe(before);
+    });
+}
+
+it('never prints an apparent path over open water', () => {
+    const terrain = { ...rain, edits: { '0,-1,9': 'Water' as const, '-1,-1,9': 'Water' as const } };
+    const surface = new WeatherSurfaces(new WeatherShelter());
+    for (const [tick, z] of [[0, 9.9], [12, 9.2]]) {
+        surface.draw(terrain, { ...view, tick, walker: { x: 0, y: 0, z } });
+    }
+    expect(surface.tracks.count).toBe(0);
 });

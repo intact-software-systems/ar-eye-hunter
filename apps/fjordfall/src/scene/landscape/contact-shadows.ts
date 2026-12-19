@@ -133,7 +133,7 @@ export function createContactMaterial() {
         const x = i % 32 - 15.5;
         const y = Math.floor(i / 32) - 15.5;
         const falloff = Math.max(0, 1 - Math.hypot(x, y) / 16);
-        pixels.set([255, 255, 255, Math.round(155 * falloff ** 2)], 4 * i);
+        pixels.set([255, 255, 255, Math.round(155 * falloff ** 2 + 44 * falloff ** 6)], 4 * i);
     }
     const map = new THREE.DataTexture(pixels, 32, 32);
     map.magFilter = THREE.LinearFilter;

@@ -26,6 +26,7 @@ export function resolveWalkerFeet(frame: PlayFrame | undefined, walker: GroundPo
 }
 
 interface Print extends Cell {
+    readonly tread: { readonly ticks: number; readonly tint: number; };
     readonly yaw: number;
     readonly size: number;
     readonly tick: number;
@@ -60,12 +61,13 @@ function createTread() {
     return map;
 }
 
-export class SnowTracks extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> {
+export class Footprints extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> {
     private readonly prints: Print[] = [];
     private readonly walker: Stride = { previous: undefined, distance: 0, side: 1, length: .61 };
     private readonly friend: Stride = { previous: undefined, distance: 0, side: -1, length: .4 };
     private readonly transform = new THREE.Matrix4();
     private readonly dimensions = new THREE.Vector3();
+    private readonly tint = new THREE.Color();
     private companionRootId?: number;
     private tick = -1;
 
@@ -111,7 +113,7 @@ export class SnowTracks extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.M
 
     private walk(stride: Stride, feet: Cell | undefined, { terrain, tick }: Step) {
         const previous = stride.previous;
-        stride.previous = feet && onSnow(terrain, feet) ? feet : undefined;
+        stride.previous = feet && treadAt(terrain, feet) ? feet : undefined;
         if (!previous || !feet || !stride.previous || previous.y !== feet.y) {
             stride.distance = 0;
             return;
@@ -132,8 +134,9 @@ export class SnowTracks extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.M
             const x = previous.x + (dx * step + dz * offset) / distance;
             const z = previous.z + (dz * step - dx * offset) / distance;
             const y = feet.y;
-            if (onSnow(terrain, { x, y, z })) {
-                this.prints.push({ x, y, z, yaw, size, tick });
+            const tread = treadAt(terrain, { x, y, z });
+            if (tread) {
+                this.prints.push({ x, y, z, yaw, size, tick, tread });
                 stride.side *= -1;
             }
         }
@@ -145,19 +148,43 @@ export class SnowTracks extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.M
         const skip = Math.max(0, this.prints.length - (view.level ? 64 : 28));
         this.material.color.setScalar(Math.min(1, .24 + view.sky.b * 1.7));
         for (let i = skip; i < this.prints.length; i++) {
-            const { x, y, z, yaw, size, tick } = this.prints[i];
-            const fade = view.reduced ? 1 : 1 - THREE.MathUtils.smoothstep(view.tick - tick, 540, 720);
+            const { x, y, z, yaw, size, tick, tread } = this.prints[i];
+            if (view.tick - tick >= tread.ticks) {
+                continue;
+            }
+            const fade = view.reduced
+                ? 1
+                : 1 - THREE.MathUtils.smoothstep(view.tick - tick, tread.ticks * .75, tread.ticks);
             this.dimensions.set(size * .67 * fade, 1, size * fade);
             this.transform.makeRotationY(yaw).scale(this.dimensions).setPosition(x, y + .012, z);
+            this.setColorAt(this.count, this.tint.set(tread.tint));
             this.setMatrixAt(this.count++, this.transform);
         }
         this.visible = this.count > 0;
         this.instanceMatrix.needsUpdate = true;
+        if (this.instanceColor) {
+            this.instanceColor.needsUpdate = true;
+        }
     }
 }
 
-function onSnow(terrain: Terrain, feet: Cell) {
+const prints = {
+    Snow: { ticks: 720, tint: 0xffffff },
+    Sand: { ticks: 240, tint: 0xffc77d },
+    Wood: { ticks: 34, tint: 0xd39558 },
+    Grass: { ticks: 72, tint: 0x92c85d },
+    Ice: { ticks: 90, tint: 0xbbe8ff }
+};
+function treadAt(terrain: Terrain, feet: Cell) {
     const y = groundLevel(terrain, feet);
-    return Math.abs(y - feet.y) < .015 &&
-        terrainCell(terrain, { x: Math.floor(feet.x), y: y - 1, z: Math.floor(feet.z) }) === 'Snow';
+    if (Math.abs(y - feet.y) >= .015) {
+        return;
+    }
+    const surface = terrainCell(terrain, { x: Math.floor(feet.x), y: y - 1, z: Math.floor(feet.z) });
+    if (surface === 'Water') {
+        return terrain.iceWalking && terrain.season === 'Winter' ? prints.Ice : undefined;
+    }
+    if (surface === 'Snow' || surface === 'Sand' || surface === 'Wood' || surface === 'Grass') {
+        return prints[surface];
+    }
 }

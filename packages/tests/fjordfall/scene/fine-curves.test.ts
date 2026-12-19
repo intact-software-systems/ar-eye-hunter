@@ -38,3 +38,13 @@ it('protects a disconnected droplet, the open handle and the painted ring at the
     entry.dispose();
     material.dispose();
 });
+
+it('keeps flat paint beside an edge bright on the ordinary rounded surface', () => {
+    const grid = createSketch().grid.map((_, i) => Number(Math.abs(i % 64 - 32) <= 5 && Math.abs(Math.floor(i / 64) - 32) <= 5));
+    const nets = new SurfaceNets(computeVolume({ ...createSketch(), grid, depth: 6 }));
+    const normals = [0, 0, 1];
+    nets.round([4.5 * BLOCK_SIZE, 5 * BLOCK_SIZE, 3 * BLOCK_SIZE], normals);
+    expect(normals[0]).toBeGreaterThan(0);
+    expect(normals[0]).toBeLessThan(.11);
+    expect(Math.hypot(...normals)).toBeCloseTo(1);
+});

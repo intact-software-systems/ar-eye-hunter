@@ -6,8 +6,8 @@ import type { CreationMesh } from '../../creations/creation-mesh.ts';
 import type { Daylight } from '../daylight.ts';
 import type { WeatherShelter } from '../weather-shelter.ts';
 import { CompanionDrops } from './companion-drops.ts';
+import { Footprints } from './footprints.ts';
 import { Puddles } from './puddles.ts';
-import { SnowTracks } from './snow-tracks.ts';
 
 export interface SurfaceView {
     readonly center: THREE.Vector3;
@@ -22,7 +22,7 @@ export interface SurfaceView {
 
 export class WeatherSurfaces extends THREE.Group {
     readonly puddles = new Puddles();
-    readonly tracks = new SnowTracks();
+    readonly tracks = new Footprints();
     readonly drops = new CompanionDrops();
     private terrain?: Terrain;
     private tick = -1;
