@@ -87,7 +87,11 @@ export class InventionInterest extends EffectMarks {
             return;
         }
         const elapsed = tick - pause.start - 39;
-        if (elapsed < 0 || elapsed >= 180) {
+        if (elapsed >= 180) {
+            this.stop();
+            return;
+        }
+        if (elapsed < 0) {
             return;
         }
         const from = pin(friend, view.camera);

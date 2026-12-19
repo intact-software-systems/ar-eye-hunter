@@ -61,3 +61,18 @@ it('a shy neighbour steps back as a visitor approaches, then returns', () => {
     expect(poses.find((p) => p.id === guest.id)!.x).toBeGreaterThan(guest.x + .15);
     expect(run(100).find((p) => p.id === peer.id)!.x).toBeCloseTo(peer.x);
 });
+
+it('steps to the side of a small parked car to see the invention', () => {
+    const car = { ...wall, scale: .18, x: guest.x + 2.05 };
+    const play = new SoloPlay({ ...world, objects: [guest, toy, car] });
+    play.setCompanion({ home: guest, travelling: true, here: true, entry: 'meeting' });
+    const next = () => play.advance(1 / 60, idleInput).poses.find((p) => p.id === guest.id)!;
+    const origin = next();
+    play.inspectInvention(toy.id, 'Curious');
+    for (let t = 0; t < 65; t++) {
+        next();
+    }
+    const step = next();
+    expect(Math.abs(step.z - origin.z)).toBeGreaterThan(.2);
+    expect(Math.hypot(toy.x - step.x, toy.z - step.z)).toBeLessThan(Math.hypot(toy.x - origin.x, toy.z - origin.z));
+});

@@ -32,9 +32,11 @@ test('a curious friend notices an invention but leaves it alone', async ({ page 
     await picture(page, 'meet');
     const noticed = 'Your companion noticed ' + original.name;
     await expect(landscape).toHaveAccessibleDescription(noticed, { timeout: 15000 });
+    await expect(page.getByText('Come see ' + original.name, { exact: true })).toBeVisible({ timeout: 1200 });
     await picture(page, 'notice');
     await page.keyboard.down('w');
     await expect(landscape).not.toHaveAccessibleDescription(noticed, { timeout: 1200 });
+    await expect(page.getByText('Come see ' + original.name, { exact: true })).toHaveCount(0);
     await page.keyboard.up('w');
     await button(page, 'Edit world').click();
     expect((await worldFile(page)).world.objects.find((item) => item.id === original.id)).toEqual(original);

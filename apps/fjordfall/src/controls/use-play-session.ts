@@ -133,6 +133,7 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
     }, [input]);
 
     const [hud, setHud] = useState<Display>(idleDisplay);
+    const [invitation, inviteOver] = useState('');
     const { resident, quiet } = useSessionResident(props, solo, hud.shore);
     useEffect(
         () => startSession({ audio, studio, canvas, scene, demo, returnToPlay, input, watch, publish: setHud, solo }),
@@ -174,6 +175,8 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
                 neighbours: neighbours.map((peer) => peer.object),
                 personality,
                 inspect: (target, id) => {
+                    const toy = target && friend.world.objects.find((item) => item.id === target);
+                    inviteOver(toy ? 'Come see ' + toy.name : '');
                     const peer = neighbours.find((other) =>
                         other.object === id && !other.house && other.personality !== 'Shy' &&
                         (other.movement ?? 'Ground') === 'Ground'
@@ -197,7 +200,7 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
         mode,
         watch,
         input,
-        hud,
+        hud: invitation && !hud.message ? { ...hud, message: invitation } : hud,
         resident,
         ...createPlayActions(solo, input, props),
         restart: () => setReset((value) => value + 1)

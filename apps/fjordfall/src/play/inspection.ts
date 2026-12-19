@@ -16,6 +16,7 @@ export interface Inspection {
     readonly origin: Footprint;
     readonly home?: Footprint;
     readonly greeting?: boolean;
+    readonly detour?: boolean;
 }
 function radius(box: Footprint) {
     return Math.hypot(box.width, box.depth) / 2;
@@ -82,16 +83,33 @@ export function inspectStep(actor: PlayObject, space: PlaySpace, tick: number) {
         return;
     }
     const area = { ...space, floor: actor.floor, objects: space.objects.filter((other) => other !== actor) };
+    if (clearWalk(actor, stop, area)) {
+        return stop;
+    }
+    // One short approach from either side. Never redirect greetings or a walk home.
+    if (!home && !visit.greeting && !visit.detour && !target.item.rules.some((rule) => rule.trigger === 'Proximity')) {
+        const dx = stop.x - actor.box.x, dz = stop.z - actor.box.z;
+        for (const side of [-.86, .86]) {
+            const alternate = { ...stop, x: actor.box.x + dx * .5 - dz * side, z: actor.box.z + dz * .5 + dx * side };
+            if (clearWalk(actor, alternate, area)) {
+                actor.inspection = { ...visit, stop: alternate, detour: true };
+                return alternate;
+            }
+        }
+    }
+    actor.inspection = undefined;
+}
+
+function clearWalk(actor: PlayObject, stop: Footprint, area: PlaySpace) {
     const { x, z } = actor.box;
     const count = Math.ceil(Math.hypot(stop.x - x, stop.z - z) / .09);
     for (let i = 1; i <= count; i++) {
         const point = { ...stop, x: x + (stop.x - x) * i / count, z: z + (stop.z - z) * i / count };
         if (!clear(point, actor, area)) {
-            actor.inspection = undefined;
-            return;
+            return false;
         }
     }
-    return stop;
+    return true;
 }
 
 export function greetingStep(actor: PlayObject, peer: PlayObject, view: Viewing) {

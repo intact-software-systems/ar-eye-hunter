@@ -78,3 +78,25 @@ it.each(['Bed', 'Metal', 'Window'])('prefers the %s by the lane to an empty patc
     const corner = chooseCorner(local, home, name === 'Metal' ? 'Fly' : 'Ground')!;
     expect(Math.hypot(corner.x - marker.x, corner.z - marker.z)).toBeLessThan(3);
 });
+
+it('a playful friend makes a bigger loop while a shy one stays close to its place', () => {
+    function lap(personality: 'Playful' | 'Shy') {
+        const spot = { x: 1, z: 2, personality };
+        const trip = new CompanionRoutine(home, spot);
+        const stops = [];
+        let at = spot;
+        for (let tick = 0; tick < 400; tick++) {
+            const next = trip.destination(at, undefined, tick);
+            if (next === home) {
+                break;
+            }
+            if (next) {
+                stops.push(Math.hypot(next.x - spot.x, next.z - spot.z));
+                at = { ...next, personality };
+            }
+        }
+        return Math.max(...stops);
+    }
+    expect(lap('Playful')).toBeGreaterThan(lap('Shy'));
+    expect(lap('Shy')).toBeGreaterThan(0);
+});

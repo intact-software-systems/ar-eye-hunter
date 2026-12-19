@@ -82,7 +82,7 @@ export class CompanionRoutine {
         const heading = walker ? Math.atan2(position.x - walker.x, position.z - walker.z) : 0;
         const sin = Math.sin(heading), cos = Math.cos(heading);
         // Back off by one lap radius so even a diagonal approach leaves room to turn.
-        const radius = .4;
+        const radius = this.place.personality === 'Shy' ? .22 : this.place.personality === 'Playful' ? .65 : .4;
         const origin = walker ? { x: position.x + radius * sin, z: position.z + radius * cos } : position;
         const lap = Array.from({ length: 7 }, (_, index) => {
             const angle = (index + 1) * Math.PI / 4;
