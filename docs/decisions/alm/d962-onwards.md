@@ -5216,8 +5216,8 @@ The question and its options, word for word as put to the maintainer:
   design was written under #1197 and retired by #1203; readiness plan, item 41 (R28).
 - Amendment, 2026-12-19 (#1213): a renewed claim keeps its work in the commits that fence the
   claimed row itself. As #1203 built it, a renewal moved the row's `dequeueAudit.startTs`, while the
-  outbound dequeue dispatch (its canonical-fact fence and observed canonical row) and the replay of a
-  retained pending admission (its `pending-admission` fence) still compared the row as first
+  outbound dequeue dispatch (its canonical-fact fence and observed canonical row) and the replay of
+  a retained pending admission (its `pending-admission` fence) still compared the row as first
   claimed; every commit attempt of a claim held past half the lease conflicted and released the row
   `RETRY` for a second run. This surfaced as the `rallar-middleware-queue-wake.test.ts` red on
   `main` (about half of the `Unit tests (2/2)` runs). Those commits now read the claim's row as last
@@ -5225,9 +5225,10 @@ The question and its options, word for word as put to the maintainer:
   (`ALWorkLoop.readClaimEntry(claim)`, by claim identity, through
   `ALOutboundStoreLane.readClaimedRow`). A claim no longer held falls back to the row as first
   claimed, which the fence refuses once the row has moved (a renewal, a release or another owner's
-  claim); a claim the loop dropped without the row moving still commits, as before #1203. The attempt identity keeps the first reservation's stamp. It
-  restores what this decision ruled, so it took no new ruling. Inbound, the work-row release and the
-  receipt record were checked and do not compare the first-claimed row (#1213's survey).
+  claim); a claim the loop dropped without the row moving still commits, as before #1203. The
+  attempt identity keeps the first reservation's stamp. It restores what this decision ruled, so it
+  took no new ruling. Inbound, the work-row release and the receipt record were checked and do not
+  compare the first-claimed row (#1213's survey).
 
 ### D1118
 

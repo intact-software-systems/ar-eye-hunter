@@ -322,15 +322,19 @@ describe('a dequeued row whose claim its work loop renewed before the row commit
         await applied.promise;
         gated.authorize();
         await vi.advanceTimersByTimeAsync(1_000);
+        const whileAnswerHeld = await gated.readOutcome();
         answer.resolve();
         await gated.settle();
 
-        expect(await gated.readOutcome()).toEqual({
-            renewals: 1,
-            conflicts: [],
-            attemptsStarted: 1,
-            status: EntityStatus.COMPLETED,
-            attempts: 1
+        expect({ whileAnswerHeld, settled: await gated.readOutcome() }).toEqual({
+            whileAnswerHeld: { renewals: 1, conflicts: [], attemptsStarted: 0, status: EntityStatus.RESERVED, attempts: 1 },
+            settled: {
+                renewals: 1,
+                conflicts: [],
+                attemptsStarted: 1,
+                status: EntityStatus.COMPLETED,
+                attempts: 1
+            }
         });
     });
 
