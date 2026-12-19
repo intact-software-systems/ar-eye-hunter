@@ -189,7 +189,12 @@ function mountedView(driver: PlayObject, tick: number): PlayFrame['camera'] {
     for (const anchor of driver.cameraTracks) {
         const start = driver.animations.get(anchor.part.id);
         const elapsed = start === undefined ? undefined : (tick - start) * step;
-        const pose = samplePartPose(anchor.part, elapsed, driver.turn?.degrees, driver.turn?.springs);
+        const pose = samplePartPose({
+            part: anchor.part,
+            elapsed,
+            turnDegrees: driver.turn?.degrees,
+            springs: driver.turn?.springs
+        });
         const pivot = new Vector3().fromArray(anchor.pivot);
         const [x, y, z] = pose.rotation;
         const turn = new Quaternion().setFromEuler(new Euler(x * radians, y * radians, z * radians));

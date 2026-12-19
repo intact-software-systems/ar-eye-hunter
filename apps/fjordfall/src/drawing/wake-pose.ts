@@ -4,7 +4,9 @@ import type { ObjectPart } from '../parts/part-selection.ts';
 import { computeVolume, type Sketch } from './extrusion.ts';
 
 export function wakePartPose(part: ObjectPart | undefined, wakeTime?: number) {
-    return wakeTime !== undefined && part?.ability === 'Automatic' ? samplePartPose(part, wakeTime) : restPose;
+    return wakeTime !== undefined && part?.ability === 'Automatic'
+        ? samplePartPose({ part, elapsed: wakeTime })
+        : restPose;
 }
 
 // The preview camera fits the authored clip. Leave room for lifts and turns even on a single block.

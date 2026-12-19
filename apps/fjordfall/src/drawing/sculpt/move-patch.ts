@@ -21,7 +21,7 @@ export function movePatch(item: WorldObject, source: Drawing | undefined, edit: 
             }
             targets.set(partner, -sideways);
         }
-        return moveParts(item, source, targets, -amount);
+        return moveParts({ item, source, targets, dy: -amount });
     }
     for (const { left, right } of findPairs(item)) {
         const first = left.blocks.includes(hit.block) ? left : right.blocks.includes(hit.block) ? right : undefined;
@@ -37,7 +37,14 @@ export function movePatch(item: WorldObject, source: Drawing | undefined, edit: 
     return 'Pick a part or matching pair. Try Bend for a tip.';
 }
 
-function moveParts(item: WorldObject, source: Drawing | undefined, targets: Map<ObjectPart, number>, dy: number) {
+interface MovePartsInput {
+    readonly item: WorldObject;
+    readonly source: Drawing | undefined;
+    readonly targets: ReadonlyMap<ObjectPart, number>;
+    readonly dy: number;
+}
+
+function moveParts({ item, source, targets, dy }: MovePartsInput) {
     const sides: PairSide[] = [];
     const shifts = new Map<ObjectPart, number>();
     for (const [part, dx] of targets) {

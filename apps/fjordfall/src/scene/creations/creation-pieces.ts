@@ -144,14 +144,14 @@ export function pieceMotion({ pose, tick, reduced, wave, light }: Motion) {
         return track && (tick - track.start) / 60;
     }
     return {
-        whole: (part?: ObjectPart) => samplePartPose(part, elapsed(part)),
+        whole: (part?: ObjectPart) => samplePartPose({ part, elapsed: elapsed(part) }),
         apply({ surface, part, pivot }: Piece) {
             wave?.apply(surface, reduced);
             const time = elapsed(part);
             transform(
                 surface.mesh,
                 pivot,
-                samplePartPose(part, time, pose.turnDegrees, pose.springs)
+                samplePartPose({ part, elapsed: time, turnDegrees: pose.turnDegrees, springs: pose.springs })
             );
             const glow = time !== undefined && part?.ability === 'Light up'
                 ? part.light

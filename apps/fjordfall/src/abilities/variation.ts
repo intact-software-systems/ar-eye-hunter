@@ -81,13 +81,15 @@ export function paddleVariation(studio: Studio, drawing: WorldObject) {
     return { trial, issue: actual.error ?? trial?.issue ?? prepared.error ?? '' };
 }
 
-export function keepVariation(
-    world: FjordWorld,
-    source: WorldObject,
-    copy: WorldObject,
-    name: string,
-    nextId: () => string
-) {
+interface KeepVariationInput {
+    readonly world: FjordWorld;
+    readonly source: WorldObject;
+    readonly copy: WorldObject;
+    readonly name: string;
+    readonly nextId: () => string;
+}
+
+export function keepVariation({ world, source, copy, name, nextId }: KeepVariationInput) {
     const variationFamily = source.variationFamily ?? nextId();
     const original = replaceObject(world, { ...source, variationFamily });
     const item = { ...copy, name: name.trim(), variationFamily };

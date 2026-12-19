@@ -61,7 +61,7 @@ function Experiment(
             report('The drawing changed. Reopen the experiment.');
             return;
         }
-        if (!studio.commit(keepVariation(world, item, copy, name, studio.nextId))) {
+        if (!studio.commit(keepVariation({ world, source: item, copy, name, nextId: studio.nextId }))) {
             report(studio.snapshot().notice || 'Could not keep this copy.');
             return;
         }
