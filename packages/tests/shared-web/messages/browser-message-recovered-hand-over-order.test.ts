@@ -20,7 +20,6 @@ describe('a tab whose recovered claim hands again a message its listener still r
         const heard: string[] = [];
         const handed: string[] = [];
         const held = Promise.withResolvers<void>();
-        onTestFinished(() => held.resolve());
         tab.subscriptions.subscribe('ws', 'chat.message.v1', async (message) => {
             const seq = message.raw.ordering!.seq!;
             heard.push(`${seq}`);
@@ -44,6 +43,11 @@ describe('a tab whose recovered claim hands again a message its listener still r
             connectionOf: first,
             receive: handTo('again')
         });
+        // Registered after the pages, so it runs before their disposals, which wait for the listener: a failed case ends.
+        onTestFinished(() => held.resolve());
+        // Nothing is handed before the first lane's claim on 2 lapses at the hold ceiling: the tab runs a second apart
+        // until a second before it, then a quarter second apart.
+        await runTabsUntil([again.page], AL_WORK_CLAIM_HOLD_CEILING_MS - 1_000, 1_000);
         await runTabsUntil([again.page], AL_WORK_CLAIM_HOLD_CEILING_MS + 2_000);
         expect(handed).toEqual(['first 1', 'first 2', 'again 2']);
         held.resolve();
