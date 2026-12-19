@@ -152,6 +152,7 @@ it.each([true, false])('binds actual SDK inbound recovery to the originating sto
     facade.setDefaults({
         applicationId: 'app',
         diagnosticsPorts: {
+            recordIndexedDbTransactions: false,
             storage: (event) => {
                 if (recording) {
                     storage.push(event);
@@ -164,6 +165,7 @@ it.each([true, false])('binds actual SDK inbound recovery to the originating sto
     facade.setDefaults({
         applicationId: 'app',
         diagnosticsPorts: {
+            recordIndexedDbTransactions: false,
             storage: (event) => {
                 if (!recording) {
                     storage.push(event);
@@ -275,7 +277,7 @@ it.each([
         await page.connect(config);
         const originalReceipt = facade.rtcCapture();
         await facade.disconnect();
-        facade.setDefaults({ applicationId: 'app', diagnosticsPorts: { outboundDiagnostics: () => {} } });
+        facade.setDefaults({ applicationId: 'app', diagnosticsPorts: { recordIndexedDbTransactions: false, outboundDiagnostics: () => {} } });
         await facade.connect();
         const replacementReceipt = facade.rtcCapture();
         expect(replacementReceipt).not.toBe(originalReceipt);

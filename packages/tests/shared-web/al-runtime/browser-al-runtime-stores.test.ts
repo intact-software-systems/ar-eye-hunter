@@ -806,7 +806,7 @@ describe('Browser AL runtime IndexedDB stores', () => {
         const wsClientId = `browser-ws-client:${sessionId}`;
         configureBrowserALRuntimeStores(sessionId, {
             scope: { applicationId: 'storage-health', workspaceId: sessionId },
-            diagnosticsPorts: toRallarDiagnosticsPorts({ storage: (event) => events.push(event) })
+            diagnosticsPorts: toRallarDiagnosticsPorts({ recordIndexedDbTransactions: false, storage: (event) => events.push(event) })
         });
         const stores = resolveBrowserWsClientALOutboundRuntimeStores(sessionId);
 
@@ -899,7 +899,7 @@ describe('Browser AL runtime IndexedDB stores', () => {
         const sessionId = `markers-${crypto.randomUUID()}`;
         configureBrowserALRuntimeStores(sessionId, {
             scope: SCOPE,
-            diagnosticsPorts: toRallarDiagnosticsPorts({ storage: (event) => stated.push(event) })
+            diagnosticsPorts: toRallarDiagnosticsPorts({ recordIndexedDbTransactions: false, storage: (event) => stated.push(event) })
         });
         const inbound = createInboundTestRuntime({
             carrier: 'ws',

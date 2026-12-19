@@ -326,7 +326,12 @@ describe('Rallar facade default scope behavior', () => {
         onTestFinished(() => facade.disconnect());
         facade.setDefaults({
             applicationId: 'default-app',
-            diagnosticsPorts: { transportFaultPort, submissionReadinessFaultPort: transportFaultPort, indexedDbOperationObserver }
+            diagnosticsPorts: {
+                recordIndexedDbTransactions: false,
+                transportFaultPort,
+                submissionReadinessFaultPort: transportFaultPort,
+                indexedDbOperationObserver
+            }
         });
 
         await facade.connect();

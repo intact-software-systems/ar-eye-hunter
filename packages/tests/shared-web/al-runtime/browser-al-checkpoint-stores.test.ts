@@ -79,6 +79,7 @@ describe('the checkpoint stores of a browser connect', () => {
             runtimeStorage: createCheckpointStorage(QUOTA),
             scope: SCOPE,
             diagnosticsPorts: toRallarDiagnosticsPorts({
+                recordIndexedDbTransactions: false,
                 storage: (event) => events.push(event),
                 indexedDbOperationObserver: refuseWritesWhile({ refusing: true })
             }),
@@ -113,6 +114,7 @@ describe('the checkpoint stores of a browser connect', () => {
             runtimeStorage: createCheckpointStorage(),
             scope: SCOPE,
             diagnosticsPorts: toRallarDiagnosticsPorts({
+                recordIndexedDbTransactions: false,
                 storage: (event) => events.push(event),
                 indexedDbOperationObserver: refuseWritesWhile(writes)
             }),
@@ -146,7 +148,7 @@ describe('the checkpoint stores of a browser connect', () => {
         configureBrowserALRuntimeStores(sessionId, {
             runtimeStorage: createCheckpointStorage(),
             scope: SCOPE,
-            diagnosticsPorts: toRallarDiagnosticsPorts({ indexedDbOperationObserver: observer }),
+            diagnosticsPorts: toRallarDiagnosticsPorts({ recordIndexedDbTransactions: false, indexedDbOperationObserver: observer }),
             checkpointIntervalMs: 250
         });
         const stores = resolveBrowserALCheckpointStores(sessionId, ALWAYS_OWNED_AL_DURABLE_WORK);

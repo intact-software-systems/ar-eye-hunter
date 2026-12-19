@@ -24,6 +24,8 @@ import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagn
 import type { BrowserServerClockSession } from './server-clock/browser-server-clock-session.ts';
 
 export interface RallarDiagnosticsPortsInput {
+    /** Whether the connect times its AL databases' transactions, which costs a listener on each: off for products. */
+    readonly recordIndexedDbTransactions: boolean;
     readonly submissionReadinessFaultPort?: WebSocketSubmissionReadinessFaultPort;
     readonly transportFaultPort?: TransportFaultPort;
     readonly indexedDbOperationObserver?: IndexedDbOperationObserver;
@@ -42,9 +44,9 @@ export interface RallarDiagnosticsPorts {
     readonly indexedDbOperationObserver: IndexedDbOperationObserver;
     readonly outboundDiagnostics: ALOutboundRuntimeDiagnosticsSink;
     /**
-     * The connect's one recorder of its AL databases' transactions, exactly when the page supplied outbound
-     * diagnostics, whose control admissions, repair commits and durable drains state their windows; undefined
-     * otherwise, so a page without diagnostics wraps no database and listens to no transaction.
+     * The connect's one recorder of its AL databases' transactions, exactly when the page asked to record them, whose
+     * control admissions, repair commits and durable drains state their windows; undefined otherwise, so such a page
+     * wraps no database and listens to no transaction.
      */
     readonly transactionTimings: IndexedDbTransactionTimings | undefined;
     readonly inboundDiagnostics: ALInboundRuntimeDiagnosticsSink;
@@ -75,7 +77,7 @@ export function toRallarDiagnosticsPorts(
         indexedDbOperationObserver: input?.indexedDbOperationObserver ??
             createPassThroughIndexedDbOperationObserver(),
         outboundDiagnostics: input?.outboundDiagnostics ?? createPassThroughALOutboundRuntimeDiagnosticsSink(),
-        transactionTimings: input?.outboundDiagnostics === undefined
+        transactionTimings: input?.recordIndexedDbTransactions !== true
             ? undefined
             : new IndexedDbTransactionTimings({
                 // Monotonic and readable from the first transaction, before the server clock is acquired: each window

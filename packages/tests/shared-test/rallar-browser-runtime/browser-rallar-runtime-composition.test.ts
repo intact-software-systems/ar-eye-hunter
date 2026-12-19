@@ -322,7 +322,7 @@ async function createOwnedRuntime(): Promise<BlackBoxBrowserRallarRuntimeDepende
         readPublicationStageLimits: new BlackBoxRallarPublicationLimits().get,
         readOrderedTrackRateLimits: new BlackBoxRallarOrderedTrackRate().get
     });
-    runtime.setDefaults({ ...scope, diagnosticsPorts: { signalingDiagnostics: () => {} } });
+    runtime.setDefaults({ ...scope, diagnosticsPorts: { recordIndexedDbTransactions: false, signalingDiagnostics: () => {} } });
     return runtime;
 }
 

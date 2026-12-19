@@ -215,7 +215,7 @@ describe('server clock startup gate', () => {
         });
         const options = {
             ...OPTIONS,
-            diagnosticsPorts: toRallarDiagnosticsPorts({ serverClockDiagnostics: (failure) => failures.push(failure) })
+            diagnosticsPorts: toRallarDiagnosticsPorts({ recordIndexedDbTransactions: false, serverClockDiagnostics: (failure) => failures.push(failure) })
         };
 
         await expect(initialiseMiddleware(SESSION, 'rtc', options)).rejects.toBe(finished);
@@ -385,7 +385,7 @@ describe('browser RTC layout adoption composition', () => {
         const inboundEvents: ALInboundRuntimeDiagnosticsEvent[] = [];
         const options: BrowserConnectOptions = {
             ...OPTIONS,
-            diagnosticsPorts: toRallarDiagnosticsPorts({ inboundDiagnostics: (event) => inboundEvents.push(event) })
+            diagnosticsPorts: toRallarDiagnosticsPorts({ recordIndexedDbTransactions: false, inboundDiagnostics: (event) => inboundEvents.push(event) })
         };
 
         const { connected } = await connectWithCarrierDoubles(options, NO_DECLARATIONS);
@@ -518,7 +518,10 @@ describe('the ordering counters a connect keeps beside its inbound diagnostics p
         const forwarded: ALInboundRuntimeDiagnosticsEvent[] = [];
         const input = createBrowserTransportInput(
             SESSION,
-            { ...OPTIONS, diagnosticsPorts: toRallarDiagnosticsPorts({ inboundDiagnostics: (event) => forwarded.push(event) }) },
+            {
+                ...OPTIONS,
+                diagnosticsPorts: toRallarDiagnosticsPorts({ recordIndexedDbTransactions: false, inboundDiagnostics: (event) => forwarded.push(event) })
+            },
             TRANSPORT_DEPENDENCIES
         );
         const ws = toBrowserWebSocketQueueBoxInput(input, {
@@ -558,6 +561,7 @@ describe('the congestion episodes a connect measures across its diagnostics and 
             {
                 ...OPTIONS,
                 diagnosticsPorts: toRallarDiagnosticsPorts({
+                    recordIndexedDbTransactions: false,
                     outboundDiagnostics: (event) => forwardedDiagnostics.push(event.kind)
                 }),
                 deliverySettlements: {

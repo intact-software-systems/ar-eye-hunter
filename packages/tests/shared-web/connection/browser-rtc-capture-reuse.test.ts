@@ -133,7 +133,7 @@ describe('immutable RTC capture on browser connections', () => {
         await facade.connect();
         expect(facade.rtcCapture()?.configuration).toEqual({ mode: 'off', origin: 'product-default' });
         await facade.disconnect();
-        facade.setDefaults({ applicationId: 'app', diagnosticsPorts: { signalingDiagnostics: () => {} } });
+        facade.setDefaults({ applicationId: 'app', diagnosticsPorts: { recordIndexedDbTransactions: false, signalingDiagnostics: () => {} } });
         await facade.connect();
         expect(facade.rtcCapture()?.configuration).toEqual({ mode: 'signaling', origin: 'product-default' });
         expect(configurations).toEqual([{ mode: 'off', origin: 'product-default' }, { mode: 'signaling', origin: 'product-default' }]);

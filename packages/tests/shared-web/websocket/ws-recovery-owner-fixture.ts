@@ -53,7 +53,7 @@ export async function openRecoveryOwner({
     storage,
     scope = defaultStateScope()
 }: OpenRecoveryOwnerInput): Promise<RecoveryOwner> {
-    configureBrowserALRuntimeStores(sessionId, { scope, diagnosticsPorts: toRallarDiagnosticsPorts({ storage }) });
+    configureBrowserALRuntimeStores(sessionId, { scope, diagnosticsPorts: toRallarDiagnosticsPorts({ recordIndexedDbTransactions: false, storage }) });
     const engine = new InboxOutboxEngine();
     const drain = captureOutboundWorkRunnable(engine);
     const settlements: ALDeliverySettlement[] = [];
