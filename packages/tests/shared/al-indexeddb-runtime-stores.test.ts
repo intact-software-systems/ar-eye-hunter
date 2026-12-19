@@ -572,7 +572,8 @@ describe('IndexedDB AL runtime stores', () => {
                     observedAtEpochMs: 1
                 }
             ),
-            'peer'
+            'peer',
+            undefined
         );
 
         const beforeExpiry = await admissionStore.readOutgoingMessage({
@@ -649,7 +650,8 @@ describe('IndexedDB AL runtime stores', () => {
                     missingRanges: [{ from: 1, to: 1 }]
                 })
             ),
-            'peer'
+            'peer',
+            undefined
         );
 
         expect(admitted).toEqual({ kind: 'committed' });
@@ -852,7 +854,8 @@ describe('IndexedDB AL runtime stores', () => {
                             carrier: 'ws'
                         })
                     ),
-                    'peer'
+                    'peer',
+                    undefined
                 );
             }
 

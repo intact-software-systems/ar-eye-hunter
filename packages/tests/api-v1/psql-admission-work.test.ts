@@ -398,7 +398,8 @@ describe('PostgreSQL outbound admission', () => {
                     carrier: 'ws'
                 })
             ),
-            'peer'
+            'peer',
+            undefined
         );
 
         expect(acceptance).toEqual({ kind: 'committed' });

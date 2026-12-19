@@ -2,10 +2,10 @@ import { ALAdmissionBackendConflictError } from '../../../ALAdmissionBackendConf
 
 /**
  * The conditional write that lost: a bundle commit (`commitBundle`, `commitBundles`: dispatch, repair, the repair-hint
- * follow-up, the ACK window, the first-hop wait, a message end, a receipt or an ordering report), a peer control's
- * admission, or a not-yet-in-sync retry schedule.
+ * follow-up, the ACK window, the first-hop wait, a message end, a receipt or an ordering report), or a peer control's
+ * admission, with the not-yet-in-sync retry a NACK commits beside it.
  */
-export type ALOutboundConflictedWrite = 'bundle' | 'control-admission' | 'retry-schedule';
+export type ALOutboundConflictedWrite = 'bundle' | 'control-admission';
 
 /**
  * The fence that decided a lost write: the sender's version row, the message's own version (with, for a control, the

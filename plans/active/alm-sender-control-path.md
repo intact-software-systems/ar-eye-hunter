@@ -257,11 +257,12 @@ Pushed at `5ae882d306`. The work spans `56973d3f6f` to `5ae882d306` and adds no 
   - `commitConflicts`, as `{write, fence, count}`;
   - `readyAtMs`.
 - **Lost commits, by write and fence.** `ALOutboundCommitConflictTally` counts each loss once.
-  - Writes: `bundle`, `control-admission` and `retry-schedule`.
+  - Writes: `bundle` and `control-admission`. The `retry-schedule` write this slice first had is gone since #1200
+    (D1111): the not-yet-in-sync retry now commits in the NACK's own admission, so its losses count as
+    `control-admission`.
   - Fences: `sender-version`, `message-version`, `pending-admission`, `observed-work`, `guarded-row`, `canonical-fact`,
     `shared-write` and `backend`.
-  - It is recorded at `writeCommit`'s catch, the shared-write pre-check, `writeControlAdmission` and
-    `commitRetrySchedule`.
+  - It is recorded at `writeCommit`'s catch, the shared-write pre-check and `writeControlAdmission`.
   - `effect-drain.commitConflicts` carries the lane's running total.
 - **What each control admission costs.** `control-admission` now carries `durationMs`, and `turnWaitMs` when the
   admission ran directly.
@@ -290,7 +291,8 @@ turn and no new await. `al-work-loop.ts` is unchanged.
 **Limits:**
 
 - A dequeue hold that ends at the work lease answers `retained`, not `not-ready`.
-- A control admission's `durationMs` excludes the retry schedule.
+- A control admission's `durationMs` excluded the retry schedule. Since #1200 (D1111) the not-yet-in-sync retry
+  commits in the NACK's own admission, so `durationMs` includes it.
 - A claim's conflict count is the store-wide change over the claim's run, so work running at the same time can land
   in it.
 - If the clock read for a claim's run fails, the run record is now dropped instead of thrown.

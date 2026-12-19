@@ -4760,3 +4760,81 @@ The third question and its options, word for word as put to the maintainer on 20
   `packages/tests/shared-web/al-runtime/browser-al-storage-reset.test.ts`,
   `tests/playwright/rallar-black-box/browser-al-schema-reclaim-two-tabs.spec.ts`
 - Source: #1197 (its body, "Changes" and "Acceptance"); readiness plan, item 23.
+
+### D1111
+
+- Date: 2026-12-18
+- Status: In force
+- Other entries: none.
+- Question: a not-yet-in-sync NACK's retry is lost when a commit of the same sender lands between the
+  NACK's commit and the retry's schedule. Should the NACK and the retry it owes commit together?
+  The question, its options and the answer, word for word, are below.
+- Options: "(a) One transaction (Recommended)", "(b) Re-plan on duplicate", "(c) Leave it".
+- Decision: the maintainer's answer, "(a) One transaction (Recommended)". This writes outside
+  AppInbox: it departs from the rule "AppInbox is mandatory for every incoming database mutation".
+  The write runs on an incoming control path (a WS control frame or an RTC control, through
+  `ALOutboundStoreLane.acceptControlMessage` and `ALOutboundRepairAdmission`) in the approved
+  transport store `alm-outbound-admission`. What AppInbox would cost instead: not measured.
+  - Before: transaction 1 (`ALOutboundControlAdmission.writeControlAdmission`) wrote the control
+    history row, the pending-ACK and state writes and the per-message fence (`msg-version`); after
+    it committed, `ALOutboundRepairAdmission` read the message again and transaction 2
+    (`ALOutboundControlAdmission.commitRetrySchedule`) wrote the `nack-retry` work row
+    (`nack-retry:<msgId>:not-yet-in-sync:<attempt>`), the retry record
+    `<ns>:not-yet-in-sync-retry:<msgId>` and bumped the sender version `<ns>:version:<senderId>`,
+    guarded by that version. A sender commit between the two conflicted transaction 2; the claim's
+    replay then found the NACK a `duplicate` and planned no retry, so the message was never tried
+    again.
+  - After: one transaction. `ALOutboundRepairAdmission` reads the message's plan outside the
+    transaction, as its repair authority already did, and hands the retry policy (budget, delay,
+    message deadline) to `ALOutboundControlAdmission.admit`; a relay's child NACK and a room send
+    whose own hop answers for it (no repair planner) get none. The admission reads the retry record
+    and whether its work row still waits in the read session that reads the message version;
+    `computeALOutboundNotYetInSyncRetry` decides: a waiting retry writes no second one, a spent
+    budget or a message past its deadline is exhausted and states `not-yet-in-sync-exhausted` once
+    the commit lands, carrying the NACK's trace as the other control facts do (it carried the sent
+    message's; a peer's NACK is built with that trace), an ended message owes nothing, otherwise the
+    next attempt is scheduled. The `nack-retry` work row and the retry record are written in the NACK's own commit, fenced on the
+    message version and the observed work rows. No sender version moves on this path. Every write of
+    the retry record moves the message version, so two NACKs of one message cannot both count the
+    same attempt.
+  - Removed: `ALOutboundControlAdmission.scheduleNotYetInSyncRetry`, `commitRetrySchedule`, its
+    sender-version check and bump, `ALOutboundNotYetInSyncRetrySchedule` and its result type, and
+    the repair admission's post-commit schedule and its `RetryableConflictError`.
+- Ownership note, not a maintainer ruling: by agreement with the #1195 session, slice B owns this
+  fix on #1200.
+- Code and tests: `packages/shared/alm/outbound/repair-budget/compute-al-outbound-not-yet-in-sync-retry.ts`,
+  `packages/shared/alm/outbound/control/al-outbound-control-admission.ts`,
+  `packages/shared/alm/outbound/compute-al-outbound-control-admission.ts`,
+  `packages/shared/alm/outbound/al-outbound-repair-admission.ts`,
+  `packages/tests/shared/alm/al-outbound-control-admission.test.ts`,
+  `packages/tests/shared/alm/outbound/al-outbound-admission-fences.test.ts`,
+  `packages/tests/shared/multicast/rtc-relay-child-not-yet-in-sync.test.ts`
+- Source: the maintainer's answer in the session of 2026-12-18; #1200.
+
+The plain explanation put to the maintainer before the question, word for word:
+
+> When a peer is not yet in sync with a message, it answers with a "not-yet-in-sync" refusal. The
+> sender records that refusal and owes it one more try later. Today the refusal and the planned
+> retry are saved in two separate steps. If any other save for the same sender lands between the
+> two, the second step fails. On its next attempt the refusal is seen as already recorded, so the
+> retry is never planned and the message is not tried again. Fix (a) saves the refusal and its
+> retry together, so they land or fail as one. Fix (b) keeps the two steps and plans the retry again
+> whenever the same refusal shows up a second time. Option (c) changes nothing and records this as a
+> known limit.
+
+The question and its options, word for word as put to the maintainer:
+
+> This writes outside AppInbox. It departs from the rule 'AppInbox is mandatory for every incoming
+> database mutation': the write runs on an incoming control path (a WS control frame or an RTC
+> control, through ALOutboundStoreLane.acceptControlMessage and ALOutboundRepairAdmission) in the
+> approved transport store alm-outbound-admission. Rows today: transaction 1 writes the control
+> history row, the pending-ACK and state writes, and the per-message fence; transaction 2 writes a
+> nack-retry work row, the retry record '<ns>:not-yet-in-sync-retry:<msgId>', and bumps the sender
+> version '<ns>:version:<senderId>'. What AppInbox would cost instead: not measured. Which do you
+> choose?
+>
+> - Options:
+>   1. "(a) One transaction (Recommended)"
+>   2. "(b) Re-plan on duplicate"
+>   3. "(c) Leave it"
+> - Answer: "(a) One transaction (Recommended)".
