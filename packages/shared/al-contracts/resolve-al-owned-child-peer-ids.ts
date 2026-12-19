@@ -144,10 +144,10 @@ function resolveALLayoutPrunedPeerIds(
         return ownablePeerIds;
     }
     const towardRecipients = resolveALChildPeerIdsTowardRecipients(ownablePeerIds, adjacency, recipientPeerIds);
-    const placesAnotherRecipient = recipientPeerIds.some((peerId) =>
-        peerId !== adjacency.selfPeerId && isALSessionPlaced(adjacency.nextHopsBySessionId, peerId)
+    const placesARecipient = recipientPeerIds.some((peerId) =>
+        isALSessionPlaced(adjacency.nextHopsBySessionId, peerId)
     );
-    return towardRecipients.length > 0 || recipientPeerIds.includes(adjacency.selfPeerId) || !placesAnotherRecipient
+    return towardRecipients.length > 0 || recipientPeerIds.includes(adjacency.selfPeerId) || !placesARecipient
         ? towardRecipients
         : undefined;
 }
@@ -231,8 +231,7 @@ export function isALSessionPlaced(
     nextHopsBySessionId: Readonly<Record<string, readonly string[]>>,
     peerId: string
 ): boolean {
-    const row = Object.hasOwn(nextHopsBySessionId, peerId) ? nextHopsBySessionId[peerId] : undefined;
-    return row !== undefined && row.length > 0;
+    return Object.hasOwn(nextHopsBySessionId, peerId) && nextHopsBySessionId[peerId]?.length !== 0;
 }
 
 function hasRecipientInSubtree(
