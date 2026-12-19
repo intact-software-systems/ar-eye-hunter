@@ -39,6 +39,9 @@ const D_BELOW_B: SessionNextHops = { a: ['b', 'c'], b: ['a', 'd'], c: ['a'], d: 
 /** `d` below `c`; `b` a direct leaf. */
 const D_BELOW_C: SessionNextHops = { a: ['b', 'c'], b: ['a'], c: ['a', 'd'], d: ['c'] };
 
+/** Past the hold's next dequeue, and well before the first receipt retry. */
+const HOLD_DEQUEUE_MS = 100;
+
 /** Past the first receipt retry (2.5 s) and well inside the send's 30 s deadline. */
 const AFTER_FIRST_RETRY_MS = 3_000;
 
@@ -97,7 +100,8 @@ describe('the RTC origin\'s first send of a frozen room send its layout cannot r
         await vi.advanceTimersByTimeAsync(AFTER_FIRST_RETRY_MS);
         const whileUnplaced = { b: readCopies(origin, 'b', frame), c: readCopies(origin, 'c', frame) };
         acceptLayout(origin, D_BELOW_B, 3);
-        await vi.advanceTimersByTimeAsync(AFTER_FIRST_RETRY_MS);
+        // The hold's own dequeue sends at about 50 ms; a receipt retry, which would also send, waits 2.5 s.
+        await vi.advanceTimersByTimeAsync(HOLD_DEQUEUE_MS);
 
         expect(whileUnplaced).toEqual({ b: 0, c: 0 });
         expect(readCopies(origin, 'b', frame)).toBeGreaterThan(0);
