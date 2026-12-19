@@ -402,10 +402,35 @@ export class BrowserRallarMessageDispatch {
         if (mixed !== undefined) {
             return toUncarriedResult(message, { kind: 'refused', reason: 'unsupported', detail: mixed });
         }
-        this.trackStorage.setTrack(message, undefined);
-        const admitted = await writeCarrierOutboxAdmission(delivery.context, delivery, message);
+        const admitted = await this.writeOnFixedTrack(
+            message,
+            undefined,
+            async () => await writeCarrierOutboxAdmission(delivery.context, delivery, message)
+        );
         recordStorageVerdict(storage, admitted.verdict, durability);
         return admitted;
+    }
+
+    /**
+     * Fixes the send's track as its copy goes out, in the same turn as the check before it, so two sends offered
+     * together cannot both pass it; a copy no carrier took leaves the track as it was.
+     */
+    private async writeOnFixedTrack(
+        message: ALMessage,
+        downgrade: ALStorageUnavailable | undefined,
+        write: () => Promise<ALOutboundEnqueueResult>
+    ): Promise<ALOutboundEnqueueResult> {
+        const fix = this.trackStorage.setTrack(message, downgrade);
+        let admitted: ALOutboundEnqueueResult | undefined;
+        try {
+            admitted = await write();
+            return admitted;
+        }
+        finally {
+            if (admitted === undefined || !isCarrierOwnedVerdict(admitted.verdict)) {
+                this.trackStorage.releaseTrack(fix);
+            }
+        }
     }
 
     /** A send storage cannot keep: refused when its track is stored, else sent unstored. */
@@ -418,7 +443,6 @@ export class BrowserRallarMessageDispatch {
         if (mixed !== undefined) {
             return toUnadmittedAdmission(delivery.message, { kind: 'refused', reason: 'unsupported', detail: mixed });
         }
-        this.trackStorage.setTrack(delivery.message, unavailable);
         const failure = this.readCaptureFailure(delivery);
         if (!lifetime.isOpen()) {
             return undefined;
@@ -430,8 +454,13 @@ export class BrowserRallarMessageDispatch {
             requested: toRequestedDurability(delivery.message),
             cause: unavailable.cause
         };
+        const volatile = toVolatileALMessage(delivery.message);
         return toCapturedAdmission(
-            await writeCarrierOutboxAdmission(delivery.context, delivery, toVolatileALMessage(delivery.message)),
+            await this.writeOnFixedTrack(
+                delivery.message,
+                unavailable,
+                async () => await writeCarrierOutboxAdmission(delivery.context, delivery, volatile)
+            ),
             downgrade
         );
     }

@@ -472,6 +472,47 @@ describe('two room channels of one room whose receivers store one and not the ot
         });
     });
 
+    it('leaves a track unfixed whose first send the carrier did not take, for a reason other than storage', async () => {
+        const carriers = await openOrderedTrackFixture();
+        vi.spyOn(carriers.outbox, 'writeObservedBatch').mockImplementationOnce(() => {
+            throw new Error('The outbox write failed.');
+        });
+
+        const failed = await carriers.sendStored('ws', 'one');
+        const { lifecycle } = await failed.wait({ until: AL_DELIVERY_ADMITTED_STATES });
+        const unstored = await carriers.send('ws', 'two');
+
+        expect(lifecycle.state).not.toBe('queued');
+        expect(carriers.outbox.peekKeys().filter((key) => key.includes(failed.msgId))).toEqual([]);
+        expect((await unstored.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
+    });
+
+    // RTC legs of one track are not run in turn: the second send joins while the first one's copy is still on its way.
+    it('keeps a track stored that a send joined while the first one\'s copy, which the carrier then refused, was on its way', async () => {
+        const carriers = await openOrderedTrackFixture();
+        const refuse = Promise.withResolvers<void>();
+        const enqueue = carriers.rtc.manager.enqueueLegIfAbsent.bind(carriers.rtc.manager);
+        vi.spyOn(carriers.rtc.manager, 'enqueueLegIfAbsent').mockImplementationOnce(async (message) => {
+            await refuse.promise;
+            const verdict = { kind: 'refused', reason: 'unsupported', detail: 'Refused by the test.' } as const;
+            return { verdict, message, entries: [], trackedReceiptAlgo: 'none' };
+        }).mockImplementation(enqueue);
+
+        const refused = await carriers.sendStored('rtc', 'one');
+        const joined = await carriers.sendStored('rtc', 'two');
+        expect((await joined.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
+        refuse.resolve();
+        expect((await refused.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('rejected');
+        // The track's rate (2 a second, burst 2) has spent its burst.
+        await vi.advanceTimersByTimeAsync(1_000);
+        const unstored = await carriers.send('rtc', 'three');
+
+        expect((await unstored.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle).toMatchObject({
+            state: 'rejected',
+            evidence: { failure: { kind: 'refused', reason: 'unsupported' } }
+        });
+    });
+
     describe('when storage fails mid-page on a send that would go unstored (ruling 2026-12-19, "Refuse that send")', () => {
         const MISSING = { kind: 'unavailable', reason: { cause: 'missing', detail: 'No IndexedDB.' } } as const;
         function createStorage(): BrowserALStorageAvailability {

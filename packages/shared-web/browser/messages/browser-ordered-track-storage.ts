@@ -13,6 +13,15 @@ interface BrowserOrderedTrackSetting {
     readonly soleMsgId: string | undefined;
 }
 
+export namespace BrowserOrderedTrackStorage {
+    /** What one send's `setTrack` changed: the track's setting before, and the one it left. */
+    export interface Fix {
+        readonly trackKey: string;
+        readonly previous: BrowserOrderedTrackSetting | undefined;
+        readonly setting: BrowserOrderedTrackSetting;
+    }
+}
+
 /**
  * Whether the receivers of each ordering track this page's room sends take store its copies (ruling 2026-12-19). A
  * receiver keeps stored and unstored copies in separate records, so a track that mixed them would be heard out of
@@ -56,20 +65,39 @@ export class BrowserOrderedTrackStorage {
      * its setting, and changes it while it is the track's only send; a later send keeps the setting and moves its track
      * to the most recently sent, so the cap forgets the track sent on least recently first.
      */
-    setTrack(message: ALMessage, downgrade: ALStorageUnavailable | undefined): void {
+    setTrack(
+        message: ALMessage,
+        downgrade: ALStorageUnavailable | undefined
+    ): BrowserOrderedTrackStorage.Fix | undefined {
         const trackKey = toRoomTrackKey(message);
         if (trackKey === undefined) {
+            return undefined;
+        }
+        const previous = this.tracks.read(trackKey);
+        const msgId = message.id.msgId;
+        const setting = previous === undefined || previous.soleMsgId === msgId
+            ? { durability: toSentDurability(message, downgrade), soleMsgId: msgId }
+            : { durability: previous.durability, soleMsgId: undefined };
+        this.writeSetting(trackKey, setting);
+        return { trackKey, previous, setting };
+    }
+
+    /**
+     * Takes back a fix whose send no carrier took, unless another send changed the track since: the track is as it was
+     * before, so a send of the other setting is not refused for a copy that never went out.
+     */
+    releaseTrack(fix: BrowserOrderedTrackStorage.Fix | undefined): void {
+        if (fix === undefined || this.tracks.read(fix.trackKey) !== fix.setting) {
             return;
         }
-        const fixed = this.tracks.read(trackKey);
-        const msgId = message.id.msgId;
+        this.writeSetting(fix.trackKey, fix.previous);
+    }
+
+    private writeSetting(trackKey: string, setting: BrowserOrderedTrackSetting | undefined): void {
         this.tracks.delete(trackKey);
-        this.tracks.accept(
-            trackKey,
-            fixed === undefined || fixed.soleMsgId === msgId
-                ? { durability: toSentDurability(message, downgrade), soleMsgId: msgId }
-                : { durability: fixed.durability, soleMsgId: undefined }
-        );
+        if (setting !== undefined) {
+            this.tracks.accept(trackKey, setting);
+        }
     }
 }
 
