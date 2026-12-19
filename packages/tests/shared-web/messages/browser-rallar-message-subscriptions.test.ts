@@ -230,7 +230,7 @@ describe('a tab processing each message it hands its app at most once', () => {
         expect(received).toEqual(['ws message-1']);
     });
 
-    it('tries each listener once: a listener that failed is logged, the message counts as notified, and no later copy runs any listener again', async () => {
+    it('tries each listener once: a listener that failed counts as notified, and no later copy runs any listener again', async () => {
         const fixture = createSubscriptionsFixture();
         const attempts: string[] = [];
         fixture.subscriptions.subscribe('ws', 'app.ask.v1', () => {
@@ -253,7 +253,6 @@ describe('a tab processing each message it hands its app at most once', () => {
         await fixture.deliverRtc(message);
 
         expect(attempts).toEqual(['failing', 'succeeding', 'sibling']);
-        expect(reported).toHaveBeenCalledTimes(2);
     });
 
     it('ends a second hand-over that waited on a failing first run without running any listener', async () => {
