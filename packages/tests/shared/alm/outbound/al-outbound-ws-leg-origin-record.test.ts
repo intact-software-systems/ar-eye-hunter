@@ -35,6 +35,7 @@ import {
 import {
     createFirstServerReceipt,
     createOutboundTestRuntimeFor,
+    createServerOrderingReport,
     createSharedHeadCarrierStores,
     createWsClientMintingPlanner,
     holdOutboundClaims,
@@ -213,6 +214,27 @@ describe('the WS leg of a session whose carriers share a track: the origin\'s re
 
         expect(rtc.ordering?.originPriorSeqByRecipient).toBeUndefined();
         expect(rtc.ordering?.carrierPriorSeq).toBeUndefined();
+    });
+});
+
+describe('a handed-over send whose WS dequeue dropped a recipient (T1 slice 5b, ruling 17)', () => {
+    it('states the dropped recipient, on the track\'s next RTC send, at the last sequence it was really sent', async () => {
+        const session = createFallbackSession();
+        await sendOnRtc(session.origin, 'rtc-1', 1);
+        // The RTC owner admits 2 and hands it over before its carrier sends it: only the WS leg carries 2.
+        const handedOver = await handOverReceipted(session, 'rtc-2');
+        expect(handedOver.ordering).toMatchObject({ seq: 2, reportAudience: true });
+        // The server's dequeue of 2 dropped d: it sent 2 to b and c only.
+        expect(await session.ws.acceptServerControl(createServerOrderingReport(handedOver, ['b', 'c', 'd'], ['d'])))
+            .toEqual({ kind: 'committed' });
+
+        const third = await sendOnRtc(session.origin, 'rtc-3', 2);
+
+        expect(third.ordering?.seq).toBe(3);
+        // d holds 1 and was never sent 2: the record names it at 1, so it reads 2 as omitted, not as a gap.
+        expect(third.ordering?.priorSeqByRecipient).toEqual({ d: 1 });
+        expect(resolveALOrderingPriorSeq(third, 'd')).toBe(1);
+        expect(resolveALOrderingPriorSeq(third, 'b')).toBe(2);
     });
 });
 
