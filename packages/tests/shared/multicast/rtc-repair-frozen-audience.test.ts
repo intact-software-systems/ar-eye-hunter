@@ -5,16 +5,20 @@ import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
 import { resolveALFrozenMulticastAudience } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import type { ALAckAlgo } from '@shared/al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
+import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-snapshots.ts';
+import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
 import { toAcceptedLayout, toPromotedLayout, type SessionNextHops } from './rtc-layout-mesh-fixture.ts';
 import {
+    acknowledgeAtOrigin,
     createOriginOverlay,
     createOriginSnapshot,
     createRtcOriginOverlayFixture,
     ORIGIN_ROOM,
     SERVED_REPLACED_LAYOUT_OVERLAP_MS,
     signRoomNackPayload,
+    toOriginSnapshotAfterLeave,
     useFakeClock,
     type CapturedChannel,
     type RtcOriginOverlayFixture
@@ -22,6 +26,7 @@ import {
 import { createRtcRelayOverlayFixture, type RtcRelayOverlayFixture } from './rtc-relay-overlay-fixture.ts';
 
 import { toTestALNackPayload } from '../../al-control-test-payloads.ts';
+import { ROOM_PUBLICATION_CRYPTO } from '../signature/publication-crypto-fixtures.ts';
 
 type ListedAudienceBySeq = Readonly<Record<number, readonly string[]>>;
 
@@ -307,6 +312,84 @@ describe('the RTC origin\'s repair of an ungranted ordered room send after a lay
         }
     );
 });
+
+describe('the RTC origin\'s receipt retry re-routed around a failed hop whose fallback copies serve a part of the frozen audience', () => {
+    useFakeClock();
+
+    it('completes a hop-receipted retry on the ACK of the one hop it sends a copy to, and expects no hop it sends none', async () => {
+        const origin = await createMixedFallbackRetryOrigin('hop');
+
+        await vi.advanceTimersByTimeAsync(FIRST_RECEIPT_RETRY_MS);
+
+        expect(readCopiesOf(origin.fixture.channels.r!.sent, origin.frame)).toEqual([]);
+        expect(await origin.readPendingAck()).toBeUndefined();
+        expect(readAcknowledgements(origin.fixture).at(-1)).toMatchObject({ complete: true });
+    });
+
+    it('completes a subtree-receipted retry once the hop it routed around answers late, and expects no hop it sends no copy', async () => {
+        const origin = await createMixedFallbackRetryOrigin('subtree');
+        await vi.advanceTimersByTimeAsync(FIRST_RECEIPT_RETRY_MS);
+        expect(readCopiesOf(origin.fixture.channels.r!.sent, origin.frame)).toEqual([]);
+
+        await origin.acknowledge('c');
+
+        expect(await origin.readPendingAck()).toBeUndefined();
+        expect(readAcknowledgements(origin.fixture).at(-1)).toMatchObject({ complete: true });
+    });
+});
+
+/** `d` below `b`, `c` a direct leaf, and the relay `r` a leaf no sequence lists. */
+const D_BELOW_B_C_AND_R_LEAVES: SessionNextHops = { a: ['b', 'c', 'r'], b: ['a', 'd'], c: ['a'], d: ['b'], r: ['a'] };
+
+/** `c` and `d` apart from the origin, which reaches the leaves `b` and `r` alone. */
+const C_AND_D_APART: SessionNextHops = { a: ['b', 'r'], b: ['a'], r: ['a'], c: ['d'], d: ['c'] };
+
+interface MixedFallbackRetryOrigin {
+    readonly fixture: RtcOriginOverlayFixture;
+    readonly frame: ALMessage;
+    readPendingAck(): Promise<ALOutboundPendingAckSnapshot | undefined>;
+    acknowledge(fromPeerId: string): Promise<void>;
+}
+
+/**
+ * The origin `a` sent seq 1, frozen to `c` and `d`, over `D_BELOW_B_C_AND_R_LEAVES`; `b` completed its subtree, `c` left
+ * the room unanswered, and the origin accepted `C_AND_D_APART` with the replaced layout still in force. The first
+ * receipt retry routes around `c`: no hop of the new layout leads to the audience, so its fallback addresses `b`, whose
+ * copy serves `d` over the replaced layout, and `r`, whose copy serves none.
+ */
+async function createMixedFallbackRetryOrigin(ack: 'hop' | 'subtree'): Promise<MixedFallbackRetryOrigin> {
+    const snapshot = createOriginSnapshot(['a', 'b', 'c', 'd', 'r'], 4);
+    const fixture = createRtcOriginOverlayFixture({
+        snapshot,
+        nextHopPeerIds: D_BELOW_B_C_AND_R_LEAVES.a!,
+        nextHopsBySessionId: D_BELOW_B_C_AND_R_LEAVES
+    });
+    const admitted = await fixture.manager.enqueueLegIfAbsent(createListedFrame(1, { ack, audienceBySeq: { 1: ['c', 'd'] } }), 'hold');
+    await vi.advanceTimersByTimeAsync(0);
+    const frame = readFirstCopy(fixture, admitted.message);
+    const acknowledge = (fromPeerId: string) =>
+        acknowledgeAtOrigin(fixture.manager, {
+            msgId: frame.id.msgId,
+            fromPeerId,
+            logicalRecipientPeerId: fromPeerId,
+            status: 'subtree-complete',
+            key: ROOM_PUBLICATION_CRYPTO
+        });
+    await acknowledge('b');
+    const accepted = toAcceptedLayout(toOriginSnapshotAfterLeave(snapshot, 'c'), toPromotedLayout(C_AND_D_APART), 'a');
+    fixture.groups.accept('room', accepted.snapshot);
+    fixture.acceptOverlay(accepted.overlay);
+    return {
+        fixture,
+        frame,
+        readPendingAck: () => fixture.resources.admissionStore.readPendingAck({ originPeerId: 'a', msgId: frame.id.msgId }),
+        acknowledge
+    };
+}
+
+function readAcknowledgements(fixture: RtcOriginOverlayFixture): readonly ALDeliverySettlement[] {
+    return fixture.settlements.filter((settlement) => settlement.kind === 'acknowledgement');
+}
 
 interface ListedTrackInput {
     /** `receiver`, `hop` and `subtree` ask that receipt; `none` asks none, and the track is repaired all the same (6c). */
