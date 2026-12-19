@@ -31,6 +31,8 @@ interface TrackHolding {
     /** Whether the page handed the held send (seq 2) to its app. */
     readonly delivered: boolean;
     readonly told: readonly ToldSkip[];
+    /** The held send arrived a second time, a copy the page's count also reads. */
+    readonly duplicated?: true;
 }
 
 const GAVE_UP_2: ToldSkip = { fromSeq: 2, throughSeq: 2, reason: 'gave-up' };
@@ -38,6 +40,7 @@ const GAVE_UP_2: ToldSkip = { fromSeq: 2, throughSeq: 2, reason: 'gave-up' };
 /** The holdings the cell's ruling names, and the ones it refuses that a looser claim has passed. */
 const HOLDINGS = {
     delivered: { delivered: true, told: [] },
+    'delivered-twice': { delivered: true, told: [], duplicated: true },
     told: { delivered: false, told: [GAVE_UP_2] },
     silence: { delivered: false, told: [] },
     both: { delivered: true, told: [GAVE_UP_2] },
@@ -92,7 +95,10 @@ function toGuardWaits(recipe: RallarBlackBoxTestRecipe): readonly RallarBlackBox
 }
 
 function toDeliveredCount(holdings: readonly TrackHolding[]): number {
-    return holdings.reduce((sum, holding) => sum + SEQS_PER_TRACK - (holding.delivered ? 0 : 1), 0);
+    return holdings.reduce(
+        (sum, holding) => sum + SEQS_PER_TRACK - (holding.delivered ? 0 : 1) + (holding.duplicated ? 1 : 0),
+        0
+    );
 }
 
 function toPeerId(origin: AlmConformanceRole): string {
@@ -136,7 +142,7 @@ async function runOutcome(page: ReceivingPage, outcomes: readonly HeldOutcome[])
             connection,
             payload: { senderId: toPeerId(origin), data: { payload: hereWaits[index].match.equals } }
         });
-        if (holdings[index].delivered) {
+        for (let copy = 0; copy < (holdings[index].delivered ? 1 : 0) + (holdings[index].duplicated ? 1 : 0); copy++) {
             runtime.recordEvent({
                 kind: 'message',
                 topic: 'rallar.browser.messages.rtc.message',
@@ -200,6 +206,12 @@ describe('the relayed unreceipted gap renewal cell: each held send delivered or 
         pages.flatMap((page) => (['told-twice', 'told-2-and-3', 'told-expired'] as const).map((outcome) => [page.recipe.recipeId, outcome, page] as const))
     )('%s fails on %s: a told skip of a heard track beside its one gave-up skip of the held send', async (_, outcome, page) => {
         expect(await runOutcome(page, page.heard.map(() => outcome))).toBe(false);
+    });
+
+    it('fails recipient-b on silence on one track hidden by a duplicate copy of the other\'s held send', async () => {
+        const recipientB = pages[2];
+        expect(await runOutcome(recipientB, ['delivered-twice', 'silence'])).toBe(false);
+        expect(await runOutcome(recipientB, ['silence', 'delivered-twice'])).toBe(false);
     });
 
     it('fails recipient-b on both on one track and silence on the other, though the page\'s count fits one skip', async () => {
