@@ -5,6 +5,7 @@ import {
     decodeVolatileDrain
 } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/decode-rtc-timing.ts';
 import { decodeRtcTopologyWork } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/decode-rtc-topology-work.ts';
+import { decodeALTraceId } from '../../../packages/shared/al-contracts/trace/al-trace-id.ts';
 import {
     isApiJsonObject,
     type ApiJsonObject,
@@ -203,6 +204,10 @@ function toSafeTimingContext(record: ApiTimingEnvelope): ApiJsonObject {
         safe.httpStatus = record.httpStatus;
     }
     if (record.component === 'auth') {
+        const traceId = decodeALTraceId(record.traceId).right;
+        if (traceId !== undefined) {
+            safe.traceId = traceId;
+        }
         if (isApiJsonObject(record.details)) {
             safe.details = toNumericDetails(record.details, LOGIN_PHASES);
         }

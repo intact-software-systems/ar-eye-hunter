@@ -41,21 +41,24 @@ async function createLoginApp(timing: RallarTimingSink | undefined) {
     return app;
 }
 
-function postLogin(app: Hono, password: string) {
+function postLogin(app: Hono, password: string, traceId = 'login-success') {
     return app.request('/api/auth/login/requests/private-request-id-1234', {
         method: 'POST',
-        headers: { 'x-request-id': 'private-trace' },
+        headers: { 'x-request-id': traceId },
         body: JSON.stringify({ ...credentials, password })
     });
 }
 
-test('login splits authentication phases and session work without emitting any caller data', async () => {
+test('login splits authentication phases and session work with the HTTP trace and no credentials', async () => {
     const events: RallarTimingEvent[] = [];
     const app = await createLoginApp((event) => events.push(event));
     assert.equal((await postLogin(app, credentials.password)).status, 200);
-    assert.equal((await postLogin(app, 'wrong-secret')).status, 401);
+    assert.equal((await postLogin(app, 'wrong-secret', 'login-denied')).status, 401);
     const logins = events.filter((event) => event.component === 'auth' && event.operation === 'login');
     assert.deepEqual(logins.map((event) => [event.status, event.httpStatus]), [['ok', 200], ['error', 401]]);
+    const traces = logins.map((event) => event.traceId);
+    assert.deepEqual(traces, ['login-success', 'login-denied']);
+    assert.deepEqual(events.filter((event) => event.component === 'http').map((event) => event.traceId), traces);
     assert.doesNotMatch(JSON.stringify(logins), /private-|secret/);
     for (const event of logins) {
         const phases = event.details;

@@ -88,10 +88,15 @@ function writeHttpRequestTiming(c: Context, timing: RallarTimingSink | undefined
     }
     const login = c.get('authLoginTiming');
     if (login) {
-        // Only numeric phase durations. Both the request path and the incoming trace are caller-controlled.
         recordRallarTiming({
             sink: timing,
-            event: { component: 'auth', operation: 'login', httpStatus, details: login.finish(outcome.endedAt) },
+            event: {
+                component: 'auth',
+                operation: 'login',
+                traceId: request.traceId,
+                httpStatus,
+                details: login.finish(outcome.endedAt)
+            },
             status: failed ? 'error' : 'ok',
             durationMs
         });
