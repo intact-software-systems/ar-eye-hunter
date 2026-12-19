@@ -201,8 +201,10 @@ Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was r
   not asked: the fresh start is one field on the record, and nothing below the entering message is asked for again; a
   record that nothing names is still dropped, and the next message tells; the notice claims only the range the page
   can know; it is the only notice, with no `started-here` after it. The WS server keeps refusing a conversation whose
-  own row it cannot read. First review: not ready (a message at or below the broken position, held messages when the
-  gap fill arrives first, and a changed server read); fixes in progress.
+  own row it cannot read. Also decided while building, not asked: the dropped copies are told whatever message
+  arrives next, in up to two notices around it; a message at or below the broken position is refused as stale, as a
+  healthy conversation refuses it; the rows of dropped copies stay until their own end, so a resend is answered as a
+  duplicate and never delivered after being told. Reviewed twice; the second review found it ready.
 
 Limits of task 3, stated and not ruled:
 
@@ -215,6 +217,17 @@ Limits of task 3, stated and not ruled:
 - A message that failed with nothing after it is told only at its lifetime or when its rows end.
 - A hidden tab ends its connection and runs no stored delivery work.
 - Two tabs of one login are a takeover, not a supported way to share a conversation.
+
+- A full buffer: a held message past its lifetime counts toward the 256-message buffer for up to 10 s, so a buffer
+  full of such messages refuses the gap-closing message up to 10 s longer.
+- An unreadable record: if no message ever arrives again, the app is told nothing. If only messages the page
+  witnesses arrive for longer than the broken record lives (one hour by default), the app hears `started-here`, never
+  `conversation-broken`. If the page's delivery progress is unreadable too, the notice starts at 1 and messages
+  already released are told `delivery-unfinished`. Notices of the dropped record not yet told are lost with it. The
+  sender of a dropped message gets no answer: three resends over about 8 s, then its receipt runs out of retries.
+- On IndexedDB, a stored row of any other kind that cannot be decoded never leaves the store. Found, not changed.
+- After #1203 (claim renewal) merges, the holder is judged against its renewed claim, not its first one. Until then
+  a renewed handler that returns after its first claim's end is told `delivery-unfinished`.
 
 Notes for slice 3, from this work and its neighbours:
 
