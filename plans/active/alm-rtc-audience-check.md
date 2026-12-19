@@ -103,3 +103,28 @@ sequence's captured audience (`ws-queue-box-server-ordered-repair.test.ts:277`).
   observed settlement. The missing-recipient retry keeps its re-plan's hop view: a probe (frozen `[b, c]`, `b`
   confirmed through the relay `r`, retry to `c` alone) settles `complete: true, unconfirmedHopPeerIds: ["r"]`, which is
   true of `r`; narrowing would drop it, a reporting choice left as it is.
+
+## Known delivery fault, out of this pull request (F3)
+
+During a layout overlap, the origin's subtree repair copy toward a relay `r` carries `visitedPeerIds ["a","r","c"]`
+although no copy reached the frozen recipient `c`, so `r` never forwards to `c` and sends the `[c]`-frozen sequence to
+`b` instead: `c` is starved through `r` and the copy leaks to `b`. Red on `main` and on this branch, not caused by
+D1118: the case "… the replaced layout in force, and the relay carries it on to the frozen recipient below it alone"
+fails at its carry-on check (`rtc-repair-frozen-audience.test.ts:204` in the patch). The red test is kept out of the
+pull request as `/private/tmp/claude-501/s/935958199887/scratchpad/alm-rtc-audience-check/0001-Red-during-a-layout-overlap-an-RTC-relay-s-subtree-r.patch`;
+the coordinator raises it as its own task.
+
+## Slice 2: a frozen send without a layout (F1)
+
+Ruled by the maintainer, 2026-12-19. Question: "RTC audience check (#1207), a finding from its tests: what should a
+sender do with a message for a limited audience when it has no accepted room layout yet? Today, with no layout, the
+first send of a message frozen to recipient b goes to every direct neighbour, so neighbour c, who is not in the
+audience, receives the bytes too (shown red on main; the code comments document it as intended fan-out). The same
+happens on a repair when the layout cannot place every recipient." Options: "Send to in-audience neighbours, hold the
+rest (Recommended)", "Hold the whole send", "Keep the fan-out, state the limit". Answer: "Send to in-audience
+neighbours, hold the rest (Recommended)".
+
+Built test-first as its own slice, with its own whole-picture review and code review. Evidence first: which existing
+hold or retry path carries the held copies, what ends the hold (a layout accepted; the message's deadline, and the
+verdict the sender then gets), whether an unrestricted room send keeps its fan-out without a layout, and the repair
+whose layout cannot place every recipient. A stored row or a new public verdict stops the slice for a question first.
