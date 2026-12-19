@@ -7,6 +7,7 @@ import {
 import { isTravelControl } from '../../abilities/ability.ts';
 import { BLOCK_SIZE } from '../../drawing/extrusion.ts';
 import { samplePartPose } from '../../parts/follow-turns.ts';
+import { projectedRadius } from '../../world/geometry/footprint.ts';
 import { nearestInteraction, nearestVisible } from '../nearest-interaction.ts';
 import { step, type Participant } from '../participant.ts';
 import type { PlaySpace } from '../physics/play-space.ts';
@@ -143,13 +144,20 @@ function workshopView(player: Participant, space: PlaySpace): PlayFrame['camera'
     if (!village && !mill) {
         return;
     }
-    const approach = Math.max(0, 1 - Math.hypot(x, z - 10) / 5) * Math.max(0, Math.cos(yaw));
+    const offPath = mill ? Math.max(0, Math.abs(x) - 1) : x;
+    const approach = Math.max(0, 1 - Math.hypot(offPath, z - 10) / 5) * Math.max(0, Math.cos(yaw));
     const width = Math.min(1, (.8 - aspect) / .32);
     const slope = village ? .85 : .5;
+    // A visitor spawns beside the host. Centre both views on the gap between
+    // the rotor's left edge and the wheel without changing walking direction.
+    const rotor = mill && space.objects.find((object) => object.item.id === 'invention')?.box;
+    const extra = rotor ? Math.max(0, Math.min(2, -rotor.x + projectedRadius(rotor, 0) - 1.4)) : 0;
+    const distance = village ? 4 : 3 + extra * 2.1;
+    const retreat = mill ? yaw - Math.atan2(x + extra * .32, distance) : yaw;
     const offset = computeChaseOffset({
         origin: player.eyes,
-        yaw,
-        distance: (village ? 4 : 3) * approach * width,
+        yaw: retreat,
+        distance: distance * approach * width,
         slope,
         continuous: true,
         subject: undefined,
@@ -157,9 +165,9 @@ function workshopView(player: Participant, space: PlaySpace): PlayFrame['camera'
         terrain: space.terrain
     });
     return {
-        x: x + Math.sin(yaw) * offset,
+        x: x + Math.sin(retreat) * offset,
         y: y + offset * slope,
-        z: z + Math.cos(yaw) * offset,
+        z: z + Math.cos(retreat) * offset,
         pitch: Math.max(-1.45, pitch - offset * (village ? .03 : .025)),
         yaw
     };

@@ -20,3 +20,14 @@ Four portrait frustum assertions failed before the change. All passed
 afterwards along with a blocked-camera check and the six trail checks.
 Both browser routes passed. The mill here uses the example motor. The
 separate visitor replay is the test for a player's own wide drawing.
+
+## A visitor arriving beside the host
+
+The [two-browser replay](return.jpg) exposed a miss. The motor was mostly
+outside the left edge for a visitor starting 0.68 m to the right of the
+host. A second-player test with a 64-cell wing reproduced it. The camera
+now accounts for that lateral start and the projected width of the rotor,
+checking the retreat against obstructions. Both players still face down
+the path. The replay shows both wings and the wheel at arrival and after
+a step left. Two reviewers checked the change. All 13 workshop and trail
+checks passed, including a visitor walking forward to the motor prompt.
