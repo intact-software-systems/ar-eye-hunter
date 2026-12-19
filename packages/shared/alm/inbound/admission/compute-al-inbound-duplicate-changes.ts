@@ -14,7 +14,12 @@ import { toALInboundMessageReference } from '../al-inbound-canonical-message.ts'
 import { toALInboundAckEffect, type ALInboundEffectIntent } from '../al-inbound-effect-intent.ts';
 import { toALDeliveryCarrier } from '../al-inbound-source-validation.ts';
 import { toALInboundEffectId } from '../al-inbound-work-entry.ts';
+import { toALInboundControlOwnersMutation } from '../control/al-inbound-control-rows.ts';
 import { toFirstOfEachALReceiptStatement } from '../control/is-al-same-receipt-statement.ts';
+import {
+    isALInboundCopyFromFirstAdmissionPeer,
+    toALInboundLatePlacedHopsRow
+} from '../control/to-al-inbound-late-placed-hops-row.ts';
 import { toALInboundFirstAdmission } from '../lane/al-inbound-live-id-marker.ts';
 import { isALPendingAckComplete, isALPendingAckUpwardRecipient } from '../transition-al-pending-ack.ts';
 import { toALInboundCopyCarrierMutations } from './al-inbound-buffered-copy-carriers.ts';
@@ -42,9 +47,10 @@ const NO_DUPLICATE_CHANGES: ALInboundDuplicateChanges = { mutations: [], effects
  * A copy of a message this peer already admitted. It is never delivered again. A retried copy addressed to
  * this peer (D25): a peer with no relay row sends its own ACK again. A relay answers its parent in full:
  * every child control it already forwarded again, since any of them may be the one the origin lost, then its terminal
- * ACK when its subtree completed, or the copy onward to the child hops it still waits on. A sibling sender
- * gets the terminal ACK of this peer at once, so its own row completes whatever the visited exclusion
- * missed (R-S2c-ii-8c). The origin, or any sender once the recorded parent left, becomes the parent of
+ * ACK when its subtree completed, or the copy onward to the child hops it still waits on. Under a `receiver` or
+ * `leader` receipt, a parent's resend first widens the row, or opens one, to the hops a newer layout names for it
+ * (D1126). A sibling sender gets the terminal ACK of this peer at once, so its own row completes whatever the visited
+ * exclusion missed (R-S2c-ii-8c). The origin, or any sender once the recorded parent left, becomes the parent of
  * the row, and is answered in full (R-S2c-ii-12); a former parent still present then gets the sibling
  * answer (R-S2c-ii-14). A copy on the other carrier than the first admission -- the envelope a sender
  * re-admitted there after a hand-over (D56) -- gets the own ACK of this peer again over the carrier it came
@@ -78,10 +84,10 @@ export function computeALInboundDuplicateChanges(
             : NO_DUPLICATE_CHANGES;
     }
     if (pendingAck === undefined) {
-        return { mutations: [], effects: [toOwnRepeatedAck(read, toPeerId, input.selfPeerId)] };
+        return computeRowlessCopyChanges(read, toPeerId, input.selfPeerId);
     }
     if (read.fromPeerId === pendingAck.toPeerId) {
-        return { mutations: [], effects: toParentAnswer(read, pendingAck, input.selfPeerId) };
+        return computeParentCopyChanges(read, pendingAck, input.selfPeerId);
     }
     if (!isReparentingSender(read, pendingAck, input.recordedParentPresent)) {
         const status = pendingAck.status;
@@ -110,14 +116,52 @@ function computeUnreceiptedParentCopyChanges(
     read: ALInboundMessageReadDto,
     selfPeerId: string
 ): ALInboundDuplicateChanges {
-    const parent = read.observations.messageOwner?.source;
-    const fromParent = parent !== undefined && parent.kind !== 'trusted-server' && parent.peerId === read.fromPeerId;
     const nextHopPeerIds = read.retriedCopyNextHopPeerIds.filter((peerId) => peerId !== read.fromPeerId);
     const retainUntilMs = read.observations.storedMessage?.retainUntilMs;
-    return fromParent && read.msg.forwarding?.nextHopPeerIds?.includes(selfPeerId) === true &&
+    return isALInboundCopyFromFirstAdmissionPeer(read) &&
+            read.msg.forwarding?.nextHopPeerIds?.includes(selfPeerId) === true &&
             nextHopPeerIds.length > 0 && retainUntilMs !== undefined
         ? { mutations: [], effects: [toRetriedForward(read, nextHopPeerIds, retainUntilMs)] }
         : NO_DUPLICATE_CHANGES;
+}
+
+/** A copy to a peer with no relay row: its own ACK again, unless its parent's resend opens a row (D1126). */
+function computeRowlessCopyChanges(
+    read: ALInboundMessageReadDto,
+    toPeerId: string,
+    selfPeerId: string
+): ALInboundDuplicateChanges {
+    const opened = toALInboundLatePlacedHopsRow(read, undefined, selfPeerId);
+    return opened === undefined
+        ? { mutations: [], effects: [toOwnRepeatedAck(read, toPeerId, selfPeerId)] }
+        : toLatePlacedHopsChanges(read, opened, selfPeerId);
+}
+
+/** The recorded parent's copy: answered in full from the row, once widened to the hops its resend names (D1126). */
+function computeParentCopyChanges(
+    read: ALInboundMessageReadDto,
+    pendingAck: ALPendingAckSnapshot,
+    selfPeerId: string
+): ALInboundDuplicateChanges {
+    const widened = toALInboundLatePlacedHopsRow(read, pendingAck, selfPeerId);
+    return widened === undefined
+        ? { mutations: [], effects: toParentAnswer(read, pendingAck, selfPeerId) }
+        : toLatePlacedHopsChanges(read, widened, selfPeerId);
+}
+
+/** The widened or opened row, the owner index that lets its new hops answer it, and the parent's answer from it. */
+function toLatePlacedHopsChanges(
+    read: ALInboundMessageReadDto,
+    pendingAck: ALPendingAckSnapshot,
+    selfPeerId: string
+): ALInboundDuplicateChanges {
+    return {
+        mutations: [
+            toReparentedRowMutation(read, pendingAck),
+            toALInboundControlOwnersMutation(read, pendingAck.expectedFromPeerIds, pendingAck.expireAtTimestamp)
+        ],
+        effects: toParentAnswer(read, pendingAck, selfPeerId)
+    };
 }
 
 /**

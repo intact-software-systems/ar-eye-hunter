@@ -340,7 +340,9 @@ export class ALOutboundRepairRetransmission<TPrepared> {
         }
         return await this.dependencies.planRepairMessage(msg, {
             ...request,
-            refusedPeerIds: [],
+            refusedPeerIds: read.pendingAck === undefined
+                ? []
+                : toALOutboundReceiptClasses(read.pendingAck).refusedPeerIds,
             completedHopPeerIds: [],
             repair,
             recipientScope: plan.recipientScope,

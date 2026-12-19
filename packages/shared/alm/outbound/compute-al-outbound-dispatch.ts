@@ -39,6 +39,7 @@ import {
 } from './control/write-al-outbound-work-completions.ts';
 import { computeALOutboundFirstHopWaitWrites } from './first-hop/compute-al-outbound-first-hop-wait.ts';
 import { toALCapacityRefusedVerdict } from './lane/admit-al-outbound-volatile-budget.ts';
+import { isALOutboundEndedForDispatch } from './message-end/is-al-outbound-ended-for-dispatch.ts';
 import {
     isALOutboundEmptyAudienceReceipt,
     toALOutboundEmptyAudienceReceipt
@@ -71,6 +72,11 @@ export interface ALOutboundCommitDispatchOptions {
     readonly claimedOutboxEntry?: ResourceEntry;
     readonly attemptIdentity?: string;
     readonly repairBudget?: ALOutboundRepairBudget;
+    /**
+     * This relaying owner's own peer, stated only by the retransmission of an admitted copy's retried forward; absent on
+     * every other dispatch, and on an owner that never relays.
+     */
+    readonly relayPeerId?: string;
 }
 
 export interface ALOutboundComputedDto<TPrepared> {
@@ -343,7 +349,7 @@ function toEarlyDispatchResult<TPrepared>(
         const detail = 'Message expired or is too stale';
         return toALOutboundComputedResult({ kind: 'expired', detail }, detail);
     }
-    if (input.intent !== 'enqueue' && read.storedMessage?.ended) {
+    if (input.intent !== 'enqueue' && isALOutboundEndedForDispatch(input)) {
         const detail = `Message ${read.msg.id.msgId} has ended: nothing more is sent for it.`;
         return toALOutboundComputedResult({ kind: 'skipped', reason: 'message-ended', detail }, detail);
     }
