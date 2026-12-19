@@ -145,7 +145,7 @@ function resolveALLayoutPrunedPeerIds(
     }
     const towardRecipients = resolveALChildPeerIdsTowardRecipients(ownablePeerIds, adjacency, recipientPeerIds);
     const placesAnotherRecipient = recipientPeerIds.some((peerId) =>
-        peerId !== adjacency.selfPeerId && Object.hasOwn(adjacency.nextHopsBySessionId, peerId)
+        peerId !== adjacency.selfPeerId && isALSessionPlaced(adjacency.nextHopsBySessionId, peerId)
     );
     return towardRecipients.length > 0 || recipientPeerIds.includes(adjacency.selfPeerId) || !placesAnotherRecipient
         ? towardRecipients
@@ -159,7 +159,9 @@ function hasEveryRecipientAPathChildUnlessVisited(
     isOwnableUnlessVisited: (peerId: string) => boolean
 ): boolean {
     const placedPeerIds = recipientPeerIds.filter((peerId) =>
-        layouts.some(({ adjacency }) => adjacency !== undefined && Object.hasOwn(adjacency.nextHopsBySessionId, peerId))
+        layouts.some(({ adjacency }) =>
+            adjacency !== undefined && isALSessionPlaced(adjacency.nextHopsBySessionId, peerId)
+        )
     );
     return placedPeerIds.every((recipientPeerId) =>
         layouts.some(({ neighborPeerIds, adjacency }) =>
@@ -217,8 +219,20 @@ export function resolveALChildPeerIdsTowardRecipients(
 /** Whether the adjacency places every recipient but this peer, so a walk over it can prove which ones a subtree holds. */
 export function isEveryALRecipientPlaced(adjacency: ALOverlayAdjacency, recipientPeerIds: readonly string[]): boolean {
     return recipientPeerIds.every((peerId) =>
-        peerId === adjacency.selfPeerId || Object.hasOwn(adjacency.nextHopsBySessionId, peerId)
+        peerId === adjacency.selfPeerId || isALSessionPlaced(adjacency.nextHopsBySessionId, peerId)
     );
+}
+
+/**
+ * Whether a layout's adjacency places `peerId`: it has a row with at least one edge. A row with no edges places it
+ * nowhere, since no subtree can hold it (F1).
+ */
+export function isALSessionPlaced(
+    nextHopsBySessionId: Readonly<Record<string, readonly string[]>>,
+    peerId: string
+): boolean {
+    const row = Object.hasOwn(nextHopsBySessionId, peerId) ? nextHopsBySessionId[peerId] : undefined;
+    return row !== undefined && row.length > 0;
 }
 
 function hasRecipientInSubtree(
