@@ -57,3 +57,21 @@ is rehearsed once ... Not run").
      (`al-storage-readiness.ts:111-118`).
 4. **G5, the rehearsal.** Not run (`docs/rallar-alm-upgrade-rule.md`, "The rehearsal", empty table). The signal can be
    seen in a rehearsal only when the _previous_ build already has C1-b, so the rehearsal follows C1-b on `main`.
+
+## Questions for the maintainer (sent 2026-12-19, not answered)
+
+C1-Q2 and C1-Q3, named in #1144's follow-up, have no record of wording or answer, so they are asked fresh:
+
+- Q1. Which server build counts as a change: later-committed and different (recommended), any difference, or a change
+  since the page's first sample.
+- Q2. What the page does: a public signal the app acts on (recommended), a platform reload, or a signal plus refused
+  sends.
+- Q3. How a page knows its own build: a build-time define of `RALLAR_BUILD_ID` and
+  `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS` (recommended), a fetched `build.json`, or none.
+- Q4. A database reclaimed under an open page: a storage failure `superseded` plus the reload signal (recommended), the
+  failure value only, or keep it thrown.
+- Q5. The rehearsal: local and scripted after C1-b is on `main`, plus a hosted row at the next real deploy
+  (recommended); hosted only; or local in this pull request from two cuts of this branch.
+
+Not asked: how long a blocked upgrade waits. The runtime closes its connection on `versionchange`
+(`open-indexed-db.ts:151`), and a blocked reclaim is refused at once and retried (C2, ruled).
