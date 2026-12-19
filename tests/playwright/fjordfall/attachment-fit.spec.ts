@@ -37,6 +37,7 @@ test('fit a saved wing and test its pivot before attaching', async ({ page }) =>
     await button(page, 'Combine').click();
     await button(page, 'Full').click();
     await button(page, 'Right').click();
+    await expect(button(page, 'Right')).toHaveAccessibleDescription('Fits here');
     const attach = button(page, 'Attach part');
     await picture(page, 'portrait');
     await expect(attach).toBeInViewport({ ratio: 1 });

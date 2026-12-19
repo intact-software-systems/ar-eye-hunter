@@ -161,3 +161,36 @@ it('chooses a fixed hinge when the middle support moves independently', () => {
     };
     expect([AREA + 2079, AREA + 2081]).toContain(attached({ base: hull, side: 'Front' }).parts![1].pivot);
 });
+
+it('mounts a rescue crane on a whale without changing either drawing', () => {
+    const whale = {
+        ...base,
+        name: 'Whale',
+        sketch: {
+            ...blank,
+            depth: 6,
+            grid: blank.grid.map((_, cell) => {
+                const x = cell % 64 - 32, y = Math.floor(cell / 64) - 32;
+                return (x * x / 256 + y * y / 49 <= 1 || x < -14 && x > -22 && Math.abs(y) <= -x - 14) ? 6 : 0;
+            })
+        }
+    };
+    const crane = {
+        ...wing,
+        name: 'Rescue crane',
+        sketch: {
+            ...blank,
+            depth: 2,
+            grid: blank.grid.map((_, cell) => {
+                const x = cell % 64, y = Math.floor(cell / 64);
+                return x >= 28 && x <= 39 && y >= 25 && y <= 36 && (x <= 29 || y <= 26 || x === 39 && y <= 29) ? 3 : 0;
+            })
+        }
+    };
+    const originals = structuredClone([whale, crane]);
+    const vessel = attached({ base: whale, donor: crane, side: 'Top', pivot: 'Hinge' });
+    const boom = vessel.parts![0];
+    expect(boom.name).toBe('Rescue crane');
+    expect(Math.abs(sampleAnimation(boom.clip!, 1).rotation[0])).toBe(90);
+    expect([whale, crane]).toEqual(originals);
+});

@@ -63,3 +63,12 @@ dialog.invention[open] {
     width: min(100%, 18dvh, 76px);
     height: min(18dvh, 76px);
 }
+
+.invention-options[aria-label="Attach on"] button {
+    flex-direction: column;
+    gap: 0;
+    line-height: 17px;
+}
+.invention-options[aria-label="Attach on"] span {
+    color: var(--mint);
+}

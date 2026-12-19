@@ -106,8 +106,20 @@ function useAssembly({ studio, base, choice, close }: AssemblyProps) {
     const [test, pose] = useState(false);
     const [error, report] = useState('');
     const kit = 'kind' in choice ? choice : undefined;
+    // Evaluate the same snap candidates the buttons select. Nudging the active
+    // joint must not rescan the other faces on every pointer movement.
+    const { divisor, pivot } = fit;
+    const snaps = useMemo(() => sides.map((side) => {
+        if (kit?.kind === 'Door' && side !== 'Front') {
+            return 'Doors fit the front.';
+        }
+        const donor = kit ? orientKitPart(kit, side) : choice.item;
+        return assemble({ base, donor, id, side, divisor, pivot, kit: kit?.kind });
+    }), [base, choice, divisor, id, kit, pivot]);
     const donor = useMemo(() => kit ? orientKitPart(kit, fit.side) : choice.item, [choice, kit, fit.side]);
-    const model = useMemo(() => assemble({ base, donor, id, ...fit, kit: kit?.kind }), [base, donor, id, fit, kit]);
+    const model = useMemo(() => fit.offset.some(Boolean)
+        ? assemble({ base, donor, id, ...fit, kit: kit?.kind })
+        : snaps[sides.indexOf(fit.side)], [base, donor, id, fit, kit, snaps]);
 
     function adjust(next: Partial<typeof fit>) {
         pose(false);
@@ -134,7 +146,7 @@ function useAssembly({ studio, base, choice, close }: AssemblyProps) {
             report(studio.snapshot().notice || 'Could not attach this part.');
         }
     }
-    return { kit, model, donor, error, keep, fit, adjust, test, pose };
+    return { snaps, kit, model, donor, error, keep, fit, adjust, test, pose };
 }
 
 function usePivotPreview({ model, test }: ReturnType<typeof useAssembly>) {
@@ -193,18 +205,20 @@ function AssemblyEditor(props: AssemblyProps) {
     );
 }
 
-function AttachmentOptions({ kit, fit, adjust }: ReturnType<typeof useAssembly>) {
+function AttachmentOptions({ kit, fit, adjust, snaps }: ReturnType<typeof useAssembly>) {
     return (
         <>
             <div className="invention-options" role="group" aria-label="Attach on">
-                {sides.map((side) => (
+                {sides.map((side, index) => (
                     <button
                         key={side}
+                        aria-description={typeof snaps[index] === 'string' ? 'Does not fit at this size and pivot' : 'Fits here'}
                         disabled={kit?.kind === 'Door' && side !== 'Front'}
                         aria-pressed={side === fit.side}
                         onClick={() => adjust({ side })}
                     >
                         {side}
+                        {typeof snaps[index] !== 'string' && <span aria-hidden="true">✓</span>}
                     </button>
                 ))}
             </div>
