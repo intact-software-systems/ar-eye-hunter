@@ -51,6 +51,15 @@ test('attach a saved trout to a boot and play with the invention as one creation
     await expect(page.getByLabel('Part name')).toHaveValue('Creation 1');
     await button(page, 'Spin').click();
     await expect(button(page, 'Saved')).toBeVisible();
+    const before = (await worldFile(page)).world.objects[1];
+    await button(page, 'Close').click();
+    await button(page, 'Reposition').click();
+    await expect(page.getByText(/moving parts may hit Creation 1/i)).toBeVisible();
+    await button(page, 'Rotate').click();
+    await button(page, 'Land').click();
+    await expect(page.getByText(/box shows room for moving parts/i)).toBeVisible();
+    await button(page, 'Place').click();
+    await expect(button(page, 'Saved')).toBeVisible();
     await page.reload();
     await button(page, 'Enter world').click();
     await button(page, 'Edit world').click();
@@ -58,6 +67,7 @@ test('attach a saved trout to a boot and play with the invention as one creation
     expect(world.objects).toHaveLength(2);
     expect(world.objects[0].parts).toBeUndefined();
     expect(world.objects[1].parts).toHaveLength(2);
+    expect(world.objects[1].parts).toEqual(before.parts);
     expect(world.objects[1].parts?.[1]).toMatchObject({
         name: 'Creation 1 (2)',
         ability: 'Interact',

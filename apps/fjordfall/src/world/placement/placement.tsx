@@ -2,6 +2,7 @@ import { RotateCw } from 'lucide-react';
 import {
     useContext,
     useLayoutEffect,
+    useMemo,
     useRef,
     useState
 } from 'react';
@@ -9,6 +10,7 @@ import {
 import { Depth } from '../../drawing/depth.tsx';
 import { computeSize, computeVolume } from '../../drawing/extrusion.ts';
 import { ChallengeGoalContext } from '../../drawing/guide/challenge-hints.tsx';
+import { createMovingClearanceCheck } from '../../scene/editing/moving-clearance.ts';
 import type { FjordWorld, GroundPoint, WorldObject } from '../fjord-world.ts';
 import { computeFootprint } from '../geometry/footprint.ts';
 import { canLower, computeWaterDepth } from '../geometry/placement-bounds.ts';
@@ -30,7 +32,12 @@ interface PlacementProps {
 export function Placement({ studio, item, placed }: PlacementProps) {
     const spots = useSpotSearch(studio, item);
     const goal = useContext(ChallengeGoalContext);
-    const { invalid, placement, world } = studio.snapshot();
+    const { invalid, placement, world, companions } = studio.snapshot();
+    const neighbours = companions?.length
+        ? world.objects.filter((object) => !companions.some((member) => member.id === object.id)).concat(companions)
+        : world.objects;
+    const movingClearance = useMemo(() => createMovingClearanceCheck(world.terrain), [world.terrain]);
+    const sweep = movingClearance(item, neighbours);
     const [preview, attach] = useState<Attachment>();
     const aligned = preview?.world === world && preview.item === item ? preview : undefined;
     const attachment = aligned?.attach ? aligned.snap : undefined;
@@ -62,6 +69,13 @@ export function Placement({ studio, item, placed }: PlacementProps) {
             </div>
             <div className="placement-actions">
                 {invalid && <Recovery spots={spots} invalid={invalid} />}
+                {!invalid && sweep && (
+                    <small role="status" className="moving-space">
+                        {sweep.obstacle
+                            ? 'Moving parts may hit ' + sweep.obstacle + '. Try a turn or move away.'
+                            : 'The box shows room for moving parts.'}
+                    </small>
+                )}
                 <div className="row">
                     <button onClick={() => studio.cancelPlacement()}>Cancel</button>
                     <button

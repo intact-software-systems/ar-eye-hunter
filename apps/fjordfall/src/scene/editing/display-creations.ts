@@ -4,8 +4,9 @@ import type { WorldObject } from '../../world/fjord-world.ts';
 import { computeFootprint } from '../../world/geometry/footprint.ts';
 import { CreationMesh } from '../creations/creation-mesh.ts';
 
-import type { SceneStage } from '../rendering/scene-stage.ts';
-import { type ScenePreview } from '../rendering/scene-stage.ts';
+import type { ScenePreview, SceneStage } from '../rendering/scene-stage.ts';
+import { movingSpace } from './moving-clearance.ts';
+
 interface BuildSelection {
     readonly selected: string;
     readonly preview: ScenePreview | false;
@@ -53,6 +54,15 @@ export function displayCreations(
         showCreation(stage, entry, placing);
         if (selected === item.id) {
             stage.showSelection(entry, preview && preview.invalid);
+            const space = placing && movingSpace(item);
+            if (space) {
+                const y = mesh.position.y + space.bottom;
+                const box = stage.selection.box;
+                box.expandByPoint(new THREE.Vector3(item.x - space.width / 2, y, item.z - space.depth / 2));
+                box.expandByPoint(
+                    new THREE.Vector3(item.x + space.width / 2, y + space.height, item.z + space.depth / 2)
+                );
+            }
         }
     }
     stage.smoke.show(stage.objects.values());

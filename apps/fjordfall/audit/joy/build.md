@@ -80,3 +80,30 @@ to discover the actions.
 
 The phone checks exercise WebKit emulation and keyboard-assisted driving.
 Physical touch, unaided discovery, and sustained frame rate are unmeasured.
+
+### Returning to 3D and checking moving parts
+
+The first side-view check reset the player's angle when switching back to
+3D. The placement camera now remembers perspective, pan and zoom for that
+creation in this tab. The test changes the drawing's position during a
+workshop detour, reopens the saved side view and returns to the earlier
+perspective relative to the drawing. At 320 and 390, the path above
+Spruce returned to the original framing after a side inspection.
+
+![Back in the original perspective](site320restore.jpg)
+
+For the invention, the extended run reopened the boot after adding Spin.
+The outline now includes the space needed for both Spin and the
+switch-operated hinge. A warning named Creation 1. Rotate → Land cleared
+the warning. Place and reload preserved both parts, including the hinge
+pivot and Spin clip, in the exported world. The browser check passed on
+WebKit and desktop Chromium.
+
+![A warning before the spinning part crosses another drawing](sweep390.jpg)
+
+This is an advisory check. The envelope includes rotation between
+keyframes, even for a 360° turn, and compares moving neighbours too.
+A wide box can include empty corners and both machines need not run
+simultaneously. The check excludes terrain interference, transported
+cargo, and movement of the whole vehicle around the world. It neither
+blocks deliberate contacts nor certifies a collision-free simulation.

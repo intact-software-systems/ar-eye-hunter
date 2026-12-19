@@ -98,6 +98,8 @@
 .placement-arrival button {flex:1;line-height:1.15;}
 .build .inspector.collapsed .placement-recovery{flex-direction:column;}
 .build .inspector.collapsed .placement-recovery button {display:none;}
+.build .inspector.collapsed .placement-actions .moving-space {display:none;}
+.placement-actions .moving-space {overflow-wrap:anywhere;}
 .build .view-tools select[aria-label="Placement angle"] {appearance:none;height:44px;text-align:center;}
 
 @media(min-width:701px){

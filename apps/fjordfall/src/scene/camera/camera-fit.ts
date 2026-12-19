@@ -35,7 +35,7 @@ interface PreviewBounds {
     readonly bottom: number;
 }
 
-export function computePreviewBounds(item: WorldObject): PreviewBounds {
+export function computePreviewBounds(item: WorldObject, clips: 'automatic' | 'all' = 'automatic'): PreviewBounds {
     const volume = computeVolume(item.sketch);
     const size = computeTravelSize(computeSize(volume), item);
     const bounds = {
@@ -43,7 +43,8 @@ export function computePreviewBounds(item: WorldObject): PreviewBounds {
         max: [size.width / 2, size.height, size.depth / 2]
     };
     const unit = BLOCK_SIZE * (item.scale ?? 1);
-    const active = item.parts?.filter((part) => !part.hidden && part.ability === 'Automatic') ?? [];
+    const active = item.parts?.filter((part) => !part.hidden && (clips === 'all' || part.ability === 'Automatic')) ??
+        [];
     // Apply individual tracks first. The whole-model pivot moves both those pieces and the mounted art.
     for (const part of active) {
         if (part.whole || !part.blocks.length || !part.clip) {
