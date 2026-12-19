@@ -173,7 +173,7 @@ describe('RTC relay storage latency at the origin', () => {
             if (outlastsLeafWait) {
                 const heldMs = gapOpenedAtMs + GAP_WAIT_LEAST_MS - 1 - Date.now();
                 await vi.advanceTimersByTimeAsync(heldMs);
-                expect(readLeafHeard(leaf)).toEqual(['1']);
+                expect(leaf.heard).toEqual(['1']);
                 await vi.advanceTimersByTimeAsync(delayMs - heldMs);
             }
             else {
@@ -195,42 +195,26 @@ describe('RTC relay storage latency at the origin', () => {
         }
         expect(handle.lifecycle().state).toBe('transport-accepted');
 
-        expect(readLeafHeard(leaf)).toEqual(outlastsLeafWait ? ['1', 'gave-up 2-2', '3'] : ['1']);
+        expect(leaf.heard).toEqual(outlastsLeafWait ? ['1', 'gave-up 2-2', '3'] : ['1']);
         await relay.receive(sent.find((message) => message.id.msgId === handle.msgId)!, 'a');
         await drainUntil(async () => (await relay.readSent('c')).some((message) => message.id.msgId === handle.msgId));
         await leaf.receive((await relay.readSent('c')).find((message) => message.id.msgId === handle.msgId)!, 'r');
         if (outlastsLeafWait) {
             // 2 arrives below the position the give-up moved: refused, and told nothing more.
             await drainUntil(async () => (await leaf.readSentControls('r')).some((control) => isBeforeEntryNack(control, handle.msgId)));
-            expect(readLeafHeard(leaf)).toEqual(['1', 'gave-up 2-2', '3']);
+            expect(leaf.heard).toEqual(['1', 'gave-up 2-2', '3']);
             expect(leaf.delivered.map((message) => message.ordering?.seq)).toEqual([1, 3]);
             return;
         }
         await drainUntil(() => leaf.delivered.length >= 3);
         expect(leaf.delivered.map((message) => message.ordering?.seq)).toEqual([1, 2, 3]);
-        expect(readLeafHeard(leaf)).toEqual(['1', '2', '3']);
+        expect(leaf.heard).toEqual(['1', '2', '3']);
     });
 });
 
 function isDeliveryAck(message: ALMessage): boolean {
     const control = decodeALControlMessage(message).right;
     return control?.type === 'ack' && control.payload.logicalRecipientPeerId === 'c' && control.payload.status === 'delivered';
-}
-
-/**
- * What the leaf's app heard, in order: each copy delivered and each skip it was told. The chain hop's page wires no skip
- * listener, so a skip is dropped and reported in its place in the same diagnostic stream.
- */
-function readLeafHeard(leaf: RtcRelayOverlayFixture): readonly string[] {
-    return leaf.diagnostics.flatMap((event) => {
-        if (event.kind === 'ordering-skip-dropped') {
-            return [`${event.skip.reason} ${event.skip.fromSeq}-${event.skip.throughSeq}`];
-        }
-        if (event.kind === 'dispatch-decision' && event.disposition === 'port-returned') {
-            return [String(leaf.delivered.find((message) => message.id.msgId === event.msgId)?.ordering?.seq)];
-        }
-        return [];
-    });
 }
 
 function isBeforeEntryNack(control: ALPeerControlMessage, msgId: string): boolean {

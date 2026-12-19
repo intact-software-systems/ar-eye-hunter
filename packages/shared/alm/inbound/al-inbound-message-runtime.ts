@@ -48,6 +48,7 @@ import {
 } from './read-al-inbound-message-authorization.ts';
 import type { ALInboundReceiptProofs } from './receipt-proof/sign-al-inbound-receipt-controls.ts';
 import type { ALInboundOrderingSkip } from './session-conversation/al-inbound-ordering-skip.ts';
+import type { ALSessionAppHandOvers } from './session-conversation/al-session-app-hand-overs.ts';
 
 export interface ALInboundRuntimeStores {
     readonly admissionStore: ALInboundAdmissionStore;
@@ -259,6 +260,11 @@ export namespace ALInboundMessageRuntime {
          * (`tellALInboundOrderingSkip`). Absence drops each skip and counts it: the server's case.
          */
         readonly onOrderingSkip?: (skip: ALInboundOrderingSkip) => void;
+        /**
+         * The messages this tab handed its app (`ALSessionAppHandOvers`), which a session's lanes read to tell a copy no
+         * claim may hand on unfinished. Absence: none were, as at the WS server, whose lanes never ask.
+         */
+        readonly appHandOvers?: ALSessionAppHandOvers;
         /**
          * Receives each kept message a replay of this runtime admitted, after its commit and before that replay's
          * work batch returns. Absence means nothing follows a replay's admission.

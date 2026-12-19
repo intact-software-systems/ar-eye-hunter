@@ -6,6 +6,7 @@ import type { RallarScopedOperationOptions } from '@shared-web/browser/rallar-co
 import type { RallarFacade } from '@shared-web/browser/rallar-facade-contract.ts';
 import { createBrowserRtcCapture } from '@shared-web/browser/rtc/create-browser-rtc-capture.ts';
 import type { RallarSessionController } from '@shared-web/browser/session/rallar-session-controller.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { configureOverlayRepositories } from '@shared/repository/overlays-repository.ts';
@@ -196,6 +197,8 @@ async function createOwnedSession(): Promise<RallarSessionController> {
         ...createDefaultBrowserSessionQosInputs(),
         sessionDeliveries: new BrowserSessionDeliveries(browserDeliveryComposition.deliveries, foundation.transportRuntime, mocks.readSession),
         onResyncRequired: () => {},
+        onOrderingSkip: () => {},
+        appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         subtle: foundation.subtle,
         publicationKeyStore: foundation.publicationKeyStore,
         publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,

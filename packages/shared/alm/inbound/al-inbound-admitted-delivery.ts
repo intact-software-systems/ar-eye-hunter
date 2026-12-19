@@ -35,6 +35,7 @@ import {
 import { isAuthorizedStoredWsClientDelivery, toALDeliveryCarrier } from './al-inbound-source-validation.ts';
 import type { ALPersistedInboundEffect } from './al-inbound-work-entry.ts';
 import { forwardALInboundAdmittedMessage } from './lane/forward-al-inbound-admitted-message.ts';
+import type { ALSessionAppHandOvers } from './session-conversation/al-session-app-hand-overs.ts';
 import { ALSessionDeliveryEnds } from './session-conversation/al-session-delivery-ends.ts';
 import type {
     ALSessionDeliveryEnd,
@@ -113,6 +114,7 @@ export namespace ALInboundAdmittedDelivery {
             | 'orderingObserver'
         > {
         readonly lane: ALStoreDurability;
+        readonly appHandOvers: ALSessionAppHandOvers;
         readonly conversationLook:
             & ALInboundOrderedDelivery.Dependencies['conversationLook']
             & ALSessionDeliveryEnds.Dependencies['conversationLook'];
@@ -141,7 +143,8 @@ export class ALInboundAdmittedDelivery {
             diagnostics: dependencies.diagnostics,
             orderingObserver: dependencies.orderingObserver,
             signal: this.shutdown.signal,
-            conversationLook: dependencies.conversationLook
+            conversationLook: dependencies.conversationLook,
+            appHandOvers: dependencies.appHandOvers
         });
         this.sessionEnds = new ALSessionDeliveryEnds(dependencies);
     }

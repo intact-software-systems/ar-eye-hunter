@@ -2996,6 +2996,30 @@ diagnostics state the refusal. The WS server declares no owner and keeps
 NACKing `resync-required` to the sender. The once-mark lives in memory, so a
 reload invokes the owner once more for the same track.
 
+`rallar.messages.onOrderingTrackBreak(listener)` hears each range of an ordered
+conversation this tab moved past and will never hand its app, on every carrier
+(`ws`, `rtc`, `rtc-with-ws-fallback`) and in both the stored and the volatile
+lane, in its place among the deliveries around it: an app hears
+`['1', 'gave-up 2-2', '3']`, never 3 before the notice of 2. It returns the
+function that stops listening. The skip (`ALInboundOrderingSkip`, exported with
+`ALInboundOrderingSkipReason` from `rallar.ts`, `rallar-core.ts` and
+`rallar-messages.ts`) names the conversation as the app knows it:
+`orderingKey`, `senderId`, `epoch`, the range `fromSeq` to `throughSeq`, the
+`reason` and the `carrier` that caused it. It names no room: the page keeps a
+conversation by sender, key and epoch, not by room, so a key shared by two
+rooms is one conversation. Listeners belong to the tab and outlive its
+connects; one that throws is logged and changes nothing. Without a listener a
+skip is not heard.
+
+What an app does depends on the reason:
+
+| Reason                                                                                                | Meaning                                                                                | What the app does                                                                    |
+| ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `held-message-replaced`                                                                               | A newer message of the same key replaced the one held.                                 | Nothing: the newer value arrives in its place.                                       |
+| `delivery-unfinished`                                                                                 | The tab handed the message to the app, or may have, and could not record its delivery. | Check with an idempotent step whether it was processed; the app may already have it. |
+| `started-here`                                                                                        | The page has no record of the conversation before this point.                          | Nothing to repair: there is no history before it on this page.                       |
+| `gave-up`, `held-message-expired`, `held-message-lost`, `held-message-refused`, `conversation-broken` | The range is lost to this tab.                                                         | Resync from authoritative state, as `onResyncRequired` does.                         |
+
 A server publication names its track and leaves the sequence to the server: the
 server application builds the message with an `ordering` option that states
 `orderingKey` and `epoch` and no `seq`, and publishes it with `ws.publish` at

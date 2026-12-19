@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
 import type { RallarSessionController } from '@shared-web/browser/session/rallar-session-controller.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { toGroupPresencePublicationKey } from '@shared/api/group-presence/to-group-presence-publication-key.ts';
 import type { PublicationKeyStore } from '@shared/signature/publication-key-store.ts';
 
@@ -92,6 +93,8 @@ async function createSessionController(
             mocks.readSession
         ),
         onResyncRequired: () => {},
+        onOrderingSkip: () => {},
+        appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         subtle: foundation.subtle,
         publicationKeyStore: foundation.publicationKeyStore,
         publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,

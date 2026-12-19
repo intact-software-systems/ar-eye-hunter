@@ -101,6 +101,30 @@ describe('a session whose other tab claims, after the lifetime, a copy this tab 
     });
 });
 
+describe('a session whose tab, connected again, claims after the lifetime a copy it handed before', () => {
+    // As the case above, but the claim at 3.25 s is this same tab's, connected again: its record of what its app was
+    // handed outlives the connection, so it tells 2 unfinished.
+    it.each(STORAGES)('on %s, tells it unfinished', async (storage) => {
+        const failing = createNoticePage(`handed-reconnected-${storage}`, storage, {
+            receive: async (msg) => {
+                if (msg.ordering?.seq === 2) {
+                    throw new Error('The app failed on this message');
+                }
+            }
+        });
+        await admit(failing.page, { seq: 1, priorSeq: 0 });
+        await runUntil(failing.page, 0);
+        await admit(failing.page, { seq: 2, priorSeq: 1, ttlMs: 3_000 });
+        await runUntil(failing.page, 0);
+        expect(failing.heard).toEqual([1, 2]);
+        const reconnected = createNoticePage(`handed-reconnected-again-${storage}`, storage, { connectionOf: failing });
+        setPageTime(reconnected.page, 3_250);
+        await runTabsUntil([reconnected.page], 6_000);
+
+        expect(failing.heard).toEqual([1, 2, 'delivery-unfinished 2-2']);
+    });
+});
+
 describe('a session whose copy was reserved and released not ready, and never handed', () => {
     // A release not ready takes its reservation's attempt back, as when a runtime stops before running a claimed row;
     // the claim after 2's lifetime, which took over no lapsed one, tells 2 expired, as never handed.

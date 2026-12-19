@@ -25,6 +25,7 @@ import {
     type ALInboundCommitBundle,
     type ALInboundPlanner
 } from '@shared/alm/inbound/al-inbound-admission-store.ts';
+import type { ALInboundMessageReference } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
 import { ALInboundMessageAdmission } from '@shared/alm/inbound/al-inbound-message-admission.ts';
 import {
     ALInboundMessageRuntime,
@@ -44,6 +45,10 @@ import {
     type ALInboundEffectPreparationDependencies
 } from '@shared/alm/inbound/prepare-al-inbound-commit-bundle.ts';
 import type { ALInboundReceiptProofs } from '@shared/alm/inbound/receipt-proof/sign-al-inbound-receipt-controls.ts';
+import {
+    AL_SESSION_NO_APP_HAND_OVERS,
+    type ALSessionAppHandOvers
+} from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { IndexedDbAdmissionBackend } from '@shared/alm/indexed-db-admission-backend.ts';
 import { AL_ADMISSION_SCHEMA_ID } from '@shared/alm/open-indexed-db-admission-database.ts';
 import type { ALDurableWorkOwnership } from '@shared/alm/work/al-durable-work-ownership.ts';
@@ -167,8 +172,23 @@ export function createInboundTestStores(input: CreateInboundTestStoresInput): AL
 
 export type InboundTestEffectCall = 'dispatched' | 'control-sent';
 
+/** A tab's record of the messages its app was handed, as the layer above the runtime keeps it: each as it is handed. */
+export class InboundTestAppHandOvers implements ALSessionAppHandOvers {
+    private readonly handed = new Set<string>();
+
+    noteHanded(message: ALInboundMessageReference): void {
+        this.handed.add(JSON.stringify([message.senderId, message.msgId]));
+    }
+
+    isHanded(message: ALInboundMessageReference): boolean {
+        return this.handed.has(JSON.stringify([message.senderId, message.msgId]));
+    }
+}
+
 export interface InboundTestRuntime {
     readonly runtime: ALInboundMessageRuntime;
+    /** The tab's record of what its app was handed. */
+    readonly appHandOvers: InboundTestAppHandOvers;
     /** The carrier whose rows the runtime claims. */
     readonly carrier: ALDeliveryCarrier;
     /** Only a session (`addressed`) looks at its conversations; the WS server keeps its gaps' timers as rows. */
@@ -207,6 +227,8 @@ export interface CreateInboundTestRuntimeInput {
     readonly onReplayAdmitted?: ALInboundMessageRuntime.Dependencies['onReplayAdmitted'];
     /** Absent settles every dispatch immediately; a message this awaits holds that claim's batch open until it resolves. */
     readonly gateDispatch?: (msg: ALMessage) => Promise<void>;
+    /** Absent, the runtime is a tab of its own; another runtime's record makes it the same tab, connected again. */
+    readonly appHandOvers?: InboundTestAppHandOvers;
     /** Absent sends every control; a call carrying a message this names throws, the way a transport refusal does. */
     readonly failControlSend?: (msg: ALMessage) => boolean;
     /** Absent leaves the runtime owning its durable work, as every runtime without a session claim does. */
@@ -252,6 +274,7 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
     const deliveredMessages: ALMessage[] = [];
     const sequence: InboundTestEffectCall[] = [];
     const controlSends: (readonly ALMessage[])[] = [];
+    const appHandOvers = input.appHandOvers ?? new InboundTestAppHandOvers();
     // Another receiving peer is planned from whichever peer the source names.
     const planner = input.selfPeerId === undefined ? planInboundTestMessage : createInboundTestPlanner(
         input.selfPeerId,
@@ -287,6 +310,7 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
         onReplayAdmitted: input.onReplayAdmitted,
         dispatchInboxEntry: async (entry) => {
             const msg = decodePersistedALMessage(entry.resource);
+            appHandOvers.noteHanded(msg.id);
             await input.gateDispatch?.(msg);
             delivered.push('dispatched');
             deliveredMessages.push(msg);
@@ -302,6 +326,7 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
         },
         onResyncRequired: input.onResyncRequired,
         onOrderingSkip: input.onOrderingSkip,
+        appHandOvers,
         receiptProofs: input.receiptProofs ?? CARRIER_AUTHENTICATED_RECEIPT_PROOFS,
         diagnostics: input.observesDiagnostics === false ? undefined : Object.assign((event: ALInboundRuntimeDiagnosticsEvent) => {
             diagnostics.push(event);
@@ -314,6 +339,7 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
     onTestFinished(() => runtime.dispose());
     return {
         runtime,
+        appHandOvers,
         carrier: input.carrier,
         orderingObserver: input.orderingObserver ?? 'addressed',
         stores: input.stores,
@@ -539,7 +565,8 @@ export function createInboundTestOrderedDelivery(
         diagnostics: undefined,
         orderingObserver: input.orderingObserver ?? 'addressed',
         signal: input.signal ?? new AbortController().signal,
-        conversationLook: { noteNotice: () => undefined, noteHandedUnrecorded: () => undefined, isHandedUnrecorded: () => false }
+        conversationLook: { noteNotice: () => undefined },
+        appHandOvers: AL_SESSION_NO_APP_HAND_OVERS
     });
 }
 

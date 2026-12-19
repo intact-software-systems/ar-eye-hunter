@@ -25,6 +25,8 @@ import { SessionPublicationCrypto } from '@shared-web/browser/session/session-pu
 import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
 import type { ALPublicationStageLimits } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
+import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
+import type { ALSessionAppHandOvers } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import type { ALOrderedTrackRateLimits } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { ALStorageEventSink } from '@shared/alm/storage/al-storage-event.ts';
 import type { ALVolatileSessionLimits } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
@@ -44,6 +46,8 @@ export interface CreateRallarSessionControllerOptions {
     readonly readOrderedTrackRateLimits: () => ALOrderedTrackRateLimits;
     readonly sessionDeliveries: BrowserSessionDeliveries;
     readonly onResyncRequired: (resync: ALInboundResyncRequired, storage: ALStorageEventSink) => void;
+    readonly onOrderingSkip: (skip: ALInboundOrderingSkip) => void;
+    readonly appHandOvers: ALSessionAppHandOvers;
     readonly connectionRuntime: RallarConnectionRuntimePort;
     readonly transportRuntime: BrowserTransportRuntimePort;
     readonly authRuntime: RallarAuthRuntimePort;
@@ -99,6 +103,8 @@ export function createRallarSessionController(
         readOrderedTrackRateLimits: options.readOrderedTrackRateLimits,
         sessionDeliveries: options.sessionDeliveries,
         onResyncRequired: options.onResyncRequired,
+        onOrderingSkip: options.onOrderingSkip,
+        appHandOvers: options.appHandOvers,
         connectionRuntime: options.connectionRuntime,
         transportRuntime: options.transportRuntime,
         lifecycle: options.lifecycle,

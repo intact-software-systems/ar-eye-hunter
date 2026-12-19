@@ -14,6 +14,7 @@ import { initialiseMiddleware } from '@shared-web/browser/connection/initialise-
 import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
 import * as heartbeat from '@shared-web/browser/session/browser-session-heartbeat.ts';
 import * as stateSnapshots from '@shared-web/browser/state-read/refresh-state-snapshots.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { ALWAYS_OWNED_AL_DURABLE_WORK } from '@shared/alm/work/al-durable-work-ownership.ts';
 import * as auth from '@shared/api/auth.ts';
 import { readIndexedDbRequest, readIndexedDbTransaction } from '@shared/persistence/indexed-db-request.ts';
@@ -83,6 +84,8 @@ describe('browser IndexedDB terminal ownership', () => {
             deliverySettlements: { ws: () => {}, rtc: () => {}, holds: () => false },
             diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
             publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
@@ -170,6 +173,8 @@ describe('browser IndexedDB terminal ownership', () => {
                 deliverySettlements: { ws: () => {}, rtc: () => {} },
                 diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
                 onResyncRequired: () => {},
+                onOrderingSkip: () => {},
+                appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
                 publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
                 publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
                 topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,

@@ -57,6 +57,8 @@ import type {
     ALVolatileInboundRuntimeStores
 } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
+import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
+import type { ALSessionAppHandOvers } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import {
     ALOrderedTrackRate,
     type ALOrderedTrackRateLimits
@@ -139,6 +141,8 @@ export interface MiddlewareInitOptions {
     readonly diagnosticsPorts: RallarDiagnosticsPorts;
     /** Where both carriers' inbound runtimes hand a message they can no longer order. */
     readonly onResyncRequired: (resync: ALInboundResyncRequired) => void;
+    readonly onOrderingSkip: (skip: ALInboundOrderingSkip) => void;
+    readonly appHandOvers: ALSessionAppHandOvers;
     /** The key pair of the session this connect connects, read for it by the session controller; awaited once. */
     readonly publicationCrypto: Promise<PublicationCrypto>;
     /** Built once per page over its WebCrypto; each connect's RTC overlay verifies granted frames with it. */
@@ -556,7 +560,9 @@ export function toBrowserWebSocketQueueBoxInput(
         outboundDiagnostics: input.congestionEpisodes.diagnostics,
         outboundSettlements: input.congestionEpisodes.settlements.ws,
         inboundDiagnostics: input.inboundOrderingCounters.sink,
-        onResyncRequired: input.options.onResyncRequired
+        onResyncRequired: input.options.onResyncRequired,
+        onOrderingSkip: input.options.onOrderingSkip,
+        appHandOvers: input.options.appHandOvers
     };
 }
 
@@ -735,7 +741,9 @@ async function initialiseBrowserRtcTransport(
                 durableWorkOwnership: input.options.durableWorkOwnership,
                 roomAuthorityRefresh: createBrowserRtcGroupSnapshotRefresh(input),
                 inboundDiagnostics: input.inboundOrderingCounters.sink,
-                onResyncRequired: input.options.onResyncRequired
+                onResyncRequired: input.options.onResyncRequired,
+                onOrderingSkip: input.options.onOrderingSkip,
+                appHandOvers: input.options.appHandOvers
             }
         );
         acquired.rtcRxStreamer = rtcRxStreamer;

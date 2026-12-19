@@ -23,16 +23,21 @@ import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade
 import type { RallarUnsubscribe } from '@shared-web/browser/rallar-shared-contracts.ts';
 import type { BrowserWebSocketInbox } from '@shared-web/browser/websocket/browser-websocket-inbox.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import type { ALInboundMessageReference } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
 import {
     recordALInboundDiagnostic,
     type ALInboundRuntimeDiagnosticsSink
 } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
+import type { ALSessionAppHandOvers } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { AsyncNotifications, notifyConcurrentListeners } from '@shared/cache/async-notifications.ts';
+import { AtMostOnceRuns } from '@shared/cache/at-most-once-runs.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 import { readBrowserServerExpiryEpochMs } from '../connection/server-clock/browser-server-clock-session.ts';
 
 interface BrowserRallarMessageSubscriptionsInput {
     readonly wsInbox: BrowserWebSocketInbox;
+    /** The tab's record of what it handed its app, which runs the app's listeners once per message. */
+    readonly handOvers: BrowserMessageHandOvers;
     readonly sendReply: RallarMessageReplySender;
     readMiddleware(): ApiMiddleware | undefined;
     readInboundDiagnostics(): ALInboundRuntimeDiagnosticsSink;
@@ -265,10 +270,25 @@ export class BrowserRallarMessageSubscriptions {
         }
     }
 
+    /**
+     * A message the listeners handled is not handed to them again, over either carrier, and its hand-over completes as
+     * delivered. A hand-over while they still handle it waits for them, so they never run it twice at once, and runs it
+     * again only if one of them failed.
+     */
     private async notifyListeners(listeners: Set<RallarMessageListener>, message: RallarMessage): Promise<void> {
+        const { handOvers } = this.input;
+        for (let turn = handOvers.begin(message.raw.id); turn.kind !== 'run'; turn = handOvers.begin(message.raw.id)) {
+            if (turn.kind === 'done') {
+                return;
+            }
+            await turn.settled;
+        }
+        let failed = false;
         await notifyConcurrentListeners(listeners, message, (error) => {
+            failed = true;
             console.error('Error notifying Rallar message listener', error);
         });
+        handOvers.finish(message.raw.id, failed ? 'failed' : 'done');
     }
 
     /** The clock the inbound runtime judges a hand-over deadline by; it throws once the connect is gone. */
@@ -298,3 +318,34 @@ export class BrowserRallarMessageSubscriptions {
 }
 
 function ignoreMessage(): void {}
+
+/**
+ * How many messages a tab remembers handing its app. Past it the one handed first is forgotten: a copy of it handed
+ * again runs the app's handlers again, and a copy of it that ends unhandled is told expired, not unfinished.
+ */
+export const BROWSER_MESSAGE_HAND_OVERS_MAX_MESSAGES = 4_096;
+
+/**
+ * The messages this tab handed its app, keyed by sender and id, across its carriers, lanes and connects: the app's
+ * handlers run each to a done outcome at most once. The session's inbound lanes read it as their record of what was
+ * handed (`ALSessionAppHandOvers`).
+ */
+export class BrowserMessageHandOvers implements ALSessionAppHandOvers {
+    private readonly runs = new AtMostOnceRuns<string>({ maxKeys: BROWSER_MESSAGE_HAND_OVERS_MAX_MESSAGES });
+
+    begin(message: ALInboundMessageReference): AtMostOnceRuns.Turn {
+        return this.runs.begin(toHandOverKey(message));
+    }
+
+    finish(message: ALInboundMessageReference, outcome: AtMostOnceRuns.Outcome): void {
+        this.runs.finish(toHandOverKey(message), outcome);
+    }
+
+    isHanded(message: ALInboundMessageReference): boolean {
+        return this.runs.isBegun(toHandOverKey(message));
+    }
+}
+
+function toHandOverKey(message: ALInboundMessageReference): string {
+    return `${message.senderId}\u0000${message.msgId}`;
+}

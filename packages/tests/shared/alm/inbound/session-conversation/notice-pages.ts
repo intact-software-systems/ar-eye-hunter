@@ -77,13 +77,16 @@ export interface NoticePageInput {
     readonly verifyPublicationProof?: CreateInboundTestRuntimeInput['verifyPublicationProof'];
     /** Absent opens a page on its own stores; else a second tab of this page, on its stores, its app hearing as it does. */
     readonly tabOf?: NoticePage;
+    /** Absent, a tab of its own; else this tab connected again: its stores, its app and its record of what it handed. */
+    readonly connectionOf?: NoticePage;
 }
 
 export function createNoticePage(name: string, storage: InboundTestStorage, input: NoticePageInput = {}): NoticePage {
-    const heard: Heard[] = input.tabOf?.heard ?? [];
+    const sharing = input.tabOf ?? input.connectionOf;
+    const heard: Heard[] = sharing?.heard ?? [];
     const state: { listening: boolean; } = { listening: true };
     const page = createInboundTestRuntime({
-        stores: input.tabOf?.page.stores ?? overrideAdmissionStore(
+        stores: sharing?.page.stores ?? overrideAdmissionStore(
             createInboundTestStores({
                 namespace: name,
                 storage,
@@ -98,6 +101,7 @@ export function createNoticePage(name: string, storage: InboundTestStorage, inpu
         ),
         ...(input.plan === undefined ? {} : { plan: input.plan }),
         ...(input.verifyPublicationProof === undefined ? {} : { verifyPublicationProof: input.verifyPublicationProof }),
+        ...(input.connectionOf === undefined ? {} : { appHandOvers: input.connectionOf.page.appHandOvers }),
         carrier: 'ws',
         effectWorkerId: name,
         random: () => 0,
