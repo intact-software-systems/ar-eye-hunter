@@ -52,7 +52,8 @@ check after the NACK (`:123`, `:137`), each unit case `expected undefined to dee
 
 Built in `88ef2479b8` (D1112, amending D519): `computeRtcRepairTargetAdmission` applies the frozen-audience rule to
 every frozen room send; the room-authority gate and the subscribe-grant rule stay for granted publications; a `hop` or
-`subtree` receipt still admits a relay. `isRepairTargetAdmitted` reads it for every message, so both RTC repair paths
+`subtree` receipt still admits a relay (superseded by the hop case below: it admits a hop only for a subtree that holds
+some of the audience). `isRepairTargetAdmitted` reads it for every message, so both RTC repair paths
 (the requester's repair and the missing-recipient retry) keep one check. Proofs: the red test 9 of 9; a deliberate
 break turns 6 tests red; `packages/tests/shared/multicast` 1,119 passed, `packages/tests/shared/alm/outbound` 1,479
 passed.
@@ -69,3 +70,25 @@ What a refused requester gets back: nothing. No copy and no refusal control; it 
 the granted case (D530). Pinned by `rtc-repair-frozen-audience.test.ts:69` (ordinary, through a relay) and
 `rtc-relay-gap-repair.test.ts:154` (granted). WS needs nothing: its server answers a ranged repair per sequence to that
 sequence's captured audience (`ws-queue-box-server-ordered-repair.test.ts:277`).
+
+## Review follow-up
+
+- **The hop rule enforces its own contract.** The check admitted a hop under a `hop` or `subtree` receipt whenever the
+  copy's served list was non-empty; it now asks that a served peer is a frozen recipient. Red: 2 failed, 21 passed in
+  `compute-rtc-repair-target-admission.test.ts` (`expected undefined to deeply equal { kind:
+  'outside-frozen-audience' }`). Pinned beside it: a granted message with no frozen audience is refused under
+  `receiver` and admitted under a hop receipt, and a copy that states no served recipients is refused; a mutation of
+  each guarding line turns its case red.
+- **The origin's direct and relay refusals commit the NACK.** The manager cases that asserted only "no copy" now also
+  read the control admission `committed`, and an in-audience direct leaf under a hop receipt is served. A gap NACK
+  naming a sequence whose audience leaves the requester out is `not-handled` (D1112's named-message bullet); with
+  `readRepairAuthority`'s planning bypassed it reads `rejected`.
+- **A re-routed receipt retry is held to the check.** Under a hop receipt, the origin's first receipt retry for the
+  un-ACKed hop `c` sent seq 2, frozen to `c`, to the relay `r` (visited `["c","a","r"]`) once the replaced layout was
+  gone, although `r`'s subtree in the only layout in force is `{r, b}`. Cause, by a probe of
+  `planRtcAlternateParentRepair`: the re-plan marks `c` visited, the dispatch planner finds no route toward `c` in the
+  one layout and its fallback addresses every remaining neighbour; the plan itself stated `r`'s copy serves `[]`. With
+  the replaced layout in force the overlap fallback prunes `r`, so those cases were green. The re-routed copies now go
+  only to the hops `isRepairTargetAdmitted` admits, each with its stated served recipients. Red: 2 failed, 2 passed
+  (`expected [ { … } ] to deeply equal []`); passing no served recipients instead turns 19 manager cases red.
+- The missing-recipient retry passes no served recipients (only a hop receipt reads them).

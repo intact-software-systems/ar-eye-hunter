@@ -4865,6 +4865,8 @@ The question and its options, word for word as put to the maintainer:
     `subtree` receipt a target is a hop (R-S2c-ii-9): it is admitted when it is a frozen
     recipient, or when the repair's copy toward it serves one, that is when its subtree, rooted
     away from the responder over each layout in force, holds a frozen recipient of that message.
+    The check asks that a recipient the copy serves is a frozen one, not only that the copy names
+    some; a copy that states no served recipients serves none.
     The served recipients are the ones the targeted repair plan already states for its one copy
     (`toRtcServedRecipientPeerIds`, which `toRtcTargetedRepairDispatchPlan` calls); a layout that
     cannot place every recipient makes the copy serve all of them, so such a hop stays admitted, as
@@ -4872,13 +4874,23 @@ The question and its options, word for word as put to the maintainer:
     it, now get no copy. This amends D519's (PL22's) `hop`/`subtree` exemption for granted
     publications too: the exemption skips only the `subscribe` check now, not the frozen audience.
     The origin's missing-recipient retry runs only under a logical receipt, where each failed peer
-    is a frozen recipient its retry serves, so it passes that peer as the served recipient.
+    is judged as a target of its own, so it passes no served recipients, which only a hop receipt
+    reads.
+  - **A re-routed receipt retry is held to the same check.** Found after review: the origin's
+    receipt retry under a hop receipt re-plans around the un-ACKed hops
+    (`planRtcAlternateParentRepair`), which marks them visited. When the only layout in force
+    routes a frozen recipient through such a hop alone, the dispatch planner finds no route toward
+    it and its fallback addresses every remaining neighbour, so a sequence frozen to `c` went to a
+    relay `r` whose subtree held only `b`. The re-planned copies now go only to the hops this check
+    admits, each with the recipients the plan states its copy serves; the dispatch planner's
+    fallback is unchanged. A retry whose copies are all refused sends nothing.
   - **The named message is read through the same check.** `readRepairAuthority`
     (`packages/shared/alm/outbound/al-outbound-repair-admission.ts`) plans the repair of the message
     a control names through `planRepairMessage`, which reads this check. A requester outside the
     named message's audience (or, under a hop receipt, a hop whose subtree holds none of it) is
     therefore `not-handled` on RTC before the control admission's validation runs, rather than
-    refused with the reason that validation states.
+    refused with the reason that validation states. Pinned by `rtc-repair-frozen-audience.test.ts`
+    (a gap NACK naming a sequence whose audience leaves the requester out).
   - **The grant part stays for granted publications.** The snapshot `no-authority` gate, the
     refusal of a granted publication without a frozen audience under any receipt but a hop one,
     and the `subscribe` check (S3-R8, skipped under a hop receipt) apply only to a message repaired
@@ -4886,9 +4898,10 @@ The question and its options, word for word as put to the maintainer:
     publication, the frozen-audience rule for every message, the `subscribe` check for a granted
     publication under any other receipt; each refusal keeps its kind.
   - **One check, where it lived.** The carrier's `isRepairTargetAdmitted` no longer passes an
-    ordinary send unchecked; the requester-targeted repair (`toRequesterAdmittedPlan`) and the
-    origin's missing-recipient retry (`planRtcFailedPeerRepair`) read it as before, each passing
-    the recipients its copy serves (`RtcSignedPublicationCarrier.RepairTargetAdmission`).
+    ordinary send unchecked; the requester-targeted repair (`toRequesterAdmittedPlan`), the
+    origin's missing-recipient retry and its re-routed retry (`planRtcFailedPeerRepair`) read it,
+    each passing the recipients its copy serves where a hop receipt reads them
+    (`RtcSignedPublicationCarrier.RepairTargetAdmission`).
   - **A refused requester gets nothing back.** No copy and no refusal control: it holds its gap
     to its own give-up, as D530's granted case does. Pinned by
     `rtc-repair-frozen-audience.test.ts` (the relay case) and `rtc-relay-gap-repair.test.ts`
@@ -4901,5 +4914,7 @@ The question and its options, word for word as put to the maintainer:
   `packages/shared/multicast/publication/rtc-signed-publication-carrier.ts`,
   `packages/shared/multicast/web-rtc-overlay-missing-recipient-repair.ts`,
   `packages/tests/shared/multicast/rtc-repair-frozen-audience.test.ts`,
-  `packages/tests/shared/multicast/publication/compute-rtc-repair-target-admission.test.ts`
+  `packages/tests/shared/multicast/publication/compute-rtc-repair-target-admission.test.ts`,
+  `packages/tests/shared/multicast/rtc-relay-gap-repair.test.ts`,
+  `packages/tests/shared/services/ws-queue-box-server-ordered-repair.test.ts`
 - Source: #1207.

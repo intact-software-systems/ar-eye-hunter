@@ -219,11 +219,11 @@ export class RtcSignedPublicationCarrier {
     }
 
     /**
-     * A repair serves only targets the responder admits: none outside the audience its origin froze, a hop whose copy
-     * serves none of it included, and for a granted
-     * publication, or a frame its origin marked granted (Q5) though this page does not grant its topic yet, none whose
-     * subscribe grant lapsed; the origin serves its own granted one only while it holds `publish`. `plan` reads the same
-     * admission for the recipients it retries. A refused requester gets no copy, never a widened one.
+     * A repair serves only targets the responder admits. It serves none outside the audience its origin froze, and no
+     * hop whose copy serves none of that audience. For a granted publication, or a frame its origin marked granted (Q5)
+     * though this page does not grant its topic yet, it serves no recipient whose subscribe grant lapsed; the origin
+     * serves its own granted one only while it holds `publish`. `plan` reads the same admission for the targets it
+     * retries. A refused requester gets no copy, never a widened one.
      */
     planRepair(
         msg: ALMessage,
@@ -405,6 +405,8 @@ interface RtcRepairTargetInput {
  * recipient it is for: the requester itself, or the recipient below a relay that asked for it (S4ii-R3). The copy
  * still goes to the requester; checking the recipient keeps a relay's repair to the audience its origin froze, and the
  * recipients the plan states its one copy serves keep a hop's repair to a subtree that holds some of that audience.
+ * A requester-targeted plan (`toRtcTargetedRepairDispatchPlan`) holds exactly one copy, toward the requester, so its
+ * served recipients are the plan's first entry.
  */
 function toRequesterAdmittedPlan(
     planned: RtcRepairPlan,
