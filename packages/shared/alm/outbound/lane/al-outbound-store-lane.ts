@@ -764,7 +764,9 @@ export class ALOutboundStoreLane<TPrepared> {
             toALOutboundWorkDiagnostic(event, {
                 lane: this.input.lane,
                 claimRuns: this.claimRuns,
-                commitConflicts: this.input.stores.admissionStore.getCommitConflictCounts()
+                commitConflicts: this.input.stores.admissionStore.getCommitConflictCounts(),
+                transactionTimings: this.input.stores.transactionTimings,
+                readWorkNowMs: () => this.input.runtime.workClock.nowMs()
             })
         );
     }

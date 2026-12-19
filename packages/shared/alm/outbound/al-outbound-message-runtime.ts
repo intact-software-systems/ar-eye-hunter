@@ -485,6 +485,19 @@ export type ALOutboundRuntimeDiagnosticsEvent =
          * drains' counts differ by the losses between them.
          */
         commitConflicts: readonly ALOutboundCommitConflictCount[];
+        /** When the batch itself started, before its exhaustion sweep, selection and reservation; on the work clock. */
+        batchStartedAtMs: number;
+        /** The selection's own read; zero while the outbound owner reserves without reading a page. */
+        selectionDurationMs: number;
+        /** How long the earliest claimed row had been due when the batch started; zero when it claimed none. */
+        queueWaitMs: number;
+        /**
+         * The page's IndexedDB transactions from `batchStartedAtMs` to `startedAtMs` (the sweep, the selection and the
+         * reservation), present exactly when the lane's pair records them; see `transactionWindow` in the README.
+         */
+        claimTransactionWindow?: IndexedDbTransactionTimings.Window;
+        /** The page's IndexedDB transactions in the release flush, the batch's last `releaseDurationMs`; present as above. */
+        releaseTransactionWindow?: IndexedDbTransactionTimings.Window;
     }>
     | Readonly<{
         /** A drain whose selection is reserved, before its first claim runs; its `effect-drain` states the same `startedAtMs`. */
