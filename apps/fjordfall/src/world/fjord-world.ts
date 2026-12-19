@@ -93,6 +93,7 @@ export interface WorldObject extends GroundPoint {
     readonly swim?: Swimming;
     readonly faceDesign?: FaceDesign;
     readonly swimDesign?: SwimDesign;
+    readonly rideFeel?: 'Light' | 'Heavy';
     readonly travelDesign?: TravelDesign;
     readonly behavior?: Behavior;
     readonly parts?: readonly ObjectPart[];

@@ -20,6 +20,7 @@ import { CompanionGrowth } from './companion-growth.ts';
 import { MountedFin } from './mounted-fin.ts';
 import { MountedTravelParts } from './mounted-travel-parts.ts';
 import { createPostParcel } from './post-parcel.ts';
+import { RideBalance } from './ride-balance.ts';
 import { SwimWave } from './swim-wave.ts';
 
 export namespace CreationMesh {
@@ -40,6 +41,7 @@ export class CreationMesh {
     readonly fin?: MountedFin;
     readonly bodyHeight: number;
     readonly travel?: MountedTravelParts;
+    private readonly balance?: RideBalance;
     readonly deckHeight?: number;
     readonly root = new THREE.Group();
     private readonly growth?: CompanionGrowth;
@@ -65,6 +67,9 @@ export class CreationMesh {
         tool?: PartTool
     ) {
         this.item = item;
+        if (item.rideFeel && item.abilities?.enabled.includes('Drive')) {
+            this.balance = new RideBalance(item.rideFeel);
+        }
         this.root.scale.setScalar(item.scale ?? 1);
         this.tool = tool;
         const volume = computeVolume(item.sketch);
@@ -142,6 +147,7 @@ export class CreationMesh {
         this.arrival.reset(wake);
     }
     build(tool?: PartTool) {
+        this.balance?.reset();
         this.arrival.reset();
         this.showRange(tool?.gesture?.kind === 'Path' && tool.gesture.nearby);
         this.pulley?.detach();
@@ -184,8 +190,16 @@ export class CreationMesh {
         const motion = pieceMotion({ pose, tick, reduced, wave: this.wave, light: this.item.light });
         const live = motion.whole(this.whole);
         transform(this.motion, this.pivot, this.arrival.sample(live, tick, reduced));
+        if (reduced || pose.travel?.flying) {
+            this.balance?.reset();
+        }
+        const lean = reduced || pose.travel?.flying ? undefined : this.balance?.sample(pose, tick);
         for (const piece of this.pieces) {
             motion.apply(piece);
+            if (lean) {
+                piece.surface.mesh.position.applyQuaternion(lean);
+                piece.surface.mesh.quaternion.premultiply(lean);
+            }
         }
         this.face?.pose();
         this.growth?.pose();

@@ -351,6 +351,25 @@ function TravelTools({ original, name, model, change, physics }: TravelToolsProp
             {physics && (
                 <details className="travel-physics">
                     <summary>Physics</summary>
+                    {name !== 'Fly' && (
+                        <label>
+                            Ride feel
+                            <select
+                                value={model.rideFeel ?? 'Steady'}
+                                onChange={(event) => {
+                                    const feel = event.target.value;
+                                    const { rideFeel, ...steady } = model;
+                                    change(
+                                        feel === 'Light' || feel === 'Heavy' ? { ...steady, rideFeel: feel } : steady
+                                    );
+                                }}
+                            >
+                                <option>Steady</option>
+                                <option>Light</option>
+                                <option>Heavy</option>
+                            </select>
+                        </label>
+                    )}
                     <PhysicsSliders item={model} change={change} />
                 </details>
             )}
