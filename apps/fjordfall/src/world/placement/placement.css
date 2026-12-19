@@ -52,3 +52,34 @@
         gap:8px;
     }
 }
+
+.build .view-tools select[aria-label="Placement angle"] {
+    min-height:44px;
+    padding:0 3px;
+    width:76px;
+    color:var(--mint);
+}
+.build .selection-title:has(button:nth-of-type(3)) {flex-wrap:wrap;}
+.build .selection-title:has(button:nth-of-type(3)) strong {overflow-wrap:anywhere;}
+.build .selection-title:has(button:nth-of-type(3)) button {padding-inline:4px;}
+@media(max-width:700px) and (orientation:portrait){
+    .studio.build .inspector.collapsed:has(.placement-actions){
+        display:grid;
+        grid-template-columns:1fr 2fr;
+        gap:4px;
+        align-items:end;
+        padding:4px;
+    }
+    .studio.build .inspector.collapsed:has(.placement-actions) .sheet {display:block;}
+    .studio.build .inspector.collapsed:has(.placement-actions) button {padding:2px;width:100%;}
+    .studio.build .inspector.collapsed > .placement-actions{border:0;padding:0;}
+    .studio.build:has(.inspector.collapsed .placement-actions) > header nav{
+        position:absolute;
+        top:0;
+        right:0;
+        z-index:2;
+        width:52px;
+    }
+    .studio.build:has(.inspector.collapsed .placement-actions) > header nav > :not(.creation-back) {display:none;}
+    .studio.build:has(.inspector.collapsed .placement-actions) .studio-bar .enter-world {visibility:hidden;}
+}

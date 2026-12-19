@@ -83,6 +83,9 @@ function ObjectPanel(focus: RuleFocus & { readonly audio: SoundBank; readonly in
         <>
             <div className="row selection-title">
                 <strong>{item.name}</strong>
+                {mode === 'Build' && !editing && tabName !== 'Rules' && (
+                    <button disabled={locked} onClick={() => studio.beginPlacement('move')}>Reposition</button>
+                )}
                 <button onClick={() => studio.select('')} disabled={locked}>
                     {tabName === 'Rules' ? 'Back to Rules' : 'Deselect'}
                 </button>

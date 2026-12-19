@@ -8,7 +8,9 @@ import {
 
 import { Depth } from '../../drawing/depth.tsx';
 import { ChallengeGoalContext } from '../../drawing/guide/challenge-hints.tsx';
-import type { WorldObject } from '../fjord-world.ts';
+import type { GroundPoint, WorldObject } from '../fjord-world.ts';
+import { computeFootprint } from '../geometry/footprint.ts';
+import { canLower, computeWaterDepth } from '../geometry/placement-bounds.ts';
 import {
     findSpot,
     surfaces,
@@ -45,7 +47,7 @@ export function Placement({ studio, item }: { studio: Studio; item: WorldObject;
                 <Depth studio={studio} item={item} />
             </div>
             <div className="placement-actions">
-                {invalid && <small role="status" className="warning">{invalid}</small>}
+                {invalid && <small role="status" className="warning">{invalid} Try another spot.</small>}
                 <div className="row">
                     <button onClick={() => studio.cancelPlacement()}>Cancel</button>
                     <button
@@ -96,7 +98,28 @@ function PlacementAdjustments({ studio, item }: { studio: Studio; item: WorldObj
     );
 }
 
+function WaterDepth({ studio, item }: { studio: Studio; item: WorldObject; }) {
+    const { world, companions } = studio.snapshot();
+    if (!canLower(item) || companions?.length) {
+        return null;
+    }
+    const depth = computeWaterDepth(world.terrain, computeFootprint(item));
+    const height = item.height ?? 0;
+    if (!depth && height >= 0) {
+        return null;
+    }
+    return (
+        <div className="row">
+            <small>{height < 0 ? -height + ' m below water' : 'Water depth · ' + depth + ' m'}</small>
+            <button onClick={() => studio.preview({ ...item, height: height < 0 ? 0 : -depth })}>
+                {height < 0 ? 'Raise to surface' : 'Lower to bottom'}
+            </button>
+        </div>
+    );
+}
+
 function FineAdjustments({ studio, item }: { studio: Studio; item: WorldObject; }) {
+    const minimum = canLower(item) ? -32 : 0;
     return (
         <>
             <strong>Fine adjustments</strong>
@@ -128,12 +151,15 @@ function FineAdjustments({ studio, item }: { studio: Studio; item: WorldObject; 
             <label>
                 Height (m)<input
                     type="number"
-                    min="0"
+                    min={minimum}
                     max="64"
                     step="0.1"
                     value={item.height ?? 0}
                     onChange={(event) =>
-                        studio.preview({ ...item, height: Math.min(64, Math.max(0, Number(event.target.value))) })}
+                        studio.preview({
+                            ...item,
+                            height: Math.min(64, Math.max(minimum, Number(event.target.value)))
+                        })}
                 />
             </label>
             <label>
@@ -158,21 +184,30 @@ interface SpotToolsProps {
     readonly aligned: Attachment | undefined;
 }
 
+interface SpotResult {
+    readonly item: WorldObject;
+    readonly surface: Surface;
+    readonly message: string;
+    readonly visited: readonly GroundPoint[];
+}
+
 function SpotTools({ studio, item, aligned }: SpotToolsProps) {
     const { world, companions, invalid } = studio.snapshot();
     const saving = studio.savingPlacement;
-    const [result, report] = useState<{ item: WorldObject; message: string; surface?: Surface; }>();
+    const [result, report] = useState<SpotResult>();
     const current = result?.item === item ? result : undefined;
-    function snap(surface: Surface) {
-        const next = findSpot(world, { pending: item, companions, gridSnap: studio.gridSnap }, surface);
+    const preferred = item.swim ? 'Water' : result?.surface ?? 'Land';
+    function snap(surface: Surface, skip: readonly GroundPoint[] = []) {
+        const next = findSpot(world, { pending: item, companions, gridSnap: studio.gridSnap, skip }, surface);
         if (typeof next === 'string') {
-            report({ item, message: next });
+            report({ item, surface, message: next, visited: [] });
             return;
         }
         studio.preview(next);
         const view = studio.snapshot();
         if (view.pending && !view.invalid && !view.notice) {
-            report({ item: view.pending, surface, message: surface + ' spot found. Adjust or place.' });
+            const visited = [...skip, { x: next.x, z: next.z }].slice(-12);
+            report({ item: view.pending, surface, message: surface + ' spot found. Adjust or place.', visited });
         }
         else {
             report(undefined);
@@ -186,13 +221,22 @@ function SpotTools({ studio, item, aligned }: SpotToolsProps) {
                     <button
                         key={surface}
                         disabled={saving}
-                        aria-pressed={current?.surface === surface}
+                        aria-pressed={!!current?.visited.length && current.surface === surface}
                         onClick={() => snap(surface)}
                     >
                         {surface}
                     </button>
                 ))}
             </div>
+            <WaterDepth studio={studio} item={item} />
+            {(invalid || !!current?.visited.length) && (
+                <button
+                    disabled={saving}
+                    onClick={() => snap(preferred, current?.visited)}
+                >
+                    {invalid ? 'Try nearby ' + preferred.toLowerCase() : 'Next ' + preferred.toLowerCase() + ' spot'}
+                </button>
+            )}
             <small role="status">
                 {aligned
                     ? 'Aligned with ' + aligned.snap.target.name + ' · ' + aligned.snap.face + '. ' +

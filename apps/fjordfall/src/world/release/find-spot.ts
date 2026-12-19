@@ -24,6 +24,7 @@ interface SpotSearch extends Placement {
     readonly exact?: boolean;
     readonly radius?: number;
     readonly clearAhead?: number;
+    readonly skip?: readonly GroundPoint[];
 }
 
 interface Clearance {
@@ -71,6 +72,9 @@ export function findSpot(
         }
         const x = originX + delta.x;
         const z = originZ + delta.z;
+        if (search.skip?.some((spot) => (spot.x - x) ** 2 + (spot.z - z) ** 2 < 4)) {
+            continue;
+        }
         if (clear({ x, z })) {
             return { ...pending, x, z, height };
         }
