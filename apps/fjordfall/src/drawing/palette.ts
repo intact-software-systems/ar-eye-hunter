@@ -61,8 +61,15 @@ export const drawingStyles = [
     'Fur',
     'Feathers',
     'Flowers',
-    'Plates'
+    'Plates',
+    'Stardust'
 ] as const;
+// Player-facing names differ from the style ids stored in drawings.
+export const sparkleStyles = {
+    Magical: 'Stardust',
+    'Full sparkle': 'Magical'
+} as const satisfies Record<string, typeof drawingStyles[number]>;
+
 // Down is the unrotated grain, represented by omitting the field.
 export const grainDirections = ['Up', 'Right', 'Left'] as const;
 export interface PaintProperties {

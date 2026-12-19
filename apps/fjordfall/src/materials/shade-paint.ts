@@ -146,10 +146,13 @@ vec3 finishDrawing(vec3 ink, float style, float edge, float sky) {
         float gloss = 1.-smoothstep(.06,.17,length(bead-vec2(-.16,.19)));
         return ink*(.52+.89*dome)+vec3(.96,.64,.83)*(.83*gloss+.18*edge+.07);
     }
-    if (style == ${styleId('Magical')}) {
-        vec2 star = p*.38;
+    if (style == ${styleId('Magical')} || style == ${styleId('Stardust')}) {
+        bool subtle = style == ${styleId('Stardust')};
+        vec2 star = p*(subtle ? .13 : .38);
         vec2 d = abs(fract(star)-.25-.5*fleck(floor(star)));
-        float sparkle = 1.-smoothstep(.012,.048,d.x*d.y+dot(d,d)*.19);
+        float radius = d.x*d.y+dot(d,d)*.19;
+        if (subtle) return ink+vec3(.46,.35,.17)*(1.-smoothstep(.001,.006,radius));
+        float sparkle = 1.-smoothstep(.012,.048,radius);
         return ink*.66+vec3(.18,.025,.32)*(.7+.45*sin(diagonal))+sparkle*vec3(1.3,1.,.46);
     }
     return ink;

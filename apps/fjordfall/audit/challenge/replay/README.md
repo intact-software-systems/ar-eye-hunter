@@ -76,3 +76,33 @@ and the other play tests passed (478 total), as did the two WebKit
 journeys. Compare the original [return](../day/35-returned.jpg) and
 [whale](../day/18-whale.jpg). The full shared rescue return and
 separate cabin controls are still to come.
+
+## 3 · Keep my signature
+
+### Try a finish at the size I will keep
+
+[Original comparison](../finishes.md) · [Browser checks](../../../../../tests/playwright/fjordfall/finish-drawing.spec.ts)
+
+| Kept | First meeting | What to look for |
+| --- | --- | --- |
+| ![Jellyfish](jellyfish.jpg) | ![Jellyfish in Play](jellyfish-world.jpg) | Two eyes and a red smile |
+| ![Lantern](lantern.jpg) | ![Lantern in Play](lantern-world.jpg) | Flame between the rails |
+| ![Mushroom](mushroom.jpg) | ![Mushroom in Play](mushroom-world.jpg) | Two cream spots |
+| ![Moon](imaginary.jpg) | ![Moon in Play](imaginary-world.jpg) | Dark pupil and detached dot |
+| ![Flower](flower.jpg) | ![Flower in Play](flower-world.jpg) | Petal ring and green stem |
+
+The original pattern covered the smile. Even sparse stars landed on the
+eyes in the first repeat. Magical now keeps the underlying ink and skips
+colours with less than a tenth of the largest unlocked colour's coverage.
+This is a colour rule. Spots that share ink with a large stalk still
+participate. Select one colour to target a flame or tentacles. Full
+sparkle retains the original effect, including in previously saved worlds.
+Both paint menus use the same labels.
+
+Hold Plain to compare the same shape and angle. Round already uses Soft,
+so Done leaves Undo alone. Mixed finishes are identified on reopening.
+Keep gives the stage back to the drawing. Tap Paint to continue.
+The five pairs above used Round and Magical in the full WebKit phone
+view. These captures precede the separate greeting adjustment.
+Independent reviews found the mixed-state and second-menu discrepancies.
+All 14 WebKit finish checks and 10 style tests passed after corrections.

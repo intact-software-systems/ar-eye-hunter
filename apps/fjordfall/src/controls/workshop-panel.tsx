@@ -119,6 +119,13 @@ export function WorkshopPanel(props: WorkshopProps) {
             <div className="workshop-tools" key={active} hidden={!open}>
                 <Reconnect studio={studio} item={item} />
                 <ChallengeGoalContext value={open && goal !== 'Place in world' ? goal : undefined}>
+                    {tool === 'Paint' && !studio.room && (
+                        <FinishDrawing
+                            studio={studio}
+                            item={item}
+                            kept={() => show(false)}
+                        />
+                    )}
                     <WorkshopTools {...props} active={active} choose={choose} />
                 </ChallengeGoalContext>
             </div>
@@ -311,7 +318,6 @@ function StrokeTools({ studio, item }: Pick<WorkshopProps, 'studio' | 'item'>) {
     const { tool } = studio.snapshot();
     return (
         <>
-            {tool === 'Paint' && !studio.room && <FinishDrawing {...focus} />}
             {tool === 'Paint' && <Swatches studio={studio} />}
             <BrushTools studio={studio} />
             {tool === 'Add' && !localSculptName(studio.snapshot().brush.shape) && <Swatches studio={studio} />}

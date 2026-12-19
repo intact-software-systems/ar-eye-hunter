@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { useShapePreview, type ShapeDialogProps } from '../controls/profiles/use-shape-preview.ts';
 import { ModelPreview } from '../controls/trick-stage.tsx';
+import { colourNames, sparkleStyles } from '../drawing/palette.ts';
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { withDrawingStyle } from './finish-area.ts';
@@ -12,67 +13,156 @@ const finishes = {
     Soft: 'Plush',
     Wild: 'Feathers',
     Wooden: 'Carved wood',
-    Magical: 'Magical',
+    ...sparkleStyles,
     Mechanical: 'Plates',
     Fur: 'Fur',
     Scales: 'Scales',
     Plain: undefined
 } as const;
-export function FinishDrawing({ studio, item }: RuleFocus) {
+
+interface FinishProps extends RuleFocus {
+    readonly kept: () => void;
+}
+
+export function FinishDrawing({ studio, item, kept }: FinishProps) {
     const [original, show] = useState<WorldObject>();
     return (
         <>
             <button onClick={() => show(item)}>Try finishes</button>
-            {original && <FinishDialog studio={studio} item={original} close={() => show(undefined)} />}
+            {original && <FinishDialog studio={studio} item={original} kept={kept} close={() => show(undefined)} />}
         </>
     );
 }
 
-function FinishDialog(props: ShapeDialogProps) {
-    const { item, studio, close } = props;
+function ComparePlain({ compare }: { readonly compare: (held: boolean) => void; }) {
+    return (
+        <button
+            onPointerDown={(event) => {
+                if (event.isPrimary && event.button === 0) {
+                    event.preventDefault();
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                    compare(true);
+                }
+            }}
+            onPointerUp={() => compare(false)}
+            onPointerCancel={() => compare(false)}
+            onLostPointerCapture={() => compare(false)}
+            onBlur={() => compare(false)}
+            onKeyDown={(event) => {
+                if (event.key === ' ' || event.key === 'Enter') {
+                    event.preventDefault();
+                    compare(true);
+                }
+            }}
+            onKeyUp={() => compare(false)}
+            onContextMenu={(event) => event.preventDefault()}
+        >
+            Hold for plain
+        </button>
+    );
+}
+
+const names = Object.keys(finishes) as (keyof typeof finishes)[];
+
+function FinishDialog(props: ShapeDialogProps & FinishProps) {
+    const { item, studio, close, kept } = props;
     const dialog = useRef<HTMLDialogElement>(null);
     useLayoutEffect(() => dialog.current?.showModal(), []);
-    const { apply, source, notice } = useShapePreview(props, 'Try finishes');
+    const { apply, source, notice } = useShapePreview({
+        ...props,
+        close: () => {
+            close();
+            kept();
+        }
+    }, 'Try finishes');
     const [choice, pick] = useState<keyof typeof finishes>();
     const [angle, turn] = useState(0);
-    const targets = useMemo(() => effectTargets(item, source).filter((t) => t.count && !t.protectedBy), [item, source]);
+    const [ink, select] = useState(0);
+    const [held, compare] = useState(false);
+    const colours = useMemo(() => effectTargets(item, source).filter((t) => t.count), [item, source]);
+    const unlocked = useMemo(() => colours.filter((t) => !t.protectedBy && (!ink || ink === t.ink)), [ink, colours]);
+    const targets = useMemo(() => {
+        if (ink || choice !== 'Magical') {
+            return unlocked;
+        }
+        // Relative to the largest unlocked patch, so even a tiny drawing gets some stardust.
+        const largest = Math.max(0, ...unlocked.map((t) => t.count));
+        return unlocked.filter((t) => t.count >= largest / 10);
+    }, [ink, choice, unlocked]);
+    const styles = new Set(targets.map((t) => item.paintProperties?.[t.ink]?.style));
+    const current = styles.size === 1 ? names.find((name) => styles.has(finishes[name])) : undefined;
+    const finish = held ? 'Plain' : choice;
     const preview = useMemo(
-        () => choice ? targets.reduce((model, { ink }) => withDrawingStyle(model, ink, finishes[choice]), item) : item,
-        [choice, item, targets]
+        () => finish ? targets.reduce((model, { ink }) => withDrawingStyle(model, ink, finishes[finish]), item) : item,
+        [finish, item, targets]
     );
+    const unchanged = !choice || choice === current;
+    let status = '';
+    if (!targets.length) {
+        status = 'Unlock a painted colour to try a finish.';
+    }
+    else if (held) {
+        status = 'Plain';
+    }
+    else if (unchanged) {
+        const [style] = styles;
+        const label = current ?? style;
+        status = styles.size === 1 && label ? 'Already ' + label.toLowerCase() : 'Mixed finishes';
+    }
+    else if (targets.length < unlocked.length) {
+        status = 'Small colours kept';
+    }
     return (
         <dialog ref={dialog} className="finish-drawing" aria-label="Try finishes" onCancel={close}>
             <div>
                 <button onClick={close}>Cancel</button>
                 <button onClick={() => turn(angle + Math.PI / 2)}>Turn around</button>
-                <button className="primary" disabled={item === preview} onClick={() => apply(preview)}>
-                    Keep finish
-                </button>
+                {unchanged
+                    ? <button className="primary" onClick={close}>Done</button>
+                    : <button className="primary" disabled={held} onClick={() => apply(preview)}>Keep finish</button>}
             </div>
             <section>
                 <ModelPreview
                     drawing={preview}
-                    label="My finish"
+                    label={held ? 'Plain comparison' : 'My finish'}
                     level={studio.graphics.level}
                     paused
                     yaw={angle}
                     light="Day"
                 />
+                {notice ? <span role="alert">{notice}</span> : status && <span role="status">{status}</span>}
             </section>
-            {notice && <span role="alert">{notice}</span>}
-            {!targets.length && <span role="status">Unlock a painted colour to try a finish.</span>}
+            <div className="finish-target">
+                <select
+                    aria-label="Finish colour"
+                    value={ink}
+                    onChange={(event) => {
+                        select(Number(event.target.value));
+                        pick(undefined);
+                    }}
+                >
+                    <option value={0}>All unlocked</option>
+                    {colours.map((t) => (
+                        <option key={t.ink} value={t.ink} disabled={!!t.protectedBy}>
+                            {colourNames[(t.ink - 1) % colourNames.length]} · {item.sketch.palette[t.ink - 1].material}
+                            {t.protectedBy ? ' · locked' : ''}
+                        </option>
+                    ))}
+                </select>
+                <ComparePlain compare={compare} />
+            </div>
             <div>
-                <button aria-pressed={!choice} onClick={() => pick(undefined)}>Original</button>
-                {Object.keys(finishes).map((name) => (
+                {names.map((name) => (
                     <button
                         key={name}
                         disabled={!targets.length}
-                        aria-pressed={choice === name}
-                        onClick={() => pick(name as keyof typeof finishes)}
+                        aria-pressed={(choice ?? current) === name}
+                        onClick={() => pick(name)}
                     >
                         {name}
                     </button>
                 ))}
+                <button aria-pressed={!choice && !current} onClick={() => pick(undefined)}>Original</button>
             </div>
         </dialog>
     );

@@ -14,6 +14,7 @@ import {
     colours,
     drawingStyles,
     palette,
+    sparkleStyles,
     type SurfaceFinish
 } from '../drawing/palette.ts';
 import type { RuleFocus } from '../rules/rule-editor.tsx';
@@ -292,6 +293,10 @@ interface StyleButtonsProps extends FinishChoicesProps {
     readonly choices: readonly FinishChoice[];
 }
 
+function styleLabel(choice: FinishChoice) {
+    return Object.entries(sparkleStyles).find(([, style]) => style === choice)?.[0] ?? choice ?? 'Original';
+}
+
 function StyleButtons({ draft, ink, disabled, apply, choices }: StyleButtonsProps) {
     const style = selectedStyle(resolvePaintFinish(draft, ink));
     return (
@@ -307,7 +312,7 @@ function StyleButtons({ draft, ink, disabled, apply, choices }: StyleButtonsProp
                     aria-pressed={style === choice}
                     onClick={() => apply(previewStyle(draft, ink, choice))}
                 >
-                    {choice ?? 'Original'}
+                    {styleLabel(choice)}
                 </button>
             ))}
         </div>
