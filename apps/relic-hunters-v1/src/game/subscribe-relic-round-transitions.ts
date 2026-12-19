@@ -13,16 +13,23 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 
 export interface RelicRoundTransitionSubscription {
     readonly onTransition: (event: RelicRoundTransitionEvent) => void;
-    /** The receiver can no longer order the room's round transitions; the game is read again instead. */
+    /**
+     * The receiver can no longer order the room's round transitions, or skipped one: the game is read again instead.
+     */
     readonly onResyncRequired: () => void;
+}
+
+export interface RelicRoundTransitionMessages {
+    readonly messages: Pick<RallarFacade['messages'], 'room' | 'onOrderingTrackBreak'>;
 }
 
 /**
  * The room's round transitions arrive in the order the server sequenced them on the game's track for
- * each round. A message of another room, or another game, is not the room's to cue.
+ * each round. A message of another room, or another game, is not the room's to cue. A skip names no room, only the
+ * track, and the game's id is the room's, so a skip of the game's track is the room's.
  */
 export function subscribeRelicRoundTransitions(
-    facade: Pick<RallarFacade, 'messages'>,
+    facade: RelicRoundTransitionMessages,
     roomId: string,
     subscription: RelicRoundTransitionSubscription
 ): RallarUnsubscribe {
@@ -41,11 +48,20 @@ export function subscribeRelicRoundTransitions(
             }
         }
     });
-    return channel.onWs((payload, message) => {
+    const stopTransitions = channel.onWs((payload, message) => {
         if (isRelicRoundTransitionEvent(payload) && payload.gameId === roomId && isRoomMessage(message, roomRef)) {
             subscription.onTransition(payload);
         }
     });
+    const stopSkips = facade.messages.onOrderingTrackBreak((skip) => {
+        if (isRelicRoundTrackOfGame(skip.orderingKey, roomId)) {
+            subscription.onResyncRequired();
+        }
+    });
+    return () => {
+        stopTransitions();
+        stopSkips();
+    };
 }
 
 function isRoomMessage(message: RallarMessage<RelicRoundTransitionEvent>, roomRef: GroupRef): boolean {
