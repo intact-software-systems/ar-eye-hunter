@@ -104,11 +104,15 @@ authorised socket generation. Its owner is
   under the lost holder, and a survivor's pass after the lapse closes it as any
   other; once the lease no longer reads `live` it answers `inactive` and writes
   none.
-- **A server that misses its lease is fenced as a whole:** a process stops as
-  one unit, not socket by socket, when its lease renewal is refused, when a
-  renewal fails with an uncertain outcome or an unexpected error, or when its own monotonic clock passes the send time of its
-  last answered renewal plus the lease, whether or not a renewal is still in
-  flight. A fenced server stops its queue workers, closes every socket with `1012`
+- **A timed-out heartbeat keeps its previous deadline.** When PostgreSQL
+  confirms it cancelled the renewal statement on timeout, the process warns
+  and waits for the next scheduled heartbeat. Only a successful renewal
+  grants more time. Repeated timeouts never postpone fencing.
+- **A server that misses its lease is fenced as a whole.** A process stops
+  when renewal is refused, the outcome is uncertain, another error occurs,
+  or its monotonic clock reaches the send time of the last confirmed
+  registration or renewal plus the lease, even with a renewal in flight.
+  A fenced server stops its queue workers, closes every socket with `1012`
   `rtc-topology-delivery-lease-lost`, stops its background tasks and its HTTP
   server. While the process's monotonic clock keeps pace with the database's,
   as it does through a suspension of the process, the local deadline is never

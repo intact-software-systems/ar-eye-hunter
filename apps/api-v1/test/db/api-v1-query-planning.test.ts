@@ -1,6 +1,8 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
+import { isRtcTopologyDeliveryStatementTimeout } from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-validation.ts';
+
 import defaults from '../../resources/configuration/defaults-config.json' with { type: 'json' };
 import { createDefaultApiV1DatabaseLifecycle, type ApiV1DatabaseLifecycle } from '../../src/db/api-v1-database-lifecycle.ts';
 
@@ -66,7 +68,7 @@ test.skipIf(process.env['RALLAR_POSTGRES_INTEGRATION'] !== '1')(
                     await transaction`insert into timeout_probe values (1)`;
                     await transaction`insert into timeout_probe select 2 from pg_sleep(25)`;
                 }),
-                { code: '57014' }
+                isRtcTopologyDeliveryStatementTimeout
             );
 
             await sql`insert into timeout_probe values (3)`;

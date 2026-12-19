@@ -4884,7 +4884,7 @@ The question and its options, word for word as put to the maintainer:
 ### D1114
 
 - Date: 2026-12-19
-- Status: In force
+- Status: In force; amended by D1115
 - Other entries: amends D1113
 - Question: How should the application pool limit long PostgreSQL statements?
 - Options: a global default, a connection startup setting, or SET LOCAL in write transactions.
@@ -4901,3 +4901,24 @@ The question and its options, word for word as put to the maintainer:
   `apps/api-v1/test/db/api-v1-query-planning.test.ts`.
 - Source: [Hetzner investigation](https://github.com/intact-software-systems/ar-eye-hunter/pull/1201#issuecomment-7862763415)
   and [backlog and cancellation trials](https://github.com/intact-software-systems/ar-eye-hunter/pull/1201#issuecomment-7863484811).
+
+### D1115
+
+- Date: 2026-12-19
+- Status: In force
+- Other entries: amends D1114
+- Question: What happens when a PostgreSQL renewal statement times out?
+- Options: wait for the next scheduled heartbeat within the confirmed lease or fence immediately.
+- Decision: “Keep the confirmed lease on statement timeout and retry on the next heartbeat.
+  Preserve fencing on loss or expiry.” Warn once per timed-out renewal. Only a confirmed
+  success moves the deadline. A refusal, an uncertain outcome or any other failure still fences.
+  SQLSTATE 57014 also covers manual cancellation. Require ERROR severity and the exact
+  PostgreSQL statement timeout message. Unrecognized messages fail closed.
+- Reason, as measured in the PR: a 32 s lock triggered the health failure callback at 30 s
+  despite a valid 120 s lease. A timeout cancelled the renewal without revoking the lease.
+- Code and tests: `packages/shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.ts`,
+  `packages/shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-validation.ts`,
+  `packages/tests/shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.test.ts`
+  and `apps/api-v1/test/db/api-v1-query-planning.test.ts`.
+- Source: [PostgreSQL reproduction and recovery in #1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194#issuecomment-7863702654)
+  and the maintainer's decision on [PR #1201](https://github.com/intact-software-systems/ar-eye-hunter/pull/1201).

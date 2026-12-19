@@ -1165,4 +1165,5 @@ sentence, or the question); its status.
 - [D1111](alm/d962-onwards.md#d1111): A not-yet-in-sync NACK's retry is lost when a same-sender commit lands between the NACK's commit and the retry's schedule: should the NACK and its retry commit together? Status: In force.
 - [D1112](alm/d962-onwards.md#d1112): How do database deadlines affect the holder lease and loss detection? Status: In force; amended by D1113.
 - [D1113](alm/d962-onwards.md#d1113): Should the holder lease depend on an application database deadline? Status: In force; amended by D1114.
-- [D1114](alm/d962-onwards.md#d1114): How should the application pool limit long PostgreSQL statements? Status: In force.
+- [D1114](alm/d962-onwards.md#d1114): How should the application pool limit long PostgreSQL statements? Status: In force; amended by D1115.
+- [D1115](alm/d962-onwards.md#d1115): What happens when a PostgreSQL renewal statement times out? Status: In force.

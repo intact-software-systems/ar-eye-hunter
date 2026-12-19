@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type { Timers } from '@shared/resilience/timers.ts';
 
@@ -238,8 +238,63 @@ describe('RTC topology delivery stream service', () => {
             expect(timers.pendingDueTimes()).toEqual([]);
         });
 
-        it('fences once when renewal outcome is uncertain', async () => {
-            const failure = new Error('database connection reset');
+        it('keeps the confirmed deadline on statement timeout and renews on the next heartbeat', async () => {
+            const warn = captureWarnings();
+            const timers = createTimers();
+            const scheduler = createScheduler([]);
+            const blocked = Promise.withResolvers<RtcTopologyDeliveryStreamLeaseRenewalResult>();
+            const repository = createRepository({ renewStreamLease: renewInOrder([blocked.promise, renewedAnswer()]) });
+            const healthFailures: Error[] = [];
+            const service = createService({ repository, scheduler, timers, healthFailures });
+            await service.start();
+
+            timers.advanceTo(HEARTBEAT);
+            const renewal = scheduler.run(HEARTBEAT);
+            const cancelledAt = HEARTBEAT + apiDefaults.database.applicationPool.statementTimeoutMs;
+            timers.advanceTo(cancelledAt);
+            blocked.reject(statementTimeout());
+            await renewal;
+            expect(healthFailures).toEqual([]);
+            expect(timers.pendingDueTimes()).toEqual([LEASE]);
+            expect(warn.mock.calls).toEqual([[expect.stringMatching(/heartbeat timed out/i)]]);
+
+            timers.advanceTo(cancelledAt + HEARTBEAT);
+            await scheduler.run(HEARTBEAT);
+            expect(timers.pendingDueTimes()).toEqual([cancelledAt + HEARTBEAT + LEASE]);
+        });
+
+        it('fences at the confirmed deadline after repeated statement timeouts', async () => {
+            captureWarnings();
+            const timers = createTimers();
+            const scheduler = createScheduler([]);
+            const repository = createRepository({
+                renewStreamLease: async () => {
+                    if (timers.nowMs() === HEARTBEAT) {
+                        return await renewedAnswer();
+                    }
+                    throw statementTimeout();
+                }
+            });
+            const healthFailures: Error[] = [];
+            const service = createService({ repository, scheduler, timers, healthFailures });
+            await service.start();
+
+            const deadline = HEARTBEAT + LEASE;
+            for (let tick = HEARTBEAT; tick < deadline; tick += HEARTBEAT) {
+                timers.advanceTo(tick);
+                await scheduler.run(HEARTBEAT);
+            }
+            timers.advanceTo(deadline - 1);
+            expect(healthFailures).toEqual([]);
+            timers.advanceTo(deadline);
+            expect(healthFailures).toHaveLength(1);
+            expect(healthFailures[0]).toBeInstanceOf(RtcTopologyDeliveryLeaseLostError);
+        });
+
+        it.each([
+            new Error('database connection reset'),
+            Object.assign(new Error('canceling statement due to user request'), { code: '57014', severity: 'ERROR' })
+        ])('fences on renewal errors other than statement timeout (%s)', async (failure) => {
             const timers = createTimers();
             const scheduler = createScheduler([]);
             const renewals = [Promise.reject<RtcTopologyDeliveryStreamLeaseRenewalResult>(failure)];
@@ -248,10 +303,9 @@ describe('RTC topology delivery stream service', () => {
             const service = createService({ repository, scheduler, timers, healthFailures });
             await service.start();
 
-            timers.advanceTo(10_000);
+            timers.advanceTo(HEARTBEAT);
             await scheduler.run(HEARTBEAT);
             timers.advanceTo(10 * LEASE);
-
             expect(healthFailures).toEqual([failure]);
             expect(scheduler.cancelledIntervals()).toEqual([HEARTBEAT, COMPACTION]);
         });
@@ -417,6 +471,16 @@ function createService(
         timers: service.timers,
         onHealthFailure: (error) => service.healthFailures.push(error)
     });
+}
+
+function captureWarnings() {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    onTestFinished(() => warn.mockRestore());
+    return warn;
+}
+
+function statementTimeout(): Error {
+    return Object.assign(new Error('canceling statement due to statement timeout'), { code: '57014', severity: 'ERROR' });
 }
 
 function renewInOrder(

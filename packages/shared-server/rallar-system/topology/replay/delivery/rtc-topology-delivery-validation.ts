@@ -34,6 +34,7 @@ export type RtcTopologyDeliveryBoundaryNumber =
 
 interface RtcTopologyDeliveryDatabaseError extends Error {
     readonly code?: string;
+    readonly severity?: string;
     readonly constraint_name?: string;
     readonly constraint?: string;
 }
@@ -47,6 +48,17 @@ export function readRtcTopologyDeliverySafeInteger(
     }
 
     return value;
+}
+
+/** SQLSTATE 57014 also covers manual cancellation. Unrecognised server messages must fail closed. */
+export function isRtcTopologyDeliveryStatementTimeout(error: unknown): boolean {
+    if (!(error instanceof Error)) {
+        return false;
+    }
+    const candidate: RtcTopologyDeliveryDatabaseError = error;
+    return candidate.code === '57014' &&
+        candidate.severity === 'ERROR' &&
+        candidate.message === 'canceling statement due to statement timeout';
 }
 
 export function isRtcTopologyDeliveryRetryableConflict(error: Error): boolean {

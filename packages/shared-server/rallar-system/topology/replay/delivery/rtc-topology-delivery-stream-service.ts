@@ -15,7 +15,10 @@ import type {
     RtcTopologyDeliveryStreamRegistrationInput,
     RtcTopologyDeliveryStreamRegistrationResult
 } from './rtc-topology-delivery-contracts.ts';
-import { assertRtcTopologyDeliveryStreamId } from './rtc-topology-delivery-validation.ts';
+import {
+    assertRtcTopologyDeliveryStreamId,
+    isRtcTopologyDeliveryStatementTimeout
+} from './rtc-topology-delivery-validation.ts';
 
 /**
  * Above the 60 s reservation lease of a connect the lapsed process accepted, so the holder record that connect writes,
@@ -174,6 +177,11 @@ export class RtcTopologyDeliveryStreamService {
         }
         catch (error) {
             if (this.#stopped || this.#fenceIfExpired()) {
+                return;
+            }
+            // The cancelled UPDATE granted no extra time. The existing heartbeat and deadline stay armed.
+            if (isRtcTopologyDeliveryStatementTimeout(error)) {
+                console.warn('RTC topology delivery heartbeat timed out. Keeping the confirmed lease until its deadline');
                 return;
             }
             this.stop();
