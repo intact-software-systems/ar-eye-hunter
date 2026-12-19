@@ -75,7 +75,7 @@ describe('Postgres outbound message version fences under concurrent transactions
             });
             const committing = settle(store.commitBundle(bundle));
             await expect.poll(() => readWaitingBehindGate(storage.sql, gate), WAIT_POLL).toBe(1);
-            const acknowledging = settle(control.admit(toDeliveredAck(message, 'peer-1'), 'peer'));
+            const acknowledging = settle(control.admit(toDeliveredAck(message, 'peer-1'), 'peer', undefined));
             await expect.poll(() => readWaitingBehindGate(storage.sql, gate), WAIT_POLL).toBe(2);
             gate.release();
             await gate.closed;
@@ -110,7 +110,7 @@ describe('Postgres outbound message version fences under concurrent transactions
 
             const gate = holdRowGate(storage.sql);
             await gate.held;
-            const acknowledging = settle(control.admit(toDeliveredAck(message, 'peer-1'), 'peer'));
+            const acknowledging = settle(control.admit(toDeliveredAck(message, 'peer-1'), 'peer', undefined));
             await expect.poll(() => readWaitingBehindGate(storage.sql, gate), WAIT_POLL).toBe(1);
             const committing = settle(store.commitBundle(bundle));
             await expect.poll(() => readWaitingBehindGate(storage.sql, gate), WAIT_POLL).toBe(2);
