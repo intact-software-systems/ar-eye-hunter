@@ -15,6 +15,7 @@ import { resolveSwimFit, type SwimRecipe } from './prepare-island.ts';
 import type { ReleasePosition } from './release-position.tsx';
 
 export interface ParkedSwim {
+    readonly candidate?: string;
     readonly target: { readonly world: string; } | { readonly landscape: Terrain['landscape']; };
     readonly recipe: SwimRecipe;
     readonly design: SwimmerDesign | null;
@@ -48,7 +49,7 @@ const valid = new Ajv({ strict: true }).compile<ParkedSwim>(record({
     x: axis,
     z: axis,
     turns: { type: 'integer', minimum: 0, maximum: 3 }
-}));
+}, { candidate: { type: 'string', minLength: 1, maxLength: 256 } }));
 
 export interface SwimReturn {
     readonly destination: Destination;
@@ -74,7 +75,7 @@ export function resumeSwim(view: StudioView, item: WorldObject, saved: ParkedSwi
 }
 
 // Store the maker's choices only. World geometry and water clearance are recomputed on return.
-export function parkedSwim(key: string, change?: ParkedSwim | null) {
+export function parkedSwim(key: string, operation: ParkedSwim | null | { readonly read: StudioView; }) {
     return requestStorageLock('fjordfall-swim', async () => {
         const store = await rallar.data.open<ParkedSwim>('swim', {
             dbName: 'fjordfall-swim',
@@ -84,11 +85,11 @@ export function parkedSwim(key: string, change?: ParkedSwim | null) {
             sync: false
         });
         try {
-            if (change === null) {
+            if (operation === null) {
                 await store.delete(key);
                 return;
             }
-            const value = change ?? await store.get(key);
+            const value = 'read' in operation ? await store.get(key) : operation;
             if (!value) {
                 return;
             }
@@ -98,8 +99,19 @@ export function parkedSwim(key: string, change?: ParkedSwim | null) {
             ) {
                 throw new Error('Check the saved swim settings.');
             }
-            if (change) {
-                await store.set(key, change);
+            if ('read' in operation) {
+                const { world, worlds } = operation.read;
+                // An interrupted release can leave the preview even though its fish has arrived.
+                if (
+                    value.candidate &&
+                    [world, ...worlds].some((lake) => lake.objects.some((fish) => fish.id === value.candidate))
+                ) {
+                    await store.delete(key);
+                    return;
+                }
+            }
+            else {
+                await store.set(key, value);
             }
             return value;
         }

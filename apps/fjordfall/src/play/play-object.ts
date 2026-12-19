@@ -59,8 +59,11 @@ export class PlayObject {
     swimTicks = 0;
     readonly paintedTyres: boolean;
     groundMetres = 0;
+    waterReturn?: Footprint;
     get flying() {
-        return this.altitude >= .1 && !!this.item.abilities?.enabled.includes('Fly');
+        return this.altitude >= .1 &&
+            (!!this.item.abilities?.enabled.includes('Fly') ||
+                !!(this.item.swim && this.item.travelDesign?.wings && !this.breach));
     }
     breach?: { readonly start: number; readonly altitude: number; pitch: number; };
     readonly animations = new Map<string, number>();

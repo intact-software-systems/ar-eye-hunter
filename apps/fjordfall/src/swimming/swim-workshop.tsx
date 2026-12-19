@@ -50,7 +50,8 @@ export interface WorkshopProps {
 
 interface SessionProps extends WorkshopProps {
     readonly clearParked: () => void;
-    readonly shape: (saved: ParkedSwim) => void;
+    readonly park: (saved: ParkedSwim) => void;
+    readonly shape: () => void;
     readonly resume: SwimReturn | undefined;
     readonly designAtReturn: SwimmerDesign | undefined;
     readonly dialog: React.RefObject<HTMLDialogElement | null>;
@@ -73,24 +74,19 @@ export function SwimWorkshop(props: WorkshopProps) {
     const draftKey = JSON.stringify([props.studio.snapshot().world.id, props.item.id]);
     return <DraftWorkshop {...props} key={draftKey} draftKey={draftKey} />;
 }
-function DraftWorkshop(props: WorkshopProps & { readonly draftKey: string; }) {
-    const dialog = useRef<HTMLDialogElement>(null);
-    const { draftKey, studio } = props;
-    const [resume, setResume] = useState<SwimReturn>();
-    const [designAtReturn, setDesignAtReturn] = useState<SwimmerDesign>();
-    const [open, setOpen] = useState(false);
+interface DraftProps extends WorkshopProps {
+    readonly draftKey: string;
+}
+function useWaterSpot({ draftKey, studio }: DraftProps) {
     const [loading, setLoading] = useState(true);
-    const paper = useRef(false);
-    const editing = !!props.studio.snapshot().editing;
+    const editing = !!studio.snapshot().editing;
     const [parked, park] = useState<ParkedSwim>();
-    const parking = useRef(false);
-    const [recipe, change] = useState<SwimRecipe>(firstSwim);
     useEffect(() => {
         if (editing || studio.room) {
             return;
         }
         let active = true;
-        void parkedSwim(draftKey).then((saved) => {
+        void parkedSwim(draftKey, { read: studio.snapshot() }).then((saved) => {
             if (!active || !saved) {
                 return;
             }
@@ -120,6 +116,23 @@ function DraftWorkshop(props: WorkshopProps & { readonly draftKey: string; }) {
             studio.message('Could not clear the saved swim spot. It may return after reload.');
         }
     }
+
+    const save = useCallback((saved: ParkedSwim) => {
+        park(saved);
+        void parkedSwim(draftKey, saved).catch(() => {
+            studio.message('Swim spot stays here only. Check device storage before leaving.');
+        });
+    }, [studio, draftKey]);
+    return { loading, parked, clearParked, save };
+}
+function useWorkshopDialog(props: DraftProps) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    const { studio } = props;
+    const { loading, parked, clearParked, save } = useWaterSpot(props);
+    const [visit, start] = useState<Pick<SessionProps, 'resume' | 'designAtReturn'>>();
+    const paper = useRef(false);
+    const editing = !!studio.snapshot().editing;
+    const [recipe, change] = useState<SwimRecipe>(firstSwim);
     async function closeWorkshop() {
         if (parked) {
             await clearParked();
@@ -127,20 +140,17 @@ function DraftWorkshop(props: WorkshopProps & { readonly draftKey: string; }) {
         dialog.current?.close();
     }
     function show() {
-        parking.current = false;
+        const resume = parked && resumeSwim(studio.snapshot(), props.item, parked);
         if (parked) {
-            const spot = resumeSwim(studio.snapshot(), props.item, parked);
-            if (!spot) {
+            if (!resume) {
                 studio.message('The saved lake changed. Choose water again.');
             }
-            setResume(spot);
             change(parked.recipe);
-            setDesignAtReturn(parked.design ?? undefined);
         }
         if (!editing) {
             props.audio.cue('Release');
         }
-        setOpen(true);
+        start({ resume, designAtReturn: parked?.design ?? undefined });
         dialog.current?.showModal();
     }
     useEffect(() => {
@@ -150,6 +160,43 @@ function DraftWorkshop(props: WorkshopProps & { readonly draftKey: string; }) {
             show();
         }
     }, [loading, studio, props.item.id]);
+
+    function shape() {
+        paper.current = false;
+        dialog.current?.close();
+    }
+    function reset() {
+        if (dialog.current?.open) {
+            return;
+        }
+        if (paper.current && studio.snapshot().mode === 'Create') {
+            studio.mode('Draw');
+        }
+        paper.current = false;
+        start(undefined);
+    }
+    const session = visit && { ...visit, dialog, recipe, change, clearParked, close: closeWorkshop, shape, park: save };
+    return { session, dialog, show, editing, loading, parked, reset, closeWorkshop };
+}
+function cancel(event: React.SyntheticEvent<HTMLDialogElement>, studio: Studio, close: () => void) {
+    const previous = event.currentTarget.querySelector<HTMLButtonElement>(
+        '[data-creation-back="step"]'
+    );
+    if (studio.savingPlacement) {
+        event.preventDefault();
+    }
+    else if (previous) {
+        event.preventDefault();
+        previous.click();
+    }
+    else {
+        event.preventDefault();
+        close();
+    }
+}
+
+function DraftWorkshop(props: DraftProps) {
+    const { session, dialog, show, editing, loading, parked, reset, closeWorkshop } = useWorkshopDialog(props);
     return (
         <>
             {editing
@@ -176,56 +223,10 @@ function DraftWorkshop(props: WorkshopProps & { readonly draftKey: string; }) {
                 aria-label={editing ? 'Swim direction and fin' : 'Bring to life'}
                 className="swim-workshop"
                 ref={dialog}
-                onCancel={(event) => {
-                    const previous = event.currentTarget.querySelector<HTMLButtonElement>(
-                        '[data-creation-back="step"]'
-                    );
-                    if (props.studio.savingPlacement) {
-                        event.preventDefault();
-                    }
-                    else if (previous) {
-                        event.preventDefault();
-                        previous.click();
-                    }
-                    else if (parked) {
-                        event.preventDefault();
-                        void closeWorkshop();
-                    }
-                }}
-                onClose={() => {
-                    if (!dialog.current?.open) {
-                        if (paper.current && !parking.current && studio.snapshot().mode === 'Create') {
-                            studio.mode('Draw');
-                        }
-                        paper.current = false;
-                        setOpen(false);
-                        setResume(undefined);
-                        setDesignAtReturn(undefined);
-                    }
-                }}
+                onCancel={(event) => cancel(event, props.studio, closeWorkshop)}
+                onClose={reset}
             >
-                {open && (
-                    <WorkshopSession
-                        {...props}
-                        clearParked={clearParked}
-                        resume={resume}
-                        designAtReturn={designAtReturn}
-                        shape={(saved) => {
-                            parking.current = true;
-                            paper.current = false;
-                            setOpen(false);
-                            park(saved);
-                            dialog.current?.close();
-                            void parkedSwim(draftKey, saved).catch(() => {
-                                studio.message('Swim spot stays here only. Check device storage before leaving.');
-                            });
-                        }}
-                        dialog={dialog}
-                        recipe={recipe}
-                        change={change}
-                        close={closeWorkshop}
-                    />
-                )}
+                {session && <WorkshopSession {...props} {...session} />}
             </dialog>
         </>
     );
@@ -321,10 +322,30 @@ function useGreeting(workshop: Workshop) {
     return { greeting, welcome, finish, replay };
 }
 
+function useAutomaticReturn({ trial, step, destination, recipe, design, route, park }: Workshop) {
+    useEffect(() => {
+        if (step !== 3 || !trial) {
+            return;
+        }
+        const { id, x, z, turns } = trial.fish;
+        park({
+            candidate: id,
+            target: typeof destination === 'string' ? { landscape: destination } : { world: destination.id },
+            recipe,
+            design: design ?? null,
+            route,
+            x,
+            z,
+            turns
+        });
+    }, [trial, step, destination, recipe, design, route, park]);
+}
+
 function WorkshopSession(props: SessionProps) {
     const workshop = useWorkshop(props);
+    useAutomaticReturn(workshop);
     const { greeting, welcome, finish, replay } = useGreeting(workshop);
-    const { studio, source, close, launching, launch, back, recipes, step, area } = workshop;
+    const { studio, source, close, launching, launch, recipes, area } = workshop;
     useMotionFocus(props.dialog, launching ?? workshop.travel);
     if (workshop.face) {
         return <FaceWorkshop studio={studio} source={source} close={close} back={() => workshop.showFace(false)} />;
@@ -357,48 +378,9 @@ function WorkshopSession(props: SessionProps) {
             </WorkshopFeedback>
         );
     }
-    const title = workshop.finEdit ? 'Swim & fin' : area ? 'Choose area' : recipes ? 'Motion recipes' : steps[step];
     return (
         <WorkshopFeedback studio={studio} localAlert={!!workshop.finEdit}>
-            <div className="row">
-                <button data-creation-back={step && !workshop.finEdit ? 'step' : 'workshop'} onClick={back}>
-                    Back
-                </button>
-                {step === 0 && !recipes && !area && !workshop.finEdit
-                    ? (
-                        <button className="friend-start" data-motion="Companion" onClick={() => launch('Companion')}>
-                            Make a friend
-                        </button>
-                    )
-                    : step === 3 && !area
-                    ? (
-                        <button
-                            onClick={() => {
-                                const { trial, destination, route, recipe, design } = workshop;
-                                if (!trial) {
-                                    back();
-                                    return;
-                                }
-                                const { x, z, turns } = trial.fish;
-                                props.shape({
-                                    target: typeof destination === 'string'
-                                        ? { landscape: destination }
-                                        : { world: destination.id },
-                                    recipe,
-                                    design: design ?? null,
-                                    route,
-                                    x,
-                                    z,
-                                    turns
-                                });
-                            }}
-                        >
-                            Back to Shape
-                        </button>
-                    )
-                    : <strong>{title}</strong>}
-                <button onClick={close}>Cancel</button>
-            </div>
+            <WorkshopHeader {...workshop} />
             {area || recipes ? <WorkshopChoices {...workshop} /> : (
                 <LoopEditor>
                     {welcome && greeting
@@ -409,5 +391,31 @@ function WorkshopSession(props: SessionProps) {
                 </LoopEditor>
             )}
         </WorkshopFeedback>
+    );
+}
+
+function WorkshopHeader(workshop: Workshop) {
+    const { step, recipes, area, launch, close, back, shape } = workshop;
+    const title = workshop.finEdit ? 'Swim & fin' : area ? 'Choose area' : recipes ? 'Motion recipes' : steps[step];
+    return (
+        <div className="row">
+            <button data-creation-back={step && !workshop.finEdit ? 'step' : 'workshop'} onClick={back}>
+                Back
+            </button>
+            {step === 0 && !recipes && !area && !workshop.finEdit
+                ? (
+                    <button className="friend-start" data-motion="Companion" onClick={() => launch('Companion')}>
+                        Make a friend
+                    </button>
+                )
+                : step === 3 && !area
+                ? (
+                    <button onClick={workshop.trial ? shape : back}>
+                        Back to Shape
+                    </button>
+                )
+                : <strong>{title}</strong>}
+            <button onClick={close}>Cancel</button>
+        </div>
     );
 }

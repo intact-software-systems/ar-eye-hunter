@@ -6,12 +6,14 @@ import { verticalFovDegrees } from '../visibility.ts';
 export interface SwimmerView {
     readonly id: string;
     readonly mode: 'Follow' | 'Become';
+    readonly ashore?: boolean;
     readonly landmark?: GroundPoint;
 }
 
 export interface Steering {
     readonly id: string;
     readonly input: PlayInput;
+    readonly ashore?: boolean;
 }
 
 export function swimmerControls(
@@ -26,7 +28,11 @@ export function swimmerControls(
     if (!body?.item.swim || body.broken) {
         return;
     }
-    return { ...view, body, steering: view.mode === 'Become' ? { id: view.id, input } : undefined };
+    return {
+        ...view,
+        body,
+        steering: view.mode === 'Become' ? { id: view.id, input, ashore: view.ashore } : undefined
+    };
 }
 
 export function computeFinLength({ width, height, depth }: Pick<PlayObject['bounds'], 'width' | 'height' | 'depth'>) {

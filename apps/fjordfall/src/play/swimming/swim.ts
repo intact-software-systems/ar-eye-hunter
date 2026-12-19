@@ -6,6 +6,7 @@ import { bellPulse } from './bell-pulse.ts';
 import { swimWaypoint } from './swim-waypoint.ts';
 import { steerSwimmer, type Steering } from './swimmer-view.ts';
 import { avoidObstacle, canSwim, drift, turnInPlace } from './swimming-space.ts';
+import { travelAshore } from './travel-ashore.ts';
 
 export const swimModes = ['Free swim', 'Stay nearby', 'Follow path'] as const;
 export const personalities = [
@@ -79,6 +80,9 @@ export function swim(body: PlayObject, context: SwimContext) {
     if (!space.terrain || !settings) {
         return;
     }
+    if (travelAshore(body, context)) {
+        return;
+    }
     const landing = -body.bounds.height - .12;
     if (
         body.item.travelDesign?.wings && !body.breach && context.steering?.id !== body.item.id &&
@@ -100,25 +104,7 @@ export function swim(body: PlayObject, context: SwimContext) {
         return;
     }
     if (context.steering?.id === body.item.id) {
-        const { input } = context.steering;
-        if (input.move || input.strafe || input.lift) {
-            body.swimTicks++;
-        }
-        const next = steerSwimmer(body, input, step);
-        const flying = !!body.item.travelDesign?.wings && next.altitude > landing;
-        if (canSwim(body, space, flying ? { box: next.box, altitude: landing } : next)) {
-            body.box = flying ? next.box : drift(body, context, next);
-            body.altitude = next.altitude;
-        }
-        else {
-            if (
-                body.item.travelDesign?.wings && next.altitude < body.altitude &&
-                canSwim(body, space, { box: body.box, altitude: Math.min(next.altitude, landing) })
-            ) {
-                body.altitude = next.altitude;
-            }
-            turnInPlace(body, space, next.box.yaw);
-        }
+        steerInWater(body, context, context.steering);
         return;
     }
     const feeding = context.feeding?.id === body.item.id;
@@ -176,5 +162,29 @@ function followWaypoint(body: PlayObject, settings: Swimming, context: SwimConte
         (distance < .001 || Math.abs(delta) < .07)
     ) {
         body.waypoint = (body.waypoint + 1) % (settings.route.length + 1);
+    }
+}
+
+function steerInWater(body: PlayObject, context: SwimContext, steering: Steering) {
+    const { space, step } = context;
+    const landing = -body.bounds.height - .12;
+    const { input } = steering;
+    if (input.move || input.strafe || input.lift) {
+        body.swimTicks++;
+    }
+    const next = steerSwimmer(body, input, step);
+    const flying = !!body.item.travelDesign?.wings && next.altitude > landing;
+    if (canSwim(body, space, flying ? { box: next.box, altitude: landing } : next)) {
+        body.box = flying ? next.box : drift(body, context, next);
+        body.altitude = next.altitude;
+    }
+    else {
+        if (
+            body.item.travelDesign?.wings && next.altitude < body.altitude &&
+            canSwim(body, space, { box: body.box, altitude: Math.min(next.altitude, landing) })
+        ) {
+            body.altitude = next.altitude;
+        }
+        turnInPlace(body, space, next.box.yaw);
     }
 }

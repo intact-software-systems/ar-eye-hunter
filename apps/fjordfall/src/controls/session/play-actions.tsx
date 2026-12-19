@@ -13,6 +13,24 @@ import { ShapeDialog } from '../profiles/shape-handle.tsx';
 import { ShoreHop } from './shore-hop.tsx';
 import { TideControl } from './tide-control.tsx';
 
+function ShoreTravel({ session, swimmer }: { session: PlayControls['session']; swimmer: WorldObject; }) {
+    const { input, watch } = session;
+    const [ashore, choose] = useState(false);
+    const design = swimmer.travelDesign;
+    if (!design?.gait && !design?.wings && !design?.wheels) {
+        return null;
+    }
+    const motion = design.gait?.kind ?? (design.wheels ? 'Drive' : 'Fly');
+    function switchTravel() {
+        if (!input.view || input.view === 'Fly' || input.view.id !== swimmer.id) {
+            return;
+        }
+        watch({ ...input.view, ashore: !ashore });
+        choose(!ashore);
+    }
+    return <button onClick={switchTravel}>{ashore ? 'Swim again' : motion + ' ashore'}</button>;
+}
+
 function SwimActions(
     { props, session, mode, swimmer, watch, edit }: PlayControls & { readonly edit: (id: string) => void; }
 ) {
@@ -34,6 +52,7 @@ function SwimActions(
                     <PhotoMode canvas={props.canvas} scene={props.scene} from={input} />
                 )}
                 {mode !== 'Become' && <button onClick={() => watch('Become')}>Become fish</button>}
+                {mode === 'Become' && !props.demo && <ShoreTravel session={session} swimmer={swimmer} />}
                 {mode && <button onClick={() => watch()}>Return to shore</button>}
                 {!mode && !props.demo && studio.canUndoSwimmer(swimmer.id) && (
                     <button
