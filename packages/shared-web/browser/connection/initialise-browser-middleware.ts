@@ -24,6 +24,7 @@ import {
     type BrowserSessionVolatileBound
 } from '@shared-web/browser/connection/create-browser-session-volatile-bound.ts';
 import type { RallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
+import type { BrowserPageReload } from '@shared-web/browser/page-reload/browser-page-reload.ts';
 import { createBrowserQueueBoxEngine } from '@shared-web/browser/queuebox/create-browser-queue-box-engine.ts';
 import type { RallarBrowserMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import { DEFAULT_REALTIME_DATA_CHANNEL_LANE } from '@shared-web/browser/rallar-realtime-facade.ts';
@@ -158,6 +159,8 @@ export interface MiddlewareInitOptions {
 /** One connect's options: the caller's, and the connect's claim on its session's durable work. */
 export interface BrowserConnectOptions extends MiddlewareInitOptions {
     readonly durableWorkOwnership: ALDurableWorkOwnership;
+    /** The page's reload state, told the server build each of the connect's clock observations states. */
+    readonly pageReload: Pick<BrowserPageReload, 'recordServerBuild'>;
     /** The ICE expiry is server-issued, so the connect judges it with its calibrated server time. */
     readIceCandidates(signal: AbortSignal | undefined, serverNowEpochMs: () => number): Promise<IceConfig>;
 }
@@ -330,7 +333,8 @@ export async function initialiseMiddleware(
         serverPeerId: apiConfig.clockPeerId ?? apiConfig.serverPeerId,
         readSocket: () => transports?.webSocketTransport.webSocketQueueBox.socket.ws,
         signal: options.signal,
-        renewalDiagnostics: options.diagnosticsPorts.serverClockDiagnostics
+        renewalDiagnostics: options.diagnosticsPorts.serverClockDiagnostics,
+        serverBuildSink: (build) => options.pageReload.recordServerBuild(build)
     });
     const runtimeStorage = new ALRuntimeStorage();
     let presence: BrowserSessionPresence | undefined;

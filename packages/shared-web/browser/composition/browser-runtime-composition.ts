@@ -12,6 +12,8 @@ import {
     browserTransportRuntime,
     type BrowserTransportRuntimePort
 } from '@shared-web/browser/connection/browser-transport-runtime.ts';
+import { browserPageReload } from '@shared-web/browser/page-reload/browser-page-reload.ts';
+import type { RallarPageReloadFacade } from '@shared-web/browser/page-reload/rallar-page-reload-facade.ts';
 import {
     createRallarStateEvents,
     type RallarStateEventsPort
@@ -60,6 +62,8 @@ export interface BrowserRuntimeFoundation {
     readonly authRuntime: RallarAuthRuntimePort;
     readonly lifecycle: RallarLifecycleCoordinator;
     readonly transportRuntime: BrowserTransportRuntimePort;
+    /** The page's reload state, which the transport runtime's connects feed. */
+    readonly pageReload: RallarPageReloadFacade;
     /** The WebCrypto for publication signing and verification; the default foundation reads the page's. */
     readonly subtle: SubtleCrypto | undefined;
     /** Where the pages of a session, this one among them, share the session's key pair. */
@@ -149,6 +153,7 @@ export function createBrowserRuntimeFoundation(input: CreateBrowserRuntimeFounda
         authRuntime,
         lifecycle: createRallarLifecycleCoordinator(),
         transportRuntime,
+        pageReload: browserPageReload,
         subtle: input.subtle,
         publicationKeyStore: input.publicationKeyStore
     };

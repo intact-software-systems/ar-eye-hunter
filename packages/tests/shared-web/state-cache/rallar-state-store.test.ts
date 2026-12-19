@@ -384,7 +384,9 @@ function createStateStoreFixture(
     cacheOverrides: Partial<RallarStateCacheReadPort> = {},
     readSession: () => AuthSession | undefined = () => undefined
 ): StateStoreFixture {
-    const runtime = new BrowserFacadeRuntimeState(new BrowserTransportRuntime({ openSessionChannelPort: () => undefined }));
+    const runtime = new BrowserFacadeRuntimeState(
+        new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: { recordServerBuild: () => {} } })
+    );
     const stateCache: RallarStateCacheReadPort = {
         ...createRallarStateCacheReadPort(),
         ...cacheOverrides

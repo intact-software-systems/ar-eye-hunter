@@ -28,7 +28,7 @@ import { UNAVAILABLE_PUBLICATION_CRYPTO } from '../../shared/signature/publicati
 beforeEach(() => {
     vi.stubGlobal('fetch', async (url: RequestInfo | URL) => {
         if (String(url).endsWith('/api/time')) {
-            return Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now() });
+            return Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now(), build: null });
         }
         throw new Error(`Unexpected HTTP request: ${url}`);
     });
@@ -55,7 +55,7 @@ describe('browser IndexedDB terminal ownership', () => {
             });
             return request;
         });
-        const runtime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const runtime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: { recordServerBuild: () => {} } });
         onTestFinished(() => {
             runtime.shutdown();
             for (const database of opened) {
@@ -174,6 +174,7 @@ describe('browser IndexedDB terminal ownership', () => {
                 publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
                 topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
                 durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
+                pageReload: { recordServerBuild: () => {} },
                 readIceCandidates: (signal) => connectionHttp.readIceCandidates({ signal }),
                 scope: { applicationId: 'indexeddb-lifecycle', workspaceId: 'failure' }
             }

@@ -80,7 +80,9 @@ describe('room state store current-room projection', () => {
     });
 
     it('recovers only explicit selection owned by this session, including after same-room reselection', () => {
-        const runtime = new BrowserFacadeRuntimeState(new BrowserTransportRuntime({ openSessionChannelPort: () => undefined }));
+        const runtime = new BrowserFacadeRuntimeState(
+            new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: { recordServerBuild: () => {} } })
+        );
         const current = createMemberRoomSnapshot();
         stateMocks.groups.push(current);
         stateMocks.repositoriesConfigured = true;
@@ -149,7 +151,9 @@ describe('room state store current-room projection', () => {
     });
 
     it('uses the highest-revision principal snapshot before accepting the default scope', () => {
-        const runtime = new BrowserFacadeRuntimeState(new BrowserTransportRuntime({ openSessionChannelPort: () => undefined }));
+        const runtime = new BrowserFacadeRuntimeState(
+            new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: { recordServerBuild: () => {} } })
+        );
         const current = createMemberRoomSnapshot();
         const lowerRevisionDefaultAlice = createClient('alice', 'Default Alice');
         const higherRevisionOtherScopeAlice = createClient('alice', 'Other Alice', {
@@ -199,7 +203,9 @@ describe('room state store current-room projection', () => {
     });
 
     it('preserves the selected current room when defaults move to another scope', () => {
-        const runtime = new BrowserFacadeRuntimeState(new BrowserTransportRuntime({ openSessionChannelPort: () => undefined }));
+        const runtime = new BrowserFacadeRuntimeState(
+            new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: { recordServerBuild: () => {} } })
+        );
         const current = createRoomSnapshot({ groupId: 'scope-a-room', displayName: 'Scope A Room' });
         const visible = createRoomSnapshot({
             groupId: 'scope-b-room',
@@ -231,7 +237,9 @@ describe('room state store current-room projection', () => {
     });
 
     it('selects the session room when the canonical current room ref is absent', () => {
-        const runtime = new BrowserFacadeRuntimeState(new BrowserTransportRuntime({ openSessionChannelPort: () => undefined }));
+        const runtime = new BrowserFacadeRuntimeState(
+            new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: { recordServerBuild: () => {} } })
+        );
         const sessionRoom = createRoomSnapshot({ groupId: 'session-room', displayName: 'Session Room' });
         stateMocks.groups.push(sessionRoom);
         stateMocks.repositoriesConfigured = true;

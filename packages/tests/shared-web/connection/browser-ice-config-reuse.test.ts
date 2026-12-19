@@ -59,7 +59,7 @@ beforeEach(() => {
     });
     writeSession(session);
     configureApiClient({ apiBaseUrl: 'https://first.test' });
-    runtime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+    runtime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: { recordServerBuild: () => {} } });
     requests.length = 0;
     serverNowEpochMs = () => Date.now();
     iceResponse = async () => Response.json({ iceServers: [], expiresAtEpochMs: 20_000 });
@@ -303,7 +303,7 @@ async function readResponse(url: RequestInfo | URL, init?: RequestInit): Promise
         return configResponse(new URL(String(url)));
     }
     if (String(url).endsWith('/api/time')) {
-        return Response.json({ serverPeerId: 'ice-fixture-server', serverNowEpochMs: serverNowEpochMs() });
+        return Response.json({ serverPeerId: 'ice-fixture-server', serverNowEpochMs: serverNowEpochMs(), build: null });
     }
     if (String(url).endsWith('/api/webrtc/ice')) {
         return iceResponse();

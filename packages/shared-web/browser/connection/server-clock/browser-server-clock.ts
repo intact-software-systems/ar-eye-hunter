@@ -1,9 +1,9 @@
+import type { PlatformBuild } from '@shared/api/api-config.ts';
 import { Command, CommandTimedOutError } from '@shared/cache/Command.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import {
     computeRemoteClockRemainingAgeMs,
     computeRemoteClockWindow,
-    type RemoteClockObservation,
     type RemoteClockPolicy,
     type RemoteClockWindow
 } from '@shared/resilience/remote-clock.ts';
@@ -14,6 +14,7 @@ import {
     readServerClockSample,
     TransientClockError,
     type ServerClockReadFailure,
+    type ServerClockSample,
     type ServerClockSampleDependencies
 } from './read-server-clock-sample.ts';
 
@@ -21,7 +22,7 @@ export namespace BrowserServerClock {
     export type Sample = (
         signal: AbortSignal,
         nowMonotonicMs: () => number
-    ) => Promise<Either<ServerClockReadFailure, RemoteClockObservation>>;
+    ) => Promise<Either<ServerClockReadFailure, ServerClockSample>>;
     export interface Config {
         readonly baseUrl: string;
         readonly expectedServerPeerId: string;
@@ -42,20 +43,25 @@ export namespace BrowserServerClock {
         /** Only a sample that answered with an observation, which the clock then refused, measured a round trip. */
         readonly roundTripMs?: number;
     }
+
+    export interface Dependencies extends ServerClockSampleDependencies {
+        /** Hears the server's build from each observation this clock adopts. */
+        readonly serverBuildSink: (build: PlatformBuild | null) => void;
+    }
 }
 
 export class BrowserServerClock {
     readonly #config: BrowserServerClock.Config;
-    readonly #dependencies: ServerClockSampleDependencies;
+    readonly #dependencies: BrowserServerClock.Dependencies;
     readonly #flights = new SingleFlight<number, Either<BrowserServerClock.Failure, RemoteClockWindow>>();
     #generation = 0;
     #closed = false;
-    #observation: RemoteClockObservation | undefined;
+    #observation: ServerClockSample | undefined;
     #fault: BrowserServerClock.Failure | undefined;
     #controller: AbortController | undefined;
     #lastMonotonicMs: number | undefined;
 
-    constructor(config: BrowserServerClock.Config, dependencies: ServerClockSampleDependencies) {
+    constructor(config: BrowserServerClock.Config, dependencies: BrowserServerClock.Dependencies) {
         if (!Number.isFinite(config.requestTimeoutMs) || config.requestTimeoutMs <= 0) {
             throw new RangeError('Server clock request timeout must be positive and finite.');
         }
@@ -147,7 +153,7 @@ export class BrowserServerClock {
         generation: number,
         sample: BrowserServerClock.Sample | undefined,
         controller: AbortController
-    ): Command<Either<ServerClockReadFailure, RemoteClockObservation>> {
+    ): Command<Either<ServerClockReadFailure, ServerClockSample>> {
         const nowMonotonicMs = () => this.#readMonotonicMs(generation);
         return new Command(
             (signal) =>
@@ -163,7 +169,7 @@ export class BrowserServerClock {
         );
     }
 
-    #adoptObservation(observation: RemoteClockObservation): Either<BrowserServerClock.Failure, RemoteClockWindow> {
+    #adoptObservation(observation: ServerClockSample): Either<BrowserServerClock.Failure, RemoteClockWindow> {
         const nowMonotonicMs = this.#readMonotonicMs(this.#generation);
         const previous = this.#readCurrentWindow(nowMonotonicMs);
         if (previous.left !== undefined && previous.left.code !== 'unavailable') {
@@ -185,6 +191,7 @@ export class BrowserServerClock {
             return this.#recordDiscontinuity('Server clock observations no longer overlap.');
         }
         this.#observation = observation;
+        this.#dependencies.serverBuildSink(observation.serverBuild);
         return Either.ofRight(next);
     }
 

@@ -17,6 +17,10 @@ import {
     type MiddlewareInitOptions
 } from '@shared-web/browser/connection/initialise-browser-middleware.ts';
 import type { RallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
+import {
+    browserPageReload,
+    type BrowserPageReload
+} from '@shared-web/browser/page-reload/browser-page-reload.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import type { RallarRtcIceConfigRefreshOptions } from '@shared-web/browser/rallar-rtc-facade.ts';
 import { readALBrowserLocks } from '@shared/alm/storage/al-browser-locks.ts';
@@ -89,6 +93,8 @@ export namespace BrowserTransportRuntime {
     export interface Input {
         /** Opens each connect's session channel to the session's other tabs. */
         readonly openSessionChannelPort: BrowserALSessionChannel.OpenPort;
+        /** The page's reload state, which each connect's server clock tells the server's build. */
+        readonly pageReload: Pick<BrowserPageReload, 'recordServerBuild'>;
     }
 
     export interface IceAcquisition {
@@ -265,7 +271,8 @@ export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
             readIceCandidates: (signal, serverNowEpochMs) =>
                 this.readConnectionIceCandidates(connection, serverNowEpochMs, signal),
             deliverySettlements: epoch.settlements,
-            durableWorkOwnership: durableWork
+            durableWorkOwnership: durableWork,
+            pageReload: this.input.pageReload
         })
             .then((connected) => this.acceptConnection(connected, connection, releaseCallerSignal))
             .catch((error) => {
@@ -542,5 +549,6 @@ export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
 }
 
 export const browserTransportRuntime = new BrowserTransportRuntime({
-    openSessionChannelPort: openBrowserALSessionChannelPort
+    openSessionChannelPort: openBrowserALSessionChannelPort,
+    pageReload: browserPageReload
 });

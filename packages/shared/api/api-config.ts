@@ -76,6 +76,18 @@ export function validatePlatformBuild(build: PlatformBuild): readonly PlatformBu
     return issues;
 }
 
+/**
+ * Whether `candidate` is a build other than `reference` and committed after it (D1116 Q1). A build of `null` on
+ * either side is never newer, and neither is a different build committed at the same time.
+ */
+export function computeIsNewerPlatformBuild(
+    candidate: PlatformBuild | null,
+    reference: PlatformBuild | null
+): boolean {
+    return candidate !== null && reference !== null && candidate.id !== reference.id &&
+        candidate.committedAtEpochMs > reference.committedAtEpochMs;
+}
+
 /** A fresh observation from the configured Rallar server, never a cacheable configuration value. */
 export interface ServerTimeResponse {
     readonly serverPeerId: string;
@@ -84,7 +96,11 @@ export interface ServerTimeResponse {
     readonly build: PlatformBuild | null;
 }
 
-export function readServerClockEpoch(value: ApiJsonValue, expectedPeerId: string): number | undefined {
+/**
+ * Undefined unless the reply is from the expected server and states all three fields: a reply without a build, or
+ * with one the build rule refuses, breaks the contract as a bad time does, and the clock refuses it the same way.
+ */
+export function decodeServerTimeResponse(value: ApiJsonValue, expectedPeerId: string): ServerTimeResponse | undefined {
     if (
         !isApiJsonObject(value) || value.serverPeerId !== expectedPeerId ||
         typeof value.serverNowEpochMs !== 'number' || !Number.isSafeInteger(value.serverNowEpochMs) ||
@@ -92,7 +108,22 @@ export function readServerClockEpoch(value: ApiJsonValue, expectedPeerId: string
     ) {
         return undefined;
     }
-    return value.serverNowEpochMs;
+    const build = decodePlatformBuild(value.build);
+    return build === undefined
+        ? undefined
+        : { serverPeerId: expectedPeerId, serverNowEpochMs: value.serverNowEpochMs, build };
+}
+
+/** A stated build, `null` for none, or undefined for a value the build rule refuses. */
+export function decodePlatformBuild(value: ApiJsonValue | undefined): PlatformBuild | null | undefined {
+    if (value === null) {
+        return null;
+    }
+    if (!isApiJsonObject(value) || typeof value.id !== 'string' || typeof value.committedAtEpochMs !== 'number') {
+        return undefined;
+    }
+    const build: PlatformBuild = { id: value.id, committedAtEpochMs: value.committedAtEpochMs };
+    return validatePlatformBuild(build).length === 0 ? build : undefined;
 }
 
 export interface AuthSession {

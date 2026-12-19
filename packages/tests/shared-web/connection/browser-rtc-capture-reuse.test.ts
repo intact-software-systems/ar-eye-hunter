@@ -167,7 +167,7 @@ describe('immutable RTC capture on browser connections', () => {
             configurations.push(options.rtcCaptureConfiguration);
             return configurations.length === 1 ? firstUp.promise : secondUp.promise;
         });
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: { recordServerBuild: () => {} } });
         const configuration = { mode: 'off' as const, origin: 'step' as const };
         const options = {
             rtcCaptureConfiguration: configuration,
@@ -228,7 +228,7 @@ describe('immutable RTC capture on browser connections', () => {
         const failure = new Error('channel unavailable');
         let failSetup = true;
         const openSessionChannel = vi.fn<BrowserTransportRuntime.Input['openSessionChannelPort']>().mockReturnValue(undefined);
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel, pageReload: { recordServerBuild: () => {} } });
         openSessionChannel.mockImplementation(() => {
             if (failSetup) {
                 throw failure;
@@ -279,7 +279,7 @@ describe('immutable RTC capture on browser connections', () => {
         let reentered: Promise<BrowserTransportRuntime.Connection> | undefined;
         let entered = false;
         const openSessionChannel = vi.fn<BrowserTransportRuntime.Input['openSessionChannelPort']>().mockReturnValue(undefined);
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel, pageReload: { recordServerBuild: () => {} } });
         openSessionChannel.mockImplementation(() => {
             if (!entered) {
                 entered = true;
@@ -326,7 +326,7 @@ describe('immutable RTC capture on browser connections', () => {
         let reentered: Promise<BrowserTransportRuntime.Connection> | undefined;
         let entered = false;
         const openSessionChannel = vi.fn<BrowserTransportRuntime.Input['openSessionChannelPort']>().mockReturnValue(undefined);
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel, pageReload: { recordServerBuild: () => {} } });
         openSessionChannel.mockImplementation(() => {
             if (!entered) {
                 entered = true;
@@ -373,7 +373,7 @@ describe('immutable RTC capture on browser connections', () => {
         let reentered: Promise<BrowserTransportRuntime.Connection> | undefined;
         let entered = false;
         const openSessionChannel = vi.fn<BrowserTransportRuntime.Input['openSessionChannelPort']>().mockReturnValue(undefined);
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel, pageReload: { recordServerBuild: () => {} } });
         onTestFinished(() => transport.shutdown());
         const lifecycle = createRallarLifecycleCoordinator();
         const attachments: ApiMiddleware[] = [];
@@ -441,7 +441,7 @@ describe('immutable RTC capture on browser connections', () => {
         let reentered: Promise<BrowserTransportRuntime.Connection> | undefined;
         let entered = false;
         const openSessionChannel = vi.fn<BrowserTransportRuntime.Input['openSessionChannelPort']>().mockReturnValue(undefined);
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel, pageReload: { recordServerBuild: () => {} } });
         openSessionChannel.mockImplementation(() => {
             if (!entered) {
                 entered = true;
@@ -484,7 +484,7 @@ describe('immutable RTC capture on browser connections', () => {
         let replacement: Promise<BrowserTransportRuntime.Connection> | undefined;
         let entered = false;
         const openSessionChannel = vi.fn<BrowserTransportRuntime.Input['openSessionChannelPort']>().mockReturnValue(undefined);
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel, pageReload: { recordServerBuild: () => {} } });
         openSessionChannel.mockImplementation(() => {
             if (!entered) {
                 entered = true;
@@ -520,7 +520,7 @@ describe('immutable RTC capture on browser connections', () => {
         let reentered: Promise<BrowserTransportRuntime.Connection> | undefined;
         let entered = false;
         const openSessionChannel = vi.fn<BrowserTransportRuntime.Input['openSessionChannelPort']>().mockReturnValue(undefined);
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel, pageReload: { recordServerBuild: () => {} } });
         onTestFinished(() => transport.shutdown());
         const lifecycle = createRallarLifecycleCoordinator();
         const phases: string[] = [];

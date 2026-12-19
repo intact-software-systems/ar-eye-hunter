@@ -51,7 +51,7 @@ describe('the topic policy the page read at its last connect', () => {
         mocks.initialiseMiddleware
             .mockImplementationOnce(async () => toConnectedMiddleware(first))
             .mockImplementationOnce(async () => toConnectedMiddleware(second));
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: { recordServerBuild: () => {} } });
         onTestFinished(() => transport.shutdown());
         expect(transport.readWsTopicPolicy()).toBeUndefined();
 

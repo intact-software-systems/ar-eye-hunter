@@ -17,10 +17,11 @@ describe('browser server clock lifetime', () => {
         let now = 100;
         let remote = 10_000;
         const clock = new BrowserServerClock(configuration, {
+            serverBuildSink: () => {},
             nowMonotonicMs: () => now,
             fetch: async () => {
                 now += 20;
-                return Response.json({ serverPeerId: 'server-a', serverNowEpochMs: remote });
+                return Response.json({ serverPeerId: 'server-a', serverNowEpochMs: remote, build: null });
             }
         });
         expect(clock.readWindow().left?.code).toBe('unavailable');
@@ -36,10 +37,11 @@ describe('browser server clock lifetime', () => {
         let now = 100;
         let available = true;
         const clock = new BrowserServerClock(configuration, {
+            serverBuildSink: () => {},
             nowMonotonicMs: () => now,
             fetch: async () =>
                 available
-                    ? Response.json({ serverPeerId: 'server-a', serverNowEpochMs: 10_000 })
+                    ? Response.json({ serverPeerId: 'server-a', serverNowEpochMs: 10_000, build: null })
                     : new Response('', { status: 503 })
         });
         await clock.refresh();
@@ -60,6 +62,7 @@ describe('browser server clock lifetime', () => {
         let requests = 0;
         const response = Promise.withResolvers<Response>();
         const clock = new BrowserServerClock(configuration, {
+            serverBuildSink: () => {},
             nowMonotonicMs: () => 100,
             fetch: () => {
                 requests += 1;
@@ -68,7 +71,7 @@ describe('browser server clock lifetime', () => {
         });
         const first = clock.refresh();
         const second = clock.refresh();
-        response.resolve(Response.json({ serverPeerId: 'server-a', serverNowEpochMs: 10_000 }));
+        response.resolve(Response.json({ serverPeerId: 'server-a', serverNowEpochMs: 10_000, build: null }));
         expect((await first).right).toEqual({ earliestEpochMs: 9_999, latestEpochMs: 10_001 });
         expect((await second).right).toEqual({ earliestEpochMs: 9_999, latestEpochMs: 10_001 });
         expect(requests).toBe(1);
@@ -79,13 +82,14 @@ describe('browser server clock lifetime', () => {
         vi.useFakeTimers();
         const response = Promise.withResolvers<Response>();
         const clock = new BrowserServerClock(configuration, {
+            serverBuildSink: () => {},
             nowMonotonicMs: () => 100,
             fetch: () => response.promise
         });
         const attempt = clock.refresh();
         await vi.advanceTimersByTimeAsync(100);
         expect((await attempt).left).toMatchObject({ code: 'timeout', cause: expect.any(CommandTimedOutError) });
-        response.resolve(Response.json({ serverPeerId: 'server-a', serverNowEpochMs: 10_000 }));
+        response.resolve(Response.json({ serverPeerId: 'server-a', serverNowEpochMs: 10_000, build: null }));
         await vi.runAllTimersAsync();
         expect(clock.readWindow().left?.code).toBe('unavailable');
         await clock.close();
@@ -95,11 +99,12 @@ describe('browser server clock lifetime', () => {
         const response = Promise.withResolvers<Response>();
         const requestSignals: (AbortSignal | null | undefined)[] = [];
         const clock = new BrowserServerClock(configuration, {
+            serverBuildSink: () => {},
             nowMonotonicMs: () => 100,
             fetch: (_url, options) => {
                 requestSignals.push(options?.signal);
                 return requestSignals.length === 1 ? response.promise : Promise.resolve(
-                    Response.json({ serverPeerId: 'server-a', serverNowEpochMs: 20_000 })
+                    Response.json({ serverPeerId: 'server-a', serverNowEpochMs: 20_000, build: null })
                 );
             }
         });
@@ -108,7 +113,7 @@ describe('browser server clock lifetime', () => {
         const fresh = clock.refresh();
         expect((await obsolete).left?.code).toBe('invalidated');
         expect((await fresh).right).toEqual({ earliestEpochMs: 19_999, latestEpochMs: 20_001 });
-        response.resolve(Response.json({ serverPeerId: 'server-a', serverNowEpochMs: 10_000 }));
+        response.resolve(Response.json({ serverPeerId: 'server-a', serverNowEpochMs: 10_000, build: null }));
         await response.promise;
         expect(requestSignals[0]?.aborted).toBe(true);
         expect(requestSignals[1]?.aborted).toBe(false);
@@ -119,6 +124,7 @@ describe('browser server clock lifetime', () => {
     it('closes promptly with an uncooperative request and cannot reopen', async () => {
         const response = Promise.withResolvers<Response>();
         const clock = new BrowserServerClock(configuration, {
+            serverBuildSink: () => {},
             nowMonotonicMs: () => 100,
             fetch: () => response.promise
         });
@@ -128,14 +134,15 @@ describe('browser server clock lifetime', () => {
         clock.invalidate();
         expect((await clock.refresh()).left?.code).toBe('closed');
         expect(clock.readWindow().left?.code).toBe('closed');
-        response.resolve(Response.json({ serverPeerId: 'server-a', serverNowEpochMs: 10_000 }));
+        response.resolve(Response.json({ serverPeerId: 'server-a', serverNowEpochMs: 10_000, build: null }));
     });
 
     it.each([9_000, 11_000])('requires explicit recovery after a server clock step to %i', async (remote) => {
         let serverNow = 10_000;
         const clock = new BrowserServerClock(configuration, {
+            serverBuildSink: () => {},
             nowMonotonicMs: () => 100,
-            fetch: async () => Response.json({ serverPeerId: 'server-a', serverNowEpochMs: serverNow })
+            fetch: async () => Response.json({ serverPeerId: 'server-a', serverNowEpochMs: serverNow, build: null })
         });
         await clock.refresh();
         serverNow = remote;
@@ -149,8 +156,9 @@ describe('browser server clock lifetime', () => {
     it('does not revive an observation after the monotonic clock rolls backwards', async () => {
         let now = 100;
         const clock = new BrowserServerClock(configuration, {
+            serverBuildSink: () => {},
             nowMonotonicMs: () => now,
-            fetch: async () => Response.json({ serverPeerId: 'server-a', serverNowEpochMs: 10_000 })
+            fetch: async () => Response.json({ serverPeerId: 'server-a', serverNowEpochMs: 10_000, build: null })
         });
         await clock.refresh();
         now = 200;
@@ -166,8 +174,9 @@ describe('browser server clock lifetime', () => {
         let now = 100;
         let serverNow = 10_000;
         const clock = new BrowserServerClock(configuration, {
+            serverBuildSink: () => {},
             nowMonotonicMs: () => now,
-            fetch: async () => Response.json({ serverPeerId: 'server-a', serverNowEpochMs: serverNow })
+            fetch: async () => Response.json({ serverPeerId: 'server-a', serverNowEpochMs: serverNow, build: null })
         });
         await clock.refresh();
         now = 1_101;
@@ -181,12 +190,13 @@ describe('browser server clock lifetime', () => {
         let now = 100;
         let rollback = false;
         const clock = new BrowserServerClock(configuration, {
+            serverBuildSink: () => {},
             nowMonotonicMs: () => now,
             fetch: async () => {
                 if (rollback) {
                     now = rolledBack;
                 }
-                return Response.json({ serverPeerId: 'server-a', serverNowEpochMs: 10_000 });
+                return Response.json({ serverPeerId: 'server-a', serverNowEpochMs: 10_000, build: null });
             }
         });
         await clock.refresh();
@@ -204,15 +214,16 @@ describe('browser server clock lifetime', () => {
         let now = 100;
         let refreshing = false;
         const clock = new BrowserServerClock(configuration, {
+            serverBuildSink: () => {},
             nowMonotonicMs: () => now,
             fetch: async () => {
                 if (refreshing) {
                     now = 201;
                     return succeeds
-                        ? Response.json({ serverPeerId: 'server-a', serverNowEpochMs: 10_100 })
+                        ? Response.json({ serverPeerId: 'server-a', serverNowEpochMs: 10_100, build: null })
                         : new Response('', { status: 503 });
                 }
-                return Response.json({ serverPeerId: 'server-a', serverNowEpochMs: 10_000 });
+                return Response.json({ serverPeerId: 'server-a', serverNowEpochMs: 10_000, build: null });
             }
         });
         await clock.refresh();
@@ -233,11 +244,11 @@ describe('browser server clock lifetime', () => {
             if (replace) {
                 replace = false;
                 requests.dispatchEvent(new Event('request'));
-                return Response.json({ serverPeerId: 'server-a', serverNowEpochMs: 10_000 });
+                return Response.json({ serverPeerId: 'server-a', serverNowEpochMs: 10_000, build: null });
             }
-            return Response.json({ serverPeerId: 'server-a', serverNowEpochMs: 20_000 });
+            return Response.json({ serverPeerId: 'server-a', serverNowEpochMs: 20_000, build: null });
         };
-        const clock = new BrowserServerClock(configuration, { nowMonotonicMs: () => 100, fetch });
+        const clock = new BrowserServerClock(configuration, { serverBuildSink: () => {}, nowMonotonicMs: () => 100, fetch });
         requests.addEventListener('request', () => {
             clock.invalidate();
             void clock.refresh().then(() => replacement.resolve());

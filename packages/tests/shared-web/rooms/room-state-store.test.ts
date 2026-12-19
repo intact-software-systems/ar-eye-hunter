@@ -251,7 +251,9 @@ describe('room send fence', () => {
 
     it('lets a floor the send states stand alone, with no roster, when no room snapshot is cached', () => {
         const store = new RoomStateStore({
-            runtime: new BrowserFacadeRuntimeState(new BrowserTransportRuntime({ openSessionChannelPort: () => undefined })),
+            runtime: new BrowserFacadeRuntimeState(
+                new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: { recordServerBuild: () => {} } })
+            ),
             readSession: () => stateMocks.session,
             stateCache: createRallarStateCacheReadPort()
         });

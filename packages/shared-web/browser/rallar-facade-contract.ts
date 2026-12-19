@@ -1,6 +1,7 @@
 import type { RallarCrdtFacade } from '@shared-web/browser/crdt/rallar-crdt-contracts.ts';
 import type { RallarDirectorFacade } from '@shared-web/browser/director/rallar-director-facade.ts';
 import type { RallarMessagesOperations } from '@shared-web/browser/messages/rallar-message-operations.ts';
+import type { RallarPageReloadFacade } from '@shared-web/browser/page-reload/rallar-page-reload-facade.ts';
 import type { RallarPeopleOperations } from '@shared-web/browser/people/rallar-people-contracts.ts';
 import type { RallarCallsFacade } from '@shared-web/browser/rallar-calls-facade.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
@@ -28,6 +29,7 @@ export type {
     RallarMessageSelector,
     RallarMessageSelectorInput
 } from '@shared-web/browser/messages/rallar-message-selectors.ts';
+export type * from '@shared-web/browser/page-reload/rallar-page-reload-facade.ts';
 export type * from '@shared-web/browser/people/rallar-people-contracts.ts';
 export type * from '@shared-web/browser/rallar-calls-facade.ts';
 export type * from '@shared-web/browser/rallar-connection-facade.ts';
@@ -73,6 +75,7 @@ export interface RallarProductFacade {
     readonly ws: RallarWsFacade;
     readonly realtime: RallarRealtimeFacade;
     readonly media: RallarMediaFacade;
+    readonly pageReload: RallarPageReloadFacade;
     readonly advanced: RallarAdvancedFacade;
 }
 

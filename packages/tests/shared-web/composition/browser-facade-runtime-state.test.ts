@@ -13,7 +13,9 @@ describe('Browser facade runtime state', () => {
         const lanes: readonly RtcDataChannelLaneConfig[] = [
             { id: 'motion', label: 'rtc-motion' }
         ];
-        const context = new BrowserFacadeRuntimeState(new BrowserTransportRuntime({ openSessionChannelPort: () => undefined }));
+        const context = new BrowserFacadeRuntimeState(
+            new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: { recordServerBuild: () => {} } })
+        );
 
         context.setDefaults({
             applicationId: 'app-1',
@@ -83,7 +85,9 @@ describe('Browser facade runtime state', () => {
     });
 
     it('copies capture defaults and keeps an explicit operation mode through projection', () => {
-        const context = new BrowserFacadeRuntimeState(new BrowserTransportRuntime({ openSessionChannelPort: () => undefined }));
+        const context = new BrowserFacadeRuntimeState(
+            new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: { recordServerBuild: () => {} } })
+        );
         const defaults = { applicationId: 'app', rtc: { captureMode: 'native' as const } };
         context.setDefaults(defaults);
         Object.assign(defaults.rtc, { captureMode: 'off' });
@@ -95,7 +99,9 @@ describe('Browser facade runtime state', () => {
     });
 
     it('stores capture-only defaults without inventing application identity and isolates both clones', () => {
-        const context = new BrowserFacadeRuntimeState(new BrowserTransportRuntime({ openSessionChannelPort: () => undefined }));
+        const context = new BrowserFacadeRuntimeState(
+            new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: { recordServerBuild: () => {} } })
+        );
         const defaults = { rtc: { captureMode: 'native' as const } };
         context.setDefaults(defaults);
 
@@ -108,7 +114,9 @@ describe('Browser facade runtime state', () => {
     });
 
     it('clears the previous default scope for capture-only settings and keeps an explicit operation scope', () => {
-        const context = new BrowserFacadeRuntimeState(new BrowserTransportRuntime({ openSessionChannelPort: () => undefined }));
+        const context = new BrowserFacadeRuntimeState(
+            new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: { recordServerBuild: () => {} } })
+        );
         context.setDefaults({ applicationId: 'app', workspaceId: 'workspace' });
         expect(context.readDefaultScope()).toEqual({ applicationId: 'app', workspaceId: 'workspace' });
 
@@ -127,8 +135,12 @@ describe('Browser facade runtime state', () => {
     });
 
     it('keeps current room and connection state isolated per context', () => {
-        const first = new BrowserFacadeRuntimeState(new BrowserTransportRuntime({ openSessionChannelPort: () => undefined }));
-        const second = new BrowserFacadeRuntimeState(new BrowserTransportRuntime({ openSessionChannelPort: () => undefined }));
+        const first = new BrowserFacadeRuntimeState(
+            new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: { recordServerBuild: () => {} } })
+        );
+        const second = new BrowserFacadeRuntimeState(
+            new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: { recordServerBuild: () => {} } })
+        );
 
         first.setCurrentRoom(createGroupSnapshot('room-1'));
         first.setConnectState('connected');
@@ -147,7 +159,9 @@ describe('Browser facade runtime state', () => {
     });
 
     it('reports missing middleware through its transport runtime', () => {
-        const context = new BrowserFacadeRuntimeState(new BrowserTransportRuntime({ openSessionChannelPort: () => undefined }));
+        const context = new BrowserFacadeRuntimeState(
+            new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: { recordServerBuild: () => {} } })
+        );
 
         expect(context.readMiddleware()).toBeUndefined();
         expect(() => context.requireMiddleware()).toThrow(

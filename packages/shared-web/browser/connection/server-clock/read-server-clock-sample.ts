@@ -1,4 +1,4 @@
-import { readServerClockEpoch } from '@shared/api/api-config.ts';
+import { decodeServerTimeResponse, type PlatformBuild } from '@shared/api/api-config.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import type { RemoteClockObservation } from '@shared/resilience/remote-clock.ts';
@@ -22,13 +22,18 @@ export interface ServerClockReadFailure {
     readonly cause: Error;
 }
 
+/** One answered clock request: its round trip, and the build the server stated with the time. */
+export interface ServerClockSample extends RemoteClockObservation {
+    readonly serverBuild: PlatformBuild | null;
+}
+
 /** Fresh acquisition may recover without relaxing the clock policy. */
 export class TransientClockError extends Error {}
 
 export async function readServerClockSample(
     input: ReadServerClockSampleInput,
     dependencies: ServerClockSampleDependencies
-): Promise<Either<ServerClockReadFailure, RemoteClockObservation>> {
+): Promise<Either<ServerClockReadFailure, ServerClockSample>> {
     const requestStartedAtMonotonicMs = dependencies.nowMonotonicMs();
     try {
         input.signal?.throwIfAborted();
@@ -48,15 +53,16 @@ export async function readServerClockSample(
         }
         const value: ApiJsonValue = await response.json();
         input.signal?.throwIfAborted();
-        const remoteEpochMs = readServerClockEpoch(value, input.expectedServerPeerId);
-        if (remoteEpochMs === undefined) {
+        const reading = decodeServerTimeResponse(value, input.expectedServerPeerId);
+        if (reading === undefined) {
             return Either.ofLeft({
                 code: 'invalid-response',
-                cause: new Error('Server clock response has an invalid time or server identity.')
+                cause: new Error('Server clock response has an invalid time, build or server identity.')
             });
         }
         return Either.ofRight({
-            remoteEpochMs,
+            remoteEpochMs: reading.serverNowEpochMs,
+            serverBuild: reading.build,
             requestStartedAtMonotonicMs,
             responseReceivedAtMonotonicMs: dependencies.nowMonotonicMs()
         });

@@ -497,7 +497,7 @@ function createDefaultAuthFixture(
     emitState: () => void,
     closeDataScopes: BrowserSessionAuthLifecycle.Input['closeDataScopes'] = () => Promise.resolve()
 ): AuthFixture {
-    const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+    const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: { recordServerBuild: () => {} } });
     const runtime = new BrowserFacadeRuntimeState(transportRuntime);
     onTestFinished(() => runtime.clearAuthExpiryTimer());
     const middleware = createDefaultApiMiddlewareTestDouble();
