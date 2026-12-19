@@ -102,13 +102,13 @@ export function Timeline(focus: TimelineFocus) {
     );
 }
 
-function displayPose(studio: Studio, part: ObjectPart, pose?: PartPose) {
+export function displayPose(studio: Studio, part: ObjectPart, pose?: PartPose) {
     const tool = studio.snapshot().partTool;
     if (tool?.part === part.id) {
         studio.partTool({ ...tool, pose });
     }
 }
-function usePlayback({ part, clip, studio }: ClipFocus) {
+function usePlayback({ part, clip, studio }: Omit<ClipFocus, 'save'>) {
     const [playing, play] = useState(false);
     const [time, seek] = useState(0);
     useEffect(() => {
@@ -138,7 +138,7 @@ function usePlayback({ part, clip, studio }: ClipFocus) {
     }, [studio, part, clip, playing]);
     return { playing, play, time, seek };
 }
-export function RecordingPreview(focus: ClipFocus) {
+export function RecordingPreview(focus: Omit<ClipFocus, 'save'>) {
     const { playing, play } = usePlayback(focus);
     return <button onClick={() => play(!playing)}>{playing ? 'Stop replay' : 'Replay recording'}</button>;
 }

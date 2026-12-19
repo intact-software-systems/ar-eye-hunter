@@ -49,3 +49,20 @@ in both modes so the camera and drawing agree.
 Soft, stopped it, undid, chose Firm and recovered the choice after offline
 reload. The other wing's Flap clip was intact. Physical device feel remains
 unmeasured.
+
+## My way of moving · 2F
+
+In Animate, **Borrow movement** lists whole clips for a whole drawing or
+part clips for a selected joint. Select a motion and replay it on the target
+before copying. The picker names unmatched joints. It never adds blocks,
+parts or rules. A separate clip on the recipient can be retimed, reversed
+or keyframed. Existing clips require an explicit Replace action. Transport
+mechanisms stay in their fitting tools.
+
+Phone WebKit first reached Animate with no borrow action. The next run
+previewed a bird's hop on a robot, cancelled, copied, doubled the playback
+speed and reopened the world. The robot kept its grid, and the bird kept
+both its hop and its wing. Review also caught a second bird in another
+world disappearing when it shared the robot's local ID. A failing picker
+count reproduced this. Excluding only the actual source object fixed it.
+The full phone route passed again with both local IDs present.

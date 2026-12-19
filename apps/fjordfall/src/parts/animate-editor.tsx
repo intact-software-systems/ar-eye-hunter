@@ -5,6 +5,7 @@ import { PathControls } from './path-controls.tsx';
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import { saveAnimation, wholeCreation } from './animation-track.ts';
 import { turnPivot } from './assembly/attachment-fit.ts';
+import { BorrowMovement } from './borrow-movement.tsx';
 import { turnLimit, turnPose } from './follow-turns.ts';
 import type { ObjectPart, PartTool } from './part-selection.ts';
 import { focusTool } from './selection-draft.ts';
@@ -48,7 +49,7 @@ export function AnimateEditor({ studio, item }: RuleFocus) {
                     ))}
                 </select>
             </label>
-            {tool && <MotionControls studio={studio} item={item} part={part} tool={tool} />}
+            {tool && <MotionControls key={part.id} studio={studio} item={item} part={part} tool={tool} />}
         </>
     );
 }
@@ -59,9 +60,14 @@ interface MotionFocus extends RuleFocus {
 }
 
 function MotionControls({ studio, item, part, tool }: MotionFocus) {
+    const [borrowing, borrow] = useState(false);
     const save = (next: ObjectPart) => saveAnimation({ studio, item }, next);
     if (part.hidden || part.locked) {
         return <p>Show and unlock this part in Parts to animate it.</p>;
+    }
+    const canBorrow = !studio.room && !part.clip?.transport && part.ability !== 'Follow turns';
+    if (canBorrow && borrowing) {
+        return <BorrowMovement studio={studio} item={item} part={part} close={() => borrow(false)} />;
     }
     const canFollow = !studio.room && !part.whole && !part.clip && part.ability === 'Manual';
     if (canFollow && tool.turnPreview && tool.part === part.id) {
@@ -92,6 +98,7 @@ function MotionControls({ studio, item, part, tool }: MotionFocus) {
                 : <small>Place your creation to draw a path.</small>)}
             <small>Choose a motion or use Parts to select a tail, wing or wheel.</small>
 
+            {canBorrow && <button onClick={() => borrow(true)}>Borrow movement</button>}
             {canFollow && (
                 <button
                     onClick={() =>
@@ -137,7 +144,7 @@ function GestureReview({ studio, item, part, tool }: MotionFocus) {
                         ? 'Drag left or right to turn ' + part.name + '. Tap Replay recording to see it loop.'
                         : 'Drag across the view to move left, right, up or down. Use Front for the closest match.'}
                 </p>
-                {clip && <RecordingPreview studio={studio} clip={clip} part={part} save={save} />}
+                {clip && <RecordingPreview studio={studio} clip={clip} part={part} />}
                 <div className="row">
                     <button className="primary" disabled={!clip} onClick={keep}>Keep recording</button>
                     <button onClick={close}>Discard recording</button>
