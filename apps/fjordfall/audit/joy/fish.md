@@ -66,3 +66,18 @@ Review moved the transient drag into a ref scoped to this preview so a
 pointer move no longer constructs a play session. Only release changes
 the proposed position in history. Confirming uses the existing guarded
 save. Actual touch comfort and first-time discovery remain unmeasured.
+
+## Rotation
+
+The original build failed the shore skyline test on 390 × 844. The fish
+controls started 60 pixels from the top and covered the skyline. In our
+first interactive placement pass the sticky confirmation also covered
+Try a dive at 320 × 568 and Pause preview at 568 × 320. A focused test
+checked centre-point hits before scrolling. With the tools beside the
+preview in landscape and both dive choices sharing a row, all ten
+WebKit and Chromium runs passed, including the earlier skyline test.
+
+![Placement on a small phone](placement320.jpg)
+![The same preview after rotating](placement568.jpg)
+![Actions below the swimmer](live320.jpg)
+![The same actions above the swimmer in landscape](live568.jpg)

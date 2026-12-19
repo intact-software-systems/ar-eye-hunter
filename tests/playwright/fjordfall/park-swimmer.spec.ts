@@ -75,3 +75,28 @@ test('try a dive before committing and undo just the newly released fish from sh
     await button(page, 'Redo').click();
     expect((await worldFile(page)).world.objects[0].swim?.route[0].depth).toBe(.32);
 });
+
+test('keep dive and confirmation within reach while rotating the placement preview', async ({ page }) => {
+    await page.goto('/#studio');
+    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Swim', 'Choose world', 'Archipelago']) {
+        await button(page, name).click();
+    }
+    for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }, { width: 844, height: 390 }]) {
+        await page.setViewportSize(viewport);
+        await expect(page.getByLabel('Move fish in water')).toBeInViewport({ ratio: .99 });
+        for (const name of ['Pause preview', 'Try a dive', 'Set swim path', 'Release fish']) {
+            const action = button(page, name);
+            await expect(action).toBeInViewport({ ratio: .99 });
+            const box = (await action.boundingBox())!;
+            expect(box.height).toBeGreaterThanOrEqual(44);
+            expect(
+                await action.evaluate((button) => {
+                    const { left, top, width, height } = button.getBoundingClientRect();
+                    return button.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+                }),
+                name
+            ).toBe(true);
+        }
+        await picture(page, 'lake-' + viewport.width);
+    }
+});

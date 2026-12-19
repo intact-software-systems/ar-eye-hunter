@@ -189,12 +189,18 @@
     }
 }
 
+@media (orientation: portrait) and (min-height: 520px) {
+    .play .hud.swim-actions {
+        top: 63%;
+    }
+}
+
 @media (orientation: landscape) and (max-width: 700px) {
     .play .hud.swim-actions {
-        top: max(60px, calc(env(safe-area-inset-top) + 52px));
-        right: max(8px, env(safe-area-inset-right));
+        left: calc(156px + env(safe-area-inset-left));
+        right: calc(60px + env(safe-area-inset-right));
         transform: none;
-        max-width: calc(100% - 16px);
+        max-width: none;
     }
 }
 

@@ -30,39 +30,48 @@ export function SwimRelease(
     function release(play: boolean) {
         void releaseCreation(studio, { destination, world, source, model: item, item: fish, play });
     }
+    const path = (
+        <SwimPath
+            editing={drawingLoop}
+            setEditing={setDrawingLoop}
+            fish={fish}
+            route={routes.route}
+            change={(points) => routes.change(points, history)}
+            undo={routes.undo}
+        />
+    );
     return (
         <>
-            <ReleaseControls
-                world={world}
-                history={history}
-                change={(positions) => routes.move(destination, positions)}
-                chooseArea={typeof destination === 'string' ? undefined : () => chooseArea(destination)}
-            />
-            {!drawingLoop && !routes.route.length && (
-                <button
-                    onClick={() => {
-                        routes.change([{ x: fish.x, z: fish.z, depth: .32 }], history);
-                        setDrawingLoop(true);
-                    }}
-                >
-                    Try a dive
-                </button>
-            )}
-            <SwimPath
-                editing={drawingLoop}
-                setEditing={setDrawingLoop}
-                fish={fish}
-                route={routes.route}
-                change={(points) => routes.change(points, history)}
-                undo={routes.undo}
-            />
-            <span>Preview · {world.name} · {fish.swim.mode}</span>
-            <small>
-                {destination === view.world
-                    ? 'Release starts on shore. Place opens Build. Your original stays in Create.'
-                    : 'Release starts on shore. Place opens Build. Your original stays in ' + view.world.name + '.'}
-            </small>
-            {!!fish.disabledRules?.length && <small role="status">Reconnect missing rule targets in Build.</small>}
+            <div className="water-tools">
+                <ReleaseControls
+                    world={world}
+                    history={history}
+                    change={(positions) => routes.move(destination, positions)}
+                    chooseArea={typeof destination === 'string' ? undefined : () => chooseArea(destination)}
+                />
+                {drawingLoop ? path : (
+                    <div className="dive-actions">
+                        {!routes.route.length && (
+                            <button
+                                onClick={() => {
+                                    routes.change([{ x: fish.x, z: fish.z, depth: .32 }], history);
+                                    setDrawingLoop(true);
+                                }}
+                            >
+                                Try a dive
+                            </button>
+                        )}
+                        {path}
+                    </div>
+                )}
+                <span>Preview · {world.name} · {fish.swim.mode}</span>
+                <small>
+                    {destination === view.world
+                        ? 'Release starts on shore. Place opens Build. Your original stays in Create.'
+                        : 'Release starts on shore. Place opens Build. Your original stays in ' + view.world.name + '.'}
+                </small>
+                {!!fish.disabledRules?.length && <small role="status">Reconnect missing rule targets in Build.</small>}
+            </div>
             <div className="release-actions">
                 <button
                     className="primary"

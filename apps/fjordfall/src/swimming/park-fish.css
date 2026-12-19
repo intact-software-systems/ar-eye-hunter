@@ -21,3 +21,32 @@
 }
 dialog.swim-workshop .swim-window:has(.park-fish) { min-height: clamp(200px, 45dvh, 440px); }
 .swim-window:has(.swim-size) .park-fish span { top: 48px; }
+
+.water-tools { display:grid; gap:6px; min-width:0; }
+.dive-actions { display:flex; gap:6px; }
+.dive-actions button { flex:1; font-size:14px; padding:4px; }
+
+@media (max-height:720px) and (orientation:portrait) {
+    dialog.swim-workshop .swim-window:has(.park-fish) { min-height:34dvh; }
+    .water-tools .release-controls output { font-size:13px; }
+}
+
+@media (orientation:landscape) and (min-width:540px) {
+    dialog.swim-workshop[open]:has(.park-fish) {
+        display:grid;
+        grid-template-columns: minmax(0,1fr) minmax(252px,42%);
+        grid-template-rows: auto minmax(0,1fr) auto;
+        height:min(94dvh,600px);
+        gap:6px;
+        padding:8px;
+    }
+    .swim-workshop:has(.park-fish) .workshop-session > .row:first-child,
+    .swim-workshop:has(.park-fish) .release-actions { grid-column: 1/-1; }
+    dialog.swim-workshop .swim-window:has(.park-fish) { min-height:0; }
+    .swim-workshop:has(.park-fish) .water-tools { overflow:auto; align-content:start; }
+    .water-tools .release-controls output { font-size:12px; }
+    .water-tools .release-controls button { padding:2px; font-size:13px; }
+}
+@media (min-width:950px) {
+    .water-tools:has(.release-controls + fieldset) { display:contents; }
+}
