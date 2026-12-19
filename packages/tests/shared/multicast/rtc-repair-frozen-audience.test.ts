@@ -1,0 +1,195 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { newALBroadcastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
+import { resolveALFrozenMulticastAudience } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
+import type { ALAckAlgo } from '@shared/al-contracts/al-policy.ts';
+import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
+
+import type { SessionNextHops } from './rtc-layout-mesh-fixture.ts';
+import {
+    createOriginSnapshot,
+    createRtcOriginOverlayFixture,
+    ORIGIN_ROOM,
+    signRoomNackPayload,
+    useFakeClock,
+    type RtcOriginOverlayFixture
+} from './rtc-origin-overlay-fixture.ts';
+
+import { toTestALNackPayload } from '../../al-control-test-payloads.ts';
+
+type ListedAudienceBySeq = Readonly<Record<number, readonly string[]>>;
+
+/** Seq 2 is listed to `b` alone; seq 1 and seq 3 to `b` and `c`. */
+const SEQ_2_WITHOUT_C: ListedAudienceBySeq = { 1: ['b', 'c'], 2: ['b'], 3: ['b', 'c'] };
+
+/** Seq 2 is listed to `c` alone; seq 1 and seq 3 to `b` and `c`. */
+const SEQ_2_TO_C_ALONE: ListedAudienceBySeq = { 1: ['b', 'c'], 2: ['c'], 3: ['b', 'c'] };
+
+/** The origin reaches `b` directly and `c` only through the relay `r`, which no sequence lists. */
+const C_BELOW_RELAY_R: SessionNextHops = { a: ['b', 'r'], b: ['a'], r: ['a', 'c'], c: ['r'] };
+
+describe('the RTC origin\'s repair of an ungranted ordered room send to a direct neighbour', () => {
+    useFakeClock();
+
+    it.each(['receiver', 'none'] as const)(
+        'sends no copy of a %s sequence to a neighbour its frozen audience leaves out when that neighbour asks for it',
+        async (ack) => {
+            const origin = await createListedTrackOrigin({ ack, audienceBySeq: SEQ_2_WITHOUT_C });
+            const missing = origin.frames[1]!;
+            const sentToCBefore = origin.fixture.channels.c!.sent.length;
+
+            await acceptGapNack(origin.fixture, { fromPeerId: 'c', logicalRecipientPeerId: 'c', revealing: origin.frames[2]! });
+
+            expect(origin.frames.map((frame) => resolveALFrozenMulticastAudience(frame.targets)?.recipientPeerIds)).toEqual([['b', 'c'], ['b'], ['b', 'c']]);
+            expect(readCopiesOf(origin.fixture.channels.c!.sent.slice(0, sentToCBefore), missing)).toEqual([]);
+            expect(readCopiesOf(origin.fixture.channels.c!.sent.slice(sentToCBefore), missing)).toEqual([]);
+        }
+    );
+
+    it.each(['receiver', 'none'] as const)(
+        'repairs a %s sequence to a neighbour its frozen audience holds when that neighbour asks for it',
+        async (ack) => {
+            const origin = await createListedTrackOrigin({ ack, audienceBySeq: SEQ_2_WITHOUT_C });
+            const missing = origin.frames[1]!;
+            const sentToBBefore = origin.fixture.channels.b!.sent.length;
+
+            await acceptGapNack(origin.fixture, { fromPeerId: 'b', logicalRecipientPeerId: 'b', revealing: origin.frames[2]! });
+
+            expect(readCopiesOf(origin.fixture.channels.b!.sent.slice(sentToBBefore), missing)).toHaveLength(1);
+        }
+    );
+});
+
+describe('the RTC origin\'s repair of an ungranted ordered room send through a relay', () => {
+    useFakeClock();
+
+    it.each(['receiver', 'none'] as const)(
+        'sends the relay no copy of a %s sequence for a recipient below it that the sequence\'s frozen audience leaves out',
+        async (ack) => {
+            const origin = await createListedTrackOrigin({ ack, audienceBySeq: SEQ_2_WITHOUT_C, nextHops: C_BELOW_RELAY_R });
+            const missing = origin.frames[1]!;
+            const sentToRBefore = origin.fixture.channels.r!.sent.length;
+
+            await acceptGapNack(origin.fixture, { fromPeerId: 'r', logicalRecipientPeerId: 'c', revealing: origin.frames[2]! });
+
+            expect(readCopiesOf(origin.fixture.channels.r!.sent.slice(0, sentToRBefore), missing)).toEqual([]);
+            expect(readCopiesOf(origin.fixture.channels.r!.sent.slice(sentToRBefore), missing)).toEqual([]);
+        }
+    );
+
+    it.each(['receiver', 'none'] as const)(
+        'repairs a %s sequence through the relay for a recipient below it that the sequence\'s frozen audience holds',
+        async (ack) => {
+            const origin = await createListedTrackOrigin({ ack, audienceBySeq: SEQ_2_TO_C_ALONE, nextHops: C_BELOW_RELAY_R });
+            const missing = origin.frames[1]!;
+            const sentToRBefore = origin.fixture.channels.r!.sent.length;
+
+            await acceptGapNack(origin.fixture, { fromPeerId: 'r', logicalRecipientPeerId: 'c', revealing: origin.frames[2]! });
+
+            expect(readCopiesOf(origin.fixture.channels.r!.sent.slice(sentToRBefore), missing)).toHaveLength(1);
+        }
+    );
+
+    it('repairs a hop-receipted sequence to the relay asking for its own subtree, which no sequence lists (R-S2c-ii-9)', async () => {
+        const origin = await createListedTrackOrigin({ ack: 'hop', audienceBySeq: SEQ_2_TO_C_ALONE, nextHops: C_BELOW_RELAY_R });
+        const missing = origin.frames[1]!;
+        const sentToRBefore = origin.fixture.channels.r!.sent.length;
+
+        await acceptGapNack(origin.fixture, { fromPeerId: 'r', logicalRecipientPeerId: 'r', revealing: origin.frames[2]! });
+
+        expect(readCopiesOf(origin.fixture.channels.r!.sent.slice(sentToRBefore), missing)).toHaveLength(1);
+    });
+});
+
+interface ListedTrackInput {
+    /** `receiver` and `hop` ask that receipt; `none` asks none, and the track is repaired all the same (6c). */
+    readonly ack: 'receiver' | 'hop' | 'none';
+    readonly audienceBySeq: ListedAudienceBySeq;
+    /** The accepted layout's adjacency; absent, the origin's direct edges to `b` and `c` alone. */
+    readonly nextHops?: SessionNextHops;
+}
+
+interface ListedTrackOrigin {
+    readonly fixture: RtcOriginOverlayFixture;
+    /** The first copy the origin sent of each sequence. */
+    readonly frames: readonly ALMessage[];
+}
+
+interface GapNackInput {
+    readonly fromPeerId: string;
+    readonly logicalRecipientPeerId: string;
+    /** The sequence whose arrival revealed seq 2 missing: the NACK names it. */
+    readonly revealing: ALMessage;
+}
+
+/** The origin `a` has sent seq 1..3 of one ordered at-least-once room track, each listed to its own audience. */
+async function createListedTrackOrigin(input: ListedTrackInput): Promise<ListedTrackOrigin> {
+    const nextHops = input.nextHops ?? { a: ['b', 'c'] };
+    const fixture = createRtcOriginOverlayFixture({
+        snapshot: createOriginSnapshot([...new Set(['a', 'b', 'c', ...Object.keys(nextHops)])], 4),
+        nextHopPeerIds: nextHops.a!,
+        nextHopsBySessionId: input.nextHops
+    });
+    const frames: ALMessage[] = [];
+    for (const seq of [1, 2, 3]) {
+        const admitted = await fixture.manager.enqueueLegIfAbsent(createListedFrame(seq, input), 'hold');
+        await vi.advanceTimersByTimeAsync(0);
+        expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
+        frames.push(readFirstCopy(fixture, admitted.message));
+    }
+    return { fixture, frames };
+}
+
+function createListedFrame(seq: number, input: ListedTrackInput): ALMessage {
+    const frame = newALBroadcastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: 'a',
+        route: { topicId: 'chat', resourceId: `listed-${seq}`, contextId: ORIGIN_ROOM.groupId },
+        scope: 'room',
+        typeId: 'chat.message.v1',
+        resource: { text: `listed ${seq}` },
+        options: {
+            ack: input.ack === 'none' ? 'none' : 'all-logical-recipients',
+            reliability: 'at-least-once',
+            ttlMs: 30_000,
+            traceId: `trace-listed-${seq}`,
+            groupRef: ORIGIN_ROOM,
+            recipientPeerIds: input.audienceBySeq[seq],
+            ordering: { orderingKey: 'listed-track', seq }
+        }
+    });
+    return input.ack === 'hop' ? { ...frame, qos: { ...frame.qos, ack: { algo: 'hop' satisfies ALAckAlgo } } } : frame;
+}
+
+function readFirstCopy(fixture: RtcOriginOverlayFixture, message: ALMessage): ALMessage {
+    const copy = Object.values(fixture.channels).flatMap((channel) => readCopiesOf(channel.sent, message))[0];
+    if (copy === undefined) {
+        throw new Error(`The origin sent no copy of ${message.id.msgId}`);
+    }
+    return copy;
+}
+
+function readCopiesOf(sent: readonly ALMessage[], message: ALMessage): readonly ALMessage[] {
+    return sent.filter((copy) => copy.id.msgId === message.id.msgId);
+}
+
+/** A gap NACK `fromPeerId` sends the origin, naming `revealing` and asking seq 2: the origin must not trust it. */
+async function acceptGapNack(fixture: RtcOriginOverlayFixture, input: GapNackInput): Promise<void> {
+    const { fromPeerId, revealing } = input;
+    await fixture.manager.acceptControlMessage(newALNackControlMessage(
+        { v: 4, msgId: `gap-from-${fromPeerId}`, senderId: fromPeerId, ts: Date.now(), traceId: revealing.id.traceId },
+        await signRoomNackPayload(toTestALNackPayload({
+            msgId: revealing.id.msgId,
+            fromPeerId,
+            toPeerId: 'a',
+            logicalRecipientPeerId: input.logicalRecipientPeerId,
+            reason: 'gap',
+            observedAtEpochMs: Date.now(),
+            orderingKey: toALOrderingTrackKey(revealing),
+            expectedSeq: 2,
+            missingRanges: [{ from: 2, to: 2 }]
+        }))
+    ));
+    await vi.advanceTimersByTimeAsync(100);
+}
