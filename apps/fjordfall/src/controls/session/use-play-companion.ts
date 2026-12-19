@@ -6,6 +6,8 @@ import {
     useSyncExternalStore,
     type RefObject
 } from 'react';
+import type { ExplorerGesture } from '../../play/explorer-gesture.ts';
+import type { CompanionTrick } from '../../world/companion-choice.ts';
 
 import { adventureFor } from '../../games/create-adventure.ts';
 import type { RoutineStop } from '../../play/companion-routine.ts';
@@ -47,6 +49,25 @@ export function usePlayCompanion(session: CompanionSession) {
     useRoutines(session, allowed && !adventure, memory);
     useGarden(session, allowed && !adventure, memory);
     const present = !!visitor;
+    const [lesson, offer] = useState<CompanionTrick>();
+    const watching = allowed && !adventure && session.onFoot && visitor && travelling && !waitingForWater;
+    useEffect(() => {
+        offer(undefined);
+    }, [bond, world, reset, watching, visitor]);
+    useEffect(() => {
+        if (watching && visitor && lesson) {
+            return scene.introduceFriends({
+                id: visitor,
+                reaction: 'Bounce',
+                exchange: { resident: false, trick: lesson }
+            }, () => {});
+        }
+    }, [watching, visitor, scene, lesson]);
+    function demonstrate(name: ExplorerGesture) {
+        if (watching) {
+            offer({ name, moves: name === 'Wave' ? ['Wiggle'] : name === 'Celebrate' ? ['Hop', 'Spin'] : ['Hop'] });
+        }
+    }
     const waiting = !!travelling && preference === 'Swim' && waitingForWater && !!drawing;
     const encounter = companionEncounter({
         travelling: !!travelling,
@@ -73,6 +94,12 @@ export function usePlayCompanion(session: CompanionSession) {
     const status = companionStatus({ bond, busy, present, waiting });
     return {
         adventure,
+        demonstrate,
+        lesson: watching && (bond.tricks?.length ?? 0) < 3 &&
+                !bond.tricks?.some((trick) => trick.name.toLowerCase() === lesson?.name.toLowerCase())
+            ? lesson
+            : undefined,
+        dismissLesson: () => offer(undefined),
         bond,
         friends: memory.friends,
         onFoot: session.onFoot,

@@ -165,7 +165,7 @@ export class CompanionRoutine {
             if (!this.place.post) {
                 this.startLap(position);
                 if (this.place.personality) {
-                    this.rest = Math.round(2 / step);
+                    this.rest = Math.round((mood === 'Explore' ? .4 : 2) / step);
                 }
                 return;
             }
@@ -177,7 +177,7 @@ export class CompanionRoutine {
             this.rest = Math.round(4 / step);
         }
         else if (this.index === this.stops.length - 1) {
-            this.rest = Math.round(2 / step);
+            this.rest = Math.round((mood === 'Explore' ? .4 : 2) / step);
         }
     }
 

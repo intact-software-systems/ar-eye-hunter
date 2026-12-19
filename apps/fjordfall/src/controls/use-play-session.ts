@@ -5,6 +5,7 @@ import {
     useRef,
     useState
 } from 'react';
+import { harmless } from '../scene/neighbour-toy.ts';
 
 import type { TravelForm } from '../abilities/travel-design.ts';
 import type { WorldEffectControl } from '../abilities/world-effect.ts';
@@ -172,12 +173,20 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
             );
             const personality = friend.bond.personality ?? 'Curious';
             const play = solo.current;
+            const game = friend.bond.game;
+            const favourite = game?.world === friend.world.id
+                ? friend.world.objects.find((item) =>
+                    item.id === game.toy && harmless(item) &&
+                    !friend.friends.some((peer) => peer.world === game.world && peer.object === item.id)
+                )?.id
+                : undefined;
             return scene.noticeInventions(visitor, {
+                favourite,
                 neighbours: neighbours.map((peer) => peer.object),
                 personality,
                 inspect: (target, id) => {
                     const toy = target && friend.world.objects.find((item) => item.id === target);
-                    inviteOver(toy ? 'Come see ' + toy.name : '');
+                    inviteOver(toy ? (target === favourite ? 'Let’s play with ' : 'Come see ') + toy.name : '');
                     const peer = neighbours.find((other) =>
                         other.object === id && !other.house && other.personality !== 'Shy' &&
                         (other.movement ?? 'Ground') === 'Ground'
@@ -204,6 +213,10 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
         hud: invitation && !hud.message ? { ...hud, message: invitation } : hud,
         resident,
         ...createPlayActions(solo, input, props),
+        gesture: (name: ExplorerGesture) => {
+            solo.current?.gesture(name);
+            friend?.demonstrate(name);
+        },
         restart: () => setReset((value) => value + 1)
     };
 }
@@ -232,7 +245,6 @@ function createPlayActions(
     return {
         become: (item: WorldObject | undefined) => solo.current?.become(item) ?? false,
         currentForm: () => solo.current?.form,
-        gesture: (name: ExplorerGesture) => solo.current?.gesture(name),
         selectShot: (shot: TripShot, subject?: string) => solo.current?.tripCamera.select(shot, subject),
         changeEffect,
         rope: (action: RopeAction) => solo.current?.pulley.use(action),

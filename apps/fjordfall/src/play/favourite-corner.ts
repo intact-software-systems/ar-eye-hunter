@@ -58,7 +58,7 @@ export function outingMood(
     const rain = terrain.weather === 'Rain' || terrain.weather === 'Snow' ||
         (terrain.weather === 'Showers' && seconds % 24 < 6);
     if (rain) {
-        return place.personality === 'Brave' ? undefined : 'Shelter';
+        return place.personality === 'Playful' ? 'Explore' : place.personality === 'Brave' ? undefined : 'Shelter';
     }
     if (terrain.dayCycleMinutes && terrain.season !== 'Summer' && place.personality !== 'Playful') {
         const phase = (seconds / (terrain.dayCycleMinutes * 60) + (terrain.night ? .5 : 0)) % 1;

@@ -125,6 +125,7 @@ export function CompanionMenu(props: CompanionMenuProps) {
         <>
             <button
                 ref={paw}
+                aria-description={state.lesson ? 'Remember ' + state.lesson.name + '?' : undefined}
                 aria-label="My companion"
                 title="My companion"
                 aria-haspopup="dialog"
@@ -132,6 +133,7 @@ export function CompanionMenu(props: CompanionMenuProps) {
             >
                 <PawPrint />
                 {state.waiting && 'Waiting for water'}
+                {state.lesson && <span role="status">Remember {state.lesson.name}?</span>}
             </button>
             {meeting?.activity
                 ? (
@@ -308,6 +310,24 @@ function CompanionProfile({ state, close, open }: ProfileProps) {
                 ? (
                     <>
                         <CareActions state={state} open={open} />
+                        {state.lesson && (
+                            <div className="row">
+                                <button
+                                    disabled={busy}
+                                    onClick={() => {
+                                        if (state.lesson) {
+                                            void studio.companion.choose({
+                                                ...bond,
+                                                tricks: [...bond.tricks ?? [], state.lesson]
+                                            });
+                                        }
+                                    }}
+                                >
+                                    Remember {state.lesson.name}
+                                </button>
+                                <button disabled={state.busy} onClick={state.dismissLesson}>Skip lesson</button>
+                            </div>
+                        )}
                         {!state.adventure && homeWelcome(bond) && (
                             <button
                                 data-care="welcome"

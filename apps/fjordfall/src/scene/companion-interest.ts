@@ -27,6 +27,7 @@ interface Pause {
 }
 
 export interface Attention {
+    readonly favourite?: string;
     readonly personality: CompanionPersonality;
     readonly inspect: (target?: string, peer?: string) => void;
 }
@@ -153,14 +154,19 @@ export class InventionInterest extends EffectMarks {
                 continue;
             }
             const entry = objects.get(pose.id);
-            if (!entry?.root.visible || !entry.item.parts?.some((part) => !part.whole && !part.hidden)) {
+            if (
+                !entry?.root.visible ||
+                (pose.id !== this.attention?.favourite &&
+                    !entry.item.parts?.some((part) => !part.whole && !part.hidden))
+            ) {
                 continue;
             }
             const range = origin.distanceTo(entry.root.position);
-            const to = range < best && pin(entry, camera);
+            const favourite = pose.id === this.attention?.favourite;
+            const to = range < 6 && (favourite || range < best) && pin(entry, camera);
             if (to) {
                 nearest = { toy: entry, to };
-                best = range;
+                best = favourite ? 0 : range;
             }
         }
         return nearest;

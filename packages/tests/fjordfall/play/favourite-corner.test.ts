@@ -100,3 +100,17 @@ it('a playful friend makes a bigger loop while a shy one stays close to its plac
     expect(lap('Playful')).toBeGreaterThan(lap('Shy'));
     expect(lap('Shy')).toBeGreaterThan(0);
 });
+
+it('plays in rain and snow while a shy neighbour heads home', () => {
+    for (const weather of ['Rain', 'Snow'] as const) {
+        const day = { ...terrain, weather };
+        const target = { x: 4, z: 0 };
+        const here = { x: 2, z: 0 };
+        const playful = new CompanionRoutine(home, { ...target, personality: 'Playful' });
+        const shy = new CompanionRoutine(home, { ...target, personality: 'Shy' });
+        expect(playful.destination(here, day)).toMatchObject(target);
+        expect(shy.destination(here, day)).toBe(home);
+        playful.paused = true;
+        expect(playful.destination(here, day)).toBeUndefined();
+    }
+});

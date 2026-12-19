@@ -8,12 +8,12 @@ import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/cre
 import { disposeTree } from '../../../../apps/fjordfall/src/scene/dispose-tree.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
-function scene() {
+function scene(plain = false) {
     const world = createWorld('cove');
     const sketch = { ...world.sketch, depth: 1, overrides: { 0: 2, 1: 4 } };
     const friend = { ...createObject(world, 'friend', { x: -.6, z: 6 }), sketch };
     const wing = createPart({ id: 'wing', name: 'Wing', blocks: [1], light: '#ffffff' });
-    const toy = { ...friend, id: 'plane', name: 'Plane', x: .6, parts: [wing] };
+    const toy = { ...friend, id: 'plane', name: 'Plane', x: .6, parts: plain ? undefined : [wing] };
     const frame = new SoloPlay({ ...world, objects: [friend, toy] }).advance(0, idleInput);
     const camera = new THREE.PerspectiveCamera(58, 1, .025, 300);
     camera.position.set(0, 1.6, 9);
@@ -200,6 +200,24 @@ it('offers a moving part once to the walker, then cancels on interruption', () =
         expect(events).toEqual(['plane']);
         interest.draw({ ...moving, tick: 85 }, { ...view, busy: true });
         expect(events).toEqual(['plane', undefined]);
+    }
+    finally {
+        dispose();
+    }
+});
+
+it('invites once to a familiar plain toy and releases it on removal', () => {
+    const { interest, frame, view, dispose } = scene(true);
+    const visits: Array<string | undefined> = [];
+    try {
+        interest.attention = { personality: 'Playful', favourite: 'plane', inspect: (id) => visits.push(id) };
+        interest.draw(frame, view);
+        interest.draw({ ...frame, tick: 46 }, view);
+        expect(visits).toEqual(['plane']);
+        view.objects.get('plane')!.root.visible = false;
+        interest.draw({ ...frame, tick: 47 }, view);
+        expect(visits).toEqual(['plane', undefined]);
+        expect(interest.visible).toBe(false);
     }
     finally {
         dispose();
