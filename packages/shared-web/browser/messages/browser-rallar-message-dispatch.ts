@@ -247,7 +247,7 @@ export class BrowserRallarMessageDispatch {
         const ledger = context.middleware.orderedTrackRate;
         const msgId = message.id.msgId;
         const nowMs = context.serverTime.readWorkEpochMs();
-        const mixed = this.trackStorage.readRefusal(message, nowMs);
+        const mixed = this.trackStorage.readRefusal(message);
         if (mixed !== undefined) {
             const rejected = toUnadmittedAdmission(message, { kind: 'refused', reason: 'unsupported', detail: mixed });
             await this.writeOrderedLeg({ ...delivery, canFallback: false }, lifetime, rejected);
@@ -264,7 +264,7 @@ export class BrowserRallarMessageDispatch {
             await this.writeOrderedLeg({ ...delivery, canFallback: false }, lifetime, rejected);
             return;
         }
-        this.trackStorage.setTrack(message, nowMs);
+        this.trackStorage.setTrack(message);
 
         try {
             await this.writeOrderedLeg(delivery, lifetime, refusal);
@@ -382,6 +382,7 @@ export class BrowserRallarMessageDispatch {
             cause: admitted.verdict.cause
         };
         const volatile = toVolatileALMessage(delivery.message);
+        this.trackStorage.setDowngraded(delivery.message);
         const failure = this.readCaptureFailure(delivery);
         if (!lifetime.isOpen()) {
             return undefined;

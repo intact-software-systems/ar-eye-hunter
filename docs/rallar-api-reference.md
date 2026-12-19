@@ -2715,8 +2715,11 @@ whether a track is stored at its receivers: a receiver keeps `local-inbox`
 copies and every other durability's apart, so the page's first room send on a
 track decides, and a later room send of the page on the track whose
 `local-inbox` setting differs is refused the same way, before any carrier, with
-no sequence taken. The page holds this in memory until the track's latest send
-expires; a reload or another tab of the session starts without it. Two room
+no sequence taken. The page holds this in memory for its whole life, since a
+receiver keeps its record of a track an hour past its last copy; past 256
+tracks the oldest track's setting is forgotten. A first send that missing
+storage downgrades to memory fixes its track as unstored, as it was sent. A
+reload or another tab of the session starts without the page's settings. Two room
 channels of one room that differ in it share the room's default key when an
 RTC send states `seq` alone: give one its own `orderingKey`. An application
 that numbers a send outside a room is not checked; its receivers hear a mix out of

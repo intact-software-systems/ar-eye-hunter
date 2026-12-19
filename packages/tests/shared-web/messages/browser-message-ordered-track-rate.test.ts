@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { BrowserALStorageAvailability } from '@shared-web/browser/al-runtime/browser-al-storage-availability.ts';
 import type { RallarMessageHandle, RallarTypedMessageSendOptions } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar-facade-contract.ts';
 import type { RallarRoomMessageChannelDefinition } from '@shared-web/browser/rallar-messages.ts';
@@ -77,7 +78,8 @@ const CHAT_DEFINITION: RallarRoomMessageChannelDefinition = {
 const STORED_CHAT_DEFINITION: RallarRoomMessageChannelDefinition = {
     ...CHAT_DEFINITION,
     typeId: 'room.chat.stored.v1',
-    durability: 'local-inbox'
+    durability: 'local-inbox',
+    onStorageUnavailable: 'volatile'
 };
 
 /** A world send takes a topic outside `room.`. */
@@ -115,7 +117,10 @@ async function openOrderedTrackWsClient(orderedTrackRate: ALOrderedTrackRate) {
 }
 
 /** Both carriers charge the one ledger, as a connect's WS client and RTC overlay do, and log each admission. */
-async function openOrderedTrackFixture(allowImplicitUserTopics = true): Promise<OrderedTrackFixture> {
+async function openOrderedTrackFixture(
+    allowImplicitUserTopics = true,
+    storageAvailability?: BrowserALStorageAvailability
+): Promise<OrderedTrackFixture> {
     const orderedTrackRate = new ALOrderedTrackRate(AL_ORDERED_TRACK_RATE_LIMITS);
     const snapshot = createOriginSnapshot([SESSION_ID, 'b', 'c'], 4);
     setRallarFacadeRoomSnapshots([snapshot]);
@@ -140,7 +145,8 @@ async function openOrderedTrackFixture(allowImplicitUserTopics = true): Promise<
             webSocketQueueBox: {
                 enqueueOutboxIfAbsent: async (message) => record('ws', await ws.enqueueOutboxIfAbsent(message))
             },
-            orderedTrackRate
+            orderedTrackRate,
+            ...(storageAvailability === undefined ? {} : { storageAvailability })
         }
     });
     const facade = createRallarTestFacade();
@@ -375,17 +381,68 @@ describe('two room channels of one room whose receivers store one and not the ot
         );
     });
 
-    it('lets another key, or the track once its last send expired, take the other setting', async () => {
+    it('lets another key take the other setting', async () => {
+        const carriers = await openOrderedTrackFixture();
+        await (await carriers.sendStored('ws', 'one')).wait({ until: AL_DELIVERY_ADMITTED_STATES });
+
+        const otherKey = await carriers.send('ws', 'other key', { orderingKey: 'cursor' });
+
+        expect((await otherKey.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
+    });
+
+    it('keeps the setting while a longer-lived send lives, though a later shorter-lived one expired', async () => {
+        const carriers = await openOrderedTrackFixture();
+        for (const [text, ttlMs] of [['long', 60_000], ['short', 1_000]] as const) {
+            await (await carriers.sendStored('ws', text, { orderingKey: 'chat', ttlMs })).wait({ until: AL_DELIVERY_ADMITTED_STATES });
+        }
+
+        await vi.advanceTimersByTimeAsync(2_000);
+        const mixed = await carriers.send('ws', 'mixed');
+
+        expect((await mixed.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle).toMatchObject({
+            state: 'rejected',
+            evidence: { failure: { kind: 'refused', reason: 'unsupported' } }
+        });
+    });
+
+    it('keeps the setting for the life of the page, past the expiry of every send of the track', async () => {
+        // A receiver keeps its record of the track an hour after its last write, so a switch after the sends expired
+        // would still mix that record.
         const carriers = await openOrderedTrackFixture();
         await (await carriers.sendStored('ws', 'one', { orderingKey: 'chat', ttlMs: 1_000 })).wait({
             until: AL_DELIVERY_ADMITTED_STATES
         });
 
-        const otherKey = await carriers.send('ws', 'other key', { orderingKey: 'cursor' });
-        await vi.advanceTimersByTimeAsync(1_001);
-        const expired = await carriers.send('ws', 'expired');
+        await vi.advanceTimersByTimeAsync(2 * 60 * 60_000);
+        const mixed = await carriers.send('ws', 'after expiry');
 
-        expect((await otherKey.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
-        expect((await expired.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
+        expect((await mixed.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle).toMatchObject({
+            state: 'rejected',
+            evidence: { failure: { kind: 'refused', reason: 'unsupported' } }
+        });
+    });
+
+    it('fixes a track whose first send was downgraded for missing storage as unstored, which it was sent as', async () => {
+        const storage = new BrowserALStorageAvailability({
+            initial: { kind: 'unavailable', reason: { cause: 'missing', detail: 'No IndexedDB.' } },
+            requestPersist: undefined,
+            storage: () => {}
+        });
+        const carriers = await openOrderedTrackFixture(true, storage);
+        const downgraded = await carriers.sendStored('ws', 'downgraded');
+        expect((await downgraded.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
+        storage.availability.accept({ kind: 'available' });
+
+        const stored = await carriers.sendStored('ws', 'stored');
+        const unstored = await carriers.send('ws', 'unstored');
+
+        expect((await stored.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle).toMatchObject({
+            state: 'rejected',
+            evidence: { failure: { kind: 'refused', reason: 'unsupported' } }
+        });
+        expect((await stored.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.evidence.reason).toContain(
+            `Ordering track chat:${SESSION_ID}:0 carries unstored sends; a stored (local-inbox) send cannot join it`
+        );
+        expect((await unstored.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
     });
 });
