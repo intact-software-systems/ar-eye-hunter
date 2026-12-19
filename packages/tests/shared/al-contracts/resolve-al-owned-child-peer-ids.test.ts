@@ -47,6 +47,10 @@ describe('the children a peer owns for a multicast frozen to its recipients', ()
         expect(resolveRelayChildren(['b1', 'unplaced'])).toEqual(['b']);
     });
 
+    it('keeps a direct child that is a recipient, and no other, when its layout does not place another (F1)', () => {
+        expect(resolveRelayChildren(['b', 'unplaced'])).toEqual(['b']);
+    });
+
     it('keeps none when its layout places none of the recipients (F1)', () => {
         expect(resolveRelayChildren(['unplaced'])).toEqual([]);
     });
