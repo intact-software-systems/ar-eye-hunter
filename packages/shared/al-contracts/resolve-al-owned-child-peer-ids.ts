@@ -132,8 +132,8 @@ function toALOverlapAdjacency(
 
 /**
  * One layout's children for a frozen multicast: every ownable neighbour without an adjacency, else those its adjacency
- * leads to a recipient; absent when this peer is no recipient and none of them does, which leaves the fallback to the
- * caller.
+ * leads to a recipient; absent when this peer is no recipient and none of them leads to one the adjacency places,
+ * which leaves the fallback to the caller. A recipient the adjacency does not place waits for a layout that does.
  */
 function resolveALLayoutPrunedPeerIds(
     layout: ALLayoutChildCandidates,
@@ -144,7 +144,10 @@ function resolveALLayoutPrunedPeerIds(
         return ownablePeerIds;
     }
     const towardRecipients = resolveALChildPeerIdsTowardRecipients(ownablePeerIds, adjacency, recipientPeerIds);
-    return towardRecipients.length > 0 || recipientPeerIds.includes(adjacency.selfPeerId)
+    const placesAnotherRecipient = recipientPeerIds.some((peerId) =>
+        peerId !== adjacency.selfPeerId && Object.hasOwn(adjacency.nextHopsBySessionId, peerId)
+    );
+    return towardRecipients.length > 0 || recipientPeerIds.includes(adjacency.selfPeerId) || !placesAnotherRecipient
         ? towardRecipients
         : undefined;
 }
@@ -191,15 +194,16 @@ export function resolveALUpstreamPeerId(
 
 /**
  * The children whose subtree, rooted away from this peer over the adjacency the caller passes, holds one of the
- * recipients; none when this peer is every recipient. Without an adjacency, or with a recipient the adjacency does not
- * place, every child stays: the layout cannot prove that a pruned subtree holds none of them.
+ * recipients; none when this peer is every recipient. A recipient the adjacency does not place is in no subtree, so
+ * no child is kept for it alone (F1). Without an adjacency every child stays: nothing proves that a pruned subtree
+ * holds none of them.
  */
 export function resolveALChildPeerIdsTowardRecipients(
     childPeerIds: readonly string[],
     adjacency: ALOverlayAdjacency | undefined,
     recipientPeerIds: readonly string[]
 ): readonly string[] {
-    if (adjacency === undefined || !isEveryALRecipientPlaced(adjacency, recipientPeerIds)) {
+    if (adjacency === undefined) {
         return childPeerIds;
     }
     const recipients = new Set(recipientPeerIds);

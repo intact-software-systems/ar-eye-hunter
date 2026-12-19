@@ -91,6 +91,7 @@ import {
     type RtcCarrierGapAdmission,
     type RtcOutboundCarrierAvailability
 } from './compute-rtc-outbound-carrier-availability.ts';
+import { RTC_STORED_SEND_STAGES, type RtcOutgoingPlanStage } from './dispatch-plan/rtc-outgoing-plan-stage.ts';
 import { toRtcNoRouteDispatchPlan } from './dispatch-plan/to-rtc-no-route-dispatch-plan.ts';
 import {
     toRtcCarrierGapHeldDispatchPlan,
@@ -103,6 +104,7 @@ import {
     toRtcTargetedRepairDispatchPlan,
     toRtcTargetedRepairRefusalPlan
 } from './dispatch-plan/to-rtc-targeted-repair-dispatch-plan.ts';
+import { toRtcUnplacedAudienceHold } from './dispatch-plan/to-rtc-unplaced-audience-hold.ts';
 import { isRtcEnqueueBreakerSuccess } from './is-rtc-enqueue-breaker-success.ts';
 import {
     OverlayMulticastDispatchPlan,
@@ -150,12 +152,6 @@ import {
     planRtcFailedPeerRepair,
     toRtcRetriedCopyRetransmission
 } from './web-rtc-overlay-missing-recipient-repair.ts';
-
-/** Which plan of the session's own message this is; only a new admission's plan reads backpressure (D184). */
-type RtcOutgoingPlanStage = 'admission' | 'dequeue' | 'replan' | 'hand-over';
-
-/** The plans that re-send a stored own message: each re-reads its publish grant (S3-R8); none states hop acceptance. */
-const RTC_STORED_SEND_STAGES: ReadonlySet<RtcOutgoingPlanStage> = new Set(['replan', 'dequeue']);
 
 type RtcOutboundCarrierHooks = Pick<
     ALOutboundMessageRuntime.Dependencies<ALOutboundTransportMessage>,
@@ -973,11 +969,12 @@ export class WebRtcOverlayMulticastManager {
         stage: RtcOutgoingPlanStage
     ): ALOutboundDispatchPlan<ALOutboundTransportMessage> {
         const multicaster = this.getOrCreateMulticaster(context.overlayId);
+        const selfPeerId = this.connectionService.input.sessionId;
         const qos = resolveALQosNormalizationInput(
             msg,
             {
                 direction: 'outbound',
-                selfPeerId: this.connectionService.input.sessionId,
+                selfPeerId,
                 connectedPeerIds: this.connectionService.readyPeerIdsForLane(),
                 groupMemberPeerIds: readGroupMemberSessionIds(context.room),
                 overlayNeighborPeerIds: context.overlay.nextHopSessionIds
@@ -994,8 +991,11 @@ export class WebRtcOverlayMulticastManager {
         const planned = stage === 'admission' && this.decideBackpressure(msg, plan)
             ? multicaster.createOriginatingPlan(msg, context, { ...qos, live: { ...qos.live, backpressured: true } })
             : plan;
+        const hold = toRtcUnplacedAudienceHold({ msg, plan: planned, overlay: context.overlay, selfPeerId, stage });
         return {
-            ...this.planOutboundDispatch(msg, planned),
+            ...hold?.fold((reason) => {
+                throw new NotReadyException(50, reason);
+            }, (held) => held) ?? this.planOutboundDispatch(msg, planned),
             hopAcceptance: toRtcPlannedHopAcceptance(acceptance, planned.handlingPlan.forwarding.nextHopPeerIds)
         };
     }
