@@ -1,6 +1,6 @@
 # ALM tab signal and upgrade rehearsal (C1, G5)
 
-Status: evidence phase. Branched from `main` `c3bc711240` on 2026-12-19. The pull request is the delivery record.
+Status: rulings in (D1116); building slice 1. Branched from `main` `c3bc711240` on 2026-12-19. The pull request is the delivery record.
 
 ## What the readiness plan asks
 
@@ -58,20 +58,44 @@ is rehearsed once ... Not run").
 4. **G5, the rehearsal.** Not run (`docs/rallar-alm-upgrade-rule.md`, "The rehearsal", empty table). The signal can be
    seen in a rehearsal only when the _previous_ build already has C1-b, so the rehearsal follows C1-b on `main`.
 
-## Questions for the maintainer (sent 2026-12-19, not answered)
+## Rulings (D1116, 2026-12-19)
 
-C1-Q2 and C1-Q3, named in #1144's follow-up, have no record of wording or answer, so they are asked fresh:
+C1-Q2 and C1-Q3, named in #1144's follow-up, have no record of wording or answer, so they were asked fresh. Each
+question was asked on its own; the full drafted options and costs are in D1116.
 
-- Q1. Which server build counts as a change: later-committed and different (recommended), any difference, or a change
-  since the page's first sample.
-- Q2. What the page does: a public signal the app acts on (recommended), a platform reload, or a signal plus refused
-  sends.
-- Q3. How a page knows its own build: a build-time define of `RALLAR_BUILD_ID` and
-  `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS` (recommended), a fetched `build.json`, or none.
-- Q4. A database reclaimed under an open page: a storage failure `superseded` plus the reload signal (recommended), the
-  failure value only, or keep it thrown.
-- Q5. The rehearsal: local and scripted after C1-b is on `main`, plus a hosted row at the next real deploy
-  (recommended); hosted only; or local in this pull request from two cuts of this branch.
+- Q1, which server build counts: "Server build is newer (Recommended)". A server build different from the page's and
+  committed later; `null` on either side never signals.
+- Q2, what happens: "Signal the app (Recommended)". A signal on a public port, once per server build; the app decides
+  when to reload; messaging keeps running; the platform's own apps reload on it at a safe point.
+- Q3, the page's own build: "Baked in at build time (Recommended)". A Vite define of `RALLAR_BUILD_ID` and
+  `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS` in all six apps and both deploy paths; a local build bakes in nothing.
+- Q4, a database reclaimed under an open page: "Storage failure plus reload signal (Recommended)". Storage failure
+  cause `superseded` on the `storage` port, and the same reload signal with reason `storage-reclaimed`.
+- Q5, the rehearsal: "Local script after merge, then hosted row (Recommended)". Not built in #1205.
 
 Not asked: how long a blocked upgrade waits. The runtime closes its connection on `versionchange`
 (`open-indexed-db.ts:151`), and a blocked reclaim is refused at once and retried (C2, ruled).
+
+## Slices
+
+1. **C1-c, the page's own build.** Each of the six apps' Vite builds defines the build from the two variables;
+   `deploy.yml` and the Hetzner SPA build pass them from the checkout; absent, the page states none.
+2. **C1-b, read and compare; the signal port.** The browser's clock samples read `build`; the page compares it with its
+   own (Q1) and states the signal once per server build on a public port (Q2). The platform's own apps reload on it at a
+   safe point. Public API snapshots and bundle-boundary checks.
+3. **The storage case.** `ALStorageSchemaMismatchError` at a document that opened the database before is a storage
+   failure `superseded` (Q4), stated on the `storage` port, and raises the reload signal with reason
+   `storage-reclaimed`. The two evidence tests flip.
+4. **Documents.** The upgrade rule's rule 3 and "What an application developer does", the API reference, the limits
+   page's "Removed by" lines; this plan entry is removed or reduced to the G5 follow-up before the candidate is
+   reported.
+
+## Follow-up: G5, the rehearsal (ruled Q5; its own pull request after #1205 merges)
+
+A script runs two local builds against one database: previous = `main` with C1-b, new = a later commit that also bumps
+`AL_ADMISSION_SCHEMA_ID`, both started with their own `RALLAR_BUILD_ID` and `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`. It
+starts the previous API and SPA, opens pages in Chromium and WebKit (Firefox noted), stops them, starts the new build on
+the same ports and database, and records: the open page's reload signal (server build newer), the reclaim when a new
+page opens and the old page's `superseded` with `storage-reclaimed`, and what the limits page lists under "Upgrade
+skew". The result is a row in the upgrade rule's rehearsal table. Then the maintainer records one row from the next real
+Hetzner deploy.

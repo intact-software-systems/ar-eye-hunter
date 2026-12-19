@@ -4838,3 +4838,42 @@ The question and its options, word for word as put to the maintainer:
 >   2. "(b) Re-plan on duplicate"
 >   3. "(c) Leave it"
 > - Answer: "(a) One transaction (Recommended)".
+
+### D1116
+
+- Date: 2026-12-19
+- Status: In force
+- Other entries: decision 5 of `plans/active/alm-v1-production-readiness.md` (2026-11-27); C1-Q1 (2026-12-09, #1144).
+- Question: how an open tab is told to reload (C1) and how the upgrade rule is rehearsed (G5). Five questions, each
+  put on its own. C1-Q2 and C1-Q3, named in #1144's follow-up, have no recorded wording or answer, so they were asked
+  fresh as Q1 to Q3.
+- Options and decision, per question:
+  - Q1, which server build counts as "the platform changed under this page": "A. A server build different from the
+    page's and committed later (Recommended)", "B. Any server build different from the page's, rollbacks included",
+    "C. A server build different from the first one this page saw". Answer: "Server build is newer (Recommended)"
+    (A). A build of `null`, on either side, never signals.
+  - Q2, what happens when the page learns it is out of date: "A. The platform states a signal on a public port, once
+    per server build, and the app decides when to reload; ALM keeps running meanwhile (Recommended)", "B. The
+    platform reloads the page itself", "C. A signal as in A, and the platform refuses new ALM sends ('superseded')
+    until the reload". Answer: "Signal the app (Recommended)" (A). The platform's own apps reload on it at a safe
+    point.
+  - Q3, how a page knows its own build: "A. Each app's build bakes in the build at build time, as a Vite define of
+    the same two values the API is given (`RALLAR_BUILD_ID`, `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`) (Recommended)",
+    "B. The build writes a static build.json beside the page, and the page fetches it at startup", "C. No page
+    build". Answer: "Baked in at build time (Recommended)" (A): all six apps and both deploy paths (`deploy.yml` and
+    the Hetzner rollout); a local build bakes in nothing.
+  - Q4, what an open page does when a tab of another build empties its ALM database under it: "A. Answer it as a
+    storage failure with a new cause 'superseded', stated failing on the storage port, and raise the same reload
+    signal as Q2 with the reason 'storage-reclaimed' (Recommended)", "B. Only the storage failure value, cause
+    'superseded', with no reload signal", "C. Keep it thrown and document it". Answer: "Storage failure plus reload
+    signal (Recommended)" (A).
+  - Q5, how the rule is rehearsed once, and when: "A. Locally, scripted, after C1-b is on main, with a hosted
+    observation at the maintainer's next real deploy (Recommended)", "B. Hosted only", "C. Locally, in this pull
+    request, with both builds cut from this branch". Answer: "Local script after merge, then hosted row
+    (Recommended)" (A). The rehearsal is a follow-up pull request, not #1205.
+- Code and tests: to be named as each slice lands (#1205).
+- Source: the maintainer's answers in the session of 2026-12-19, relayed by the coordinating session; #1205.
+
+The questions were drafted with a plain explanation, the options and their costs as recorded in #1205's plan entry
+`plans/active/alm-tab-signal-upgrade.md`. The maintainer was shown a shortened plain version of each explanation; the
+option texts were the drafted options with their costs. The shortened wording shown is not recorded here.
