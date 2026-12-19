@@ -116,7 +116,7 @@ export namespace ALOutboundControlAdmissionPhases {
 export class ALOutboundControlAdmissionPhases {
     private readonly input: ALOutboundControlAdmissionPhases.Input;
     /** Where the admission's transaction window starts: where its phases were created, before its first read. */
-    private readonly transactionMark: IndexedDbTransactionTimings.Mark | undefined;
+    private readonly windowStartedAtMs: number;
     private readonly durationsMs: Record<ALOutboundControlAdmissionPhase, number> = {
         authorityRead: 0,
         decisionRead: 0,
@@ -129,7 +129,7 @@ export class ALOutboundControlAdmissionPhases {
 
     constructor(input: ALOutboundControlAdmissionPhases.Input) {
         this.input = input;
-        this.transactionMark = input.transactionTimings?.mark();
+        this.windowStartedAtMs = input.nowMs();
     }
 
     async withAuthorityRead<T>(read: () => Promise<T>): Promise<T> {
@@ -166,10 +166,15 @@ export class ALOutboundControlAdmissionPhases {
             otherDurationMs: Math.max(0, durationMs - authorityRead - decisionRead - recipientProof - commit - retain),
             readOperationCount: this.readOperationCount,
             commitAttemptCount: this.commitAttemptCount,
-            ...(transactionTimings === undefined || this.transactionMark === undefined
+            ...(transactionTimings === undefined
                 ? {}
-                : { transactionWindow: transactionTimings.summarize(this.transactionMark) })
+                : { transactionWindow: this.summarizeTransactions(transactionTimings) })
         };
+    }
+
+    private summarizeTransactions(transactionTimings: IndexedDbTransactionTimings): IndexedDbTransactionTimings.Window {
+        const nowMs = this.input.nowMs();
+        return transactionTimings.summarize({ startMs: this.windowStartedAtMs, endMs: nowMs, clockNowMs: nowMs });
     }
 
     private async withReadPhase<T>(phase: ALOutboundControlAdmissionPhase, read: () => Promise<T>): Promise<T> {

@@ -154,7 +154,7 @@ async function measureWindows(timings: IndexedDbTransactionTimings | undefined, 
         });
     }
     // The admission starts ADMISSION_STARTS_AFTER_MS after the other lane's read opened.
-    clock.nowMs += ADMISSION_STARTS_AFTER_MS - 1;
+    clock.nowMs += ADMISSION_STARTS_AFTER_MS;
 
     expect(await runtime.acceptControlMessage(toGapNack(track), 'peer')).toEqual({ kind: 'committed' });
     const isHintDispatched = () => events.some((event) => event.kind === 'commit-phases' && event.origin === 'repair');

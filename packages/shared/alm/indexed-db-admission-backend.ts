@@ -78,8 +78,11 @@ export namespace IndexedDbAdmissionBackend {
         readonly workNowMs: () => number;
         readonly newWriteToken: () => string;
         readonly observer: IndexedDbOperationObserver;
-        /** The page's recorder of the database's transactions, its work queue's included; undefined when diagnostics are off. */
-        readonly transactionTimings: IndexedDbTransactionTimings | undefined;
+        /**
+         * The page's recorder of the database's transactions, its work queue's included, and the pair they are stated
+         * as; undefined when diagnostics are off.
+         */
+        readonly transactionTimings: IndexedDbTransactionTimings.Observation | undefined;
         readonly schemaId: string;
         readonly onStorageReset: (event: ALStorageResetEvent) => void;
         /** Absent for a backend that serves no store of a connect. */

@@ -32,7 +32,7 @@ export namespace ALOutboundCommitPhases {
 export class ALOutboundCommitPhases {
     private readonly input: ALOutboundCommitPhases.Input;
     /** Where the commit's transaction window starts: where its phases were created, before its first read. */
-    private readonly transactionMark: IndexedDbTransactionTimings.Mark | undefined;
+    private readonly windowStartedAtMs: number;
     private readDurationMs = 0;
     private readOperationCount = 0;
     private commitDurationMs = 0;
@@ -41,7 +41,7 @@ export class ALOutboundCommitPhases {
 
     constructor(input: ALOutboundCommitPhases.Input) {
         this.input = input;
-        this.transactionMark = input.transactionTimings?.mark();
+        this.windowStartedAtMs = input.nowMs();
     }
 
     async withReadPhase<T>(read: () => Promise<T>): Promise<T> {
@@ -89,10 +89,15 @@ export class ALOutboundCommitPhases {
             // After the trace, so every match above still finds the event: the hint whose run committed it.
             ...this.input.repairHint,
             // Last, so every match above still finds the event: the transactions the commit ran among.
-            ...(transactionTimings === undefined || this.transactionMark === undefined
+            ...(transactionTimings === undefined
                 ? {}
-                : { transactionWindow: transactionTimings.summarize(this.transactionMark) })
+                : { transactionWindow: this.summarizeTransactions(transactionTimings) })
         };
+    }
+
+    private summarizeTransactions(transactionTimings: IndexedDbTransactionTimings): IndexedDbTransactionTimings.Window {
+        const nowMs = this.input.nowMs();
+        return transactionTimings.summarize({ startMs: this.windowStartedAtMs, endMs: nowMs, clockNowMs: nowMs });
     }
 
     private elapsedSince(startedAtMs: number): number {

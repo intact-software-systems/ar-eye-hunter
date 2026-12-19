@@ -183,7 +183,7 @@ function createIndexedDbALInboundRuntimeStores(
     if (input.inboundBackend !== undefined) {
         return toIndexedDbALInboundRuntimeStores(input, input.inboundBackend, undefined);
     }
-    const backend = createIndexedDbAdmissionBackend(input, `${input.namespace}:inbound`, input.onStorageReset);
+    const backend = createIndexedDbAdmissionBackend(input, 'inbound', input.onStorageReset);
     const storageHealth = input.storageHealth;
     const createStorageRecovery = storageHealth === undefined
         ? undefined
@@ -210,7 +210,7 @@ function createIndexedDbALOutboundRuntimeStores<TPrepared>(
         });
     }
     const storageResets = new ALStorageResetListeners();
-    const backend = createIndexedDbAdmissionBackend(input, `${input.namespace}:outbound`, (event) => {
+    const backend = createIndexedDbAdmissionBackend(input, 'outbound', (event) => {
         storageResets.notify(event);
         input.onStorageReset(event);
     });
@@ -228,11 +228,15 @@ function createIndexedDbALOutboundRuntimeStores<TPrepared>(
     });
 }
 
+/** Which store of the namespace a backend serves: its store namespace's suffix, and the owner its transactions name. */
+type IndexedDbALRuntimePair = 'inbound' | 'outbound' | 'checkpoint';
+
 function createIndexedDbAdmissionBackend(
     input: CreateIndexedDbALRuntimeStoresInput,
-    storeNamespace: string,
+    pair: IndexedDbALRuntimePair,
     onStorageReset: (event: ALStorageResetEvent) => void
 ): IndexedDbAdmissionBackend {
+    const { transactionTimings } = input;
     const backend = new IndexedDbAdmissionBackend({
         dbName: input.dbName ?? DEFAULT_INDEXED_DB_NAME,
         storeName: IndexedDbStringPersistenceProvider.DEFAULT_STORE_NAME,
@@ -240,12 +244,12 @@ function createIndexedDbAdmissionBackend(
         workNowMs: input.workNowMs,
         newWriteToken: crypto.randomUUID.bind(crypto),
         observer: input.observer,
-        transactionTimings: input.transactionTimings,
+        transactionTimings: transactionTimings === undefined ? undefined : { timings: transactionTimings, owner: pair },
         schemaId: input.schemaId,
         onStorageReset,
         connectOpening: input.connectOpenings === undefined
             ? undefined
-            : { openings: input.connectOpenings, storeNamespace }
+            : { openings: input.connectOpenings, storeNamespace: `${input.namespace}:${pair}` }
     });
     input.runtimeStorage?.ownBackend(backend);
     return backend;
@@ -409,7 +413,7 @@ function toALCheckpointStorage<TPrepared>(
     const { namespace } = indexedDb;
     return {
         memory,
-        saved: createIndexedDbAdmissionBackend(indexedDb, `${namespace}:checkpoint`, indexedDb.onStorageReset),
+        saved: createIndexedDbAdmissionBackend(indexedDb, 'checkpoint', indexedDb.onStorageReset),
         selection: {
             keyPrefix: `${namespace}:`,
             workRanges: { namespacePrefixes: [workNamespace], canonicalScopes: [namespace] }

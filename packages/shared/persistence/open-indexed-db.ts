@@ -77,14 +77,14 @@ export class IndexedDbConnection {
     private opening?: Promise<IDBDatabase>;
     private readonly openDatabase: IndexedDbOpening;
     /** Absent unless diagnostics are on: then nothing listens to the transactions of the database it opens. */
-    private readonly transactionTimings: IndexedDbTransactionTimings | undefined;
+    private readonly transactionObservation: IndexedDbTransactionTimings.Observation | undefined;
     private closing: Promise<void> | undefined;
     private retired = false;
     private readonly operations = new Set<Promise<void>>();
 
-    constructor(openDatabase: IndexedDbOpening, transactionTimings?: IndexedDbTransactionTimings) {
+    constructor(openDatabase: IndexedDbOpening, transactionObservation?: IndexedDbTransactionTimings.Observation) {
         this.openDatabase = openDatabase;
-        this.transactionTimings = transactionTimings;
+        this.transactionObservation = transactionObservation;
     }
 
     get isClosed(): boolean {
@@ -152,7 +152,7 @@ export class IndexedDbConnection {
     private async readDatabase(): Promise<IDBDatabase> {
         if (!this.opening) {
             this.opening = this.openDatabase().then((db) => {
-                this.transactionTimings?.observe(db);
+                this.transactionObservation?.timings.observe(db, this.transactionObservation.owner);
                 db.onversionchange = () => {
                     db.onversionchange = null;
                     db.close();
