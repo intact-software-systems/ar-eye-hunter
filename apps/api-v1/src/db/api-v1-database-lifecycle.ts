@@ -182,8 +182,11 @@ async function createReadyPostgresPools(
     operations: ApiV1DatabaseLifecycleOperations
 ): Promise<ApiV1PostgresPools> {
     const connectionUrl = toPostgresJsConnectionUrl(configuration.url);
+    // postgres.js sends URL parameters at connection startup. Only the application pool owns this limit.
+    const applicationUrl = new URL(connectionUrl);
+    applicationUrl.searchParams.set('statement_timeout', String(configuration.applicationPool.statementTimeoutMs));
     const application = operations.createPostgresClient({
-        connectionUrl,
+        connectionUrl: applicationUrl.toString(),
         max: configuration.applicationPool.maxConnections,
         idleTimeoutSeconds: configuration.applicationPool.idleTimeoutSeconds,
         census

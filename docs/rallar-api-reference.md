@@ -446,7 +446,10 @@ member list, before it plans.
 
 A session's room presence follows its socket. When the server that holds a
 session's socket is lost, a surviving server finds the loss and enqueues the
-session's close within 90 s, and the close then runs at room-cleanup
+session's close on the first eligible poll. The configured detection window is
+the holder lease plus the lapse margin and one poll interval (120 + 1 + 5 = 126 s
+by default). A stalled database or a locked renewal can delay confirmation.
+The close then runs at room-cleanup
 throughput: the session leaves every room's active sessions with
 `disconnectReason: 'server-lost'`, and a send admitted afterwards does not
 expect it. A session whose page reconnects through another server in time keeps
@@ -457,7 +460,7 @@ and the server closes its own sockets with `1012`
 to whichever server its configured address reaches, and restores its
 presence. With one server, its
 replacement closes the old sessions once the old lease has lapsed. A connect
-the lost server accepted but never upgraded ends within 90 s plus the time to
+the lost server accepted but never upgraded ends after detection plus the time to
 run one close. Presence declared without a socket ends by the lease its client
 named, 24 h when it named none. See "WebSocket connection holders" in
 `packages/shared-server/docs/persistence-and-replay.md` for the bound's parts

@@ -9,10 +9,8 @@ interface StreamLeaseRow {
 }
 
 /**
- * The streams' leases in the order of their ids, by one statement on one database instant. `live` is the renewal's
- * own predicate, so a stream read live could still renew at that instant and one read otherwise never can again. A
- * renewal racing the expiry commits within its one statement, so a stream is `lapsed` only once the margin has passed
- * since its expiry; it is `lapsing` before that.
+ * Confirm loss against the locked version. A renewal can own the row past expiry while waiting to commit.
+ * Defer that decision to the next poll without blocking the rest of the batch.
  */
 export async function readRtcTopologyDeliveryStreamLeases(
     sql: PSqlSql,
@@ -34,7 +32,13 @@ export async function readRtcTopologyDeliveryStreamLeases(
             when stream.lease_expires_at > database_clock.now then 'live'
             when stream.lease_expires_at >
                  database_clock.now - ${lapseMarginMs} * interval '1 millisecond' then 'lapsing'
-            else 'lapsed'
+            when exists (
+              select from rtc_topology_delivery_stream as candidate
+              where candidate.stream_id = stream.stream_id
+                and candidate.lease_expires_at = stream.lease_expires_at
+              for share skip locked
+            ) then 'lapsed'
+            else 'lapsing'
           end as state,
           floor(extract(epoch from stream.lease_expires_at) * 1000)::double precision as lapsed_at_epoch_ms
         from unnest(${streamIds}::uuid[]) with ordinality as requested(stream_id, position)

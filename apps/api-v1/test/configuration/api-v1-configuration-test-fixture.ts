@@ -47,7 +47,8 @@ const CONFIGURATION_DEFAULTS_SOURCE = {
         pubSub: 'local',
         applicationPool: {
             maxConnections: 5,
-            idleTimeoutSeconds: 20
+            idleTimeoutSeconds: 20,
+            statementTimeoutMs: 20_000
         },
         listenerPool: {
             maxConnections: 1,
