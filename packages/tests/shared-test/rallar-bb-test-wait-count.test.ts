@@ -74,7 +74,7 @@ describe('a wait that counts its matching events', () => {
             expect(validateRallarBlackBoxTestCommand(command), JSON.stringify(count)).toEqual({ ok: true });
         }
         for (const count of [-1, 1.5, {}, { min: 3, max: 1 }, '1']) {
-            const command = { ...toCountWait(1), count } as unknown as RallarBlackBoxTestWaitCommand;
+            const command = { ...toCountWait(1), count };
             expect(validateRallarBlackBoxTestCommand(command).ok, JSON.stringify(count)).toBe(false);
         }
         const absentCount = { ...toCountWait(1), absent: true } as const;
