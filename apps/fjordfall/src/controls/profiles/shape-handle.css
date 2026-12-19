@@ -52,3 +52,10 @@ dialog.shape-handle[open] {
     font-weight:bold;
     padding:5px 9px;
 }
+.touch-view .mirror-axis {
+    position: absolute;
+    inset: 0 auto 0 50%;
+    border-left: 2px dashed white;
+    filter: drop-shadow(1px 0 1px #102b38);
+    pointer-events: none;
+}

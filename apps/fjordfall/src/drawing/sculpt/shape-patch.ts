@@ -4,6 +4,8 @@ import { wrapScarf } from '../../materials/wrap-scarf.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { adjacentCell, AREA, computeVolume, GRID_SIZE, type SceneHit } from '../extrusion.ts';
 import { remapPull, sculptStroke, type BlockStroke } from './block-stroke.ts';
+import { movePatch } from './move-patch.ts';
+import { reflect } from './reflected-blocks.ts';
 import { computeSilhouette } from './silhouette.ts';
 
 export const gestures = [
@@ -12,6 +14,7 @@ export const gestures = [
     'Smooth',
     'Pinch',
     'Recess',
+    'Move',
     'Stretch',
     'Bend',
     'Join',
@@ -26,6 +29,7 @@ export interface ShapeSettings {
 export interface PatchEdit extends ShapeSettings {
     readonly hit: SceneHit;
     readonly amount: number;
+    readonly sideways?: number;
 }
 
 export function computeShapePatch(item: WorldObject, source: Drawing | undefined, edit: PatchEdit) {
@@ -33,15 +37,40 @@ export function computeShapePatch(item: WorldObject, source: Drawing | undefined
     if (gesture === 'Scarf') {
         return wrapScarf(item, source, { block: hit.block, ink: edit.scarfInk, width: 1 + Math.max(0, amount) });
     }
-    if (!amount) {
+    const sideways = gesture === 'Move' || gesture === 'Bend' || gesture === 'Stretch' ? edit.sideways ?? 0 : 0;
+    if (!amount && !sideways) {
         return item;
+    }
+    if (gesture === 'Move') {
+        return movePatch(item, source, edit);
     }
     if (gesture === 'Stretch' || gesture === 'Bend' || gesture === 'Join') {
         const start = hit.block % AREA;
-        const end = start - amount * GRID_SIZE;
-        return computeSilhouette(
+        const x = start % GRID_SIZE + sideways;
+        if (x < 0 || x >= GRID_SIZE) {
+            return 'Stay inside the drawing grid.';
+        }
+        const end = start - amount * GRID_SIZE + sideways;
+        const shaped = computeSilhouette(
             item,
             { tool: gesture, points: [start, end], size: gesture === 'Bend' ? 6 : 2 },
+            source
+        );
+        if (!mirror || gesture === 'Join' || typeof shaped === 'string') {
+            return shaped;
+        }
+        const volume = computeVolume(item.sketch);
+        const partner = reflect(start, 'Width', volume);
+        const to = reflect(end, 'Width', volume);
+        if (to < 0 || partner < 0) {
+            return 'Keep both tips inside the grid.';
+        }
+        if ((start - partner) * (end - to) <= 0) {
+            return 'Keep each tip on its side or uncheck Mirror pair.';
+        }
+        return computeSilhouette(
+            shaped,
+            { tool: gesture, points: [partner, to], size: gesture === 'Bend' ? 6 : 2 },
             source
         );
     }

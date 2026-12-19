@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { Raycaster, Vector2 } from 'three';
 
-import { computeVolume, type SceneHit } from '../../drawing/extrusion.ts';
+import { AREA, computeVolume, GRID_SIZE, type SceneHit, type Sketch } from '../../drawing/extrusion.ts';
 import { colourNames } from '../../drawing/palette.ts';
 import { computeShapePatch, gestures, type ShapeSettings } from '../../drawing/sculpt/shape-patch.ts';
 import type { RuleFocus } from '../../rules/rule-editor.tsx';
@@ -17,6 +17,7 @@ interface Patch {
     readonly x: number;
     readonly y: number;
     readonly amount: number;
+    readonly sideways: number;
 }
 interface Drag {
     readonly pointer: number;
@@ -35,29 +36,53 @@ export function ShapeHandle({ studio, item }: RuleFocus) {
         </>
     );
 }
-function usePatch({ studio, item }: ShapeDialogProps, minimum: number) {
+function usePatch({ studio, item }: ShapeDialogProps, minimum: number, directional: boolean) {
     const { canvas, stage, failed } = useStage(item, studio.graphics.level);
     const [patch, select] = useState<Patch>();
     const drag = useRef<Drag | undefined>(undefined);
     const angle = useRef(0);
+    const [cursor, aim] = useState<{ x: number; y: number; }>();
     function rotate(yaw: number) {
         angle.current = yaw;
         stage.current?.draw({ lift: .32, yaw, roll: 0 }, 'Day');
     }
-    useEffect(() => rotate(0), []);
+    useEffect(() => {
+        rotate(directional ? -.24 : 0);
+        aim(undefined);
+    }, [directional]);
     function keyboard(e: React.KeyboardEvent<HTMLCanvasElement>) {
         if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key) || drag.current) {
             return;
         }
         e.preventDefault();
-        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        const horizontal = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
+        const rect = e.currentTarget.getBoundingClientRect();
+        if (directional && e.shiftKey) {
+            const step = Math.min(rect.width, rect.height) / 36;
+            const from = cursor ?? patch ?? { x: rect.width / 2, y: rect.height / 2 };
+            const x = Math.min(
+                rect.width,
+                Math.max(0, from.x + (horizontal ? e.key === 'ArrowLeft' ? -step : step : 0))
+            );
+            const y = Math.min(
+                rect.height,
+                Math.max(0, from.y + (horizontal ? 0 : e.key === 'ArrowUp' ? -step : step))
+            );
+            aim({ x, y });
+            select(pick(x, y, rect));
+            return;
+        }
+        if (horizontal && !directional) {
             rotate(angle.current + (e.key === 'ArrowLeft' ? -.25 : .25));
             select(undefined);
             return;
         }
-        const rect = e.currentTarget.getBoundingClientRect();
-        const target = patch ?? pick(rect.width / 2, rect.height / 2, rect);
-        if (target) {
+        const target = patch ?? pick(cursor?.x ?? rect.width / 2, cursor?.y ?? rect.height / 2, rect);
+        if (target && horizontal) {
+            const dx = e.key === 'ArrowLeft' ? -1 : 1;
+            select({ ...target, sideways: Math.max(-6, Math.min(6, target.sideways + dx)) });
+        }
+        else if (target) {
             select({
                 ...target,
                 amount: Math.max(minimum, Math.min(4, target.amount + (e.key === 'ArrowUp' ? 1 : -1)))
@@ -72,13 +97,13 @@ function usePatch({ studio, item }: ShapeDialogProps, minimum: number) {
         const ray = new Raycaster();
         ray.setFromCamera(new Vector2(2 * x / rect.width - 1, 1 - 2 * y / rect.height), life.camera);
         const hit = pickSurface(ray, [[item.id, life.model]]);
-        return hit ? { hit, x, y, amount: 0 } : undefined;
+        return hit ? { hit, x, y, amount: 0, sideways: 0 } : undefined;
     }
 
-    return { canvas, failed, patch, select, drag, keyboard, angle, rotate, pick };
+    return { canvas, failed, cursor, aim, directional, patch, select, drag, keyboard, angle, rotate, pick };
 }
-function useDrag(props: ShapeDialogProps, minimum: number) {
-    const editor = usePatch(props, minimum);
+function useDrag(props: ShapeDialogProps, minimum: number, directional: boolean) {
+    const editor = usePatch(props, minimum, directional);
     const { patch, select, drag, angle, rotate, pick } = editor;
     function interrupt() {
         if (drag.current) {
@@ -95,6 +120,7 @@ function useDrag(props: ShapeDialogProps, minimum: number) {
         e.currentTarget.setPointerCapture(e.pointerId);
         const rect = e.currentTarget.getBoundingClientRect();
         const x = e.clientX - rect.left, y = e.clientY - rect.top;
+        editor.aim(undefined);
         const next = pick(x, y, rect);
         drag.current = {
             pointer: e.pointerId,
@@ -112,10 +138,16 @@ function useDrag(props: ShapeDialogProps, minimum: number) {
             return;
         }
         if (!start.patch) {
-            rotate(start.angle + (e.clientX - start.x) / 90);
+            if (!directional) {
+                rotate(start.angle + (e.clientX - start.x) / 90);
+            }
             return;
         }
-        select({ ...start.patch, amount: Math.max(minimum, Math.min(4, Math.round((start.y - e.clientY) / 16))) });
+        select({
+            ...start.patch,
+            sideways: directional ? Math.max(-6, Math.min(6, Math.round((e.clientX - start.x) / 16))) : 0,
+            amount: Math.max(minimum, Math.min(4, Math.round((start.y - e.clientY) / 16)))
+        });
     }
     function release(e: PointerEvent<HTMLCanvasElement>) {
         if (drag.current?.pointer === e.pointerId) {
@@ -133,7 +165,8 @@ function PatchOptions(
     }
 ) {
     const { gesture, mirror, protect } = settings;
-    const outline = gesture === 'Stretch' || gesture === 'Join' || gesture === 'Bend';
+    const directional = gesture === 'Bend' || gesture === 'Stretch' || gesture === 'Move';
+    const outline = gesture === 'Join';
     return (
         <div className="patch-options">
             <select
@@ -154,7 +187,7 @@ function PatchOptions(
                     </select>
                 )
                 : outline
-                ? <small>Move the tip up or down on the drawing.</small>
+                ? <small>Drag up or down to join.</small>
                 : (
                     <>
                         <label>
@@ -164,13 +197,15 @@ function PatchOptions(
                                 onChange={(e) => change({ ...settings, mirror: e.target.checked })}
                             />Mirror pair
                         </label>
-                        <label>
-                            <input
-                                type="checkbox"
-                                checked={protect}
-                                onChange={(e) => change({ ...settings, protect: e.target.checked })}
-                            />Keep hard edges
-                        </label>
+                        {directional ? <small>{gesture === 'Move' ? 'Drag a part' : 'Drag a tip'}</small> : (
+                            <label>
+                                <input
+                                    type="checkbox"
+                                    checked={protect}
+                                    onChange={(e) => change({ ...settings, protect: e.target.checked })}
+                                />Keep hard edges
+                            </label>
+                        )}
                     </>
                 )}
         </div>
@@ -178,12 +213,13 @@ function PatchOptions(
 }
 interface ViewProps {
     readonly gesture: ShapeSettings['gesture'];
+    readonly mirror: boolean;
     readonly editor: ReturnType<typeof useDrag>;
     readonly preview: WorldObject | undefined;
     readonly level: number;
 }
-function TouchView({ editor, preview, level, gesture }: ViewProps) {
-    const { canvas, patch, down, move, release, interrupt, keyboard, angle } = editor;
+function TouchView({ editor, preview, level, gesture, mirror }: ViewProps) {
+    const { canvas, patch, cursor, directional, down, move, release, interrupt, keyboard, angle } = editor;
     const amount = patch?.amount ?? 0;
     return (
         <div className="touch-view">
@@ -198,6 +234,9 @@ function TouchView({ editor, preview, level, gesture }: ViewProps) {
                 onPointerCancel={interrupt}
                 onLostPointerCapture={interrupt}
             />
+            {cursor && directional && !patch && (
+                <i style={{ left: cursor.x, top: cursor.y, transform: 'translate(-50%,-50%)' }} />
+            )}
             {preview && (
                 <ModelPreview
                     drawing={preview}
@@ -208,6 +247,7 @@ function TouchView({ editor, preview, level, gesture }: ViewProps) {
                     light="Day"
                 />
             )}
+            {mirror && directional && <span role="img" aria-label="Mirror axis" className="mirror-axis" />}
             {patch && (
                 <output
                     aria-hidden="true"
@@ -216,7 +256,13 @@ function TouchView({ editor, preview, level, gesture }: ViewProps) {
                         top: 'clamp(18px,' + patch.y + 'px,100% - 18px)'
                     }}
                 >
-                    {gesture === 'Scarf' ? 1 + Math.max(0, amount) : amount > 0 ? '+' + amount : amount}
+                    {directional
+                        ? patch.sideways + ' / ' + amount
+                        : gesture === 'Scarf'
+                        ? 1 + Math.max(0, amount)
+                        : amount > 0
+                        ? '+' + amount
+                        : amount}
                 </output>
             )}
             {patch && (gesture !== 'Recess' || !preview) && (
@@ -242,7 +288,8 @@ function useTouchShape(props: ShapeDialogProps) {
     });
     const recess = settings.gesture === 'Recess';
     const minimum = recess || settings.gesture === 'Scarf' ? 0 : -4;
-    const editor = useDrag(props, minimum);
+    const directional = settings.gesture === 'Bend' || settings.gesture === 'Stretch' || settings.gesture === 'Move';
+    const editor = useDrag(props, minimum, directional);
     const { failed, patch, select } = editor;
     const amount = patch?.amount ?? 0;
     const result = useMemo(() => patch ? computeShapePatch(item, source, { ...settings, ...patch }) : item, [
@@ -253,7 +300,11 @@ function useTouchShape(props: ShapeDialogProps) {
     ]);
     const next = typeof result === 'string' ? item : result;
     const base = next.sketch;
-    const label = recess ? 'Tap the centre · Drag up to deepen' : settings.gesture === 'Scarf'
+    const label = directional
+        ? 'Across ' + (patch?.sideways ?? 0) + ' · Up ' + amount
+        : recess
+        ? 'Tap the centre · Drag up to deepen'
+        : settings.gesture === 'Scarf'
         ? 'Tap the neck · Pull to widen'
         : amount > 0
         ? 'Pull ' + amount
@@ -261,7 +312,7 @@ function useTouchShape(props: ShapeDialogProps) {
         ? 'Push ' + Math.abs(amount)
         : 'Drag up or down';
     function setOptions(next: ShapeSettings) {
-        if (next.gesture !== settings.gesture && (recess || next.gesture === 'Recess')) {
+        if (next.gesture !== settings.gesture) {
             select(undefined);
         }
         change(next);
@@ -273,7 +324,12 @@ function useTouchShape(props: ShapeDialogProps) {
     }
     const message = failed
         ? 'Preview unavailable'
-        : notice || (typeof result === 'string' ? result : label + ' · Turn from empty space');
+        : notice ||
+            (typeof result === 'string'
+                ? result
+                : directional
+                ? label + ' · Shift + arrows to aim'
+                : label + ' · Turn from empty space');
     return { close, item, apply, editor, settings, next, base, message, setOptions, right, minimum, amount, recess };
 }
 function ShapeDialog(props: ShapeDialogProps) {
@@ -307,19 +363,59 @@ function ShapeDialog(props: ShapeDialogProps) {
             </div>
             <TouchView
                 gesture={settings.gesture}
+                mirror={settings.mirror}
                 editor={editor}
                 preview={next === item ? undefined : next}
                 level={props.studio.graphics.level}
             />
             <PatchOptions settings={settings} change={setOptions} />
             <footer>
-                {recess ? <button onClick={right}>Right side</button> : (
-                    <ProfileThumbnail
-                        option={{ base, volume: computeVolume(base), profile: 'Soft', cutawayRow: undefined }}
-                    />
-                )}
+                {editor.directional && patch
+                    ? <TipDetail base={base} patch={patch} />
+                    : recess
+                    ? <button onClick={right}>Right side</button>
+                    : (
+                        <ProfileThumbnail
+                            option={{ base, volume: computeVolume(base), profile: 'Soft', cutawayRow: undefined }}
+                        />
+                    )}
                 <span role="status">{message}</span>
             </footer>
         </dialog>
     );
+}
+
+function TipDetail({ base, patch }: { readonly base: Sketch; readonly patch: Patch; }) {
+    const ref = useRef<HTMLCanvasElement>(null);
+    useLayoutEffect(() => {
+        const pen = ref.current?.getContext('2d');
+        if (!pen) {
+            return;
+        }
+        const tip = patch.hit.block % AREA;
+        const left = tip % GRID_SIZE + patch.sideways - 8;
+        const top = Math.floor(tip / GRID_SIZE) - patch.amount - 4;
+        const { cells } = computeVolume(base);
+        pen.fillStyle = '#112238';
+        pen.fillRect(0, 0, 170, 90);
+        for (let y = 0; y < 9; y++) {
+            for (let x = 0; x < 17; x++) {
+                if (x + left < 0 || x + left >= GRID_SIZE || y + top < 0 || y + top >= GRID_SIZE) {
+                    continue;
+                }
+                let block = (y + top) * GRID_SIZE + x + left + (base.depth - 1) * AREA;
+                while (block >= 0 && !cells[block]) {
+                    block -= AREA;
+                }
+                if (block >= 0) {
+                    pen.fillStyle = base.palette[cells[block] - 1].colour;
+                    pen.fillRect(x * 10, y * 10, 10, 10);
+                }
+            }
+        }
+        pen.strokeStyle = 'white';
+        pen.lineWidth = 3;
+        pen.strokeRect(79, 39, 12, 12);
+    }, [base, patch]);
+    return <canvas ref={ref} role="img" aria-label="Tip detail" width={170} height={90} />;
 }

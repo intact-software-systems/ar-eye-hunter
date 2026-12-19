@@ -143,3 +143,67 @@ test('scoop a dimple from the right, undo, redo and keep the outside rim', async
     expect(edge(maxZ).every(Boolean)).toBe(true);
     expect(edge(Math.floor((maxZ + minZ) / 2)).some((ink) => ink === 0)).toBe(true);
 });
+
+test('drag a tip sideways, cancel and repeat by keyboard', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await drawSquare(page);
+    for (const name of ['Make 3D', 'Shape', 'Shape by touch']) {
+        await button(page, name).click();
+    }
+    const gesture = page.getByLabel('Shape gesture');
+    const model = page.getByLabel('Touch model');
+    await gesture.selectOption('Bend');
+    const bounds = (await model.boundingBox())!;
+    const x = bounds.x + bounds.width * .86, y = bounds.y + bounds.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 48, y - 16);
+    await expect(page.getByLabel('Tip detail')).toBeVisible({ timeout: 1500 });
+    await expect(page.getByText(/Across 3 · Up 1/)).toBeVisible();
+    await page.mouse.up();
+    await button(page, 'Cancel').click();
+    await expect(button(page, 'Undo')).toBeDisabled();
+    await button(page, 'Shape by touch').click();
+    await gesture.selectOption('Bend');
+    await model.focus();
+    for (let i = 0; i < 13; i++) {
+        await model.press('Shift+ArrowRight');
+    }
+    for (const key of ['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowUp']) {
+        await model.press(key);
+    }
+    await expect(page.getByText(/Across 3 · Up 1/)).toBeVisible();
+    await button(page, 'Keep edit').click();
+    await button(page, 'Undo').click();
+    await expect(button(page, 'Redo')).toBeEnabled();
+});
+
+test('link a bend, then unlink to keep one edge crooked', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await drawSquare(page);
+    for (const name of ['Make 3D', 'Shape', 'Shape by touch']) {
+        await button(page, name).click();
+    }
+    await page.getByLabel('Shape gesture').selectOption('Bend');
+    const mirror = page.getByLabel('Mirror pair');
+    await mirror.check();
+    const axis = page.getByLabel('Mirror axis');
+    await expect(axis).toBeVisible();
+    const model = page.getByLabel('Touch model');
+    const rect = (await model.boundingBox())!;
+    const x = rect.x + rect.width * .86, y = rect.y + rect.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 48, y);
+    await page.mouse.up();
+    await expect(button(page, 'Keep edit')).toBeEnabled();
+    await mirror.uncheck();
+    await expect(axis).toBeHidden();
+    for (const name of ['Keep edit', 'Place in world', 'Place']) {
+        await button(page, name).click();
+    }
+    const { world } = await worldFile(page);
+    const shape = computeVolume(world.objects[0].sketch);
+    expect(shape.minX).toBe(22);
+    expect(shape.maxX).toBeGreaterThan(41);
+});
