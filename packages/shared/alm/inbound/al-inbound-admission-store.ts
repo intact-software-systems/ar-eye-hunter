@@ -99,6 +99,7 @@ import {
     type ALSessionConversationList,
     type ALSessionConversationStore
 } from './session-conversation/al-session-conversation-read.ts';
+import { isALSessionBrokenConversation } from './session-conversation/al-session-conversation.ts';
 import {
     computeALOrderingRecordEndMs,
     isALOrderingRecordLive
@@ -180,11 +181,10 @@ export interface ALInboundAdmissionObservations {
             snapshot: ALOrderingTrackSnapshot | undefined;
             buffered: readonly ALInboundResolvedDeliverySnapshot[];
             evicted: boolean;
-            /**
-             * Whether the track's record does not decode, and is to be dropped; `null` where such a record throws
-             * instead, as at the WS server (`ALOrderingObserver` `every-track`).
-             */
-            unreadable: boolean | null;
+            /** Who reads the track: at the WS server (`every-track`) a record that does not decode throws. */
+            orderingObserver: ALOrderingObserver;
+            /** At a session: whether the track's record does not decode, and is to be dropped. */
+            unreadable: boolean;
         }>
         | undefined;
     readonly buffered: ALInboundResolvedDeliverySnapshot | undefined;
@@ -585,7 +585,7 @@ export namespace ProviderBackedALInboundAdmissionStore {
         readonly dedup?: Readonly<{ key: string; }>;
         readonly claim?: Readonly<{ key: string; }>;
         readonly supersedence?: Readonly<{ key?: string; }>;
-        readonly ordering?: Readonly<{ trackKey: string; unreadable: boolean | null; }>;
+        readonly ordering?: Readonly<{ trackKey: string; orderingObserver: ALOrderingObserver; }>;
         readonly buffered?: Readonly<{ trackKey: string; seq: number; }>;
         readonly deliveryProgress?: Readonly<{ trackKey: string; }>;
         readonly storedMessage?: ALInboundStoredMessageRetention;
@@ -605,8 +605,9 @@ export namespace ProviderBackedALInboundAdmissionStore {
         readonly buffered: readonly ALInboundResolvedDeliverySnapshot[];
         /** Whether the cap evicted the track's snapshot; read only for a track with no live snapshot. */
         readonly evicted: boolean;
-        /** Whether the track's record does not decode, its snapshot then none; `null` where it throws instead. */
-        readonly unreadable: boolean | null;
+        readonly orderingObserver: ALOrderingObserver;
+        /** At a session: whether the track's record does not decode, its snapshot then none. */
+        readonly unreadable: boolean;
     }
 
     export interface OrderingStateInput {
@@ -717,7 +718,7 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         const rows = {
             msgId: message.msgId,
             senderId: message.senderId,
-            ordering: { trackKey, unreadable: input.orderingObserver === 'every-track' ? null : false },
+            ordering: { trackKey, orderingObserver: input.orderingObserver },
             deliveryProgress: { trackKey }
         };
         return await this.backend.readWithin(async (session) => ({
@@ -731,15 +732,15 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         database: Pick<ALAdmissionBackend, 'read' | 'list'>,
         input: ProviderBackedALInboundAdmissionStore.OrderingStateInput
     ): Promise<ProviderBackedALInboundAdmissionStore.OrderingRead> {
-        const { trackKey, nowMs } = input;
-        const throws = input.orderingObserver === 'every-track';
+        const { trackKey, nowMs, orderingObserver } = input;
         if (trackKey === undefined) {
-            return { trackKey, snapshot: undefined, buffered: [], evicted: false, unreadable: throws ? null : false };
+            return { trackKey, orderingObserver, snapshot: undefined, buffered: [], evicted: false, unreadable: false };
         }
         // The WS server keeps a record it cannot read and refuses each copy on its track; a session drops it.
         const key = this.toOrderingKey(trackKey);
+        const throws = orderingObserver === 'every-track';
         const record = throws ? undefined : await database.read(key, decodeALInboundOrderingRecord);
-        const snapshot = throws ? await database.read(key, decodeALInboundOrderingSnapshot) : record?.right;
+        const snapshot = throws ? await database.read(key, decodeALInboundTrackedSnapshot) : record?.right;
         // A live snapshot was never evicted.
         const evicted = !isALOrderingRecordLive(snapshot, this.orderingTrackTtlMs, nowMs) &&
             this.caps.hasOrderingTrackCap() && await this.caps.readTrackEvicted(database, trackKey, nowMs);
@@ -761,10 +762,11 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         const buffered = resolved.filter((snapshot) => snapshot !== undefined);
         return {
             trackKey,
+            orderingObserver,
             snapshot,
             buffered: buffered.sort((left, right) => left.seq - right.seq),
             evicted,
-            unreadable: throws ? null : record?.left !== undefined
+            unreadable: record?.left !== undefined
         };
     }
 
@@ -1069,7 +1071,7 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
                 ...await this.readOrderingState(database, {
                     trackKey: ordering.trackKey,
                     nowMs,
-                    orderingObserver: ordering.unreadable === null ? 'every-track' : 'addressed'
+                    orderingObserver: ordering.orderingObserver
                 }),
                 trackKey: ordering.trackKey
             },
@@ -1241,6 +1243,15 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
     private toOrderingPrefix(): string {
         return `${this.namespace}:ordering:`;
     }
+}
+
+/** The WS server's position: a broken record is a session's alone, so one here is corrupt. */
+function decodeALInboundTrackedSnapshot(value: unknown): ALOrderingTrackSnapshot {
+    const snapshot = decodeALInboundOrderingSnapshot(value);
+    if (isALSessionBrokenConversation(snapshot)) {
+        throw new TypeError('A broken conversation record is a session\'s, never the WS server\'s');
+    }
+    return snapshot;
 }
 
 /** A guard that lost aborts the completion's transaction, which then writes nothing. */

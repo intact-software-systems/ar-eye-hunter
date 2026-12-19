@@ -408,6 +408,7 @@ function toALInboundAdmissionObservations(observed: ToALInboundAdmissionReadInpu
                 snapshot: ordering.snapshot,
                 buffered: ordering.buffered,
                 evicted: ordering.evicted,
+                orderingObserver: ordering.orderingObserver,
                 unreadable: ordering.unreadable
             },
         buffered: undefined,

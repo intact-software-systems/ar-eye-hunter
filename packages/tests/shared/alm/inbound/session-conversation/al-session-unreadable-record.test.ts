@@ -178,8 +178,9 @@ async function holdThreeAndFourThenBreak(page: UnreadablePage, kind: UnreadableK
     await writeUnreadableRecord(page.backend, kind);
 }
 
-// The ruling of 2026-12-18, "Drop it and tell the app": a page that finds a conversation record it cannot read deletes
-// it and the copies held under it, tells its app once that the conversation broke, and starts it fresh at the next copy.
+// The ruling of 2026-12-18, "Drop it and tell the app": a page that finds a conversation record it cannot read
+// deletes it and the copies held under it, tells its app once that the conversation broke, and starts it fresh at the
+// next copy.
 describe('a session whose conversation record does not decode', () => {
     it.each(CASES)(
         'on $storage, $kind: drops it and its held copies at the next list, delivers none of them, and reports it once',
@@ -249,6 +250,43 @@ describe('a session whose conversation record does not decode', () => {
         await runUntil(page.page, 3_500);
 
         expect(page.heard).toEqual(['1', '2', '3', 'conversation-broken 4-5', '6']);
+    });
+
+    // The progress the drop deletes as unreadable is the one the released copies' deliveries complete: each is told
+    // once as unfinished instead, and none is delivered.
+    it.each(STORAGES)('on %s, tells the released copies unfinished when its delivery progress does not decode either', async (storage) => {
+        const page = createUnreadablePage({ storage });
+        await admit(page.page, 1, 0);
+        await runUntil(page.page, 0);
+        await admit(page.page, 3, 2);
+        await admit(page.page, 2, 1);
+        await writeUnreadableRecord(page.backend, 'damaged');
+        await writeUnreadableRow(page.backend, `${NAMESPACE}:delivered:${TRACK_KEY}`);
+        await runUntil(page.page, 3_500);
+
+        await admit(page.page, 5, 4);
+        await admit(page.page, 1, 0);
+        await runUntil(page.page, 5_000);
+
+        expect(page.heard).toEqual(['1', 'delivery-unfinished 2-2', 'delivery-unfinished 3-3', 'conversation-broken 4-4', '5']);
+    });
+
+    // A limit: a witnessed copy leaves the broken record as it is, and nothing extends it, so a stream the page only
+    // witnesses past the record's end leaves the next copy a plain first contact: the break is never told, and the app
+    // hears only that the conversation started at that copy.
+    it.each(STORAGES)('on %s, tells no break after copies it only witnesses outlast the broken record', async (storage) => {
+        const page = createUnreadablePage({ storage, witnessedSeqs: [5, 6, 7, 8, 9, 10] });
+        await holdThreeAndFourThenBreak(page, 'damaged');
+        await runUntil(page.page, 3_500);
+
+        for (const seq of [5, 6, 7, 8, 9, 10]) {
+            await admit(page.page, seq, seq - 1);
+            await runUntil(page.page, 3_500 + (seq - 4) * 10_000, 2_500);
+        }
+        await admit(page.page, 11, 10);
+        await runUntil(page.page, 180_000, 2_500);
+
+        expect(page.heard).toEqual(['1', 'started-here 1-10', '11']);
     });
 
     it.each(STORAGES)('on %s, is told once across two tabs on one store', async (storage) => {
@@ -439,7 +477,8 @@ describe('a session after it dropped a record it could not read', () => {
         expect(await readTrackRowKinds(page.backend)).not.toContain('buffered');
     });
 
-    // With its progress unreadable the page cannot know what it delivered: the break is told from 1, over 1 it delivered.
+    // With its progress unreadable the page cannot know what it delivered: the break is told from 1, over the 1 it
+    // delivered.
     it.each(STORAGES)('on %s, tells the break from 1 when its delivery progress does not decode either', async (storage) => {
         const page = createUnreadablePage({ storage });
         await holdThreeAndFourThenBreak(page, 'damaged');
@@ -520,6 +559,20 @@ describe('the WS server\'s store, whose ordering row does not decode', () => {
         await writeUnreadableRecord(server.backend, kind);
 
         setTime(RECORD_ROW_END_MS + 1);
+        await expect(admit(server.page, 2, 1)).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+        expect(server.heard).toEqual(['1']);
+    });
+
+    it.each(STORAGES)('on %s, refuses a record a session\'s drop would leave, as one it cannot read', async (storage) => {
+        const server = createUnreadablePage({ storage, orderingObserver: 'every-track' });
+        await admit(server.page, 1, 0);
+        await runUntil(server.page, 0);
+        await server.backend.write(async (transaction) => {
+            const stored = await transaction.read(RECORD_KEY, decodeALInboundOrderingSnapshot);
+            const broken = { ...stored!, broken: true, droppedThrough: stored!.lastContiguousSeq };
+            await transaction.set(RECORD_KEY, broken, T0 + RECORD_ROW_END_MS);
+        });
+
         await expect(admit(server.page, 2, 1)).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
         expect(server.heard).toEqual(['1']);
     });

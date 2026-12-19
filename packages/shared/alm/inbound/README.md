@@ -340,48 +340,52 @@ already holds it, such as the start a conversation tells once a capped store evi
 
 A session drops a record of a conversation it cannot read, damaged or written by a later version, with the copies held
 under it, and tells the app once that the conversation broke (ruled 2026-12-18: "Drop it and tell the app"). One read
-decides: the store decodes the record to an `Either` (`decodeALInboundOrderingRecord`), and the session's reads
-observe a record that does not decode as `unreadable` and no record. The look drops each track its list could not read
-at its next turn; an arriving copy that finds one drops it and enters again as a lost write would
+decides: the store decodes the record to an `Either` (`decodeALInboundOrderingRecord`), and the session's reads observe
+a record that does not decode as `unreadable` and no record. The look drops each track its list could not read at its
+next turn; an arriving copy that finds one drops it and enters again as a lost write would
 (`writeALSessionBrokenConversation` in
 [`al-session-conversation-read.ts`](./session-conversation/al-session-conversation-read.ts), called from
 [`al-inbound-message-admission.ts`](./al-inbound-message-admission.ts) and the look). The drop is one write: it deletes
 every held slot and stores a broken record in the conversation's place. Its position is the highest of the delivery
-progress and the copies already released, which are still delivered; it also names the highest sequence whose held copy
-it deleted (`droppedThrough`). The drop decodes nothing it deletes: a slot that does not decode is deleted by its key as
-a held copy, and a delivery progress that does not decode is deleted and read as none, as one that ended is. A drop
-whose write conflicts writes nothing, and the next list or attempt finds the row again; it writes with no deadline, so
-it cannot expire.
+progress and the copies already released, which are still delivered unless the progress was unreadable too: the drop
+deletes that progress, so their deliveries find none and each is told `delivery-unfinished` once, delivered nowhere; it
+also names the highest sequence whose held copy it deleted (`droppedThrough`). The drop decodes nothing it deletes: a
+slot that does not decode is deleted by its key as a held copy, and a delivery progress that does not decode is deleted
+and read as none, as one that ended is. A drop whose write conflicts writes nothing, and the next list or attempt finds
+the row again; it writes with no deadline, so it cannot expire.
 
 The broken record is no conversation, so the next copy enters as a first contact at its own sequence and asks for
 nothing below it, unless it is at or below the broken position: that copy is refused as `stale` or `duplicate`, as the
 record it replaced would have refused it, and the sender gets the same answer. The entering copy's own admission commit
 stores the notice `conversation-broken` from the broken position plus one through the sequence before it, and a second
 from the sequence after it through `droppedThrough`, whose position it then takes; none where nothing lies between. So
-every sequence the drop deleted is told once, whichever copy comes next: a gap fill that arrives first is delivered,
-and the copies held above it are told before the next delivery. The record replaces the broken record, and no healthy
+every sequence the drop deleted is told once, whichever copy comes next: a gap fill that arrives first is delivered, and
+the copies held above it are told before the next delivery. The record replaces the broken record, and no healthy
 admission reads or writes more. The rows a dropped copy left beside its slot (its message, owner and dedup rows, and on
-the volatile lane its live-id marker) stay until their own ends: deleting them would be more writes, and a resend of
-the copy is then answered as a duplicate of its dedup row and delivered nowhere, where without them it would be refused
-as stale; either way it is not delivered after it was told. The sender got a gap request for each held copy and no
-receipt; it gets none after the drop. A witnessed copy (a frozen copy the app does not take) leaves the broken record
-as it is, so the next copy entered tells the range over it too.
+the volatile lane its live-id marker) stay until their own ends: deleting them would be more writes, and a resend of the
+copy is then answered as a duplicate of its dedup row and delivered nowhere, where without them it would be refused as
+stale; either way it is not delivered after it was told. The sender got a gap request for each missing sequence below a
+held copy, and no receipt for the held copies; it gets none after the drop, so its receipt runs out of retries as for a
+peer that never answers. A witnessed copy (a frozen copy the app does not take) leaves the broken record as it is, so
+the next copy entered while the broken record lives tells the range over it too.
 
 The notice is stored and told as any notice, so two tabs tell it once and a page reloaded before the telling was stored
 tells it again. It is the only notice: a `started-here` after it would tell the same sequences again, and both say the
 app may lack them. Where the delivery progress ended, or does not decode, and no released copy remains, the broken
-position is 0 and the notice starts at 1, over sequences the app may already have received; the store keeps no other
-row that says how far it delivered. The notices the dropped record still held untold are lost with it. If no copy of
-the conversation comes again, nothing is told, and the broken record ends one ordering-track TTL after the drop (an
-hour by default, `DEFAULT_AL_REPOSITORY_TTL_MS`); the next copy after that is a first contact again, told
-`started-here`. The list reports such a record once, as `listed-row`, and the eviction pass leaves it for the look and
-goes on. Both browser backends decode a row before they check its end. IndexedDB removes an ended row only where a
-read decodes it, so a decoder that threw kept such a record past its end there; the memory backend's own sweep
-(`evictExpired`, which its lane runs) removes ended rows without decoding them. Read as an `Either`, a session's record whose row ended reads
-as no record. The WS server reads its record with the decoder that throws, so it keeps a record it cannot read and
-refuses each copy on that track with `ALAdmissionCorruptionError`, past the row's end too, as before #1195; its track
-read by key and its commit guard read the same way. Its stores have no track cap, so the eviction pass never runs there
-(`maxOrderingTracks` is set only by
+position is 0 and the notice starts at 1, over sequences the app may already have received; the store keeps no other row
+that says how far it delivered. The notices the dropped record still held untold are lost with it. If no copy of the
+conversation comes again, nothing is told, and the broken record ends one ordering-track TTL after the drop (an hour by
+default, `DEFAULT_AL_REPOSITORY_TTL_MS`); the next copy after that is a first contact again, told `started-here`. The
+same holds where only witnessed copies come until it ends: a witness neither tells the break nor extends the record, so
+the break is never told. The list reports such a record once, as `listed-row`, and the eviction pass leaves it for the
+look and goes on. Both browser backends decode a row before they check its end. IndexedDB removes an ended row only
+where a read decodes it, so a decoder that threw kept such a record past its end there; the memory backend's own sweep
+(`evictExpired`, which its lane runs) removes ended rows without decoding them. Read as an `Either`, a session's record
+whose row ended reads as no record. The WS server reads its record with the decoder that throws, so it keeps a record it
+cannot read and refuses each copy on that track with `ALAdmissionCorruptionError`, past the row's end too, as before
+#1195, and a record carrying a session's broken fields is corrupt there as well; its track read by key and its commit
+guard read the same way, by the observer role they carry. Its stores have no track cap, so the eviction pass never runs
+there (`maxOrderingTracks` is set only by
 [`browser-al-runtime-stores.ts`](../../../shared-web/browser/al-runtime/browser-al-runtime-stores.ts)).
 
 A session's copy is RESERVED while a claim holds it, as AppInbox holds a message (ruled 2026-12-18: "a message should be
