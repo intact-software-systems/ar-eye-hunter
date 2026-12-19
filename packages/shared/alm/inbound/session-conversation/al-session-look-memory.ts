@@ -3,9 +3,12 @@ import { LatestRepository } from '../../../cache/LatestRepository.ts';
 import { toError } from '../../../resilience/to-error.ts';
 import type { ALInboundMessageReference } from '../al-inbound-canonical-message.ts';
 import type { ALInboundRuntimeDiagnosticsSink } from '../al-inbound-runtime-diagnostics.ts';
-import type { ALSessionConversationChange, ALSessionConversationStore } from './al-session-conversation-read.ts';
+import {
+    ALSessionToldChanges,
+    type ALSessionConversationChange,
+    type ALSessionConversationStore
+} from './al-session-conversation-read.ts';
 import type { ALSessionConversation } from './al-session-conversation.ts';
-import { ALSessionToldChanges } from './al-session-told-changes.ts';
 import { computeALSessionLookAtMs, type ALSessionDueStep } from './compute-al-session-conversation.ts';
 
 /** How often a lane that is not told of every commit on its store (`listsEveryRound`) lists its conversations again. */
@@ -223,13 +226,8 @@ export class ALSessionLookMemory {
         try {
             const listed = await this.dependencies.admissionStore.listConversations(nowMs);
             const listedKeys = new Set(listed.conversations.map((listing) => listing.trackKey));
-            const memorized = [...this.looks.entriesView()].map(([trackKey]) => trackKey);
-            for (const trackKey of [...memorized, ...this.told.getTrackKeys()]) {
-                if (!listedKeys.has(trackKey) && !this.told.wasToldSince(trackKey, listedAtCount)) {
-                    this.looks.delete(trackKey);
-                    this.told.forget(trackKey);
-                }
-            }
+            const remembered = [...this.looks.entriesView()].map(([trackKey]) => trackKey);
+            this.told.forgetUnlisted(remembered, listedKeys, listedAtCount).forEach((key) => this.looks.delete(key));
             for (const { trackKey, conversation } of listed.conversations) {
                 if (!this.told.wasToldSince(trackKey, listedAtCount)) {
                     this.rememberListed(trackKey, conversation, this.looks.read(trackKey), nowMs);

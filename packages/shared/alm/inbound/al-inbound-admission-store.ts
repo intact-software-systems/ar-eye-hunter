@@ -92,8 +92,8 @@ import {
     type ALInboundLiveIdMarker,
     type ALInboundLiveIdMarkerRead
 } from './lane/al-inbound-live-id-marker.ts';
-import { ALSessionConversationChanges } from './session-conversation/al-session-conversation-changes.ts';
 import {
+    ALSessionConversationChanges,
     decodeALInboundOrderingRecord,
     readALSessionConversationListings,
     readALSessionNoticedRecord,
