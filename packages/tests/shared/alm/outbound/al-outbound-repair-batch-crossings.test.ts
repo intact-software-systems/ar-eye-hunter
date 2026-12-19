@@ -102,7 +102,8 @@ async function measureRepairAfterMidBatchNack(input: MeasureInput): Promise<Obse
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(1_000_000_000_000);
     let measuring = false;
-    let nackArrivedAtMs: number | undefined;
+    // One object the carrier and the sink read, set once the NACK arrives.
+    const nackArrival: { atMs: number | undefined; } = { atMs: undefined };
     let nackAdmission: Promise<ALOutboundControlAdmissionResult> | undefined;
     let admissionSettledAtMs: number | undefined;
     let repairSentAtMs: number | undefined;
@@ -139,7 +140,7 @@ async function measureRepairAfterMidBatchNack(input: MeasureInput): Promise<Obse
             if (event.kind === 'control-admission') {
                 admissionSettledAtMs = Date.now();
             }
-            else if (event.kind === 'effect-drain' && event.lane === 'durable' && nackArrivedAtMs !== undefined) {
+            else if (event.kind === 'effect-drain' && event.lane === 'durable' && nackArrival.atMs !== undefined) {
                 batches.push({ startedAtMs: event.startedAtMs, claims: event.claims });
             }
         },
@@ -156,7 +157,7 @@ async function measureRepairAfterMidBatchNack(input: MeasureInput): Promise<Obse
                 gateSending = true;
                 return await gate.promise;
             }
-            if (nackArrivedAtMs !== undefined) {
+            if (nackArrival.atMs !== undefined) {
                 ordinarySendsAfterNack += 1;
             }
             if (prepared.label!.startsWith('unrelated-') && (input.stream || heldCount === 0)) {
@@ -189,7 +190,7 @@ async function measureRepairAfterMidBatchNack(input: MeasureInput): Promise<Obse
             void runtime.enqueueIfAbsent(createOutboundMessage(`stream-${send.label}`, { ttlMs: 600_000 }));
         }
         if (index === 0) {
-            nackArrivedAtMs = Date.now();
+            nackArrival.atMs = Date.now();
             nackAdmission = runtime.acceptControlMessage(nack, 'peer');
         }
         send.release();
@@ -204,7 +205,7 @@ async function measureRepairAfterMidBatchNack(input: MeasureInput): Promise<Obse
     await waitForOutboundWorkDrained(stores);
     await runtime.dispose();
 
-    const arrivedAtMs = nackArrivedAtMs!;
+    const arrivedAtMs = nackArrival.atMs!;
     const hintClaim = batches.flatMap((batch) => batch.claims).find((claim) => claim.payloadKind === 'repair-hint');
     return {
         admissionSettledMs: admissionSettledAtMs! - arrivedAtMs,
