@@ -1,5 +1,7 @@
 # Fjordfall · Can I recognise my creation when I come back?
 
+[See the fixes and repeat captures](replay/README.md)
+
 **The Creation Challenge and A Day in Fjordfall** · [PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181) · game build `2499831e2f` · 19 December 2026
 
 All 24 drawings reached Play. The biggest breaks in the experience

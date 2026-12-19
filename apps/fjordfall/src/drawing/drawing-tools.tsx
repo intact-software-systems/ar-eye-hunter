@@ -42,6 +42,7 @@ import { createSketch, type Sketch } from './extrusion.ts';
 import { ChallengeGoalContext } from './guide/challenge-hints.tsx';
 import { colours, finishes } from './palette.ts';
 import { WakeDrawing } from './wake-drawing.tsx';
+import './paper.css';
 
 interface ColourStripProps {
     readonly studio: Studio;
@@ -267,6 +268,15 @@ export function DrawingTools({ studio }: { readonly studio: Studio; }) {
                     {drawTool !== 'Pencil' && drawTool !== 'Fill' && (
                         <StrokeWidth compact options={options} change={change} />
                     )}
+                    <button
+                        className="paper-toggle"
+                        aria-label="Paper contrast"
+                        title={options.lightPaper ? 'Switch to dark paper' : 'Switch to light paper'}
+                        aria-pressed={options.lightPaper}
+                        onClick={() => change({ ...options, lightPaper: !options.lightPaper })}
+                    >
+                        Paper
+                    </button>
                 </Swatches>
                 {picker === 'starters' && <StarterPicker studio={studio} trace={traceStarter} finish={finish} />}
                 {picker === 'ideas' && <DrawingIdeas layer={active?.id ?? ''} studio={studio} finish={finish} />}

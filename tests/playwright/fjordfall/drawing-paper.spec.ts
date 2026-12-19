@@ -79,3 +79,48 @@ test('follow the keyboard cursor to the edge on zoomed paper and keep its positi
     const { world } = await worldFile(page);
     expect(world.sketch.grid.flatMap((ink, cell) => ink ? [cell] : [])).toEqual([32, 33]);
 });
+
+for (const width of [320, 390]) {
+    test('keep dark and pale marks visible across paper changes at ' + width, async ({ page }) => {
+        await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+        await page.goto('/');
+        await button(page, 'Start drawing').click();
+        await button(page, 'Draw mine').click();
+        const paper = page.getByLabel('Drawing canvas');
+        const bounds = (await paper.boundingBox())!;
+        const step = Math.min(bounds.width, bounds.height) / 64;
+        for (const [colour, column] of [['#202737', 20], ['#fff0d6', 44]] as const) {
+            await button(page, 'Colour ' + colour).click();
+            await paper.click({
+                position: { x: bounds.width / 2 + (column - 31.5) * step, y: bounds.height / 2 + 4.5 * step }
+            });
+        }
+        const swatch = button(page, 'Paper contrast');
+        for (const light of [false, true]) {
+            if (light) {
+                await swatch.click({ timeout: 1800 });
+            }
+            const edge = await paper.evaluate((canvas: HTMLCanvasElement, pale) => {
+                const step = Math.min(canvas.width, canvas.height) / 64;
+                const x = canvas.width / 2 + (pale ? 12 : -12) * step;
+                const y = canvas.height / 2 + 4.5 * step;
+                const pen = canvas.getContext('2d')!;
+                const sample = pen.getImageData(Math.floor(x) - 2, y, 3, 1).data;
+                return [sample[0], sample[4], sample[8]];
+            }, light);
+            if (light) {
+                expect.soft(Math.min(...edge)).toBeLessThan(155);
+            }
+            else {
+                expect.soft(Math.max(...edge)).toBeGreaterThan(105);
+            }
+        }
+        await button(page, 'Drawing options').click();
+        await expect(page.getByLabel('Light paper')).toBeChecked();
+        await button(page, 'Done').click();
+        await swatch.click();
+        await button(page, 'Undo').click();
+        const { world } = await worldFile(page);
+        expect(world.sketch.grid.filter(Boolean)).toEqual([14]);
+    });
+}

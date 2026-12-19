@@ -46,6 +46,31 @@ function transform(canvas: HTMLCanvasElement, view: View) {
         y: (canvas.clientHeight - step * GRID_SIZE) / 2 + view.y * size
     };
 }
+// Draw the rim underneath all ink so neighbouring colours and authored cells stay intact.
+function contrastRim(
+    pen: CanvasRenderingContext2D,
+    sketch: Sketch,
+    { step, light }: { step: number; light: boolean; }
+) {
+    const faint = sketch.palette.map(({ colour }) => {
+        const rgb = Number.parseInt(colour.slice(1), 16);
+        const brightness = .2126 * (rgb >> 16) + .7152 * ((rgb >> 8) & 255) + .0722 * (rgb & 255);
+        return light ? brightness > 155 : brightness < 88;
+    });
+    pen.fillStyle = light ? '#516476' : '#a9bed1';
+    const rim = Math.min(step * .32, 1.5);
+    sketch.grid.forEach((ink, index) => {
+        if (faint[ink - 1]) {
+            pen.fillRect(
+                index % GRID_SIZE * step - rim,
+                Math.floor(index / GRID_SIZE) * step - rim,
+                step + .5 + 2 * rim,
+                step + .5 + 2 * rim
+            );
+        }
+    });
+}
+
 export function renderBoard(canvas: HTMLCanvasElement, view: View & { options: DrawingOptions; }, sketch: Sketch) {
     const scale = Math.min(devicePixelRatio, 2);
     const width = Math.round(canvas.clientWidth * scale);
@@ -61,6 +86,7 @@ export function renderBoard(canvas: HTMLCanvasElement, view: View & { options: D
     pen.setTransform(scale, 0, 0, scale, x * scale, y * scale);
     pen.fillStyle = view.options.lightPaper ? '#f6f0de' : '#172330';
     pen.fillRect(0, 0, step * GRID_SIZE, step * GRID_SIZE);
+    contrastRim(pen, sketch, { step, light: view.options.lightPaper });
     sketch.grid.forEach((ink, index) => {
         if (!ink) {
             return;
