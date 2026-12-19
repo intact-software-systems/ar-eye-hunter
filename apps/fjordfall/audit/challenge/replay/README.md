@@ -149,3 +149,21 @@ and three [phone journeys](../../../../../tests/playwright/fjordfall/try-shapes.
 passed. Checking the paper after placement was the wrong test because
 placing a draft clears the sheet. We now compare the paper before
 placement and the complete placed sketch after Undo and Redo.
+
+### Recess a bell
+
+| Before | Preview | Kept |
+| --- | --- | --- |
+| ![Solid end](trumpet-before.jpg) | ![Gold inset](trumpet-preview.jpg) | ![Recessed bell](trumpet-after.jpg) |
+
+The original thin lip can be too narrow to carve safely. Choose Round,
+then Shape by touch → Recess → Right side. Tap the bell and choose Deeper.
+Four steps gave the trumpet a hollow end with a back wall. Recess uses
+the existing sculpt thickness guard. Other carving tools are unchanged.
+The initial ring hid the result, and changing gestures lost the mirror
+and edge settings. The repeat checks cover both corrections.
+All 379 drawing tests, six Shape by touch journeys and the WebKit
+trumpet replay passed. Independent reviews closed both depth changes.
+
+The follow-up greeting run also passed all 12 tap checks across phone
+WebKit and Chromium desktop and tablet with Metal rendering.

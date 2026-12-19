@@ -39,6 +39,7 @@ export interface Brush {
     readonly mirror: typeof mirrorAxes[number];
 }
 export interface BlockStroke extends Brush {
+    readonly keepWall?: boolean;
     readonly lockedLayer?: (block: number) => boolean;
     readonly ink: number;
     readonly tool: 'Add' | 'Remove' | 'Paint';

@@ -30,7 +30,7 @@ export function* columnEdits({ stroke, volume, visible, columns }: SurfaceColumn
             return;
         }
         let cell = start;
-        if (stroke.shape === 'Smooth' && delta < 0) {
+        if ((stroke.shape === 'Smooth' || stroke.keepWall) && delta < 0) {
             // Leave support even when mirrored strokes approach from both sides.
             const sides = mirrorAxis === Math.floor(face / 2) ? 2 : 1;
             let thickness = 0;

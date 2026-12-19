@@ -127,7 +127,10 @@ function useDrag(props: ShapeDialogProps, minimum: number) {
 }
 
 function PatchOptions(
-    { settings, change }: { readonly settings: ShapeSettings; readonly change: (s: ShapeSettings) => void; }
+    { settings, change }: {
+        readonly settings: ShapeSettings;
+        readonly change: (s: ShapeSettings) => void;
+    }
 ) {
     const { gesture, mirror, protect } = settings;
     const outline = gesture === 'Stretch' || gesture === 'Join' || gesture === 'Bend';
@@ -174,12 +177,12 @@ function PatchOptions(
     );
 }
 interface ViewProps {
-    readonly scarf: boolean;
+    readonly gesture: ShapeSettings['gesture'];
     readonly editor: ReturnType<typeof useDrag>;
     readonly preview: WorldObject | undefined;
     readonly level: number;
 }
-function TouchView({ editor, preview, level, scarf }: ViewProps) {
+function TouchView({ editor, preview, level, gesture }: ViewProps) {
     const { canvas, patch, down, move, release, interrupt, keyboard, angle } = editor;
     const amount = patch?.amount ?? 0;
     return (
@@ -213,10 +216,10 @@ function TouchView({ editor, preview, level, scarf }: ViewProps) {
                         top: 'clamp(18px,' + patch.y + 'px,100% - 18px)'
                     }}
                 >
-                    {scarf ? 1 + Math.max(0, amount) : amount > 0 ? '+' + amount : amount}
+                    {gesture === 'Scarf' ? 1 + Math.max(0, amount) : amount > 0 ? '+' + amount : amount}
                 </output>
             )}
-            {patch && (
+            {patch && (gesture !== 'Recess' || !preview) && (
                 <i
                     style={{
                         left: patch.x,
@@ -228,9 +231,7 @@ function TouchView({ editor, preview, level, scarf }: ViewProps) {
         </div>
     );
 }
-function ShapeDialog(props: ShapeDialogProps) {
-    const ref = useRef<HTMLDialogElement>(null);
-    useLayoutEffect(() => ref.current?.showModal(), []);
+function useTouchShape(props: ShapeDialogProps) {
     const { item, close } = props;
     const { source, apply, notice } = useShapePreview(props, 'Shape by touch');
     const [settings, change] = useState<ShapeSettings>({
@@ -239,7 +240,9 @@ function ShapeDialog(props: ShapeDialogProps) {
         mirror: false,
         protect: false
     });
-    const editor = useDrag(props, settings.gesture === 'Scarf' ? 0 : -4);
+    const recess = settings.gesture === 'Recess';
+    const minimum = recess || settings.gesture === 'Scarf' ? 0 : -4;
+    const editor = useDrag(props, minimum);
     const { failed, patch, select } = editor;
     const amount = patch?.amount ?? 0;
     const result = useMemo(() => patch ? computeShapePatch(item, source, { ...settings, ...patch }) : item, [
@@ -250,22 +253,44 @@ function ShapeDialog(props: ShapeDialogProps) {
     ]);
     const next = typeof result === 'string' ? item : result;
     const base = next.sketch;
-    const label = settings.gesture === 'Scarf'
+    const label = recess ? 'Tap the centre · Drag up to deepen' : settings.gesture === 'Scarf'
         ? 'Tap the neck · Pull to widen'
         : amount > 0
         ? 'Pull ' + amount
         : amount < 0
         ? 'Push ' + Math.abs(amount)
         : 'Drag up or down';
+    function setOptions(next: ShapeSettings) {
+        if (next.gesture !== settings.gesture && (recess || next.gesture === 'Recess')) {
+            select(undefined);
+        }
+        change(next);
+    }
+    function right() {
+        // The shared stage starts with a 0.24 radian three-quarter turn.
+        editor.rotate(-Math.PI / 2 - .24);
+        select(undefined);
+    }
+    const message = failed
+        ? 'Preview unavailable'
+        : notice || (typeof result === 'string' ? result : label + ' · Turn from empty space');
+    return { close, item, apply, editor, settings, next, base, message, setOptions, right, minimum, amount, recess };
+}
+function ShapeDialog(props: ShapeDialogProps) {
+    const ref = useRef<HTMLDialogElement>(null);
+    useLayoutEffect(() => ref.current?.showModal(), []);
+    const { close, item, apply, editor, settings, next, base, message, setOptions, right, minimum, amount, recess } =
+        useTouchShape(props);
+    const { patch, select } = editor;
     return (
         <dialog className="shape-handle" ref={ref} aria-label="Shape by touch" onCancel={close}>
             <div className="row">
                 <button onClick={close}>Cancel</button>
                 <button
-                    disabled={!patch || amount <= (settings.gesture === 'Scarf' ? 0 : -4)}
+                    disabled={!patch || amount <= minimum}
                     onClick={() => patch && select({ ...patch, amount: amount - 1 })}
                 >
-                    {settings.gesture === 'Scarf' ? 'Narrow' : 'Push'}
+                    {recess ? 'Less' : settings.gesture === 'Scarf' ? 'Narrow' : 'Push'}
                 </button>
                 <button
                     disabled={!patch || amount >= 4}
@@ -273,29 +298,27 @@ function ShapeDialog(props: ShapeDialogProps) {
                         patch &&
                         select({
                             ...patch,
-                            amount: settings.gesture === 'Scarf' ? Math.max(0, amount) + 1 : amount + 1
+                            amount: Math.max(minimum, amount) + 1
                         })}
                 >
-                    {settings.gesture === 'Scarf' ? 'Widen' : 'Pull'}
+                    {recess ? 'Deeper' : settings.gesture === 'Scarf' ? 'Widen' : 'Pull'}
                 </button>
                 <button className="primary" disabled={next === item} onClick={() => apply(next)}>Keep edit</button>
             </div>
             <TouchView
-                scarf={settings.gesture === 'Scarf'}
+                gesture={settings.gesture}
                 editor={editor}
                 preview={next === item ? undefined : next}
                 level={props.studio.graphics.level}
             />
-            <PatchOptions settings={settings} change={change} />
+            <PatchOptions settings={settings} change={setOptions} />
             <footer>
-                <ProfileThumbnail
-                    option={{ base, volume: computeVolume(base), profile: 'Soft', cutawayRow: undefined }}
-                />
-                <span role="status">
-                    {failed
-                        ? 'Preview unavailable'
-                        : notice || (typeof result === 'string' ? result : label + ' · Turn from empty space')}
-                </span>
+                {recess ? <button onClick={right}>Right side</button> : (
+                    <ProfileThumbnail
+                        option={{ base, volume: computeVolume(base), profile: 'Soft', cutawayRow: undefined }}
+                    />
+                )}
+                <span role="status">{message}</span>
             </footer>
         </dialog>
     );

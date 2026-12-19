@@ -111,3 +111,35 @@ test('a cancelled drag leaves the original intact on a small phone in both orien
         await expect(keep).toBeDisabled();
     }
 });
+
+test('scoop a dimple from the right, undo, redo and keep the outside rim', async ({ page }) => {
+    await drawSquare(page);
+    for (const name of ['Make 3D', 'Shape', 'Shape by touch']) {
+        await button(page, name).click();
+    }
+    await page.getByLabel('Mirror pair').check();
+    await page.getByLabel('Keep hard edges').check();
+    await page.getByLabel('Shape gesture').selectOption('Recess');
+    await expect(page.getByLabel('Mirror pair')).toBeChecked({ timeout: 1000 });
+    await expect(page.getByLabel('Keep hard edges')).toBeChecked();
+    await page.getByLabel('Shape gesture').selectOption('Inflate');
+    await expect(page.getByLabel('Mirror pair')).toBeChecked();
+    await expect(page.getByLabel('Keep hard edges')).toBeChecked();
+    await page.getByLabel('Shape gesture').selectOption('Recess');
+    await button(page, 'Right side').click();
+    await page.getByLabel('Touch model').tap();
+    await button(page, 'Deeper').click();
+    await button(page, 'Deeper').click();
+    await expect(page.getByLabel('Edited model')).toBeVisible();
+    await expect(page.locator('.touch-view i')).toBeHidden({ timeout: 1000 });
+    for (const name of ['Keep edit', 'Undo', 'Redo', 'Place in world', 'Place']) {
+        await button(page, name).click();
+    }
+    const { world } = await worldFile(page);
+    const { cells, maxX, minZ, maxZ } = computeVolume(world.objects[0].sketch);
+    const top = Array.from({ length: 20 }, (_, i) => maxX + 64 * (i + 22));
+    const edge = (z: number) => top.map((block) => cells[block + 4096 * z]);
+    expect(edge(minZ).every(Boolean)).toBe(true);
+    expect(edge(maxZ).every(Boolean)).toBe(true);
+    expect(edge(Math.floor((maxZ + minZ) / 2)).some((ink) => ink === 0)).toBe(true);
+});

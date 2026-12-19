@@ -6,7 +6,17 @@ import { adjacentCell, AREA, computeVolume, GRID_SIZE, type SceneHit } from '../
 import { remapPull, sculptStroke, type BlockStroke } from './block-stroke.ts';
 import { computeSilhouette } from './silhouette.ts';
 
-export const gestures = ['Pull / push', 'Inflate', 'Smooth', 'Pinch', 'Stretch', 'Bend', 'Join', 'Scarf'] as const;
+export const gestures = [
+    'Pull / push',
+    'Inflate',
+    'Smooth',
+    'Pinch',
+    'Recess',
+    'Stretch',
+    'Bend',
+    'Join',
+    'Scarf'
+] as const;
 export interface ShapeSettings {
     readonly gesture: typeof gestures[number];
     readonly scarfInk: number;
@@ -35,15 +45,16 @@ export function computeShapePatch(item: WorldObject, source: Drawing | undefined
             source
         );
     }
-    const locked = lockedDrawingBlocks(source, item);
     const { cells } = computeVolume(item.sketch);
+    const locked = lockedDrawingBlocks(source, item, cells);
+    const recess = gesture === 'Recess';
     const sides = [0, 1, 2, 3, 4, 5].filter((side) => Math.floor(side / 2) !== Math.floor(hit.face / 2));
     function fixed(block: number) {
-        return !!locked?.(block) ||
+        return !!locked?.(block) || (recess && sides.some((side) => !cells[adjacentCell(block, side)])) ||
             (protect && sides.some((side) => cells[adjacentCell(block, side)] !== cells[block]));
     }
     const stroke: BlockStroke = {
-        shape: gesture === 'Smooth'
+        shape: recess ? 'Carve' : gesture === 'Smooth'
             ? 'Smooth'
             : amount < 0
             ? 'Lower'
@@ -52,15 +63,19 @@ export function computeShapePatch(item: WorldObject, source: Drawing | undefined
             : gesture === 'Pinch'
             ? 'Pinch'
             : 'Raise',
-        tool: amount > 0 ? 'Add' : 'Remove',
+        tool: !recess && amount > 0 ? 'Add' : 'Remove',
         hits: [hit],
         strength: Math.abs(amount),
-        size: gesture === 'Inflate' ? 7 : 5,
+        size: recess && item.sketch.depth >= 9 ? 9 : gesture === 'Inflate' ? 7 : 5,
         mirror: mirror ? 'Width' : 'Off',
         ink: cells[hit.block],
+        keepWall: recess,
         lockedLayer: fixed
     };
     const sketch = sculptStroke(item.sketch, stroke, item.parts);
+    if (recess && sketch === item.sketch) {
+        return 'Try a thicker spot or use Try shapes → Round.';
+    }
     if (typeof sketch === 'string' || sketch === item.sketch) {
         return typeof sketch === 'string' ? sketch : item;
     }
