@@ -31,6 +31,9 @@ const SEQ_2_WITHOUT_C: ListedAudienceBySeq = { 1: ['b', 'c'], 2: ['b'], 3: ['b',
 /** Seq 2 is listed to `c` alone; seq 1 and seq 3 to `b` and `c`. */
 const SEQ_2_TO_C_ALONE: ListedAudienceBySeq = { 1: ['b', 'c'], 2: ['c'], 3: ['b', 'c'] };
 
+/** Seq 3 is listed to `b` alone; seq 1 and seq 2 to `b` and `c`. */
+const SEQ_3_WITHOUT_C: ListedAudienceBySeq = { 1: ['b', 'c'], 2: ['b', 'c'], 3: ['b'] };
+
 /** The origin reaches `b` directly and `c` only through the relay `r`, which no sequence lists. */
 const C_BELOW_RELAY_R: SessionNextHops = { a: ['b', 'r'], b: ['a'], r: ['a', 'c'], c: ['r'] };
 
@@ -84,6 +87,22 @@ describe('the RTC origin\'s repair of an ungranted ordered room send to a direct
             await acceptGapNack(origin.fixture, { fromPeerId: 'b', logicalRecipientPeerId: 'b', revealing: origin.frames[2]! });
 
             expect(readCopiesOf(origin.fixture.channels.b!.sent.slice(sentToBBefore), missing)).toHaveLength(1);
+        }
+    );
+
+    // D1112: the repair authority read plans the named message's repair through the same audience check, so the control
+    // is not handled before the control admission's validation could state a refusal.
+    it.each(['receiver', 'none'] as const)(
+        'leaves unhandled a gap NACK naming a %s sequence its frozen audience leaves the requester out of, and sends it no copy of the gap',
+        async (ack) => {
+            const origin = await createListedTrackOrigin({ ack, audienceBySeq: SEQ_3_WITHOUT_C });
+            const missing = origin.frames[1]!;
+            const sentToCBefore = origin.fixture.channels.c!.sent.length;
+
+            await acceptGapNack(origin.fixture, { fromPeerId: 'c', logicalRecipientPeerId: 'c', revealing: origin.frames[2]! });
+
+            expect(readControlAdmissionOutcomes(origin.fixture, 'gap-from-c')).toEqual(['not-handled']);
+            expect(readCopiesOf(origin.fixture.channels.c!.sent.slice(sentToCBefore), missing)).toEqual([]);
         }
     );
 });
