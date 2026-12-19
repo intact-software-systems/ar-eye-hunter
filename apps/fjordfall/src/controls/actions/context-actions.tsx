@@ -7,6 +7,7 @@ import './context-actions.css';
 
 export interface QuickShape extends Pick<SessionProps, 'canvas' | 'scene'> {
     readonly open: () => void;
+    readonly place: (kind: 'move' | 'copy') => void;
 }
 
 interface Props {
@@ -18,13 +19,11 @@ interface Props {
     readonly edit: () => void;
     readonly shape?: QuickShape;
 }
-export function ContextActions({ item, input, prompt, edit, shape, storageKey, primary }: Props) {
-    const { label, loading, setLabel, error } = useActionLabel(prompt ? storageKey : '');
-    const [panel, show] = useState<'menu' | 'editor' | 'return'>('menu');
-    const title = label ? label.icon + ' ' + label.name : prompt;
-    const trigger = useRef<HTMLButtonElement>(null);
-    const dialog = useRef<HTMLDialogElement>(null);
-    const [list, setList] = useState(false);
+function useActionsTrigger(
+    { shape, trigger, input, item }: Pick<Props, 'shape' | 'input' | 'item'> & {
+        trigger: React.RefObject<HTMLButtonElement | null>;
+    }
+) {
     const canvas = shape?.canvas;
     const scene = shape?.scene;
     useEffect(() => {
@@ -76,6 +75,15 @@ export function ContextActions({ item, input, prompt, edit, shape, storageKey, p
         window.addEventListener('keydown', shortcut);
         return () => window.removeEventListener('keydown', shortcut);
     }, []);
+}
+
+function useActionDialog({ item, input, prompt, edit, shape, storageKey }: Props) {
+    const { label, loading, setLabel, error } = useActionLabel(prompt ? storageKey : '');
+    const [panel, show] = useState<'menu' | 'editor' | 'return'>('menu');
+    const title = label ? label.icon + ' ' + label.name : prompt;
+    const trigger = useRef<HTMLButtonElement>(null);
+    const dialog = useRef<HTMLDialogElement>(null);
+    useActionsTrigger({ shape, trigger, input, item });
     function open() {
         input.clear();
         input.previewing = true;
@@ -100,10 +108,68 @@ export function ContextActions({ item, input, prompt, edit, shape, storageKey, p
         else if (action === 'shape') {
             shape?.open();
         }
+        else if (action === 'move' || action === 'copy') {
+            shape?.place(action);
+        }
         else if (action === 'edit') {
             edit();
         }
     }
+    return { label, loading, setLabel, error, panel, show, title, trigger, dialog, open, finish };
+}
+
+interface WheelProps {
+    readonly name: string;
+    readonly prompt: string;
+    readonly title: string;
+    readonly shape: QuickShape | undefined;
+    readonly close: (action: string) => void;
+}
+function CreationWheel({ name, prompt, title, shape, close }: WheelProps) {
+    const [list, setList] = useState(false);
+    return (
+        <>
+            <div className="row">
+                <strong>{name}</strong>
+                <button onClick={() => setList(!list)}>{list ? 'Show wheel' : 'Show list'}</button>
+            </div>
+            <div className={list ? 'action-list' : 'action-wheel'}>
+                {prompt && (
+                    <button className="primary" onClick={() => close('primary')}>
+                        {title}
+                    </button>
+                )}
+                <button className="guide-to-creation" onClick={() => close('guide')}>
+                    Guide to creation
+                </button>
+                <button className="edit" onClick={() => close('edit')}>
+                    Edit creation
+                </button>
+                {shape && (
+                    <button
+                        className="quick-shape"
+                        onClick={() => close('shape')}
+                    >
+                        Shape
+                    </button>
+                )}
+                <button className="close" onClick={() => close('')}>Close</button>
+            </div>
+            {shape && (
+                <div className="row">
+                    <button onClick={() => close('move')}>Move</button>
+                    <button onClick={() => close('copy')}>Make another</button>
+                </div>
+            )}
+        </>
+    );
+}
+
+export function ContextActions(props: Props) {
+    const { label, loading, setLabel, error, panel, show, title, trigger, dialog, open, finish } = useActionDialog(
+        props
+    );
+    const { item, prompt, shape, primary, storageKey } = props;
     return (
         <>
             <button aria-label={'Actions for ' + item.name} aria-keyshortcuts="X" ref={trigger} onClick={open}>
@@ -130,32 +196,13 @@ export function ContextActions({ item, input, prompt, edit, shape, storageKey, p
                     )
                     : (
                         <>
-                            <div className="row">
-                                <strong>{item.name}</strong>
-                                <button onClick={() => setList(!list)}>{list ? 'Show wheel' : 'Show list'}</button>
-                            </div>
-                            <div className={list ? 'action-list' : 'action-wheel'}>
-                                {prompt && (
-                                    <button className="primary" onClick={() => dialog.current?.close('primary')}>
-                                        {title}
-                                    </button>
-                                )}
-                                <button className="guide-to-creation" onClick={() => dialog.current?.close('guide')}>
-                                    Guide to creation
-                                </button>
-                                <button className="edit" onClick={() => dialog.current?.close('edit')}>
-                                    Edit creation
-                                </button>
-                                {shape && (
-                                    <button
-                                        className="quick-shape"
-                                        onClick={() => dialog.current?.close('shape')}
-                                    >
-                                        Shape
-                                    </button>
-                                )}
-                                <button className="close" onClick={() => dialog.current?.close('')}>Close</button>
-                            </div>
+                            <CreationWheel
+                                name={item.name}
+                                prompt={prompt}
+                                title={title}
+                                shape={shape}
+                                close={(action) => dialog.current?.close(action)}
+                            />
                             {error
                                 ? <span role="alert">{error}</span>
                                 : prompt && (

@@ -62,13 +62,16 @@ function SwimActions(
     );
 }
 
-export function PlayActions(controls: PlayControls & { readonly occupied: WorldObject | undefined; }) {
-    const { props, session, canAdjust, mode, watch } = controls;
+interface Actions extends PlayControls {
+    readonly occupied: WorldObject | undefined;
+}
+function useCreationActions(controls: Actions) {
+    const { props, session, canAdjust, mode } = controls;
     const { studio } = props;
     const { input, hud, remember } = session;
     const { world } = props.demo ?? studio.snapshot();
     const { occupied } = controls;
-    const riding = occupied?.abilities?.rideable;
+
     const focus = hud.focus && world.objects.find((item) => item.id === hud.focus);
     const [shaping, shape] = useState<WorldObject>();
     const quick = canAdjust && !world.game && !hud.driving && !mode && !occupied && focus && !focus.swim;
@@ -93,12 +96,58 @@ export function PlayActions(controls: PlayControls & { readonly occupied: WorldO
         }
         return issue;
     }
-    function edit(id: string) {
+    function edit(id: string, kind?: 'move' | 'copy') {
         remember(id);
         studio.mode('Build');
         studio.select(id);
-        void studio.editCreation();
+        if (kind) {
+            studio.beginPlacement(kind);
+        }
+        else {
+            void studio.editCreation();
+        }
     }
+    return { focus, quick, editing: shaping, shape, keep, edit, reaction };
+}
+function FocusActions({ controls, actions }: { controls: Actions; actions: ReturnType<typeof useCreationActions>; }) {
+    const { props, session, occupied, canAdjust, mode, watch } = controls;
+    const { input, hud } = session;
+    const { world } = props.demo ?? props.studio.snapshot();
+    const { focus, quick, shape, edit } = actions;
+    return (
+        <ActionButtons
+            input={input}
+            hud={hud}
+            occupied={occupied}
+            flight={canAdjust && !world.game && !hud.driving && (!mode || mode === 'Fly')
+                ? () => watch(mode ? undefined : 'Fly')
+                : undefined}
+            context={focus
+                ? {
+                    item: focus,
+                    worldId: world.id,
+                    shape: quick
+                        ? {
+                            canvas: props.canvas,
+                            scene: props.scene,
+                            open: () => shape(focus),
+                            place: (kind) => edit(focus.id, kind)
+                        }
+                        : undefined,
+                    edit: () => edit(focus.id)
+                }
+                : undefined}
+        />
+    );
+}
+export function PlayActions(controls: Actions) {
+    const actions = useCreationActions(controls);
+    const { editing: shaping, shape, keep, edit, reaction } = actions;
+    const { props, session, canAdjust, mode, occupied } = controls;
+    const { studio } = props;
+    const { input, hud, remember } = session;
+    const { world } = props.demo ?? studio.snapshot();
+    const riding = occupied?.abilities?.rideable;
     return (
         <>
             {canAdjust && studio.snapshot().status === 'Retry'
@@ -144,24 +193,7 @@ export function PlayActions(controls: PlayControls & { readonly occupied: WorldO
             {(hud.tide || hud.pulley) && <TideControl controls={controls} />}
             {hud.factory && <FactoryControls {...controls} />}
             {occupied && <TransformAction session={session} occupied={occupied} />}
-            <ActionButtons
-                input={input}
-                hud={hud}
-                occupied={occupied}
-                flight={canAdjust && !world.game && !hud.driving && (!mode || mode === 'Fly')
-                    ? () => watch(mode ? undefined : 'Fly')
-                    : undefined}
-                context={focus
-                    ? {
-                        item: focus,
-                        worldId: world.id,
-                        shape: quick
-                            ? { canvas: props.canvas, scene: props.scene, open: () => shape(focus) }
-                            : undefined,
-                        edit: () => edit(focus.id)
-                    }
-                    : undefined}
-            />
+            <FocusActions controls={controls} actions={actions} />
         </>
     );
 }
