@@ -73,6 +73,14 @@ describe('the last sequence a recipient was really sent', () => {
         expect(resolveALOutboundDroppedPriorSeq(dropped, 'c', 2)).toBe(0);
     });
 
+    it('ends whatever the notes hold: it steps only down, so at most once per note the recipient has', () => {
+        // Built by hand past the list decoder, which refuses a prior at or above its sequence: a cycle of 2 and 3.
+        const cyclic = { d: new Map([[3, 2], [2, 3]]) };
+
+        expect(resolveALOutboundDroppedPriorSeq(cyclic, 'd', 3)).toBe(2);
+        expect(resolveALOutboundDroppedPriorSeq({ d: new Map([[2, 2]]) }, 'd', 2)).toBe(2);
+    });
+
     it('reads a recorded sequence no report dropped as sent, as it does every recipient no report named', () => {
         expect(resolveALOutboundDroppedPriorSeq(dropped, 'd', 4)).toBe(4);
         expect(resolveALOutboundDroppedPriorSeq(dropped, 'b', 3)).toBe(3);

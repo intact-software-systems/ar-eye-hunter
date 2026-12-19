@@ -26,7 +26,7 @@ export function decodeALOutboundDroppedPositionRow(value: unknown): ALOutboundDr
 
 /**
  * The listed `dropped-position` rows of one track by recipient. A key that names no recipient and sequence is corrupt,
- * and so is a prior at or above its sequence, which the walk below could never leave.
+ * and so is a prior at or above its sequence, which no report writes.
  */
 export function toALOutboundDroppedPositions(
     namespace: string,
@@ -49,7 +49,9 @@ export function toALOutboundDroppedPositions(
 /**
  * The last sequence a recipient was really sent, from the last one a carrier recorded it at: a recorded sequence the
  * WS dequeue did not send it reads the prior that sequence stated, and so on down while that one was not sent it
- * either. Each prior lies below its sequence, so the walk ends. A row the store's expiry removed reads as sent.
+ * either. A row the store's expiry removed reads as sent. The walk steps only down, so it visits each of the
+ * recipient's notes at most once and ends whatever they hold; a note whose prior is not below its sequence, which the
+ * list decoder refuses, stops it there.
  */
 export function resolveALOutboundDroppedPriorSeq(
     dropped: ALOutboundDroppedPositions,
@@ -58,7 +60,7 @@ export function resolveALOutboundDroppedPriorSeq(
 ): number {
     const priors = dropped[recipientPeerId];
     let seq = recordedSeq;
-    for (let prior = priors?.get(seq); prior !== undefined; prior = priors?.get(seq)) {
+    for (let prior = priors?.get(seq); prior !== undefined && prior < seq; prior = priors?.get(seq)) {
         seq = prior;
     }
     return seq;
