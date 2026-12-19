@@ -30,26 +30,28 @@ class FakeTransaction extends EventTarget {
 }
 
 interface FakeDatabase {
-    readonly db: IDBDatabase;
+    readonly db: IndexedDbTransactionTimings.Database<FakeTransaction>;
     readonly created: FakeTransaction[];
 }
 
 function createFakeDatabase(): FakeDatabase {
     const created: FakeTransaction[] = [];
     const db = {
-        onversionchange: null,
-        close: () => {},
-        transaction: (storeNames: string | readonly string[], mode: IDBTransactionMode = 'readonly') => {
+        transaction: (storeNames: string | string[], mode: IDBTransactionMode = 'readonly') => {
             const transaction = new FakeTransaction(storeNames, mode);
             created.push(transaction);
             return transaction;
         }
     };
-    return { db: db as unknown as IDBDatabase, created };
+    return { db, created };
 }
 
-function openFake(db: IDBDatabase, storeNames: string | string[], mode: IDBTransactionMode): FakeTransaction {
-    return db.transaction(storeNames, mode) as unknown as FakeTransaction;
+function openFake(
+    db: IndexedDbTransactionTimings.Database<FakeTransaction>,
+    storeNames: string | string[],
+    mode: IDBTransactionMode
+): FakeTransaction {
+    return db.transaction(storeNames, mode);
 }
 
 describe('IndexedDB transaction timings', () => {
@@ -193,25 +195,26 @@ describe('an IndexedDB connection with transaction timings', () => {
         vi.unstubAllGlobals();
     });
 
-    it('times the transactions of the database it opens only when it is given a recorder', async () => {
-        const plain = createFakeDatabase();
-        const original = plain.db.transaction;
-        const unobserved = new IndexedDbConnection(async () => plain.db, undefined);
-        const listened = vi.spyOn(FakeTransaction.prototype, 'addEventListener');
+    it('wraps the transactions of the database it opens only when it is given a recorder', async () => {
+        vi.stubGlobal('indexedDB', new FakeIndexedDb.IDBFactory());
+        const open = () => openIndexedDbWithStores('transaction-timings-hook', [{ name: 'entries', keyPath: 'id' }]);
+        const unobserved = new IndexedDbConnection(open, undefined);
+        const plain = await unobserved.open();
 
-        expect((await unobserved.open()).transaction).toBe(original);
-        openFake(plain.db, 'entries', 'readonly');
-        expect(listened).not.toHaveBeenCalled();
+        // The database's own method creates every transaction: nothing wraps it, so nothing listens to one.
+        expect(Object.hasOwn(plain, 'transaction')).toBe(false);
+        await unobserved.close();
 
         const timings = new IndexedDbTransactionTimings({ nowMs: () => 0, capacity: 16 });
-        const timed = createFakeDatabase();
-        const observed = new IndexedDbConnection(async () => timed.db, timings);
+        const observed = new IndexedDbConnection(open, timings);
+        const db = await observed.open();
         const mark = timings.mark();
-        const transaction = (await observed.open()).transaction('entries', 'readonly');
+        const transaction = db.transaction('entries', 'readonly');
 
-        expect(transaction).toBe(timed.created[0]);
+        expect(Object.hasOwn(db, 'transaction')).toBe(true);
+        expect(transaction).toBeInstanceOf(FakeIndexedDb.IDBTransaction);
         expect(timings.summarize(mark).scopes).toMatchObject([{ storeNames: ['entries'], transactionCount: 1 }]);
-        listened.mockRestore();
+        await observed.close();
     });
 
     it('times real transactions by their stores and mode, and records no key or value they read or wrote', async () => {

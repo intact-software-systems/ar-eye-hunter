@@ -40,11 +40,14 @@ class HeldTransaction extends EventTarget {
     }
 }
 
-/** A database the page's recorder observes; each transaction it creates is held open until a test ends it. */
-function createObservedDatabase(timings: IndexedDbTransactionTimings): IDBDatabase {
+/** A database the page's recorder observes; each transaction it creates stays open. */
+function createObservedDatabase(
+    timings: IndexedDbTransactionTimings
+): IndexedDbTransactionTimings.Database<HeldTransaction> {
     const db = {
-        transaction: (storeNames: string, mode: IDBTransactionMode) => new HeldTransaction(storeNames, mode)
-    } as unknown as IDBDatabase;
+        transaction: (storeNames: string | string[], mode: IDBTransactionMode = 'readonly') =>
+            new HeldTransaction(typeof storeNames === 'string' ? storeNames : storeNames.join(), mode)
+    };
     timings.observe(db);
     return db;
 }

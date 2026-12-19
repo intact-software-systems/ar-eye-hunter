@@ -7,6 +7,26 @@ export namespace IndexedDbTransactionTimings {
         readonly capacity: number;
     }
 
+    /** The members of a transaction the recorder reads: what it is over, and the events that answer and end it. */
+    export interface Transaction {
+        readonly objectStoreNames: Iterable<string>;
+        readonly mode: IDBTransactionMode;
+        addEventListener(
+            type: 'success' | 'error' | 'complete' | 'abort',
+            listener: () => void,
+            options: AddEventListenerOptions
+        ): void;
+    }
+
+    /** The database member the recorder wraps: where every transaction it times is created. */
+    export interface Database<TTransaction extends Transaction> {
+        transaction(
+            storeNames: string | string[],
+            mode?: IDBTransactionMode,
+            options?: IDBTransactionOptions
+        ): TTransaction;
+    }
+
     /** What a transaction is over: its stores, sorted, and its mode. Never a key or a value. */
     export interface Scope {
         readonly storeNames: readonly string[];
@@ -48,8 +68,6 @@ interface IndexedDbTransactionTiming {
     endedAtMs: number | undefined;
 }
 
-type IndexedDbTransactionCreation = IDBDatabase['transaction'];
-
 /**
  * Times every transaction an observed database creates, from its creation to its first answered request (its wait)
  * and on to its end (its run), so a slow step can say whether it waited behind other transactions on the same
@@ -57,7 +75,7 @@ type IndexedDbTransactionCreation = IDBDatabase['transaction'];
  */
 export class IndexedDbTransactionTimings {
     readonly #input: IndexedDbTransactionTimings.Input;
-    readonly #observed = new WeakSet<IDBDatabase>();
+    readonly #observed = new WeakSet<object>();
     readonly #open = new Set<IndexedDbTransactionTiming>();
     /** Oldest first; trimmed to `capacity` once it holds twice that, so each transaction costs a constant share. */
     #recent: IndexedDbTransactionTiming[] = [];
@@ -71,12 +89,14 @@ export class IndexedDbTransactionTimings {
     }
 
     /** Times every transaction `db` creates from now on; observing a database twice times it once. */
-    observe(db: IDBDatabase): void {
+    observe<TTransaction extends IndexedDbTransactionTimings.Transaction>(
+        db: IndexedDbTransactionTimings.Database<TTransaction>
+    ): void {
         if (this.#observed.has(db)) {
             return;
         }
         this.#observed.add(db);
-        const createTransaction: IndexedDbTransactionCreation = db.transaction;
+        const createTransaction = db.transaction;
         db.transaction = (storeNames, mode, options) => {
             const transaction = createTransaction.call(db, storeNames, mode, options);
             this.#record(transaction);
@@ -109,7 +129,7 @@ export class IndexedDbTransactionTimings {
         };
     }
 
-    #record(transaction: IDBTransaction): void {
+    #record(transaction: IndexedDbTransactionTimings.Transaction): void {
         const timing: IndexedDbTransactionTiming = {
             sequence: this.#nextSequence,
             scope: { storeNames: [...transaction.objectStoreNames].sort(), mode: transaction.mode },
