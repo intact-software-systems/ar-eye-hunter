@@ -433,7 +433,6 @@ it('refuses to report pending when an existing admission attempt completed after
     expect(admissionRead.dedupExpiresAt).toBeUndefined();
 
     const admission = new ALInboundMessageAdmission({
-        conversationLook: undefined,
         ...dependencies,
         gapRenewalStretch: 1,
         workPort: createTestALInboundWorkPort({ carrier: 'rtc', ...stores, nowMs: Date.now })
@@ -454,7 +453,6 @@ it.each(['payload', 'scope', 'deadline'] as const)('refuses a conflicting pendin
     const before = await stores.workQueue.getItem(fixture.work.entry.key);
     const pending = fixture.work.payload;
     const admission = new ALInboundMessageAdmission({
-        conversationLook: undefined,
         ...runtimeDependencies(stores, [], []),
         gapRenewalStretch: 1,
         workPort: createTestALInboundWorkPort({ carrier: 'rtc', ...stores, nowMs: Date.now })
@@ -481,7 +479,6 @@ it('answers the same pending message from another source as retained, keeping th
     }
     const before = await stores.workQueue.getItem(fixture.work.entry.key);
     const admission = new ALInboundMessageAdmission({
-        conversationLook: undefined,
         ...runtimeDependencies(stores, [], []),
         gapRenewalStretch: 1,
         workPort: createTestALInboundWorkPort({ carrier: 'ws', ...stores, nowMs: Date.now })

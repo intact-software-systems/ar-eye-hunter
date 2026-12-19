@@ -515,17 +515,16 @@ describe('two room channels of one room whose receivers store one and not the ot
 
     it('keeps a track stored whose first send the carrier holds pending', async () => {
         const carriers = await openOrderedTrackFixture();
-        const enqueue = vi.spyOn(carriers.rtc.manager, 'enqueueLegIfAbsent').mockImplementationOnce(async (message) => ({
-            verdict: { kind: 'pending' },
-            message,
-            entries: [],
-            trackedReceiptAlgo: 'none'
-        }));
+        const answered: string[] = [];
+        vi.spyOn(carriers.rtc.manager, 'enqueueLegIfAbsent').mockImplementationOnce(async (message) => {
+            answered.push('pending');
+            return { verdict: { kind: 'pending' }, message, entries: [], trackedReceiptAlgo: 'none' };
+        });
 
         // A pending copy is not admitted yet, so the case waits for its carrier's answer rather than its handle.
         await carriers.sendStored('rtc', 'one');
         await vi.advanceTimersByTimeAsync(0);
-        expect(enqueue).toHaveBeenCalledTimes(1);
+        expect(answered).toEqual(['pending']);
         const unstored = await carriers.send('rtc', 'two');
 
         expect((await unstored.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle).toMatchObject({

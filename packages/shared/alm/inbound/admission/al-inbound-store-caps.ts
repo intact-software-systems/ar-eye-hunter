@@ -136,10 +136,12 @@ export class ALInboundStoreCaps {
     }
 
     /** Only a bundle that opens a track or writes its track's first marker can take the store past a cap. */
-    async evictPastCaps(bundle: ALInboundCommitBundle): Promise<void> {
+    /** Answers the ordering tracks whose records the cap removed. */
+    async evictPastCaps(bundle: ALInboundCommitBundle): Promise<readonly string[]> {
         const { backend, maxOrderingTracks, maxDeliveredMarkers, nowMs } = this.dependencies;
+        let removedTrackKeys: readonly string[] = [];
         if (maxOrderingTracks !== undefined && opensALInboundOrderingTrack(bundle)) {
-            await evictALInboundOrderingTracksPastCap({
+            removedTrackKeys = await evictALInboundOrderingTracksPastCap({
                 backend,
                 orderingPrefix: this.dependencies.orderingPrefix,
                 evictedTracksKey: this.evictedTracksKey,
@@ -152,6 +154,7 @@ export class ALInboundStoreCaps {
         if (this.deliveredMarkers !== undefined && maxDeliveredMarkers !== undefined) {
             await this.evictDeliveredMarkersPastCap(bundle, this.deliveredMarkers, maxDeliveredMarkers);
         }
+        return removedTrackKeys;
     }
 
     recordDeliveredMarkers(mutations: readonly ALInboundAdmissionMutation[]): void {

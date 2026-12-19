@@ -47,7 +47,7 @@ export interface EvictALInboundOrderingTracksPastCapInput {
  */
 export async function evictALInboundOrderingTracksPastCap(
     input: EvictALInboundOrderingTracksPastCapInput
-): Promise<void> {
+): Promise<readonly string[]> {
     try {
         const listed = await input.backend.readWithin((session) =>
             session.list(input.orderingPrefix, decodeALInboundOrderingRecord)
@@ -57,19 +57,29 @@ export async function evictALInboundOrderingTracksPastCap(
             track.value.right === undefined ? [] : [{ key: track.key, value: track.value.right }]
         );
         const evicted = resolveFirstEndingTracks(held, held.length - input.maxTracks, input.orderingTrackTtlMs);
-        const gone = evicted.length === 0 ? 0 : await removeUnchangedTracks(input, evicted);
-        input.report?.(held.length - gone);
+        const removed = evicted.length === 0 ? AL_NO_TRACKS_REMOVED : await removeUnchangedTracks(input, evicted);
+        input.report?.(held.length - removed.gone);
+        return removed.removedTrackKeys;
     }
     catch (error) {
         console.warn('AL inbound ordering-track eviction failed; the next new track retries it', error);
+        return [];
     }
 }
 
-/** Answers how many of `evicted` the store no longer holds: those it removed and those a rival pass already had. */
+/** What a removal pass took: the tracks it removed, and how many of those it meant to the store no longer holds. */
+interface RemovedTracks {
+    readonly removedTrackKeys: readonly string[];
+    readonly gone: number;
+}
+
+const AL_NO_TRACKS_REMOVED: RemovedTracks = { removedTrackKeys: [], gone: 0 };
+
+/** The tracks it removed, and how many of `evicted` the store no longer holds: those and those a rival pass had. */
 async function removeUnchangedTracks(
     input: EvictALInboundOrderingTracksPastCapInput,
     evicted: readonly ALAdmissionBackendEntry<ALOrderingTrackSnapshot>[]
-): Promise<number> {
+): Promise<RemovedTracks> {
     try {
         return await input.backend.write(async (transaction) => {
             const removedTrackKeys: string[] = [];
@@ -86,14 +96,14 @@ async function removeUnchangedTracks(
                 }
             }
             await writeEvictedTracks(transaction, input, removedTrackKeys);
-            return gone;
+            return { removedTrackKeys, gone };
         });
     }
     catch (error) {
         if (!(error instanceof ALAdmissionBackendConflictError)) {
             throw error;
         }
-        return 0;
+        return AL_NO_TRACKS_REMOVED;
     }
 }
 

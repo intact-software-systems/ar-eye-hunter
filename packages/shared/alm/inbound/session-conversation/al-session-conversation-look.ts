@@ -1,11 +1,11 @@
 import type { ALDeliveryCarrier } from '../../../al-contracts/al-control-value-codec.ts';
+import type { Unsubscribe } from '../../../cache/RepositoryInterfaces.ts';
 import { toError } from '../../../resilience/to-error.ts';
 import { ALAdmissionCorruptionError } from '../../al-admission-decoder.ts';
 import type { ALWorkReadySelection } from '../../work/al-work-loop.ts';
 import type { ALWorkClaim } from '../../work/al-work-queue-port.ts';
 import type { ALOrderingObserver } from '../admission/resolve-al-ordering-observer-role.ts';
 import type {
-    ALInboundAdmissionMutation,
     ALInboundAdmissionStore,
     ALInboundOrderingTrackRead,
     ALInboundPlanner
@@ -32,9 +32,9 @@ import type { ALSessionAppHandOvers } from './al-session-app-hand-overs.ts';
 import {
     toALSessionConversationRead,
     toALSessionLiveHeldWaitedSeqs,
+    type ALSessionConversationChange,
     type ALSessionConversationRead
 } from './al-session-conversation-read.ts';
-import { isALSessionConversation } from './al-session-conversation.ts';
 import { ALSessionLookMemory } from './al-session-look-memory.ts';
 import { ALSessionNoticeTeller } from './al-session-notice-teller.ts';
 import { computeALSessionDue, type ALSessionDueAsk, type ALSessionDueStep } from './compute-al-session-conversation.ts';
@@ -53,7 +53,13 @@ export namespace ALSessionConversationLook {
             | 'commitConversationStep'
             | 'readDeliverySurface'
             | 'writeBrokenConversation'
+            | 'onConversationsChanged'
         >;
+        /**
+         * Whether the lane must list its conversations every round, as no runtime that commits to its store tells it:
+         * a second tab owning the session's work too, where the Locks API is missing or its request failed.
+         */
+        readonly listsEveryRound: () => boolean;
         /** The carrier of the lane that looks: only its own gaps ask, and either lane may skip. */
         readonly carrier: ALDeliveryCarrier;
         readonly clock: ALInboundMessageRuntime.Clock;
@@ -84,7 +90,10 @@ export interface ALInboundConversationLook {
         nowMs: number
     ): Promise<number | undefined>;
     forget(): void;
-    noteCommitted(mutations: readonly ALInboundAdmissionMutation[]): void;
+    /** The lane is disposed: it hears no more commits on its store. */
+    dispose(): void;
+    /** A claim of the lane threw `error`. */
+    noteFailedRun(error: Error): void;
     /** A delivery on the track completed at `position`: a notice it held back may be told now. */
     noteDelivered(position: Readonly<{ trackKey: string; completedThrough: number; }>): void;
     /**
@@ -106,7 +115,8 @@ export interface ALInboundConversationLook {
 const AL_INBOUND_UNLOOKED_CONVERSATIONS: ALInboundConversationLook = {
     readNextReadyAtMs: (readWorkReadyAtMs) => readWorkReadyAtMs(),
     forget: () => undefined,
-    noteCommitted: () => undefined,
+    dispose: () => undefined,
+    noteFailedRun: () => undefined,
     noteDelivered: () => undefined,
     noteNotice: () => undefined,
     selectAfter: (selectReady) => selectReady()
@@ -132,11 +142,13 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
     private readonly dependencies: ALSessionConversationLook.Dependencies;
     private readonly memory: ALSessionLookMemory;
     private readonly teller: ALSessionNoticeTeller;
+    private readonly commits: Unsubscribe;
 
     constructor(dependencies: ALSessionConversationLook.Dependencies) {
         this.dependencies = dependencies;
         this.memory = new ALSessionLookMemory({ ...dependencies, workerId: dependencies.effectWorkerId });
         this.teller = new ALSessionNoticeTeller({ ...dependencies, memory: this.memory });
+        this.commits = dependencies.admissionStore.onConversationsChanged((change) => this.rememberChange(change));
     }
 
     async readNextReadyAtMs(
@@ -150,13 +162,26 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
         this.memory.forget();
     }
 
-    /** A record this lane's own admission committed: its next look follows from the record alone. */
-    noteCommitted(mutations: readonly ALInboundAdmissionMutation[]): void {
+    /** A commit on the lane's store, by this lane or another of the page: each next look follows from its record. */
+    private rememberChange(change: ALSessionConversationChange): void {
         const nowMs = this.dependencies.clock.nowMs();
-        for (const mutation of mutations) {
-            if (mutation.kind === 'set-ordering' && isALSessionConversation(mutation.snapshot)) {
-                this.memory.rememberRecord(mutation.trackKey, mutation.snapshot, nowMs);
-            }
+        for (const { trackKey, conversation } of change.written) {
+            this.memory.rememberRecord(trackKey, conversation, nowMs);
+        }
+        change.removedTrackKeys.forEach((trackKey) => this.memory.forgetLook(trackKey));
+    }
+
+    dispose(): void {
+        this.commits.unsubscribe();
+    }
+
+    /**
+     * A row of the lane's store that does not decode ended a claim: the list this starts drops a conversation record
+     * that does not either, which nothing else reads on an idle page.
+     */
+    noteFailedRun(error: Error): void {
+        if (error instanceof ALAdmissionCorruptionError) {
+            this.memory.forget();
         }
     }
 
@@ -190,7 +215,7 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
      */
     private async runAfter(
         claims: readonly ALWorkClaim[]
-    ): Promise<Readonly<{ wroteWork: boolean; nextLookAtMs: number; }>> {
+    ): Promise<Readonly<{ wroteWork: boolean; nextLookAtMs: number | undefined; }>> {
         const nowMs = this.dependencies.clock.nowMs();
         const { namespace } = this.dependencies.admissionStore;
         if (claims.some((claim) => isAdmissionClaim(claim, namespace))) {
@@ -208,6 +233,10 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
             }
             catch (error) {
                 this.memory.rememberFailure(trackKey, look, toError(error), nowMs);
+                if (error instanceof ALAdmissionCorruptionError) {
+                    // A row of the track does not decode: the list this starts drops its record if that does not either.
+                    this.memory.forget();
+                }
             }
         }
         return { wroteWork, nextLookAtMs: await this.memory.readNextLookAtMs(nowMs) };
@@ -229,6 +258,10 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
         const read = toALSessionConversationRead(trackKey, track);
         if (read.conversation === undefined) {
             this.memory.forgetLook(trackKey);
+            if (track.observations.ordering?.unreadable === true) {
+                // The list this starts drops the record, as it drops one a page before this one left unreadable.
+                this.memory.forget();
+            }
             return false;
         }
         const telling = this.computeTelling(read);
@@ -250,10 +283,15 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
         return true;
     }
 
-    /** A record the list could not read is dropped; its next copy tells the app the conversation broke. */
+    /**
+     * A record the list could not read is dropped; its next copy tells the app the conversation broke. A drop that lost
+     * its write lists again, which finds the record still unreadable unless the write that won replaced it.
+     */
     private async writeBroken(trackKey: string, nowMs: number): Promise<void> {
         try {
-            await this.dependencies.admissionStore.writeBrokenConversation(trackKey, nowMs);
+            if (await this.dependencies.admissionStore.writeBrokenConversation(trackKey, nowMs) === 'conflict') {
+                this.memory.forget();
+            }
         }
         catch (error) {
             this.memory.reportFailure(trackKey, toError(error));

@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import type { ALSessionConversationList } from '@shared/alm/inbound/session-conversation/al-session-conversation-read.ts';
 import type { ALSessionConversation } from '@shared/alm/inbound/session-conversation/al-session-conversation.ts';
-import { ALSessionLookMemory } from '@shared/alm/inbound/session-conversation/al-session-look-memory.ts';
+import {
+    AL_SESSION_CONVERSATION_LIST_INTERVAL_MS,
+    ALSessionLookMemory
+} from '@shared/alm/inbound/session-conversation/al-session-look-memory.ts';
 
 const LISTED_AT_MS = 3_000;
 
@@ -28,8 +31,11 @@ function toConversation(asksAtMs: number): ALSessionConversation {
     };
 }
 
-/** A memory over a store whose lists each wait until the test lets them answer. */
-function createHeldLists() {
+/**
+ * A memory over a store whose lists each wait until the test lets them answer. Absent `listsEveryRound`, every commit on
+ * the store is told to the lane, as in a tab that owns the session's work alone.
+ */
+function createHeldLists(listsEveryRound = false) {
     const pending: ((list: ALSessionConversationList) => void)[] = [];
     let lists = 0;
     const memory = new ALSessionLookMemory({
@@ -41,7 +47,8 @@ function createHeldLists() {
         },
         carrier: 'ws',
         diagnostics: undefined,
-        workerId: 'worker'
+        workerId: 'worker',
+        listsEveryRound: () => listsEveryRound
     });
     return {
         memory,
@@ -100,6 +107,44 @@ describe('a lane memory while a list is being read', () => {
         await Promise.all([first, second]);
 
         expect(held.lists()).toBe(1);
+    });
+});
+
+describe('a lane memory between lists', () => {
+    it('lists nothing after its first list while every commit on its store is told to it', async () => {
+        const held = createHeldLists();
+        const listing = held.memory.readNextLookAtMs(0);
+        await held.answer(EMPTY);
+
+        expect(await listing).toBeUndefined();
+        expect(await held.memory.readNextLookAtMs(AL_SESSION_CONVERSATION_LIST_INTERVAL_MS * 10)).toBeUndefined();
+        expect(held.lists()).toBe(1);
+    });
+
+    it('lists every round where another tab may commit to its store and tell it nothing', async () => {
+        const held = createHeldLists(true);
+        const listing = held.memory.readNextLookAtMs(0);
+        await held.answer(EMPTY);
+        expect(await listing).toBe(AL_SESSION_CONVERSATION_LIST_INTERVAL_MS);
+
+        const next = held.memory.readNextLookAtMs(AL_SESSION_CONVERSATION_LIST_INTERVAL_MS);
+        await held.answer(EMPTY);
+        await next;
+
+        expect(held.lists()).toBe(2);
+    });
+
+    it('lists again once the clock moved back past its last list', async () => {
+        const held = createHeldLists();
+        const listing = held.memory.readNextLookAtMs(LISTED_AT_MS);
+        await held.answer(EMPTY);
+        await listing;
+
+        const next = held.memory.readNextLookAtMs(LISTED_AT_MS - 1);
+        await held.answer(EMPTY);
+        await next;
+
+        expect(held.lists()).toBe(2);
     });
 });
 

@@ -32,6 +32,7 @@ describe('BrowserALDurableWorkClaim', () => {
         const second = openClaim(browser.locks);
 
         await vi.waitFor(() => expect(first.isOwned()).toBe(true));
+        expect(first.ownsAlone()).toBe(true);
         expect(second.isOwned()).toBe(false);
         expect(browser.requests).toEqual([OWNER_LOCK_NAME, OWNER_LOCK_NAME]);
 
@@ -105,6 +106,7 @@ describe('BrowserALDurableWorkClaim', () => {
         const claim = openClaim(undefined);
 
         expect(claim.isOwned()).toBe(true);
+        expect(claim.ownsAlone()).toBe(false);
     });
 
     // A tab that could not take part in the claim drains as every tab did before it.
@@ -112,6 +114,7 @@ describe('BrowserALDurableWorkClaim', () => {
         const claim = openClaim({ request: async () => await Promise.reject(new DOMException('opaque', 'SecurityError')) });
 
         await vi.waitFor(() => expect(claim.isOwned()).toBe(true));
+        expect(claim.ownsAlone()).toBe(false);
     });
 });
 

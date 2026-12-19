@@ -1332,9 +1332,13 @@ consumer for the lowest held copy or its plan answers "try again", and is looked
 `AL_SESSION_BLOCKED_LOOK_DELAY_MS` (1 s). The lane's look
 ([`ALSessionConversationLook`](./session-conversation/al-session-conversation-look.ts)) commits each step under a guard
 on the record, the held copies and the progress, so two lanes or two tabs send one ask and one skip. Its memory of when
-to look ([`ALSessionLookMemory`](./session-conversation/al-session-look-memory.ts)) is lowered by every record its lane
-writes and replaced by a list of every record at the first probe, after another tab's commit and every
-`AL_SESSION_CONVERSATION_LIST_INTERVAL_MS` (3 s), so a memory that is wrong costs at most one list interval. Time asleep
+to look ([`ALSessionLookMemory`](./session-conversation/al-session-look-memory.ts)) follows every record a commit on
+its store object writes, which the store tells each lane over it (`onConversationsChanged`: the page's two carriers'
+lanes, and its memory pair), and is replaced by a list of every record at the first probe, after another tab announces
+a commit, after the clock moved back, and after a read of a row that does not decode. An idle lane reads nothing. Only
+where another tab may own the work too and announce nothing (the Locks API missing, or its request failed) does a
+durable lane list again every `AL_SESSION_CONVERSATION_LIST_INTERVAL_MS` (3 s), so there a memory that is wrong costs
+at most one list interval. Time asleep
 counts: a page that looks past a give-up skips at once. The WS server's lane holds a look that never looks; its gaps
 keep the timers this section describes until slice 6 of the ordered-delivery plan.
 

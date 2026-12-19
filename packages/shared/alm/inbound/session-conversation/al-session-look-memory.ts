@@ -7,7 +7,7 @@ import type { ALSessionConversationStore } from './al-session-conversation-read.
 import type { ALSessionConversation } from './al-session-conversation.ts';
 import { computeALSessionLookAtMs, type ALSessionDueStep } from './compute-al-session-conversation.ts';
 
-/** How often a lane lists its conversations again, so a memory it was not told of is right within this. */
+/** How often a lane that is not told of every commit on its store (`listsEveryRound`) lists its conversations again. */
 export const AL_SESSION_CONVERSATION_LIST_INTERVAL_MS = 3_000;
 /** How long a lane waits to look again at a conversation whose look failed or lost twice, or to list after a failed list. */
 export const AL_SESSION_LOOK_RETRY_MS = 1_000;
@@ -19,6 +19,8 @@ export namespace ALSessionLookMemory {
         readonly carrier: ALDeliveryCarrier;
         readonly diagnostics: ALInboundRuntimeDiagnosticsSink | undefined;
         readonly workerId: string;
+        /** Whether a runtime that tells the lane nothing may commit to its store, so it lists every round. */
+        readonly listsEveryRound: () => boolean;
     }
 
     /**
@@ -39,10 +41,12 @@ export namespace ALSessionLookMemory {
 }
 
 /**
- * One lane's memory of when to look at each of its session's conversations. It is lowered from each record this lane's
- * admissions and looks write, and replaced by a list of every record: at the first probe, after another tab's commit,
- * `AL_SESSION_CONVERSATION_LIST_INTERVAL_MS` after the last list, and once the clock moved back past it. A memory that
- * is wrong costs at most one list interval. A list that fails keeps the memory and lists again after a second.
+ * One lane's memory of when to look at each of its session's conversations. It follows each record a commit on its
+ * store writes, by any lane of the page, and is replaced by a list of every record: at the first probe, after another
+ * tab's commit is announced, and once the clock moved back past it. An idle lane reads nothing. Only where another tab
+ * may own the work and announce nothing (`listsEveryRound`) does it list again every
+ * `AL_SESSION_CONVERSATION_LIST_INTERVAL_MS`, so a memory that is wrong costs at most that. A list that fails keeps the
+ * memory and lists again after a second.
  */
 export class ALSessionLookMemory {
     private readonly dependencies: ALSessionLookMemory.Dependencies;
@@ -62,11 +66,15 @@ export class ALSessionLookMemory {
         this.dependencies = dependencies;
     }
 
-    /** The earliest look this lane remembers, or its next list; now while a record the list could not read waits. */
-    async readNextLookAtMs(nowMs: number): Promise<number> {
+    /**
+     * The earliest look this lane remembers, or its next list; now while a record the list could not read waits; none
+     * while nothing waits for a look and no list is due.
+     */
+    async readNextLookAtMs(nowMs: number): Promise<number | undefined> {
         const nextListAtMs = await this.listWhenDue(nowMs);
         const unreadableAtMs = this.unreadableTrackKeys.length > 0 ? nowMs : Number.POSITIVE_INFINITY;
-        return Math.min(nextListAtMs, unreadableAtMs, ...this.looks.readAllValues().map((look) => look.atMs));
+        const atMs = Math.min(nextListAtMs, unreadableAtMs, ...this.looks.readAllValues().map((look) => look.atMs));
+        return Number.isFinite(atMs) ? atMs : undefined;
     }
 
     /** The conversations due at `nowMs`, by track, after a list if one is due. */
@@ -85,8 +93,8 @@ export class ALSessionLookMemory {
     }
 
     /**
-     * The next look at a record this lane's admission or look committed, after any wait. The commit ends a run of lost
-     * commits: the next loss looks again at once.
+     * The next look at a record a commit on the lane's store wrote, by any lane of the page, after any wait. The commit
+     * ends a run of lost commits: the next loss looks again at once.
      */
     rememberRecord(trackKey: string, conversation: ALSessionConversation, nowMs: number): void {
         this.learned?.set(trackKey, conversation);
@@ -204,9 +212,7 @@ export class ALSessionLookMemory {
                 this.report('listed-row', refused.trackKey, refused.error);
             }
             this.unreadableTrackKeys = listed.refused.map((refused) => refused.trackKey);
-            this.nextListAtMs = this.forgottenWhileListing
-                ? undefined
-                : nowMs + AL_SESSION_CONVERSATION_LIST_INTERVAL_MS;
+            this.nextListAtMs = this.forgottenWhileListing ? undefined : this.computeNextListAtMs(nowMs);
         }
         catch (error) {
             this.learned = undefined;
@@ -214,6 +220,12 @@ export class ALSessionLookMemory {
             this.nextListAtMs = nowMs + AL_SESSION_LOOK_RETRY_MS;
         }
         return this.nextListAtMs ?? nowMs;
+    }
+
+    private computeNextListAtMs(nowMs: number): number {
+        return this.dependencies.listsEveryRound()
+            ? nowMs + AL_SESSION_CONVERSATION_LIST_INTERVAL_MS
+            : Number.POSITIVE_INFINITY;
     }
 
     /** A record the lane committed during a list: the earlier of its look and the listed one, which may be older. */

@@ -10,6 +10,10 @@ import type {
 } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
+import {
+    ALWAYS_OWNED_AL_DURABLE_WORK,
+    type ALDurableWorkOwnership
+} from '@shared/alm/work/al-durable-work-ownership.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 
 import {
@@ -34,8 +38,11 @@ export const ENGINE_STEP_MS = 20;
 export const ENGINE_TEST_TIMEOUT_MS = 30_000;
 /** How late a started engine may run a look its lane reported: a few steps, far below the engine's 3 s idle ceiling. */
 export const ENGINE_SLACK_MS = 200;
-/** One round of the lane's list of its conversations: a memory that is wrong costs at most this. */
+/** One round of a lane's list of its conversations where another tab may own the work too and tell it nothing. */
 export const LIST_ROUND_MS = 3_000;
+
+/** A tab that owns the session's work while another may too, as where the Locks API is missing: it lists every round. */
+export const OWNED_BESIDE_ANOTHER_TAB: ALDurableWorkOwnership = { ...ALWAYS_OWNED_AL_DURABLE_WORK, ownsAlone: () => false };
 
 /** One gap request this page sent: when, and its number. */
 export interface SentAsk {
@@ -48,6 +55,8 @@ export interface PageInput {
     readonly storage: InboundTestStorage;
     readonly dbName?: string;
     readonly stores?: CreateInboundTestRuntimeInput['stores'];
+    /** Absent, the page has no memory pair: every copy takes `stores`. */
+    readonly volatileStores?: CreateInboundTestRuntimeInput['volatileStores'];
     readonly random?: () => number;
     readonly canDispatchMessage?: (msg: ALMessage) => boolean;
     readonly onResyncRequired?: (resync: ALInboundResyncRequired) => void;
@@ -65,6 +74,7 @@ export function createPage(input: PageInput): InboundTestRuntime {
             observer: createPassThroughIndexedDbOperationObserver(),
             dbName: input.dbName
         }),
+        volatileStores: input.volatileStores,
         carrier: 'ws',
         effectWorkerId: input.name,
         random: input.random ?? (() => 0),

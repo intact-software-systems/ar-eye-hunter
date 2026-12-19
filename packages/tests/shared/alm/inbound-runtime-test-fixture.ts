@@ -117,6 +117,8 @@ export interface CreateInboundTestStoresInput {
     readonly observer: IndexedDbOperationObserver;
     /** A database another pair shares, as a second tab would; absent, the pair opens one of its own. */
     readonly dbName?: string;
+    /** A backend another pair's store is over, as a second tab's store object is; absent, the pair opens its own. */
+    readonly backend?: ALAdmissionWorkBackend;
     /** The store's ordering-track cap; absent, the store keeps every track, as the server's stores do. */
     readonly maxOrderingTracks?: number;
     /** Hears each count a capped store states after a new track; absent, the store states nothing. */
@@ -139,7 +141,7 @@ export interface InboundTestBackendStores {
 }
 
 export function createInboundTestBackendStores(input: CreateInboundTestStoresInput): InboundTestBackendStores {
-    const backend = input.storage === 'memory'
+    const backend = input.backend ?? (input.storage === 'memory'
         ? new InMemoryAdmissionBackend(createInMemoryALAdmissionState(), Date.now)
         : new IndexedDbAdmissionBackend({
             schemaId: AL_ADMISSION_SCHEMA_ID,
@@ -150,7 +152,7 @@ export function createInboundTestBackendStores(input: CreateInboundTestStoresInp
             workNowMs: Date.now,
             newWriteToken: crypto.randomUUID.bind(crypto),
             observer: input.observer
-        });
+        }));
     return {
         backend,
         stores: {
@@ -528,7 +530,6 @@ export async function readInboundTestAdmission(
 /** The admission the runtime composes, over the caller's own stores, so a pin can drive it directly. */
 export function createInboundTestAdmission(stores: ALInboundRuntimeStores): ALInboundMessageAdmission {
     const admission = new ALInboundMessageAdmission({
-        conversationLook: undefined,
         gapRenewalStretch: 1,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
         orderingObserver: 'addressed',
