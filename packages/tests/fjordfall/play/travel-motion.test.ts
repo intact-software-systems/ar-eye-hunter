@@ -54,7 +54,9 @@ it('rolls only the accepted distance through impact, waiting and reversing witho
     expect(blocked.z).toBe(impact.z);
     expect(reverse.z).toBeGreaterThan(impact.z);
     expect(parked.z).toBe(idle.z);
-    for (const [index, { travel, ...pose }] of poses.entries()) {
+    for (const [index, { travel, springs, turnDegrees, ...pose }] of poses.entries()) {
+        expect(turnDegrees).toBe(0);
+        expect(springs).toEqual({ Firm: 0, Soft: 0 });
         expect(pose).toEqual(plain[index]);
         expect(travel?.metres).toBeCloseTo(8 - pose.z);
     }
@@ -78,6 +80,8 @@ it('does not send presentation fields in room frames', () => {
     const frame = room.advanceRoom(1 / 60, new Map([['guest', idleInput]])).get('guest');
     expect(frame?.poses[0]).toBeDefined();
     expect(frame?.poses[0]).not.toHaveProperty('travel');
+    expect(frame?.poses[0]).not.toHaveProperty('springs');
+    expect(frame?.poses[0]).not.toHaveProperty('turnDegrees');
 });
 
 it('changes form on command, keeping the same vehicle and yielding to manual lift', () => {

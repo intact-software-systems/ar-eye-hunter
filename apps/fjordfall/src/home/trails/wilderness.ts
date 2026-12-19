@@ -25,7 +25,7 @@ function glen() {
             edits[[x, y, -8].join(',')] = y === height ? 'Snow' : 'Rock';
         }
     }
-    return { ...createTerrain('Snowlands', 256, 731), edits, night: true };
+    return { ...createTerrain('Snowlands', 256, 231), edits, night: true };
 }
 
 function trail(world: FjordWorld): WorldObject[] {
