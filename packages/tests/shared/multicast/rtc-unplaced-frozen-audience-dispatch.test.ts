@@ -140,6 +140,23 @@ describe('the RTC origin\'s first send of a frozen room send its layout cannot r
         }
     );
 
+    // Only an adjacency can show that a recipient is unplaced: without one, a send with no neighbour finds no route.
+    it('over a layout without an adjacency and with no direct neighbour, finds no route for a persisted send frozen to d alone rather than holding it', async () => {
+        const origin = createRtcOriginOverlayFixture({
+            snapshot: createOriginSnapshot(['a', 'b', 'c', 'd'], 4),
+            nextHopPeerIds: [],
+            nextHopsBySessionId: WITHOUT_ADJACENCY
+        });
+
+        const result = await origin.manager.enqueueLegIfAbsent(
+            createRoomSend({ listed: ['d'], ack: 'receiver', durability: 'local-outbox' }),
+            'hold'
+        );
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(result.verdict).toMatchObject({ kind: 'unroutable', reason: 'no-route' });
+    });
+
     it.each(RECEIPTS)(
         'over a layout without an adjacency, still sends a %s send frozen to b and to d to every direct neighbour',
         async (ack) => {
