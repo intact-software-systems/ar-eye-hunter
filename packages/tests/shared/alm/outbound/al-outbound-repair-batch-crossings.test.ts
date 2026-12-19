@@ -4,6 +4,7 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import type {
+    ALOutboundControlAdmissionResult,
     ALOutboundPreparedSendResult,
     ALOutboundRuntimeDiagnosticsEvent
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
@@ -41,6 +42,27 @@ interface MeasureInput {
     readonly claimsInBatch: number;
     /** Whether each of those sends admits one more unrelated send, so the following batches are not empty. */
     readonly stream: boolean;
+}
+
+/** An unrelated send the carrier holds until the test has done what arrives during it. */
+interface HeldSend {
+    readonly label: string;
+    readonly release: () => void;
+}
+
+/** The carrier's held sends, handed to the test one at a time in the order the carrier took them. */
+function createHeldSends(): { hold: (label: string) => Promise<void>; next: () => Promise<HeldSend>; } {
+    const handed = [Promise.withResolvers<HeldSend>()];
+    let taken = 0;
+    return {
+        hold: async (label) => {
+            const released = Promise.withResolvers<void>();
+            handed.at(-1)!.resolve({ label, release: () => released.resolve() });
+            handed.push(Promise.withResolvers<HeldSend>());
+            await released.promise;
+        },
+        next: async () => await handed[taken++]!.promise
+    };
 }
 
 afterEach(() => {
@@ -81,12 +103,14 @@ async function measureRepairAfterMidBatchNack(input: MeasureInput): Promise<Obse
     vi.setSystemTime(1_000_000_000_000);
     let measuring = false;
     let nackArrivedAtMs: number | undefined;
-    let nackAdmission: Promise<unknown> | undefined;
+    let nackAdmission: Promise<ALOutboundControlAdmissionResult> | undefined;
     let admissionSettledAtMs: number | undefined;
     let repairSentAtMs: number | undefined;
     let ordinarySendsAfterNack = 0;
     let ordinarySendsBeforeRepair: number | undefined;
     let gateSending = false;
+    let heldCount = 0;
+    const heldSends = createHeldSends();
     const batches: { startedAtMs: number; claims: readonly { payloadKind: string; startedAtMs: number; }[]; }[] = [];
     const gate = Promise.withResolvers<ALOutboundPreparedSendResult>();
     const stores = createDefaultOutboundTestStores();
@@ -132,15 +156,12 @@ async function measureRepairAfterMidBatchNack(input: MeasureInput): Promise<Obse
                 gateSending = true;
                 return await gate.promise;
             }
-            if (input.stream && prepared.label!.startsWith('unrelated-')) {
-                void runtime.enqueueIfAbsent(createOutboundMessage(`stream-${prepared.label}`, { ttlMs: 600_000 }));
-            }
-            if (nackAdmission === undefined) {
-                nackArrivedAtMs = Date.now();
-                nackAdmission = runtime.acceptControlMessage(nack, 'peer');
-            }
-            else {
+            if (nackArrivedAtMs !== undefined) {
                 ordinarySendsAfterNack += 1;
+            }
+            if (prepared.label!.startsWith('unrelated-') && (input.stream || heldCount === 0)) {
+                heldCount += 1;
+                await heldSends.hold(prepared.label!);
             }
             vi.setSystemTime(Date.now() + SEND_MS);
             return { status: 'sent', submissionAttempted: true };
@@ -161,6 +182,18 @@ async function measureRepairAfterMidBatchNack(input: MeasureInput): Promise<Obse
             .toMatchObject({ kind: 'admitted' });
     }
     gate.resolve({ status: 'sent', submissionAttempted: true });
+    // The NACK arrives during the batch's first send; on a stream, each of the batch's sends admits one more send.
+    for (let index = 0; index < (input.stream ? input.claimsInBatch : 1); index += 1) {
+        const send = await heldSends.next();
+        if (input.stream) {
+            void runtime.enqueueIfAbsent(createOutboundMessage(`stream-${send.label}`, { ttlMs: 600_000 }));
+        }
+        if (index === 0) {
+            nackArrivedAtMs = Date.now();
+            nackAdmission = runtime.acceptControlMessage(nack, 'peer');
+        }
+        send.release();
+    }
 
     // Real-time turns: `expect.poll` would advance the faked Date on each of its intervals.
     for (let tries = 0; repairSentAtMs === undefined && tries < 500; tries += 1) {
