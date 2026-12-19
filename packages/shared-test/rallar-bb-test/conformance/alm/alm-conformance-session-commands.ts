@@ -16,7 +16,7 @@ import {
 } from './alm-conformance-budgets.ts';
 import type { AlmConformanceCarrier } from './alm-conformance-carriers.ts';
 import { toResultAssertion } from './alm-conformance-message-commands.ts';
-import type { AlmConformanceRole } from './alm-conformance-roles.ts';
+import { isAlmRecipientRole, type AlmConformanceRole } from './alm-conformance-roles.ts';
 import type { AlmConformanceStepInput } from './alm-conformance-scenario-definition.ts';
 import {
     toCommandId,
@@ -25,6 +25,7 @@ import {
     toScenarioTopicId,
     toScenarioTypeId
 } from './alm-conformance-step-identities.ts';
+import { isAlmTrackBreakListenerInstalled } from './cell/alm-cell-told-skip-waits.ts';
 import { toAlmCellRequestId } from './cell/to-alm-cell-request-id.ts';
 import { toWaitHistoryMetadata, type AlmWaitHistory } from './cell/to-cell-history-marked-commands.ts';
 
@@ -215,15 +216,6 @@ export function toConnectCommand(step: AlmConformanceStepInput): RallarBlackBoxT
 /** Only a recipient's channel receives, so only its connect installs the lane's recording owner. */
 function installsRecoveryOwner(step: AlmConformanceStepInput): boolean {
     return step.input.recoveryOwner === 'record' && isAlmRecipientRole(step.role);
-}
-
-/** Only a recipient is told of skips in the lane's cells, so only its connect installs the recording listener. */
-export function isAlmTrackBreakListenerInstalled(step: AlmConformanceStepInput): boolean {
-    return step.input.trackBreakListener === 'record' && isAlmRecipientRole(step.role);
-}
-
-function isAlmRecipientRole(role: AlmConformanceStepInput['role']): boolean {
-    return role === 'receiver' || role === 'recipient-b';
 }
 
 /**

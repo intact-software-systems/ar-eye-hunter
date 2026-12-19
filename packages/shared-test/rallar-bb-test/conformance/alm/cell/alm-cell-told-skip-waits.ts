@@ -7,8 +7,8 @@ import type {
 
 import { ALM_TOLD_SKIP_TOPIC, toDiagnosticWait } from '../alm-conformance-diagnostic-waits.ts';
 import { toOrderingKey } from '../alm-conformance-ordering-commands.ts';
+import { isAlmRecipientRole } from '../alm-conformance-roles.ts';
 import type { AlmConformanceStepInput } from '../alm-conformance-scenario-definition.ts';
-import { isAlmTrackBreakListenerInstalled } from '../alm-conformance-session-commands.ts';
 
 /** One range of the cell's track its recipient's app is told it skips, and why. */
 export interface AlmConformanceToldSkip {
@@ -43,6 +43,11 @@ export function toToldSkipWait(
 /** Whether the recipient's connect records the skips its app is told, so a cell may wait for them. */
 export function isAlmToldSkipRecorded(step: AlmConformanceStepInput): boolean {
     return step.input.trackBreakListener === 'record';
+}
+
+/** Only a recipient is told of skips in the lane's cells, so only its connect installs the recording listener. */
+export function isAlmTrackBreakListenerInstalled(step: AlmConformanceStepInput): boolean {
+    return isAlmToldSkipRecorded(step) && isAlmRecipientRole(step.role);
 }
 
 /**
