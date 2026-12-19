@@ -10,6 +10,7 @@ import {
 
 import { newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import type { ALOutboundCommitConflictCount } from '@shared/alm/outbound/admission/commit-fences/al-outbound-commit-conflicts.ts';
 import type { ALOutboundRuntimeDiagnosticsEvent } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { AL_OUTBOUND_WORK_LEASE_MS, toALOutboundWorkType } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { createDefaultALOutboundDequeueResilience } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
@@ -439,7 +440,7 @@ interface GatedDequeue {
     settle(): Promise<void>;
     readOutcome(): Promise<{
         renewals: number;
-        conflicts: readonly unknown[];
+        conflicts: readonly ALOutboundCommitConflictCount[];
         attemptsStarted: number;
         status: EntityStatus | undefined;
         attempts: number | undefined;
