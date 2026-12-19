@@ -428,7 +428,10 @@ tab alone whose handler returned after the copy's rows ended finds nothing to co
 true: the delivery was not recorded in time. A tab that dies holding a copy is told `delivery-unfinished` by another tab
 when its claim ends. The memory is the lane's own: another tab, or this tab after its connection ended (a hidden page
 ends it, and its runtime with it), that claims a copy handed before and not taken over from a claim tells it
-`held-message-expired`. Where no tab runs until the copy's rows end, the next one finds the copy gone and tells it
+`held-message-expired`: so does another tab that claims, after the lifetime, a copy this tab's handler failed with its
+retry due before the lifetime (`al-session-handed-copy-end.test.ts`). The claim does not read the row's attempt count
+instead, since that count also counts claims that handed nothing (a claim that found the app gone, or a plan or the
+order asking it to wait, retries without handing). Where no tab runs until the copy's rows end, the next one finds the copy gone and tells it
 `held-message-expired` (`held-message-lost` with no lifetime), as a copy no claim held ([limits page](../../../../docs/rallar-alm-limits.md#delivery-and-repeats)). A copy no claim holds when its lifetime ends is told
 when its slot ends, up to 10 s after the lifetime: until then a claim may still find it, and a claim's completion tells
 it only while its slot is stored (`computeALInboundDeliveryCompletionMutations`), so the look tells only a copy whose
