@@ -89,7 +89,10 @@ export function toALOutboundReportedOrderingHead(
  * A hand-over leaves the head where the recording carrier moved it, written only over the row this read saw, and adds
  * its sequence to the room-wide floor, so the recording carrier's next send on the track waits for its report (ruled
  * 2026-12-19): a report that names a recipient the dequeue dropped notes it, and that send states it below the
- * sequence. A head the carrier never moved to the sequence, or a message with no deadline, writes no track row.
+ * sequence. The recording carrier's own end of the hand-over put the sequence there first
+ * (`toALOutboundHandOverFloorMutation`), so this adds it only where that end did not commit before this admission, as
+ * an end retained as work. A head the carrier never moved to the sequence, or a message with no deadline, writes no
+ * track row.
  */
 function toALOutboundHandedOverHead<TPrepared>(
     input: ALOutboundSequenceMintInput<TPrepared>

@@ -65,8 +65,11 @@ import type {
     ALOrderingStoredPredecessors
 } from '../lane/compute-al-outbound-group-sent-positions.ts';
 import { assertALOutboundBundleGroup } from '../lane/to-al-outbound-fence-groups.ts';
-import { readALOutboundMessageEnd } from '../message-end/read-al-outbound-message-end.ts';
-import type { ALOutboundMessageEndRead } from '../message-end/to-al-outbound-message-end-bundle.ts';
+import {
+    readALOutboundMessageEnd,
+    type ALOutboundMessageEndReadInput,
+    type ALOutboundStoredMessageEndRead
+} from '../message-end/read-al-outbound-message-end.ts';
 import type { ALOutboundOrderingReportAdmissionSurface } from '../server-control/compute-al-outbound-ordering-report-admission.ts';
 import {
     ALOutboundAdmissionEffectStore,
@@ -535,8 +538,13 @@ export interface ALOutboundAdmissionStore<TPrepared> extends ALReadyable {
         planner: ALOutboundRepairPlanner<TPrepared>
     ) => Promise<ALOutboundRepairReadDto<TPrepared>>;
 
-    /** What the end of one message marks and deletes, read in one session without planning the message. */
-    readonly readMessageEnd: (msgId: string) => Promise<ALOutboundMessageEndRead>;
+    /**
+     * What the end of one message marks and deletes, read in one session without planning the message, and the floor a
+     * hand-over puts its sequence on when `readsHandOverFloor`.
+     */
+    readonly readMessageEnd: (
+        end: ALOutboundMessageEndReadInput
+    ) => Promise<ALOutboundStoredMessageEndRead>;
 
     /**
      * The supersedence of every message, read in one session: a backend that batches one turn's reads answers the
@@ -797,8 +805,10 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
         return await this.backend.readWithin((session) => this.reads.readRepairMessage(session, msgId, planner));
     }
 
-    async readMessageEnd(msgId: string): Promise<ALOutboundMessageEndRead> {
-        return await this.backend.readWithin((session) => readALOutboundMessageEnd(this.reads, session, msgId));
+    async readMessageEnd(
+        end: ALOutboundMessageEndReadInput
+    ): Promise<ALOutboundStoredMessageEndRead> {
+        return await this.backend.readWithin((session) => readALOutboundMessageEnd(this.reads, session, end));
     }
 
     async readMessageSupersedence(messages: readonly ALMessage[]): Promise<readonly PromiseSettledResult<boolean>[]> {

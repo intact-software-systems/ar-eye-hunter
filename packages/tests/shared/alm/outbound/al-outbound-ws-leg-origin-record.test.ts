@@ -333,6 +333,31 @@ describe('a handed-over send whose WS dequeue dropped a recipient (T1 slice 5b, 
         expect(Date.now() - startedAtMs).toBeLessThan(AL_ORDERING_REPORT_WAIT_MS);
     });
 
+    it('holds an RTC send admitted after the hand-over but before its WS leg is admitted, and states d at 1', async () => {
+        const session = createFallbackSession();
+        await sendOnRtc(session.origin, 'rtc-1', 1);
+        const admitted = await session.origin.manager.enqueueLegIfAbsent(
+            createRoomMulticast('rtc-2', undefined, 'all-logical-recipients'),
+            'hand-over'
+        );
+        expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
+        await session.origin.manager.handOver(admitted.message.id.msgId);
+        session.handedOver.add(admitted.message.id.msgId);
+        // The RTC end's commit put 2 on the floor; the WS leg's admission later finds it there and adds nothing.
+        const trackKey = toALOrderingTrackKey(admitted.message)!;
+        expect(await session.wsStores.admissionStore.readPendingReportSeqs(trackKey)).toEqual([2]);
+
+        const third = sendNamedOnRtc(session, 'rtc-3');
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        expect(session.origin.channels.b!.sent).toHaveLength(1);
+        const handedOver = await sendOnWs(session.ws, admitted.message);
+        expect(await session.wsStores.admissionStore.readPendingReportSeqs(trackKey)).toEqual([2]);
+        expect(await session.ws.acceptServerControl(createServerOrderingReport(handedOver, ['b', 'c', 'd'], ['d'])))
+            .toEqual({ kind: 'committed' });
+
+        expect((await third).ordering).toMatchObject({ seq: 3, priorSeqByRecipient: { d: 1 } });
+    });
+
     it('stops holding the next RTC send after the wait bound when no report lands, and states d at 2 as before 5b', async () => {
         const session = createFallbackSession();
         await sendOnRtc(session.origin, 'rtc-1', 1);

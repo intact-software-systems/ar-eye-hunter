@@ -55,15 +55,48 @@ export function decodeALOutboundRoomSentFloorRow(value: unknown): ALOutboundRoom
     return { pendingReportSeqs };
 }
 
-/** The floor after a send that records none of its recipients takes `seq`: it waits for that send's report. */
+/**
+ * The floor after a send that records none of its recipients takes `seq`: it waits for that send's report. A hand-over
+ * puts its sequence on the floor twice, at the RTC end and at the WS leg's admission, so a sequence the floor already
+ * waits on keeps its one wait.
+ */
 export function computeALOutboundRoomSentFloorMint(
     observed: ALOutboundRoomSentFloorRow | undefined,
     pending: ALOutboundPendingReportSeq,
     nowMs: number
 ): ALOutboundRoomSentFloorRow {
-    const pendingReportSeqs = [...toALOutboundLivePendingReportSeqs(observed, nowMs), pending]
-        .toSorted((left, right) => left.seq - right.seq);
+    const live = toALOutboundLivePendingReportSeqs(observed, nowMs);
+    const pendingReportSeqs = live.some(({ seq }) => seq === pending.seq)
+        ? live
+        : [...live, pending].toSorted((left, right) => left.seq - right.seq);
     return { pendingReportSeqs: pendingReportSeqs.slice(-AL_OUTBOUND_MAX_PENDING_REPORT_SEQS) };
+}
+
+/** A handed-over sequence of one track, as the recording carrier's sent row holds it, and the floor its end read. */
+export interface ALOutboundHandOverRoomFloor {
+    readonly trackKey: string;
+    readonly seq: number;
+    readonly observed: ALOutboundRoomSentFloorRow | undefined;
+}
+
+/**
+ * The recording carrier's end of a hand-over puts its sequence on the floor, so every later send of the track waits
+ * for the WS leg's report from the moment the carrier stops owning it, not only from the WS leg's admission (T1 slice
+ * 5b). The wait lasts until the message expires; the WS leg's admission finds it there and adds nothing.
+ */
+export function toALOutboundHandOverFloorMutation(
+    floor: ALOutboundHandOverRoomFloor,
+    expiresAtMs: number,
+    nowMs: number
+): ALOutboundAdmissionMutation {
+    const value = computeALOutboundRoomSentFloorMint(floor.observed, { seq: floor.seq, expiresAtMs }, nowMs);
+    return {
+        kind: 'set-room-sent-floor',
+        trackKey: floor.trackKey,
+        observed: floor.observed,
+        value,
+        expireAtTimestamp: toALOutboundRoomSentFloorExpiryMs(value, expiresAtMs)
+    };
 }
 
 /** The floor once the report of `seq` landed; undefined when the floor does not wait on it. */

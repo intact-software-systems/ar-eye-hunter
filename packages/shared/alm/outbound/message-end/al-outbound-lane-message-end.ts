@@ -116,7 +116,11 @@ export class ALOutboundLaneMessageEnd<TPrepared> {
             if (admissionEnd.kind !== 'held') {
                 this.retainedAdmissions.delete(msgId);
             }
-            const outcome = await writeALOutboundMessageEnd(this.input.admissionStore, msgId, endedReason);
+            const outcome = await writeALOutboundMessageEnd(this.input.admissionStore, {
+                msgId,
+                endedReason,
+                handOverFloorAtMs: endedReason === 'handed-over' ? this.input.nowMs() : undefined
+            });
             const owed = toOwedEnd(outcome, admissionEnd, retained);
             const retainedRows = owed === undefined ? undefined : await this.retainEnd(
                 { kind: 'end-message', msgId, endedReason, admissionEffectId: owed.admissionEffectId },
@@ -147,7 +151,11 @@ export class ALOutboundLaneMessageEnd<TPrepared> {
             if (admissionEnd.kind === 'held') {
                 return { status: 'not-ready', readyAtMs: admissionEnd.readyAtMs };
             }
-            const outcome = await writeALOutboundMessageEnd(this.input.admissionStore, end.msgId, end.endedReason);
+            const outcome = await writeALOutboundMessageEnd(this.input.admissionStore, {
+                msgId: end.msgId,
+                endedReason: end.endedReason,
+                handOverFloorAtMs: undefined
+            });
             if (outcome.kind === 'conflict') {
                 throw new RetryableConflictError('Outbound message end commit conflict');
             }

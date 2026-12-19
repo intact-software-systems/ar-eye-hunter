@@ -119,6 +119,7 @@ import {
 import {
     decodeALOutboundRoomSentFloorRow,
     toALOutboundLivePendingReportSeqs,
+    type ALOutboundHandOverRoomFloor,
     type ALOutboundRoomSentFloorRow
 } from './sequencing/al-outbound-room-sent-floor.ts';
 import {
@@ -1052,6 +1053,21 @@ export class ALOutboundAdmissionReads<TPrepared> {
         }
         const floor = await this.readRoomSentFloor(session, trackKey);
         return toALOutboundLivePendingReportSeqs(floor, this.nowMs()).map((pending) => pending.seq);
+    }
+
+    /**
+     * The floor a hand-over of `stored` puts its sequence on (`toALOutboundHandOverFloorMutation`): on a shared head,
+     * for a sent row whose admission recorded its recipients on a track; undefined for any other row.
+     */
+    async readHandOverRoomFloor(
+        session: ALAdmissionReadSession,
+        stored: ALStoredOutboundMessage
+    ): Promise<ALOutboundHandOverRoomFloor | undefined> {
+        const { orderingTrackKey: trackKey, orderingSeq: seq } = stored;
+        if (!this.sharesOrderingHead || trackKey === null || seq === null || stored.sentPositions === null) {
+            return undefined;
+        }
+        return { trackKey, seq, observed: await this.readRoomSentFloor(session, trackKey) };
     }
 
     private async readRoomSentFloor(
