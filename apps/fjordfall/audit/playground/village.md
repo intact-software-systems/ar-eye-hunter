@@ -101,3 +101,39 @@ The pre-change browser timed out looking for Preview market. WebKit
 then passed both widths including decline, swap, keep, offline reload
 and removal. The ten phase 4 replays of the original five invention
 fixtures completed at 320 and 390.
+
+## 2F replay · The golden fish
+
+The [phone regression](../../../../tests/playwright/fjordfall/fish-crossing.spec.ts)
+uses ten slices of an original fish. Import left that project quiet with
+no resident preference. The fish did fit, but no one came and the market
+preview never appeared. Quick build → Village now offers Show residents
+in an imported village. This is a local choice. Loading a file cannot
+enable strangers' visits or alter the global default.
+
+The [22-second recording](fish-bridge.webm) shows the first successful
+320 × 568 WebKit replay, after opting in became possible. It preserves
+the original timing at 12 encoded frames per second. Video capture,
+screenshots and other concurrent tests add unmeasured overhead. The
+market offered tiny previews and the flight controls covered much of the
+harbour switch. We enlarged the two stall drawings and moved the switch
+to the clear side of the path.
+
+![Golden fish crossing, market, working switch and quiet return](fish-bridge.jpg)
+
+Read across two rows per width, 320 first. Begin in a quiet village.
+After opting in, use the fish as a crossing. Pip delivers a basket. Swap
+the apple and fish stalls in preview. Keep them and add the working
+harbour. Open the passage for the mail boat. It sails out of frame
+towards the landing, where the separate simulation verifies unloading.
+Hide residents, switch offline and reload. The fish and the two stalls
+stay. The temporary basket and visit are gone.
+
+The phase 10 build (index-C3Msc9y3.js) passed all 12 WebKit replays.
+Ten repeated the machine and harbour attempts and two followed the
+golden fish through offline return. The boat was visible crossing in
+portrait. At 320 the joystick still overlaps the foot of the switch,
+but its top and the action label are both clear. Twenty-nine focused
+tests across village, residents, harbour and adventure passed along
+with the app typecheck. This replay preceded the separate change to
+let a pedestrian step onto the same solid deck.

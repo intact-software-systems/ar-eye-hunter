@@ -58,8 +58,8 @@ export function MarketVisit({ world, ready, keep }: MarketVisitProps) {
         <>
             <div className="row">
                 {(side === 1 ? [apples, fish] : [fish, apples]).map((item) => (
-                    <div key={item.id}>
-                        <Thumbnail item={item} />
+                    <div key={item.id} className="village-stall">
+                        <Thumbnail item={item} fit />
                         {item.name}
                     </div>
                 ))}

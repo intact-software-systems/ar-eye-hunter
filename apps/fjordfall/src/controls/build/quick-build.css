@@ -32,3 +32,16 @@
     line-height: 1;
 }
 .quick-build span { font-size: 21px; }
+
+.quick-tools .village-stall {
+    display: grid;
+    flex: 1;
+    justify-items: center;
+    padding: 4px;
+    border-radius: 12px;
+    background: #21374a;
+}
+.quick-tools .village-stall svg {
+    width: 80px;
+    height: 54px;
+}

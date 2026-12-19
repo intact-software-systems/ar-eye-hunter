@@ -33,3 +33,22 @@ it('waits for a hand-drawn deck to lift, then unloads at the landing while a car
     expect(body('mail-crate').box.x).toBeGreaterThan(4);
     expect(resolveGuestActivity(body('cafe-table').item)).toBe('cafe');
 });
+
+it('leaves hand-painted roads, street obstacles and previous installations intact', () => {
+    const village = littleFjordVillage('guard');
+    const plank = villagePlank(village);
+    const linked = { ...village, objects: [...village.objects, plank] };
+    const business = openForBusiness(linked)!;
+    expect(openForBusiness({
+        ...business,
+        objects: business.objects.filter((item) => item.id !== 'port-lever')
+    })).toBeUndefined();
+    const wall = { ...plank, x: 5, z: 7.5, id: 'wall' };
+    expect(openForBusiness({ ...linked, objects: [...linked.objects, wall] })).toBeUndefined();
+    const terrain = linked.terrain!;
+    expect(openForBusiness({
+        ...linked,
+        terrain: { ...terrain, edits: { ...terrain.edits, '5,-1,7': 'Sand' } }
+    })).toBeUndefined();
+    expect(validateWorld(linked)).toEqual([]);
+});

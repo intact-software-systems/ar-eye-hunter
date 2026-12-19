@@ -64,7 +64,7 @@ export function VillageTools({ studio, remember, close, ready }: Tools) {
     return (
         <details>
             <summary>Village</summary>
-            <VillageResidents id={world.id}/>
+            <VillageResidents id={world.id} />
             <p role="status">{notice || crossing.hint}</p>
             <MarketVisit world={world} ready={ready} keep={keep} />
             {crossing.route && !world.objects.some((item) => item.id === 'port-lever') && (
@@ -94,10 +94,12 @@ export function VillageTools({ studio, remember, close, ready }: Tools) {
     );
 }
 
-function VillageResidents({id}:{readonly id:string}){
-    const residents=useResidentChoice();
-    if(residents.visible)return null;
-    return <button disabled={residents.busy} onClick={()=>residents.setWorld(id,true)}>Show residents</button>;
+function VillageResidents({ id }: { readonly id: string; }) {
+    const residents = useResidentChoice();
+    if (residents.visible) {
+        return null;
+    }
+    return <button disabled={residents.busy} onClick={() => residents.setWorld(id, true)}>Show residents</button>;
 }
 
 interface Jobs {

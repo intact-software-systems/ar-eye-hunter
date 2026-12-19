@@ -17,7 +17,7 @@ export function openForBusiness(world: FjordWorld): FjordWorld | undefined {
         return;
     }
     const lever: WorldObject = {
-        ...createObject(world, 'port-lever', { x: .8, z: 7.7 }),
+        ...createObject(world, 'port-lever', { x: -.7, z: 7.45 }),
         name: 'Open harbour',
         sketch: extrude(['77777', '  7  ', '  7  ', '  7  ', '55555'], 4),
         rules: [{
