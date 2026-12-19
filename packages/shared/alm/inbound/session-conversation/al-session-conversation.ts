@@ -107,6 +107,8 @@ export function isALSessionConversation(snapshot: object | undefined): snapshot 
  */
 export interface ALSessionBrokenConversation extends ALOrderingTrackSnapshot {
     readonly broken: true;
+    /** The highest sequence the drop deleted a held copy of; `lastContiguousSeq` where it deleted none. */
+    readonly droppedThrough: number;
 }
 
 export function isALSessionBrokenConversation(snapshot: object | undefined): snapshot is ALSessionBrokenConversation {
@@ -127,29 +129,32 @@ export interface ALSessionFirstContact {
     readonly arrived: readonly ALSessionArrived[];
     /** Whether the copy owes this session the conversation's start (`isALOrderingTrackStartOwed`). */
     readonly startOwed: boolean;
-    /** The position of the broken record the copy found (`ALInboundPlannerSnapshot.orderingBrokenThrough`). */
-    readonly brokenThrough: number | null;
+    /** The broken record the copy found (`ALInboundPlannerSnapshot.orderingBroken`); `null` for none. */
+    readonly broken: ALSessionBrokenConversation | null;
 }
 
 /**
  * The record a first contact opens at its own sequence, or `undefined` where it opens none: a copy that owes the start
- * or that no authority recorded opens its gap from 1 instead. It tells its app the conversation started there, or, after
- * a broken record, that it broke after the record's position: one notice, since both say the app may lack those
- * sequences; none where none lies between.
+ * or that no authority recorded opens its gap from 1 instead. It tells its app the conversation started there. After a
+ * broken record it tells that the conversation broke after the record's position, and over every copy the drop deleted
+ * above the copy, whose position it then passes: each says the app may lack those sequences. None where none lies.
  */
 export function toALSessionEnteredConversation(contact: ALSessionFirstContact): ALSessionConversation | undefined {
-    const { copy, brokenThrough } = contact;
-    if (brokenThrough === null && (copy.priorSeq === undefined || contact.startOwed)) {
+    const { copy, broken } = contact;
+    if (broken === null && (copy.priorSeq === undefined || contact.startOwed)) {
         return undefined;
     }
-    const before = brokenThrough === null
-        ? toALSessionNotice({ from: 1, to: copy.seq - 1 }, 'started-here', copy)
-        : toALSessionNotice({ from: brokenThrough + 1, to: copy.seq - 1 }, 'conversation-broken', copy);
+    const notices = broken === null
+        ? [toALSessionNotice({ from: 1, to: copy.seq - 1 }, 'started-here', copy)]
+        : [
+            toALSessionNotice({ from: broken.lastContiguousSeq + 1, to: copy.seq - 1 }, 'conversation-broken', copy),
+            toALSessionNotice({ from: copy.seq + 1, to: broken.droppedThrough }, 'conversation-broken', copy)
+        ];
     return {
         ...contact.atStart,
-        lastContiguousSeq: copy.seq,
+        lastContiguousSeq: Math.max(copy.seq, broken?.droppedThrough ?? 0),
         arrived: contact.arrived,
-        notices: before.fromSeq <= before.throughSeq ? [before] : []
+        notices: notices.filter((notice) => notice.fromSeq <= notice.throughSeq)
     };
 }
 

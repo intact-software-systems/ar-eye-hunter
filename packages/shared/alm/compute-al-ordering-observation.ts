@@ -17,6 +17,7 @@ import {
 } from './inbound/admission/resolve-al-ordering-observer-role.ts';
 import {
     isALSessionConversation,
+    type ALSessionBrokenConversation,
     type ALSessionConversationName
 } from './inbound/session-conversation/al-session-conversation.ts';
 import { computeALSessionArrival } from './inbound/session-conversation/compute-al-session-conversation.ts';
@@ -62,8 +63,8 @@ export interface ComputeALOrderingObservationInput {
 /** What a session's record keeps of an arriving copy and its track (`ComputeALSessionArrivalInput`). */
 export interface ALSessionCopyFacts {
     readonly completedThrough: number;
-    /** The position of the broken record the track holds in place of a conversation (`ALInboundPlannerSnapshot.orderingBrokenThrough`). */
-    readonly brokenThrough: number | null;
+    /** The broken record the track holds in place of a conversation (`ALInboundPlannerSnapshot.orderingBroken`). */
+    readonly broken: ALSessionBrokenConversation | null;
     /** Whether the admission stores the copy for delivery. */
     readonly stored: boolean;
     readonly expiresAtMs: number;
@@ -114,7 +115,7 @@ export function computeALOrderingObservation(input: ComputeALOrderingObservation
     const { seq, snapshot } = track;
     if (input.role === 'witness') {
         return toALSessionWitnessAcceptance(
-            { ...track, apply: input.apply },
+            { ...track, apply: input.apply, broken: input.sessionCopy!.broken },
             toALSessionConversationName(input.msg),
             input.nowMs
         );
@@ -129,8 +130,9 @@ export function computeALOrderingObservation(input: ComputeALOrderingObservation
     ) {
         return computeContiguousOrdering(track, 'entered');
     }
-    if (snapshot && seq <= snapshot.lastContiguousSeq) {
-        return toOrderingNoop(track, seq === snapshot.lastContiguousSeq ? 'duplicate' : 'stale');
+    const position = snapshot ?? input.sessionCopy?.broken;
+    if (position && seq <= position.lastContiguousSeq) {
+        return toOrderingNoop(track, seq === position.lastContiguousSeq ? 'duplicate' : 'stale');
     }
     if (snapshot?.bufferedSeqs.includes(seq)) {
         return toOrderingNoop(track, 'duplicate');
@@ -198,7 +200,7 @@ function computeSessionOrdering(track: ALOrderingTrackInput): ALOrderingAcceptan
         },
         completedThrough: facts.completedThrough,
         startOwed: isALOrderingTrackStartOwed(input),
-        brokenThrough: facts.brokenThrough,
+        broken: facts.broken,
         liveHeldWaitedSeqs: input.liveHeldWaitedSeqs,
         nowMs: input.nowMs
     });

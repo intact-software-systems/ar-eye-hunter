@@ -91,7 +91,7 @@ it('answers a completion whose position another completion moved, without writin
     const admissionStore = await createAdmittedStore();
     const commitDeliveryCompletion = admissionStore.commitDeliveryCompletion.bind(admissionStore);
     const readProgress = async () =>
-        (await admissionStore.readOrderingTrack({ trackKey: TRACK_KEY, message: FIRST.id, nowMs: Date.now() }))
+        (await admissionStore.readOrderingTrack({ trackKey: TRACK_KEY, orderingObserver: 'addressed', message: FIRST.id, nowMs: Date.now() }))
             .observations.deliveryProgress?.value;
     let competitorProgress: Awaited<ReturnType<typeof readProgress>>;
     vi.spyOn(admissionStore, 'commitDeliveryCompletion').mockImplementationOnce(async (completion) => {

@@ -196,7 +196,7 @@ export class ALInboundMessageAdmission {
         const ordering = read.observations.ordering;
         if (ordering?.unreadable === true) {
             // Like a lost write: the next attempt reads the broken record the drop left, and enters the copy fresh.
-            await this.dependencies.admissionStore.dropUnreadableConversation(ordering.trackKey, nowMs);
+            await this.dependencies.admissionStore.writeBrokenConversation(ordering.trackKey, nowMs);
             return Either.ofRight({ kind: 'conflict', pending: toPendingAdmission(admitted, deadline, source) });
         }
         return await this.writeAttempt({

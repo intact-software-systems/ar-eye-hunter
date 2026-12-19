@@ -106,7 +106,7 @@ function arrive(world: World): string {
         },
         completedThrough: world.completedThrough,
         startOwed: world.draw() < 0.3,
-        brokenThrough: null,
+        broken: null,
         liveHeldWaitedSeqs: toLiveHeld(world),
         nowMs: world.nowMs
     });

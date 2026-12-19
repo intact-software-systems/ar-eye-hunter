@@ -1,7 +1,7 @@
 import type { ALOrderingTrackSnapshot } from '../../../al-contracts/al-runtime.ts';
 import type { ALAdmissionBackend } from '../../al-admission-backend.ts';
 import { toALAdmissionVerdictDecoder, type ALAdmissionCorruptionError } from '../../al-admission-decoder.ts';
-import type { ALAdmissionWorkBackend } from '../../al-admission-work-backend.ts';
+import type { ALAdmissionWorkBackend, ALAdmissionWorkWriteContext } from '../../al-admission-work-backend.ts';
 import {
     computeALInboundWaitedSeq,
     type ALInboundDeliveryPosition
@@ -14,7 +14,11 @@ import type {
     ALInboundOrderingTrackRead
 } from '../al-inbound-admission-store.ts';
 import {
+    decodeALInboundBufferedSnapshot,
+    decodeALInboundDeliveryProgress,
     decodeALInboundOrderingSnapshot,
+    toALInboundBufferedSlot,
+    toALInboundBufferedTrackPrefix,
     type ALInboundResolvedDeliverySnapshot,
     type ALStoredInboundBufferedSnapshot
 } from '../al-inbound-ordering-validation.ts';
@@ -25,11 +29,11 @@ import {
     type ALSessionBrokenConversation,
     type ALSessionConversation
 } from './al-session-conversation.ts';
-import { isALOrderingRecordLive } from './is-al-ordering-record-live.ts';
+import { computeALOrderingRecordEndMs, isALOrderingRecordLive } from './is-al-ordering-record-live.ts';
 
 /**
  * A track's stored position, or the corruption of one that does not decode, as a value: where a session reads its
- * conversation's record, so a record it cannot read is dropped (`dropUnreadableConversation`) instead of thrown.
+ * conversation's record, so a record it cannot read is dropped (`writeALSessionBrokenConversation`) instead of thrown.
  */
 export const decodeALInboundOrderingRecord = toALAdmissionVerdictDecoder(decodeALInboundOrderingSnapshot);
 
@@ -62,7 +66,7 @@ export interface ALSessionConversationList {
     readonly refused: readonly ALSessionRefusedListing[];
 }
 
-/** An ordering row the list left out, which the look drops (`ALSessionConversationStore.dropUnreadableConversation`). */
+/** An ordering row the list left out, which the look drops (`ALSessionConversationStore.writeBrokenConversation`). */
 export interface ALSessionRefusedListing {
     readonly trackKey: string;
     readonly error: ALAdmissionCorruptionError;
@@ -80,11 +84,11 @@ export interface ALSessionConversationStore {
     commitConversationStep(step: ALInboundCommitBundle): Promise<'committed' | 'conflict' | 'expired'>;
 
     /**
-     * Drops a session's conversation record that does not decode, with the copies held under it, and leaves its broken
-     * record (`ALSessionBrokenConversation`) in one commit; a record that decodes, or is gone, is left as it is. The
-     * look calls it for a row its list left out, and an admission for the record its read found unreadable.
+     * Writes a session's broken record (`writeALSessionBrokenConversation`) where its conversation record does not
+     * decode, or nothing where it does or is gone. The look calls it for a row its list left out, and an admission for
+     * the record its read found unreadable. A conflict writes nothing: the next list or attempt finds the row again.
      */
-    dropUnreadableConversation(trackKey: string, nowMs: number): Promise<void>;
+    writeBrokenConversation(trackKey: string, nowMs: number): Promise<'committed' | 'conflict'>;
 }
 
 /** The conversation a track read by its key holds. */
@@ -104,7 +108,7 @@ export function toALSessionConversationRead(
     };
 }
 
-/** What a session's drop of a record it could not read writes: the broken record, and the held copies it deletes. */
+/** What a session's drop of a record it could not read writes: the broken record, and the slots it deletes. */
 export interface ALSessionDroppedConversation {
     readonly record: ALSessionBrokenConversation;
     readonly heldSeqs: readonly number[];
@@ -113,26 +117,82 @@ export interface ALSessionDroppedConversation {
 /**
  * What dropping a conversation record the session cannot read leaves: its held copies, whose slots name no delivery,
  * deleted, and a broken record whose position passes the progress and every released copy, which keeps its delivery
- * and so waits on nothing the dropped record held.
+ * and so waits on nothing the dropped record held. The record names the highest copy deleted, so the next copy entered
+ * tells it too.
  */
 export function toALSessionBrokenConversation(
     input: Readonly<{
+        /** A slot that does not decode names no delivery: deleted as a held copy. */
         slots: readonly Pick<ALStoredInboundBufferedSnapshot, 'seq' | 'delivery'>[];
-        /** `undefined` where the page delivered nothing of the conversation, or its progress row ended. */
+        /** `undefined` where the page delivered nothing of the conversation, or its progress ended or is unreadable. */
         deliveryProgress: ALInboundDeliveryProgress | undefined;
         nowMs: number;
     }>
 ): ALSessionDroppedConversation {
     const released = input.slots.filter((slot) => slot.delivery !== undefined).map((slot) => slot.seq);
+    const heldSeqs = input.slots.filter((slot) => slot.delivery === undefined).map((slot) => slot.seq);
+    const lastContiguousSeq = Math.max(input.deliveryProgress?.completedThrough ?? 0, ...released);
     return {
         record: {
-            lastContiguousSeq: Math.max(input.deliveryProgress?.completedThrough ?? 0, ...released),
+            lastContiguousSeq,
             bufferedSeqs: [],
             updatedAtMs: input.nowMs,
-            broken: true
+            broken: true,
+            droppedThrough: Math.max(lastContiguousSeq, ...heldSeqs)
         },
-        heldSeqs: input.slots.filter((slot) => slot.delivery === undefined).map((slot) => slot.seq)
+        heldSeqs
     };
+}
+
+export interface WriteALSessionBrokenConversationInput {
+    readonly trackKey: string;
+    readonly namespace: string;
+    /** The key of the track's ordering record. */
+    readonly recordKey: string;
+    /** The key of the track's delivery progress. */
+    readonly progressKey: string;
+    readonly orderingTrackTtlMs: number;
+    readonly nowMs: number;
+}
+
+/**
+ * Drops a session's conversation record that does not decode, with the copies held under it, and leaves its broken
+ * record (`ALSessionBrokenConversation`) in `transaction`; a record that decodes, or is gone, is left as it is. It
+ * decodes nothing it deletes: a slot that does not decode is deleted by its key, and a progress that does not decode
+ * is deleted and reads as none, as one that ended does, so the break is told from 1.
+ */
+export async function writeALSessionBrokenConversation(
+    transaction: Pick<ALAdmissionWorkWriteContext, 'read' | 'list' | 'remove' | 'setFence'>,
+    input: WriteALSessionBrokenConversationInput
+): Promise<void> {
+    const { trackKey } = input;
+    if ((await transaction.read(input.recordKey, decodeALInboundOrderingRecord))?.left === undefined) {
+        return;
+    }
+    const prefix = toALInboundBufferedTrackPrefix(input.namespace, trackKey);
+    const decodeSlot = toALAdmissionVerdictDecoder((value, key) =>
+        decodeALInboundBufferedSnapshot(value, { trackKey, prefix, key })
+    );
+    const slots = await transaction.list(prefix, decodeSlot);
+    const progress = await transaction.read(
+        input.progressKey,
+        toALAdmissionVerdictDecoder(decodeALInboundDeliveryProgress)
+    );
+    const dropped = toALSessionBrokenConversation({
+        slots: slots.map((slot) =>
+            slot.value.right ?? { seq: Number(slot.key.slice(prefix.length)), delivery: undefined }
+        ),
+        deliveryProgress: progress?.right,
+        nowMs: input.nowMs
+    });
+    for (const seq of dropped.heldSeqs) {
+        await transaction.remove(toALInboundBufferedSlot(input.namespace, trackKey, seq).key);
+    }
+    if (progress?.left !== undefined) {
+        await transaction.remove(input.progressKey);
+    }
+    const endMs = computeALOrderingRecordEndMs(dropped.record, input.orderingTrackTtlMs);
+    await transaction.setFence(input.recordKey, dropped.record, endMs);
 }
 
 /** The sequence each held copy waits on, by the copy's sequence: what a session's due and arrival rules read of them. */

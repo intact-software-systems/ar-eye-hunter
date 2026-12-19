@@ -121,7 +121,12 @@ export class ALSessionNoticeTeller {
     ): Promise<boolean> {
         const { admissionStore, memory, effectWorkerId } = this.dependencies;
         const nowMs = this.dependencies.clock.nowMs();
-        const track = await admissionStore.readOrderingTrack({ trackKey, message: look.message, nowMs });
+        const track = await admissionStore.readOrderingTrack({
+            trackKey,
+            orderingObserver: 'addressed',
+            message: look.message,
+            nowMs
+        });
         const read = toALSessionConversationRead(trackKey, track);
         const conversation = read.conversation;
         const held =

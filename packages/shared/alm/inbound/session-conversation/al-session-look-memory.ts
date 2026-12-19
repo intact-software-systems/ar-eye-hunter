@@ -144,11 +144,14 @@ export class ALSessionLookMemory {
         this.looks.set(trackKey, { ...look, atMs: nowMs + AL_SESSION_LOOK_RETRY_MS, waits: true });
     }
 
-    /** The tracks whose records the last list could not read, each handed to the look once, to drop. */
-    takeUnreadableTrackKeys(): readonly string[] {
-        const trackKeys = this.unreadableTrackKeys;
+    /** The tracks whose records the last list could not read, for the look to drop. */
+    getUnreadableTrackKeys(): readonly string[] {
+        return this.unreadableTrackKeys;
+    }
+
+    /** The look dropped each record the last list could not read: the next list finds any it could not drop. */
+    forgetUnreadableTrackKeys(): void {
         this.unreadableTrackKeys = [];
-        return trackKeys;
     }
 
     /** A step the look took outside any one look failed: reported, as a look's own failure is. */

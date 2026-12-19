@@ -46,7 +46,8 @@ import { toALInboundFirstAdmission, type ALInboundLiveIdMarkerRead } from './lan
 import { toALSessionLiveHeldWaitedSeqs } from './session-conversation/al-session-conversation-read.ts';
 import {
     isALSessionBrokenConversation,
-    toALObservedOrderingSnapshot
+    toALObservedOrderingSnapshot,
+    type ALSessionBrokenConversation
 } from './session-conversation/al-session-conversation.ts';
 
 export interface ALInboundPlannerSnapshot {
@@ -60,8 +61,8 @@ export interface ALInboundPlannerSnapshot {
     readonly orderingSnapshot: ALOrderingTrackSnapshot | undefined;
     /** Whether the store evicted the track's snapshot at its cap; never true beside a live snapshot. */
     readonly orderingTrackEvicted: boolean;
-    /** At a session, the position of the broken record its track holds (`ALSessionBrokenConversation`); else `null`. */
-    readonly orderingBrokenThrough: number | null;
+    /** At a session, the broken record its track holds (`ALSessionBrokenConversation`); else `null`. */
+    readonly orderingBroken: ALSessionBrokenConversation | null;
     readonly bufferedSnapshots: readonly ALBufferedOrderedMessageSnapshot[];
     /** How far the track's deliveries completed; 0 with no progress row. */
     readonly orderingCompletedThrough: number;
@@ -235,7 +236,7 @@ export function computeALInboundOrderingAcceptance(
         sessionCopy: read.orderingObserver === 'addressed'
             ? {
                 completedThrough: read.orderingCompletedThrough,
-                brokenThrough: read.orderingBrokenThrough,
+                broken: read.orderingBroken,
                 stored: read.prePlan.localDelivery.enabled,
                 expiresAtMs: resolveALMessageExpireAtMs(read.msg, read.prePlan.effective) ?? Number.MAX_SAFE_INTEGER,
                 carrier: toALDeliveryCarrier(read.source)
@@ -381,7 +382,7 @@ export function toALInboundAdmissionRead(observed: ToALInboundAdmissionReadInput
         orderingTrackKey: ordering.trackKey,
         orderingSnapshot: toALObservedOrderingSnapshot(ordering.snapshot, orderingObserver),
         orderingTrackEvicted: ordering.evicted,
-        orderingBrokenThrough: toALSessionBrokenThrough(ordering.snapshot, orderingObserver),
+        orderingBroken: toALSessionBroken(ordering.snapshot, orderingObserver),
         orderingTrackTtlMs: observed.orderingTrackTtlMs,
         supersedenceTrackTtlMs: observed.supersedenceTrackTtlMs,
         retention: observed.retention,
@@ -475,10 +476,10 @@ export function toALInboundBufferedReleaseReadDto(
     };
 }
 
-/** The position a live broken record holds at a session (`ALSessionBrokenConversation`); `null` for any other read. */
-function toALSessionBrokenThrough(
+/** A live broken record at a session (`ALSessionBrokenConversation`); `null` for any other read. */
+function toALSessionBroken(
     snapshot: ALOrderingTrackSnapshot | undefined,
     observer: ALOrderingObserver
-): number | null {
-    return observer === 'addressed' && isALSessionBrokenConversation(snapshot) ? snapshot.lastContiguousSeq : null;
+): ALSessionBrokenConversation | null {
+    return observer === 'addressed' && isALSessionBrokenConversation(snapshot) ? snapshot : null;
 }
