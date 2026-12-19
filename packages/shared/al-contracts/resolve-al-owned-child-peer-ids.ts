@@ -152,12 +152,16 @@ function resolveALLayoutPrunedPeerIds(
         : undefined;
 }
 
+/** Whether every recipient some layout in force places has a path child there; an unplaced one needs none (F1). */
 function hasEveryRecipientAPathChildUnlessVisited(
     layouts: readonly ALLayoutChildCandidates[],
     recipientPeerIds: readonly string[],
     isOwnableUnlessVisited: (peerId: string) => boolean
 ): boolean {
-    return recipientPeerIds.every((recipientPeerId) =>
+    const placedPeerIds = recipientPeerIds.filter((peerId) =>
+        layouts.some(({ adjacency }) => adjacency !== undefined && Object.hasOwn(adjacency.nextHopsBySessionId, peerId))
+    );
+    return placedPeerIds.every((recipientPeerId) =>
         layouts.some(({ neighborPeerIds, adjacency }) =>
             adjacency !== undefined &&
             neighborPeerIds.some((peerId) =>
