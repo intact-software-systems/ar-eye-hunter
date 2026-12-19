@@ -147,3 +147,60 @@ test('Magic paint and Try finishes agree on Magical and Full sparkle', async ({ 
     const item = (await worldFile(page)).world.objects[0];
     expect(Object.values(item.paintProperties ?? {}).map((paint) => paint?.style)).toEqual(['Magical']);
 });
+
+test('compare crisp and smooth enamel at dusk on Low and reopen both choices', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/');
+    await button(page, 'Settings').click();
+    await page.getByLabel('Graphics quality').selectOption('Low');
+    await button(page, 'Close').click();
+    for (const step of ['Start drawing', 'Try the trout', 'Make 3D', 'Paint', 'Try finishes']) {
+        await button(page, step).click();
+    }
+    const materials = page.getByLabel('Material finish');
+    await expect(materials).toBeInViewport({ ratio: 1, timeout: 2000 });
+    const smooth = button(page, 'Smooth edges');
+    await smooth.click();
+    await expect(button(page, 'Crisp edges')).toBeVisible();
+    await button(page, 'Crisp edges').click();
+    await expect(button(page, 'Done')).toBeVisible();
+    await smooth.click();
+    for (const material of ['Clay', 'Painted wood', 'Glass', 'Metal', 'Enamel']) {
+        await materials.selectOption(material);
+    }
+    const preview = page.getByLabel('My finish');
+    const day = await preview.screenshot();
+    await button(page, 'Dusk').click();
+    await expect.poll(async () => day.equals(await preview.screenshot())).toBe(false);
+    await page.setViewportSize({ width: 480, height: 320 });
+    for (const name of ['Daylight', 'Keep finish', 'Original', 'Crisp edges']) {
+        await expect(button(page, name)).toBeInViewport({ ratio: 1 });
+    }
+    await button(page, 'Keep finish').click();
+    await button(page, 'Undo').click();
+    await button(page, 'Redo').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    for (const step of ['Paint', 'Try finishes']) {
+        await button(page, step).click();
+    }
+    await expect(button(page, 'Crisp edges')).toBeVisible();
+    await expect(materials).toHaveValue('Enamel');
+});
+
+test('shiny materials leave the dark outline and small eye untouched on a trout', async ({ page }) => {
+    await page.goto('/');
+    for (const step of ['Start drawing', 'Try the trout', 'Make 3D', 'Paint', 'Try finishes']) {
+        await button(page, step).click();
+    }
+    const material = page.getByLabel('Material finish');
+    for (const name of ['Glass', 'Metal']) {
+        await material.selectOption(name);
+        await expect(page.getByText('Main colour only')).toBeVisible({ timeout: 1500 });
+    }
+    for (const step of ['Keep finish', 'Place in world', 'Place']) {
+        await button(page, step).click();
+    }
+    const item = (await worldFile(page)).world.objects[0];
+    expect(item.paintProperties).toEqual({ '3': { style: 'Metal' } });
+});

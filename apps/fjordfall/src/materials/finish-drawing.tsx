@@ -9,7 +9,15 @@ import { withDrawingStyle } from './finish-area.ts';
 import { effectTargets } from './surface-editor.tsx';
 import './finish-drawing.css';
 
+const materials = {
+    Clay: 'Clay',
+    'Painted wood': 'Painted wood',
+    Enamel: 'Polished',
+    Glass: 'Glass',
+    Metal: 'Metal'
+} as const;
 const finishes = {
+    ...materials,
     Soft: 'Plush',
     Wild: 'Feathers',
     Wooden: 'Carved wood',
@@ -78,10 +86,16 @@ function FinishDialog(props: ShapeDialogProps & FinishProps) {
     const [choice, pick] = useState<keyof typeof finishes>();
     const [angle, turn] = useState(0);
     const [ink, select] = useState(0);
+    const [dusk, dim] = useState(false);
+    const [smooth, soften] = useState(!!item.surface);
     const [held, compare] = useState(false);
     const colours = useMemo(() => effectTargets(item, source).filter((t) => t.count), [item, source]);
     const unlocked = useMemo(() => colours.filter((t) => !t.protectedBy && (!ink || ink === t.ink)), [ink, colours]);
     const targets = useMemo(() => {
+        // Broad reflections hide small marks. Start on the largest unlocked colour.
+        if (!ink && (choice === 'Glass' || choice === 'Metal')) {
+            return unlocked.slice(0, 1);
+        }
         if (ink || choice !== 'Magical') {
             return unlocked;
         }
@@ -92,11 +106,19 @@ function FinishDialog(props: ShapeDialogProps & FinishProps) {
     const styles = new Set(targets.map((t) => item.paintProperties?.[t.ink]?.style));
     const current = styles.size === 1 ? names.find((name) => styles.has(finishes[name])) : undefined;
     const finish = held ? 'Plain' : choice;
-    const preview = useMemo(
+    const paint = useMemo(
         () => finish ? targets.reduce((model, { ink }) => withDrawingStyle(model, ink, finishes[finish]), item) : item,
         [finish, item, targets]
     );
-    const unchanged = !choice || choice === current;
+    const preview = useMemo(() => {
+        if (!!paint.surface === smooth) {
+            return paint;
+        }
+        const { surface, ...crisp } = paint;
+        return smooth ? { ...crisp, surface: 'Smooth' as const } : crisp;
+    }, [paint, smooth]);
+    const unchanged = (!choice || choice === current) && smooth === !!item.surface;
+    const selected = choice ?? current;
     let status = '';
     if (!targets.length) {
         status = 'Unlock a painted colour to try a finish.';
@@ -104,13 +126,13 @@ function FinishDialog(props: ShapeDialogProps & FinishProps) {
     else if (held) {
         status = 'Plain';
     }
+    else if (targets.length < unlocked.length) {
+        status = choice === 'Magical' ? 'Small colours kept' : 'Main colour only';
+    }
     else if (unchanged) {
         const [style] = styles;
         const label = current ?? style;
         status = styles.size === 1 && label ? 'Already ' + label.toLowerCase() : 'Mixed finishes';
-    }
-    else if (targets.length < unlocked.length) {
-        status = 'Small colours kept';
     }
     return (
         <dialog ref={dialog} className="finish-drawing" aria-label="Try finishes" onCancel={close}>
@@ -128,7 +150,7 @@ function FinishDialog(props: ShapeDialogProps & FinishProps) {
                     level={studio.graphics.level}
                     paused
                     yaw={angle}
-                    light="Day"
+                    light={dusk ? 'Dusk' : 'Day'}
                 />
                 {notice ? <span role="alert">{notice}</span> : status && <span role="status">{status}</span>}
             </section>
@@ -150,9 +172,10 @@ function FinishDialog(props: ShapeDialogProps & FinishProps) {
                     ))}
                 </select>
                 <ComparePlain compare={compare} />
+                <button onClick={() => dim(!dusk)}>{dusk ? 'Daylight' : 'Dusk'}</button>
             </div>
             <div>
-                {names.map((name) => (
+                {names.filter((name) => !(name in materials)).map((name) => (
                     <button
                         key={name}
                         disabled={!targets.length}
@@ -162,7 +185,25 @@ function FinishDialog(props: ShapeDialogProps & FinishProps) {
                         {name}
                     </button>
                 ))}
-                <button aria-pressed={!choice && !current} onClick={() => pick(undefined)}>Original</button>
+                <button
+                    aria-pressed={!choice && !current && unchanged}
+                    onClick={() => {
+                        pick(undefined);
+                        soften(!!item.surface);
+                    }}
+                >
+                    Original
+                </button>
+                <button onClick={() => soften(!smooth)}>{smooth ? 'Crisp edges' : 'Smooth edges'}</button>
+                <select
+                    aria-label="Material finish"
+                    disabled={!targets.length}
+                    value={selected && selected in materials ? selected : ''}
+                    onChange={(e) => pick(e.target.value as keyof typeof materials)}
+                >
+                    <option value="" disabled>Material</option>
+                    {Object.keys(materials).map((name) => <option key={name}>{name}</option>)}
+                </select>
             </div>
         </dialog>
     );

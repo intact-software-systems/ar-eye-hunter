@@ -120,7 +120,7 @@ export function computeTrickPose(move: TrickMove | undefined, progress: number, 
 interface ModelPreviewProps {
     readonly joint?: { readonly id: string; readonly frame: RefObject<Matrix4 | undefined>; };
     readonly tool?: PartTool;
-    readonly light?: 'Day' | 'Night';
+    readonly light?: 'Day' | 'Dusk' | 'Night';
     readonly label: string;
     readonly yaw?: number;
     readonly drawing: PreviewDrawing;

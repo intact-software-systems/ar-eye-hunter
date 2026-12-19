@@ -22,7 +22,7 @@ export interface TrickStageView {
     readonly life: LifeStageView & { readonly model: CreationMesh; };
     readonly atlas: SurfaceAtlas;
     readonly animated: boolean;
-    draw(pose: TrickPose, light?: 'Day' | 'Night'): void;
+    draw(pose: TrickPose, light?: 'Day' | 'Dusk' | 'Night'): void;
     showHome(design: CompanionHouse): void;
     dispose(): void;
 }
@@ -135,10 +135,10 @@ function startStage(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, { 
             scene.add(house, pivot);
             resize();
         },
-        draw({ lift, yaw, roll }: TrickPose, light?: 'Day' | 'Night') {
+        draw({ lift, yaw, roll }: TrickPose, light?: 'Day' | 'Dusk' | 'Night') {
             if (light) {
                 setFixedSun(sun);
-                setSunlight({ sun, ambient }, light === 'Day' ? 1 : 0, level);
+                setSunlight({ sun, ambient }, light === 'Day' ? 1 : light === 'Dusk' ? .35 : 0, level);
                 if (!paint && pivots.length === 1) {
                     paint = paintFrame(pivot);
                     frameStage(camera, pivots, { aspect: camera.right / camera.top, house: false, paint });

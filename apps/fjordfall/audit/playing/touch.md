@@ -17,3 +17,13 @@ Choose **Move** to translate an existing part or one of the pairs the game detec
 The new unit cases first showed no reflected displacement and no movement of the wheel pivots. Both empty hubs now travel with their painted rims and keep the Spin clips. Independent review prompted a further test. Sliding a Follow turns wing off its support initially showed an invalid preview. The updated preview validates parts with their new pivots and reports the missing contact before Keep edit.
 
 All seven focused shape patch tests passed. The Shape by touch suite passed sixteen Chromium and WebKit cases across the two engines, including link, unlink, cancel, keyboard, undo and placement. These checks use browser emulation.
+
+## 1F · Edges and materials
+
+In **Paint → Try finishes**, toggle Smooth edges and Crisp edges without leaving the current view. Soft is the existing plush finish. Material offers clay, painted wood, glass, metal and enamel. Enamel uses the existing polished clear coat. Dusk previews the same fixed sun at a lower light level. Original resets the edge and finish changes. Keep finish records them together. Light and camera angle stay local to the preview.
+
+![Trout on Low with crisp edges, smooth edges, then smooth edges at dusk](materials.jpg)
+
+Left to right are clay, plush, painted wood, glass, metal and enamel. The rows show crisp daylight, smooth daylight and smooth dusk. These are Chromium captures from the Low setting at 320 × 568. The first glass and metal trial put strong highlights over the eye and outline. The revised default applies these two materials to the largest unlocked colour only. Choose a colour explicitly for a smaller accent. The dark outline, eye and light stripe now remain distinguishable at dusk. Edge changes are subtle at this size.
+
+The first test could not find Material. The added reflection check then failed on the all-colour treatment. All eighteen Chromium and WebKit finish cases passed after the changes, including a 480 × 320 landscape comparison and a saved draft reopened after undo and redo. Reload checks wait for Saved, since a reload before the draft write finished once restored the earlier version.
