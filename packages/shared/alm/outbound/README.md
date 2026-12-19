@@ -340,7 +340,7 @@ every server message keeps its one backend.
 - **A repair hint's claim is attributable.** The `commit-phases` event of a repair dispatch a hint's run commits ends,
   after its trace, with `repairHintEffectId` (the hint's work row, which the claim names in its `effect-drain` entry),
   `repairHintReadDurationMs` (the run's store reads for that dispatch) and `repairHintPlanDurationMs` (the repair plan
-  it asked for that dispatch) ([`ALOutboundRepairHintPhases`](./al-outbound-repair-hint-phases.ts)). With the event's
+  it asked for that dispatch) ([`ALOutboundRepairHintPhases`](./al-outbound-commit-phases.ts)). With the event's
   own `readDurationMs` and `commitDurationMs` they span the claim's `durationMs`; a commit no hint's run made has none
   of them.
 
@@ -1515,7 +1515,7 @@ completes its timer in the commit that admits it.
 `control-admission` diagnostic ends with `admission` (and a replay's `run`), then the control's own `traceId` and
 its `corrId`, so on a receipt they follow `phase`, then `durationMs` and a direct admission's `turnWaitMs`. A peer
 control's diagnostic (an ACK, NACK or repair) then splits `durationMs` by phase
-([`ALOutboundControlAdmissionPhases`](./control/al-outbound-control-admission-phases.ts)):
+([`ALOutboundControlAdmissionPhases`](./control/write-al-outbound-control-admission-diagnostic.ts)):
 `authorityReadDurationMs`, `decisionReadDurationMs`, `recipientProofDurationMs`, `commitDurationMs`,
 `retainDurationMs` and the remainder `otherDurationMs`, which sum to it, then `readOperationCount` and
 `commitAttemptCount`; a server receipt's or ordering report's has none of them.

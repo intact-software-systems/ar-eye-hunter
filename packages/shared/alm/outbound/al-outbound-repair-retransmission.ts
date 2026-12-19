@@ -10,6 +10,7 @@ import type {
     ALOutboundRepairReadDto
 } from './admission/al-outbound-admission-store.ts';
 import type { ALStoredOutboundMessage } from './admission/al-outbound-admission-validation.ts';
+import { ALOutboundRepairHintPhases } from './al-outbound-commit-phases.ts';
 import type { ALOutboundDispatchAdmission } from './al-outbound-dispatch-admission.ts';
 import type {
     ALOutboundDispatchPhase,
@@ -19,7 +20,6 @@ import type {
     ALOutboundRepairTrackingPlan,
     ALOutboundSettlementEmitter
 } from './al-outbound-message-runtime.ts';
-import { ALOutboundRepairHintPhases } from './al-outbound-repair-hint-phases.ts';
 import { toALOutboundReceiptClasses } from './control/to-al-outbound-receipt-classes.ts';
 import { isALOutboundOwnHopPeer } from './is-al-outbound-own-hop-peer.ts';
 import { toALOutboundReadCommitFences } from './message-end/to-al-outbound-message-end-bundle.ts';

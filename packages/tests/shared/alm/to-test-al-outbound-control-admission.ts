@@ -1,7 +1,7 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALOutboundControlSource } from '@shared/alm/outbound/compute-al-outbound-control-admission.ts';
-import { ALOutboundControlAdmissionPhases } from '@shared/alm/outbound/control/al-outbound-control-admission-phases.ts';
 import type { ALOutboundControlAdmission } from '@shared/alm/outbound/control/al-outbound-control-admission.ts';
+import { ALOutboundControlAdmissionPhases } from '@shared/alm/outbound/control/write-al-outbound-control-admission-diagnostic.ts';
 import type { ALOutboundNotYetInSyncRetryPolicy } from '@shared/alm/outbound/repair-budget/compute-al-outbound-not-yet-in-sync-retry.ts';
 
 /**

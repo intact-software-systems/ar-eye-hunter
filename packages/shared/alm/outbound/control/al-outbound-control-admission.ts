@@ -62,7 +62,6 @@ import {
     type ALOutboundNotYetInSyncRetryRead
 } from '../repair-budget/compute-al-outbound-not-yet-in-sync-retry.ts';
 import { validateALOutboundControlAdmission } from '../validate-al-outbound-control-admission.ts';
-import type { ALOutboundControlAdmissionPhases } from './al-outbound-control-admission-phases.ts';
 import {
     readsALOutboundCanonicalRepairFacts,
     toALOutboundCanonicalRepairFacts
@@ -74,6 +73,7 @@ import {
     type ALOutboundControlAdmissionResult,
     type ALOutboundRecipientAuthentication
 } from './read-al-outbound-recipient-proof.ts';
+import type { ALOutboundControlAdmissionPhases } from './write-al-outbound-control-admission-diagnostic.ts';
 import { writeALOutboundWorkCompletions } from './write-al-outbound-work-completions.ts';
 
 export interface ALOutboundPendingControl {

@@ -1,6 +1,6 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-codec.ts';
-import { decodeALControlMessage, type ALNackPayload, type ALReceiptPayload } from '../../al-contracts/al-control.ts';
+import { decodeALControlMessage } from '../../al-contracts/al-control.ts';
 import {
     type ALAckAlgo,
     type ALCongestionCause,
@@ -11,7 +11,7 @@ import {
 } from '../../al-contracts/al-policy.ts';
 import type { ALSeqRange } from '../../al-contracts/al-runtime.ts';
 import type { ALPublicationStageLimit } from '../../al-contracts/publication/al-publication-stage-limits.ts';
-import type { ALReceiptProofKeys, ALReceiptProofRefusal } from '../../al-contracts/receipt-proof/al-receipt-proof.ts';
+import type { ALReceiptProofKeys } from '../../al-contracts/receipt-proof/al-receipt-proof.ts';
 import { toALMessageTrace, type ALMessageTrace } from '../../al-contracts/trace/to-al-message-trace.ts';
 import type { StateScope } from '../../api/state-types.ts';
 import type { QueueBoxResourceEntryRepository } from '../../queuebox/queue-box-types.ts';
@@ -46,15 +46,15 @@ import type { ALSessionInvalidationAuthority } from './admission/al-session-inva
 import type { ALOutboundCommitConflictCount } from './admission/commit-fences/al-outbound-commit-conflicts.ts';
 import { admitALOutboundOrderedTrackRate } from './admission/sequencing/admit-al-outbound-ordered-track-rate.ts';
 import type { ALOrderedTrackRate, ALOrderedTrackRateLimit } from './admission/sequencing/al-ordered-track-rate.ts';
+import type { ALOutboundRepairHintPhases } from './al-outbound-commit-phases.ts';
 import type { ALOutboundDispatchAdmission } from './al-outbound-dispatch-admission.ts';
-import type { ALOutboundRepairHintPhases } from './al-outbound-repair-hint-phases.ts';
 import { controlTargetMsgId, type ALOutboundControlSource } from './compute-al-outbound-control-admission.ts';
 import type { ALOutboundComputedDto } from './compute-al-outbound-dispatch.ts';
 import type { ALOutboundCongestionDrop } from './congestion/to-al-outbound-congestion-drop.ts';
-import type { ALOutboundControlAdmissionPhases } from './control/al-outbound-control-admission-phases.ts';
 import type { ALOutboundControlAdmissionResult } from './control/read-al-outbound-recipient-proof.ts';
 import type { ALOutboundRecipientAuthentication } from './control/read-al-outbound-recipient-proof.ts';
 import type { ALOutboundReceiptConfirmationDiagnostic } from './control/to-al-outbound-receipt-confirmation-diagnostic.ts';
+import type { ALOutboundControlAdmissionDiagnostic } from './control/write-al-outbound-control-admission-diagnostic.ts';
 import { ALOutboundResumedFallbackWatch } from './fallback-carrier/al-outbound-resumed-fallback-watch.ts';
 import type { ALOutboundResumedSendDiagnostic } from './fallback-carrier/al-outbound-resumed-send-diagnostics.ts';
 import { toALOutboundFallbackCarrierPlanner } from './fallback-carrier/to-al-outbound-fallback-carrier-planner.ts';
@@ -438,65 +438,7 @@ export type ALOutboundRuntimeDiagnosticsEvent =
          */
         & Partial<ALOutboundRepairHintPhases.Fields>
     )
-    | (
-        & Readonly<{
-            kind: 'control-admission';
-            /** The control message's own id: the join key to the inbound `admission-outcome` that routed it. */
-            msgId: string;
-            typeId: string;
-            /** The outbound message this control answers. */
-            targetMsgId: string;
-            outcome: ALOutboundControlAdmissionResult['kind'];
-            /** The reasons of a `rejected` or `duplicate` outcome, or `none` for every other outcome. */
-            reason: string;
-            /**
-             * The receipt's phase, present exactly when the control is a WS server receipt: no other control has one,
-             * so absence means "not a receipt" rather than a missing phase.
-             */
-            phase?: ALReceiptPayload['phase'];
-            /** The NACK's own reason, present exactly when the control is a NACK. */
-            nackReason?: ALNackPayload['reason'];
-            /** The track a NACK asks about, present exactly when the NACK names one (a gap's). */
-            nackOrderingKey?: string;
-            /** Which request for its sequences a gap NACK is, present exactly when the NACK carries one (a gap's). */
-            nackGapRequestNumber?: number;
-            /** The recipient the NACK speaks for; this and the next are present exactly when the control is a NACK. */
-            nackLogicalRecipientPeerId?: string;
-            /** The peer that sent the NACK: its recipient, or the relay that forwarded it. */
-            nackFromPeerId?: string;
-            /** The number of the gap NACK a repair travels with, present exactly when the repair carries one. */
-            repairGapRequestNumber?: number;
-            /** The peer that asked for the repair, present exactly when the control is a repair: it names no recipient. */
-            repairFromPeerId?: string;
-            /** Why the control's proof was refused; this and the next two are present exactly when one was. */
-            proofRefusal?: ALReceiptProofRefusal['kind'];
-            /** The recipient the refused control spoke for. */
-            claimedRecipientPeerId?: string;
-            /** The peer the refused control arrived from. */
-            channelPeerId?: string;
-            /**
-             * How the admission ran: on the control's arrival, or as a replay of the work row a control that parked
-             * left, claimed by `expedite()` into the running batch or by a batch's own selection.
-             */
-            admission: 'direct' | 'expedited' | 'replay';
-            /** Which run of its claim the replay is, from 1; present exactly when the admission is not direct. */
-            run?: number;
-            /** What the admission cost: from its start, after any turn it waited for, to its verdict. */
-            durationMs: number;
-            /**
-             * How long a direct admission waited from the control's arrival at its lane for the running batch's turn;
-             * present exactly when the admission is direct. A replay ran in a claim, not a turn.
-             */
-            turnWaitMs?: number;
-        }>
-        /**
-         * Where a peer control's admission spent its `durationMs`; present together exactly when the control is a peer's
-         * (an ACK, NACK or repair), and absent for a server's receipt or ordering report, whose admission is not split.
-         */
-        & Partial<ALOutboundControlAdmissionPhases.Fields>
-        /** The control's own trace and correlation; a receipt and an ACK carry the trace of the message they answer. */
-        & ALMessageTrace
-    )
+    | ALOutboundControlAdmissionDiagnostic
     | ALOutboundRelayForwardDiagnostic
     | ALOutboundHeldSendExpiredDiagnostic
     | ALOutboundResumedSendDiagnostic

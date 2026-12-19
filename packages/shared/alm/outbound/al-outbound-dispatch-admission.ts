@@ -30,7 +30,7 @@ import type {
 import { captureALOutboundPolicy } from './admission/al-outbound-admission-validation.ts';
 import { toALOutboundUnadmittedMessage } from './admission/to-al-outbound-request-comparable-message.ts';
 import { toALOutboundCanonicalKey, toALOutboundMessageReference } from './al-outbound-canonical-message.ts';
-import { ALOutboundCommitPhases } from './al-outbound-commit-phases.ts';
+import { ALOutboundCommitPhases, type ALOutboundRepairHintPhases } from './al-outbound-commit-phases.ts';
 import {
     writeALOutboundRuntimeDiagnostic,
     type ALOutboundCommitOrigin,
@@ -45,7 +45,6 @@ import {
     readALOutboundPendingDispatch,
     type ALOutboundPendingDispatchVerdict
 } from './al-outbound-pending-admission.ts';
-import type { ALOutboundRepairHintPhases } from './al-outbound-repair-hint-phases.ts';
 import {
     computeALOutboundDispatch,
     toALOutboundCommitSettlements,

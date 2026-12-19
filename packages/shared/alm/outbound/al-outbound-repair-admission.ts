@@ -24,7 +24,6 @@ import { computeALOutboundAttemptDeadline } from './attempt-deadline/compute-al-
 import { readALOutboundSendAttemptHeld } from './attempt-deadline/read-al-outbound-send-attempt-held.ts';
 import type { ALOutboundControlSource } from './compute-al-outbound-control-admission.ts';
 import { toALOutboundAdmissionVerdict } from './compute-al-outbound-dispatch.ts';
-import { ALOutboundControlAdmissionPhases } from './control/al-outbound-control-admission-phases.ts';
 import type { ALOutboundControlAdmission, ALOutboundPendingControl } from './control/al-outbound-control-admission.ts';
 import { isALOutboundRepairAuthorityControl } from './control/is-al-outbound-expected-repair-peer.ts';
 import type { ALOutboundControlAdmissionResult } from './control/read-al-outbound-recipient-proof.ts';
@@ -41,6 +40,7 @@ import {
     toALOutboundReceiptExhaustedFact
 } from './control/to-al-outbound-receipt-exhausted-fact.ts';
 import {
+    ALOutboundControlAdmissionPhases,
     writeALOutboundControlAdmissionDiagnostic,
     type ALOutboundControlAdmissionPass
 } from './control/write-al-outbound-control-admission-diagnostic.ts';
