@@ -43,8 +43,8 @@ export interface RallarDiagnosticsPorts {
     readonly outboundDiagnostics: ALOutboundRuntimeDiagnosticsSink;
     /**
      * The connect's one recorder of its AL databases' transactions, exactly when the page supplied outbound
-     * diagnostics, whose control admissions and repair commits state their window; undefined otherwise, so a page
-     * without diagnostics wraps no database and listens to no transaction.
+     * diagnostics, whose control admissions, repair commits and durable drains state their windows; undefined
+     * otherwise, so a page without diagnostics wraps no database and listens to no transaction.
      */
     readonly transactionTimings: IndexedDbTransactionTimings | undefined;
     readonly inboundDiagnostics: ALInboundRuntimeDiagnosticsSink;
@@ -78,6 +78,8 @@ export function toRallarDiagnosticsPorts(
         transactionTimings: input?.outboundDiagnostics === undefined
             ? undefined
             : new IndexedDbTransactionTimings({
+                // Monotonic and readable from the first transaction, before the server clock is acquired: each window
+                // is placed on it from the clock of its own event's times.
                 nowMs: () => performance.now(),
                 capacity: INDEXED_DB_TRANSACTION_TIMING_CAPACITY
             }),
