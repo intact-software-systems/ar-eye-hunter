@@ -42,7 +42,7 @@ export namespace ALOutboundMessageEffects {
         /** Aborts with the runtime, so an aborted signal is exactly a disposed runtime. */
         readonly sendSignal: AbortSignal;
         readonly settlements: ALOutboundSettlementEmitter;
-        /** The claim's row as last renewed, or as first claimed once it is not held (`ALOutboundStoreLane`). */
+        /** The claim's row as last renewed, or as first claimed once it is not held (`ALWorkLoop.readClaimEntry`). */
         readonly readClaimedRow: (claim: ALWorkClaim) => Promise<ResourceEntry>;
     }
 

@@ -5222,8 +5222,8 @@ The question and its options, word for word as put to the maintainer:
   `RETRY` for a second run. This surfaced as the `rallar-middleware-queue-wake.test.ts` red on
   `main` (about half of the `Unit tests (2/2)` runs). Those commits now read the claim's row as last
   renewed at each commit attempt, after any renewal still running has answered
-  (`ALWorkLoop.readClaimEntry(claim)`, by claim identity, through
-  `ALOutboundStoreLane.readClaimedRow`). A claim no longer held falls back to the row as first
+  (`ALWorkLoop.readClaimEntry(claim)`, by claim identity, which each dispatch's `readClaimedRow`
+  calls). A claim no longer held falls back to the row as first
   claimed, which the fence refuses once the row has moved (a renewal, a release or another owner's
   claim); a claim the loop dropped without the row moving still commits, as before #1203. The
   attempt identity keeps the first reservation's stamp. It restores what this decision ruled, so it

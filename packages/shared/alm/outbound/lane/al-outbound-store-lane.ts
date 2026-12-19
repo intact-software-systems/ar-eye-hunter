@@ -197,7 +197,7 @@ export class ALOutboundStoreLane<TPrepared> {
             dispatchAdmission: this.dispatchAdmission,
             sendSignal: input.sendControls.signal,
             settlements,
-            readClaimedRow: (claim) => this.readClaimedRow(claim)
+            readClaimedRow: (claim) => this.work.readClaimEntry(claim)
         });
         this.dequeuedAdmission = new ALOutboundDequeuedAdmission({
             runtime,
@@ -205,7 +205,7 @@ export class ALOutboundStoreLane<TPrepared> {
             commitDispatchPlans: (dispatches) => this.commitAllSettled(dispatches),
             sendSignal: input.sendControls.signal,
             getClaimSignal: (key) => this.work.getClaimSignal(key),
-            readClaimedRow: (claim) => this.readClaimedRow(claim),
+            readClaimedRow: (claim) => this.work.readClaimEntry(claim),
             settlements,
             timing: runtime.dequeueTiming
         });
@@ -602,14 +602,6 @@ export class ALOutboundStoreLane<TPrepared> {
             recordALOutboundClaimTerminalReason(observed, 'decode-failed');
             throw error;
         }
-    }
-
-    /**
-     * The claimed row a commit of this claim fences, once any renewal running has answered: as last renewed while the
-     * claim is held, or as first claimed once it is not, which that fence then refuses once the row has moved.
-     */
-    private async readClaimedRow(claim: ALWorkClaim): Promise<ResourceEntry> {
-        return await this.work.readClaimEntry(claim) ?? claim.entry;
     }
 
     private hasReachedDeadline(entry: ResourceEntry): boolean {

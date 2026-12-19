@@ -495,12 +495,12 @@ export class ALWorkLoop<TSuccession = never> {
     }
 
     /**
-     * The claim's row as last renewed, once any renewal running has answered, on which a write that fences the claim's
-     * own row compares: a renewal moves the row's reservation stamp. Undefined once the claim is not held (lost, lapsed,
-     * replaced or released).
+     * The claim's row, on which a write that fences the claim's own row compares, once any renewal running has
+     * answered: as last renewed while the claim is held (a renewal moves the row's reservation stamp), or as claimed
+     * once it is not (lost, lapsed, replaced or released), which that fence refuses once the row has moved.
      */
-    async readClaimEntry(claim: ALWorkClaim): Promise<ResourceEntry | undefined> {
-        return await this.leases.readEntry(claim);
+    async readClaimEntry(claim: ALWorkClaim): Promise<ResourceEntry> {
+        return await this.leases.readEntry(claim) ?? claim.entry;
     }
 
     /**
