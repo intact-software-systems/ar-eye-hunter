@@ -763,11 +763,18 @@ who looks for it finds where it went.
   fresh start; a copy at or below the broken position is refused as stale, as before the damage. The
   WS server still refuses, past the row's end too. What is left: where the delivery progress ended
   or does not decode, the notice starts at 1, over sequences the app may already have; the notices
-  the dropped record held untold are lost with it; the sender of a dropped held copy gets no
-  receipt; if no copy comes again nothing is told, and the broken record ends one ordering-track TTL
-  after the drop. Source: `al-session-unreadable-record.test.ts`; the
-  [inbound README](../packages/shared/alm/inbound/README.md). Ruled 2026-12-18: "Drop it and tell
-  the app (Recommended)".
+  the dropped record held untold are lost with it; where the progress is unreadable too, copies
+  already released are told `delivery-unfinished` instead of delivered; the sender of a dropped held
+  copy gets no receipt, and its resends are answered as duplicates with no control, so its receipt
+  ends as for a peer that never answers: at the default at-least-once QoS three resends, one per
+  2 s window, then the receipt runs out of retries about 8 s after the send (a window whose copy
+  is still queued charges nothing); if no copy comes again, or only copies the page witnesses,
+  nothing is told, and the broken record ends one ordering-track TTL after the drop. Source:
+  `al-session-unreadable-record.test.ts`; the
+  [inbound README](../packages/shared/alm/inbound/README.md); for the sender's bound, the receipt
+  defaults in `normalize-al-qos-policy.ts` (`timeoutMs` 2 000, `maxAttempts` 3),
+  `computeALOutboundAttemptDeadline` and `commitReceiptExhausted` in
+  `al-outbound-repair-admission.ts`. Ruled 2026-12-18: "Drop it and tell the app (Recommended)".
 - **Closed by #1195.** At a browser session, an ordered track whose position rested on a sequence
   with no stored slot delivered nothing more: a held copy that expired at the top of a released
   run, a sequence a newer message of its `supersedenceKey` deleted, or a held copy that expired
