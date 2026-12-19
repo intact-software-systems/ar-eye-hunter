@@ -4,6 +4,7 @@ import {
     type ArenaMatchPlayerBaseline,
     type ArenaMatchStanding,
     type ArenaMatchState,
+    type ArenaSnapshot,
     type MatchStartedAccepted,
     type MatchStartIntent,
     type PlayerArenaState
@@ -104,6 +105,24 @@ export function finishArenaMatchIfDue(
         events: [...state.events.slice(-23), event],
         activeEvent: event
     };
+}
+
+/**
+ * Whether a director's snapshot would take a completed match from a page that holds it: it carries no match, or an
+ * older revision of that same match. A director that holds the match moves it on, never back, and starts the rematch
+ * as a new match at a newer revision (`startPreparedArenaMatch`), so only a director without the room's state sends
+ * one, such as a reloaded page whose scene starts a new arena (D1116 Q9).
+ */
+export function isArenaSnapshotBehindCompletedMatch(
+    held: ArenaSnapshot | undefined,
+    incoming: ArenaSnapshot
+): boolean {
+    const completed = held?.match?.status === 'complete' ? held.match : undefined;
+    if (!held || !completed) {
+        return false;
+    }
+    return incoming.match === undefined ||
+        (incoming.match.matchId === completed.matchId && incoming.revision < held.revision);
 }
 
 function isArenaMatchDuration(value: number): value is ArenaMatchDurationMs {

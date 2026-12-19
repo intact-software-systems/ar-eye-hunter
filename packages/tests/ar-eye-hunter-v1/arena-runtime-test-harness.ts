@@ -73,6 +73,7 @@ const mockMatch = vi.hoisted(() => ({
             reason: 'The local peer is not the elected host.'
         })
     ),
+    election: vi.fn<ArenaRallarGameMatchHandle['election']>(() => ({ candidates: [], nowEpochMs: Date.now(), capabilityTtlMs: 15_000 })),
     onStatus: vi.fn(() => vi.fn()),
     waitForReadyLanes: vi.fn<ArenaRallarGameMatchHandle['waitForReadyLanes']>(() => Promise.resolve(emptyPeerReadiness())),
     publishEvent: vi.fn<ArenaRallarGameMatchHandle['publishEvent']>(() => Promise.resolve({ status: 'sent' })),
@@ -94,6 +95,7 @@ const mockRallar = vi.hoisted(() => ({
     },
     start: vi.fn(),
     compareDeadline: vi.fn<RallarFacade['compareDeadline']>(),
+    deadlineAfter: vi.fn<RallarFacade['deadlineAfter']>(),
     people: { onChange: () => () => undefined },
     messages: { ws: { onMessage: () => () => undefined } },
     rooms: {
@@ -320,6 +322,8 @@ function resetArenaRoomsFixture(): void {
     mockRallar.rooms.readDirector.mockReset();
     mockRallar.rooms.changeDirector.mockReset();
     mockRallar.compareDeadline.mockReset().mockReturnValue('before');
+    // The page places the server's time unless a test says otherwise.
+    mockRallar.deadlineAfter.mockReset().mockImplementation((durationMs) => Date.now() + durationMs);
     mockRallar.director.onStatus.mockReturnValue(vi.fn());
 }
 
@@ -381,6 +385,7 @@ function resetArenaMatchFixture(): void {
     mockMatch.start.mockClear();
     mockMatch.reportCapability.mockClear();
     mockMatch.appointIfElected.mockClear();
+    mockMatch.election.mockClear();
     mockMatch.onStatus.mockClear();
     mockMatch.waitForReadyLanes.mockClear();
     mockMatch.publishEvent.mockClear();

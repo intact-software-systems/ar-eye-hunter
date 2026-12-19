@@ -154,13 +154,16 @@ Today a page is told when the platform changed under it, and the app decides whe
   never (Recommended)"); the API reference lists each app's check. A room's director reloads too
   between matches (D1116 Q7: "Director reloads too between matches (Recommended)"), and a match's
   result stays on screen until its player leaves it (D1116 Q8: "Reload once the player leaves the
-  result (Recommended)"). An AR Eye director holds the room's finished match, and no page replaces a
-  director that goes away, so it hands the room to a player holding that match before it reloads
-  (D1116 Q9: "Hand over first, then reload (Recommended)"), by room director succession (D1116 Q10:
-  "Use room director succession (Recommended)"); a director alone in its room reloads at once. A
-  director whose successor does not hold the match within 20 s, a series occurrence's director
-  (which the server refuses succession), and a director that is not the room's owner or admin keep
-  the room and stay on their build. A tournament match has no browser director to hand over.
+  result (Recommended)"). An AR Eye director holds the room's finished match, so it hands the room
+  to a player page that shows it holds that match before it reloads (D1116 Q9: "Hand over first,
+  then reload (Recommended)"), by room director succession (D1116 Q10: "Use room director
+  succession (Recommended)"); a director alone in its room reloads at once. A director that no
+  player answers, or whose successor does not hold the match within 20 s, a series occurrence's
+  director (which the server refuses succession), and a director that is not the room's owner or
+  admin keep the room and stay on their build. A tournament match has no browser director to hand
+  over. Other pages replace a director whose session has left the room's presence (its socket
+  closed or its presence lease expired), not one whose heartbeat is merely late, and a player page
+  holding a completed match refuses a director snapshot that would take it away.
   Black-box agent pages and
   headless agents never reload by themselves: each records the signal in its run's evidence as
   `rallar.browser.page_reload.signal`

@@ -2,9 +2,11 @@ import type { RoomCheckpointOperations } from '@shared-web/browser/director/room
 import type { RoomDirectorOperations } from '@shared-web/browser/director/room-director-operations.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import type { RallarWsLifecycleEvent } from '@shared-web/browser/rallar-realtime-facade.ts';
-import { RoomDirectorSuccessionRuntime } from '@shared-web/game/director/room-director-succession-runtime.ts';
+import {
+    PLAYER_HOSTED_ROOM_DIRECTOR_POLICY,
+    RoomDirectorSuccessionRuntime
+} from '@shared-web/game/director/room-director-succession-runtime.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
-import type { RoomDirectorSuccession } from '@shared/api/room-directors/room-director-succession-record.ts';
 import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 import type { RemoteClockDeadlineComparison } from '@shared/resilience/remote-clock.ts';
 import { SingleFlight } from '@shared/resilience/single-flight.ts';
@@ -123,15 +125,6 @@ const WORKSHOP_EDIT_MESSAGES: Readonly<Record<WorkshopEdits.Rejection, string>> 
     'edit-declined': 'The host declined this drawing edit.'
 };
 
-/**
- * A workshop's owner configures these windows before it appoints itself: a lost host's seat waits five seconds for it
- * to reconnect. A workshop names no deputy.
- */
-const WORKSHOP_DIRECTOR_POLICY: RoomDirectorSuccession.Policy = {
-    reconnectWindowMs: 5000,
-    deputyWindowMs: 2000,
-    deputyPrincipalId: null
-};
 const HEARTBEAT_MS = 1500;
 const CLOCK_ENDED_REASON = 'server-clock-ended:';
 
@@ -175,7 +168,8 @@ export class WorkshopConnection {
             rooms: rallar.rooms,
             session,
             seat: { principalId, sessionId: own },
-            policy: WORKSHOP_DIRECTOR_POLICY,
+            // A workshop's owner configures a player-hosted room's windows before it appoints itself.
+            policy: PLAYER_HOSTED_ROOM_DIRECTOR_POLICY,
             compareDeadline: (deadlineEpochMs) => rallar.compareDeadline(deadlineEpochMs),
             appointed: (director) => this.appoint(director)
         });
@@ -316,7 +310,10 @@ export class WorkshopConnection {
         const signal = this.signal;
         const join = this.counter.next();
         await session.refresh({ signal });
-        await this.succession.refresh(signal);
+        const claimed = await this.succession.refresh(signal);
+        if (claimed.left !== undefined) {
+            return;
+        }
         const saved = await rallar.rooms.readCheckpoint(session.roomRef, { signal });
         // No await between taking the role and attaching it, so an appointment cannot land in between.
         const role = this.role;

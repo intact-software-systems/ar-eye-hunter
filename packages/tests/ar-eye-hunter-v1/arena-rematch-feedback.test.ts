@@ -185,6 +185,65 @@ it('confirms the next match on a signalled director page that keeps the room', a
     expect(setRematchReady).toHaveBeenCalledWith(true);
 });
 
+it('confirms on its build when the hand-over fails, no longer handing over', async () => {
+    const facade = createSignallingPageReload();
+    const reload = vi.fn<() => void>();
+    const setRematchReady = vi.fn(async () => undefined);
+    const handOverDirector = vi.fn<ArenaConnection['handOverDirector']>(async () => {
+        throw new Error('The room could not be read.');
+    });
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    pageReload = startPageReloadAtSafePoint({ pageReload: facade, reload });
+    arena = { ...arena, setRematchReady, handOverDirector };
+    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
+    facade.signal();
+
+    await act(async () => button('Play again').click());
+
+    expect(reload).not.toHaveBeenCalled();
+    expect(setRematchReady).toHaveBeenCalledWith(true);
+    expect(container.textContent).not.toContain('Handing the arena');
+    expect(errors).toHaveBeenCalled();
+});
+
+it('stays on its build and confirms when the room has another director it could not take back', async () => {
+    const facade = createSignallingPageReload();
+    const reload = vi.fn<() => void>();
+    const setRematchReady = vi.fn(async () => undefined);
+    const handOverDirector = vi.fn<ArenaConnection['handOverDirector']>(async () => 'superseded');
+    pageReload = startPageReloadAtSafePoint({ pageReload: facade, reload });
+    arena = { ...arena, setRematchReady, handOverDirector };
+    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
+    facade.signal();
+
+    await act(async () => button('Play again').click());
+
+    expect(reload).not.toHaveBeenCalled();
+    expect(setRematchReady).toHaveBeenCalledWith(true);
+});
+
+it('ends the hand-over and sends nothing once its player leaves the result', async () => {
+    const facade = createSignallingPageReload();
+    const reload = vi.fn<() => void>();
+    const setRematchReady = vi.fn(async () => undefined);
+    const handOver = Promise.withResolvers<'kept'>();
+    const handOverDirector = vi.fn<ArenaConnection['handOverDirector']>(() => handOver.promise);
+    pageReload = startPageReloadAtSafePoint({ pageReload: facade, reload });
+    arena = { ...arena, setRematchReady, handOverDirector };
+    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
+    facade.signal();
+    await act(async () => button('Play again').click());
+    const signal = handOverDirector.mock.calls[0]?.[0];
+    expect(signal?.aborted).toBe(false);
+
+    await act(async () => root.render(createElement('div')));
+    expect(signal?.aborted).toBe(true);
+    await act(async () => handOver.resolve('kept'));
+
+    expect(setRematchReady).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+});
+
 it('ignores a late delivery failure after the player explicitly retries', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const first = Promise.withResolvers<void>();

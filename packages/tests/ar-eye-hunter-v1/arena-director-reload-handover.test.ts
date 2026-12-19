@@ -24,9 +24,10 @@ import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { GAME_PROTOCOL, type ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 import { finishArenaMatchIfDue, startArenaMatch } from '@ar-eye-hunter/arena-match.ts';
 import { createInitialVitalsState } from '@ar-eye-hunter/arena-player-state.ts';
-import type { ArenaRematchCommand } from '@ar-eye-hunter/arena-rematch.ts';
+import { applyArenaRematchCommand, type ArenaRematchCommand } from '@ar-eye-hunter/arena-rematch.ts';
 import { createInitialLoadoutState } from '@ar-eye-hunter/arena-weapons.ts';
-import { createInitialArenaState, toArenaSnapshot, upsertPlayerPose } from '@ar-eye-hunter/simulation.ts';
+import { createInitialArenaState, hydrateArenaSnapshot, toArenaSnapshot, upsertPlayerPose } from '@ar-eye-hunter/simulation.ts';
+import type { RallarDirectorStatus } from '@shared-web/browser/rallar.ts';
 import type { ArenaDirectorRelease } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/hand-over-arena-director.ts';
 import type { ArenaRallarGameMatchHandle } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 
@@ -45,6 +46,8 @@ import { createGameRoomStateFixture } from '../shared-web/rallar-game-room-state
 const ROOM_REF: GroupRef = { applicationId: 'ar-eye-hunter', workspaceId: 'players', groupId: 'arena-1' };
 const DIRECTOR_SESSION_ID = 'director-session';
 const PEER_SESSION_ID = 'peer-session';
+/** A player page that joined after the match completed and has received none of the room's state. */
+const LATE_SESSION_ID = 'arrived-late-session';
 /** The director relay page fixture signs every page in as one principal, so both sessions are that member's. */
 const PRINCIPAL_ID = createDefaultTestSession().clientId;
 /** AR Eye's director heartbeat TTL: `DEFAULT_RALLAR_GAME_HEARTBEAT_TTL_MS` in `packages/shared-web/game/match.ts`. */
@@ -68,8 +71,13 @@ interface ArenaPage {
     readonly arenaSnapshotRef: { current: ArenaSnapshot | undefined; };
     /** How many of the messages this page sent on each carrier the test has already delivered. */
     readonly delivered: Record<ALDeliveryCarrier, number>;
-    /** The page's director hand-over before its reload, as its "Play again" runs it. */
-    handOver(): Promise<ArenaDirectorRelease>;
+    readonly roomIdRef: { current: string | undefined; };
+    /** The page's network generation; its abort ends what the page started in the room. */
+    readonly network: AbortController;
+    /** Every director status the page's appointment set. */
+    readonly directorStatuses: RallarDirectorStatus[];
+    /** The page's director hand-over before its reload, as its "Play again" runs it (`ArenaDirectorAppointment`). */
+    handOver(signal?: AbortSignal): Promise<ArenaDirectorRelease>;
     stop(): Promise<void>;
 }
 
@@ -99,11 +107,11 @@ describe('an AR Eye director that reloads at Play again', () => {
         await playCompletedMatch(room, director, peer);
 
         // Play again on the director's signalled page hands the room over before it reloads (`arena-rematch-controls.tsx`).
-        const handingOver = director.handOver();
-        await settleTurns();
-        expect(readAppointedSessionId(room)).toBe(PEER_SESSION_ID);
-        const released = await deliverUntilSettled(handingOver, [[peer, director], [director, peer]]);
+        const released = await deliverUntilSettled(director.handOver(), [[director, peer], [peer, director]]);
         expect(released).toBe('released');
+        expect(readAppointedSessionId(room)).toBe(PEER_SESSION_ID);
+        // The page's director status follows the appointment its succession made.
+        expect(director.directorStatuses.at(-1)?.appointment?.sessionId).toBe(PEER_SESSION_ID);
 
         // The tab keeps its session in sessionStorage, so the reloaded page is the same session, a player of the room.
         await director.stop();
@@ -132,6 +140,44 @@ describe('an AR Eye director that reloads at Play again', () => {
         ]);
     });
 
+    // The election ranks a page by its last capability report, and a page reports when it attempts an appointment, so
+    // the page that loaded last ranks first; it holds none of the room's state until the director's next snapshot.
+    it('appoints the peer that holds its completed match, not a player page that holds none of it', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID, LATE_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const peer = await startArenaPage(PEER_SESSION_ID, room);
+        const late = await startArenaPage(LATE_SESSION_ID, room);
+        await playCompletedMatch(room, director, peer);
+        expect(late.arenaSnapshotRef.current).toBeUndefined();
+
+        const released = await deliverUntilSettled(director.handOver(), [
+            [director, [peer, late]],
+            [peer, [director, late]],
+            [late, [director, peer]]
+        ]);
+
+        expect(released).toBe('released');
+        expect(room.commands.filter((command) => command.operation === 'appoint')).toEqual([
+            expect.objectContaining({ targetSessionId: PEER_SESSION_ID })
+        ]);
+        expect(readAppointedSessionId(room)).toBe(PEER_SESSION_ID);
+    });
+
+    it('keeps the room and its build when no other player shows it holds the completed match within the bound', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, LATE_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const late = await startArenaPage(LATE_SESSION_ID, room);
+        director.arenaSnapshotRef.current = createCompletedArenaSnapshot(room, [DIRECTOR_SESSION_ID, LATE_SESSION_ID]);
+
+        const handingOver = director.handOver();
+        // The late page hears the offer but holds no snapshot of the room, so it does not answer.
+        await deliverFor(HAND_OVER_BOUND_MS + 1_000, [[director, late], [late, director]]);
+
+        expect(await handingOver).toBe('kept');
+        expect(room.commands).toEqual([]);
+        expect(readAppointedSessionId(room)).toBe(DIRECTOR_SESSION_ID);
+    });
+
     it('keeps the room and its build when its successor shows no heartbeat and snapshot within the bound', async () => {
         const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID] });
         const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
@@ -139,18 +185,77 @@ describe('an AR Eye director that reloads at Play again', () => {
         await playCompletedMatch(room, director, peer);
 
         const handingOver = director.handOver();
-        await settleTurns();
-        expect(readAppointedSessionId(room)).toBe(PEER_SESSION_ID);
-        // Nothing the successor sends reaches the director.
-        await vi.advanceTimersByTimeAsync(HAND_OVER_BOUND_MS - 1_000);
+        await deliverUntil(() => readAppointedSessionId(room) === PEER_SESSION_ID, [[director, peer], [peer, director]]);
+        // Nothing the successor sends reaches the director after its answer.
+        await vi.advanceTimersByTimeAsync(HAND_OVER_BOUND_MS - 2_000);
         expect(await isSettled(handingOver)).toBe(false);
-        await vi.advanceTimersByTimeAsync(2_000);
+        await vi.advanceTimersByTimeAsync(3_000);
 
         expect(await handingOver).toBe('kept');
         expect(readAppointedSessionId(room)).toBe(DIRECTOR_SESSION_ID);
         expect(director.arenaSnapshotRef.current?.match).toMatchObject({ matchId: COMPLETED_MATCH_ID, status: 'complete' });
         expect(peer.arenaSnapshotRef.current?.match).toMatchObject({ matchId: COMPLETED_MATCH_ID, status: 'complete' });
         expect(readReadySessionIds(peer)).toEqual([PEER_SESSION_ID]);
+    });
+
+    // Only a room owner or admin appoints another session (`changeRoomDirectorSuccession`).
+    it('answers that the room has another director when it cannot take the room back from a successor that did not catch up', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const peer = await startArenaPage(PEER_SESSION_ID, room);
+        await playCompletedMatch(room, director, peer);
+
+        const handingOver = director.handOver();
+        await deliverUntil(() => readAppointedSessionId(room) === PEER_SESSION_ID, [[director, peer], [peer, director]]);
+        changeMemberRole(room, 'member');
+        await vi.advanceTimersByTimeAsync(HAND_OVER_BOUND_MS);
+
+        expect(await handingOver).toBe('superseded');
+        expect(room.commands.map((command) => command.operation)).toEqual(['configure', 'appoint', 'appoint']);
+        expect(readAppointedSessionId(room)).toBe(PEER_SESSION_ID);
+    });
+
+    it('stops at once when its page leaves the room while it waits for its successor', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const peer = await startArenaPage(PEER_SESSION_ID, room);
+        await playCompletedMatch(room, director, peer);
+
+        const handingOver = director.handOver();
+        await deliverUntil(() => readAppointedSessionId(room) === PEER_SESSION_ID, [[director, peer], [peer, director]]);
+        const commands = room.commands.length;
+        const stopped = expect(handingOver).rejects.toThrow('The page left the room.');
+        director.network.abort(new Error('The page left the room.'));
+        await vi.advanceTimersByTimeAsync(500);
+
+        await stopped;
+        expect(room.commands).toHaveLength(commands);
+    });
+
+    it('asks its successor again for the snapshot when its first request was not sent', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const peer = await startArenaPage(PEER_SESSION_ID, room);
+        await playCompletedMatch(room, director, peer);
+        const requestSync = director.match.requestSync.bind(director.match);
+        const requests = vi.spyOn(director.match, 'requestSync')
+            .mockRejectedValueOnce(new Error('The director relay is reconnecting.'))
+            .mockImplementation(requestSync);
+
+        const released = await deliverUntilSettled(director.handOver(), [[director, peer], [peer, director]]);
+
+        expect(released).toBe('released');
+        expect(requests.mock.calls.length).toBeGreaterThanOrEqual(2);
+    });
+
+    it('keeps the room when its page has moved to another room since Play again', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        await startArenaPage(PEER_SESSION_ID, room);
+        director.roomIdRef.current = 'another-arena';
+
+        expect(await director.handOver()).toBe('kept');
+        expect(room.commands).toEqual([]);
     });
 
     it('reloads at once when no other player session is in the room', async () => {
@@ -183,6 +288,58 @@ describe('an AR Eye director that reloads at Play again', () => {
 
         expect(await director.handOver()).toBe('kept');
         expect(room.commands).toEqual([]);
+    });
+});
+
+describe('an AR Eye player page that holds a completed match', () => {
+    // The wipe of D1116 Q9: the director's page came back without the room's state and its scene published a new arena.
+    it('keeps the match when the room\'s director page comes back without it and publishes a new arena', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const peer = await startArenaPage(PEER_SESSION_ID, room);
+        await playCompletedMatch(room, director, peer);
+
+        await director.stop();
+        readmitSession(room, DIRECTOR_SESSION_ID);
+        const reloaded = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        reloaded.arenaSnapshotRef.current = toArenaSnapshot(createInitialArenaState(undefined, Date.now()), ROOM_REF.groupId, Date.now());
+        expect((await reloaded.match.publishSnapshot(reloaded.arenaSnapshotRef.current, { reliable: true })).status).toBe('sent');
+        await deliverSent(reloaded, peer);
+
+        expect(peer.arenaSnapshotRef.current?.match).toMatchObject({ matchId: COMPLETED_MATCH_ID, status: 'complete' });
+        expect(readReadySessionIds(peer)).toEqual([PEER_SESSION_ID]);
+    });
+
+    it('takes the rematch its director starts from that match', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const peer = await startArenaPage(PEER_SESSION_ID, room);
+        await playCompletedMatch(room, director, peer);
+        const held = director.arenaSnapshotRef.current!;
+        const participants = readRallarGameParticipants(room.roomState.currentRoom, Date.now());
+        const authority = { nowEpochMs: Date.now(), leaderSessionId: DIRECTOR_SESSION_ID, participants };
+        // Only the peer is ready, so the director readies too before it starts.
+        const ready = applyArenaRematchCommand(hydrateArenaSnapshot(held), {
+            kind: 'ready',
+            ready: true,
+            sessionId: DIRECTOR_SESSION_ID,
+            participationKey: participants.find((entry) => entry.sessionId === DIRECTOR_SESSION_ID)!.participationKey,
+            completedGameId: COMPLETED_MATCH_ID,
+            settingsKey: 'duration:60000:0'
+        }, authority);
+        const rematch = applyArenaRematchCommand(ready.right!.state, {
+            kind: 'start',
+            sessionId: DIRECTOR_SESSION_ID,
+            completedGameId: COMPLETED_MATCH_ID,
+            settingsKey: 'duration:60000:0'
+        }, authority).right;
+        expect(rematch).toBeDefined();
+        director.arenaSnapshotRef.current = toArenaSnapshot(rematch!.state, ROOM_REF.groupId, Date.now());
+        await director.match.publishSnapshot(director.arenaSnapshotRef.current, { reliable: true });
+        await deliverSent(director, peer);
+
+        expect(peer.arenaSnapshotRef.current?.match).toMatchObject({ status: 'active' });
+        expect(peer.arenaSnapshotRef.current?.match?.matchId).not.toBe(COMPLETED_MATCH_ID);
     });
 });
 
@@ -226,6 +383,13 @@ function createArenaRoom(input: ArenaRoomInput): ArenaRoom {
 function replaceRoom(room: ArenaRoom, snapshot: GroupSnapshot): void {
     room.roomState = { ...room.roomState, currentRoom: snapshot };
     room.snapshots[0] = snapshot;
+}
+
+/** The room's one member, whose sessions are every page's, now holds the given role. */
+function changeMemberRole(room: ArenaRoom, role: GroupRole): void {
+    const current = room.snapshots[0];
+    replaceRoom(room, { ...current, members: current.members.map((member) => ({ ...member, role })) });
+    room.roomState = { ...room.roomState, members: room.roomState.members.map((member) => ({ ...member, role })) };
 }
 
 /** The session's page connected again: the room's presence names it under a new generation. */
@@ -284,10 +448,13 @@ async function playCompletedMatch(room: ArenaRoom, director: ArenaPage, peer: Ar
     expect(readReadySessionIds(peer)).toEqual([PEER_SESSION_ID]);
 }
 
-/** A completed match both sessions played, as its director holds it. */
-function createCompletedArenaSnapshot(room: ArenaRoom): ArenaSnapshot {
+/** A completed match the given sessions played, as its director holds it. */
+function createCompletedArenaSnapshot(
+    room: ArenaRoom,
+    sessionIds: readonly string[] = [DIRECTOR_SESSION_ID, PEER_SESSION_ID]
+): ArenaSnapshot {
     let state = createInitialArenaState(12, 1_000);
-    for (const sessionId of [DIRECTOR_SESSION_ID, PEER_SESSION_ID]) {
+    for (const sessionId of sessionIds) {
         state = upsertPlayerPose(state, {
             sessionId,
             username: sessionId,
@@ -310,7 +477,7 @@ function createCompletedArenaSnapshot(room: ArenaRoom): ArenaSnapshot {
     expect(started.accepted).toBe(true);
     const completed = finishArenaMatchIfDue(started.state, Date.now());
     expect(completed.match?.status).toBe('complete');
-    expect(readRallarGameParticipants(room.roomState.currentRoom, Date.now())).toHaveLength(2);
+    expect(readRallarGameParticipants(room.roomState.currentRoom, Date.now()).length).toBeGreaterThanOrEqual(sessionIds.length);
     return toArenaSnapshot(completed, ROOM_REF.groupId, Date.now());
 }
 
@@ -351,22 +518,28 @@ function readReadySessionIds(page: ArenaPage): readonly string[] {
         .map((player) => player.sessionId) ?? [];
 }
 
-/** Hands every message the sender sent since the last call to the receiver, on the carrier it was sent on. */
-async function deliverSent(from: ArenaPage, to: ArenaPage): Promise<void> {
+/** Hands every message the sender sent since the last call to each receiver, on the carrier it was sent on. */
+async function deliverSent(from: ArenaPage, to: ArenaPage | readonly ArenaPage[]): Promise<void> {
+    const receivers = Array.isArray(to) ? to : [to];
     for (const carrier of ['ws', 'rtc'] as const) {
         const sent: readonly ALMessage[] = from.relay.page.sent[carrier];
         const pending = sent.slice(from.delivered[carrier]);
         from.delivered[carrier] = sent.length;
         for (const message of pending) {
-            await to.relay.page.deliver(carrier, message);
-            await settleTurns();
+            for (const receiver of receivers) {
+                await receiver.relay.page.deliver(carrier, message);
+                await settleTurns();
+            }
         }
     }
     await settleTurns();
 }
 
+/** Who hears what each sender sends. */
+type ArenaRoutes = readonly (readonly [ArenaPage, ArenaPage | readonly ArenaPage[]])[];
+
 /** Lets time pass in quarter seconds, delivering what each page sent to the other, until the operation settles. */
-async function deliverUntilSettled<T>(operation: Promise<T>, routes: readonly (readonly [ArenaPage, ArenaPage])[]): Promise<T> {
+async function deliverUntilSettled<T>(operation: Promise<T>, routes: ArenaRoutes): Promise<T> {
     for (let elapsedMs = 0; elapsedMs <= HAND_OVER_BOUND_MS && !(await isSettled(operation)); elapsedMs += 250) {
         await vi.advanceTimersByTimeAsync(250);
         for (const [from, to] of routes) {
@@ -374,6 +547,27 @@ async function deliverUntilSettled<T>(operation: Promise<T>, routes: readonly (r
         }
     }
     return await operation;
+}
+
+/** Lets time pass in quarter seconds, delivering what each page sent to the other, until the condition holds. */
+async function deliverUntil(condition: () => boolean, routes: ArenaRoutes): Promise<void> {
+    for (let elapsedMs = 0; elapsedMs <= HAND_OVER_BOUND_MS && !condition(); elapsedMs += 250) {
+        await vi.advanceTimersByTimeAsync(250);
+        for (const [from, to] of routes) {
+            await deliverSent(from, to);
+        }
+    }
+    expect(condition()).toBe(true);
+}
+
+/** Lets the given time pass in quarter seconds, delivering what each page sent to the other. */
+async function deliverFor(durationMs: number, routes: ArenaRoutes): Promise<void> {
+    for (let elapsedMs = 0; elapsedMs < durationMs; elapsedMs += 250) {
+        await vi.advanceTimersByTimeAsync(250);
+        for (const [from, to] of routes) {
+            await deliverSent(from, to);
+        }
+    }
 }
 
 async function isSettled<T>(operation: Promise<T>): Promise<boolean> {
@@ -392,16 +586,19 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
     const { useArenaStateAcceptance } = await import(
         '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-state-acceptance.ts'
     );
-    const { handOverArenaDirector } = await import(
-        '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/hand-over-arena-director.ts'
+    const { useArenaDirectorAppointment } = await import(
+        '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/use-arena-director-appointment.ts'
     );
-    const { createArenaDirectorSuccession } = await import(
-        '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/create-arena-director-succession.ts'
+    const { ArenaDirectorHandOverHolders } = await import(
+        '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-director-hand-over-holders.ts'
     );
     vi.doUnmock('@shared-web/browser/rallar.ts');
     const arenaSnapshotRef: { current: ArenaSnapshot | undefined; } = { current: undefined };
     const arenaMatchRef: { current: ArenaRallarGameMatchHandle | undefined; } = { current: undefined };
     const roomIdRef = { current: ROOM_REF.groupId as string | undefined };
+    const network = new AbortController();
+    const directorStatuses: RallarDirectorStatus[] = [];
+    const handOverHolders = new ArenaDirectorHandOverHolders();
     const ignore = () => {};
     const stateInput = {
         setError: ignore,
@@ -416,16 +613,37 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
         setRemotePlayerHits: ignore,
         publishMatchLifecycleOutput: async () => {}
     };
-    const acceptance = await renderStateAcceptance(() => useArenaStateAcceptance(stateInput));
+    const appointmentInput = {
+        arenaMatchRef,
+        arenaSnapshotRef,
+        handOverHolders,
+        isCurrentNetworkGeneration: () => !network.signal.aborted,
+        currentNetworkSignal: () => network.signal,
+        timers: createDefaultTimers(),
+        networkGenerationRef: { current: 1 },
+        roomIdRef,
+        setDirectorAttempt: ignore,
+        setDirectorStatus: (status: RallarDirectorStatus | ((previous: RallarDirectorStatus) => RallarDirectorStatus)) => {
+            if (typeof status !== 'function') {
+                directorStatuses.push(status);
+            }
+        },
+        setGameDiagnostics: ignore
+    };
+    const rendered = await renderHooks(() => ({
+        acceptance: useArenaStateAcceptance(stateInput),
+        appointment: useArenaDirectorAppointment(appointmentInput)
+    }));
     const match = createArenaMatchRuntime(
         {
-            ...acceptance.value,
+            ...rendered.value.acceptance,
             acceptMotionMessage: ignore,
             acceptPeerShot: ignore,
             acceptDirectorOutput: ignore,
             nowMs: () => Date.now(),
             arenaMatchRef,
             arenaSnapshotRef,
+            handOverHolders,
             isCurrentNetworkGeneration: () => true,
             roomIdRef,
             setActiveEvent: ignore,
@@ -442,27 +660,22 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
         relay,
         match,
         arenaSnapshotRef,
+        roomIdRef,
+        network,
+        directorStatuses,
         delivered: { ws: relay.page.sent.ws.length, rtc: relay.page.sent.rtc.length },
-        handOver: () =>
-            handOverArenaDirector({
-                match,
-                roomRef: ROOM_REF,
-                readSnapshot: () => arenaSnapshotRef.current,
-                succession: createArenaDirectorSuccession(ROOM_REF, relay.session, ignore),
-                timers: createDefaultTimers(),
-                signal: new AbortController().signal
-            }),
+        handOver: (signal = new AbortController().signal) => rendered.value.appointment.handOverDirector(signal),
         stop: async () => {
             match.stop();
-            await acceptance.unmount();
+            await rendered.unmount();
         }
     };
     pages.push(page);
     return page;
 }
 
-/** Renders the app's state acceptance hook once and holds what it returned. */
-async function renderStateAcceptance<T>(
+/** Renders the app's hooks once and holds what they returned. */
+async function renderHooks<T>(
     useValue: () => T
 ): Promise<{ readonly value: T; unmount(): Promise<void>; }> {
     const container = document.createElement('div');
@@ -475,7 +688,7 @@ async function renderStateAcceptance<T>(
     }
     await act(async () => root.render(createElement(Holder)));
     if (holder.value === undefined) {
-        throw new Error('The state acceptance hook did not render.');
+        throw new Error('The page\'s hooks did not render.');
     }
     return {
         value: holder.value,

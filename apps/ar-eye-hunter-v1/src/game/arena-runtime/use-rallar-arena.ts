@@ -1,5 +1,8 @@
+import { useState } from 'react';
+
 import { toArenaSnapshot } from '@ar-eye-hunter/simulation.ts';
 import { readAuthSessionStorageKind } from '@shared/api/auth.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { useArenaTournament } from '../tournament/use-arena-tournament.ts';
 
 import { useArenaDiagnosticActions } from './actions/use-arena-diagnostic-actions.ts';
@@ -8,6 +11,7 @@ import { useArenaAiDirectorLifecycle } from './ai/use-arena-ai-director-lifecycl
 import type { ArenaConnection, MatchDelivery } from './arena-connection-contracts.ts';
 import { useArenaCombatActions } from './game-actions/use-arena-combat-actions.ts';
 import { useArenaWorldActions } from './game-actions/use-arena-world-actions.ts';
+import { ArenaDirectorHandOverHolders } from './match/arena-director-hand-over-holders.ts';
 import { useArenaDirectorAppointment } from './match/use-arena-director-appointment.ts';
 import { useArenaMatchDelivery, type ArenaMatchDelivery } from './match/use-arena-match-delivery.ts';
 import { useArenaMatchRuntime } from './match/use-arena-match-runtime.ts';
@@ -228,8 +232,11 @@ interface ArenaMatchLifecyclesInput {
 }
 
 function useArenaMatchLifecycles({ state, messages, transport, casual }: ArenaMatchLifecyclesInput) {
+    const [timers] = useState(createDefaultTimers);
+    const [handOverHolders] = useState(() => new ArenaDirectorHandOverHolders());
     const director = useArenaDirectorAppointment({
-        nowMs: Date.now,
+        timers,
+        handOverHolders,
         arenaSnapshotRef: state.arenaSnapshotRef,
         currentNetworkSignal: state.currentNetworkSignal,
         arenaMatchRef: state.arenaMatchRef,
@@ -253,6 +260,7 @@ function useArenaMatchLifecycles({ state, messages, transport, casual }: ArenaMa
             activeMatchRoomIdRef: state.activeMatchRoomIdRef,
             arenaMatchRef: state.arenaMatchRef,
             arenaSnapshotRef: state.arenaSnapshotRef,
+            handOverHolders,
             bumpNetworkGeneration: state.bumpNetworkGeneration,
             connectionState: state.connectionState,
             isCurrentNetworkGeneration: state.isCurrentNetworkGeneration,

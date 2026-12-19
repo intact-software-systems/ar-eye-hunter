@@ -50,6 +50,7 @@ import {
     upsertPlayerPose
 } from '@ar-eye-hunter/simulation.ts';
 import type { GameRealtimeMessage, PlayerPose } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
+import { ArenaDirectorHandOverHolders } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-director-hand-over-holders.ts';
 import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 
 interface PickupSnapshotFixture {
@@ -287,7 +288,8 @@ describe('arena game realtime acceptance and egress', () => {
         const emptyWorkspace = { ...arenaRoomRef, workspaceId: '' };
         mockRallar.rooms.state.mockReturnValue({ rooms: [], currentRoomId: 'arena-1', currentRoomRef: emptyWorkspace });
         await arena.render();
-        await waitForState(() => arena.current?.directorAttempt.status === 'not-elected');
+        // The room cache holds no room to judge a director by, so the page attempts no appointment; it listens anyway.
+        await waitForState(() => mockRallar.realtime.onJson.mock.calls.some(([lane]) => lane === 'combat'));
         const receive = mockRallar.realtime.onJson.mock.calls.findLast(([lane]) => lane === 'combat')?.[1];
         await act(async () =>
             receive?.({
@@ -735,6 +737,7 @@ describe('arena game realtime acceptance and egress', () => {
         const input: ArenaMatchRuntimeInput = {
             acceptRematchIntent: async () => {},
             nowMs: Date.now,
+            handOverHolders: new ArenaDirectorHandOverHolders(),
             arenaMatchRef: { current: undefined },
             arenaSnapshotRef: { current: undefined },
             roomIdRef: { current: 'arena-1' },
@@ -806,6 +809,7 @@ describe('arena game realtime acceptance and egress', () => {
         const input: ArenaMatchRuntimeInput = {
             acceptRematchIntent: async () => {},
             nowMs: () => fixture.nowEpochMs,
+            handOverHolders: new ArenaDirectorHandOverHolders(),
             arenaMatchRef: { current: undefined },
             arenaSnapshotRef: { current: fixture.snapshot },
             roomIdRef: { current: 'arena-1' },
@@ -855,6 +859,7 @@ describe('arena game realtime acceptance and egress', () => {
         const input: ArenaMatchRuntimeInput = {
             acceptRematchIntent: async () => {},
             nowMs: () => fixture.nowEpochMs,
+            handOverHolders: new ArenaDirectorHandOverHolders(),
             arenaMatchRef: { current: undefined },
             arenaSnapshotRef: { current: fixture.snapshot },
             roomIdRef: { current: 'arena-1' },

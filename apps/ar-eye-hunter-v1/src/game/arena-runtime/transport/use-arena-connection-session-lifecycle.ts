@@ -19,6 +19,7 @@ import type {
 } from '../arena-connection-contracts.ts';
 import { isArenaPlayerSession, isCurrentArenaSpectator } from '../arena-participation.ts';
 import { arenaRecentRooms, arenaRoomEntry } from '../arena-room-entry.ts';
+import { isArenaDirectorAway } from '../match/is-arena-director-away.ts';
 
 interface ArenaConnectionSessionLifecycleInput {
     readonly attemptDirectorAppointment: (source: DirectorAttemptSource) => Promise<void>;
@@ -180,11 +181,13 @@ function registerArenaSessionTimers(
 ): void {
     const directorPoll = window.setInterval(() => {
         const currentRoomId = input.roomIdRef.current;
-        const status = rallar.director.status(currentRoomId);
-        input.setDirectorStatus(status);
-        // A room whose director has left its presence is attempted again at each read, so a closed director tab leaves
-        // the room without a director for at most one heartbeat TTL and one read.
-        if (currentRoomId && !status.active && input.directorAttemptRef.current.status !== 'pending') {
+        input.setDirectorStatus(rallar.director.status(currentRoomId));
+        // A room whose director has left its presence is attempted again, at most each read and backing off after an
+        // attempt that did not appoint, so a closed director tab leaves the room without a director until its session
+        // leaves the room's presence, and a backed-off read later.
+        if (
+            currentRoomId && isArenaDirectorAway(currentRoomId) && input.directorAttemptRef.current.status !== 'pending'
+        ) {
             void input.attemptDirectorAppointment('auto');
         }
     }, 1_000);

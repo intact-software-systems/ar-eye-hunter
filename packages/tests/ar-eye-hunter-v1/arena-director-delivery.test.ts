@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import {
+    arenaMembershipSnapshot,
     arenaRoomRef,
     ArenaRuntimeTestHarness,
     emitAuthState,
@@ -391,9 +392,12 @@ describe('arena director delivery and appointment', () => {
             },
             directorStatus: freshDirectorStatus()
         });
+        // The room names no director the room's presence holds.
         mockRallar.rooms.state.mockReturnValue({
             rooms: [],
             currentRoomId: 'arena-1',
+            currentRoomRef: arenaRoomRef,
+            currentRoom: arenaMembershipSnapshot(),
             members: [
                 {
                     principalId: session.clientId,

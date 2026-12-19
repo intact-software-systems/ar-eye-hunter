@@ -47,6 +47,12 @@ export async function acceptArenaMatchIntent(
     }
     const owner: ArenaIntentOwner = { input, generation, roomId, match };
     const message = envelope.payload;
+    if (message.protocol === GAME_PROTOCOL && message.kind === 'player-hand-over-holding') {
+        if (message.sessionId === envelope.senderId) {
+            input.handOverHolders.record(message);
+        }
+        return;
+    }
     if (message.protocol === GAME_PROTOCOL && message.kind === 'match-rematch-intent') {
         if (isArenaRematchCommand(message.command) && message.command.sessionId === envelope.senderId) {
             await input.acceptRematchIntent(message.command, () => isCurrentArenaIntentOwner(owner));

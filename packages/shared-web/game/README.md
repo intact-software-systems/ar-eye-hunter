@@ -13,9 +13,11 @@ are grouped by the owner that makes each runtime decision:
   drives a room's epoch-fenced director succession for a browser seat: it claims
   a lost seat by the shared succession rule, watches the room's director change,
   and hands the room to another session (`appoint`), configuring succession first
-  in a room without it. Dropworks claims seats with it; AR Eye hands its director
-  over before a reload with it. It is imported by path, outside `mod.ts` and the
-  `rallar.ts` aggregate.
+  in a room without it. A command the room refuses is answered as a value
+  (`Either`, with the room read back), not thrown. `PLAYER_HOSTED_ROOM_DIRECTOR_POLICY`
+  beside it is the policy a player-hosted room uses. Dropworks claims seats with
+  it; AR Eye hands its director over before a reload with it. It is imported by
+  path, outside `mod.ts` and the `rallar.ts` aggregate.
 - `match/` owns match lifecycle, public status, capability publication,
   diagnostics, and director-aware egress.
 - `transport/` owns game envelopes, RTC lane policy, presence egress, and the

@@ -180,14 +180,14 @@ describe('room director succession', () => {
     it('lets the owner hand a directed room to another present seat in one appointment', async () => {
         const room = await createOpenedRoom();
         const appointments: RallarGroupDirectorAppointment[] = [];
-        const view = await createRuntime(room, owner, appointments).appoint(guest, new AbortController().signal);
+        const view = (await createRuntime(room, owner, appointments).appoint(guest, new AbortController().signal)).right;
         expect(room.sent).toEqual([{
             operation: 'appoint',
             expectedDirectorEpoch: 1,
             targetPrincipalId: 'guest',
             targetSessionId: 'guest'
         }]);
-        expect(view.appointment).toMatchObject({ principalId: 'guest', sessionId: 'guest', epoch: 2 });
+        expect(view?.appointment).toMatchObject({ principalId: 'guest', sessionId: 'guest', epoch: 2 });
         expect(appointments).toMatchObject([{ epoch: 1 }, { principalId: 'guest', epoch: 2 }]);
     });
 
@@ -202,17 +202,69 @@ describe('room director succession', () => {
                 heartbeatTtlMs: 10_000
             })
         });
-        const view = await createRuntime(room, owner, []).appoint(guest, new AbortController().signal);
+        const view = (await createRuntime(room, owner, []).appoint(guest, new AbortController().signal)).right;
         expect(room.sent.map((command) => command.operation)).toEqual(['configure', 'appoint']);
-        expect(view.appointment).toMatchObject({ sessionId: 'guest', epoch: 2, heartbeatTtlMs: 10_000 });
-        expect(view.succession).toMatchObject({ reconnectWindowMs: 5_000, loss: null });
+        expect(view?.appointment).toMatchObject({ sessionId: 'guest', epoch: 2, heartbeatTtlMs: 10_000 });
+        expect(view?.succession).toMatchObject({ reconnectWindowMs: 5_000, loss: null });
     });
 
-    it('fails an appointment the room refuses, leaving the director in place', async () => {
+    it('answers an appointment the room refuses with its reason and the room it read back', async () => {
         const room = await createOpenedRoom();
         const appointments: RallarGroupDirectorAppointment[] = [];
-        const refused = createRuntime(room, guest, appointments).appoint(guest, new AbortController().signal);
-        await expect(refused).rejects.toThrow('Only a room owner or admin can appoint or configure.');
+        const refused = await createRuntime(room, guest, appointments).appoint(guest, new AbortController().signal);
+        expect(refused.left).toMatchObject({
+            reason: 'Only a room owner or admin can appoint or configure.',
+            view: { appointment: { sessionId: 'owner', epoch: 1 } }
+        });
         expect(readRallarGroupDirectorAppointment(room.room.group.metadata)).toMatchObject({ sessionId: 'owner', epoch: 1 });
+    });
+
+    it('answers a claim the room refuses with its reason, leaving the lost seat to the room', async () => {
+        const room = await createOpenedRoom();
+        room.nowMs = reconnectUntilMs;
+        const rooms = room.createRooms(guest);
+        const runtime = new RoomDirectorSuccessionRuntime({
+            rooms: {
+                ...rooms,
+                changeDirector: async () => {
+                    throw new Error('The room refused the claim.');
+                }
+            },
+            session: room,
+            seat: guest,
+            policy,
+            compareDeadline: (deadlineMs) => room.nowMs >= deadlineMs ? 'at-or-after' : 'before',
+            appointed: () => {}
+        });
+        const refused = await runtime.refresh(new AbortController().signal);
+        expect(refused.left).toMatchObject({
+            reason: 'The room refused the claim.',
+            view: { appointment: { sessionId: 'owner', epoch: 1 } }
+        });
+    });
+
+    it('lets an abort of the read-back propagate, since it is no answer from the room', async () => {
+        const room = await createOpenedRoom();
+        const controller = new AbortController();
+        const rooms = room.createRooms(owner);
+        const runtime = new RoomDirectorSuccessionRuntime({
+            rooms: {
+                ...rooms,
+                readDirector: async (_room, options) => {
+                    options?.signal?.throwIfAborted();
+                    return await rooms.readDirector(room.roomRef, options);
+                },
+                changeDirector: async () => {
+                    controller.abort(new Error('The page left the room.'));
+                    throw new Error('aborted');
+                }
+            },
+            session: room,
+            seat: owner,
+            policy,
+            compareDeadline: () => 'before',
+            appointed: () => {}
+        });
+        await expect(runtime.appoint(guest, controller.signal)).rejects.toThrow('The page left the room.');
     });
 });

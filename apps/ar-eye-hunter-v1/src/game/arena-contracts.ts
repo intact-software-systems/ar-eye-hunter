@@ -61,6 +61,16 @@ export interface AiDirectorProposal {
     readonly sentAtEpochMs: number;
 }
 
+/**
+ * A director's call, before it hands its room over, for the players that hold its match: the match it holds and that
+ * snapshot's revision (D1116 Q9).
+ */
+export interface ArenaHandOverOffer {
+    readonly offerId: string;
+    readonly matchId: string;
+    readonly revision: number;
+}
+
 export interface RtcLaneStatus {
     readonly laneId: string;
     readonly status: 'idle' | 'open' | 'partial' | 'closed' | 'unavailable';
@@ -155,6 +165,20 @@ export type GameRealtimeMessage =
         protocol: typeof GAME_PROTOCOL;
         kind: 'arena-event';
         event: ArenaEvent;
+    }>
+    | Readonly<{
+        protocol: typeof GAME_PROTOCOL;
+        kind: 'director-hand-over-offer';
+        offer: ArenaHandOverOffer;
+    }>
+    | Readonly<{
+        /** A player's answer to the offer: it holds the offered match at `revision`, at least the offer's. */
+        protocol: typeof GAME_PROTOCOL;
+        kind: 'player-hand-over-holding';
+        sessionId: string;
+        offerId: string;
+        matchId: string;
+        revision: number;
     }>;
 
 export type ArenaMatchLifecycleMessage = Extract<

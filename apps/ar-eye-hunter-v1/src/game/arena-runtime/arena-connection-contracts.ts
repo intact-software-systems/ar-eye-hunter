@@ -187,8 +187,11 @@ export interface ArenaConnection {
     joinAsPlayer(): Promise<void>;
     leaveRoom(): Promise<void>;
     appointSelfAsDirector(): Promise<void>;
-    /** The room's director hands the room over before its page reloads (`hand-over-arena-director.ts`). */
-    handOverDirector(): Promise<ArenaDirectorRelease>;
+    /**
+     * The room's director hands the room over before its page reloads (`hand-over-arena-director.ts`); the signal's
+     * abort ends it with the abort's reason.
+     */
+    handOverDirector(signal: AbortSignal): Promise<ArenaDirectorRelease>;
     refreshDiagnostics(options?: ArenaDiagnosticsRefreshOptions): Promise<void>;
     requestArenaSync(): Promise<void>;
     dismissPresenceNotice(id: string): void;
