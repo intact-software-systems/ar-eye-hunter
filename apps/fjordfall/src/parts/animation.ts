@@ -88,6 +88,9 @@ export function validateAnimation(part: ObjectPart) {
     if (part.ability === 'Follow turns') {
         return clip || part.whole || part.axis !== 'y' ? ['Use an upright part without a clip to follow turns.'] : [];
     }
+    if (part.stiffness) {
+        issues.push('Choose Follow turns before setting spring stiffness.');
+    }
     if (!clip && part.ability !== 'Manual' && part.ability !== 'Light up') {
         issues.push('Choose a clip for this part ability.');
     }

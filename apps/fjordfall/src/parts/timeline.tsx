@@ -40,8 +40,35 @@ export function Timeline(focus: TimelineFocus) {
     if (part.ability === 'Follow turns') {
         return (
             <>
-                <small>Follows turns up to {turnLimit}° in solo play. Pick a pivot where the part joins the body.</small>
-                <button disabled={part.locked} onClick={() => save({ ...part, ability: 'Manual' })}>
+                <small>
+                    Follows turns up to {turnLimit}° in solo play. Pick a pivot where the part joins the body.
+                </small>
+                <label>
+                    Spring stiffness
+                    <select
+                        disabled={part.locked}
+                        value={part.stiffness ?? 'Trail'}
+                        onChange={(event) => {
+                            const { stiffness, ...joint } = part;
+                            const next = event.target.value;
+                            save(next === 'Soft' || next === 'Firm' ? { ...joint, stiffness: next } : joint);
+                        }}
+                    >
+                        <option>Trail</option>
+                        <option>Soft</option>
+                        <option>Firm</option>
+                    </select>
+                </label>
+                <small>
+                    Try Soft for floppy ears or a scarf, Firm for an antenna. Stop following to keep it still.
+                </small>
+                <button
+                    disabled={part.locked}
+                    onClick={() => {
+                        const { stiffness, ...joint } = part;
+                        save({ ...joint, ability: 'Manual' });
+                    }}
+                >
                     Stop following
                 </button>
             </>

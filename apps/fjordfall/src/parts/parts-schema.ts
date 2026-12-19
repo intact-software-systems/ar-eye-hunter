@@ -58,7 +58,7 @@ export const partsSchema = {
     maxItems: 32,
     items: {
         oneOf: [
-            { ...part, properties: { ...part.properties, clip } },
+            { ...part, properties: { ...part.properties, clip, stiffness: { enum: ['Soft', 'Firm'] } } },
             closed({ ...part.properties, whole: { const: true }, blocks: { type: 'array', maxItems: 0 }, clip })
         ]
     }

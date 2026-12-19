@@ -174,3 +174,49 @@ it('preserves a chosen attached hinge and declines floating or split selections'
     const body = { ...piece, id: 'body', blocks: [0, 1], pivot: 1 };
     expect(turnPivot({ ...rider, parts: [body, tail] }, tail)).toBeUndefined();
 });
+
+it('lets a soft ear swing past rest after the rider straightens while a firm ear settles sooner', () => {
+    function trail(stiffness: 'Soft' | 'Firm') {
+        const item = { ...rider, parts: [{ ...tail, stiffness }] };
+        const world = { ...route, objects: [item] };
+        expect(validateWorld(world)).toEqual([]);
+        const play = new SoloPlay(world, rider.id, { mode: 'workshop' });
+        const mesh = new CreationMesh(item, new THREE.MeshLambertMaterial());
+        const ear = mesh.pieces.find(({ part }) => part?.id === tail.id)!;
+        const rotations = [];
+        for (let tick = 0; tick < 210; tick++) {
+            const frame = play.advance(1 / 60, { ...ahead, turn: tick < 28 ? 1 : 0 });
+            mesh.play({ pose: frame.poses[0], tick: frame.tick, reduced: false });
+            rotations.push(ear.surface.mesh.rotation.y);
+            expect(ear.surface.mesh.position).toEqual(ear.pivot);
+        }
+        mesh.dispose();
+        return rotations;
+    }
+    const soft = trail('Soft');
+    const firm = trail('Firm');
+    expect(Math.min(...soft)).toBeLessThan(-.02);
+    expect(Math.abs(soft[4])).toBeLessThan(Math.abs(firm[4]));
+    expect(soft.slice(60, 90).some((a) => a !== 0)).toBe(true);
+    expect(firm.slice(90).every((a) => a === 0)).toBe(true);
+    expect(soft.slice(180).every((a) => a === 0)).toBe(true);
+});
+
+it('keeps a camera mounted on the spring and blocks spring metadata on recorded motion', () => {
+    const joint = { ...tail, stiffness: 'Firm' as const };
+    const animation = { ...joint, ability: 'Automatic' as const, clip: createClip('Swing', 'y', 3) };
+    const item = { ...rider, parts: [joint] };
+    expect(validateWorld({ ...world, objects: [{ ...item, parts: [animation] }] })).not.toEqual([]);
+    const play = new SoloPlay({ ...world, objects: [item] }, rider.id, { mode: 'camera' });
+    const mesh = new CreationMesh(item, new THREE.MeshLambertMaterial());
+    const ear = mesh.pieces.find(({ part }) => part?.id === tail.id)!;
+    for (const reduced of [false, true]) {
+        const frame = play.advance(.1, { ...ahead, turn: 1 });
+        const pose = frame.poses[0];
+        mesh.root.rotation.y = pose.yaw;
+        mesh.play({ pose, tick: frame.tick, reduced });
+        const orientation = ear.surface.mesh.getWorldQuaternion(new THREE.Quaternion());
+        expect(frame.camera.yaw).toBeCloseTo(new THREE.Euler().setFromQuaternion(orientation).y);
+    }
+    mesh.dispose();
+});

@@ -39,6 +39,13 @@ test('make a dragon wing follow turns without replacing the other wing', async (
     await expect(follow).toBeVisible();
     await button(page, 'Redo').click();
     await expect(stop).toBeVisible();
+    const spring = page.getByLabel('Spring stiffness');
+    await spring.selectOption('Soft');
+    await stop.click();
+    await expect(spring).toBeHidden();
+    await button(page, 'Undo').click();
+    await expect(spring).toHaveValue('Soft');
+    await spring.selectOption('Firm');
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
     await expect(button(page, 'Saved')).toBeVisible();
@@ -49,7 +56,7 @@ test('make a dragon wing follow turns without replacing the other wing', async (
     await page.reload();
     const dragon = (await worldFile(page)).world.objects[0];
     const [wing, other] = dragon.parts!;
-    expect(wing).toMatchObject({ name: 'Left wing', axis: 'y', ability: 'Follow turns' });
+    expect(wing).toMatchObject({ name: 'Left wing', axis: 'y', ability: 'Follow turns', stiffness: 'Firm' });
     expect(wing.clip).toBeUndefined();
     expect(other).toMatchObject({ name: 'Right wing', clip: { name: 'Flap' } });
 });

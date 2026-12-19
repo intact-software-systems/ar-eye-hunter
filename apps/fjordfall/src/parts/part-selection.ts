@@ -20,6 +20,7 @@ export interface ObjectPart {
     readonly travel: number;
     readonly light: string;
     readonly ability: typeof partAbilities[number];
+    readonly stiffness?: 'Soft' | 'Firm';
     readonly clip?: AnimationClip;
 }
 export function createPart(input: Pick<ObjectPart, 'id' | 'name' | 'blocks' | 'light'>): ObjectPart {

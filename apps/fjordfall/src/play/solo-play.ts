@@ -4,6 +4,7 @@ import { computeVolume } from '../drawing/extrusion.ts';
 import { visibleSurface } from '../drawing/sculpt/block-stroke.ts';
 import type { GameStatus } from '../games/game-definition.ts';
 import type { HostPermissions } from '../multiplayer/host-permissions.ts';
+import type { TurnFollower } from '../parts/follow-turns.ts';
 import type { sounds } from '../rules/rule-actions.ts';
 import { hasShellBank, shellBank } from '../terrain/shell-bank.ts';
 import type { CompanionPersonality } from '../world/companion-choice.ts';
@@ -99,6 +100,7 @@ export interface SoloFrame extends PlayFrame {
         readonly pulley?: Pulley['pose'];
         readonly beltDirection?: number;
         readonly turnDegrees?: number;
+        readonly springs?: TurnFollower['springs'];
         readonly parcel?: CompanionRoutine['parcel'];
         readonly swimTicks?: number;
         readonly travel?: { readonly flying: boolean; readonly metres: number; readonly cart?: CartPose; };

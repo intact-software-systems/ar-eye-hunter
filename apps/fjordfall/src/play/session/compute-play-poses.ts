@@ -52,7 +52,7 @@ export function computePlayPoses(
         yaw: box.yaw,
         ...(directions?.has(item.id) ? { beltDirection: directions.get(item.id) } : {}),
         ...(pulley?.id === item.id ? { pulley } : {}),
-        ...(solo && turn ? { turnDegrees: turn.degrees } : {}),
+        ...(solo && turn ? { turnDegrees: turn.degrees, springs: turn.springs } : {}),
         ...(solo && (routine?.parcel || post) ? { parcel: routine?.parcel ?? post } : {}),
         ...(solo && (item.swimDesign || item.swim?.personality === 'Pulsing') ? { swimTicks } : {}),
         ...(solo && (item.travelDesign || paintedTyres)
