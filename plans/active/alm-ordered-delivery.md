@@ -202,8 +202,11 @@ Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was r
   write, read or turn per message. A second hand-over of a message whose listeners still run waits for them, so the
   next ordered message never reaches the app beside them (proven by a test on the real gate). The lanes read the same
   record to tell `delivery-unfinished`, so one per-tab record remains; the WS server passes "never handed".
-- **Left in slice 2.** The claim renewal of #1203, merged on 2026-12-19: the holder is judged against its renewed
-  claim. Task 5: #1185's tests and breaks, the lane scenarios, the documents and the hosted full scope.
+- **Claim renewal (#1203, merged 2026-12-19), joined.** The holder is judged against the current end of its own
+  claim, read for that claim and not for the row, and never before its first lease's end: the store refuses to renew
+  a claim within half a lease of the rows' end, and such a claim keeps its first lease (D1117, ruling 10). A renewed
+  lease keeps its "recovered" mark. Reviewed ready at `b7a88c91f0` after two rounds.
+- **Left in slice 2.** Task 5: #1185's tests and breaks, the lane scenarios, the documents and the hosted full scope.
 
 - **A conversation record the page cannot read.** As ruled: the page deletes the record and the copies held under
   it, tells the app `conversation-broken` once, and the next message enters as a fresh start. Decided while building,
@@ -245,8 +248,6 @@ Limits of task 3, stated and not ruled:
   already released are told `delivery-unfinished`. Notices of the dropped record not yet told are lost with it. The
   sender of a dropped message gets no answer: three resends over about 8 s, then its receipt runs out of retries.
 - On IndexedDB, a stored row of any other kind that cannot be decoded never leaves the store. Found, not changed.
-- After #1203 (claim renewal) merges, the holder is judged against its renewed claim, not its first one. Until then
-  a renewed handler that returns after its first claim's end is told `delivery-unfinished`.
 
 - A handler that outlives its claim: the app can hear the message handled and then `delivery-unfinished` for it.
   This is the one exception to "never both delivered and reported skipped" in section 1.
