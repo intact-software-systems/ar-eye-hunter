@@ -100,6 +100,7 @@ function drawPlayEffects(stage: SceneStage, frame: PlayFrame) {
 }
 
 export function drawPlay(stage: SceneStage, frame: PlayFrame) {
+    stage.village?.lightWindows(stage.daylight.night, stage.objects, stage.lamps);
     stage.village?.draw({
         seconds: stage.playTime,
         level: stage.graphics.level,

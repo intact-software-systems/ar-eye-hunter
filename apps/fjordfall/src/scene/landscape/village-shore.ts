@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import type { Terrain } from '../../terrain/landscapes.ts';
 import { groundLevel, terrainCell } from '../../terrain/voxel-world.ts';
+import type { CreationMesh } from '../creations/creation-mesh.ts';
 import { disposeTree } from '../dispose-tree.ts';
+import type { FogLamps } from './fog-lamps.ts';
 
 interface ShoreView {
     readonly level: number;
@@ -30,6 +32,26 @@ class Planting extends THREE.InstancedMesh {
 }
 
 export class VillageShore extends THREE.Group {
+    // Give drawing lights first call on the shared four-lamp pool.
+    lightWindows(
+        night: boolean,
+        objects: ReadonlyMap<string, Pick<CreationMesh, 'root'>>,
+        lamps: Pick<FogLamps, 'lightDrawing'>
+    ) {
+        if (!night) {
+            return;
+        }
+        for (const id of ['doorstep', 'market', 'workshop']) {
+            const root = objects.get(id)?.root;
+            if (root?.visible) {
+                const { x, y, z } = root.position;
+                lamps.lightDrawing(
+                    { x, y: y + (id === 'market' ? -.4 : id === 'doorstep' ? -.9 : 0), z },
+                    id === 'doorstep' ? '#ffae54' : '#ffc870'
+                );
+            }
+        }
+    }
     private readonly foam?: Planting;
     private readonly flowers = new Planting('Wildflowers', 96, new THREE.IcosahedronGeometry(1));
     constructor(terrain: Terrain) {

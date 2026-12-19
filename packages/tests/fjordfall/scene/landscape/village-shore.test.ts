@@ -47,3 +47,24 @@ it('leaves static foam on Low and reduced motion, and removes it when the channe
     filled.dispose();
     shore.dispose();
 });
+
+it('lights only surviving landmarks at night when moved or deleted', () => {
+    const shore = new VillageShore(terrain);
+    const markers = new Map([['market', { root: new THREE.Group() }], ['port-light', { root: new THREE.Group() }]]);
+    const shop = markers.get('market')!.root;
+    shop.position.set(3, 0, -4);
+    const lit: THREE.Vector3Like[] = [];
+    const lamps = { lightDrawing: (position: THREE.Vector3Like) => lit.push(position) };
+    shore.lightWindows(false, markers, lamps);
+    expect(lit).toHaveLength(0);
+    shore.lightWindows(true, markers, lamps);
+    expect(lit).toHaveLength(1);
+    expect(lit[0]).toMatchObject({ x: 3, z: -4 });
+    shop.position.x = 8;
+    shore.lightWindows(true, markers, lamps);
+    expect(lit[1]?.x).toBe(8);
+    markers.delete('market');
+    shore.lightWindows(true, markers, lamps);
+    expect(lit).toHaveLength(2);
+    shore.dispose();
+});
