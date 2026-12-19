@@ -7,6 +7,7 @@ import { SwimPath } from './swim-path.tsx';
 import type { useWorkshopNavigation } from './use-workshop-navigation.ts';
 
 interface SwimReleaseProps {
+    readonly clearParked: () => void;
     readonly trial: ReturnType<typeof swimTrial>;
     readonly studio: Studio;
     readonly source: WorldObject;
@@ -19,7 +20,8 @@ interface SwimReleaseProps {
 }
 
 export function SwimRelease(
-    { trial, studio, source, item, destination, routes, chooseArea, drawingLoop, setDrawingLoop }: SwimReleaseProps
+    { trial, studio, source, item, clearParked, destination, routes, chooseArea, drawingLoop, setDrawingLoop }:
+        SwimReleaseProps
 ) {
     if (!trial) {
         return;
@@ -28,7 +30,11 @@ export function SwimRelease(
     const view = studio.snapshot();
     const disabled = !!issue || view.busy || view.status !== 'Saved' || view.draftSaving || !!studio.room;
     function release(play: boolean) {
-        void releaseCreation(studio, { destination, world, source, model: item, item: fish, play });
+        void releaseCreation(studio, { destination, world, source, model: item, item: fish, play }).then(() => {
+            if (studio.snapshot().world.objects.some((entry) => entry.id === fish.id)) {
+                clearParked();
+            }
+        });
     }
     const path = (
         <SwimPath

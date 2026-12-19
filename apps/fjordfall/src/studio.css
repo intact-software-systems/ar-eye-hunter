@@ -1120,3 +1120,18 @@ dialog input {
         min-width: 44px;
     }
 }
+
+@media (max-width: 700px) {
+    .studio.draw > header > nav:has(.paper-place) {
+        display: grid;
+        grid-template-columns: 1fr 1.1fr 1.3fr 1fr 1fr 1fr;
+        gap: 0;
+    }
+    .studio.draw > header > nav:has(.paper-place) > button {
+        min-width: 44px;
+        padding-inline: 1px;
+        font-size: clamp(12px,3.4vw,14px);
+    }
+    .studio.draw > header > nav:has(.paper-place) > button[aria-pressed=true]::after { content: none; }
+    .studio.draw > header > nav:has(.paper-place) > .challenge { grid-column: 1 / -1; }
+}

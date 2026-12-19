@@ -81,3 +81,21 @@ The first steering and flight tests failed before implementation. Eight
 framing and five swimming tests passed after the first corrections.
 Six WebKit journeys passed together including the flying copy, the
 steering controls, the offline return and the rotated play controls.
+
+## Keep my spot
+
+The first change held a spot while the workshop stayed mounted. A trip to
+Draw then Make 3D lost it. Back to Shape now stores the world reference,
+spot, heading, swim settings, suggested details and path on this device.
+Reopening resolves the destination from the current library and checks
+geometry again. It cannot restore a deleted world or grant permission to
+edit it. Cancel clears the saved choice. A separate Playwright run
+verified Stay nearby and the turned heading through Draw, Home and an
+offline reload. Reloading the editor directly after Cancel opens the
+editor, so the final assertion checks that screen.
+
+Draw offers Make 3D, Animate and Place without going through Build. Animate
+opens the movement choices and Cancel returns to paper. A 320 px check
+initially found no Animate control. All six WebKit navigation, rotation
+and compact workshop cases passed after implementation. Top and Side now
+keep the previous 3D angle, pan and zoom for the session.

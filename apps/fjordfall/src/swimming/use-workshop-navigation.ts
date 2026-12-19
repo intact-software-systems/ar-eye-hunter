@@ -4,6 +4,7 @@ import type { SwimPoint } from '../play/swimming/swim.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import type { Destination } from '../world/release-creation.ts';
 import { startFinEdit, type FinEdit } from './fin-editor.tsx';
+import type { SwimReturn } from './parked-swim.ts';
 import { moveLoop, type ReleasePosition } from './release-position.tsx';
 
 interface SwimHistory {
@@ -14,15 +15,19 @@ interface SwimHistory {
 const empty: SwimHistory = { placements: [], loops: [] };
 const emptyRoute: readonly SwimPoint[] = [];
 
-export function useWorkshopNavigation(source: WorldObject, editing: boolean, close: () => void) {
+export function useWorkshopNavigation(
+    source: WorldObject,
+    editing: boolean,
+    { close, resume }: { close: () => void; resume: SwimReturn | undefined; }
+) {
     const [finEdit, editFin] = useState<FinEdit | undefined>(() => editing ? startFinEdit(source) : undefined);
     const [launching, launch] = useState<'Companion' | 'Choose'>();
     const [recipes, showRecipes] = useState(false);
-    const [step, setStep] = useState(0);
+    const [step, setStep] = useState(resume ? 3 : 0);
     const [area, chooseArea] = useState<FjordWorld>();
-    const [destination, setDestination] = useState<Destination>('Archipelago');
-    const [drawingLoop, setDrawingLoop] = useState(false);
-    const routes = useSwimRoutes(destination);
+    const [destination, setDestination] = useState<Destination>(resume?.destination ?? 'Archipelago');
+    const [drawingLoop, setDrawingLoop] = useState(!!resume?.route.length);
+    const routes = useSwimRoutes(destination, resume);
     function choose(name: Destination) {
         setDrawingLoop(routes.has(name));
         setDestination(name);
@@ -72,8 +77,14 @@ export function useWorkshopNavigation(source: WorldObject, editing: boolean, clo
     };
 }
 
-function useSwimRoutes(destination: Destination) {
-    const [worlds, setWorlds] = useState(new Map<Destination, SwimHistory>());
+function useSwimRoutes(destination: Destination, resume: SwimReturn | undefined) {
+    const [worlds, setWorlds] = useState(() =>
+        new Map<Destination, SwimHistory>(
+            resume
+                ? [[destination, { placements: [resume.position], loops: resume.route.length ? [resume.route] : [] }]]
+                : []
+        )
+    );
     const current = worlds.get(destination) ?? empty;
     function save(name: Destination, history: SwimHistory) {
         setWorlds((previous) => new Map(previous).set(name, history));

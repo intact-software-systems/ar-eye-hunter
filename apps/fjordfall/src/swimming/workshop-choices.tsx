@@ -191,24 +191,27 @@ function SwimSettings({ source, editFin, design, setDesign, recipe, change, setS
     const { world } = studio.snapshot();
     const fits = useMemo(() => !world.game && !!resolveSwimFit(world, item), [world, item]);
     return (
-        <div className="swim-settings">
-            {item.travelDesign?.wings && (
-                <small>Become fish, then hold Rise to fly over water. Dive to swim again.</small>
-            )}
-            {source.abilities?.enabled.some((name) => name === 'Drive' || name === 'Fly' || name === 'Float') &&
-                <small>The swimming copy keeps its parts. Your original keeps its travel controls.</small>}
-            <SwimmerParts
-                openFin={() => editFin(startFinEdit(source))}
-                item={source}
-                design={design}
-                change={setDesign}
-            />
-            <PersonalityPicker
-                value={recipe.personality}
-                choose={(personality) => change({ ...recipe, personality })}
-            />
-            <RestControls schedule={recipe.schedule} change={(schedule) => change({ ...recipe, schedule })} />
-            <MovementSpeed speed={recipe.speed} max={8} change={(speed) => change({ ...recipe, speed })} />
+        <div className="swim-settings choose-swim">
+            <div className="swim-details" role="region" aria-label="Swim settings" tabIndex={0}>
+                <small className="swim-scroll-hint">Scroll for personality and speed ↓</small>
+                {item.travelDesign?.wings && (
+                    <small>Become fish, then hold Rise to fly over water. Dive to swim again.</small>
+                )}
+                {source.abilities?.enabled.some((name) => name === 'Drive' || name === 'Fly' || name === 'Float') &&
+                    <small>The swimming copy keeps its parts. Your original keeps its travel controls.</small>}
+                <SwimmerParts
+                    openFin={() => editFin(startFinEdit(source))}
+                    item={source}
+                    design={design}
+                    change={setDesign}
+                />
+                <PersonalityPicker
+                    value={recipe.personality}
+                    choose={(personality) => change({ ...recipe, personality })}
+                />
+                <RestControls schedule={recipe.schedule} change={(schedule) => change({ ...recipe, schedule })} />
+                <MovementSpeed speed={recipe.speed} max={8} change={(speed) => change({ ...recipe, speed })} />
+            </div>
             <div className="row">
                 <button aria-pressed={!recipe.nearby} onClick={() => change({ ...recipe, nearby: false })}>
                     Free swim
@@ -217,21 +220,21 @@ function SwimSettings({ source, editFin, design, setDesign, recipe, change, setS
                     Stay nearby
                 </button>
             </div>
-            {fits
-                ? (
-                    <button className="primary" onClick={() => choose(world)}>
-                        Place in water<small aria-hidden="true">{world.name}</small>
-                    </button>
-                )
-                : (
-                    <>
-                        <small>Your copy needs water. Choose a world with a clear swim spot.</small>
+            {!fits && <small>Your copy needs water. Choose a world or make a pond.</small>}
+            <div className="swim-destination">
+                {fits
+                    ? (
+                        <button className="primary" onClick={() => choose(world)}>
+                            Place in water<small aria-hidden="true">{world.name}</small>
+                        </button>
+                    )
+                    : (
                         <button onClick={() => choose('Blank world')}>
                             Make a pond<small aria-hidden="true">New editable world</small>
                         </button>
-                    </>
-                )}
-            <button className={fits ? undefined : 'primary'} onClick={() => setStep(2)}>Choose world</button>
+                    )}
+                <button className={fits ? undefined : 'primary'} onClick={() => setStep(2)}>Choose world</button>
+            </div>
         </div>
     );
 }

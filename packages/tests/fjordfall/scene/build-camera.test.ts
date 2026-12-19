@@ -314,3 +314,29 @@ it('frames the entire group when placing, rotating, resizing and refocusing on a
         }
     }
 });
+
+it('returns from side and overhead placement inspections to the previous angle after editing', () => {
+    const session = tab();
+    const placement = { ...workshop, mode: 'Build', purpose: 'placement' } as const;
+    const live = new BuildCamera(perspective(.65), session);
+    live.open(placement);
+    live.orbit(.81, .17, 1.7);
+    live.pan(40, 12, 600);
+    const original = live.camera.position.clone();
+    const angles = live.angles;
+    live.snap('Top');
+    live.snap('Right');
+    live.open(workshop);
+    live.orbit(.7, .4, .35);
+
+    const resumed = new BuildCamera(perspective(.65), session);
+    resumed.open({ ...placement, item: { ...item, x: item.x + 2 } });
+    expect(resumed.view).toBe('Right');
+    resumed.snap('3D', 0);
+    resumed.snap('3D', .5);
+    resumed.snap('3D', 1);
+    expect(resumed.angles).toEqual(angles);
+    expect(resumed.camera.position.distanceTo(original.add(new THREE.Vector3(2, 0, 0)))).toBeLessThan(1e-8);
+    resumed.open({ ...placement, item: { ...item, id: 'other' } });
+    expect(resumed.angles).not.toEqual(angles);
+});

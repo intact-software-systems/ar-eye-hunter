@@ -131,3 +131,24 @@ Chromium area checks, 16 passed immediately. The other two expected a
 world name alone in the Worlds control, which now also has a compact
 label. Both passed after checking the name alongside that label. The
 world export and absence of a newly created project are still checked.
+
+## Keeping both water choices in reach
+
+The first WebKit pass through first swim, shore release and swimming
+copies passed 43 of 44 checks. Trying suggested parts exposed a sticky
+Choose world button that covered settings and left Free swim and Stay
+nearby below the fold.
+
+![Before, the destination button overlaps settings](before-suggest.jpg)
+![After, swim modes and both destinations have dedicated rows](suggest390.jpg)
+
+Swimmer parts, personality, rest and speed now scroll in their own
+keyboard-focusable panel. The swim modes and destinations stay visible
+beside or below the preview. A small hint points to settings lower down.
+The tradeoff is less vertical preview space on narrow screens.
+
+The suggested-parts regression, speed control, editing a released swimmer
+and the editable pond all passed on both WebKit and touch Chromium.
+At 320 × 568, 390 × 844, 844 × 390 and 1024 × 780 the four bottom
+buttons were fully in view and at least 44 CSS pixels tall in WebKit.
+These are browser checks. Physical phone and unaided play remain open.

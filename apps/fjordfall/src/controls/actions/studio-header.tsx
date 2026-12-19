@@ -48,6 +48,14 @@ export function StudioHeader({ studio, audio, challengeState, home, resume }: St
         review?.scrollIntoView({ block: 'center' });
     }
 
+    function animateDrawing() {
+        studio.create();
+        const view = studio.snapshot();
+        if (view.mode === 'Create' && view.draft && !view.editing && !view.outline) {
+            studio.animateFromPaper = view.draft.id;
+        }
+    }
+
     function tryDraft() {
         if (workshop) {
             audio.unlock();
@@ -76,18 +84,21 @@ export function StudioHeader({ studio, audio, challengeState, home, resume }: St
                     <Boxes />
                     <span>Create 3D</span>
                 </button>
+                {mode === 'Draw' && !studio.room && !studio.snapshot().editing && (
+                    <>
+                        <button className="paper-animate" onClick={animateDrawing}>Animate</button>
+                        <button
+                            className="paper-place"
+                            aria-label="Place drawing"
+                            onClick={() => studio.beginPlacement('new')}
+                        >
+                            Place
+                        </button>
+                    </>
+                )}
                 <button aria-pressed={mode === 'Build'} onClick={() => studio.mode('Build')}>
                     <Box />Build
                 </button>
-                {mode === 'Draw' && !studio.room && !studio.snapshot().editing && (
-                    <button
-                        className="paper-place"
-                        aria-label="Place drawing"
-                        onClick={() => studio.beginPlacement('new')}
-                    >
-                        Place
-                    </button>
-                )}
                 <FieldGuide studio={studio} challengeState={challengeState} />
                 {workshop && <button className="try-draft" onClick={tryDraft}>Try it</button>}
                 {studio.room && !studio.room.offline && <QuickMessages room={studio.room} drawing={mode === 'Draw'} />}

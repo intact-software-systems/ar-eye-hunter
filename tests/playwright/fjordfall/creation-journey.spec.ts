@@ -72,3 +72,53 @@ test('give a flying drawing a swimming copy without deleting its wings', async (
     expect(fish.travelDesign?.wings).toBeDefined();
     expect(fish.abilities?.enabled ?? []).not.toContain('Fly');
 });
+
+test('resume a parked swim after changing stages and reloading offline', async ({ page, context }) => {
+    await page.goto('/#studio');
+    for (
+        const label of [
+            'Try the trout',
+            'Make 3D',
+            'Bring to life',
+            'Swim',
+            'Stay nearby',
+            'Choose world',
+            'Archipelago',
+            'Turn fish'
+        ]
+    ) {
+        await button(page, label).click();
+    }
+    const location = page.getByLabel('Release position');
+    const expected = (await location.innerText()).split(' · ').at(-1)!;
+    await button(page, 'Back to Shape').click();
+    await button(page, 'Draw').click();
+    await button(page, 'Make 3D').click();
+    await expect(button(page, 'Place in water')).toBeVisible();
+    await button(page, 'Home screen').click();
+    await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+    });
+    await context.setOffline(true);
+    await page.reload();
+    await button(page, 'Continue').click();
+    await button(page, 'Place in water').click();
+    await expect(location).toContainText(expected);
+    await expect(page.getByRole('dialog')).toContainText('Stay nearby');
+    await button(page, 'Cancel').click();
+    await page.reload();
+    await expect(button(page, 'Bring to life')).toBeVisible();
+});
+
+test('see four creation stages on paper and try movement without hunting through Build', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    for (const name of ['Draw', 'Create 3D', 'Animate', 'Place drawing', 'Build', 'Guide']) {
+        await expect(button(page, name)).toBeInViewport({ ratio: 1, timeout: 1700 });
+    }
+    await button(page, 'Animate').click();
+    await expect(button(page, 'Swim')).toBeVisible();
+    await button(page, 'Cancel').click();
+    await expect(button(page, 'Make 3D')).toBeVisible();
+});

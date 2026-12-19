@@ -25,6 +25,7 @@ import {
     useMotionFocus,
     type QuickMotion
 } from './motion-picker.tsx';
+import { parkedSwim, resumeSwim, type ParkedSwim, type SwimReturn } from './parked-swim.ts';
 import {
     prepareIsland,
     swimTrial,
@@ -48,8 +49,10 @@ export interface WorkshopProps {
 }
 
 interface SessionProps extends WorkshopProps {
-    readonly parked: boolean;
-    readonly shape: () => void;
+    readonly clearParked: () => void;
+    readonly shape: (saved: ParkedSwim) => void;
+    readonly resume: SwimReturn | undefined;
+    readonly designAtReturn: SwimmerDesign | undefined;
     readonly dialog: React.RefObject<HTMLDialogElement | null>;
     readonly close: () => void;
     readonly recipe: SwimRecipe;
@@ -67,16 +70,77 @@ const firstSwim: SwimRecipe = {
 };
 
 export function SwimWorkshop(props: WorkshopProps) {
+    const draftKey = JSON.stringify([props.studio.snapshot().world.id, props.item.id]);
+    return <DraftWorkshop {...props} key={draftKey} draftKey={draftKey} />;
+}
+function DraftWorkshop(props: WorkshopProps & { readonly draftKey: string; }) {
     const dialog = useRef<HTMLDialogElement>(null);
-    const editing = !!props.studio.snapshot().editing;
+    const { draftKey, studio } = props;
+    const [resume, setResume] = useState<SwimReturn>();
+    const [designAtReturn, setDesignAtReturn] = useState<SwimmerDesign>();
     const [open, setOpen] = useState(false);
-    const [parked, park] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const interacted = useRef(false);
+    const paper = useRef(false);
+    useEffect(() => {
+        if (studio.animateFromPaper !== props.item.id || !dialog.current) {
+            return;
+        }
+        studio.animateFromPaper = undefined;
+        interacted.current = true;
+        paper.current = true;
+        setOpen(true);
+        dialog.current.showModal();
+    }, [studio, props.item.id]);
+    const editing = !!props.studio.snapshot().editing;
+    const [parked, park] = useState<ParkedSwim>();
+    const parking = useRef(false);
     const [recipe, change] = useState<SwimRecipe>(firstSwim);
+    useEffect(() => {
+        if (editing || studio.room) {
+            return;
+        }
+        let active = true;
+        void parkedSwim(draftKey).then((saved) => {
+            if (!active || !saved || interacted.current) {
+                return;
+            }
+            park(saved);
+        }).catch(() => {
+            if (active) {
+                studio.message('Could not restore the swim spot. Choose water again.');
+            }
+        }).finally(() => {
+            if (active) {
+                setLoading(false);
+            }
+        });
+        return () => {
+            active = false;
+        };
+    }, [draftKey, editing, studio]);
+    function clearParked() {
+        if (!parked) {
+            return;
+        }
+        park(undefined);
+        void parkedSwim(draftKey, null).catch(() => studio.message('Could not clear the saved swim spot.'));
+    }
     function show() {
+        interacted.current = true;
+        parking.current = false;
+        if (parked) {
+            const spot = resumeSwim(studio.snapshot(), props.item, parked);
+            if (!spot) {
+                studio.message('The saved lake changed. Choose water again.');
+            }
+            setResume(spot);
+            change(parked.recipe);
+            setDesignAtReturn(parked.design ?? undefined);
+        }
         if (!editing) {
             props.audio.cue('Release');
         }
-        park(false);
         setOpen(true);
         dialog.current?.showModal();
     }
@@ -87,6 +151,8 @@ export function SwimWorkshop(props: WorkshopProps) {
                 : (
                     <button
                         className="primary"
+                        disabled={loading}
+                        aria-busy={loading}
                         aria-label={parked ? 'Place in water' : 'Bring to life'}
                         onClick={(event) => {
                             event.currentTarget.focus();
@@ -111,17 +177,34 @@ export function SwimWorkshop(props: WorkshopProps) {
                 }}
                 onClose={() => {
                     if (!dialog.current?.open) {
+                        if (paper.current && !parking.current && studio.snapshot().mode === 'Create') {
+                            studio.mode('Draw');
+                        }
+                        paper.current = false;
                         setOpen(false);
+                        if (!parking.current) {
+                            clearParked();
+                        }
+                        setResume(undefined);
+                        setDesignAtReturn(undefined);
                     }
                 }}
             >
-                {(open || parked) && (
+                {open && (
                     <WorkshopSession
                         {...props}
-                        parked={parked}
-                        shape={() => {
-                            park(true);
+                        clearParked={clearParked}
+                        resume={resume}
+                        designAtReturn={designAtReturn}
+                        shape={(saved) => {
+                            parking.current = true;
+                            paper.current = false;
+                            setOpen(false);
+                            park(saved);
                             dialog.current?.close();
+                            void parkedSwim(draftKey, saved).catch(() => {
+                                studio.message('Swim spot stays here only. Check device storage before leaving.');
+                            });
                         }}
                         dialog={dialog}
                         recipe={recipe}
@@ -152,10 +235,10 @@ function useWorkshop(props: SessionProps) {
     const [travel, chooseTravel] = useState<TravelControl | Gait>();
     const [rate, changeRate] = useState(1);
     const quick = useMemo(() => choice ? motionPreview(source, choice) : undefined, [source, choice]);
-    const [design, setDesign] = useState<SwimmerDesign>();
+    const [design, setDesign] = useState<SwimmerDesign | undefined>(props.designAtReturn);
     const { draft, draftSource, editing, world } = studio.snapshot();
     const drawing = draft === source ? draftSource : undefined;
-    const navigation = useWorkshopNavigation(source, !!editing, props.close);
+    const navigation = useWorkshopNavigation(source, !!editing, props);
     const { target, route, history, finEdit } = navigation;
     const model = useMemo(() => {
         const drawingModel = designSwimmer(source, design, drawing);
@@ -229,9 +312,6 @@ function WorkshopSession(props: SessionProps) {
     const { greeting, welcome, finish, replay } = useGreeting(workshop);
     const { studio, source, close, launching, launch, back, recipes, step, area } = workshop;
     useMotionFocus(props.dialog, launching ?? workshop.travel);
-    if (props.parked) {
-        return null;
-    }
     if (workshop.face) {
         return <FaceWorkshop studio={studio} source={source} close={close} back={() => workshop.showFace(false)} />;
     }
@@ -273,7 +353,31 @@ function WorkshopSession(props: SessionProps) {
                         </button>
                     )
                     : step === 3 && !area
-                    ? <button onClick={props.shape}>Back to Shape</button>
+                    ? (
+                        <button
+                            onClick={() => {
+                                const { trial, destination, route, recipe, design } = workshop;
+                                if (!trial) {
+                                    back();
+                                    return;
+                                }
+                                const { x, z, turns } = trial.fish;
+                                props.shape({
+                                    target: typeof destination === 'string'
+                                        ? { landscape: destination }
+                                        : { world: destination.id },
+                                    recipe,
+                                    design: design ?? null,
+                                    route,
+                                    x,
+                                    z,
+                                    turns
+                                });
+                            }}
+                        >
+                            Back to Shape
+                        </button>
+                    )
                     : <strong>{title}</strong>}
                 <button onClick={close}>Cancel</button>
             </div>

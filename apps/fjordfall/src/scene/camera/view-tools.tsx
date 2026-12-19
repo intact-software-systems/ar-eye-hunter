@@ -198,7 +198,6 @@ export function ViewTools({ scene, studio, open, show }: Props & CameraMenu) {
                         onChange={(event) => {
                             const angle = event.target.value;
                             if (angle === 'Top' || angle === 'Right' || angle === '3D') {
-                                scene.focus(pending);
                                 scene.snap(angle);
                             }
                         }}

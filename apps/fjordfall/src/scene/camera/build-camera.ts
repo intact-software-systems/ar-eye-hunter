@@ -50,7 +50,8 @@ export class BuildCamera {
     private mode: 'Create' | 'Build' = 'Build';
     private key = '';
     private readonly poses: CameraPoses;
-    private start?: { yaw: number; elevation: number; };
+    private inspectionKey?: string;
+    private start?: { yaw: number; elevation: number; previous?: CameraPose; };
     private revealing = false;
     view: CameraView | 'Free' = 'Free';
 
@@ -75,6 +76,7 @@ export class BuildCamera {
             return 'unchanged';
         }
         this.key = key;
+        this.inspectionKey = purpose === 'placement' ? key + '.perspective' : undefined;
         this.mode = mode;
         this.item = item;
         this.floor = floor;
@@ -149,21 +151,21 @@ export class BuildCamera {
         if (!this.key) {
             return;
         }
-        this.poses.write(
-            this.key,
-            captureCamera({
-                center: this.center,
-                bounds: this.bounds,
-                item: this.item,
-                transitioning: !!this.start || this.revealing,
-                mapVisible: this.mapVisible,
-                view: this.view,
-                yaw: this.yaw,
-                elevation: this.elevation,
-                distance: this.distance,
-                zoom: this.zoom
-            })
-        );
+        this.poses.write(this.key, this.capture());
+    }
+    private capture() {
+        return captureCamera({
+            center: this.center,
+            bounds: this.bounds,
+            item: this.item,
+            transitioning: !!this.start || this.revealing,
+            mapVisible: this.mapVisible,
+            view: this.view,
+            yaw: this.yaw,
+            elevation: this.elevation,
+            distance: this.distance,
+            zoom: this.zoom
+        });
     }
     resize() {
         if (this.mapVisible) {
@@ -200,6 +202,7 @@ export class BuildCamera {
             this.item = item;
             this.floor = floor;
             this.bounds = frameBounds(item, floor, this.companions);
+            this.view = 'Free';
             this.snap('3D');
             return;
         }
@@ -226,17 +229,33 @@ export class BuildCamera {
         this.elevation = 0.33 * progress;
         this.project();
     }
+    private beginInspection(view: CameraView) {
+        if (!this.inspectionKey) {
+            return;
+        }
+        if (view === '3D' && this.camera === this.parallel) {
+            return this.poses.read(this.inspectionKey, cameraViews);
+        }
+        if (view !== '3D' && this.camera === this.perspective && !this.mapVisible) {
+            this.poses.write(this.inspectionKey, this.capture());
+        }
+    }
     snap(view: CameraView, progress = 1) {
         if (!this.item) {
             return;
         }
-        const start = this.start ?? { yaw: this.yaw, elevation: this.elevation };
-        this.bounds ??= frameBounds(this.item, this.floor, this.companions);
-        this.view = view;
-        this.mapVisible = false;
-        this.zoom = 1;
-        this.center.set(this.bounds.x, this.bounds.y, this.bounds.z);
-        const angles = direction(view, this.item);
+        const start = this.start ?? { yaw: this.yaw, elevation: this.elevation, previous: this.beginInspection(view) };
+        if (start.previous) {
+            this.restorePose(start.previous);
+        }
+        else {
+            this.bounds ??= frameBounds(this.item, this.floor, this.companions);
+            this.view = view;
+            this.mapVisible = false;
+            this.zoom = 1;
+            this.center.set(this.bounds.x, this.bounds.y, this.bounds.z);
+        }
+        const angles = start.previous ?? direction(view, this.item);
         this.yaw = angles.yaw;
         this.elevation = angles.elevation;
         if (!this.start || progress === 1) {
