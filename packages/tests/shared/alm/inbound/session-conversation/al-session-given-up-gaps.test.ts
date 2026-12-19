@@ -4,7 +4,7 @@ import '../../../../setup-browser-indexeddb.ts';
 import { INBOUND_TEST_SOURCE, runInboundWorkDueNow, type InboundTestRuntime } from '../../inbound-runtime-test-fixture.ts';
 import { session, withoutRepair, type SessionCopy } from '../session-copies.ts';
 import { admit, createNoticePage, runUntil, setPageTime, useNoticePageClock } from './notice-pages.ts';
-import { STORAGES, toNewGapNacks } from './session-look-pages.ts';
+import { STORAGES, toNewGapNacks, type AdmissionStoreOverrides } from './session-look-pages.ts';
 
 // Cases carried from #1185's session tests (D1109), judged by what the app hears and what the page asks of the sender.
 useNoticePageClock();
@@ -21,7 +21,7 @@ describe('a session whose give-up meets held copies that expired', () => {
         await admit(page, { seq: 3, priorSeq: 2 });
         await admit(page, { seq: 4, priorSeq: 3, ttlMs: 2_000 });
         await admit(page, { seq: 5, priorSeq: 4 });
-        await runUntil(page, 12_000);
+        await runUntil(page, 12_000, 1_000);
         await admit(page, { seq: 6, priorSeq: 5 });
         await runUntil(page, 12_500);
 
@@ -53,7 +53,7 @@ describe('a session whose give-up meets held copies that expired', () => {
         await admit(page, { seq: 3, priorSeq: 2, supersedenceKey: 'feed' });
         await admit(page, { seq: 4, priorSeq: 3, supersedenceKey: 'feed', ttlMs: 2_000 });
         await admit(page, { seq: 5, priorSeq: 4 });
-        await runUntil(page, 12_000);
+        await runUntil(page, 12_000, 1_000);
 
         expect(heard).toEqual([1, 'gave-up 2-2', 'held-message-replaced 3-3', 'held-message-expired 4-4', 5]);
     });
@@ -75,7 +75,7 @@ describe('a session whose give-up meets a gap of several sequences or only expir
         const { page, heard } = createNoticePage(`given-up-only-expired-${storage}`, storage);
         await admit(page, { seq: 1, priorSeq: 0 });
         await admit(page, { seq: 3, priorSeq: 2, ttlMs: 500 });
-        await runUntil(page, 12_000);
+        await runUntil(page, 12_000, 1_000);
 
         expect(heard).toEqual([1, 'gave-up 2-2', 'held-message-expired 3-3']);
     });
@@ -106,10 +106,10 @@ describe('a session whose start is given up', () => {
         const { page, heard } = createNoticePage(`given-up-start-short-lived-${storage}`, storage);
         await admit(page, { seq: 2, priorSeq: 1, ttlMs: 5_000 });
         for (let seq = 3; seq <= 8; seq += 1) {
-            await runUntil(page, (seq - 2) * 8_000);
+            await runUntil(page, (seq - 2) * 8_000, 1_000);
             await admit(page, { seq, priorSeq: seq - 1, ttlMs: 5_000 });
         }
-        await runUntil(page, 6 * 8_000 + 1_000);
+        await runUntil(page, 6 * 8_000 + 1_000, 1_000);
 
         expect(heard).toEqual(['started-here 1-1', 'held-message-expired 2-2', 3, 4, 5, 6, 7, 8]);
     });
@@ -119,7 +119,7 @@ describe('a session whose start is given up', () => {
         const { page, heard } = createNoticePage(`given-up-start-and-unrepaired-${storage}`, storage);
         await admit(page, { seq: 3, priorSeq: 2 });
         await admitWithoutRepair(page, { seq: 5, priorSeq: 4 });
-        await runUntil(page, 15_000);
+        await runUntil(page, 15_000, 1_000);
         await admit(page, { seq: 6, priorSeq: 5 });
         await runUntil(page, 15_500);
 
@@ -157,7 +157,7 @@ describe('a session whose ordered conversation is sent without repair', () => {
 
         expect(heard).toEqual([1, 'gave-up 2-2', 3]);
 
-        await runUntil(page, 15_000);
+        await runUntil(page, 15_000, 1_000);
 
         expect(heard).toEqual([1, 'gave-up 2-2', 3, 'gave-up 4-4', 5]);
         expect(toNewGapNacks(page, 0, 0)).toEqual([]);
@@ -166,23 +166,96 @@ describe('a session whose ordered conversation is sent without repair', () => {
 
 describe('a page that wakes past a give-up', () => {
     // Ruled 2026-12-17, "Skip at once": time asleep counts, and a page that wakes past the deadline asks nothing more.
-    // #1185 told-limits: the repair that comes 1.5 s after the wake is below the position and never delivered.
+    // #1185 told-limits: the repair that comes 1.5 s after the wake is below the position and never delivered. The page
+    // sleeps before its first renewal, so the gap still holds ask times that passed while it slept; the asks it commits
+    // are sent by the effect work after the look, so they are read once the page has run on. An ask row ends at its gap's
+    // give-up, so an ask committed past it is never sent: the asks the look commits are read too.
     it.each(STORAGES)('on %s, skips at once without asking again, and never delivers the late copy', async (storage) => {
-        const { page, heard } = createNoticePage(`wakes-past-give-up-${storage}`, storage);
+        const committed = createCommittedAsks();
+        const { page, heard } = createNoticePage(`wakes-past-give-up-${storage}`, storage, { overrides: committed.overrides });
         await admit(page, { seq: 1, priorSeq: 0 });
         await admit(page, { seq: 3, priorSeq: 2, ttlMs: 900_000 });
-        await runUntil(page, 4_000);
-        const asksAsleep = toNewGapNacks(page, 0, 0).length;
+        await runUntil(page, 500);
+        const asksBeforeSleep = toNewGapNacks(page, 0, 0).length;
+        const committedBeforeSleep = committed.effectIds.length;
         setPageTime(page, 604_000);
         await runInboundWorkDueNow(page);
 
         expect(heard).toEqual([1, 'gave-up 2-2', 3]);
-        expect(toNewGapNacks(page, asksAsleep, 0)).toEqual([]);
 
         setPageTime(page, 605_500);
         await admit(page, { seq: 2, priorSeq: 1 });
         await runUntil(page, 606_000);
 
         expect(heard).toEqual([1, 'gave-up 2-2', 3]);
+        expect(asksBeforeSleep).toBe(1);
+        expect(toNewGapNacks(page, asksBeforeSleep, 0)).toEqual([]);
+        expect(committed.effectIds.slice(committedBeforeSleep)).toEqual([]);
     });
 });
+
+describe('a session whose app has no consumer for the copy held behind a gap', () => {
+    // Plan slice 2, task 5: "an app that is not listening postpones a skip; neither can end the wait for good".
+    it.each(STORAGES)('on %s, postpones the give-up until the app takes the held copy, then tells and delivers it', async (storage) => {
+        const consumers = { third: false };
+        const notices = createNoticePage(`no-consumer-held-${storage}`, storage, {
+            consumes: (msg) => msg.ordering?.seq !== 3 || consumers.third
+        });
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await admit(notices.page, { seq: 3, priorSeq: 2 });
+        await runUntil(notices.page, 20_000, 1_000);
+
+        expect(notices.heard).toEqual([1]);
+
+        consumers.third = true;
+        await runUntil(notices.page, 22_000);
+
+        expect(notices.heard).toEqual([1, 'gave-up 2-2', 3]);
+    });
+
+    // A postponed give-up asks nothing: the gap's asks end at its give-up whether or not it may be skipped. The page
+    // sleeps before its first renewal, so it wakes with ask times passed.
+    it.each(STORAGES)('on %s, asks nothing once the give-up passed while the skip waits for the app', async (storage) => {
+        const consumers = { third: false };
+        const committed = createCommittedAsks();
+        const notices = createNoticePage(`no-consumer-asks-${storage}`, storage, {
+            consumes: (msg) => msg.ordering?.seq !== 3 || consumers.third,
+            overrides: committed.overrides
+        });
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await admit(notices.page, { seq: 3, priorSeq: 2 });
+        await runUntil(notices.page, 500);
+        const asksBeforeSleep = toNewGapNacks(notices.page, 0, 0).length;
+        const committedBeforeSleep = committed.effectIds.length;
+        setPageTime(notices.page, 12_000);
+        await runUntil(notices.page, 20_000, 1_000);
+        consumers.third = true;
+        await runUntil(notices.page, 22_000);
+
+        expect(notices.heard).toEqual([1, 'gave-up 2-2', 3]);
+        expect(asksBeforeSleep).toBe(1);
+        expect(toNewGapNacks(notices.page, asksBeforeSleep, 0)).toEqual([]);
+        expect(committed.effectIds.slice(committedBeforeSleep)).toEqual([]);
+    });
+});
+
+interface CommittedAsks {
+    readonly effectIds: string[];
+    readonly overrides: AdmissionStoreOverrides;
+}
+
+/** The renewed asks a page's looks commit, by their rows' ids, whether or not a row is sent before it ends. */
+function createCommittedAsks(): CommittedAsks {
+    const effectIds: string[] = [];
+    return {
+        effectIds,
+        overrides: {
+            commitConversationStep: async (commit, step) => {
+                effectIds.push(
+                    ...step.durableEffects.flatMap((effect) => effect.effectId.includes('renewal') ? [effect.effectId] : [])
+                );
+                return await commit(step);
+            }
+        }
+    };
+}
