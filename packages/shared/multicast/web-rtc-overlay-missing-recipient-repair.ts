@@ -279,24 +279,55 @@ function planRtcAlternateParentRepair(
         ...msg,
         diagnostics: { ...msg.diagnostics, visitedPeerIds: [...excludedPeerIds] }
     });
-    const copies = toRtcCopiesAddressedToAny(
+    const retry = toRtcReceiptCopiesAddressedToAny(
         dispatchPlan,
         toAdmittedHopPeerIds(dispatchPlan, input.isRepairTargetAdmitted)
     );
-    if (copies.preparedMessages.length === 0) {
+    if (retry.preparedMessages.length === 0) {
         return undefined;
     }
     return {
         ...dispatchPlan,
-        ...copies,
+        ...retry,
         msg,
-        ackTracking: dispatchPlan.ackTracking === undefined
+        ackTracking: retry.ackTracking === undefined
             ? undefined
             : {
-                ...dispatchPlan.ackTracking,
-                expectedPeerIdsUpdate: toRtcRetryExpectedPeerIdsUpdate(dispatchPlan.ackTracking.mode)
+                ...retry.ackTracking,
+                expectedPeerIdsUpdate: toRtcRetryExpectedPeerIdsUpdate(retry.ackTracking.mode)
             },
         repairTracking: request.repair
+    };
+}
+
+/**
+ * A plan's copies addressed to one of `peerIds`, and its receipt over their hops alone: the hops it sends through, and
+ * under `hop` and `subtree` the hops it expects, so the receipt never waits on a hop the plan sends no copy (D1118).
+ * Under `receiver` and `leader` the receipt expects logical recipients, which no copy narrows.
+ */
+function toRtcReceiptCopiesAddressedToAny(
+    plan: ALOutboundDispatchPlan<ALOutboundTransportMessage>,
+    peerIds: ReadonlySet<string>
+): Pick<
+    ALOutboundDispatchPlan<ALOutboundTransportMessage>,
+    'preparedMessages' | 'servedRecipientPeerIds' | 'ackTracking' | 'receiptNextHopPeerIds'
+> {
+    const copies = toRtcCopiesAddressedToAny(plan, peerIds);
+    const sentHopPeerIds = new Set(
+        copies.preparedMessages.flatMap((prepared) => prepared.forwarding?.nextHopPeerIds ?? [])
+    );
+    const isSentHop = (peerId: string) => sentHopPeerIds.has(peerId);
+    const { ackTracking } = plan;
+    return {
+        ...copies,
+        receiptNextHopPeerIds: plan.receiptNextHopPeerIds?.filter(isSentHop),
+        ackTracking: ackTracking && {
+            ...ackTracking,
+            expectedPeerIds: isALLogicalReceiptMode(ackTracking.mode)
+                ? ackTracking.expectedPeerIds
+                : ackTracking.expectedPeerIds.filter(isSentHop),
+            nextHopPeerIds: ackTracking.nextHopPeerIds.filter(isSentHop)
+        }
     };
 }
 

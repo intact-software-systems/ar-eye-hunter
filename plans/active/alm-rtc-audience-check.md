@@ -92,3 +92,14 @@ sequence's captured audience (`ws-queue-box-server-ordered-repair.test.ts:277`).
   only to the hops `isRepairTargetAdmitted` admits, each with its stated served recipients. Red: 2 failed, 2 passed
   (`expected [ { … } ] to deeply equal []`); passing no served recipients instead turns 19 manager cases red.
 - The missing-recipient retry passes no served recipients (only a hop receipt reads them).
+- **A re-routed retry's receipt expects only the hops it sends to.** Second review: `planRtcAlternateParentRepair`
+  narrowed the copies but kept the re-plan's receipt, so a fallback that kept `b`'s copy (serving `d` over the replaced
+  layout) and dropped `r`'s (serving none) still expected `[b, r]`. Red, manager level in
+  `rtc-repair-frozen-audience.test.ts` (seq 1 frozen to `c` and `d`, `b` complete, `c` left the room, a new layout
+  placing `c` and `d` apart from the origin): 2 failed, 36 passed; after the first retry the row read `expectedPeerIds: ["b","r"]` under
+  `hop` and `["b","c","r"]` under `subtree` after `c`'s late ACK. `toRtcReceiptCopiesAddressedToAny` now narrows
+  `ackTracking.nextHopPeerIds`, `receiptNextHopPeerIds` and, under `hop`/`subtree`, `expectedPeerIds` to the kept
+  copies' hops. Restoring the unnarrowed expected peers turns both red; the hop-view narrowing alone changes no
+  observed settlement. The missing-recipient retry keeps its re-plan's hop view: a probe (frozen `[b, c]`, `b`
+  confirmed through the relay `r`, retry to `c` alone) settles `complete: true, unconfirmedHopPeerIds: ["r"]`, which is
+  true of `r`; narrowing would drop it, a reporting choice left as it is.

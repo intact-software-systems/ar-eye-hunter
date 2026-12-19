@@ -4967,7 +4967,16 @@ The question and its options, word for word as put to the maintainer:
     it and its fallback addresses every remaining neighbour, so a sequence frozen to `c` went to a
     relay `r` whose subtree held only `b`. The re-planned copies now go only to the hops this check
     admits, each with the recipients the plan states its copy serves; the dispatch planner's
-    fallback is unchanged. A retry whose copies are all refused sends nothing.
+    fallback is unchanged. A retry whose copies are all refused sends nothing. Its receipt is
+    narrowed with its copies (`toRtcReceiptCopiesAddressedToAny`): the hops it sends through
+    (`ackTracking.nextHopPeerIds`, `receiptNextHopPeerIds`) and, under `hop` and `subtree`, the
+    hops it expects are those of the copies kept, so the receipt never waits on a hop the retry
+    sends no copy. Found in the second review: a fallback that kept `b`'s copy and dropped `r`'s
+    still expected `r`, so a `hop` receipt completed only after one more retry and a `subtree`
+    receipt not at all. Under `receiver` and `leader` the expected peers are the frozen
+    recipients, which no copy narrows. The missing-recipient retry keeps its re-plan's hop view:
+    there a hop the original send reached and the retry skips still owes its subtree, and the
+    receipt reports it unconfirmed.
   - **The named message is read through the same check.** `readRepairAuthority`
     (`packages/shared/alm/outbound/al-outbound-repair-admission.ts`) plans the repair of the message
     a control names through `planRepairMessage`, which reads this check. A requester outside the
