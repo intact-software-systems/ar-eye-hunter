@@ -91,6 +91,7 @@ import {
     type RtcCarrierGapAdmission,
     type RtcOutboundCarrierAvailability
 } from './compute-rtc-outbound-carrier-availability.ts';
+import { resolveRtcUnplacedAudienceHold } from './dispatch-plan/resolve-rtc-unplaced-audience-hold.ts';
 import { RTC_STORED_SEND_STAGES, type RtcOutgoingPlanStage } from './dispatch-plan/rtc-outgoing-plan-stage.ts';
 import { toRtcNoRouteDispatchPlan } from './dispatch-plan/to-rtc-no-route-dispatch-plan.ts';
 import {
@@ -104,7 +105,6 @@ import {
     toRtcTargetedRepairDispatchPlan,
     toRtcTargetedRepairRefusalPlan
 } from './dispatch-plan/to-rtc-targeted-repair-dispatch-plan.ts';
-import { toRtcUnplacedAudienceHold } from './dispatch-plan/to-rtc-unplaced-audience-hold.ts';
 import { isRtcEnqueueBreakerSuccess } from './is-rtc-enqueue-breaker-success.ts';
 import {
     OverlayMulticastDispatchPlan,
@@ -969,12 +969,11 @@ export class WebRtcOverlayMulticastManager {
         stage: RtcOutgoingPlanStage
     ): ALOutboundDispatchPlan<ALOutboundTransportMessage> {
         const multicaster = this.getOrCreateMulticaster(context.overlayId);
-        const selfPeerId = this.connectionService.input.sessionId;
         const qos = resolveALQosNormalizationInput(
             msg,
             {
                 direction: 'outbound',
-                selfPeerId,
+                selfPeerId: this.connectionService.input.sessionId,
                 connectedPeerIds: this.connectionService.readyPeerIdsForLane(),
                 groupMemberPeerIds: readGroupMemberSessionIds(context.room),
                 overlayNeighborPeerIds: context.overlay.nextHopSessionIds
@@ -991,11 +990,12 @@ export class WebRtcOverlayMulticastManager {
         const planned = stage === 'admission' && this.decideBackpressure(msg, plan)
             ? multicaster.createOriginatingPlan(msg, context, { ...qos, live: { ...qos.live, backpressured: true } })
             : plan;
-        const hold = toRtcUnplacedAudienceHold({ msg, plan: planned, overlay: context.overlay, selfPeerId, stage });
+        const hold = resolveRtcUnplacedAudienceHold({ msg, plan: planned, overlay: context.overlay, stage });
+        if (hold.kind === 'waiting') {
+            throw new NotReadyException(50, hold.reason);
+        }
         return {
-            ...hold?.fold((reason) => {
-                throw new NotReadyException(50, reason);
-            }, (held) => held) ?? this.planOutboundDispatch(msg, planned),
+            ...(hold.kind === 'held' ? hold.plan : this.planOutboundDispatch(msg, planned)),
             hopAcceptance: toRtcPlannedHopAcceptance(acceptance, planned.handlingPlan.forwarding.nextHopPeerIds)
         };
     }
