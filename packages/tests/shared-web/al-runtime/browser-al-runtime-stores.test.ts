@@ -739,6 +739,7 @@ describe('Browser AL runtime IndexedDB stores', () => {
         await initBrowserALRuntimeExpiryEviction({
             currentScope: SCOPE,
             storage: diagnosticsPorts.storage,
+            transactionTimings: undefined,
             intervalMs: 50,
             signal: original.signal,
             nowMs: () => earlier
@@ -748,6 +749,7 @@ describe('Browser AL runtime IndexedDB stores', () => {
         const stop = await initBrowserALRuntimeExpiryEviction({
             currentScope: SCOPE,
             storage: diagnosticsPorts.storage,
+            transactionTimings: undefined,
             intervalMs: 50,
             signal: replacement.signal,
             nowMs: () => Date.now()

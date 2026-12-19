@@ -344,11 +344,12 @@ every server message keeps its one backend.
   own `readDurationMs` and `commitDurationMs` they span the claim's `durationMs`; a commit no hint's run made has none
   of them. A hint whose page names several sequences runs one dispatch for each, so its claim spans at least the sum
   of those dispatches' hint and commit phases.
-- **A slow step states the IndexedDB transactions it ran among.** On a page whose outbound diagnostics are on, one
+- **A slow step states the IndexedDB transactions it ran among.** On a page that asks for it
+  (`recordIndexedDbTransactions`, which the black-box runner sets exactly under ALM recording), one
   [`IndexedDbTransactionTimings`](../../persistence/indexed-db-transaction-timings.ts) recorder per connect times
-  every transaction of its AL databases, each pair's under its owner label (`inbound`, `outbound` or `checkpoint`,
-  never a key or a namespace), by sorted stores and mode. A peer control's `control-admission` and a repair's
-  `commit-phases` end with `transactionWindow`; a durable `effect-drain` ends with `claimTransactionWindow` (from
+  every transaction of its AL databases, each pair's under its owner label (`inbound`, `outbound` or `checkpoint`, and
+  `cleanup` for the expiry sweep's own connection; never a key or a namespace), by sorted stores and mode. A peer
+  control's `control-admission` and a repair's `commit-phases` end with `transactionWindow`; a durable `effect-drain` ends with `claimTransactionWindow` (from
   `batchStartedAtMs`, before the batch's exhaustion sweep, selection and reservation, to `startedAtMs`) and
   `releaseTransactionWindow` (the batch's last `releaseDurationMs`, its release flush); every `effect-drain` relays
   `batchStartedAtMs`, `selectionDurationMs` (zero while the owner reserves without reading a page) and `queueWaitMs`
@@ -357,8 +358,10 @@ every server message keeps its one backend.
   where a transaction queued behind another's lock waits), `maxWaitDurationMs` and `runDurationMs` for those it
   created, each timed whole even past the window's end, and `openAtStartCount`, `openAtStartAgeDurationMs`,
   `maxOpenAtStartAgeDurationMs` and `openAtStartRunDurationMs` for those already open at its start; `truncated`
-  states that the recorder no longer holds the window's oldest transactions. A step's window starts where its phases
-  start (a repair hint's dispatch: where the hint's run for it started) and ends when its event is stated, on the
+  states that the recorder no longer holds the window's oldest transactions. `mainThreadDelayDurationMs` is how long
+  the main thread held its timers inside the window, from a 20 ms tick's lateness while the connection lives: a wait
+  it covers waited for the main thread, not for IndexedDB; it is absent where the samples do not reach the window's
+  start. A step's window starts where its phases start (a repair hint's dispatch: where the hint's run for it started) and ends when its event is stated, on the
   clock of the event's own times; the recorder places it on its own monotonic clock by the two clocks' readings at
   that moment. A window counts the step's own transactions and those of every other owner and step on the database
   alike, and two steps that ran at once have overlapping windows: never sum windows, or the transactions of a claim's
