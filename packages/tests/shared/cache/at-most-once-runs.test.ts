@@ -3,92 +3,88 @@ import { describe, expect, it } from 'vitest';
 import { AtMostOnceRuns } from '@shared/cache/at-most-once-runs.ts';
 
 describe('at-most-once runs', () => {
-    it('lets a key run once, and leaves it once that run is done', () => {
+    it('lets a key run once, and leaves it once that run is done', async () => {
         const runs = new AtMostOnceRuns<string>({ maxKeys: 4 });
+        const ran: string[] = [];
 
-        expect(runs.begin('a').kind).toBe('run');
-        runs.finish('a');
+        await runs.run('a', async () => void ran.push('a'));
+        await runs.run('a', async () => void ran.push('a again'));
 
-        expect(runs.begin('a').kind).toBe('done');
+        expect(ran).toEqual(['a']);
         expect(runs.isKnown('a')).toBe(true);
         expect(runs.isKnown('b')).toBe(false);
     });
 
     it('answers a key whose run is in progress with that run, settled once it finishes', async () => {
         const runs = new AtMostOnceRuns<string>({ maxKeys: 4 });
-        runs.begin('a');
-        const waiting = runs.begin('a');
-        const again = runs.begin('a');
-        if (waiting.kind !== 'running' || again.kind !== 'running') {
-            throw new Error(`Expected the run in progress, got ${waiting.kind} and ${again.kind}`);
-        }
+        const first = Promise.withResolvers<void>();
+        const ran: string[] = [];
+        const running = runs.run('a', async () => {
+            ran.push('first');
+            await first.promise;
+        });
         const settled: string[] = [];
-        void waiting.settled.then(() => settled.push('settled'));
+        const waiting = runs.run('a', async () => void ran.push('second')).then(() => settled.push('second'));
+        const again = runs.run('a', async () => void ran.push('third')).then(() => settled.push('third'));
         await Promise.resolve();
         expect(settled).toEqual([]);
+        expect(runs.isKnown('a')).toBe(true);
 
-        runs.finish('a');
-        await waiting.settled;
-        await again.settled;
+        first.resolve();
+        await Promise.all([running, waiting, again]);
 
-        expect(settled).toEqual(['settled']);
-        expect(runs.begin('a').kind).toBe('done');
+        expect(settled).toEqual(['second', 'third']);
+        expect(ran).toEqual(['first']);
     });
 
-    it('holds at most its keys, the first begun leaving first', () => {
+    it('holds at most its keys, the first done leaving first', async () => {
         const runs = new AtMostOnceRuns<string>({ maxKeys: 2 });
-        for (const key of ['a', 'b', 'c']) {
-            runs.begin(key);
-            runs.finish(key);
+        const ran: string[] = [];
+        for (const key of ['a', 'b', 'c', 'a', 'c']) {
+            await runs.run(key, async () => void ran.push(key));
         }
 
-        expect(runs.isKnown('a')).toBe(false);
-        expect(runs.begin('a').kind).toBe('run');
-        expect(runs.begin('c').kind).toBe('done');
+        expect(ran).toEqual(['a', 'b', 'c', 'a']);
     });
 
-    it('settles a waiter on a run in progress once it finishes, though more keys than it holds were begun meanwhile', async () => {
+    // A waiter joins the run it found in progress: it does not run the key again, though the done key could have been
+    // forgotten meanwhile.
+    it('settles a waiter on a run in progress once it finishes, though more keys than it holds were done meanwhile', async () => {
         const runs = new AtMostOnceRuns<string>({ maxKeys: 2 });
-        runs.begin('a');
-        const waiting = runs.begin('a');
-        if (waiting.kind !== 'running') {
-            throw new Error(`Expected the run in progress, got ${waiting.kind}`);
-        }
+        const first = Promise.withResolvers<void>();
+        const ran: string[] = [];
+        const running = runs.run('a', async () => {
+            ran.push('a');
+            await first.promise;
+        });
+        const waiting = runs.run('a', async () => void ran.push('a again'));
         for (const key of ['b', 'c', 'd']) {
-            runs.begin(key);
-            runs.finish(key);
+            await runs.run(key, async () => void ran.push(key));
         }
-        const settled: string[] = [];
-        void waiting.settled.then(() => settled.push('settled'));
-
-        runs.finish('a');
-        await Promise.resolve();
-
-        expect(settled).toEqual(['settled']);
-        expect(runs.begin('a').kind).toBe('done');
-    });
-
-    it('answers a third caller with the run in progress, though more keys than it holds were begun meanwhile', () => {
-        const runs = new AtMostOnceRuns<string>({ maxKeys: 2 });
-        runs.begin('a');
-        for (const key of ['b', 'c', 'd']) {
-            runs.begin(key);
-            runs.finish(key);
-        }
-
-        expect(runs.begin('a').kind).toBe('running');
-    });
-
-    it('remembers a key it saw without running it, which then runs once', () => {
-        const runs = new AtMostOnceRuns<string>({ maxKeys: 4 });
-        runs.note('a');
 
         expect(runs.isKnown('a')).toBe(true);
-        expect(runs.begin('a').kind).toBe('run');
+        first.resolve();
+        await Promise.all([running, waiting]);
+
+        expect(ran).toEqual(['a', 'b', 'c', 'd']);
+        await runs.run('a', async () => void ran.push('a later'));
+        expect(ran).toEqual(['a', 'b', 'c', 'd']);
+    });
+
+    it('remembers a key it saw without running it, which then runs once', async () => {
+        const runs = new AtMostOnceRuns<string>({ maxKeys: 4 });
+        const ran: string[] = [];
         runs.note('a');
-        runs.finish('a');
+        expect(runs.isKnown('a')).toBe(true);
+
+        await runs.run('a', async () => {
+            ran.push('a');
+            runs.note('a');
+        });
         runs.note('a');
-        expect(runs.begin('a').kind).toBe('done');
+        await runs.run('a', async () => void ran.push('a again'));
+
+        expect(ran).toEqual(['a']);
     });
 
     it('refuses a bound that is not a positive whole number', () => {

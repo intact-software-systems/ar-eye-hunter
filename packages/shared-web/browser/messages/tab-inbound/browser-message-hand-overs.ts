@@ -8,30 +8,25 @@ import { AtMostOnceRuns } from '@shared/cache/at-most-once-runs.ts';
  */
 export const BROWSER_MESSAGE_HAND_OVERS_MAX_MESSAGES = 4_096;
 
-export namespace BrowserMessageHandOvers {
-    /** One hand-over to the app's listeners, under the session it began in; its runner finishes it. */
-    export interface HandOver {
-        readonly key: string;
-        readonly turn: AtMostOnceRuns.Turn;
-    }
-}
-
 /**
  * The messages this tab handed its consumers, across its carriers, lanes and connects, keyed by the authenticated
  * session, sender and id: a later login in the tab reads nothing an earlier one handed. Each connect's inbound lanes
  * note a copy they handed whose delivery went unrecorded and read the record through `toSessionHandOvers`; the
- * `rallar.messages` gate notifies its listeners of each message once through `begin` and `finish`.
+ * `rallar.messages` gate notifies its listeners of each message once through `notifyOnce`.
  */
 export class BrowserMessageHandOvers {
     private readonly runs = new AtMostOnceRuns<string>({ maxKeys: BROWSER_MESSAGE_HAND_OVERS_MAX_MESSAGES });
 
-    begin(sessionId: string, message: ALInboundMessageReference): BrowserMessageHandOvers.HandOver {
-        const key = toHandOverKey(sessionId, message);
-        return { key, turn: this.runs.begin(key) };
-    }
-
-    finish(handOver: BrowserMessageHandOvers.HandOver): void {
-        this.runs.finish(handOver.key);
+    /**
+     * Notifies the listeners of the message once: a hand-over while they still handle it waits for them and runs
+     * nothing, and so does a hand-over after.
+     */
+    async notifyOnce(
+        sessionId: string,
+        message: ALInboundMessageReference,
+        notify: () => Promise<void>
+    ): Promise<void> {
+        await this.runs.run(toHandOverKey(sessionId, message), notify);
     }
 
     /** The record as one session's lanes read and note it. */

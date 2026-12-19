@@ -277,19 +277,13 @@ export class BrowserRallarMessageSubscriptions {
         const { handOvers } = this.input;
         // Without a connect no lane hands anything on; an edge-ordered copy released as one ends runs under no session.
         const sessionId = this.input.readMiddleware()?.session.sessionId ?? '';
-        let handOver = handOvers.begin(sessionId, message.raw.id);
-        for (; handOver.turn.kind !== 'run'; handOver = handOvers.begin(sessionId, message.raw.id)) {
-            if (handOver.turn.kind === 'done') {
-                return;
-            }
-            await handOver.turn.settled;
-        }
         // Each listener is tried once and handles its own errors: one that throws is logged, and the message counts as
         // notified. A later hand-over waits for this one, so an ordered lane never hands the next message beside it.
-        await notifyConcurrentListeners(listeners, message, (error) => {
-            console.error('Error notifying Rallar message listener', error);
+        await handOvers.notifyOnce(sessionId, message.raw.id, async () => {
+            await notifyConcurrentListeners(listeners, message, (error) => {
+                console.error('Error notifying Rallar message listener', error);
+            });
         });
-        handOvers.finish(handOver);
     }
 
     /** The clock the inbound runtime judges a hand-over deadline by; it throws once the connect is gone. */
