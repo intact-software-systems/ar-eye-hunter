@@ -775,7 +775,9 @@ export class WebRtcConnectionService {
                     'onSignalingFailed',
                     (listener) => listener.onSignalingFailed?.(peer, failure)
                 );
-                if (failure.signalType === QRtcSignalingType.Offer) {
+                if (
+                    failure.signalType === QRtcSignalingType.Offer && failure.admission.outcome === 'never-admitted'
+                ) {
                     this.releaseSetupWithoutOffer(peer);
                 }
             }
@@ -783,8 +785,10 @@ export class WebRtcConnectionService {
     }
 
     /**
-     * A setup whose offer the browser refused, or the transport never took, has no offer outstanding and makes
-     * no other: `onnegotiationneeded` does not fire again. It is released, as its establishment timeout would
+     * A setup whose offer never reached admission -- the browser refused it, or the send failed before the
+     * transport gave a verdict -- has no offer outstanding and makes no other: `onnegotiationneeded` does not fire
+     * again. An offer whose admission the transport rejected is left to the establishment timeout (decision
+     * RTC2). The setup is released, as its establishment timeout would
      * release it later, without refunding the attempt it spent, so the dialer starts the peer again on a fresh
      * native connection under the same attempt budget: the first such release at once, a later one after the
      * peer's backoff. An established peer keeps its connection.

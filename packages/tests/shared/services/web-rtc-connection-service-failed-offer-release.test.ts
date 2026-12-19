@@ -234,21 +234,36 @@ describe('a local offer the browser refuses', () => {
         expect(fixture.nativePeer('0-peer')).toBe(nativeRuntime.createdConnections[1]);
     });
 
-    it('releases a setup whose offer the transport refused to admit the same way', async () => {
+    it('keeps a setup whose offer the transport refused to admit until its establishment timeout', async () => {
         vi.useFakeTimers();
-        const { fixture, nativeRuntime, manager, failures, failedSignalingStates } = await createRefusedOfferRoom(
-            IMPOLITE_ROOM
-        );
+        const { fixture, nativeRuntime, manager, failures, failedSignalingStates, lifecycle } = await createRefusedOfferRoom(IMPOLITE_ROOM);
+        const startedAtEpochMs = Date.now();
         const stranded = fixture.nativePeer('0-peer');
         vi.spyOn(fixture.signaler, 'send').mockRejectedValueOnce(
-            new QRtcSignalingAdmissionError({ kind: 'failed', detail: 'outbox write failed' }, 'offer-msg', 'outbox write failed')
+            new QRtcSignalingAdmissionError(
+                { kind: 'deferred', reason: 'not-yet-in-sync', detail: 'recipient not yet in sync' },
+                'offer-msg',
+                'recipient not yet in sync'
+            )
         );
 
         await fireNegotiationNeeded(stranded);
         await manager.whenReconciled();
+        await vi.advanceTimersByTimeAsync(DEFAULT_WEB_RTC_PEER_ESTABLISHMENT_TIMEOUT_POLICY.timeoutMs - 1);
+        await manager.whenReconciled();
 
         expect(failures).toMatchObject([{ signalType: 'Offer', admission: { outcome: 'rejected', messageId: 'offer-msg' } }]);
         expect(failedSignalingStates).toEqual(['have-local-offer']);
+        expect(lifecycle.map(({ kind }) => kind)).toEqual(['created']);
+        expect(fixture.nativePeer('0-peer')).toBe(stranded);
+        expect(nativeRuntime.createdConnections).toHaveLength(1);
+
+        await vi.advanceTimersByTimeAsync(1);
+        await manager.whenReconciled();
+
+        // The establishment timeout releases it, as it releases any setup that never connects.
+        expect(lifecycle.filter(({ kind }) => kind === 'timeout').map(({ atEpochMs }) => atEpochMs - startedAtEpochMs))
+            .toEqual([DEFAULT_WEB_RTC_PEER_ESTABLISHMENT_TIMEOUT_POLICY.timeoutMs]);
         expect(stranded.connectionState).toBe('closed');
         expect(nativeRuntime.createdConnections).toHaveLength(2);
     });
