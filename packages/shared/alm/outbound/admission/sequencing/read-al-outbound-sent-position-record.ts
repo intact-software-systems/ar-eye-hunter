@@ -1,21 +1,12 @@
-import type { ALMessage } from '../../../../al-contracts/al-contract.ts';
-import { decodePersistedALMessageRow } from '../../../../al-contracts/al-message-persistence-validation.ts';
 import { toALOrderingTrackKey } from '../../../../al-contracts/al-runtime.ts';
-import type { Key, ResourceEntry } from '../../../../queuebox/ResourceEntry.ts';
-import { ALAdmissionCorruptionError } from '../../../al-admission-decoder.ts';
 import type { ALOutboundDispatchPlan } from '../../al-outbound-message-runtime.ts';
-import { decodeALOutboundWorkEntry, toALOutboundWorkKey } from '../../al-outbound-work-entry.ts';
-import type {
-    ALOutboundMessageReadDto,
-    ALOutboundOutgoingReadInput,
-    ALOutboundPreparedMessageDecoder
-} from '../al-outbound-admission-store.ts';
+import type { ALOutboundMessageReadDto, ALOutboundOutgoingReadInput } from '../al-outbound-admission-store.ts';
 import type { ALStoredOutboundMessage } from '../al-outbound-admission-validation.ts';
 import { computeALOrderingPriorSeqRecord } from '../compute-al-ordering-prior-seq-record.ts';
+import type { ALOutboundStoredSends } from '../read-al-outbound-stored-sends.ts';
 import {
     toALOutboundPriorsPastSuperseded,
-    type ALOutboundSupersededRow,
-    type ALOutboundSupersededSend
+    type ALOutboundSupersededRow
 } from './to-al-outbound-priors-past-superseded.ts';
 
 /** Whether a read records its plan's recipients' positions, and whether it also stamps the record on its copy. */
@@ -37,12 +28,11 @@ export function toALOutboundSentPositionRecording<TPrepared>(
     };
 }
 
-/** The reads of the admission's session the record needs, bound to it, with the store's namespace and decoder. */
-export interface ALOutboundSentPositionRecordReads<TPrepared> {
-    readonly namespace: string;
-    readonly decodePrepared: ALOutboundPreparedMessageDecoder<TPrepared>;
+/** The reads of the admission's session the record needs, bound to it. */
+export interface ALOutboundSentPositionRecordReads {
     readonly readStoredMessage: (msgId: string) => Promise<ALStoredOutboundMessage | undefined>;
-    readonly readQueueItem: (key: Key) => Promise<ResourceEntry | undefined>;
+    /** The canonical row and send rows of a row the admission supersedes (`readALOutboundStoredSends`). */
+    readonly readStoredSends: (stored: ALStoredOutboundMessage) => Promise<ALOutboundStoredSends>;
     /** Each recipient's last sequence sent on the track, `0` for one never sent it. */
     readonly readSentPositions: (
         trackKey: string,
@@ -67,7 +57,7 @@ export interface ReadALOutboundSentPositionRecordInput<TPrepared> {
  * admitted, and its carrier derives each copy's entry from the kept positions.
  */
 export async function readALOutboundSentPositionRecord<TPrepared>(
-    reads: ALOutboundSentPositionRecordReads<TPrepared>,
+    reads: ALOutboundSentPositionRecordReads,
     input: ReadALOutboundSentPositionRecordInput<TPrepared>
 ): Promise<Pick<ALOutboundMessageReadDto<TPrepared>, 'plan' | 'sentPositions' | 'endedSends'>> {
     const { plan, recording } = input;
@@ -97,37 +87,12 @@ export async function readALOutboundSentPositionRecord<TPrepared>(
     return { plan: { ...plan, msg: { ...plan.msg, ordering } }, sentPositions, endedSends: past.endedSends };
 }
 
-async function readSupersededRow<TPrepared>(
-    reads: ALOutboundSentPositionRecordReads<TPrepared>,
+async function readSupersededRow(
+    reads: ALOutboundSentPositionRecordReads,
     msgId: string
 ): Promise<ALOutboundSupersededRow> {
     const stored = await reads.readStoredMessage(msgId);
-    const canonical = stored && await reads.readQueueItem(stored.reference.key);
-    if (stored === undefined || canonical === undefined) {
-        return { stored, canonical, sends: [] };
-    }
-    const message = decodePersistedALMessageRow(canonical);
-    const sends = await Promise.all(
-        stored.sendEffectIds.map((effectId) => readSupersededSend(reads, effectId, message))
-    );
-    return { stored, canonical, sends };
-}
-
-async function readSupersededSend<TPrepared>(
-    reads: ALOutboundSentPositionRecordReads<TPrepared>,
-    effectId: string,
-    message: ALMessage
-): Promise<ALOutboundSupersededSend> {
-    const observed = await reads.readQueueItem(toALOutboundWorkKey(reads.namespace, effectId));
-    if (observed === undefined) {
-        return { effectId, observed };
-    }
-    const { payload } = decodeALOutboundWorkEntry(observed, reads.namespace, {
-        decodePrepared: reads.decodePrepared,
-        message
-    });
-    if (payload.kind !== 'send-prepared') {
-        throw new ALAdmissionCorruptionError(JSON.stringify(observed.key), new TypeError('A send row is no send'));
-    }
-    return { effectId, observed, servedRecipientPeerIds: payload.servedRecipientPeerIds };
+    return stored === undefined
+        ? { stored, canonical: undefined, sends: [] }
+        : { stored, ...await reads.readStoredSends(stored) };
 }

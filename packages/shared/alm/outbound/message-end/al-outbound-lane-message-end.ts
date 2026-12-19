@@ -23,7 +23,7 @@ import {
     toALOutboundWorkKey
 } from '../al-outbound-work-entry.ts';
 import type { ALOutboundComputedDto } from '../compute-al-outbound-dispatch.ts';
-import type { ALOutboundEndedReason } from '../lane/al-outbound-send-controls.ts';
+import type { ALOutboundEndedReason, ALOutboundSendControls } from '../lane/al-outbound-send-controls.ts';
 import { toALOutboundEndMessageEffectId } from '../to-al-outbound-effect-id.ts';
 import { writeALOutboundMessageEnd, type ALOutboundMessageEndOutcome } from './write-al-outbound-message-end.ts';
 
@@ -37,6 +37,8 @@ export namespace ALOutboundLaneMessageEnd {
         readonly announce: (rows: ALWorkCommittedRows) => void;
         /** Where an end is stated once it is stored; undefined for a memory pair, whose end does not outlive the page. */
         readonly diagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;
+        /** The sends of a handed-over message this page completed unsent, which a hand-over's end reads. */
+        readonly sendControls: Pick<ALOutboundSendControls, 'readUnsentHandedOverSendIds'>;
     }
 
     /** An admission this page retained as `admit-message` work, which a cancel of its message completes. */
@@ -119,7 +121,8 @@ export class ALOutboundLaneMessageEnd<TPrepared> {
             const outcome = await writeALOutboundMessageEnd(this.input.admissionStore, {
                 msgId,
                 endedReason,
-                handOverFloorAtMs: endedReason === 'handed-over' ? this.input.nowMs() : undefined
+                handOverFloorAtMs: endedReason === 'handed-over' ? this.input.nowMs() : undefined,
+                sendControls: this.input.sendControls
             });
             const owed = toOwedEnd(outcome, admissionEnd, retained);
             const retainedRows = owed === undefined ? undefined : await this.retainEnd(
@@ -154,7 +157,8 @@ export class ALOutboundLaneMessageEnd<TPrepared> {
             const outcome = await writeALOutboundMessageEnd(this.input.admissionStore, {
                 msgId: end.msgId,
                 endedReason: end.endedReason,
-                handOverFloorAtMs: undefined
+                handOverFloorAtMs: undefined,
+                sendControls: this.input.sendControls
             });
             if (outcome.kind === 'conflict') {
                 throw new RetryableConflictError('Outbound message end commit conflict');

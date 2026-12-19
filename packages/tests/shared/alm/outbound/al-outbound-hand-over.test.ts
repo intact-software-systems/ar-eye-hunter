@@ -135,7 +135,8 @@ describe('the settlement-free hand-over (D56, Q3)', () => {
             await writeALOutboundMessageEnd(fixture.stores.admissionStore, {
                 msgId: message.id.msgId,
                 endedReason: 'cancelled',
-                handOverFloorAtMs: undefined
+                handOverFloorAtMs: undefined,
+                sendControls: { readUnsentHandedOverSendIds: () => new Set() }
             })
         )
             .toEqual({ kind: 'ended' });

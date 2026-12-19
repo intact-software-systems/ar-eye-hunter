@@ -40,6 +40,13 @@ export class ALOutboundSendControls {
     private readonly cancelledMsgIds = new LatestRepository<string, true>({ ttlMs: DEFAULT_AL_REPOSITORY_TTL_MS });
     /** Held as cancellations are: another carrier's owner took these messages (D56). */
     private readonly handedOverMsgIds = new LatestRepository<string, true>({ ttlMs: DEFAULT_AL_REPOSITORY_TTL_MS });
+    /**
+     * Held as hand-overs are: each handed-over message's sends this page completed without handing them to a carrier,
+     * whose rows read as settled as a sent one's. Its hand-over's end reads them (`computeALOutboundHandOverHolders`).
+     */
+    private readonly unsentHandedOverSendIds = new LatestRepository<string, ReadonlySet<string>>({
+        ttlMs: DEFAULT_AL_REPOSITORY_TTL_MS
+    });
     private readonly liveMessageSendControllers = new Map<string, ALOutboundLiveSendControl>();
 
     constructor(input: ALOutboundSendControls.Input) {
@@ -87,6 +94,20 @@ export class ALOutboundSendControls {
             return 'cancelled';
         }
         return this.handedOverMsgIds.readAt(msgId, nowMs) === undefined ? undefined : 'handed-over';
+    }
+
+    /**
+     * A send of a handed-over message this page's claim completed without running it, its first counted attempt: no
+     * carrier of this page was ever handed it.
+     */
+    recordUnsentHandedOverSend(msgId: string, effectId: string): void {
+        const nowMs = this.input.nowMs();
+        const unsent = this.unsentHandedOverSendIds.readAt(msgId, nowMs) ?? new Set<string>();
+        this.unsentHandedOverSendIds.acceptAt({ key: msgId, value: new Set([...unsent, effectId]), nowEpochMs: nowMs });
+    }
+
+    readUnsentHandedOverSendIds(msgId: string): ReadonlySet<string> {
+        return this.unsentHandedOverSendIds.readAt(msgId, this.input.nowMs()) ?? new Set();
     }
 
     /**

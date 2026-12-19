@@ -1,7 +1,8 @@
 import type { ALOutboundAdmissionStore, ALOutboundCommitBundle } from '../admission/al-outbound-admission-store.ts';
 import { toALOutboundHandOverFloorMutation } from '../admission/sequencing/al-outbound-room-sent-floor.ts';
 import { toALOutboundEndReceiptBundle } from '../control/to-al-outbound-end-receipt-bundle.ts';
-import type { ALOutboundEndedReason } from '../lane/al-outbound-send-controls.ts';
+import type { ALOutboundEndedReason, ALOutboundSendControls } from '../lane/al-outbound-send-controls.ts';
+import { computeALOutboundHandOverHolders } from './compute-al-outbound-hand-over-holders.ts';
 import type { ALOutboundStoredMessageEndRead } from './read-al-outbound-message-end.ts';
 import { toALOutboundMessageEndBundle } from './to-al-outbound-message-end-bundle.ts';
 
@@ -25,6 +26,8 @@ export interface ALOutboundMessageEndWrite {
      * it there.
      */
     readonly handOverFloorAtMs: number | undefined;
+    /** Read after the end's store read: a send this page completed unsent since still counts as unsent. */
+    readonly sendControls: Pick<ALOutboundSendControls, 'readUnsentHandedOverSendIds'>;
 }
 
 /**
@@ -36,9 +39,11 @@ export async function writeALOutboundMessageEnd<TPrepared>(
     admissionStore: ALOutboundAdmissionStore<TPrepared>,
     end: ALOutboundMessageEndWrite
 ): Promise<ALOutboundMessageEndOutcome> {
+    const handsOver = end.endedReason === 'handed-over';
     const read = await admissionStore.readMessageEnd({
         msgId: end.msgId,
-        readsHandOverFloor: end.endedReason === 'handed-over' && end.handOverFloorAtMs !== undefined
+        handsOver,
+        readsHandOverFloor: handsOver && end.handOverFloorAtMs !== undefined
     });
     const stored = read.storedMessage;
     const bundle = toEndedReasonBundle<TPrepared>(end, read);
@@ -55,7 +60,8 @@ export async function writeALOutboundMessageEnd<TPrepared>(
 /**
  * A cancel keeps the receipt row as every end does. A hand-over deletes it: the carrier the message moves to owns its
  * receipt now. It does so even on a row an earlier end marked, as when a message whose RTC receipt was exhausted is
- * handed to WS. A hand-over that marks the row puts its sequence on the room floor too.
+ * handed to WS. A hand-over that marks the row puts its sequence on the room floor too, and stamps on the row the
+ * recipients that may hold the message, ending the sends no carrier claimed (`computeALOutboundHandOverHolders`).
  */
 function toEndedReasonBundle<TPrepared>(
     end: ALOutboundMessageEndWrite,
@@ -71,10 +77,18 @@ function toEndedReasonBundle<TPrepared>(
     if (stored.ended) {
         return deletesReceipt ? toALOutboundEndReceiptBundle(senderId, msgId, read) : undefined;
     }
+    const holders = read.handOverSends === undefined
+        ? undefined
+        : computeALOutboundHandOverHolders({
+            stored,
+            sends: read.handOverSends,
+            unsentSendIds: end.sendControls.readUnsentHandedOverSendIds(msgId),
+            receipt: read.pendingAck
+        });
     const bundle = toALOutboundMessageEndBundle<TPrepared>({
         senderId,
         msgId,
-        stored,
+        stored: holders === undefined ? stored : { ...stored, mayHoldPeerIds: holders.mayHoldPeerIds },
         expectedVersion: read.clientRecord?.version,
         messageVersion: read.messageVersion,
         openReceipt: read.pendingAck,
@@ -84,5 +98,5 @@ function toEndedReasonBundle<TPrepared>(
         ? []
         : [toALOutboundHandOverFloorMutation(read.handOverFloor, stored.reference.expiresAtMs, end.handOverFloorAtMs)];
     const receipt = deletesReceipt ? [{ kind: 'delete-pending-ack', originPeerId: senderId, msgId } as const] : [];
-    return { ...bundle, mutations: [...bundle.mutations, ...receipt, ...floor] };
+    return { ...bundle, mutations: [...bundle.mutations, ...receipt, ...floor], endedSends: holders?.endedSends ?? [] };
 }

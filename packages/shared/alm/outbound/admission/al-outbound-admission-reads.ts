@@ -5,7 +5,6 @@ import type {
     ALOrderingReportPayload,
     ALRepairPayload
 } from '../../../al-contracts/al-control.ts';
-import type { ALSupersedenceInput } from '../../../al-contracts/al-runtime.ts';
 import { toALOrderingTrackKey, toALSequenceTrackKey } from '../../../al-contracts/al-runtime.ts';
 import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { EnqueuedType } from '../../../api/api-config.ts';
@@ -61,6 +60,7 @@ import {
     type ALOrderingStoredPredecessors
 } from '../lane/compute-al-outbound-group-sent-positions.ts';
 import { readALOutboundReportTrackPositions } from '../server-control/read-al-outbound-report-track-positions.ts';
+import { toALOutboundSupersedenceInput } from '../supersedence/to-al-outbound-supersedence-input.ts';
 import { hasALOutboundAttemptSend } from '../to-al-outbound-effect-id.ts';
 import { isALOutboundReceiptComplete } from '../transition-al-outbound-pending-ack.ts';
 import {
@@ -111,6 +111,7 @@ import {
     decodeALOutboundTrackPositionRow,
     type ALOutboundTrackPositionRow
 } from './decode-al-outbound-track-position-row.ts';
+import { readALOutboundStoredSends } from './read-al-outbound-stored-sends.ts';
 import {
     decodeALOutboundDroppedPositionRow,
     toALOutboundDroppedPositions,
@@ -236,7 +237,7 @@ interface ALOutboundAdmissionFenceReadInput<TPrepared> {
 export class ALOutboundAdmissionReads<TPrepared> {
     private readOperationCount = 0;
     private readonly nowMs: () => number;
-    private readonly namespace: string;
+    readonly namespace: string;
     private readonly orderingHeadNamespace: string;
     readonly sharesOrderingHead: boolean;
     private readonly supersedenceNamespace: string;
@@ -244,7 +245,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
     private readonly canonicalScope: string;
     private readonly backend: ALAdmissionWorkBackend;
     private readonly supersedenceTrackTtlMs: number;
-    private readonly decodePrepared: ALOutboundPreparedMessageDecoder<TPrepared>;
+    readonly decodePrepared: ALOutboundPreparedMessageDecoder<TPrepared>;
 
     constructor(input: CreateALOutboundAdmissionReadsInput<TPrepared>) {
         this.nowMs = input.nowMs;
@@ -303,10 +304,8 @@ export class ALOutboundAdmissionReads<TPrepared> {
         const supersedence = await this.readSupersedenceFence({ session, outgoing: input, plan: minted.plan, nowMs });
         const recording = toALOutboundSentPositionRecording(input, stored);
         const recorded = await readALOutboundSentPositionRecord({
-            namespace: this.namespace,
-            decodePrepared: this.decodePrepared,
             readStoredMessage: (msgId) => this.readStoredMessage(session, msgId),
-            readQueueItem: (key) => this.readQueueItem(session, key),
+            readStoredSends: (row) => readALOutboundStoredSends(this, session, row),
             readSentPositions: (trackKey, recipientPeerIds) =>
                 this.readSentPositions(session, trackKey, recipientPeerIds)
         }, {
@@ -688,13 +687,15 @@ export class ALOutboundAdmissionReads<TPrepared> {
         );
     }
 
+    /** One sent row of this pair's namespace, or of the session's recording carrier pair beside this WS leg. */
     async readStoredMessage(
         session: ALAdmissionReadSession,
-        msgId: string
+        msgId: string,
+        namespace: string = this.namespace
     ): Promise<ALStoredOutboundMessage | undefined> {
         return await this.readValue(
             session,
-            toALOutboundSentMessageKey(this.namespace, msgId),
+            toALOutboundSentMessageKey(namespace, msgId),
             (value) => decodeALOutboundSentMessage(value, msgId)
         );
     }
@@ -1041,7 +1042,11 @@ export class ALOutboundAdmissionReads<TPrepared> {
             readSharedPositions: (key, peerIds) =>
                 this.readTrackPositions(session, this.orderingHeadNamespace, key, peerIds),
             listDroppedPositions: (key) => this.listDroppedPositions(session, key),
-            readSentMessage: (msgId) => this.readSentMessage(session, msgId)
+            readSentMessage: (msgId) => this.readSentMessage(session, msgId),
+            readHandOverRow: async (msgId) =>
+                this.recordingCarrierNamespace === undefined
+                    ? undefined
+                    : await this.readStoredMessage(session, msgId, this.recordingCarrierNamespace)
         }, { report, trackKey });
     }
 
@@ -1130,7 +1135,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
         return await session.read(key, decode);
     }
 
-    private async readQueueItem(
+    async readQueueItem(
         session: ALAdmissionReadSession,
         key: Key
     ): Promise<ResourceEntry | undefined> {
@@ -1226,20 +1231,4 @@ export class ALOutboundAdmissionReads<TPrepared> {
             }
             : undefined;
     }
-}
-
-function toALOutboundSupersedenceInput<TPrepared>(
-    msg: ALMessage,
-    plan: ALOutboundDispatchPlan<TPrepared>
-): ALSupersedenceInput | undefined {
-    const tracking = plan.supersedenceTracking;
-    return tracking?.enabled && tracking.key
-        ? {
-            key: tracking.key,
-            msgId: msg.id.msgId,
-            replacesMsgId: tracking.replacesMsgId,
-            seq: msg.ordering?.seq,
-            ts: msg.audit?.createdTs ?? msg.id.ts
-        }
-        : undefined;
 }

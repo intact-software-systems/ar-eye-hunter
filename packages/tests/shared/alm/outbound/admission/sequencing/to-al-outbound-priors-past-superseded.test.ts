@@ -4,12 +4,12 @@ import { newALMulticastMessage, newALRoute, type ALMessage } from '@shared/al-co
 import type { ALOrderingTrackSnapshot } from '@shared/al-contracts/al-runtime.ts';
 import { computeALOrderingObservation, type ALOrderingAcceptance } from '@shared/alm/compute-al-ordering-observation.ts';
 import type { ALStoredOutboundMessage } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
+import type { ALOutboundStoredSend } from '@shared/alm/outbound/admission/read-al-outbound-stored-sends.ts';
 import {
     toALOutboundPriorsPastSuperseded,
     type ALOutboundEndedSend,
     type ALOutboundPriorsPastSuperseded,
-    type ALOutboundSupersededRow,
-    type ALOutboundSupersededSend
+    type ALOutboundSupersededRow
 } from '@shared/alm/outbound/admission/sequencing/to-al-outbound-priors-past-superseded.ts';
 import { EntityStatus, toResourceEntryWithKey, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
@@ -114,7 +114,7 @@ function priorsPast(
 
 function superseded(
     copy: ALMessage,
-    sends: readonly ALOutboundSupersededSend[],
+    sends: readonly ALOutboundStoredSend[],
     trackKey = 'track'
 ): ALOutboundSupersededRow {
     const msgId = copy.id.msgId;
@@ -154,7 +154,7 @@ function send(
     effectId: string,
     status: EntityStatus,
     servedRecipientPeerIds: readonly string[] | null
-): ALOutboundSupersededSend {
+): ALOutboundStoredSend {
     const entry = toResourceEntryWithKey(
         { topicId: 'AL_OUTBOUND', resourceId: 'scope', contextId: effectId },
         'AL_OUTBOUND',
@@ -164,7 +164,7 @@ function send(
 }
 
 /** A waiting send as the commit ends it: named by the superseded copy it carried. */
-function toEndedSend(copy: ALMessage, sent: ALOutboundSupersededSend): ALOutboundEndedSend {
+function toEndedSend(copy: ALMessage, sent: ALOutboundStoredSend): ALOutboundEndedSend {
     return { effectId: sent.effectId, observed: sent.observed!, msgId: copy.id.msgId, traceId: copy.id.traceId };
 }
 

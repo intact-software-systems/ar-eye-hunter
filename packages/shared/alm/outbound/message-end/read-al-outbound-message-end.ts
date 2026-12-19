@@ -1,19 +1,29 @@
 import type { ALAdmissionReadSession } from '../../al-admission-work-backend.ts';
 import type { ALOutboundAdmissionReads } from '../admission/al-outbound-admission-reads.ts';
 import type { ALStoredOutboundMessage } from '../admission/al-outbound-admission-validation.ts';
+import { readALOutboundStoredSends, type ALOutboundStoredSends } from '../admission/read-al-outbound-stored-sends.ts';
 import type { ALOutboundHandOverRoomFloor } from '../admission/sequencing/al-outbound-room-sent-floor.ts';
 import type { ALOutboundMessageEndRead } from './to-al-outbound-message-end-bundle.ts';
 
-/** The message an end reads, and whether it puts a handed-over sequence on the room floor. */
+/** The message an end reads, whether the end hands it over, and whether it puts its sequence on the room floor. */
 export interface ALOutboundMessageEndReadInput {
     readonly msgId: string;
+    readonly handsOver: boolean;
     readonly readsHandOverFloor: boolean;
 }
 
-/** What one message's end reads: the rows it marks and deletes, and the floor a hand-over puts its sequence on. */
+/**
+ * What one message's end reads: the rows it marks and deletes, the floor a hand-over puts its sequence on, and the
+ * sends a hand-over reads to stamp who may hold the message.
+ */
 export interface ALOutboundStoredMessageEndRead extends ALOutboundMessageEndRead {
     /** Read only for an end that puts the sequence on the floor (`readHandOverRoomFloor`); undefined otherwise. */
     readonly handOverFloor: ALOutboundHandOverRoomFloor | undefined;
+    /**
+     * Read only for a hand-over that ends a recorded row not yet ended (`computeALOutboundHandOverHolders`); undefined
+     * otherwise. After an earlier end the lane completes a send without sending it, so its row no longer tells.
+     */
+    readonly handOverSends: ALOutboundStoredSends | undefined;
 }
 
 /**
@@ -28,7 +38,12 @@ export async function readALOutboundMessageEnd<TPrepared>(
     const { msgId } = end;
     const senderId = (await reads.readStoredMessage(session, msgId))?.reference.senderId;
     if (senderId === undefined) {
-        return { storedMessage: undefined, messageVersion: undefined, handOverFloor: undefined };
+        return {
+            storedMessage: undefined,
+            messageVersion: undefined,
+            handOverFloor: undefined,
+            handOverSends: undefined
+        };
     }
     const [clientRecord, messageVersion] = await Promise.all([
         reads.readClientRecord(session, senderId),
@@ -40,10 +55,15 @@ export async function readALOutboundMessageEnd<TPrepared>(
         reads.readPendingAck(session, { originPeerId: senderId, msgId }),
         reads.readFirstHopWait(session, msgId)
     ]);
-    const handOverFloor = end.readsHandOverFloor && storedMessage !== undefined
-        ? await readHandOverRoomFloor(reads, session, storedMessage)
-        : undefined;
-    return { storedMessage, clientRecord, messageVersion, pendingAck, firstHopWait, handOverFloor };
+    const stamps = end.handsOver && storedMessage !== undefined && !storedMessage.ended &&
+        storedMessage.sentPositions !== null;
+    const [handOverFloor, handOverSends] = await Promise.all([
+        end.readsHandOverFloor && storedMessage !== undefined
+            ? readHandOverRoomFloor(reads, session, storedMessage)
+            : undefined,
+        stamps ? readALOutboundStoredSends(reads, session, storedMessage) : undefined
+    ]);
+    return { storedMessage, clientRecord, messageVersion, pendingAck, firstHopWait, handOverFloor, handOverSends };
 }
 
 /**

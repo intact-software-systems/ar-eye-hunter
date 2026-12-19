@@ -37,6 +37,7 @@ import {
     createRtcOriginOverlayFixture,
     ORIGIN_ROOM,
     signRoomNackPayload,
+    type CapturedChannel,
     type RtcOriginOverlayFixture
 } from '../../multicast/rtc-origin-overlay-fixture.ts';
 import {
@@ -840,7 +841,12 @@ function holdFirstCommit(store: SharedHeadCarrierStores['ws']['admissionStore'])
 }
 
 /** Two receipted RTC admissions of the track, 2 and 3, both handed over in order before the RTC carrier sends either. */
+/**
+ * The RTC origin admits 2 and 3 while its channel to b is not open, so its carrier sends neither, and hands each to the
+ * WS leg; the channel is open again for the track's next RTC send.
+ */
 async function handOverTwo(session: FallbackSession): Promise<readonly [ALMessage, ALMessage]> {
+    const reopen = closeChannel(session.origin.channels.b!);
     const admitted = [
         await session.origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-2', undefined, 'all-logical-recipients'), 'hand-over'),
         await session.origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-3', undefined, 'all-logical-recipients'), 'hand-over')
@@ -852,7 +858,16 @@ async function handOverTwo(session: FallbackSession): Promise<readonly [ALMessag
         session.handedOver.add(message.id.msgId);
         handed.push(await sendOnWs(session.ws, message));
     }
+    reopen();
     return [handed[0]!, handed[1]!];
+}
+
+/** The channel answers every send as one not open, as a link the fallback watch hands over from does, until reopened. */
+function closeChannel({ channel }: CapturedChannel): () => void {
+    const send = vi.mocked(channel.sendJson);
+    const open = send.getMockImplementation()!;
+    send.mockImplementation(() => ({ status: 'closed', reason: 'Data channel not open', bufferedAmount: 0 }));
+    return () => send.mockImplementation(open);
 }
 
 /** The RTC origin's room multicast, as its next hop b captured it, whatever b captured before. */

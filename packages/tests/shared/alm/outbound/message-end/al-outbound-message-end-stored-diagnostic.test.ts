@@ -70,7 +70,7 @@ async function readStoreAtStoredEnd(
     msgId: string
 ): Promise<StoreAtStoredEnd> {
     const [read, endMessage, pendingWork] = await Promise.all([
-        stores.admissionStore.readMessageEnd({ msgId, readsHandOverFloor: false }),
+        stores.admissionStore.readMessageEnd({ msgId, handsOver: false, readsHandOverFloor: false }),
         readEndMessageRow(stores, msgId),
         readPendingOutboundWorkKinds(stores, msgId)
     ]);
@@ -264,7 +264,8 @@ describe('the message-end-stored diagnostic', () => {
             await writeALOutboundMessageEnd(stores.admissionStore, {
                 msgId: message.id.msgId,
                 endedReason: 'cancelled',
-                handOverFloorAtMs: undefined
+                handOverFloorAtMs: undefined,
+                sendControls: { readUnsentHandedOverSendIds: () => new Set() }
             })
         ).toEqual({ kind: 'ended' });
 

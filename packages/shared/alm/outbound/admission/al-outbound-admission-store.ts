@@ -317,6 +317,11 @@ export interface ALOutboundReportDroppedPositions {
     readonly statedPriorSeqByRecipient: Readonly<Record<string, number>>;
     /** The track's dropped positions as the report read them. */
     readonly positions: ALOutboundDroppedPositions;
+    /**
+     * The recipients the recording carrier's hand-over stamped as possibly holding the sequence; undefined when its row
+     * holds no stamp (no hand-over ended it, an end retained as work has not run, or the row is gone): any may hold it.
+     */
+    readonly mayHoldPeerIds: readonly string[] | undefined;
 }
 
 export interface ALOutboundMessageReadDto<TPrepared> {

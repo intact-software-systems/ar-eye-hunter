@@ -3,14 +3,7 @@ import { decodePersistedALMessageRow } from '../../../../al-contracts/al-message
 import { resolveALOrderingPriorSeq } from '../../../../al-contracts/al-runtime.ts';
 import { NOT_COMPLETED_RETRYABLE_STATUSES, type ResourceEntry } from '../../../../queuebox/ResourceEntry.ts';
 import type { ALStoredOutboundMessage } from '../al-outbound-admission-validation.ts';
-
-/**
- * A send row a superseded row's dispatches wrote, as a latest-wins admission's read found it: with the recipients it
- * stored it serves (`null`: every recipient the row records), or gone.
- */
-export type ALOutboundSupersededSend =
-    | Readonly<{ effectId: string; observed: ResourceEntry; servedRecipientPeerIds: readonly string[] | null; }>
-    | Readonly<{ effectId: string; observed: undefined; }>;
+import type { ALOutboundStoredSend } from '../read-al-outbound-stored-sends.ts';
 
 /** A send of a superseded row no carrier has finished, as the admission read it: that admission's commit ends it. */
 export interface ALOutboundEndedSend {
@@ -25,7 +18,7 @@ export interface ALOutboundEndedSend {
 export interface ALOutboundSupersededRow {
     readonly stored: ALStoredOutboundMessage | undefined;
     readonly canonical: ResourceEntry | undefined;
-    readonly sends: readonly ALOutboundSupersededSend[];
+    readonly sends: readonly ALOutboundStoredSend[];
 }
 
 export interface ToALOutboundPriorsPastSupersededInput {
@@ -73,7 +66,7 @@ export function toALOutboundPriorsPastSuperseded(
 
 /** The sends of `row` serving `recipientPeerId`, when every one still waits for a carrier; absent when one does not. */
 function toALOutboundUnsentSends(
-    row: { readonly copy: ALMessage; readonly sends: readonly ALOutboundSupersededSend[]; },
+    row: { readonly copy: ALMessage; readonly sends: readonly ALOutboundStoredSend[]; },
     recipientPeerId: string
 ): readonly ALOutboundEndedSend[] | undefined {
     const { msgId, traceId } = row.copy.id;

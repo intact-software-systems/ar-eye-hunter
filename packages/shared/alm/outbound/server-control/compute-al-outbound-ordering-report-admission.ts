@@ -39,8 +39,9 @@ export interface ALOutboundOrderingReportCommit {
  * The shared-head rows a report's commit writes: each recipient the server sent the sequence, moved to it as a
  * recording admission moves its own and never back, and the room-wide floor no longer waiting on it, so the other
  * carrier pair reads those recipients at their rows and everybody else at their own. A dropped session, and one outside
- * the audience, keeps its position; a dropped one the recording carrier recorded at a handed-over sequence gets a
- * dropped position at it, which that carrier reads in place of its row there (slice 5b, ruled 2026-12-19). The rows
+ * the audience, keeps its position; a dropped one the recording carrier recorded at a handed-over sequence, and whose
+ * hand-over stamped it as one that carrier cannot have reached, gets a dropped position at it, which that carrier reads
+ * in place of its row there (slice 5b and its late-copy ruling, both 2026-12-19). The rows
  * live as long as the message the report names, the floor as long as its longest wait. A report that moves nothing
  * writes nothing.
  *
@@ -86,16 +87,20 @@ export function toALOutboundOrderingReportCommit(
 
 /**
  * A dropped position for each dropped audience member the reported sequence stated a lower prior for, unless a
- * repeat of the report already wrote it: the row is written once, so a repeat moves nothing.
+ * repeat of the report already wrote it: the row is written once, so a repeat moves nothing. A member the recording
+ * carrier's hand-over did not stamp as unreached gets none: a late copy of the sequence over that carrier must still be
+ * delivered, so its next send states the member at the sequence.
  */
 function toALOutboundDroppedPositionMutations(
     track: ALOutboundReportTrackPositions,
     expireAtTimestamp: number
 ): readonly ALOutboundAdmissionMutation[] {
     const { trackKey, seq } = track.positions;
+    const { mayHoldPeerIds } = track.dropped;
     return Object.entries(track.dropped.statedPriorSeqByRecipient)
         .filter(([recipientPeerId, priorSeq]) =>
-            priorSeq < seq && track.dropped.positions[recipientPeerId]?.has(seq) !== true
+            priorSeq < seq && track.dropped.positions[recipientPeerId]?.has(seq) !== true &&
+            mayHoldPeerIds !== undefined && !mayHoldPeerIds.includes(recipientPeerId)
         )
         .map(([recipientPeerId, priorSeq]) => ({
             kind: 'set-dropped-position',
