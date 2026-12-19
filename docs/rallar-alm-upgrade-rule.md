@@ -161,9 +161,13 @@ Today a page is told when the platform changed under it, and the app decides whe
   player answers, or whose successor does not hold the match within 20 s, a series occurrence's
   director (which the server refuses succession), and a director that is not the room's owner or
   admin keep the room and stay on their build. A tournament match has no browser director to hand
-  over. Other pages replace a director whose session has left the room's presence (its socket
-  closed or its presence lease expired), not one whose heartbeat is merely late, and a player page
-  holding a completed match refuses a director snapshot that would take it away.
+  over. The director offers the room again each second until a player answers. Other pages
+  replace a director whose session has left the room's presence (its socket closed or its
+  presence lease expired), or one still present whose heartbeat has been stale for one heartbeat
+  TTL more, not one whose heartbeat is merely late; automatic attempts that fail, on the network
+  too, back off. A player page holding a completed match refuses a director snapshot that would
+  take it away, and a page that becomes the director asks its players for the room's arena first,
+  for up to 5 s, and takes the newest one ahead of its own before it publishes.
   Black-box agent pages and
   headless agents never reload by themselves: each records the signal in its run's evidence as
   `rallar.browser.page_reload.signal`

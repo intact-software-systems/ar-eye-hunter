@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ArenaSnapshot } from '../../../packages/ar-eye-hunter/arena-contracts.ts';
 import {
     finishArenaMatchIfDue,
+    isArenaSnapshotAhead,
     isArenaSnapshotBehindCompletedMatch,
     startArenaMatch
 } from '../../../packages/ar-eye-hunter/arena-match.ts';
@@ -104,5 +105,28 @@ describe('a director snapshot reaching a page that holds a completed match', () 
         const fresh = toArenaSnapshot(createInitialArenaState(undefined, NOW_MS), 'arena-1', NOW_MS);
         expect(isArenaSnapshotBehindCompletedMatch(undefined, fresh)).toBe(false);
         expect(isArenaSnapshotBehindCompletedMatch(fresh, { ...fresh, revision: 0 })).toBe(false);
+    });
+});
+
+// A new director takes the newest arena its players answered when it is ahead of its own (`ArenaDirectorStateRecovery`).
+describe('a player\'s arena that a new director compares with its own', () => {
+    const held = toSnapshot(createCompletedState());
+    const fresh = toArenaSnapshot(createInitialArenaState(undefined, NOW_MS), 'arena-1', NOW_MS);
+
+    it('is ahead when it holds a match and the director holds none, or no arena at all', () => {
+        expect(isArenaSnapshotAhead(held, fresh)).toBe(true);
+        expect(isArenaSnapshotAhead(held, undefined)).toBe(true);
+    });
+
+    it('is ahead only at a newer revision of the same match', () => {
+        expect(isArenaSnapshotAhead({ ...held, revision: held.revision + 1 }, held)).toBe(true);
+        expect(isArenaSnapshotAhead(held, held)).toBe(false);
+        expect(isArenaSnapshotAhead(held, { ...held, revision: held.revision + 1 })).toBe(false);
+    });
+
+    it('is never ahead without a match, or with another match', () => {
+        expect(isArenaSnapshotAhead(fresh, undefined)).toBe(false);
+        const other = { ...held, revision: held.revision + 5, match: { ...held.match!, matchId: 'another-match' } };
+        expect(isArenaSnapshotAhead(other, held)).toBe(false);
     });
 });

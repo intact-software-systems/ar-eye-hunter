@@ -3,15 +3,14 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import type { RoomDirectorSuccessionRuntime } from '@shared-web/game/director/room-director-succession-runtime.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
-import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
-import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 import { readUntil } from '@shared/resilience/timing/read-until.ts';
 
-import { GAME_PROTOCOL, type ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
-import type { ArenaHandOverOffer } from '../../arena-contracts.ts';
+import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 import type { ArenaRallarGameMatchHandle } from '../../rallar-game-match-adapter.ts';
-import type { ArenaDirectorHandOverHolders } from './arena-director-hand-over-holders.ts';
+import type { ArenaDirectorOfferAnswers } from './arena-director-offer-answers.ts';
+import { offerArenaDirectorState, readArenaOtherPlayers } from './offer-arena-director-state.ts';
 
 /**
  * `released`: the page may reload, the room keeping what it holds; `kept`: the page stays the room's director;
@@ -24,7 +23,7 @@ export interface HandOverArenaDirectorInput {
     readonly match: ArenaRallarGameMatchHandle;
     readonly roomRef: GroupRef;
     readonly readSnapshot: () => ArenaSnapshot | undefined;
-    readonly holders: ArenaDirectorHandOverHolders;
+    readonly answers: ArenaDirectorOfferAnswers;
     readonly succession: RoomDirectorSuccessionRuntime;
     readonly timers: Timers;
     /** Its abort ends the hand-over with the abort's reason. */
@@ -56,7 +55,7 @@ export async function handOverArenaDirector(input: HandOverArenaDirectorInput): 
     if (!room || !isSameGroupRef(room.group, input.roomRef)) {
         return 'kept';
     }
-    const others = readArenaOtherPlayers(input, room, session.sessionId);
+    const others = readArenaOtherPlayers(room, session.sessionId, input.timers.nowMs());
     if (others.length === 0) {
         return 'released';
     }
@@ -69,12 +68,8 @@ export async function handOverArenaDirector(input: HandOverArenaDirectorInput): 
         return 'kept';
     }
     const deadlineAtMs = input.timers.nowMs() + HAND_OVER_BOUND_MS;
-    const offer: ArenaHandOverOffer = {
-        offerId: crypto.randomUUID(),
-        matchId: held.match.matchId,
-        revision: held.revision
-    };
-    const successor = await waitForArenaHolder({ input, offer, others, deadlineAtMs });
+    const holding: ArenaHolding = { input, matchId: held.match.matchId, revision: held.revision, others };
+    const successor = await waitForArenaHolder(holding, deadlineAtMs);
     if (!successor) {
         return 'kept';
     }
@@ -93,53 +88,46 @@ export async function handOverArenaDirector(input: HandOverArenaDirectorInput): 
     return reappointed.left === undefined ? 'kept' : toArenaDirectorRelease(reappointed.left.view, own.sessionId);
 }
 
-/** The room's other player sessions in its presence. */
-function readArenaOtherPlayers(
-    input: HandOverArenaDirectorInput,
-    room: GroupSnapshot,
-    directorSessionId: string
-): readonly string[] {
-    return readRallarGameParticipants(room, input.timers.nowMs())
-        .map((participant) => participant.sessionId)
-        .filter((sessionId) => sessionId !== directorSessionId);
-}
-
 function toArenaDirectorRelease(view: RoomDirectorOperations.View, ownSessionId: string): ArenaDirectorRelease {
     return view.appointment?.sessionId === ownSessionId ? 'kept' : 'superseded';
 }
 
-interface ArenaHolderWait {
+/** The match the director offered, at the revision it held, and the room's other player sessions it asked. */
+interface ArenaHolding {
     readonly input: HandOverArenaDirectorInput;
-    readonly offer: ArenaHandOverOffer;
+    readonly matchId: string;
+    readonly revision: number;
     readonly others: readonly string[];
-    readonly deadlineAtMs: number;
 }
 
 /** Offers the held match and answers the first holder the room's election ranks highest, once one has answered. */
-async function waitForArenaHolder(wait: ArenaHolderWait): Promise<RoomDirectorSuccessionRuntime.Seat | undefined> {
-    const { input, offer } = wait;
-    input.holders.open(offer);
-    try {
-        // The players' answers are what the reads look for; the send's delivery is not awaited.
-        void input.match.publishEvent({ protocol: GAME_PROTOCOL, kind: 'director-hand-over-offer', offer })
-            .catch(() => {});
-        const outcome = await readUntil({
-            timers: input.timers,
-            intervalMs: HAND_OVER_READ_INTERVAL_MS,
-            deadlineAtMs: wait.deadlineAtMs,
-            read: async () => resolveArenaHolder(wait),
-            accept: (seat) => seat !== undefined || input.signal.aborted
-        });
-        input.signal.throwIfAborted();
-        return outcome.kind === 'accepted' ? outcome.value : undefined;
-    }
-    finally {
-        input.holders.close(offer.offerId);
-    }
+async function waitForArenaHolder(
+    holding: ArenaHolding,
+    deadlineAtMs: number
+): Promise<RoomDirectorSuccessionRuntime.Seat | undefined> {
+    const { input } = holding;
+    const answers = await offerArenaDirectorState({
+        match: input.match,
+        answers: input.answers,
+        timers: input.timers,
+        deadlineAtMs,
+        isSettled: (received) => input.signal.aborted || resolveArenaHolder(holding, received) !== undefined
+    });
+    input.signal.throwIfAborted();
+    return resolveArenaHolder(holding, answers);
 }
 
-function resolveArenaHolder({ input, others }: ArenaHolderWait): RoomDirectorSuccessionRuntime.Seat | undefined {
-    const holders = input.holders.getSessionIds().filter((sessionId) => others.includes(sessionId));
+/** The player that answered holding the offered match at its revision or a newer one, the election's highest first. */
+function resolveArenaHolder(
+    holding: ArenaHolding,
+    answers: ReadonlyMap<string, ArenaSnapshot | null>
+): RoomDirectorSuccessionRuntime.Seat | undefined {
+    const { input, matchId, revision, others } = holding;
+    const holders = [...answers]
+        .filter(([sessionId, snapshot]) =>
+            others.includes(sessionId) && snapshot?.match?.matchId === matchId && snapshot.revision >= revision
+        )
+        .map(([sessionId]) => sessionId);
     const ranked = input.match.election().candidates.map((candidate) => candidate.peerId);
     const sessionId = ranked.find((peerId) => holders.includes(peerId)) ?? holders[0];
     const principalId = rallar.rooms.state().currentRoom?.activeSessions

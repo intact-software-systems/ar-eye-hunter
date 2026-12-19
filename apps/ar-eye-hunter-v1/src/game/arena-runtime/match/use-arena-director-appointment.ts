@@ -25,16 +25,16 @@ import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 import type { ArenaRallarGameMatchHandle } from '../../rallar-game-match-adapter.ts';
 import type { DirectorAttemptSource, DirectorAttemptState } from '../arena-connection-contracts.ts';
 import { isCurrentArenaSpectator } from '../arena-participation.ts';
-import type { ArenaDirectorHandOverHolders } from './arena-director-hand-over-holders.ts';
+import { ArenaDirectorAwayWatch } from './arena-director-away-watch.ts';
+import type { ArenaDirectorOfferAnswers } from './arena-director-offer-answers.ts';
 import { ArenaDirectorSuccessionSeat, type ArenaAppointResult } from './arena-director-succession-seat.ts';
 import { handOverArenaDirector, type ArenaDirectorRelease } from './hand-over-arena-director.ts';
-import { isArenaDirectorAway } from './is-arena-director-away.ts';
 import { toCapabilityDelivery, toDirectorAttemptState } from './to-director-attempt-state.ts';
 
 interface ArenaDirectorAppointmentInput {
     readonly arenaMatchRef: RefObject<ArenaRallarGameMatchHandle | undefined>;
     readonly arenaSnapshotRef: RefObject<ArenaSnapshot | undefined>;
-    readonly handOverHolders: ArenaDirectorHandOverHolders;
+    readonly offerAnswers: ArenaDirectorOfferAnswers;
     readonly isCurrentNetworkGeneration: (generation: number) => boolean;
     readonly currentNetworkSignal: () => AbortSignal;
     readonly timers: Timers;
@@ -47,6 +47,8 @@ interface ArenaDirectorAppointmentInput {
 
 interface ArenaDirectorAppointmentActions {
     attemptDirectorAppointment(source: DirectorAttemptSource): Promise<void>;
+    /** Whether the room has no director in its presence, or one silent past its grace (`ArenaDirectorAwayWatch`). */
+    isDirectorAway(roomId: string): boolean;
     /** The director's hand-over before its page reloads; the signal's abort ends it with the abort's reason. */
     handOverDirector(signal: AbortSignal): Promise<ArenaDirectorRelease>;
 }
@@ -70,8 +72,9 @@ export function useArenaDirectorAppointment(input: ArenaDirectorAppointmentInput
         (source: DirectorAttemptSource) => appointment.appoint(source),
         [appointment]
     );
+    const isDirectorAway = useCallback((roomId: string) => appointment.isDirectorAway(roomId), [appointment]);
     const handOverDirector = useCallback((signal: AbortSignal) => appointment.handOver(signal), [appointment]);
-    return { attemptDirectorAppointment, handOverDirector };
+    return { attemptDirectorAppointment, isDirectorAway, handOverDirector };
 }
 
 class ArenaDirectorAppointment {
@@ -83,11 +86,13 @@ class ArenaDirectorAppointment {
     /** The last capability report and the match it went to; a new match runtime reports again. */
     private capabilityReport: { readonly match: ArenaRallarGameMatchHandle; readonly atEpochMs: number; } | undefined;
     private readonly succession: ArenaDirectorSuccessionSeat;
+    private readonly away: ArenaDirectorAwayWatch;
     private readonly stopOnAbort = () => this.stop();
 
     constructor(input: ArenaDirectorAppointmentInput) {
         this.input = input;
         this.succession = new ArenaDirectorSuccessionSeat(input);
+        this.away = new ArenaDirectorAwayWatch(input.timers);
     }
 
     async appoint(source: DirectorAttemptSource): Promise<void> {
@@ -128,8 +133,13 @@ class ArenaDirectorAppointment {
             if (!this.isCurrent(attempt)) {
                 return;
             }
+            this.recordAutomaticResult(attempt, 'failed');
             this.finish(attempt, { status: 'failed', reason: error instanceof Error ? error.message : String(error) });
         }
+    }
+
+    isDirectorAway(roomId: string): boolean {
+        return this.away.isAway(roomId);
     }
 
     /** The director's hand-over before its page reloads; a page without its room's match keeps the room. */
@@ -144,7 +154,7 @@ class ArenaDirectorAppointment {
             match,
             roomRef,
             readSnapshot: () => this.input.arenaSnapshotRef.current,
-            holders: this.input.handOverHolders,
+            answers: this.input.offerAnswers,
             succession: this.succession.read(roomRef, session),
             timers: this.input.timers,
             signal: AbortSignal.any([this.input.currentNetworkSignal(), signal])
@@ -181,7 +191,7 @@ class ArenaDirectorAppointment {
 
     /** The page's own appointment renews its seat; any other page attempts only while the room has no director. */
     private needsDirector(roomId: string): boolean {
-        return rallar.director.status(roomId).isDirector || isArenaDirectorAway(roomId);
+        return rallar.director.status(roomId).isDirector || this.away.isAway(roomId);
     }
 
     /**

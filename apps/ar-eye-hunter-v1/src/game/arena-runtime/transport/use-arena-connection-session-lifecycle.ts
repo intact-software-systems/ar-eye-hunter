@@ -19,10 +19,10 @@ import type {
 } from '../arena-connection-contracts.ts';
 import { isArenaPlayerSession, isCurrentArenaSpectator } from '../arena-participation.ts';
 import { arenaRecentRooms, arenaRoomEntry } from '../arena-room-entry.ts';
-import { isArenaDirectorAway } from '../match/is-arena-director-away.ts';
 
 interface ArenaConnectionSessionLifecycleInput {
     readonly attemptDirectorAppointment: (source: DirectorAttemptSource) => Promise<void>;
+    readonly isDirectorAway: (roomId: string) => boolean;
     readonly directorAttemptRef: RefObject<DirectorAttemptState>;
     readonly nowMs: () => number;
     readonly clearRoomScopedArenaState: () => void;
@@ -182,11 +182,12 @@ function registerArenaSessionTimers(
     const directorPoll = window.setInterval(() => {
         const currentRoomId = input.roomIdRef.current;
         input.setDirectorStatus(rallar.director.status(currentRoomId));
-        // A room whose director has left its presence is attempted again, at most each read and backing off after an
-        // attempt that did not appoint, so a closed director tab leaves the room without a director until its session
-        // leaves the room's presence, and a backed-off read later.
+        // A room whose director has left its presence, or stayed in it silent past its grace, is attempted again, at
+        // most each read and backing off after an attempt that did not appoint, so a closed director tab leaves the room
+        // without a director until its session leaves the room's presence, and a backed-off read later.
         if (
-            currentRoomId && isArenaDirectorAway(currentRoomId) && input.directorAttemptRef.current.status !== 'pending'
+            currentRoomId && input.isDirectorAway(currentRoomId) &&
+            input.directorAttemptRef.current.status !== 'pending'
         ) {
             void input.attemptDirectorAppointment('auto');
         }

@@ -9,7 +9,7 @@ import type {
     RallarDirectorStatus,
     RallarFacade
 } from '@shared-web/browser/rallar.ts';
-import type { RallarGameMatchStatus, RallarGamePeerReadiness } from '@shared-web/game/mod.ts';
+import type { RallarGameEnvelope, RallarGameMatchStatus, RallarGamePeerReadiness } from '@shared-web/game/mod.ts';
 
 import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
@@ -17,9 +17,13 @@ import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { AsyncNotifications } from '@shared/cache/async-notifications.ts';
 
 import { createInitialArenaState, toArenaSnapshot } from '@ar-eye-hunter/simulation.ts';
+import type { GameRealtimeMessage } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
 import { arenaRecentRooms, arenaRoomEntry } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-room-entry.ts';
 import { useRallarArena, type ArenaConnection } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/use-rallar-arena.ts';
-import type { ArenaRallarGameMatchHandle } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
+import {
+    createArenaRallarGameMatch,
+    type ArenaRallarGameMatchHandle
+} from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 
 export { mockMatch, mockRallar };
 
@@ -252,6 +256,36 @@ export async function emitAuthState(state: RallarAuthState): Promise<void> {
     await act(async () => {
         await authListeners.publishSequential(state);
     });
+}
+
+/**
+ * Every other player in the room's presence answers the page's latest director offer holding none of the room's
+ * arena, so a page that became the director stops holding its arena back at its next read (`ArenaDirectorStateRecovery`).
+ */
+export async function answerDirectorOfferWithoutArena(): Promise<void> {
+    const offer = mockMatch.publishEvent.mock.calls.map(([event]) => event)
+        .findLast((event) => event.kind === 'director-hand-over-offer');
+    const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
+    const room = mockRallar.rooms.state().currentRoom as GroupSnapshot | undefined;
+    if (offer?.kind !== 'director-hand-over-offer' || !config?.onIntent || !room) {
+        throw new Error('The page made no director offer in its room.');
+    }
+    for (const { sessionId } of room.activeSessions.filter((presence) => presence.sessionId !== session.sessionId)) {
+        const envelope: RallarGameEnvelope<GameRealtimeMessage> = {
+            protocol: 'ar-eye-hunter.v1',
+            kind: 'intent',
+            roomRef: arenaRoomRef,
+            senderId: sessionId,
+            senderGenerationId: `${sessionId}-generation`,
+            seq: 1,
+            sentAtEpochMs: Date.now(),
+            directorEpoch: 1,
+            payload: { protocol: 'ar-eye-hunter.v1', kind: 'player-hand-over-answer', sessionId, offerId: offer.offerId, snapshot: null }
+        };
+        await act(async () => {
+            await config.onIntent?.(envelope);
+        });
+    }
 }
 
 export async function waitForState(predicate: () => boolean): Promise<void> {

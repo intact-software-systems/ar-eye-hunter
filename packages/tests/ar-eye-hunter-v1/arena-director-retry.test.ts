@@ -27,7 +27,7 @@ import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 import type { DirectorAttemptState } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-connection-contracts.ts';
-import { ArenaDirectorHandOverHolders } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-director-hand-over-holders.ts';
+import { ArenaDirectorOfferAnswers } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-director-offer-answers.ts';
 import { useArenaDirectorAppointment } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/use-arena-director-appointment.ts';
 import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 
@@ -163,7 +163,39 @@ describe('an AR Eye room whose director tab closes', () => {
         // The election counts a report for 15 s; a page reports again once half of it has passed.
         expect(mockMatch.reportCapability.mock.calls.length).toBeLessThanOrEqual(3);
     });
+
+    it('backs off its attempts while each one fails on the network', async () => {
+        mockRallar.director.status.mockImplementation(directorInactive);
+        mockMatch.appointIfElected.mockRejectedValue(new TypeError('Failed to fetch'));
+        setDirectedRoom({ directorPresent: false, role: 'member' });
+        await arena.render();
+        await waitForState(() => arena.current?.connectionState === 'connected');
+        await advance(16 * DIRECTOR_POLL_MS);
+
+        // As above: attempts at 0, 1, 3, 7 and 15 s, not one each second.
+        expect(mockMatch.appointIfElected.mock.calls.length).toBeGreaterThanOrEqual(3);
+        expect(mockMatch.appointIfElected.mock.calls.length).toBeLessThanOrEqual(5);
+    });
+
+    // A director page that froze or lost its relay stays in the room's presence until its lease expires.
+    it('has another member page attempt the appointment once a director in the room sent no heartbeat for one TTL more', async () => {
+        mockRallar.director.status.mockImplementation(directorSilent);
+        setDirectedRoom({ directorPresent: true, role: 'member' });
+        await arena.render();
+        await waitForState(() => arena.current?.connectionState === 'connected');
+        await advance(HEARTBEAT_TTL_MS - 2 * DIRECTOR_POLL_MS);
+        expect(mockMatch.appointIfElected).not.toHaveBeenCalled();
+
+        await advance(3 * DIRECTOR_POLL_MS);
+
+        expect(mockMatch.appointIfElected).toHaveBeenCalled();
+    });
 });
+
+/** The appointed session is in the room's presence, but its heartbeats stopped one TTL ago. */
+function directorSilent(): RallarDirectorStatus {
+    return { ...directorInactive(), state: 'stale', active: true };
+}
 
 describe('an AR Eye owner page that loads into a room another session directs', () => {
     const arena = new ArenaRuntimeTestHarness();
@@ -365,7 +397,7 @@ describe('an AR Eye page without a match runtime, as a tournament room has', () 
             holder.attempt = useArenaDirectorAppointment({
                 arenaMatchRef: { current: undefined },
                 arenaSnapshotRef: { current: undefined },
-                handOverHolders: new ArenaDirectorHandOverHolders(),
+                offerAnswers: new ArenaDirectorOfferAnswers(),
                 isCurrentNetworkGeneration: () => true,
                 currentNetworkSignal: () => new AbortController().signal,
                 timers: createDefaultTimers(),

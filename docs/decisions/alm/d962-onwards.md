@@ -5013,10 +5013,12 @@ The question and its options, word for word as put to the maintainer:
 - Builder's calls inside Q9 and Q10, not maintainer rulings (2026-12-19, by agreement with the coordinating session):
   - The hand-over runs at the director's "Play again" while the page holds a signal it has not reloaded on. The
     successor must show it holds the room's completed match before it is appointed: the director publishes an offer
-    event naming the match and its revision (`director-hand-over-offer`), each player page holding that match at that
-    revision or newer answers with an intent naming the offer (`player-hand-over-holding`, accepted only from its own
-    session, `arena-director-hand-over-holders.ts`), and the director appoints the answering session the election
-    ranks first, else the first that answered. A capability report cannot prove this: it is keyed by session, and a
+    event naming only the offer (`director-hand-over-offer`), every player page answers with an intent naming the offer
+    and carrying the arena it holds, or none (`player-hand-over-answer`, accepted only from its own session,
+    `arena-director-offer-answers.ts`; a page that answers again replaces its answer), and the director appoints, among
+    the pages holding its match at its revision or newer, the session the election ranks first, else the first that
+    answered. The director publishes the offer again each second until the answers settle it, so one lost offer does
+    not keep the room (`offer-arena-director-state.ts`). A capability report cannot prove this: it is keyed by session, and a
     session's report from before its own reload stays counted. Without an answer the director keeps the room. It then
     reloads once that session's heartbeat names it the fresh director and a snapshot of the same match, at least as new
     as the one it held, has reached the page after the appointment. It asks the successor for that snapshot once its
@@ -5045,7 +5047,7 @@ The question and its options, word for word as put to the maintainer:
     runtime (`PLAYER_HOSTED_ROOM_DIRECTOR_POLICY`: 5 s reconnect window, 2 s deputy window, no deputy), which both
     apps use.
   - The appointment is attempted again from the 1 s director status poll while the room's presence does not hold its
-    appointed session (`is-arena-director-away.ts`), not while the director's heartbeat is stale: a page that cannot
+    appointed session (`arena-director-away-watch.ts`), not merely while the director's heartbeat is stale: a page that cannot
     place the server's time reads every director as inactive, and such a page attempts nothing. A closed director tab
     therefore leaves the room without a director until its session leaves the room's presence, when its socket closes
     or its presence lease expires (`computeGroupPresenceSummary`), and one read after that; the one-shot rule at
@@ -5061,6 +5063,23 @@ The question and its options, word for word as put to the maintainer:
     admin's "Appoint this SPA" in a room on succession appoints its own session by the succession rule. Any other room
     is taken by the elected appointment, as before; there an elected page need not hold the match, and the snapshot
     refusal above keeps the match on the pages that do.
+  - A page that becomes the room's fresh director by any of those paths (the elected appointment, an owner's "Appoint
+    this SPA", a succession claim, or the hand-over itself) asks the room for its arena before it publishes one: it
+    makes the same offer, and holds back its scene's snapshots (`publishCurrentArenaSnapshot`, which the scene calls
+    each frame), its relay's snapshot and its answer to a sync request (`ArenaDirectorStateRecovery.holds`,
+    `arena-director-state-recovery.ts`). It takes the newest arena a player answered when that is ahead of its own: of
+    the same match a higher revision, or any match where it holds none (`isArenaSnapshotAhead`,
+    `packages/ar-eye-hunter/arena-match.ts`); an arena of another match is never taken. Without that, a director
+    without the room's state splits the room: its players refuse its snapshot without the match, and it refuses their
+    ready and "Play again" commands as against a stale preparation. The wait ends once every other player in the
+    room's presence answered, else after one reconnect window (5 s, `PLAYER_HOSTED_ROOM_DIRECTOR_POLICY`), and the
+    page then publishes the arena it holds, reliably; that is also the snapshot a hand-over's predecessor waits for.
+    Its scene publishes again on the next frame, from the arena it took. Intents that arrive during the wait are
+    judged against the arena the page held before.
+  - A director in the room's presence whose heartbeat is not fresh is away once this page has read it stale for one
+    more heartbeat TTL (`arena-director-away-watch.ts`), so a hung director page is replaced; the check stands behind
+    the clock-window guard above, so a page that cannot place the server's time still attempts nothing. An automatic
+    attempt that throws, as a network error does, backs off as a refused one does.
   - The page learns whether it holds a signal it has not reloaded on from `PageReloadAtSafePoint.isSignalled()`, the
     same condition `reloadIfSignalled()` acts on: `rallar.pageReload.state()` names a page stale even when its tab
     remembers that signal and does not reload, and the signal is stated once, to the subscribers present then.
@@ -5146,10 +5165,11 @@ The question and its options, word for word as put to the maintainer:
     reloaded page's own appointment back in its room: `packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts`
     ("auto-appoints regular room members when the owner is offline").
   - The director's hand-over (Q9, Q10): `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/hand-over-arena-director.ts`,
-    `arena-director-hand-over-holders.ts`, `arena-director-succession-seat.ts`, `is-arena-director-away.ts` and
-    `use-arena-director-appointment.ts` beside it; the offer's answer in `create-arena-match-runtime.ts` and
-    `acceptance/accept-arena-match-intent.ts`; `isArenaSnapshotBehindCompletedMatch` in
-    `packages/ar-eye-hunter/arena-match.ts`; `playAgainAfterReload` in
+    `arena-director-offer-answers.ts`, `offer-arena-director-state.ts`, `arena-director-state-recovery.ts`,
+    `arena-director-succession-seat.ts`, `arena-director-away-watch.ts` and `use-arena-director-appointment.ts` beside
+    it; the offer's answer and the recovery's hold in `create-arena-match-runtime.ts` and
+    `acceptance/accept-arena-match-intent.ts`; the scene's hold in `game-actions/use-arena-world-actions.ts`;
+    `isArenaSnapshotBehindCompletedMatch` and `isArenaSnapshotAhead` in `packages/ar-eye-hunter/arena-match.ts`; `playAgainAfterReload` in
     `apps/ar-eye-hunter-v1/src/arena-ui/arena-rematch-controls.tsx`; the poll's retry in
     `apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/use-arena-connection-session-lifecycle.ts`;
     `isSignalled` in `page-reload-at-safe-point.ts`; the moved
@@ -5157,8 +5177,12 @@ The question and its options, word for word as put to the maintainer:
     `packages/tests/ar-eye-hunter-v1/arena-director-reload-handover.test.ts` (pages with real director relays, through
     the page's own `handOverDirector`: the hand-over to the page holding the match, not an unsynced one; no answer;
     the 20 s bound; a refused re-appointment; an abort; a sync request sent again; another room; the solo, series and
-    member directors; a player page that keeps its match from a director without it, and takes a rematch),
-    `packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts` (the closed director tab by presence, the backoff, the
+    member directors; a player page that keeps its match from a director without it, and takes a rematch; an offer
+    made again until answered; a new director that takes a player's completed match and plays on, one that takes a
+    newer revision, and one that publishes its own arena after the bound), `arena-director-offer-answers.test.ts`,
+    `arena-game-realtime.test.ts` (the scene's hold),
+    `packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts` (the closed director tab by presence, the backoff,
+    the backoff of attempts that fail on the network, a present director that stopped heartbeating, the
     owner page that loads into a room another session directs, a page without the server's time, the claims of a lost
     seat by a page holding the match and one holding none, the owner's own appointment by succession, a page without a
     match runtime), `packages/tests/ar-eye-hunter/arena-completed-match-snapshot.test.ts`,

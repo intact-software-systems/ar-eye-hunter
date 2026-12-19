@@ -117,12 +117,21 @@ export function isArenaSnapshotBehindCompletedMatch(
     held: ArenaSnapshot | undefined,
     incoming: ArenaSnapshot
 ): boolean {
-    const completed = held?.match?.status === 'complete' ? held.match : undefined;
-    if (!held || !completed) {
+    return held?.match?.status === 'complete' && isArenaSnapshotAhead(held, incoming);
+}
+
+/**
+ * Whether `snapshot` holds a later state of the room's match than `other`: a match where `other` holds none, or a
+ * newer revision of the same match. A snapshot without a match, or of another match, is ahead of nothing.
+ */
+export function isArenaSnapshotAhead(snapshot: ArenaSnapshot, other: ArenaSnapshot | undefined): boolean {
+    if (snapshot.match === undefined) {
         return false;
     }
-    return incoming.match === undefined ||
-        (incoming.match.matchId === completed.matchId && incoming.revision < held.revision);
+    if (other?.match === undefined) {
+        return true;
+    }
+    return other.match.matchId === snapshot.match.matchId && snapshot.revision > other.revision;
 }
 
 function isArenaMatchDuration(value: number): value is ArenaMatchDurationMs {

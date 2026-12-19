@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import {
+    answerDirectorOfferWithoutArena,
     arenaMembershipSnapshot,
     arenaRoomRef,
     ArenaRuntimeTestHarness,
@@ -863,7 +864,12 @@ async function renderDirector(arena: ArenaRuntimeTestHarness, initial: ArenaSnap
     });
     await arena.render();
     await waitForState(() => arena.current?.connectionState === 'connected');
+    // The new director asks its players for the room's arena before its scene publishes one.
     await act(async () => void arena.current?.publishArenaSnapshot(initial, arena.current?.arenaSnapshot));
+    await answerDirectorOfferWithoutArena();
+    await waitForState(() => arena.current?.publishArenaSnapshot(initial, arena.current?.arenaSnapshot) === true);
+    // The arena the published snapshot set renders before the case reads it.
+    await act(async () => {});
     mockMatch.publishEvent.mockClear();
     return delivery;
 }

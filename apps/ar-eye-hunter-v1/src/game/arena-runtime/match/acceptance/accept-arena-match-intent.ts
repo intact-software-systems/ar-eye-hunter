@@ -47,9 +47,9 @@ export async function acceptArenaMatchIntent(
     }
     const owner: ArenaIntentOwner = { input, generation, roomId, match };
     const message = envelope.payload;
-    if (message.protocol === GAME_PROTOCOL && message.kind === 'player-hand-over-holding') {
+    if (message.protocol === GAME_PROTOCOL && message.kind === 'player-hand-over-answer') {
         if (message.sessionId === envelope.senderId) {
-            input.handOverHolders.record(message);
+            input.offerAnswers.record(message);
         }
         return;
     }

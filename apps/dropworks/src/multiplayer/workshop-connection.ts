@@ -312,6 +312,7 @@ export class WorkshopConnection {
         await session.refresh({ signal });
         const claimed = await this.succession.refresh(signal);
         if (claimed.left !== undefined) {
+            this.showProblem(claimed.left.reason, undefined);
             return;
         }
         const saved = await rallar.rooms.readCheckpoint(session.roomRef, { signal });

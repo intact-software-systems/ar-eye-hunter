@@ -54,6 +54,8 @@ const PRINCIPAL_ID = createDefaultTestSession().clientId;
 const HEARTBEAT_TTL_MS = 10_000;
 /** The hand-over waits two heartbeat TTLs for its successor (`hand-over-arena-director.ts`). */
 const HAND_OVER_BOUND_MS = 2 * HEARTBEAT_TTL_MS;
+/** A new director waits one player-hosted reconnect window for its players' state (`PLAYER_HOSTED_ROOM_DIRECTOR_POLICY`). */
+const RECONNECT_WINDOW_MS = 5_000;
 const COMPLETED_MATCH_ID = 'completed-match';
 
 interface ArenaRoom {
@@ -167,6 +169,10 @@ describe('an AR Eye director that reloads at Play again', () => {
         const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, LATE_SESSION_ID] });
         const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
         const late = await startArenaPage(LATE_SESSION_ID, room);
+        // The director asked the late page for its arena when it started, before it held the match; the late page
+        // answered that it holds none, so the director published nothing.
+        await deliverFor(RECONNECT_WINDOW_MS, [[director, late], [late, director]]);
+        expect(late.arenaSnapshotRef.current).toBeUndefined();
         director.arenaSnapshotRef.current = createCompletedArenaSnapshot(room, [DIRECTOR_SESSION_ID, LATE_SESSION_ID]);
 
         const handingOver = director.handOver();
@@ -246,6 +252,25 @@ describe('an AR Eye director that reloads at Play again', () => {
 
         expect(released).toBe('released');
         expect(requests.mock.calls.length).toBeGreaterThanOrEqual(2);
+    });
+
+    it('offers its match again until a player answers, so a lost offer does not keep the room', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const peer = await startArenaPage(PEER_SESSION_ID, room);
+        await playCompletedMatch(room, director, peer);
+        const offers = vi.spyOn(director.match, 'publishEvent');
+
+        const handingOver = director.handOver();
+        await settleTurns();
+        // The first offer is lost on its way to the peer.
+        discardSent(director);
+        const released = await deliverUntilSettled(handingOver, [[director, peer], [peer, director]]);
+
+        expect(released).toBe('released');
+        expect(offers.mock.calls.filter(([event]) => event.kind === 'director-hand-over-offer').length)
+            .toBeGreaterThanOrEqual(2);
+        expect(readAppointedSessionId(room)).toBe(PEER_SESSION_ID);
     });
 
     it('keeps the room when its page has moved to another room since Play again', async () => {
@@ -343,6 +368,75 @@ describe('an AR Eye player page that holds a completed match', () => {
     });
 });
 
+describe('an AR Eye page that becomes its room\'s director', () => {
+    // A reloaded director keeps its appointment, which names its session, and its scene starts without the room's state.
+    it('takes a player\'s completed match when it comes back without it, and the room plays on: ready, then a rematch', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const peer = await startArenaPage(PEER_SESSION_ID, room);
+        await playCompletedMatch(room, director, peer);
+
+        await director.stop();
+        readmitSession(room, DIRECTOR_SESSION_ID);
+        const reloaded = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        await deliverUntil(
+            () => reloaded.arenaSnapshotRef.current?.match?.matchId === COMPLETED_MATCH_ID,
+            [[reloaded, peer], [peer, reloaded]]
+        );
+        expect(readReadySessionIds(reloaded)).toEqual([PEER_SESSION_ID]);
+
+        await sendRematchCommand(reloaded, room, { kind: 'ready', ready: true });
+        await deliverSent(reloaded, peer);
+        expect([...readReadySessionIds(peer)].sort()).toEqual([DIRECTOR_SESSION_ID, PEER_SESSION_ID].sort());
+
+        await sendRematchCommand(reloaded, room, { kind: 'start' });
+        await deliverSent(reloaded, peer);
+        expect(peer.arenaSnapshotRef.current?.match).toMatchObject({ status: 'active' });
+        expect(peer.arenaSnapshotRef.current?.match?.matchId).not.toBe(COMPLETED_MATCH_ID);
+    });
+
+    it('takes the newer revision a player holds when it missed the room\'s last ready vote', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID, LATE_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const peer = await startArenaPage(PEER_SESSION_ID, room);
+        const late = await startArenaPage(LATE_SESSION_ID, room);
+        director.arenaSnapshotRef.current = createCompletedArenaSnapshot(room);
+        await director.match.publishSnapshot(director.arenaSnapshotRef.current, { reliable: true });
+        await deliverSent(director, [peer, late]);
+        // The snapshot that carries the peer's ready vote reaches the peer only.
+        await sendRematchCommand(peer, room, { kind: 'ready', ready: true });
+        await deliverSent(peer, director);
+        await deliverSent(director, peer);
+        const newest = peer.arenaSnapshotRef.current!;
+        expect(late.arenaSnapshotRef.current!.revision).toBeLessThan(newest.revision);
+
+        // The director's tab closed, and the room elected the late page.
+        await director.stop();
+        appointSession(room, LATE_SESSION_ID);
+        await deliverUntil(
+            () => late.arenaSnapshotRef.current?.revision === newest.revision,
+            [[late, peer], [peer, late]]
+        );
+
+        expect(readReadySessionIds(late)).toEqual([PEER_SESSION_ID]);
+    });
+
+    it('publishes the arena it holds once one reconnect window passes without a player\'s answer', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, LATE_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const late = await startArenaPage(LATE_SESSION_ID, room);
+        const own = toArenaSnapshot(createInitialArenaState(undefined, Date.now()), ROOM_REF.groupId, Date.now());
+        director.arenaSnapshotRef.current = own;
+
+        // The late page's answers do not reach the director.
+        await deliverFor(RECONNECT_WINDOW_MS - 1_000, [[director, late]]);
+        expect(late.arenaSnapshotRef.current).toBeUndefined();
+        await deliverFor(2_000, [[director, late]]);
+
+        expect(late.arenaSnapshotRef.current?.revision).toBe(own.revision);
+    });
+});
+
 interface ArenaRoomInput {
     readonly role: GroupRole;
     readonly sessionIds: readonly string[];
@@ -401,6 +495,20 @@ function readmitSession(room: ArenaRoom, sessionId: string): void {
             session.sessionId === sessionId ? { ...session, generationId: `${session.generationId}-reloaded` } : session
         )
     });
+}
+
+/** The room appointed the session's page as an elected appointment does, at the next director epoch. */
+function appointSession(room: ArenaRoom, sessionId: string): void {
+    const current = room.snapshots[0];
+    const previous = readRallarGroupDirectorAppointment(current.group.metadata);
+    const appointment = toDirectorAppointment({
+        sessionId,
+        principalId: PRINCIPAL_ID,
+        epoch: (previous?.epoch ?? 0) + 1,
+        appointedAtEpochMs: Date.now(),
+        heartbeatTtlMs: HEARTBEAT_TTL_MS
+    });
+    replaceRoom(room, { ...current, group: { ...current.group, metadata: { ...current.group.metadata, rallarDirector: appointment } } });
 }
 
 /** The room's director operations, judged by the server's succession rule at the test clock. */
@@ -482,18 +590,23 @@ function createCompletedArenaSnapshot(
 }
 
 async function sendReady(page: ArenaPage, room: ArenaRoom, ready: boolean): Promise<void> {
+    await sendRematchCommand(page, room, { kind: 'ready', ready });
+}
+
+/** The page's player confirms the next match of the completed one, as its rematch controls send it. */
+async function sendRematchCommand(
+    page: ArenaPage,
+    room: ArenaRoom,
+    draft: Readonly<{ kind: 'ready'; ready: boolean; }> | Readonly<{ kind: 'start'; }>
+): Promise<void> {
     const participant = readRallarGameParticipants(room.roomState.currentRoom, Date.now()).find((entry) => entry.sessionId === page.relay.session.sessionId);
     if (!participant) {
         throw new Error('The page is a room participant.');
     }
-    const command: ArenaRematchCommand = {
-        kind: 'ready',
-        ready,
-        sessionId: participant.sessionId,
-        participationKey: participant.participationKey,
-        completedGameId: COMPLETED_MATCH_ID,
-        settingsKey: 'duration:60000:0'
-    };
+    const identity = { sessionId: participant.sessionId, completedGameId: COMPLETED_MATCH_ID, settingsKey: 'duration:60000:0' };
+    const command: ArenaRematchCommand = draft.kind === 'ready'
+        ? { ...draft, ...identity, participationKey: participant.participationKey }
+        : { ...draft, ...identity };
     const counts = { ws: page.relay.page.sent.ws.length, rtc: page.relay.page.sent.rtc.length };
     const sending = page.match.sendIntent({ protocol: GAME_PROTOCOL, kind: 'match-rematch-intent', command });
     await settleTurns();
@@ -533,6 +646,13 @@ async function deliverSent(from: ArenaPage, to: ArenaPage | readonly ArenaPage[]
         }
     }
     await settleTurns();
+}
+
+/** Everything the sender sent since the last delivery is lost on its way. */
+function discardSent(from: ArenaPage): void {
+    for (const carrier of ['ws', 'rtc'] as const) {
+        from.delivered[carrier] = from.relay.page.sent[carrier].length;
+    }
 }
 
 /** Who hears what each sender sends. */
@@ -589,8 +709,11 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
     const { useArenaDirectorAppointment } = await import(
         '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/use-arena-director-appointment.ts'
     );
-    const { ArenaDirectorHandOverHolders } = await import(
-        '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-director-hand-over-holders.ts'
+    const { ArenaDirectorOfferAnswers } = await import(
+        '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-director-offer-answers.ts'
+    );
+    const { ArenaDirectorStateRecovery } = await import(
+        '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-director-state-recovery.ts'
     );
     vi.doUnmock('@shared-web/browser/rallar.ts');
     const arenaSnapshotRef: { current: ArenaSnapshot | undefined; } = { current: undefined };
@@ -598,7 +721,9 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
     const roomIdRef = { current: ROOM_REF.groupId as string | undefined };
     const network = new AbortController();
     const directorStatuses: RallarDirectorStatus[] = [];
-    const handOverHolders = new ArenaDirectorHandOverHolders();
+    const timers = createDefaultTimers();
+    const offerAnswers = new ArenaDirectorOfferAnswers();
+    const stateRecovery = new ArenaDirectorStateRecovery({ timers, answers: offerAnswers });
     const ignore = () => {};
     const stateInput = {
         setError: ignore,
@@ -616,10 +741,10 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
     const appointmentInput = {
         arenaMatchRef,
         arenaSnapshotRef,
-        handOverHolders,
+        offerAnswers,
         isCurrentNetworkGeneration: () => !network.signal.aborted,
         currentNetworkSignal: () => network.signal,
-        timers: createDefaultTimers(),
+        timers,
         networkGenerationRef: { current: 1 },
         roomIdRef,
         setDirectorAttempt: ignore,
@@ -643,7 +768,8 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
             nowMs: () => Date.now(),
             arenaMatchRef,
             arenaSnapshotRef,
-            handOverHolders,
+            offerAnswers,
+            stateRecovery,
             isCurrentNetworkGeneration: () => true,
             roomIdRef,
             setActiveEvent: ignore,

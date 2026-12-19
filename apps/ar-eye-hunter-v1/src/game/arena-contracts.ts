@@ -1,5 +1,6 @@
 import type {
     ArenaEvent,
+    ArenaSnapshot,
     EyeAttackAccepted,
     GAME_PROTOCOL,
     MatchEndedAccepted,
@@ -59,16 +60,6 @@ export interface AiDirectorProposal {
     readonly value: AiDirectorProposalValue;
     readonly accepted: boolean;
     readonly sentAtEpochMs: number;
-}
-
-/**
- * A director's call, before it hands its room over, for the players that hold its match: the match it holds and that
- * snapshot's revision (D1116 Q9).
- */
-export interface ArenaHandOverOffer {
-    readonly offerId: string;
-    readonly matchId: string;
-    readonly revision: number;
 }
 
 export interface RtcLaneStatus {
@@ -167,19 +158,24 @@ export type GameRealtimeMessage =
         event: ArenaEvent;
     }>
     | Readonly<{
+        /**
+         * A director's call for the arena each player page holds (D1116 Q9): before it hands its room over, and once
+         * it becomes the room's director.
+         */
         protocol: typeof GAME_PROTOCOL;
         kind: 'director-hand-over-offer';
-        offer: ArenaHandOverOffer;
+        offerId: string;
     }>
     | Readonly<{
-        /** A player's answer to the offer: it holds the offered match at `revision`, at least the offer's. */
+        /** A player page's answer to the offer: the arena it holds, `null` when it holds none of the room's. */
         protocol: typeof GAME_PROTOCOL;
-        kind: 'player-hand-over-holding';
+        kind: 'player-hand-over-answer';
         sessionId: string;
         offerId: string;
-        matchId: string;
-        revision: number;
+        snapshot: ArenaSnapshot | null;
     }>;
+
+export type ArenaHandOverAnswer = Extract<GameRealtimeMessage, Readonly<{ kind: 'player-hand-over-answer'; }>>;
 
 export type ArenaMatchLifecycleMessage = Extract<
     GameRealtimeMessage,
