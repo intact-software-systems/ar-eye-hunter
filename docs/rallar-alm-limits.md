@@ -757,11 +757,17 @@ who looks for it finds where it went.
 - **Closed by #1195.** At a browser session, a conversation whose record did not decode, damaged or
   written by a later version, stopped: its held copies were neither delivered nor told, each new
   copy was refused with `ALAdmissionCorruptionError`, the look reported the record every 3 s, the
-  eviction pass stopped at it, and the record outlived its end. A session now drops the record and
-  the copies held under it, tells the app once `conversation-broken` from after the last sequence
-  delivered or released, and delivers the next copy as a fresh start; the WS server still refuses.
-  Source: `al-session-unreadable-record.test.ts`. Ruled 2026-12-18: "Drop it and tell the app
-  (Recommended)".
+  eviction pass stopped at it, and on IndexedDB the record outlived its end. A session now drops the
+  record and the copies held under it, tells the app once `conversation-broken` from after the last
+  sequence delivered or released through the last copy it deleted, and delivers the next copy as a
+  fresh start; a copy at or below the broken position is refused as stale, as before the damage. The
+  WS server still refuses, past the row's end too. What is left: where the delivery progress ended
+  or does not decode, the notice starts at 1, over sequences the app may already have; the notices
+  the dropped record held untold are lost with it; the sender of a dropped held copy gets no
+  receipt; if no copy comes again nothing is told, and the broken record ends one ordering-track TTL
+  after the drop. Source: `al-session-unreadable-record.test.ts`; the
+  [inbound README](../packages/shared/alm/inbound/README.md). Ruled 2026-12-18: "Drop it and tell
+  the app (Recommended)".
 - **Closed by #1195.** At a browser session, an ordered track whose position rested on a sequence
   with no stored slot delivered nothing more: a held copy that expired at the top of a released
   run, a sequence a newer message of its `supersedenceKey` deleted, or a held copy that expired
