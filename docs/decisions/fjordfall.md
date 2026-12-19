@@ -168,3 +168,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ164](fjordfall/fj164.md#fj164) Keep deliberate edits and separate visitor worlds from temporary play — In force
 - [FJ165](fjordfall/fj165.md#fj165) Compare form and movement before adding authored art to The Magic of Playing — In force
 - [FJ166](fjordfall/fj166.md#fj166) Keep experiments separate and review contributed parts — In force
+- [FJ167](fjordfall/fj167.md#fj167) Test direct editing and world responses in one editable village — In force
