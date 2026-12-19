@@ -46,6 +46,7 @@ import {
     createPassThroughIndexedDbOperationObserver
 } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { readIndexedDbRequest, readIndexedDbTransaction } from '@shared/persistence/indexed-db-request.ts';
+import { IndexedDbTransactionTimings } from '@shared/persistence/indexed-db-transaction-timings.ts';
 import { IndexedDbConnection } from '@shared/persistence/open-indexed-db.ts';
 import {
     INDEXED_DB_QUEUE_CLEANUP_MAX_EXPIRED_TO_DELETE,
@@ -185,6 +186,23 @@ describe('browser canonical outbound cleanup', () => {
         expect(remaining.filter((row) => otherLive.keys.has(row.keyString))).toHaveLength(otherLive.keys.size);
     });
 
+    it('times its sweeps\' transactions on the AL database as the cleanup\'s, when the connect records them', async () => {
+        await admitForSession(`timed-${crypto.randomUUID()}`, 20);
+        const transactionTimings = new IndexedDbTransactionTimings({ nowMs: () => 0, capacity: 64, mainThreadDelay: undefined });
+
+        const stop = await initBrowserALRuntimeExpiryEviction({
+            currentScope: SCOPE,
+            storage: diagnosticsPorts.storage,
+            intervalMs: 60_000,
+            transactionTimings
+        });
+        stop();
+
+        const scopes = transactionTimings.summarize({ startMs: 0, endMs: 0, clockNowMs: 0 }).scopes;
+        expect(scopes.map((window) => window.owner)).toContain('cleanup');
+        expect(scopes.filter((window) => window.owner === 'cleanup').map((window) => window.mode)).toContain('readwrite');
+    });
+
     it('runs repeated timer eviction against the shared outbound work store', async () => {
         vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
         vi.setSystemTime(new Date('2030-08-01T00:00:00Z'));
@@ -192,7 +210,8 @@ describe('browser canonical outbound cleanup', () => {
         const stop = await initBrowserALRuntimeExpiryEviction({
             currentScope: SCOPE,
             storage: diagnosticsPorts.storage,
-            intervalMs: 10
+            intervalMs: 10,
+            transactionTimings: undefined
         });
         try {
             await vi.advanceTimersByTimeAsync(25);
