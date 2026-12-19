@@ -71,8 +71,8 @@ describe.each(BACKENDS)('outbound receipt keys over %s', (_name, createStores) =
             settlements: (fact) => settlements.push(fact)
         });
 
-        expect(await control.admit(createRelayAck('r1', 'ack-r1'), 'peer')).toEqual({ kind: 'committed' });
-        expect(await control.admit(createRelayAck('r2', 'ack-r2'), 'peer')).toEqual({ kind: 'committed' });
+        expect(await control.admit(createRelayAck('r1', 'ack-r1'), 'peer', undefined)).toEqual({ kind: 'committed' });
+        expect(await control.admit(createRelayAck('r2', 'ack-r2'), 'peer', undefined)).toEqual({ kind: 'committed' });
 
         expect(await stores.admissionStore.readReceiptState({ originPeerId: ORIGIN, msgId: MSG_ID }))
             .toMatchObject({ mode: 'receiver', expectedPeerIds: ['r1', 'r2'], ackedPeerIds: ['r1', 'r2'] });
@@ -90,7 +90,7 @@ describe.each(BACKENDS)('outbound receipt keys over %s', (_name, createStores) =
             complete: true
         });
 
-        expect(await control.admit(createRelayAck('r1', 'ack-r1-repeat'), 'peer')).toEqual({
+        expect(await control.admit(createRelayAck('r1', 'ack-r1-repeat'), 'peer', undefined)).toEqual({
             kind: 'duplicate',
             reason: 'AL control was already admitted; AL acknowledgement confirms a peer the receipt already counted'
         });
@@ -102,7 +102,7 @@ describe.each(BACKENDS)('outbound receipt keys over %s', (_name, createStores) =
         const control = createTestALOutboundControlAdmission({ ...stores, nowMs: Date.now, carrier: 'ws', recipientAuthentication: { kind: 'carrier' } });
 
         // A hop ACK names the hop itself; under `receiver` it is never a logical confirmation.
-        const hop = await control.admit(createRelayAck(RELAY, 'ack-hop'), 'peer');
+        const hop = await control.admit(createRelayAck(RELAY, 'ack-hop'), 'peer', undefined);
 
         expect(hop).toEqual({
             kind: 'rejected',
@@ -124,9 +124,9 @@ describe.each(BACKENDS)('outbound receipt keys over %s', (_name, createStores) =
             settlements: (fact) => settlements.push(fact)
         });
 
-        expect(await control.admit(createRelayAck('r1', 'ack-r1'), 'peer')).toEqual({ kind: 'committed' });
+        expect(await control.admit(createRelayAck('r1', 'ack-r1'), 'peer', undefined)).toEqual({ kind: 'committed' });
         // Not a duplicate control (another recipient), but it repeats the hop already counted: refused without a write.
-        expect(await control.admit(createRelayAck('r2', 'ack-r2'), 'peer')).toEqual({
+        expect(await control.admit(createRelayAck('r2', 'ack-r2'), 'peer', undefined)).toEqual({
             kind: 'duplicate',
             reason: expect.stringContaining(ALREADY_COUNTED)
         });
@@ -143,13 +143,13 @@ describe.each(BACKENDS)('outbound receipt keys over %s', (_name, createStores) =
         await seedObligation(stores.admissionStore, { mode: 'receiver', expectedPeerIds: ['r1', 'r2'] });
         const control = createTestALOutboundControlAdmission({ ...stores, nowMs: Date.now, carrier: 'ws', recipientAuthentication: { kind: 'carrier' } });
 
-        expect(await control.admit(createRelayAck('r1', 'ack-r1'), 'peer')).toEqual({ kind: 'committed' });
+        expect(await control.admit(createRelayAck('r1', 'ack-r1'), 'peer', undefined)).toEqual({ kind: 'committed' });
         // Another relay's ACK for `r1` is not a duplicate by key, but it repeats `r1`, already counted.
-        expect(await control.admit(createRelayAck('r1', 'ack-r1-other-relay', 'other-relay'), 'peer')).toEqual({
+        expect(await control.admit(createRelayAck('r1', 'ack-r1-other-relay', 'other-relay'), 'peer', undefined)).toEqual({
             kind: 'duplicate',
             reason: expect.stringContaining(ALREADY_COUNTED)
         });
-        expect(await control.admit(createRelayAck('r2', 'ack-r2'), 'peer')).toEqual({ kind: 'committed' });
+        expect(await control.admit(createRelayAck('r2', 'ack-r2'), 'peer', undefined)).toEqual({ kind: 'committed' });
     });
 
     it('keeps two origins\' pending rows for one msgId apart in one namespace', async () => {

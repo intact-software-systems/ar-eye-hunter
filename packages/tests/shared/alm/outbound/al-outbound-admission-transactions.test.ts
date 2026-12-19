@@ -452,7 +452,7 @@ it('reads a control decision surface from one readonly transaction before its wr
     );
 
     const recorded = recordIndexedDbTransactions();
-    expect((await control.admit(ack, 'peer')).kind).toBe('committed');
+    expect((await control.admit(ack, 'peer', undefined)).kind).toBe('committed');
 
     // Its decision surface, then the commit.
     expect(recorded.modes()).toEqual(OBSERVING_ADMISSION_TRANSACTIONS);

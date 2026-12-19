@@ -1162,5 +1162,6 @@ sentence, or the question); its status.
 - [D1106](alm/d962-onwards.md#d1106): At the WS server, a held copy whose stated predecessor the release already passed waits forever: how should this be handled? Status: In force.
 - [D1107](alm/d962-onwards.md#d1107): T17: one un-numbered `retransmit` repair request is charged twice when its hint runs again across a layout change: where does the second charge come from, and what is the rule, and what bounds the uncharged resends? Status: In force.
 - [D1110](alm/d962-onwards.md#d1110): How do the queue stores order RESERVED rows by lease end, and what does the browser store's reclaim need so that a real browser does not refuse it? Status: In force.
-- [D1111](alm/d962-onwards.md#d1111): How do database deadlines affect the holder lease and loss detection? Status: In force; amended by D1112.
-- [D1112](alm/d962-onwards.md#d1112): Should the holder lease depend on an application database deadline? Status: In force.
+- [D1111](alm/d962-onwards.md#d1111): A not-yet-in-sync NACK's retry is lost when a same-sender commit lands between the NACK's commit and the retry's schedule: should the NACK and its retry commit together? Status: In force.
+- [D1112](alm/d962-onwards.md#d1112): How do database deadlines affect the holder lease and loss detection? Status: In force; amended by D1113.
+- [D1113](alm/d962-onwards.md#d1113): Should the holder lease depend on an application database deadline? Status: In force.

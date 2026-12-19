@@ -26,17 +26,17 @@ import {
     toALOutboundMessageOwnerKey,
     toALOutboundNotYetInSyncRetryKey,
     toALOutboundOriginMessageKey,
-    toALOutboundRepairAttemptKey,
-    toALOutboundVersionKey
+    toALOutboundRepairAttemptKey
 } from '../admission/al-outbound-admission-keys.ts';
 import type { ALOutboundAdmissionMutations } from '../admission/al-outbound-admission-mutations.ts';
 import type { ALOutboundAdmissionReads } from '../admission/al-outbound-admission-reads.ts';
-import type {
-    ALOutboundDurableEffectWrite,
-    ALOutboundNotYetInSyncRetrySchedule,
-    ALOutboundNotYetInSyncRetryScheduleResult
-} from '../admission/al-outbound-admission-store.ts';
+import type { ALOutboundDurableEffectWrite } from '../admission/al-outbound-admission-store.ts';
 import { decodeALOutboundNotYetInSyncRetry } from '../admission/al-outbound-admission-validation.ts';
+import {
+    ALOutboundFenceConflictError,
+    resolveALOutboundCommitFence,
+    type ALOutboundCommitConflictTally
+} from '../admission/commit-fences/al-outbound-commit-conflicts.ts';
 import type {
     ALOutboundMessageRuntime,
     ALOutboundSettlementEmitter
@@ -56,7 +56,11 @@ import {
     type ALControlAdmissionRead,
     type ALOutboundControlSource
 } from '../compute-al-outbound-control-admission.ts';
-import { toALOutboundEffectId } from '../to-al-outbound-effect-id.ts';
+import {
+    toALOutboundNotYetInSyncExhaustedFacts,
+    type ALOutboundNotYetInSyncRetryPolicy,
+    type ALOutboundNotYetInSyncRetryRead
+} from '../repair-budget/compute-al-outbound-not-yet-in-sync-retry.ts';
 import { validateALOutboundControlAdmission } from '../validate-al-outbound-control-admission.ts';
 import {
     readsALOutboundCanonicalRepairFacts,
@@ -79,6 +83,11 @@ export interface ALOutboundPendingControl {
     readonly expiresAtMs: number;
 }
 
+/** A control as it arrived, with the not-yet-in-sync retry its repair admission read that it owes. */
+interface ALOutboundControlArrival extends Pick<ALControlAdmissionRead, 'parsed' | 'source'> {
+    readonly notYetInSyncRetryPolicy: ALOutboundNotYetInSyncRetryPolicy | undefined;
+}
+
 export interface CreateALOutboundControlAdmissionInput<TPrepared> {
     readonly clock: ALOutboundMessageRuntime.Clock;
     readonly backend: ALAdmissionWorkBackend;
@@ -99,6 +108,8 @@ export interface CreateALOutboundControlAdmissionInput<TPrepared> {
     readonly recipientAuthentication: ALOutboundRecipientAuthentication;
     /** This owner's own peer when it relays others' copies; undefined when it never relays. */
     readonly relayPeerId: string | undefined;
+    /** Where the store pair counts its lost writes: this admission's count there too. */
+    readonly commitConflicts: ALOutboundCommitConflictTally;
 }
 
 /**
@@ -125,6 +136,7 @@ export class ALOutboundControlAdmission<TPrepared> {
     private readonly hopPeerIds: readonly string[] | undefined;
     private readonly recipientAuthentication: ALOutboundRecipientAuthentication;
     private readonly relayPeerId: string | undefined;
+    private readonly commitConflicts: ALOutboundCommitConflictTally;
 
     constructor(input: CreateALOutboundControlAdmissionInput<TPrepared>) {
         this.clock = input.clock;
@@ -141,18 +153,24 @@ export class ALOutboundControlAdmission<TPrepared> {
         this.hopPeerIds = input.hopPeerIds;
         this.recipientAuthentication = input.recipientAuthentication;
         this.relayPeerId = input.relayPeerId;
+        this.commitConflicts = input.commitConflicts;
     }
 
     /**
      * Up to `AL_OUTBOUND_COMMIT_ATTEMPTS` attempts, each a fresh read, compute, validate and conditional write; the
-     * recipient proof is read once, for the arrival. The control parks only once every attempt lost its commit.
+     * recipient proof is read once, for the arrival. The control parks only once every attempt lost its commit. A
+     * not-yet-in-sync NACK that owes a retry commits it with the NACK, so the two land or fail as one.
      */
-    async admit(msg: ALMessage, source: ALOutboundControlSource): Promise<ALOutboundControlAdmissionResult> {
+    async admit(
+        msg: ALMessage,
+        source: ALOutboundControlSource,
+        notYetInSyncRetryPolicy: ALOutboundNotYetInSyncRetryPolicy | undefined
+    ): Promise<ALOutboundControlAdmissionResult> {
         const decoded = decodeALPeerControlMessage(msg);
         if (decoded.left) {
             return { kind: 'not-handled' };
         }
-        const arrival = { parsed: decoded.right!, source };
+        const arrival: ALOutboundControlArrival = { parsed: decoded.right!, source, notYetInSyncRetryPolicy };
         let surface = await this.readControlAdmission({ ...arrival, nowMs: this.clock.nowMs() });
         const recipientProof = await this.readRecipientProof(surface);
         for (let attempt = 1; attempt < AL_OUTBOUND_COMMIT_ATTEMPTS; attempt += 1) {
@@ -192,9 +210,7 @@ export class ALOutboundControlAdmission<TPrepared> {
             return toALOutboundRefusedControlAdmission(issues, read.recipientProof);
         }
         const effects = this.effectStore.computeEffects(
-            await this.backend.readWithin((session) =>
-                this.effectStore.readEffects(session, computed.repairEffect ? [computed.repairEffect] : [])
-            ),
+            await this.backend.readWithin((session) => this.effectStore.readEffects(session, toEffectWrites(computed))),
             read.nowMs
         );
         const workIssues = this.effectStore.validateEffects(effects);
@@ -204,13 +220,18 @@ export class ALOutboundControlAdmission<TPrepared> {
         if (!await this.writeControlAdmission(computed, effects)) {
             return 'conflict';
         }
-        for (const settlement of toALOutboundControlSettlements(computed, msg.id.traceId)) {
+        for (
+            const settlement of [
+                ...toALOutboundControlSettlements(computed, msg.id.traceId),
+                ...toALOutboundNotYetInSyncExhaustedFacts(computed.notYetInSyncRetry, read.targetMsgId, msg.id.traceId)
+            ]
+        ) {
             this.settlements(settlement);
         }
         return { kind: 'committed' };
     }
 
-    /** The accepted control and the repair it forwards commit together; a conflict writes nothing. */
+    /** The accepted control, the repair it forwards and the retry it owes commit together; a conflict writes nothing. */
     private async writeControlAdmission(
         computed: ALControlAdmissionCandidate,
         effects: readonly ALOutboundEffectCandidate<TPrepared>[]
@@ -218,10 +239,13 @@ export class ALOutboundControlAdmission<TPrepared> {
         try {
             return await this.backend.write(async (tx) => {
                 if (!await this.hasCurrentControlFence(tx, computed)) {
-                    throw new ALAdmissionBackendConflictError('AL control message moved before its commit');
+                    throw new ALOutboundFenceConflictError(
+                        'message-version',
+                        'AL control message moved before its commit'
+                    );
                 }
                 if ((await this.effectStore.readObservedWorkIssues(tx, effects)).length > 0) {
-                    throw new ALAdmissionBackendConflictError('AL control work moved before its commit');
+                    throw new ALOutboundFenceConflictError('observed-work', 'AL control work moved before its commit');
                 }
                 this.effectStore.writeEffects(tx, effects);
                 await this.applyControlAdmission(tx, computed);
@@ -230,118 +254,41 @@ export class ALOutboundControlAdmission<TPrepared> {
         }
         catch (error) {
             if (error instanceof ALAdmissionBackendConflictError) {
+                this.commitConflicts.record('control-admission', resolveALOutboundCommitFence(error));
                 return false;
             }
             throw error;
         }
     }
 
-    async scheduleNotYetInSyncRetry(
-        schedule: ALOutboundNotYetInSyncRetrySchedule
-    ): Promise<ALOutboundNotYetInSyncRetryScheduleResult> {
-        const nowMs = this.clock.nowMs();
-        const pending = await this.readPendingRetry(schedule.msgId);
-        if (pending !== undefined) {
-            return { status: 'pending', retryAtMs: pending };
-        }
-        const attempts = (await this.readRetryRecord(schedule.msgId))?.attempts ?? 0;
-        if (attempts >= schedule.maxAttempts) {
-            return { status: 'exhausted' };
-        }
-        return await this.commitRetrySchedule(schedule, {
-            effectId: toALOutboundEffectId(['nack-retry', schedule.msgId, 'not-yet-in-sync', attempts + 1]),
-            retryAtMs: schedule.retryAtMs,
-            expireAtTimestamp: schedule.expireAtTimestamp,
-            payload: { kind: 'nack-retry', msgId: schedule.msgId, reason: 'not-yet-in-sync' }
-        }, attempts + 1);
-    }
-
-    private async commitRetrySchedule(
-        schedule: ALOutboundNotYetInSyncRetrySchedule,
-        effect: ALOutboundDurableEffectWrite<TPrepared>,
-        attempts: number
-    ): Promise<ALOutboundNotYetInSyncRetryScheduleResult> {
-        const nowMs = this.clock.nowMs();
-        const candidates = this.effectStore.computeEffects(
-            await this.backend.readWithin((session) => this.effectStore.readEffects(session, [effect])),
-            nowMs
-        );
-        const issues = this.effectStore.validateEffects(candidates);
-        if (issues.length > 0) {
-            throw new ALAdmissionCorruptionError(
-                effect.effectId,
-                new TypeError(issues.map((issue) => issue.message).join('; '))
-            );
-        }
-        const expireAt = schedule.expireAtTimestamp ?? nowMs + this.retention.repairAttemptTtlMs;
-        if (expireAt <= this.clock.nowMs()) {
-            return { status: 'exhausted' };
-        }
-        try {
-            return await this.backend.write(async (tx) => {
-                const versionKey = toALOutboundVersionKey(this.namespace, schedule.senderId);
-                const current = await this.reads.readClientRecord(tx, schedule.senderId);
-                if (current?.version !== schedule.expectedVersion) {
-                    throw new ALAdmissionBackendConflictError('AL retry sender version moved before its commit');
-                }
-                if ((await this.effectStore.readObservedWorkIssues(tx, candidates)).length > 0) {
-                    throw new ALAdmissionBackendConflictError('AL retry work moved before its commit');
-                }
-                if (expireAt <= this.clock.nowMs()) {
-                    return { status: 'exhausted' };
-                }
-                this.effectStore.writeEffects(tx, candidates);
-                await tx.set(
-                    toALOutboundNotYetInSyncRetryKey(this.namespace, schedule.msgId),
-                    { msgId: schedule.msgId, attempts, pendingEffectId: effect.effectId },
-                    expireAt
-                );
-                await tx.setFence(
-                    versionKey,
-                    { senderId: schedule.senderId, version: (schedule.expectedVersion ?? 0) + 1 },
-                    nowMs + this.retention.versionTtlMs
-                );
-                return { status: 'scheduled', retryAtMs: schedule.retryAtMs };
-            });
-        }
-        catch (error) {
-            if (error instanceof ALAdmissionBackendConflictError) {
-                return { status: 'conflict' };
-            }
-            throw error;
-        }
-    }
-
-    private async readRetryRecord(msgId: string) {
-        return await this.backend.read(
-            toALOutboundNotYetInSyncRetryKey(this.namespace, msgId),
-            (value) => decodeALOutboundNotYetInSyncRetry(value, msgId)
-        );
-    }
-
-    /** An already-scheduled retry answers with its own readiness; a stale record schedules again. */
-    private async readPendingRetry(msgId: string): Promise<number | undefined> {
-        const retry = await this.readRetryRecord(msgId);
-        const existing = retry
-            ? await this.backend.workQueue.getItem(toALOutboundWorkKey(this.namespace, retry.pendingEffectId))
+    /**
+     * The retry record of a NACK that owes a retry, and whether the retry it counts still waits to run: read beside the
+     * message's version, which every commit that writes the record moves.
+     */
+    private async readNotYetInSyncRetry(
+        session: ALAdmissionReadSession,
+        msgId: string,
+        policy: ALOutboundNotYetInSyncRetryPolicy
+    ): Promise<ALOutboundNotYetInSyncRetryRead> {
+        const key = toALOutboundNotYetInSyncRetryKey(this.namespace, msgId);
+        const recorded = await session.read(key, (value) => decodeALOutboundNotYetInSyncRetry(value, msgId));
+        const existing = recorded
+            ? await session.readWork(toALOutboundWorkKey(this.namespace, recorded.pendingEffectId))
             : undefined;
         if (existing === undefined || !isPendingALOutboundWork(existing)) {
-            return undefined;
+            return { policy, recorded, pending: false };
         }
         const work = await this.effectStore.readWorkSnapshot(existing, undefined);
         if (work.payload.kind !== 'nack-retry' || work.payload.msgId !== msgId) {
-            throw new ALAdmissionCorruptionError(
-                toALOutboundNotYetInSyncRetryKey(this.namespace, msgId),
-                new TypeError('Persisted retry points to another effect')
-            );
+            throw new ALAdmissionCorruptionError(key, new TypeError('Persisted retry points to another effect'));
         }
-        return work.retryAtMs;
+        return { policy, recorded, pending: true };
     }
 
     private async readControlAdmission(
-        arrival: Pick<ALControlAdmissionRead, 'parsed' | 'source' | 'nowMs'>
+        arrival: ALOutboundControlArrival & Pick<ALControlAdmissionRead, 'nowMs'>
     ): Promise<Omit<ALControlAdmissionRead, 'recipientProof'>> {
-        const { parsed, source, nowMs } = arrival;
+        const { parsed, source, nowMs, notYetInSyncRetryPolicy } = arrival;
         const targetMsgId = controlTargetMsgId(parsed);
         // The owner key gates the rest of the surface, so this callback awaits inside itself and
         // spends a microtask turn a chain handed the session directly would not. A control
@@ -368,7 +315,10 @@ export class ALOutboundControlAdmission<TPrepared> {
                 owner,
                 ...ownerSurface,
                 ...await this.readSentSurface(session, parsed, ownerSurface.pending),
-                ...await this.readControlHistories(session, parsed, targetMsgId)
+                ...await this.readControlHistories(session, parsed, targetMsgId),
+                notYetInSyncRetry: notYetInSyncRetryPolicy === undefined
+                    ? undefined
+                    : await this.readNotYetInSyncRetry(session, targetMsgId, notYetInSyncRetryPolicy)
             };
         });
     }
@@ -452,6 +402,14 @@ export class ALOutboundControlAdmission<TPrepared> {
             await tx.remove(toALOutboundFirstHopWaitKey(this.namespace, read.targetMsgId));
         }
         await writeALOutboundWorkCompletions(tx, this.namespace, candidate.endedTimeoutEffectIds);
+        const retry = candidate.notYetInSyncRetry;
+        if (retry.kind === 'schedule') {
+            await tx.set(
+                toALOutboundNotYetInSyncRetryKey(this.namespace, read.targetMsgId),
+                retry.record,
+                retry.recordExpireAtTimestamp
+            );
+        }
         await this.mutations.writeMessageVersion(tx, candidate.messageFence!, read.nowMs);
     }
 
@@ -508,4 +466,15 @@ export class ALOutboundControlAdmission<TPrepared> {
         }));
         return await readALOutboundParkedControlAnswer(this.effectStore, retained, pending);
     }
+}
+
+/** The work the control's commit writes: the repair it forwards and the not-yet-in-sync retry it owes. */
+function toEffectWrites<TPrepared>(
+    computed: ALControlAdmissionCandidate
+): readonly ALOutboundDurableEffectWrite<TPrepared>[] {
+    const retry = computed.notYetInSyncRetry;
+    return [
+        ...(computed.repairEffect ? [computed.repairEffect] : []),
+        ...(retry.kind === 'schedule' ? [retry.effect] : [])
+    ];
 }

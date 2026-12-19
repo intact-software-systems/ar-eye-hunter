@@ -11,15 +11,10 @@ import type { ALStoreDurability } from '../../../al-contracts/al-policy.ts';
 import type { ALReadyable, ALSeqRange } from '../../../al-contracts/al-runtime.ts';
 import type { StateScope } from '../../../api/state-types.ts';
 import { PersistenceWriteExpiredError } from '../../../persistence/persistence-write-deadline.ts';
-import { hasSameResourceEntryValue } from '../../../queuebox/resource-entry-observations.ts';
 import { toKeyAsString, type Key, type ResourceEntry } from '../../../queuebox/ResourceEntry.ts';
 import { settleAllInOrder } from '../../../resilience/settle-all-in-order.ts';
 import { ALAdmissionCorruptionError } from '../../al-admission-decoder.ts';
-import type {
-    ALAdmissionReadSession,
-    ALAdmissionWorkBackend,
-    ALAdmissionWorkWriteContext
-} from '../../al-admission-work-backend.ts';
+import type { ALAdmissionReadSession, ALAdmissionWorkBackend } from '../../al-admission-work-backend.ts';
 import type {
     ALOutboundPendingAckSnapshot,
     ALOutboundRepairAttemptSnapshot,
@@ -96,6 +91,12 @@ import {
 } from './al-outbound-canonical-fact-writes.ts';
 import type { ALOutboundCapturedPolicyTiming } from './al-outbound-captured-policy-timing.ts';
 import { ALOutboundDecisionReadSession } from './al-outbound-decision-read-session.ts';
+import {
+    ALOutboundCommitConflictTally,
+    resolveALOutboundCommitFence,
+    type ALOutboundCommitConflictCount
+} from './commit-fences/al-outbound-commit-conflicts.ts';
+import { readALOutboundCurrentCommitFences } from './commit-fences/read-al-outbound-current-commit-fences.ts';
 import { readALOutboundSendGuards, type ALOutboundSendGuards } from './read-al-outbound-send-guards.ts';
 import type {
     ALOutboundRoomSentFloorChange,
@@ -248,7 +249,7 @@ export interface ALOutboundObservedDecision<TPrepared, TDecision> {
     readonly observation: ALOutboundCommitObservation<TPrepared> | undefined;
 }
 
-interface ALOutboundCommitCandidate<TPrepared> {
+export interface ALOutboundCommitCandidate<TPrepared> {
     readonly executionExpiresAtMs: number | null;
     readonly bundle: ALOutboundCommitBundle<TPrepared>;
     readonly effects: readonly ALOutboundEffectCandidate<TPrepared>[];
@@ -481,20 +482,6 @@ export interface ALOutboundCommitBundle<TPrepared> {
     readonly endedSends: readonly ALOutboundEndedSend[];
 }
 
-export interface ALOutboundNotYetInSyncRetrySchedule {
-    readonly senderId: string;
-    readonly expectedVersion: number | undefined;
-    readonly msgId: string;
-    readonly maxAttempts: number;
-    readonly expireAtTimestamp: number | undefined;
-    readonly retryAtMs: number;
-}
-
-export type ALOutboundNotYetInSyncRetryScheduleResult =
-    | Readonly<{ status: 'scheduled'; retryAtMs: number; }>
-    | Readonly<{ status: 'pending'; retryAtMs: number; }>
-    | Readonly<{ status: 'exhausted'; }>
-    | Readonly<{ status: 'conflict'; }>;
 /**
  * Every member is a function property rather than a method so `TPrepared` stays invariant: a store
  * built for one prepared contract must not satisfy a consumer that expects another.
@@ -523,6 +510,12 @@ export interface ALOutboundAdmissionStore<TPrepared> extends ALReadyable {
 
     /** Admission-store read round trips issued so far, so a commit can report its own read cost. */
     readonly getReadOperationCount: () => number;
+
+    /**
+     * The conditional writes of this store pair, and of the control admission it builds, that lost so far, by write and
+     * fence, so a run or a drain can state the conflicts its commits hid behind `conflict`.
+     */
+    readonly getCommitConflictCounts: () => readonly ALOutboundCommitConflictCount[];
 
     readonly readRepairMessage: (
         msgId: string,
@@ -683,6 +676,7 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
     private readonly mutations: ALOutboundAdmissionMutations;
     private readonly decodePrepared: ALOutboundPreparedMessageDecoder<TPrepared>;
     private readonly capturedPolicyTiming: ALOutboundCapturedPolicyTiming | undefined;
+    private readonly commitConflicts = new ALOutboundCommitConflictTally();
 
     constructor(input: ALOutboundPairAdmissionStoreInput<TPrepared>) {
         this.namespace = input.namespace;
@@ -745,8 +739,13 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
             mutations: this.mutations,
             namespace: this.namespace,
             retention: this.retention,
-            durability: this.durability
+            durability: this.durability,
+            commitConflicts: this.commitConflicts
         });
+    }
+
+    getCommitConflictCounts(): readonly ALOutboundCommitConflictCount[] {
+        return this.commitConflicts.getCounts();
     }
 
     getReadOperationCount(): number {
@@ -1018,6 +1017,7 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
             return 'expired';
         }
         if (hasSharedALOutboundGroupWrite(candidates)) {
+            this.commitConflicts.record('bundle', 'shared-write');
             return 'conflict';
         }
         return await this.writeCommit(candidates, nowMs);
@@ -1089,7 +1089,11 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
                     return 'expired';
                 }
                 const [, canonicalSlots] = await Promise.all([
-                    this.assertCurrentCommitFence(tx, candidates),
+                    readALOutboundCurrentCommitFences(tx, candidates, {
+                        reads: this.reads,
+                        effectStore: this.effectStore,
+                        mutations: this.mutations
+                    }),
                     readALOutboundCanonicalFactSlots(tx, canonicalWrites)
                 ]);
                 if (
@@ -1120,6 +1124,7 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
                 return 'expired';
             }
             if (error instanceof ALAdmissionBackendConflictError) {
+                this.commitConflicts.record('bundle', resolveALOutboundCommitFence(error));
                 return 'conflict';
             }
             throw error;
@@ -1133,63 +1138,6 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
                 bundle.canonicalEntry.audit.expiryTs.epochMilliseconds <= eligibilityAtMs) ||
             effects.some((effect) => effect.entry.audit.expiryTs.epochMilliseconds <= eligibilityAtMs)
         );
-    }
-
-    /**
-     * Every fence the commit owes, re-read inside the write and all at once: the one sender version of
-     * the group when the group fences it, then the fences of each bundle. That version decides first and
-     * the bundles in order after it, so the read order never changes which fence leaves the write.
-     */
-    private async assertCurrentCommitFence(
-        tx: ALAdmissionWorkWriteContext,
-        candidates: readonly ALOutboundCommitCandidate<TPrepared>[]
-    ): Promise<void> {
-        const { senderId, expectedVersion, fencesSender } = candidates[0]!.bundle;
-        const [current, bundleFences] = await Promise.all([
-            fencesSender ? this.reads.readClientRecord(tx, senderId) : undefined,
-            Promise.all(candidates.map((candidate) => this.readBundleFenceError(tx, candidate)))
-        ]);
-        if (fencesSender && current?.version !== expectedVersion) {
-            throw new ALAdmissionBackendConflictError('Outbound sender version changed');
-        }
-        const failed = bundleFences.find((error) => error !== undefined);
-        if (failed !== undefined) {
-            throw failed;
-        }
-    }
-
-    /** One bundle's message version, pending row, observed effect and ended send rows, guarded rows and identity. */
-    private async readBundleFenceError(
-        tx: ALAdmissionWorkWriteContext,
-        candidate: ALOutboundCommitCandidate<TPrepared>
-    ): Promise<Error | undefined> {
-        const { bundle, effects, mutations } = candidate;
-        const [messageVersion, pending, effectIssues, endedSendIssues, guardConflict, identityConflict] = await Promise
-            .all([
-                this.reads.readMessageVersion(tx, bundle.message),
-                bundle.pendingAdmission ? tx.readWork(bundle.pendingAdmission.key) : undefined,
-                this.effectStore.readObservedWorkIssues(tx, effects),
-                this.effectStore.readEndedSendIssues(tx, bundle.endedSends),
-                this.mutations.readGuardConflict(tx, mutations),
-                this.mutations.readMessageIdentityConflict(tx, bundle.mutations)
-            ]);
-        if (messageVersion?.version !== bundle.message.expectedVersion) {
-            return new ALAdmissionBackendConflictError('Outbound message version changed');
-        }
-        if (bundle.pendingAdmission && (!pending || !hasSameResourceEntryValue(pending, bundle.pendingAdmission))) {
-            return new ALAdmissionBackendConflictError('Outbound pending admission changed');
-        }
-        const issues = [...effectIssues, ...endedSendIssues];
-        if (issues.length > 0) {
-            return new ALAdmissionBackendConflictError(issues.map((issue) => issue.message).join('; '));
-        }
-        const fenced = guardConflict ?? identityConflict;
-        if (fenced === undefined) {
-            return undefined;
-        }
-        return fenced.kind === 'conflict'
-            ? new ALAdmissionBackendConflictError(fenced.message)
-            : new ALAdmissionCorruptionError(fenced.key, new TypeError(fenced.message));
     }
 
     async retainPendingAdmission(

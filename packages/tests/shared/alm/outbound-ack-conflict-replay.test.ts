@@ -135,7 +135,7 @@ it.each(
                 carrier: 'rtc'
             })
         );
-        expect(await control.admit(ack, 'peer')).toEqual({ kind: 'pending-control' });
+        expect(await control.admit(ack, 'peer', undefined)).toEqual({ kind: 'pending-control' });
         const page = await workQueue.readWorkPage({
             typeId: toALOutboundWorkType(admissionStore.namespace),
             status: EntityStatus.NEW,
@@ -188,20 +188,22 @@ it.each(
 );
 
 // A peer ACK and a server receipt each park on their third lost commit; each further one is a replay's in the batch.
+// `replayLosses` is what each replay run lost; a run that lost all three of its attempts answers `retry`.
 it.each(
     [
-        { path: 'peer ACK', lostCommits: 3, state: 'acknowledged', confirmed: ['receiver'], replayRuns: [1] },
-        { path: 'peer ACK', lostCommits: 7, state: 'acknowledged', confirmed: ['receiver'], replayRuns: [1, 2] },
+        { path: 'peer ACK', lostCommits: 3, state: 'acknowledged', confirmed: ['receiver'], replayLosses: [0] },
+        { path: 'peer ACK', lostCommits: 7, state: 'acknowledged', confirmed: ['receiver'], replayLosses: [3, 1] },
         // Its three runs of three attempts spent, the replay's retry waits for the batch's release.
-        { path: 'peer ACK', lostCommits: 12, state: 'transport-accepted', confirmed: [], replayRuns: [1, 2, 3] },
-        { path: 'server receipt', lostCommits: 3, state: 'acknowledged', confirmed: ['receiver'], replayRuns: [1] },
-        { path: 'server receipt', lostCommits: 5, state: 'acknowledged', confirmed: ['receiver'], replayRuns: [1] },
+        { path: 'peer ACK', lostCommits: 12, state: 'transport-accepted', confirmed: [], replayLosses: [3, 3, 3] },
+        { path: 'server receipt', lostCommits: 3, state: 'acknowledged', confirmed: ['receiver'], replayLosses: [0] },
+        { path: 'server receipt', lostCommits: 5, state: 'acknowledged', confirmed: ['receiver'], replayLosses: [2] },
         // Each run makes three attempts: the first replay loses all of its own and the batch runs it again.
-        { path: 'server receipt', lostCommits: 7, state: 'acknowledged', confirmed: ['receiver'], replayRuns: [1, 2] }
+        { path: 'server receipt', lostCommits: 7, state: 'acknowledged', confirmed: ['receiver'], replayLosses: [3, 1] }
     ] as const
 )(
     'reads a parked $path that lost $lostCommits commits as $state when the claim queued behind the in-flight one starts',
-    async ({ path, lostCommits, state, confirmed, replayRuns }) => {
+    async ({ path, lostCommits, state, confirmed, replayLosses }) => {
+        const replayRuns = replayLosses.map((_, index) => index + 1);
         const nowMs = 10_000;
         const clock = () => nowMs;
         vi.spyOn(Date, 'now').mockImplementation(clock);
@@ -287,6 +289,18 @@ it.each(
         const replays = drain?.kind === 'effect-drain' ? drain.claims.filter(isReplay) : [];
         expect(new Set(replays.map((claim) => claim.effectId)).size).toBe(1);
         expect(replays.map(({ expedited, run }) => ({ expedited, run }))).toEqual(replayRuns.map((run) => ({ expedited: true, run })));
+        // Each run states what it answered and the fence its lost commits lost on: the message's own version, through
+        // the peer control's admission or the receipt's bundle commit; the drain states every loss of the store so far.
+        const write = path === 'peer ACK' ? 'control-admission' : 'bundle';
+        expect(replays.map(({ outcome, retryReason, commitConflicts }) => ({ outcome, retryReason, commitConflicts })))
+            .toEqual(replayLosses.map((lost) => ({
+                outcome: lost === 3 ? 'retry' : 'completed',
+                retryReason: lost === 3 ? 'retry' : 'none',
+                commitConflicts: lost === 0 ? [] : [{ write, fence: 'message-version', count: lost }]
+            })));
+        expect(drain?.kind === 'effect-drain' ? drain.commitConflicts : undefined).toEqual([
+            { write, fence: 'message-version', count: lostCommits }
+        ]);
         // The parked admission states itself direct; each run of its replay in the batch states itself expedited.
         const parkedMsgId = path === 'peer ACK' ? 'ack' : 'receipt';
         const admissions = diagnostics.slice(0, drainIndex).flatMap((event) =>

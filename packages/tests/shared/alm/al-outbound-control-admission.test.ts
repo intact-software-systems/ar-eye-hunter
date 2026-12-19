@@ -39,6 +39,7 @@ import type {
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { decodeALOutboundTransportMessage, type ALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import {
+    computeALOutboundWorkEntry,
     decodeALOutboundWorkEntry,
     toALOutboundWorkType
 } from '@shared/alm/outbound/al-outbound-work-entry.ts';
@@ -111,7 +112,7 @@ describe('outbound control admission identity', () => {
         const { admissionStore, workQueue, control, state } = createFixture();
         const untracked = controlMessage(type);
 
-        expect((await control.admit(untracked, 'peer')).kind).toBe('rejected');
+        expect((await control.admit(untracked, 'peer', undefined)).kind).toBe('rejected');
         expect(state.data.size).toBe(0);
         expect(await readRetainedWork(admissionStore, workQueue)).toEqual([]);
     });
@@ -185,7 +186,7 @@ describe('outbound control admission identity', () => {
                 : newALRepairControlMessage(id, { ...common, ...ordering, msgId, reason: 'missing-seq', gapRequestNumber: 1 });
             const before = [...state.data];
             const wrongRoute = { ...accepted, route: { ...accepted.route, resourceId: 'another-locator' } };
-            expect((await control.admit(wrongRoute, 'peer')).kind).toBe('not-handled');
+            expect((await control.admit(wrongRoute, 'peer', undefined)).kind).toBe('not-handled');
             const wrongIdentity = {
                 ...accepted,
                 payload: {
@@ -196,7 +197,7 @@ describe('outbound control admission identity', () => {
                     })
                 }
             };
-            expect((await control.admit(wrongIdentity, 'peer')).kind).toBe('not-handled');
+            expect((await control.admit(wrongIdentity, 'peer', undefined)).kind).toBe('not-handled');
             const unknownIdentity = {
                 ...wrongIdentity,
                 route: toStrictAppInboxQueueKey({
@@ -205,7 +206,7 @@ describe('outbound control admission identity', () => {
                     contextId: 'sender'
                 })
             };
-            expect((await control.admit(unknownIdentity, 'peer')).kind).toBe('rejected');
+            expect((await control.admit(unknownIdentity, 'peer', undefined)).kind).toBe('rejected');
             if (type !== 'ack') {
                 const wrongOrdering = {
                     ...accepted,
@@ -217,7 +218,7 @@ describe('outbound control admission identity', () => {
                         })
                     }
                 };
-                expect((await control.admit(wrongOrdering, 'peer')).kind).toBe('rejected');
+                expect((await control.admit(wrongOrdering, 'peer', undefined)).kind).toBe('rejected');
             }
             const oversized = {
                 ...accepted,
@@ -229,10 +230,10 @@ describe('outbound control admission identity', () => {
                     })
                 }
             };
-            expect((await control.admit(oversized, 'peer')).kind).toBe('not-handled');
+            expect((await control.admit(oversized, 'peer', undefined)).kind).toBe('not-handled');
             expect([...state.data]).toEqual(before);
 
-            expect(await control.admit(accepted, 'peer')).toEqual({ kind: 'committed' });
+            expect(await control.admit(accepted, 'peer', undefined)).toEqual({ kind: 'committed' });
             if (type === 'ack') {
                 expect(await admissionStore.readPendingAck({ originPeerId: 'sender', msgId })).toBeUndefined();
             }
@@ -254,16 +255,16 @@ describe('outbound control admission identity', () => {
         const { admissionStore, control, state } = createFixture();
         await seedDirectObligation(admissionStore);
         const baseline = [...state.data];
-        expect((await control.admit(controlMessage('ack', 'intruder'), 'peer')).kind).toBe('rejected');
+        expect((await control.admit(controlMessage('ack', 'intruder'), 'peer', undefined)).kind).toBe('rejected');
         expect([...state.data]).toEqual(baseline);
         const ack = controlMessage('ack');
         const candidate = JSON.stringify(ack);
 
-        expect(await control.admit(ack, 'peer')).toEqual({ kind: 'committed' });
+        expect(await control.admit(ack, 'peer', undefined)).toEqual({ kind: 'committed' });
         expect(await admissionStore.readPendingAck({ originPeerId: 'sender', msgId: 'message' })).toBeUndefined();
         expect(JSON.stringify(ack)).toBe(candidate);
         const acceptedState = [...state.data];
-        expect((await control.admit(ack, 'peer')).kind).toBe('duplicate');
+        expect((await control.admit(ack, 'peer', undefined)).kind).toBe('duplicate');
         expect([...state.data]).toEqual(acceptedState);
     });
 
@@ -284,7 +285,7 @@ describe('outbound control admission identity', () => {
             })
         );
 
-        expect(await control.admit(ack, 'peer')).toEqual({ kind: 'committed' });
+        expect(await control.admit(ack, 'peer', undefined)).toEqual({ kind: 'committed' });
         const history = decodeALAdmissionControlValue(
             state.data.get('outbound-control:control:acks:message')?.value,
             'message',
@@ -298,7 +299,7 @@ describe('outbound control admission identity', () => {
         await seedOrderedObligation(admissionStore);
         const baseline = [...state.data];
 
-        expect((await control.admit(controlMessage(type, 'intruder'), 'peer')).kind).toBe('rejected');
+        expect((await control.admit(controlMessage(type, 'intruder'), 'peer', undefined)).kind).toBe('rejected');
         expect([...state.data]).toEqual(baseline);
         expect(await readRetainedWork(admissionStore, workQueue)).toEqual([]);
     });
@@ -321,12 +322,12 @@ describe('outbound control admission identity', () => {
             })
         );
 
-        expect(await control.admit(forged, 'peer')).toEqual({
+        expect(await control.admit(forged, 'peer', undefined)).toEqual({
             kind: 'rejected',
             reason: 'AL acknowledgement names another origin than this outbound message owner'
         });
         expect([...state.data]).toEqual(baseline);
-        expect(await control.admit(controlMessage('ack'), 'peer')).toEqual({ kind: 'committed' });
+        expect(await control.admit(controlMessage('ack'), 'peer', undefined)).toEqual({ kind: 'committed' });
     });
 
     it('rejects a control addressed to another local message owner', async () => {
@@ -347,7 +348,7 @@ describe('outbound control admission identity', () => {
             })
         );
 
-        expect((await control.admit(ack, 'peer')).kind).toBe('rejected');
+        expect((await control.admit(ack, 'peer', undefined)).kind).toBe('rejected');
         expect([...state.data]).toEqual(baseline);
     });
 
@@ -356,9 +357,9 @@ describe('outbound control admission identity', () => {
         await seedDirectObligation(admissionStore);
         const first = repairControl(1);
 
-        expect(await control.admit(first, 'peer')).toEqual({ kind: 'committed' });
+        expect(await control.admit(first, 'peer', undefined)).toEqual({ kind: 'committed' });
         const acceptedState = [...state.data];
-        expect((await control.admit(repairControl(2), 'peer')).kind).toBe('duplicate');
+        expect((await control.admit(repairControl(2), 'peer', undefined)).kind).toBe('duplicate');
         expect([...state.data]).toEqual(acceptedState);
         expect(await readRetainedWork(admissionStore, workQueue)).toEqual([{
             kind: 'repair-hint',
@@ -395,7 +396,7 @@ describe('outbound control admission identity', () => {
                     serverSnapshotVersion
                 })
             );
-            expect(await control.admit(nack, 'peer')).toEqual({ kind: 'committed' });
+            expect(await control.admit(nack, 'peer', undefined)).toEqual({ kind: 'committed' });
         }
 
         const stored = state.data.get('outbound-control:control:nacks:message');
@@ -409,9 +410,9 @@ describe('outbound control admission identity', () => {
         const { admissionStore, control, state } = createFixture();
         await seedMulticastObligation(admissionStore);
 
-        expect(await control.admit(controlMessage('repair'), 'peer')).toEqual({ kind: 'committed' });
+        expect(await control.admit(controlMessage('repair'), 'peer', undefined)).toEqual({ kind: 'committed' });
         const acceptedState = [...state.data];
-        expect((await control.admit(controlMessage('repair', 'intruder'), 'peer')).kind).toBe('rejected');
+        expect((await control.admit(controlMessage('repair', 'intruder'), 'peer', undefined)).kind).toBe('rejected');
         expect([...state.data]).toEqual(acceptedState);
     });
 
@@ -420,20 +421,20 @@ describe('outbound control admission identity', () => {
         await seedOrderedObligation(admissionStore);
         const baseline = [...state.data];
 
-        expect((await control.admit(orderedRepairControl('other-track', [{ from: 2, to: 2 }]), 'peer')).kind)
+        expect((await control.admit(orderedRepairControl('other-track', [{ from: 2, to: 2 }]), 'peer', undefined)).kind)
             .toBe('rejected');
         expect([...state.data]).toEqual(baseline);
-        expect((await control.admit(orderedRepairControl('stream:sender:7', [{ from: 11, to: 11 }]), 'peer')).kind)
+        expect((await control.admit(orderedRepairControl('stream:sender:7', [{ from: 11, to: 11 }]), 'peer', undefined)).kind)
             .toBe('rejected');
         expect([...state.data]).toEqual(baseline);
-        expect((await control.admit(orderedRepairControl('stream:sender:7', [{ from: 2, to: 10 }]), 'peer')).kind)
+        expect((await control.admit(orderedRepairControl('stream:sender:7', [{ from: 2, to: 10 }]), 'peer', undefined)).kind)
             .toBe('rejected');
-        expect((await control.admit(orderedRepairControl('stream:sender:7', [{ from: 1, to: 2 }]), 'peer')).kind)
+        expect((await control.admit(orderedRepairControl('stream:sender:7', [{ from: 1, to: 2 }]), 'peer', undefined)).kind)
             .toBe('rejected');
         expect([...state.data]).toEqual(baseline);
-        expect(await control.admit(orderedRepairControl('stream:sender:7', [{ from: 2, to: 3 }]), 'peer'))
+        expect(await control.admit(orderedRepairControl('stream:sender:7', [{ from: 2, to: 3 }]), 'peer', undefined))
             .toEqual({ kind: 'committed' });
-        expect(await control.admit(orderedRepairControl('stream:sender:7', [{ from: 2, to: 3 }, { from: 5, to: 9 }]), 'peer'))
+        expect(await control.admit(orderedRepairControl('stream:sender:7', [{ from: 2, to: 3 }, { from: 5, to: 9 }]), 'peer', undefined))
             .toEqual({ kind: 'committed' });
     });
 
@@ -442,8 +443,8 @@ describe('outbound control admission identity', () => {
         await seedOrderedObligation(admissionStore);
         const gap: readonly ALSeqRange[] = [{ from: 2, to: 3 }];
 
-        expect(await control.admit(orderedGapNack('stream:sender:7', gap), 'peer')).toEqual({ kind: 'committed' });
-        expect(await control.admit(orderedRepairControl('stream:sender:7', gap), 'peer')).toEqual({ kind: 'committed' });
+        expect(await control.admit(orderedGapNack('stream:sender:7', gap), 'peer', undefined)).toEqual({ kind: 'committed' });
+        expect(await control.admit(orderedRepairControl('stream:sender:7', gap), 'peer', undefined)).toEqual({ kind: 'committed' });
 
         expect(await readRetainedWork(admissionStore, workQueue)).toEqual([{
             kind: 'repair-hint',
@@ -498,7 +499,7 @@ describe('outbound control admission identity', () => {
             expireAtTimestamp: Date.now() + 60_000
         });
 
-        expect(await control.admit(controlMessage('ack', 'peer-255'), 'peer')).toEqual({ kind: 'committed' });
+        expect(await control.admit(controlMessage('ack', 'peer-255'), 'peer', undefined)).toEqual({ kind: 'committed' });
         expect(await admissionStore.readPendingAck({ originPeerId: 'sender', msgId: 'message' })).toBeUndefined();
         expect(decodeALAdmissionControlValue(state.data.get(key)?.value, 'message', 'acks').values).toHaveLength(256);
     });
@@ -520,7 +521,7 @@ describe('outbound control admission identity', () => {
         state.data.set(key, row);
         const baseline = [...state.data];
 
-        await expect(control.admit(controlMessage('ack'), 'peer')).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+        await expect(control.admit(controlMessage('ack'), 'peer', undefined)).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
         expect(state.data.get(key)).toEqual(row);
         expect([...state.data]).toEqual(baseline);
     });
@@ -537,7 +538,7 @@ describe('outbound control admission identity', () => {
         });
 
         // The lost attempt's next one reads the new owner and refuses the control, so nothing parks.
-        expect(await control.admit(controlMessage('ack'), 'peer')).toEqual({
+        expect(await control.admit(controlMessage('ack'), 'peer', undefined)).toEqual({
             kind: 'rejected',
             reason: 'AL control has no retained outbound message obligation'
         });
@@ -569,6 +570,36 @@ describe('outbound control admission identity', () => {
         // The replayed admission owes the same retry the direct path writes; without it the nack is lost.
         await expect.poll(async () => (await readRetainedWork(admissionStore, workQueue)).map((payload) => payload.kind)).toContain('nack-retry');
     });
+
+    it('schedules the not-yet-in-sync retry when a sender commit lands right after the replayed NACK\'s commit', async () => {
+        const { backend, admissionStore, workQueue } = createFixture();
+        await seedDirectObligation(admissionStore, { enabled: true, maxAttempts: 2, retryDelayMs: 5_000 });
+        const diagnostics: ALOutboundRuntimeDiagnosticsEvent[] = [];
+        const runtime = createOutboundTestRuntimeFor<ALOutboundTransportMessage>({
+            stores: { admissionStore, workQueue },
+            diagnostics: (event) => diagnostics.push(event),
+            decodePreparedMessage: decodeALOutboundTransportMessage,
+            planOutgoingMessage: (msg) => ({ msg, dropReasonCode: undefined, lane: 'durable', preparedMessages: [] }),
+            sendPreparedMessage: async () => ({ status: 'sent' as const, submissionAttempted: true })
+        });
+        await runtime.ready();
+        const senderCommit = loseCommitsThenLandSenderCommit(backend, admissionStore);
+        const nack = notYetInSyncNack();
+        expect(await runtime.acceptControlMessage(nack, 'peer')).toEqual({ kind: 'pending-control' });
+
+        await runOutboundWorkTask(runtime);
+
+        const outcomes = () => diagnostics.flatMap((event) => event.kind === 'control-admission' && event.msgId === nack.id.msgId ? [event.outcome] : []);
+        // The replay commits the NACK; the sender's commit of another message lands before any later write, or now.
+        await expect.poll(outcomes, { timeout: 3_000 }).toContain('committed');
+        await senderCommit.land();
+        await runOutboundWorkTask(runtime);
+
+        // A NACK whose commit landed owes the retry; without it the not-yet-in-sync answer is lost.
+        expect((await readRetainedWork(admissionStore, workQueue)).map((payload) => payload.kind)).toContain('nack-retry');
+        expect(outcomes()).toEqual(['pending-control', 'committed']);
+        await runtime.dispose();
+    }, 10_000);
 
     it('states the committed outcome of a gap NACK whose conflicted admission its replay commits', async () => {
         const { backend, admissionStore, workQueue } = createFixture();
@@ -635,7 +666,7 @@ describe('outbound control admission identity', () => {
         await seedDirectObligation(admissionStore);
         const commits = recordALOutboundCommits(backend, admissionStore.namespace);
 
-        expect(await control.admit(repairControl(1), 'peer')).toEqual({ kind: 'committed' });
+        expect(await control.admit(repairControl(1), 'peer', undefined)).toEqual({ kind: 'committed' });
 
         // One commit carries the accepted repair history and the hint it forwards; a split write fails here.
         expect(commits).toHaveLength(1);
@@ -650,7 +681,7 @@ describe('outbound control admission identity', () => {
         await seedDirectObligation(admissionStore);
         const outcomes = loseCommits(backend, AL_OUTBOUND_COMMIT_ATTEMPTS - 1);
 
-        expect(await control.admit(controlMessage('ack'), 'peer')).toEqual({ kind: 'committed' });
+        expect(await control.admit(controlMessage('ack'), 'peer', undefined)).toEqual({ kind: 'committed' });
 
         expect(outcomes).toEqual(['lost', 'lost', 'written']);
         expect(await readRetainedWork(admissionStore, workQueue)).toEqual([]);
@@ -661,7 +692,7 @@ describe('outbound control admission identity', () => {
         await seedDirectObligation(admissionStore);
         const outcomes = loseCommits(backend, AL_OUTBOUND_COMMIT_ATTEMPTS);
 
-        expect(await control.admit(controlMessage('ack'), 'peer')).toEqual({ kind: 'pending-control' });
+        expect(await control.admit(controlMessage('ack'), 'peer', undefined)).toEqual({ kind: 'pending-control' });
 
         expect(outcomes).toEqual(['lost', 'lost', 'lost']);
         expect((await readRetainedWork(admissionStore, workQueue)).map((payload) => payload.kind))
@@ -681,7 +712,7 @@ describe('outbound control admission identity', () => {
             return readRecipientProof.apply(this, input);
         });
 
-        expect(await control.admit(controlMessage('ack'), 'peer')).toEqual({ kind: 'committed' });
+        expect(await control.admit(controlMessage('ack'), 'peer', undefined)).toEqual({ kind: 'committed' });
 
         expect(outcomes).toEqual(['lost', 'lost', 'written']);
         expect(proofReads).toEqual(['read']);
@@ -733,20 +764,129 @@ describe('outbound control admission identity', () => {
             }]);
     });
 
-    it('schedules no not-yet-in-sync retry for a message whose end landed after the NACK\'s commit', async () => {
+    it('commits a not-yet-in-sync NACK and the retry it owes in one transaction, fenced on the message alone', async () => {
+        const { backend, admissionStore, workQueue, state } = createFixture();
+        await seedDirectObligation(admissionStore, { enabled: true, maxAttempts: 2, retryDelayMs: 5_000 });
+        const runtime = createNotYetInSyncRuntime(admissionStore, workQueue, []);
+        await runtime.ready();
+        const commits = recordALOutboundCommits(backend, admissionStore.namespace);
+
+        expect(await runtime.acceptControlMessage(notYetInSyncNack(), 'peer')).toEqual({ kind: 'committed' });
+
+        // One commit carries the NACK, its retry's work row and the record that counts it; a split write fails here.
+        expect(commits[0]!.workKinds).toEqual(['nack-retry']);
+        expect(commits[0]!.storeKeys).toEqual(expect.arrayContaining([
+            'outbound-control:control:nacks:message',
+            'outbound-control:not-yet-in-sync-retry:message'
+        ]));
+        // The retry moves no sender version: a commit of the sender's other messages never conflicts with it.
+        expect(commits.flatMap((commit) => commit.storeKeys)).not.toContain('outbound-control:version:sender');
+        expect(state.data.get('outbound-control:not-yet-in-sync-retry:message')?.value).toEqual({
+            msgId: 'message',
+            attempts: 1,
+            pendingEffectId: toALOutboundEffectId(['nack-retry', 'message', 'not-yet-in-sync', 1])
+        });
+        await runtime.dispose();
+    });
+
+    it('rolls back a not-yet-in-sync NACK with its retry when its message moved, and its next attempt writes both', async () => {
+        const { backend, admissionStore, workQueue, state, control } = createFixture();
+        await seedDirectObligation(admissionStore, { enabled: true, maxAttempts: 2, retryDelayMs: 5_000 });
+        const runtime = createNotYetInSyncRuntime(admissionStore, workQueue, []);
+        await runtime.ready();
+        const write = backend.write.bind(backend);
+        const observed: string[] = [];
+        vi.spyOn(backend, 'write').mockImplementation(async (operation, executionExpiresAtMs) => {
+            observed.push(state.data.has('outbound-control:not-yet-in-sync-retry:message') ? 'retry' : 'none');
+            if (observed.length === 1) {
+                // A repair of the same message commits between the NACK's read and its write: the message's version moved.
+                expect(await control.admit(repairControl(1), 'peer', undefined)).toEqual({ kind: 'committed' });
+            }
+            return await write(operation, executionExpiresAtMs);
+        });
+
+        expect(await runtime.acceptControlMessage(notYetInSyncNack(), 'peer')).toEqual({ kind: 'committed' });
+
+        // The NACK's first write, the repair's, then the NACK's next attempt: neither lost write left the retry.
+        expect(observed).toEqual(['none', 'none', 'none']);
+        expect(state.data.get('outbound-control:not-yet-in-sync-retry:message')?.value).toMatchObject({ attempts: 1 });
+        expect((await readRetainedWork(admissionStore, workQueue)).map((payload) => payload.kind).filter((kind) => kind === 'nack-retry'))
+            .toEqual(['nack-retry']);
+        await runtime.dispose();
+    });
+
+    it('writes no second retry for a not-yet-in-sync NACK while the retry it recorded still waits', async () => {
+        const { backend, admissionStore, workQueue, state } = createFixture();
+        await seedDirectObligation(admissionStore, { enabled: true, maxAttempts: 3, retryDelayMs: 5_000 });
+        const pendingEffectId = toALOutboundEffectId(['nack-retry', 'message', 'not-yet-in-sync', 1]);
+        await backend.write(async (transaction) => {
+            await transaction.set('outbound-control:not-yet-in-sync-retry:message', {
+                msgId: 'message',
+                attempts: 1,
+                pendingEffectId
+            }, Date.now() + 30_000);
+        });
+        await workQueue.enqueue(computeALOutboundWorkEntry({
+            namespace: admissionStore.namespace,
+            effectId: pendingEffectId,
+            payload: { kind: 'nack-retry', msgId: 'message', reason: 'not-yet-in-sync' },
+            observedAtMs: Date.now(),
+            retryAtMs: Date.now() + 30_000,
+            expireAtTimestamp: Date.now() + 30_000
+        }));
+        const runtime = createNotYetInSyncRuntime(admissionStore, workQueue, []);
+        await runtime.ready();
+
+        expect(await runtime.acceptControlMessage(notYetInSyncNack(), 'peer')).toEqual({ kind: 'committed' });
+
+        expect(state.data.get('outbound-control:not-yet-in-sync-retry:message')?.value).toMatchObject({ attempts: 1 });
+        expect((await readRetainedWork(admissionStore, workQueue)).map((payload) => payload.kind).filter((kind) => kind === 'nack-retry'))
+            .toEqual(['nack-retry']);
+        await runtime.dispose();
+    });
+
+    it('writes neither a retry nor its record for a not-yet-in-sync NACK whose retry budget is spent', async () => {
+        const { backend, admissionStore, workQueue, state } = createFixture();
+        await seedDirectObligation(admissionStore, { enabled: true, maxAttempts: 2, retryDelayMs: 5_000 });
+        const record = {
+            msgId: 'message',
+            attempts: 2,
+            pendingEffectId: toALOutboundEffectId(['nack-retry', 'message', 'not-yet-in-sync', 2])
+        };
+        await backend.write(async (transaction) => {
+            await transaction.set('outbound-control:not-yet-in-sync-retry:message', record, Date.now() + 30_000);
+        });
+        const settlements: ALDeliverySettlement[] = [];
+        const runtime = createNotYetInSyncRuntime(admissionStore, workQueue, settlements);
+        await runtime.ready();
+
+        expect(await runtime.acceptControlMessage(notYetInSyncNack(), 'peer')).toEqual({ kind: 'committed' });
+
+        expect(state.data.get('outbound-control:not-yet-in-sync-retry:message')?.value).toEqual(record);
+        expect((await readRetainedWork(admissionStore, workQueue)).map((payload) => payload.kind)).not.toContain('nack-retry');
+        expect(settlements.map((settlement) => settlement.kind)).toContain('not-yet-in-sync-exhausted');
+        await runtime.dispose();
+    });
+
+    it('schedules no not-yet-in-sync retry for a message whose end landed between the NACK\'s read and its commit', async () => {
         const { backend, admissionStore, workQueue } = createFixture();
         await seedDirectObligation(admissionStore, { enabled: true, maxAttempts: 2, retryDelayMs: 5_000 });
         const runtime = createNotYetInSyncRuntime(admissionStore, workQueue, []);
         await runtime.ready();
-        endMessageAfterNextCommit(backend, admissionStore);
+        endMessageBeforeNextCommit(backend, admissionStore);
 
-        expect(await runtime.acceptControlMessage(notYetInSyncNack(), 'peer')).toEqual({ kind: 'committed' });
+        // The end moved the message's version: the NACK's commit, its retry with it, conflicts, and its next attempt
+        // reads the end.
+        expect(await runtime.acceptControlMessage(notYetInSyncNack(), 'peer')).toEqual({
+            kind: 'rejected',
+            reason: 'AL control names a message that has ended'
+        });
 
         expect((await admissionStore.readStoredMessage('message'))?.ended).toBe(true);
         expect((await readRetainedWork(admissionStore, workQueue)).map((payload) => payload.kind)).not.toContain('nack-retry');
     });
 
-    it('states no not-yet-in-sync exhaustion for a message whose end landed after the NACK\'s commit', async () => {
+    it('states no not-yet-in-sync exhaustion for a message whose end landed between the NACK\'s read and its commit', async () => {
         const { backend, admissionStore, workQueue } = createFixture();
         await seedDirectObligation(admissionStore, { enabled: true, maxAttempts: 2, retryDelayMs: 5_000 });
         await backend.write(async (transaction) => {
@@ -759,9 +899,14 @@ describe('outbound control admission identity', () => {
         const settlements: ALDeliverySettlement[] = [];
         const runtime = createNotYetInSyncRuntime(admissionStore, workQueue, settlements);
         await runtime.ready();
-        endMessageAfterNextCommit(backend, admissionStore);
+        endMessageBeforeNextCommit(backend, admissionStore);
 
-        expect(await runtime.acceptControlMessage(notYetInSyncNack(), 'peer')).toEqual({ kind: 'committed' });
+        // The end moved the message's version: the NACK's commit, its retry with it, conflicts, and its next attempt
+        // reads the end.
+        expect(await runtime.acceptControlMessage(notYetInSyncNack(), 'peer')).toEqual({
+            kind: 'rejected',
+            reason: 'AL control names a message that has ended'
+        });
 
         expect((await admissionStore.readStoredMessage('message'))?.ended).toBe(true);
         expect(settlements.filter((settlement) => settlement.kind === 'not-yet-in-sync-exhausted')).toEqual([]);
@@ -774,7 +919,7 @@ describe('outbound control admission identity', () => {
             const { admissionStore, control } = createFixture(facts);
             await seedDirectObligation(admissionStore);
 
-            expect(await control.admit(terminalNack(reason), 'peer')).toEqual({ kind: 'committed' });
+            expect(await control.admit(terminalNack(reason), 'peer', undefined)).toEqual({ kind: 'committed' });
 
             // The row stays as the final snapshot of the refusal; the message ended with it.
             expect(await admissionStore.readPendingAck({ originPeerId: 'sender', msgId: 'message' }))
@@ -808,7 +953,7 @@ describe('outbound control admission identity', () => {
             retryTracking: undefined
         });
 
-        expect(await control.admit(terminalNack('stale'), 'peer')).toEqual({ kind: 'committed' });
+        expect(await control.admit(terminalNack('stale'), 'peer', undefined)).toEqual({ kind: 'committed' });
 
         expect(facts.map((fact) => fact.kind)).toEqual(['acknowledgement']);
     });
@@ -820,7 +965,7 @@ describe('a relay rejection of a retained send (R-S2c-ii-5)', () => {
         const { admissionStore, control } = createFixture(settlements);
         await seedReceiptlessRoomObligation(admissionStore);
 
-        expect(await control.admit(resyncNack('ws-server-1'), 'trusted-server')).toEqual({ kind: 'committed' });
+        expect(await control.admit(resyncNack('ws-server-1'), 'trusted-server', undefined)).toEqual({ kind: 'committed' });
 
         expect(settlements).toEqual([{
             kind: 'relay-rejected',
@@ -837,7 +982,7 @@ describe('a relay rejection of a retained send (R-S2c-ii-5)', () => {
         await seedReceiptlessRoomObligation(admissionStore);
         const seeded = [...state.data];
 
-        expect(await control.admit(resyncNack('other-session'), 'peer')).toEqual({
+        expect(await control.admit(resyncNack('other-session'), 'peer', undefined)).toEqual({
             kind: 'rejected',
             reason: 'AL repair sender has no retained outbound obligation'
         });
@@ -849,9 +994,9 @@ describe('a relay rejection of a retained send (R-S2c-ii-5)', () => {
         const { admissionStore, control } = createFixture();
         await seedReceiptlessRoomObligation(admissionStore);
 
-        expect((await control.admit(resyncNack('ws-server-1', { toPeerId: 'someone-else' }), 'trusted-server')).kind)
+        expect((await control.admit(resyncNack('ws-server-1', { toPeerId: 'someone-else' }), 'trusted-server', undefined)).kind)
             .toBe('rejected');
-        expect((await control.admit(resyncNack('ws-server-1', { hints: 'foreign-track' }), 'trusted-server')).kind)
+        expect((await control.admit(resyncNack('ws-server-1', { hints: 'foreign-track' }), 'trusted-server', undefined)).kind)
             .toBe('rejected');
     });
 
@@ -860,7 +1005,7 @@ describe('a relay rejection of a retained send (R-S2c-ii-5)', () => {
         const { admissionStore, control } = createFixture(settlements);
         await seedReceiptlessRoomObligation(admissionStore);
 
-        expect(await control.admit(refusalNack('ws-server-1', 'unauthorized'), 'trusted-server')).toEqual({
+        expect(await control.admit(refusalNack('ws-server-1', 'unauthorized'), 'trusted-server', undefined)).toEqual({
             kind: 'committed'
         });
 
@@ -878,7 +1023,7 @@ describe('a relay rejection of a retained send (R-S2c-ii-5)', () => {
         const { admissionStore, control } = createFixture(settlements);
         await seedReceiptlessRoomObligation(admissionStore);
 
-        expect(await control.admit(refusalNack('ws-server-1', 'membership-fenced'), 'trusted-server')).toEqual({
+        expect(await control.admit(refusalNack('ws-server-1', 'membership-fenced'), 'trusted-server', undefined)).toEqual({
             kind: 'committed'
         });
 
@@ -896,7 +1041,7 @@ describe('a relay rejection of a retained send (R-S2c-ii-5)', () => {
         const { admissionStore, control } = createFixture(settlements);
         await seedReceiptlessUnicastObligation(admissionStore);
 
-        expect(await control.admit(refusalNack('receiver', 'membership-fenced'), 'peer')).toEqual({ kind: 'committed' });
+        expect(await control.admit(refusalNack('receiver', 'membership-fenced'), 'peer', undefined)).toEqual({ kind: 'committed' });
 
         expect(settlements).toEqual([{
             kind: 'relay-rejected',
@@ -913,7 +1058,7 @@ describe('a relay rejection of a retained send (R-S2c-ii-5)', () => {
         await seedReceiptlessRoomObligation(admissionStore);
         const seeded = [...state.data];
 
-        expect(await control.admit(refusalNack('other-session', 'membership-fenced'), 'peer')).toEqual({
+        expect(await control.admit(refusalNack('other-session', 'membership-fenced'), 'peer', undefined)).toEqual({
             kind: 'rejected',
             reason: 'AL repair sender has no retained outbound obligation'
         });
@@ -933,18 +1078,18 @@ describe('a relay rejection of a retained send (R-S2c-ii-5)', () => {
         );
         const seeded = [...state.data];
 
-        expect(await control.admit(refusalNack('receiver', 'membership-fenced'), 'peer')).toEqual({
+        expect(await control.admit(refusalNack('receiver', 'membership-fenced'), 'peer', undefined)).toEqual({
             kind: 'rejected',
             reason: 'AL repair sender has no retained outbound obligation'
         });
         expect([...state.data]).toEqual(seeded);
         expect(settlements).toEqual([]);
         // The origin does know `receiver` as a recipient of this send: it takes a repair request from it, and from no peer outside the frozen audience.
-        expect(await control.admit(controlMessage('repair', 'other-session'), 'peer')).toEqual({
+        expect(await control.admit(controlMessage('repair', 'other-session'), 'peer', undefined)).toEqual({
             kind: 'rejected',
             reason: 'AL repair sender has no retained outbound obligation'
         });
-        expect(await control.admit(controlMessage('repair', 'receiver'), 'peer')).toEqual({ kind: 'committed' });
+        expect(await control.admit(controlMessage('repair', 'receiver'), 'peer', undefined)).toEqual({ kind: 'committed' });
     });
 
     it.each(
@@ -964,7 +1109,7 @@ describe('a relay rejection of a retained send (R-S2c-ii-5)', () => {
         await (seed === 'receiptless' ? seedReceiptlessRoomObligation(admissionStore) : seedMulticastObligation(admissionStore));
         const seeded = [...state.data];
 
-        expect(await control.admit(refusalNack('ws-server-1', reason), source)).toEqual({
+        expect(await control.admit(refusalNack('ws-server-1', reason), source, undefined)).toEqual({
             kind: 'rejected',
             reason: 'AL repair sender has no retained outbound obligation'
         });
@@ -977,7 +1122,7 @@ describe('a relay rejection of a retained send (R-S2c-ii-5)', () => {
         const { admissionStore, control } = createFixture(settlements);
         await seedTrackedHopUnicastObligation(admissionStore);
 
-        expect(await control.admit(refusalNack('ws-server-1', 'unauthorized'), 'trusted-server')).toEqual({
+        expect(await control.admit(refusalNack('ws-server-1', 'unauthorized'), 'trusted-server', undefined)).toEqual({
             kind: 'committed'
         });
 
@@ -999,7 +1144,7 @@ describe('a relay rejection of a retained send (R-S2c-ii-5)', () => {
         await seedTrackedHopUnicastObligation(admissionStore);
         const seeded = [...state.data];
 
-        expect(await control.admit(refusalNack('stranger', 'unauthorized'), 'peer')).toEqual({
+        expect(await control.admit(refusalNack('stranger', 'unauthorized'), 'peer', undefined)).toEqual({
             kind: 'rejected',
             reason: 'AL repair sender has no retained outbound obligation'
         });
@@ -1011,7 +1156,7 @@ describe('a relay rejection of a retained send (R-S2c-ii-5)', () => {
         const { admissionStore, control } = createFixture();
         await seedDirectObligation(admissionStore);
 
-        expect(await control.admit(resyncNack('receiver', { hints: 'none' }), 'peer')).toEqual({ kind: 'committed' });
+        expect(await control.admit(resyncNack('receiver', { hints: 'none' }), 'peer', undefined)).toEqual({ kind: 'committed' });
 
         expect(await admissionStore.readReceiptState({ originPeerId: 'sender', msgId: 'message' })).toBeUndefined();
     });
@@ -1031,6 +1176,46 @@ function loseCommits(backend: InMemoryAdmissionBackend, count: number): string[]
         return write(operation, executionExpiresAtMs);
     });
     return outcomes;
+}
+
+/**
+ * Every in-call attempt of a control loses its commit; once a later commit is written, the sender admits another message
+ * on a track before the next write, or when `land` is called first: that commit fences the sender and moves its version.
+ */
+function loseCommitsThenLandSenderCommit(
+    backend: InMemoryAdmissionBackend,
+    admissionStore: ALOutboundAdmissionStore<ALOutboundTransportMessage>
+): { readonly land: () => Promise<void>; } {
+    let lost = 0;
+    let written = false;
+    let landing: Promise<void> | undefined;
+    const land = async (): Promise<void> => {
+        landing ??= (async () => {
+            const sent = createSentMessage({ mode: 'unicast', toPeerId: 'receiver' }, { orderingKey: 'stream', epoch: 1, seq: 1 });
+            const other = await readOutboundTestAdmission({
+                store: admissionStore,
+                message: { ...sent, id: { ...sent.id, msgId: 'other' } },
+                creationNow: () => Temporal.Now.instant(),
+                clock: { nowMs: () => Date.now() },
+                planner: (planned) => ({ msg: planned, dropReasonCode: undefined, lane: 'durable', preparedMessages: [] })
+            });
+            expect(await admissionStore.commitBundle(other)).toBe('committed');
+        })();
+        await landing;
+    };
+    const write = backend.write.bind(backend);
+    vi.spyOn(backend, 'write').mockImplementation(async (operation, executionExpiresAtMs) => {
+        if (lost < AL_OUTBOUND_COMMIT_ATTEMPTS) {
+            lost += 1;
+            throw new ALAdmissionBackendConflictError('simulated outbound control conflict');
+        }
+        if (written && landing === undefined) {
+            await land();
+        }
+        written = true;
+        return write(operation, executionExpiresAtMs);
+    });
+    return { land };
 }
 
 function createFixture(settlements?: ALOutboundSettlementFact[]): ControlAdmissionFixture {
@@ -1076,14 +1261,13 @@ function createNotYetInSyncRuntime(
     });
 }
 
-/** Right after the next backend commit lands, a terminal commit ends the message under the version that commit left. */
-function endMessageAfterNextCommit(
+/** Right before the next backend commit runs, a terminal commit ends the message, moving its version. */
+function endMessageBeforeNextCommit(
     backend: InMemoryAdmissionBackend,
     admissionStore: ALOutboundAdmissionStore<ALOutboundTransportMessage>
 ): void {
     const write = backend.write.bind(backend);
     vi.spyOn(backend, 'write').mockImplementationOnce(async (body) => {
-        const written = await write(body);
         const read = await admissionStore.readRepairMessage('message', (msg) => ({
             msg,
             dropReasonCode: undefined,
@@ -1101,7 +1285,7 @@ function endMessageAfterNextCommit(
                 firstHopWait: read.firstHopWait
             }))
         ).toBe('committed');
-        return written;
+        return await write(body);
     });
 }
 

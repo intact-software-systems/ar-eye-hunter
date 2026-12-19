@@ -1,4 +1,5 @@
 import { isNotReadyException } from '../../../queuebox/resource-inbox/not-ready-exception.ts';
+import { toError } from '../../../resilience/to-error.ts';
 import type { ALDeliveryAdmissionVerdict } from '../../delivery/al-delivery-lifecycle.ts';
 import type { ALWorkAttemptResult, ALWorkClaimRun } from '../../work/al-work-loop.ts';
 import type { ALWorkClaim } from '../../work/al-work-queue-port.ts';
@@ -6,10 +7,19 @@ import type {
     ALOutboundDurableEffect,
     ALOutboundEffectSnapshot
 } from '../admission/al-outbound-admission-store.ts';
+import {
+    computeALOutboundCommitConflictDelta,
+    type ALOutboundCommitConflictCount
+} from '../admission/commit-fences/al-outbound-commit-conflicts.ts';
 import type { ALOutboundDequeuedAdmission } from './al-outbound-dequeued-admission.ts';
 import { toALOutboundHeldSend, type ALOutboundHeldSend } from './al-outbound-held-send-deadlines.ts';
 import type { ALOutboundReceiptWorkEvidence } from './al-outbound-receipt-observation.ts';
 import { recordALOutboundDequeueTiming } from './record-al-outbound-dequeue-timing.ts';
+import {
+    toALOutboundAnsweredClaimRunOutcome,
+    toALOutboundThrownClaimRunOutcome,
+    type ALOutboundClaimRunOutcome
+} from './to-al-outbound-claim-run-outcome.ts';
 
 /** The evidence a claim's attempt publishes once it settles; a claim whose work never decoded has none. */
 export interface ALOutboundClaimObservation {
@@ -34,20 +44,28 @@ export interface ALOutboundClaimWork {
 
 /**
  * One run of a claim of an outbound batch as its drain states it: the effect its row held, whether `expedite()` claimed
- * it and which of its runs this is, when the run started and what running it cost.
+ * it and which of its runs this is, when the run started and what running it cost, then what it answered and why it did
+ * not complete. A run that threw is stated too.
  */
-export interface ALOutboundClaimRun extends ALOutboundClaimWork, ALWorkClaimRun {
+export interface ALOutboundClaimRun extends ALOutboundClaimWork, ALWorkClaimRun, ALOutboundClaimRunOutcome {
     /** When its settlement began to be awaited: a claim of a group shares the group's start. */
     readonly startedAtMs: number;
     readonly durationMs: number;
+    /**
+     * The writes of the lane's store that lost while the run ran, by write and fence; a turn the batch ran beside it (a
+     * dequeue group's) counts here too. A `conflict` run names the commit in `thrownMessage` and the fence here.
+     */
+    readonly commitConflicts: readonly ALOutboundCommitConflictCount[];
 }
 
-/** What a claim answered the work loop, and its one run when its timing was wanted and its work decoded. */
-export interface ALOutboundSettledClaim {
-    readonly outcome: ALWorkAttemptResult;
-    /** The claim's run, or none: a lane with no diagnostics sink takes none. */
-    readonly runs: readonly ALOutboundClaimRun[];
-}
+/**
+ * What a claim answered the work loop, or what it threw (normalized, as the work loop normalizes it), which its lane
+ * rethrows, with its one run when its timing was wanted and its work decoded. A lane with no diagnostics sink takes no
+ * run.
+ */
+export type ALOutboundSettledClaim =
+    | Readonly<{ kind: 'answered'; result: ALWorkAttemptResult; runs: readonly ALOutboundClaimRun[]; }>
+    | Readonly<{ kind: 'threw'; error: Error; runs: readonly ALOutboundClaimRun[]; }>;
 
 /** The work attempt and physical claim identity handed from the lane or group to settlement. */
 export interface ALOutboundClaimAttemptSettlement {
@@ -64,6 +82,8 @@ export interface ALOutboundClaimSettlement<TPrepared> extends ALOutboundClaimAtt
     readonly readNowMs: () => number;
     /** Whether anyone reads the claim's run: without a diagnostics sink the clock is not read for it. */
     readonly timed: boolean;
+    /** The lane store's lost writes so far (`getCommitConflictCounts`), read at the run's start and end when timed. */
+    readonly readCommitConflicts: () => readonly ALOutboundCommitConflictCount[];
 }
 
 /** A claim keeps stage details only when it is a timed foreign outbox row. */
@@ -123,42 +143,100 @@ export function createALOutboundClaimEvidence<TPrepared>(
 
 /**
  * A claim runs from the moment its settlement is awaited: at once alone, and from the group's start in a group. A claim
- * that threw states no run.
+ * that threw states its run too, and hands its error back for its lane to rethrow. The run is built only once the
+ * answer is decided, so a read for it can never turn an answer into a throw.
  */
 export async function settleALOutboundClaim<TPrepared>(
     settlement: ALOutboundClaimSettlement<TPrepared>
 ): Promise<ALOutboundSettledClaim> {
-    const startedAtMs = settlement.timed ? settlement.readNowMs() : undefined;
-    const outcome = await settleALOutboundAttempt(settlement);
+    const started = settlement.timed ? readALOutboundClaimRunStart(settlement) : undefined;
+    // One await, as before the run existed, so a claim's answer reaches its lane on the same turn.
+    try {
+        const answered = await settleALOutboundAttempt(settlement);
+        const runOutcome = toALOutboundAnsweredClaimRunOutcome(answered.result, answered.awaitingAuthority);
+        return {
+            kind: 'answered',
+            result: answered.result,
+            runs: toALOutboundClaimRuns(settlement, started, runOutcome)
+        };
+    }
+    catch (thrown) {
+        const error = toError(thrown);
+        const runOutcome = toALOutboundThrownClaimRunOutcome(error);
+        return { kind: 'threw', error, runs: toALOutboundClaimRuns(settlement, started, runOutcome) };
+    }
+}
+
+/** When a timed claim run started, and its store's lost writes at that moment. */
+interface ALOutboundClaimRunStart {
+    readonly startedAtMs: number;
+    readonly conflictsBefore: readonly ALOutboundCommitConflictCount[];
+}
+
+function readALOutboundClaimRunStart<TPrepared>(
+    settlement: ALOutboundClaimSettlement<TPrepared>
+): ALOutboundClaimRunStart | undefined {
+    try {
+        return { startedAtMs: settlement.readNowMs(), conflictsBefore: settlement.readCommitConflicts() };
+    }
+    catch {
+        // A run is emission only: a read for it that fails drops the run, never the claim.
+        return undefined;
+    }
+}
+
+function toALOutboundClaimRuns<TPrepared>(
+    settlement: ALOutboundClaimSettlement<TPrepared>,
+    started: ALOutboundClaimRunStart | undefined,
+    runOutcome: ALOutboundClaimRunOutcome
+): readonly ALOutboundClaimRun[] {
     const { work } = settlement.observed;
-    return {
-        outcome,
-        runs: startedAtMs === undefined || work === undefined
-            ? []
-            : [{
-                ...work,
-                ...settlement.claimRun,
-                startedAtMs,
-                durationMs: Math.max(0, settlement.readNowMs() - startedAtMs)
-            }]
-    };
+    if (started === undefined || work === undefined) {
+        return [];
+    }
+    // `readyAtMs` was appended after `commitConflicts`, and a drain's claims are matched as serialized text.
+    const { readyAtMs, ...answer } = runOutcome;
+    try {
+        return [{
+            ...work,
+            ...settlement.claimRun,
+            startedAtMs: started.startedAtMs,
+            durationMs: Math.max(0, settlement.readNowMs() - started.startedAtMs),
+            ...answer,
+            commitConflicts: computeALOutboundCommitConflictDelta(
+                started.conflictsBefore,
+                settlement.readCommitConflicts()
+            ),
+            readyAtMs
+        }];
+    }
+    catch {
+        // A run is emission only: a read for it that fails drops the run, never the claim's answer.
+        return [];
+    }
+}
+
+/** An attempt's answer, and the planner's not-ready it was turned from, if it was. */
+interface ALOutboundAnsweredAttempt {
+    readonly result: ALWorkAttemptResult;
+    readonly awaitingAuthority: Error | undefined;
 }
 
 /** A claim's attempt as the work loop sees it, with its evidence published whatever it answered. */
 async function settleALOutboundAttempt<TPrepared>(
     settlement: ALOutboundClaimSettlement<TPrepared>
-): Promise<ALWorkAttemptResult> {
+): Promise<ALOutboundAnsweredAttempt> {
     const { capture, observed } = settlement;
     let result: ALWorkAttemptResult | undefined;
     try {
         result = await settlement.attempt;
-        return result;
+        return { result, awaitingAuthority: undefined };
     }
     catch (error) {
         // A planner that is still waiting for authority owes no attempt: reschedule, never charge it.
         if (error instanceof Error && isNotReadyException(error)) {
             result = { status: 'not-ready', readyAtMs: settlement.readNowMs() + error.delayMs };
-            return result;
+            return { result, awaitingAuthority: error };
         }
         throw error;
     }

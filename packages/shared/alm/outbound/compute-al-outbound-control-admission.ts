@@ -47,6 +47,11 @@ import {
     isALOutboundEndingReceiptWrite,
     toALOutboundControlMessageEnd
 } from './message-end/to-al-outbound-control-message-end.ts';
+import {
+    computeALOutboundNotYetInSyncRetry,
+    type ALOutboundNotYetInSyncRetryDecision,
+    type ALOutboundNotYetInSyncRetryRead
+} from './repair-budget/compute-al-outbound-not-yet-in-sync-retry.ts';
 import { toALOutboundRepairHintEffectId } from './to-al-outbound-effect-id.ts';
 import {
     acceptALOutboundOutsideAudienceNack,
@@ -113,6 +118,8 @@ export interface ALControlAdmissionRead {
     readonly acknowledgements: readonly ALAckPayload[];
     /** Who spoke the control: its carrier authenticated its peer, its recipient's frozen key verified it, or why not. */
     readonly recipientProof: 'carrier-authenticated' | 'verified' | ALReceiptProofRefusal;
+    /** The not-yet-in-sync retry a NACK owes, read with the rows its commit is fenced on; undefined when it owes none. */
+    readonly notYetInSyncRetry: ALOutboundNotYetInSyncRetryRead | undefined;
 }
 
 export interface ALRepairHintEffectWrite {
@@ -145,6 +152,8 @@ export interface ALControlAdmissionCandidate {
      * Undefined without an owner, whose control validation refuses.
      */
     readonly messageFence: ALOutboundMessageFence | undefined;
+    /** The not-yet-in-sync retry the control's own commit writes, so the NACK and its retry land or fail as one. */
+    readonly notYetInSyncRetry: ALOutboundNotYetInSyncRetryDecision;
 }
 
 export function computeALOutboundControlAdmission(
@@ -181,7 +190,14 @@ export function computeALOutboundControlAdmission(
             { originPeerId: read.owner, msgId: read.targetMsgId },
             read.messageVersion,
             read.sent?.reference.expiresAtMs
-        )
+        ),
+        notYetInSyncRetry: computeALOutboundNotYetInSyncRetry({
+            retry: read.notYetInSyncRetry,
+            msgId: read.targetMsgId,
+            ended: read.sent?.ended ?? false,
+            nowMs: read.nowMs,
+            repairAttemptTtlMs: retention.repairAttemptTtlMs
+        })
     };
 }
 

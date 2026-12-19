@@ -122,7 +122,7 @@ describe('the WS leg\'s ordering report admission on a head both carriers share'
             recipientAuthentication: { kind: 'carrier' }
         });
         fixture.beforeNextCommit.push(async () => {
-            expect(await otherRuntime.admit(createServerOrderingReport(sends[1]!, ['a'])))
+            expect(await otherRuntime.admit(createServerOrderingReport(sends[1]!, ['a']), Date.now()))
                 .toEqual({ kind: 'committed' });
         });
 

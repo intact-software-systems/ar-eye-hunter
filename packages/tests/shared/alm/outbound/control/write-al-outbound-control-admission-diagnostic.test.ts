@@ -25,7 +25,7 @@ const CONTROL_ID = newALUnicastMessage({
 
 /**
  * The event the origin states for one control, as its diagnostics sink receives it; absent a verdict, committed, and
- * absent a claim run, admitted on arrival.
+ * absent a claim run, admitted on arrival at 1 000 ms. Either way it began at 1 004 ms and settled at 1 011 ms.
  */
 function writeAdmitted(
     control: ALMessage,
@@ -37,7 +37,9 @@ function writeAdmitted(
         control,
         parsed: parseALControlMessage(control)!,
         admitted,
-        claimRun
+        pass: claimRun === undefined ? { kind: 'arrival', arrivedAtMs: 1_000 } : { kind: 'replay', claimRun },
+        startedAtMs: 1_004,
+        settledAtMs: 1_011
     });
     return events[0]!;
 }
@@ -191,6 +193,22 @@ describe('the control-admission event of a repair', () => {
         expect(writeAdmitted(repair)).toMatchObject({ repairFromPeerId: 'b' });
         expect(Object.keys(writeAdmitted(repair))).not.toContain('repairGapRequestNumber');
         expect(Object.keys(writeAdmitted(FORGED_NACK))).not.toContain('repairFromPeerId');
+    });
+});
+
+describe('what a control admission cost', () => {
+    it('states the admission\'s duration and, on arrival, the wait for its turn, after the trace', () => {
+        const event = writeAdmitted(FORGED_NACK);
+
+        expect(event).toMatchObject({ admission: 'direct', durationMs: 7, turnWaitMs: 4 });
+        expect(Object.keys(event).slice(-2)).toEqual(['durationMs', 'turnWaitMs']);
+    });
+
+    it('states a replay\'s duration and no turn: a claim of the batch, not a turn, ran it', () => {
+        const event = writeAdmitted(FORGED_NACK, { kind: 'committed' }, { expedited: true, run: 1 });
+
+        expect(event).toMatchObject({ admission: 'expedited', durationMs: 7 });
+        expect(Object.keys(event)).not.toContain('turnWaitMs');
     });
 });
 
