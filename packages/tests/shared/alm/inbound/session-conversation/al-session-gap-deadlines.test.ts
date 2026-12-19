@@ -64,7 +64,8 @@ describe('a session with several gaps open', () => {
     });
 
     // #1185 gap-timers: 15 of 60 sends lost, each arriving 600 ms late, open, split and fill gaps that overlap in time;
-    // every gap fills before its first renewal, so each asks only with its request 1.
+    // every gap fills before its first renewal, so each asks only with its request 1. Each 100 ms tick runs the due
+    // work once, after the tick's copies arrive: a second run before them doubled the store's work.
     it.each(STORAGES)('on %s, asks for each lost copy once when every one arrives within a second', async (storage) => {
         const { page, heard } = createNoticePage(`deadlines-late-within-second-${storage}`, storage);
         const lost = new Set([3, 4, 9, 15, 16, 17, 22, 30, 31, 38, 44, 45, 51, 57, 58]);
@@ -75,7 +76,8 @@ describe('a session with several gaps open', () => {
             if (lost.has(seq - 6)) {
                 await admit(page, { seq: seq - 6, priorSeq: seq - 7 });
             }
-            await runUntil(page, seq * 100, 100);
+            await runInboundWorkDueNow(page);
+            setPageTime(page, seq * 100);
         }
         await runUntil(page, 18_000, 1_000);
 
