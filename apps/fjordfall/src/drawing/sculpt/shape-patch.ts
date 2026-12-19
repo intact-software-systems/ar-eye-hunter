@@ -21,6 +21,7 @@ export const gestures = [
     'Squash',
     'Curl',
     'Join',
+    'Soft join',
     'Scarf'
 ] as const;
 export interface ShapeSettings {
@@ -52,11 +53,11 @@ export function playingShapeIssue(before: WorldObject, after: WorldObject) {
 
 export function directionalGesture(gesture: ShapeSettings['gesture']) {
     return gesture === 'Move' || gesture === 'Bend' || gesture === 'Stretch' || gesture === 'Squash' ||
-        gesture === 'Curl';
+        gesture === 'Curl' || gesture === 'Join' || gesture === 'Soft join';
 }
 
 export function computeShapePatch(item: WorldObject, source: Drawing | undefined, edit: PatchEdit) {
-    const { amount, hit, gesture, mirror, protect } = edit;
+    const { amount, hit, gesture, mirror } = edit;
     if (gesture === 'Scarf') {
         return wrapScarf(item, source, { block: hit.block, ink: edit.scarfInk, width: 1 + Math.max(0, amount) });
     }
@@ -68,7 +69,8 @@ export function computeShapePatch(item: WorldObject, source: Drawing | undefined
         return movePatch(item, source, edit);
     }
     if (
-        gesture === 'Stretch' || gesture === 'Bend' || gesture === 'Squash' || gesture === 'Curl' || gesture === 'Join'
+        gesture === 'Stretch' || gesture === 'Bend' || gesture === 'Squash' || gesture === 'Curl' ||
+        gesture === 'Join' || gesture === 'Soft join'
     ) {
         const start = hit.block % AREA;
         const x = start % GRID_SIZE + sideways;
@@ -76,6 +78,9 @@ export function computeShapePatch(item: WorldObject, source: Drawing | undefined
             return 'Stay inside the drawing grid.';
         }
         const end = start - amount * GRID_SIZE + sideways;
+        if (gesture === 'Soft join') {
+            return computeSilhouette(item, { tool: 'Join', points: [start, end], size: 5, flare: true }, source);
+        }
         const size = gesture === 'Bend' ? 6 : gesture === 'Curl' ? 9 : 2;
         const shaped = computeSilhouette(
             item,
@@ -100,6 +105,11 @@ export function computeShapePatch(item: WorldObject, source: Drawing | undefined
             source
         );
     }
+    return sculptPatch(item, source, edit);
+}
+
+function sculptPatch(item: WorldObject, source: Drawing | undefined, edit: PatchEdit) {
+    const { amount, hit, gesture, mirror, protect } = edit;
     const { cells } = computeVolume(item.sketch);
     const locked = lockedDrawingBlocks(source, item, cells);
     const recess = gesture === 'Recess';

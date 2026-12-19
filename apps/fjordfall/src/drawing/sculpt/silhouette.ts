@@ -25,6 +25,7 @@ export interface SilhouetteEdit {
     readonly tool: typeof silhouetteTools[number];
     readonly points: readonly number[];
     readonly size: number;
+    readonly flare?: true;
 }
 
 export interface Silhouette {

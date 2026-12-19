@@ -218,7 +218,7 @@ function PatchOptions(
 ) {
     const { gesture, mirror, protect } = settings;
     const directional = directionalGesture(gesture);
-    const outline = gesture === 'Join';
+    const outline = gesture === 'Join' || gesture === 'Soft join';
     return (
         <div className="patch-options">
             <button aria-pressed={gesture === 'Inflate'} onClick={() => change({ ...settings, gesture: 'Inflate' })}>
@@ -242,7 +242,7 @@ function PatchOptions(
                     </select>
                 )
                 : outline
-                ? <small>Drag up or down to join.</small>
+                ? <small>Drag from one part to another.</small>
                 : (
                     <>
                         <label>
@@ -481,7 +481,7 @@ export function ShapeDialog(props: ShapeDialogProps) {
             </div>
             <TouchView
                 gesture={settings.gesture}
-                mirror={settings.mirror}
+                mirror={settings.mirror && settings.gesture !== 'Join' && settings.gesture !== 'Soft join'}
                 editor={editor}
                 preview={editor.view || next !== item ? next : undefined}
                 level={props.studio.graphics.level}
@@ -524,7 +524,7 @@ export function ShapeDialog(props: ShapeDialogProps) {
                             ? <TipDetail base={base} patch={patch} />
                             : recess
                             ? <button onClick={right}>Right side</button>
-                            : !editor.directional && settings.gesture !== 'Scarf' && settings.gesture !== 'Join' && (
+                            : !editor.directional && settings.gesture !== 'Scarf' && (
                                 <select
                                     aria-label="Brush width"
                                     value={settings.width ?? 0}

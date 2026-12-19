@@ -157,3 +157,23 @@ it('skips detached rows beside a squashed edge', () => {
     }
     expect(computeVolume(result.sketch).cells[centre - 128]).toBe(2);
 });
+
+it('joins a loose limb across a gap and widens only the ends of a soft join', () => {
+    const world = createWorld('tentacle');
+    const left = 24 * 64 + 24;
+    const right = left + 6;
+    const grid = world.sketch.grid.map((_, i) => i === left ? 2 : i === right ? 5 : 0);
+    const item = createObject({ ...world, sketch: { ...world.sketch, grid } }, 'gripper', { x: 0, z: 0 });
+    for (const gesture of ['Join', 'Soft join'] as const) {
+        const result = computeShapePatch(item, undefined, { ...edit, gesture, amount: 0, sideways: 6, hit: { block: left, face: 4, id: item.id } });
+        if (typeof result === 'string') {
+            throw new Error(result);
+        }
+        const { cells } = computeVolume(result.sketch);
+        expect(cells[left + 3]).toBe(2);
+        expect(cells[right - 1]).toBe(5);
+        expect(cells[left + 3 + 2 * 64]).toBe(0);
+        expect(cells[left + 2 * 64]).toBe(gesture === 'Join' ? 0 : 2);
+        expect(cells[right + 2 * 64]).toBe(gesture === 'Join' ? 0 : 5);
+    }
+});

@@ -94,6 +94,7 @@ export function extendSilhouette({ original, cells, next, edit }: Silhouette) {
     const depths = tool === 'Join' ? bridge(start, end) : () => start;
     for (const [i, point] of path.entries()) {
         const t = i / (path.length - 1);
+        const width = edit.flare ? Math.max(1, Math.round(radius * Math.abs(2 * t - 1))) : radius;
         const source = tool === 'Join' && t > .5 ? last : first;
         for (const layer of depths(t, Math.max(0, i - 1) / (path.length - 1))) {
             const ink = cells[source + AREA * layer] || cells[first + AREA * start[0]];
@@ -102,6 +103,12 @@ export function extendSilhouette({ original, cells, next, edit }: Silhouette) {
                 return 'Show the hidden part or draw around it.';
             }
             for (const offset of offsets) {
+                if (edit.flare) {
+                    const dy = Math.round(offset / GRID_SIZE);
+                    if (Math.hypot(offset - dy * GRID_SIZE, dy) > width + .5) {
+                        continue;
+                    }
+                }
                 next[middle + offset] ||= ink;
             }
         }
