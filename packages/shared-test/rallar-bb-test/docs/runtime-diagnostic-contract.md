@@ -104,6 +104,21 @@ says why the connection ended: `rallar-disconnect` for the session's own disconn
 reason (`Browser page suspension invalidated its server clock.`, `Remote clock observation has expired.` and the
 like). A page that leaves its room with no command and no auth end therefore names the clock as the cause.
 
+## Page Reload Diagnostics
+
+`rallar.browser.page_reload.signal` carries each reload signal of the agent page's own Rallar runtime, as a `warning`;
+the event's `data` is the signal itself (`rallar.pageReload`,
+[API reference, Page Reload](../../../../docs/rallar-api-reference.md#page-reload)):
+
+- `reason`: `server-build-newer`, with `pageBuild` and `serverBuild`, each `{ id, committedAtEpochMs }`; or
+  `storage-reclaimed`, with `pageBuild`, `null` for a page built without one
+
+An agent page and a headless agent never reload on it (D1116 Q6): they hold the run's progress in memory, so a reload
+would lose or duplicate evidence. They record it, from the runtime's construction for the page's life, and stay on
+their build until the run ends; the event says the run met a server build newer than its agents, or a page of another
+build reclaimed an agent's ALM storage. The page signals each reason on its own rule, remembered in the tab, so an agent
+page records at most one event per newer server build and one for reclaimed storage.
+
 ## Server Clock Renewal Diagnostics
 
 The connection's server clock renews its observation at half its 30 s maximum age and retries a failed renewal on a

@@ -1,11 +1,13 @@
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { clearSession, writeSession } from '@shared/api/auth.ts';
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { isOperatorReloadSafePoint } from './app/is-operator-reload-safe-point.ts';
 import {
     captureInitialRecipeConsoleControlCredentialPolicy,
     scrubCurrentRecipeConsoleUrlBeforeLoad
 } from './app/recipe-console-url-guard.ts';
 import { useExperienceRoute } from './app/use-experience-route.ts';
+import { useOperatorPageReload } from './app/use-operator-page-reload.ts';
 import { authErrorMessage, bootstrapPatchFromAuthSession } from './auth-flow.ts';
 import { readAuthSessionFromRallarAuthState } from './auth-lifecycle.ts';
 import {
@@ -42,6 +44,10 @@ export default function App() {
     const [authError, setAuthError] = useState<string | undefined>();
     const experience = useExperienceRoute();
     const requiresLogin = bootstrap.providerMode === 'browser-rallar';
+    useOperatorPageReload(
+        requiresLogin,
+        isOperatorReloadSafePoint({ authBusy, runtimeBusy: runtime.busy, controlState: runtime.control.state })
+    );
 
     useEffect(() => {
         if (!requiresLogin) {

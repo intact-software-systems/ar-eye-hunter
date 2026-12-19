@@ -2,6 +2,8 @@
 
 import { useEffect } from 'react';
 
+import type { PageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
+
 import { GameHudLayout } from './game/hud/GameHudLayout.tsx';
 import { RelicFloatingHud, RelicOverlays } from './game/hud/relic-overlays.tsx';
 import { summarizeRelicHuntersRuntime } from './game/hud/relic-runtime-diagnostics.tsx';
@@ -16,9 +18,16 @@ import { useRelicHunters } from './game/use-relic-hunters.ts';
 import { useRelicPlayback, type RelicPlayback } from './game/use-relic-playback.ts';
 import { useRelicPreferences } from './game/use-relic-preferences.ts';
 import { useRelicTurn, type RelicTurn } from './game/use-relic-turn.ts';
+import { isRelicReloadSafePoint } from './is-relic-reload-safe-point.ts';
 
-export default function App() {
+interface AppProps {
+    readonly pageReload: PageReloadAtSafePoint;
+}
+
+export default function App({ pageReload }: AppProps) {
     const game = useRelicHunters();
+    const reloadSafe = isRelicReloadSafePoint(game);
+    useEffect(() => pageReload.reloadIfSafe(reloadSafe), [pageReload, reloadSafe]);
     const preferences = useRelicPreferences(!!game.session);
     const playback = useRelicPlayback(game, preferences.lang);
     const turn = useRelicTurn(game, preferences, playback.events);

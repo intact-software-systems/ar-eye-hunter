@@ -1,0 +1,116 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { BrowserPageReload } from '@shared-web/browser/page-reload/browser-page-reload.ts';
+import { startPageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
+import type { PlatformBuild } from '@shared/api/api-config.ts';
+
+const PAGE: PlatformBuild = { id: 'a'.repeat(40), committedAtEpochMs: 1_000 };
+const SERVER: PlatformBuild = { id: 'b'.repeat(40), committedAtEpochMs: 2_000 };
+
+/** A page of build PAGE in a fresh tab, and an app reloading it at its safe point. */
+function openPage() {
+    const items = new Map<string, string>();
+    const pageReload = new BrowserPageReload({
+        pageBuild: PAGE,
+        tabStorage: {
+            getItem: (key) => items.get(key) ?? null,
+            setItem: (key, value) => {
+                items.set(key, value);
+            }
+        }
+    });
+    const reload = vi.fn<() => void>();
+    const atSafePoint = startPageReloadAtSafePoint({ pageReload: pageReload.facade, reload });
+    return {
+        atSafePoint,
+        reload,
+        signalNewerServer: () => pageReload.serverBuildSink(SERVER),
+        signalReclaimedStorage: () =>
+            pageReload.storageSink({
+                kind: 'health',
+                storeId: 'browser-ws-client:session-1',
+                status: 'failing',
+                lastFailure: { cause: 'superseded', detail: 'another build reclaimed the database' },
+                lastRecoveryPointAtMs: 1,
+                oldestUnsavedAgeMs: undefined
+            })
+    };
+}
+
+describe('a page reload at the app\'s safe point', () => {
+    it('waits for the safe point after a signal, then reloads once', () => {
+        const { atSafePoint, reload, signalNewerServer } = openPage();
+        atSafePoint.reloadIfSafe(false);
+
+        signalNewerServer();
+        atSafePoint.reloadIfSafe(false);
+        expect(reload).not.toHaveBeenCalled();
+
+        atSafePoint.reloadIfSafe(true);
+        atSafePoint.reloadIfSafe(true);
+        expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('reloads at the signal when the app already stated a safe point', () => {
+        const { atSafePoint, reload, signalNewerServer } = openPage();
+        atSafePoint.reloadIfSafe(true);
+        expect(reload).not.toHaveBeenCalled();
+
+        signalNewerServer();
+
+        expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('treats a page whose app has stated nothing yet as unsafe', () => {
+        const { atSafePoint, reload, signalNewerServer } = openPage();
+
+        signalNewerServer();
+        expect(reload).not.toHaveBeenCalled();
+
+        atSafePoint.reloadIfSafe(true);
+        expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('never reloads without a signal', () => {
+        const { atSafePoint, reload } = openPage();
+
+        atSafePoint.reloadIfSafe(true);
+        atSafePoint.reloadIfSafe(false);
+        atSafePoint.reloadIfSafe(true);
+
+        expect(reload).not.toHaveBeenCalled();
+    });
+
+    it('reloads on reclaimed storage as on a newer server build', () => {
+        const { atSafePoint, reload, signalReclaimedStorage } = openPage();
+        atSafePoint.reloadIfSafe(true);
+
+        signalReclaimedStorage();
+
+        expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('reloads once when both reasons are signalled', () => {
+        const { atSafePoint, reload, signalNewerServer, signalReclaimedStorage } = openPage();
+
+        signalNewerServer();
+        signalReclaimedStorage();
+        atSafePoint.reloadIfSafe(true);
+
+        expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('does nothing once stopped, a signal it already held included', () => {
+        const held = openPage();
+        held.signalNewerServer();
+        held.atSafePoint.stop();
+        held.atSafePoint.reloadIfSafe(true);
+        expect(held.reload).not.toHaveBeenCalled();
+
+        const later = openPage();
+        later.atSafePoint.reloadIfSafe(true);
+        later.atSafePoint.stop();
+        later.signalNewerServer();
+        expect(later.reload).not.toHaveBeenCalled();
+    });
+});

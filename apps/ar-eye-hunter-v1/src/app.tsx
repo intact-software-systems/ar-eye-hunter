@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 
+import type { PageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
+
 import { ArenaOperations } from './arena-ui/arena-operations.tsx';
 import {
     ArenaHud,
@@ -12,10 +14,17 @@ import { ArenaMatchOutcome } from './arena-ui/match-winner-overlay.tsx';
 import { PresenceToastStack } from './arena-ui/squad-link-chip.tsx';
 import { toArenaDiagnosticsAttributes } from './arena-ui/to-arena-labels.ts';
 import { arenaRoomEntry } from './game/arena-runtime/arena-room-entry.ts';
+import { isArenaReloadSafePoint } from './game/arena-runtime/is-arena-reload-safe-point.ts';
 import { useRallarArena } from './game/arena-runtime/use-rallar-arena.ts';
 
-export default function App() {
+interface AppProps {
+    readonly pageReload: PageReloadAtSafePoint;
+}
+
+export default function App({ pageReload }: AppProps) {
     const arena = useRallarArena();
+    const reloadSafe = isArenaReloadSafePoint(arena);
+    useEffect(() => pageReload.reloadIfSafe(reloadSafe), [pageReload, reloadSafe]);
     const presentation = useArenaPresentation(arena, Date.now);
     const [operationsOpen, setOperationsOpen] = useState(() =>
         window.matchMedia('(pointer: fine) and (min-width: 961px)').matches

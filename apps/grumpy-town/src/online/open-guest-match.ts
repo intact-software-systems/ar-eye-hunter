@@ -8,6 +8,7 @@ import { GuestConnectionDiagnostics } from './guest-connection-diagnostics.ts';
 import { OnlineMatch } from './online-match.ts';
 import { forgetGuestVisit, type AdmittedGuestVisit } from './guest-visit.ts';
 import { TemporaryTownManagement } from './temporary-town-management.ts';
+import { townPageReload } from '../town-page-reload.ts';
 import { watchTownClockLoss } from './watch-town-clock-loss.ts';
 import { GRUMPY_TOWN_SCOPE, townApiBaseUrl, townGroupPresence } from './town-server.ts';
 import './online.css';
@@ -49,7 +50,9 @@ export function openGuestMatch({ root, visit, snapshot, pageSignal }: OpenGuestM
     const leave = () => location.assign(import.meta.env.BASE_URL);
     const diagnostics = new URLSearchParams(location.search).get('diagnostics') === '1'
         ? new GuestConnectionDiagnostics(root, signal) : undefined;
-    const match = new OnlineMatch({ root, browser: rallar, onLeave: leave, onSolo: leave, diagnostics });
+    const match = new OnlineMatch({
+        root, browser: rallar, pageReload: townPageReload, onLeave: leave, onSolo: leave, diagnostics
+    });
     const unsubscribe = rallar.rooms.onChange(state => {
         if (state.currentRoom?.group.groupId === visit.room) {
             renderOccupants(state.currentRoom);

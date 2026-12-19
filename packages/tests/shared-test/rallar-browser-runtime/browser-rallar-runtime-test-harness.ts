@@ -11,6 +11,7 @@ import type { RallarRtcDiagnostics } from '@shared-web/browser/rtc-diagnostics/r
 
 import {
     facadeBehavior,
+    facadePageReload,
     facadeRecords,
     facadeSession,
     getFacadeDeliveryRegistry,
@@ -23,6 +24,7 @@ export const facade = {
     records: facadeRecords,
     session: facadeSession,
     rallar: rallarFacadeTestDouble,
+    pageReload: facadePageReload,
     get deliveries() {
         return getFacadeDeliveryRegistry();
     }

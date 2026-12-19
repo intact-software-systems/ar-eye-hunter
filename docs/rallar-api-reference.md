@@ -209,18 +209,23 @@ Subscribe before `rallar.connect()`: the first signal can fire during the connec
 
 `pageReload.state()` returns `RallarPageReloadState`, `{ stale }`: the signal that describes why the page is out of date now, or `null`. It stays set after the signal and after a reload onto the same bundle, so an app can ask whether it is still stale; a newer server build clears when the server runs a build that no longer counts, and reclaimed storage stays for the page's life. While both hold, it names the reclaimed storage. Its changes are not pushed: only `onSignal` notifies.
 
-Messaging keeps running while the page is out of date. The app decides when to reload:
+Messaging keeps running while the page is out of date. The app decides when to reload. Reload on the signal, never on `state()`: a page reloaded onto the same old bundle is still stale but not signalled again, so a reload on `state()` would not stop.
+
+`startPageReloadAtSafePoint({ pageReload, reload })`, from `@shared-web/browser/page-reload/page-reload-at-safe-point.ts`, is the shared way to do it: it subscribes at once, holds the first signal of either reason, and calls `reload` once, at the first moment the app states a safe point. The app states its safe point with `reloadIfSafe(safe)` at every change of the state its check reads; until its first statement the page is not at one, and a page already at one when the signal arrives reloads at once. `stop()` ends the subscription, and a signal already held then never reloads. `startDefaultPageReloadAtSafePoint(pageReload)` reloads with `window.location.reload()`; start it where the page is composed, before `rallar.connect()`:
 
 ```ts
-rallar.pageReload.onSignal(() => {
-    whenNoMatchIsRunning(() => location.reload());
-});
+const pageReload = startDefaultPageReloadAtSafePoint(rallar.pageReload);
 await rallar.connect();
+
+// At each change of the state the check reads, such as in a React effect:
+pageReload.reloadIfSafe(!matchIsRunning);
 
 if (rallar.pageReload.state().stale) {
     showUpdateBanner();
 }
 ```
+
+The platform's own apps use it with one safe-point check each (D1116 Q6): AR Eye Hunter while no match is active and the page is not the room's director (`isArenaReloadSafePoint`); Relic Hunters outside an expedition, in its lobby, once finished, or once this hunter's plan for the round is submitted (`isRelicReloadSafePoint`); Grumpy Town outside a room, in a settled lobby, or once a round finished or was interrupted and, for its director, the guest round clock is closed (`isTownMatchReloadSafePoint`); Dropworks once the round its seat shows finished, since a workshop has no lobby (`isWorkshopReloadSafePoint`); the black-box operator page while no sign-in, sign-out, bootstrap or recipe is in flight and the page never joined a run (`isOperatorReloadSafePoint`). Black-box agent pages and headless agents never reload by themselves: they hold their run's progress in memory, so each records the signal in the run's evidence as the diagnostic `rallar.browser.page_reload.signal` and stays on its build until the run ends.
 
 ### Rooms
 

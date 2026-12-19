@@ -1,5 +1,10 @@
 import { renderSVG } from 'uqr';
 
+import {
+    startDefaultPageReloadAtSafePoint,
+    type PageReloadAtSafePoint
+} from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
+import { rallar } from '@shared-web/browser/rallar.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
@@ -27,22 +32,31 @@ export interface OpenWorkshopInput {
  * it first.
  */
 export async function openWorkshop(input: OpenWorkshopInput): Promise<Either<WorkshopAdmission.Refusal, null>> {
+    // Subscribed before the seat connects: a signal is not stated again to a later subscriber.
+    const pageReload = startDefaultPageReloadAtSafePoint(rallar.pageReload);
     const invitation = new URLSearchParams(location.hash.slice(1));
     const entered = await enterWorkshop(invitation.has('room') ? invitation : undefined, input.signal);
     return await entered.fold(
         (refusal) => Promise.resolve(Either.ofLeft<WorkshopAdmission.Refusal, null>(refusal)),
         async (admission) => {
-            await startWorkshop(admission, input, !invitation.has('room'));
+            await startWorkshop({ admission, input, pageReload }, !invitation.has('room'));
             return Either.ofRight<WorkshopAdmission.Refusal, null>(null);
         }
     );
 }
 
-async function startWorkshop(admission: WorkshopAdmission, input: OpenWorkshopInput, creating: boolean): Promise<void> {
+interface StartWorkshopInput {
+    readonly admission: WorkshopAdmission;
+    readonly input: OpenWorkshopInput;
+    readonly pageReload: PageReloadAtSafePoint;
+}
+
+async function startWorkshop(start: StartWorkshopInput, creating: boolean): Promise<void> {
+    const { admission, input, pageReload } = start;
     const { board, localOnly, signal } = input;
-    const { session, own, principalId, rallar } = admission;
+    const { session, own, principalId } = admission;
     board.player.pause();
-    const drafts = await WorkshopDraft.open(rallar.data, session.roomRef);
+    const drafts = await WorkshopDraft.open(admission.rallar.data, session.roomRef);
     const transport = new WorkshopTransport({
         roomRef: session.roomRef,
         own,
@@ -53,12 +67,12 @@ async function startWorkshop(admission: WorkshopAdmission, input: OpenWorkshopIn
             openTimeoutMs: 0
         })
     });
-    const view = new WorkshopView({ board, localOnly });
+    const view = new WorkshopView({ board, localOnly, pageReload });
     const connection = new WorkshopConnection({
         session,
         own,
         principalId,
-        rallar,
+        rallar: admission.rallar,
         transport,
         drafts,
         // The host's silence is measured on the page's monotonic clock, which a wall-clock change cannot move.

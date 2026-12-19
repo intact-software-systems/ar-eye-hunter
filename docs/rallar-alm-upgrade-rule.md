@@ -40,8 +40,9 @@ compatibility window"; "no legacy is retained").
      ([`production-deployment.md`](./production-deployment.md), "Repository workflow"). Between
      the two, a new page meets the old API.
 3. **An open tab is told to reload.** A page that stays open across a deploy runs the old build
-   against the new API until it reloads. The platform must tell it to. The signal is built
-   (`rallar.pageReload`); the platform's own apps do not reload on it yet. See
+   against the new API until it reloads. The platform must tell it to. Built: the signal
+   (`rallar.pageReload`), on which the platform's own apps reload at their next safe point, while
+   black-box agents record it in their run's evidence and never reload. See
    [Telling an open tab to reload](#telling-an-open-tab-to-reload).
 4. **What a skew costs is listed.** Each cost of a page, an API instance or a stored row on another
    build is listed in the limits page under
@@ -55,9 +56,12 @@ compatibility window"; "no legacy is retained").
 
 ## What an application developer does
 
-- **Handle the reload signal.** Subscribe with `rallar.pageReload.onSignal` before
-  `rallar.connect()`, and reload when the app is at a safe point; messaging keeps running until
-  then ([API reference, Page Reload](./rallar-api-reference.md#page-reload)).
+- **Handle the reload signal.** Start `startDefaultPageReloadAtSafePoint(rallar.pageReload)`
+  before `rallar.connect()`, and state the app's safe point with `reloadIfSafe(safe)` at each
+  change of the state it reads: the page reloads once, at the first safe point after a signal of
+  either reason. Messaging keeps running until then. Reload on the signal, not on `state()`, which
+  stays set after a reload onto the same bundle
+  ([API reference, Page Reload](./rallar-api-reference.md#page-reload)).
 - **Make every handler idempotent.** A reload, a reconnect to a new API build, or a resend after
   a refused frame can deliver a message again. Delivery is at-least-once; see
   [Delivery is at-least-once](./rallar-alm-guide.md#delivery-is-at-least-once).
@@ -143,9 +147,22 @@ Today a page is told when the platform changed under it, and the app decides whe
 - A page learns of any other skew only from what fails, such as a refused frame or a missed
   delivery; the limits page lists those under [Upgrade skew](./rallar-alm-limits.md#upgrade-skew).
 
-**State: the signal is built; the apps' reload is not.** The platform's own apps reload on the
-signal at their next safe point, and black-box agents never do (D1116 Q6); that is a later slice of
-#1205.
+- The platform's own apps reload on the signal at their next safe point, through the one shared
+  owner ([`page-reload-at-safe-point.ts`](../packages/shared-web/browser/page-reload/page-reload-at-safe-point.ts))
+  and one safe-point check each (D1116 Q6, ruled 2026-12-19: "Reload at the next safe point; agents
+  never (Recommended)"); the API reference lists each app's check. Black-box agent pages and
+  headless agents never reload by themselves: each records the signal in its run's evidence as
+  `rallar.browser.page_reload.signal`
+  ([runtime diagnostic contract](../packages/shared-test/rallar-bb-test/docs/runtime-diagnostic-contract.md#page-reload-diagnostics))
+  and stays on its build until the run ends. A Hetzner distributed run restarts its headless
+  workers before it starts: `hetzner-distributed-recipe-runner.yml` runs
+  `09-start-headless-workers.sh`, which restarts the worker service (`systemctl restart`), after
+  `10-stop-headless-workers.sh` for Hetzner agents, so each run's agents load the web build served
+  then. A worker started with `hetzner-headless-browsers.yml` runs until that workflow is
+  dispatched to stop or restart it. Nothing restarts an external agent or a black-box agent page
+  an operator opened: its operator reopens it between runs.
+
+**State: built.** The signal and the apps' reload at a safe point.
 
 ## Reclaiming an unreadable browser store
 

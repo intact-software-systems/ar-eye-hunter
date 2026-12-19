@@ -1,7 +1,10 @@
+import type { PageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
+
 import type { DropworksBoard } from '../board/dropworks-board.ts';
 import type { WorldMotion } from '../challenges/challenge-world.ts';
 import { toBoardStroke } from '../drawing/ink.ts';
 import type { DrawingInk } from '../drawing/ink.ts';
+import { isWorkshopReloadSafePoint } from './is-workshop-reload-safe-point.ts';
 import type { WorkshopConnection } from './workshop-connection.ts';
 import type { WorkshopRole } from './workshop-role.ts';
 import type { WorkshopRound } from './workshop-round.ts';
@@ -11,6 +14,8 @@ export namespace WorkshopView {
         readonly board: DropworksBoard;
         /** The room serves only this computer's loopback address. */
         readonly localOnly: boolean;
+        /** Told at each round shown, and at each wait for one, whether the page is at a safe point to reload. */
+        readonly pageReload: PageReloadAtSafePoint;
     }
 }
 
@@ -24,6 +29,7 @@ const PHASE_TEXT: Readonly<Record<WorkshopRound.Mode, string>> = {
 export class WorkshopView implements WorkshopConnection.Events {
     private readonly board: DropworksBoard;
     private readonly localOnly: boolean;
+    private readonly pageReload: PageReloadAtSafePoint;
     private isHost = false;
     private shownMode: WorkshopRound.Mode | undefined = undefined;
     private shownEpoch: number | undefined = undefined;
@@ -35,6 +41,7 @@ export class WorkshopView implements WorkshopConnection.Events {
     constructor(dependencies: WorkshopView.Dependencies) {
         this.board = dependencies.board;
         this.localOnly = dependencies.localOnly;
+        this.pageReload = dependencies.pageReload;
     }
 
     isWaiting(): boolean {
@@ -52,6 +59,7 @@ export class WorkshopView implements WorkshopConnection.Events {
 
     /** Shows the board while the seat waits for the room's first round. */
     showEntered(): void {
+        this.pageReload.reloadIfSafe(isWorkshopReloadSafePoint(undefined));
         const page = this.board.page;
         this.board.player.clear();
         page.roomStatus.textContent = 'Waiting for the shared board…';
@@ -78,6 +86,7 @@ export class WorkshopView implements WorkshopConnection.Events {
         this.shownEpoch = state.epoch;
         this.showPhase(round);
         this.board.refresh(changedInk);
+        this.pageReload.reloadIfSafe(isWorkshopReloadSafePoint(state));
     }
 
     /** A confirmed stroke leaves the overlay; the round is shown again once it holds the stroke. */
@@ -93,6 +102,7 @@ export class WorkshopView implements WorkshopConnection.Events {
     }
 
     showAppointment(isHost: boolean): void {
+        this.pageReload.reloadIfSafe(isWorkshopReloadSafePoint(undefined));
         const { board } = this;
         this.isHost = isHost;
         board.player.clear();
@@ -124,6 +134,7 @@ export class WorkshopView implements WorkshopConnection.Events {
     }
 
     showIncompatible(): void {
+        this.pageReload.reloadIfSafe(isWorkshopReloadSafePoint(undefined));
         this.waiting = true;
         this.board.page.roomStatus.textContent = 'Reload to join this workshop version.';
         this.board.refresh(false);
@@ -138,6 +149,7 @@ export class WorkshopView implements WorkshopConnection.Events {
     }
 
     showWaitingForHost(): void {
+        this.pageReload.reloadIfSafe(isWorkshopReloadSafePoint(undefined));
         const { board } = this;
         this.waiting = true;
         board.page.challenge.disabled = true;

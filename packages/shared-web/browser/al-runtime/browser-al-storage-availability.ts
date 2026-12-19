@@ -52,8 +52,9 @@ export class BrowserALStorageAvailability {
     }
 
     /**
-     * A store's health states only a change of status, so a store already failing never states a later
-     * lag: every `failing` of a checkpoint store skips the lane, and `delayed` or `healthy` ends the skip.
+     * A store's health states a change of status or of failure cause, so a store already failing states a
+     * later lag as another `failing`: every `failing` of a checkpoint store skips the lane, and `delayed` or
+     * `healthy` ends the skip.
      */
     recordCheckpointHealth(event: ALStorageEvent): void {
         if (event.kind !== 'health') {

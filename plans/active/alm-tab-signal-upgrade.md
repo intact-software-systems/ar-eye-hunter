@@ -1,6 +1,6 @@
 # ALM tab signal and upgrade rehearsal (C1, G5)
 
-Status: rulings in (D1116); slices 1 to 3 built, slice 4 next. Branched from `main` `c3bc711240` on 2026-12-19. The pull request is the delivery record.
+Status: rulings in (D1116); slices 1 to 4 built, slice 5 next. Branched from `main` `c3bc711240` on 2026-12-19. The pull request is the delivery record.
 
 ## What the readiness plan asks
 
@@ -95,7 +95,14 @@ Not asked: how long a blocked upgrade waits. The runtime closes its connection o
    `storage-reclaimed`. The two evidence tests flip.
 4. **The apps' safe-point reload (Q6).** Each game and the black-box operator page subscribe to `rallar.pageReload` and
    reload at their next safe point; black-box agent pages and headless agents record the signal and never reload. One
-   safe-point check and one test per app.
+   safe-point check and one test per app. Built: one shared owner,
+   `packages/shared-web/browser/page-reload/page-reload-at-safe-point.ts` (`startPageReloadAtSafePoint`: latches the
+   first signal of either reason, reloads once at the first `reloadIfSafe(true)`), started before connect by each app;
+   checks `isArenaReloadSafePoint`, `isRelicReloadSafePoint`, `isTownMatchReloadSafePoint`,
+   `isWorkshopReloadSafePoint` (Dropworks has no lobby: finished only), `isOperatorReloadSafePoint`; agents record
+   `rallar.browser.page_reload.signal` through the runtime's diagnostics (`startBlackBoxRallarPageReloadRecording`).
+   Hetzner distributed runs restart their headless workers before each run; external agents and operator-opened agent
+   pages have no restarter.
 5. **Documents.** The upgrade rule's rule 3 and "What an application developer does", the API reference, the limits
    page's "Removed by" lines; this plan entry is removed or reduced to the G5 follow-up before the candidate is
    reported.
