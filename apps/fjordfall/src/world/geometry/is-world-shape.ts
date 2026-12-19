@@ -189,6 +189,7 @@ export const worldObject = record({
     rules: list(rule, 8)
 }, {
     libraryVersion: identifier,
+    variationFamily: identifier,
     villagePart: { enum: villageParts },
     scale: { type: 'number', minimum: .5, maximum: 2 },
     height: { type: 'number', minimum: 0, maximum: 64 },

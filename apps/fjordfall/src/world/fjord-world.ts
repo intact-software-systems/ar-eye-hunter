@@ -71,6 +71,7 @@ type InkFinish = PaintProperties | { readonly style: NonNullable<PaintProperties
 export interface WorldObject extends GroundPoint {
     readonly id: string;
     readonly libraryVersion?: string;
+    readonly variationFamily?: string;
     readonly villagePart?: VillagePart;
     readonly disabledRules?: readonly LinkedRule[];
     readonly group?: string;
