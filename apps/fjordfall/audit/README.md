@@ -1,5 +1,7 @@
 # Fjordfall · Can I still see what I made?
 
+[New follow-up · The Creation Challenge and A Day in Fjordfall](challenge/README.md) covers 24 drawings and a continuous play session. The original audit below describes an earlier build.
+
 **Visual and play audit · [PR 1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181) · game revision `002c809f30`**
 
 [Navigation and discoverability audit after the Home button](navigation/README.md) · Phone routes, screenshots and priorities.
