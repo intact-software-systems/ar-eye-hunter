@@ -4,8 +4,11 @@ import { projectName, type FjordWorld } from '../../world/fjord-world.ts';
 import { visibleArtwork } from '../../world/miniature-copy.ts';
 import { validateWorld } from '../../world/world-file.ts';
 import { forestTrail } from './forest.ts';
+import { gardenTrail } from './garden.ts';
 import { millTrail } from './mill.ts';
+import { reefTrail } from './reef.ts';
 import { valleyTrail } from './valley.ts';
+import { wildernessTrail } from './wilderness.ts';
 
 const trails = [
     {
@@ -21,11 +24,31 @@ const trails = [
         hint: 'Follow the fireflies along the path under the roots. Daylight marks both exits.'
     },
     {
+        name: 'The Coral Kingdom',
+        build: reefTrail,
+        options: ['Send a swimmer', 'Carry a shelter'],
+        hint: 'Interact with your swimmer or walk through the shelter. Follow the fish across the shallows to dry land.'
+    },
+    {
+        name: 'The Cloud Islands',
+        build: gardenTrail,
+        options: ['Fly up', 'Ride the lift'],
+        hint:
+            'Follow the wind arrows. Fly up before moving forward or walk into the lift. Interact with its twin to return.'
+    },
+    {
+        name: 'The Northern Wilderness',
+        build: wildernessTrail,
+        options: ['Build a sled', 'Make a shelter'],
+        hint:
+            'Follow the boot tracks to the frozen waterfall. Walk through the sled or interact with the shelter to help the traveller.'
+    },
+    {
         name: 'The Forgotten Valley',
         build: valleyTrail,
         options: ['Turn the gears', 'Carry the key'],
         hint:
-            'Follow the gold road right. Walk through your key first if you chose one. Interact with the switch, then Keep open.'
+            'Follow the gold road right. Walk through your key and approach the gate, or interact with the switch. Choose Keep open.'
     }
 ];
 

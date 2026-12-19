@@ -43,3 +43,32 @@ test('open the forest as a separate daylight trail', async ({ page }) => {
     expect(world.terrain.night).toBe(false);
     expect(world.objects.find((o) => o.id === 'invention')?.parts?.[0].clip?.name).toBe('Scamper');
 });
+test('signal a reef crossing with a swimmer', async ({ page }) => {
+    await trails(page);
+    await page.getByLabel('Destination', { exact: true }).selectOption('The Coral Kingdom');
+    await button(page, 'Explore').click();
+    await expect(button(page, 'Edit world')).toBeVisible();
+    await page.keyboard.down('w');
+    try {
+        await expect(button(page, 'Interact with Reef swimmer')).toBeVisible({ timeout: 8000 });
+    }
+    finally {
+        await page.keyboard.up('w');
+    }
+    await button(page, 'Interact with Reef swimmer').click();
+});
+
+test('choose the cloud lift and reach the return pad', async ({ page }) => {
+    await trails(page);
+    await page.getByLabel('Destination', { exact: true }).selectOption('The Cloud Islands');
+    await page.getByLabel('Approach').selectOption('Ride the lift');
+    await button(page, 'Explore').click();
+    await expect(button(page, 'Edit world')).toBeVisible();
+    await page.keyboard.down('w');
+    try {
+        await expect(button(page, 'Interact with Return lift')).toBeVisible({ timeout: 8000 });
+    }
+    finally {
+        await page.keyboard.up('w');
+    }
+});

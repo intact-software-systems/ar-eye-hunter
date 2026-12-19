@@ -56,3 +56,10 @@ it('opens the shortcut with hands still full on the walk from spawn', () => {
     expect(frame.prompt).toBe('Drop Valley key');
     expect(tideGate(world)!.action(play, frame)).toBe('Keep open');
 });
+
+it('leaves clearance for a full-width key and switch', () => {
+    const source = extrude(['2'.repeat(64)], 16);
+    for (const carry of [false, true]) {
+        expect(validateWorld(valleyTrail('valley', source, carry))).toEqual([]);
+    }
+});

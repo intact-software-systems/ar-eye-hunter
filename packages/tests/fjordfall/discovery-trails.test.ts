@@ -45,3 +45,24 @@ for (const traveller of [false, true]) {
         expect(frame.camera.z).toBeGreaterThanOrEqual(9);
     });
 }
+
+it('keeps the mill visible beside a wide motor', () => {
+    const source = extrude(Array(32).fill('2'.repeat(48)), 5);
+    const world = millTrail('mill', source, true);
+    expect(validateWorld(world)).toEqual([]);
+    const motor = world.objects.find((o) => o.id === 'invention')!;
+    expect(motor.x + 1.2).toBeLessThanOrEqual(0);
+    const play = new SoloPlay(world);
+    let frame = play.advance(0, idleInput);
+    for (let i = 0; i < 90 && !frame.prompt; i++) {
+        frame = play.advance(1 / 60, { ...idleInput, move: 1, aspect: 390 / 844 });
+    }
+    expect(frame.prompt).toContain('motor');
+});
+
+it('makes room for a full-width drawing beside the fireflies', () => {
+    const source = extrude(['2'.repeat(64)], 16);
+    for (const traveller of [true, false]) {
+        expect(validateWorld(forestTrail('wood', source, traveller))).toEqual([]);
+    }
+});

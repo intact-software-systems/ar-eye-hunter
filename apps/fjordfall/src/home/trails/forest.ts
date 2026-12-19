@@ -38,7 +38,7 @@ function rootTunnel() {
     return { ...createTerrain('Highlands', 256, 715), edits };
 }
 function fireflies(world: FjordWorld): WorldObject[] {
-    return [7, 5, 3, 1, -7].flatMap((z, i) => {
+    return [7, 5, 3, 0, -7].flatMap((z, i) => {
         const x = i % 2 ? 1.5 : -1.5;
         const fly = {
             ...createObject(world, 'fly' + i, { x, z }),
@@ -91,7 +91,7 @@ export function forestTrail(id: string, sketch: Sketch | undefined, traveller: b
         ...createObject(world, 'invention', { x: .4, z: 1.2 }),
         name: traveller ? 'Mouse guide' : 'Lantern',
         sketch: sketch ?? extrude(traveller ? mouse : lantern, 4),
-        scale: sketch ? .5 : 1,
+        scale: sketch ? .5 : traveller ? 1 : .65,
         solid: false
     };
     const scamper: AnimationClip = {

@@ -1,4 +1,4 @@
-import type { Sketch } from '../../drawing/extrusion.ts';
+import { computeSize, computeVolume, type Sketch } from '../../drawing/extrusion.ts';
 import { createVillageDrawing, extrude } from '../../library/village/village-drawing.ts';
 import { wholeCreation } from '../../parts/animation-track.ts';
 import { mechanismClip } from '../../parts/mechanism-clip.ts';
@@ -43,9 +43,9 @@ export function millTrail(id: string, sketch: Sketch | undefined, motor: boolean
         ...mill,
         id: 'wheel',
         name: 'Waterwheel',
-        x: .8,
+        x: 1.1,
         z: -1.2,
-        scale: 1.45,
+        scale: .8,
         parts: mill.parts!.map((p) => ({ ...p, ability: 'Manual' })),
         rules: motor
             ? []
@@ -63,11 +63,12 @@ export function millTrail(id: string, sketch: Sketch | undefined, motor: boolean
     const drawing = {
         ...createObject(world, 'invention', { x: 0, z: 4 }),
         sketch: sketch ?? extrude(starter, 5),
-        scale: sketch ? .5 : 1.6
+        scale: sketch ? .5 : motor ? 1.4 : .7
     };
     const invention: WorldObject = motor
         ? {
             ...drawing,
+            x: -computeSize(computeVolume(drawing.sketch), drawing.scale).width / 2 - .12,
             name: 'motor',
             parts: [{
                 ...wholeCreation(drawing),
