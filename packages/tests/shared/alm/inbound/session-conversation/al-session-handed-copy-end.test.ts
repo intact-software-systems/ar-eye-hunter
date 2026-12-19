@@ -222,6 +222,34 @@ describe('a session whose room or state events, not its message listeners, took 
     });
 });
 
+describe('a session whose carrier answered a copy before any consumer received it', () => {
+    // Stated limit: the lane reads a `retry` or a throw from its carrier as a hand-over, so a copy no consumer received
+    // (the RTC carrier's "expired before consumer delivery", or a consumer gone in the same pass) is noted handed in the
+    // tab's record and, connected again within the session, told unfinished rather than expired.
+    it.each(STORAGES)('on %s, tells it unfinished, as if a consumer had received it', async (storage) => {
+        const refusing = createNoticePage(`unreceived-${storage}`, storage, {
+            handsToMessageListeners: false,
+            receive: async (msg) => {
+                if (msg.ordering?.seq === 2) {
+                    throw new Error('Inbound message expired before consumer delivery');
+                }
+            }
+        });
+        await admit(refusing.page, { seq: 1, priorSeq: 0 });
+        await runUntil(refusing.page, 0);
+        await admit(refusing.page, { seq: 2, priorSeq: 1, ttlMs: 3_000 });
+        await runUntil(refusing.page, 0);
+        const reconnected = createNoticePage(`unreceived-again-${storage}`, storage, {
+            connectionOf: refusing,
+            handsToMessageListeners: false
+        });
+        setPageTime(reconnected.page, 3_250);
+        await runTabsUntil([reconnected.page], 6_000);
+
+        expect(refusing.heard).toEqual([1, 2, 'delivery-unfinished 2-2']);
+    });
+});
+
 describe('a session whose copy was reserved and released not ready, and never handed', () => {
     // A release not ready takes its reservation's attempt back, as when a runtime stops before running a claimed row;
     // the claim after 2's lifetime, which took over no lapsed one, tells 2 expired, as never handed.
