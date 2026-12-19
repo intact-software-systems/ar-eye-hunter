@@ -4848,11 +4848,15 @@ The third question and its options, word for word as put to the maintainer on 20
     `attempt-settled` `cancelled` with `willRetry: false` and a detail naming the lost claim
     (`packages/shared/alm/outbound/al-outbound-message-effects.ts`), not the disposal's or the
     sender's cancel: a claim is lost when its row was taken over, ended or expired, so this owner
-    does not run it again and cannot say whether another does. On a lane with the held-send watch,
-    whose rows no other process claims, the lost attempt's row is watched to its deadline as any
-    held row is (review round 3, `al-outbound-held-send-deadlines.ts`): its next claim takes it and
-    settles the message, and a row no claim takes, or one already expired, is stated `expired`,
-    since an expired row is never claimed again. A newer claim of a row decides it in place of an
+    does not run it again and cannot say whether another does. On a lane with the held-send watch
+    the lost attempt's row is watched to its deadline as any held row is (review round 3,
+    `al-outbound-held-send-deadlines.ts`). Where only this runtime claims the row (a memory lane, or
+    a browser connect holding the session's Web Lock), its next claim takes it and settles the
+    message, and a row no claim takes, or one already expired, is stated `expired`, since an expired
+    row is never claimed again. Where the Locks API is missing or its request fails
+    (`al-browser-locks.ts`, `browser-al-durable-work-claim.ts`), every tab owns the durable work,
+    and the watch can state `expired` a message another tab took over and sent, as the outbound
+    README already states for a released row. A newer claim of a row decides it in place of an
     older, lost one, and takes over the watched row and the statement the older one held. An application callback already
     running cannot be stopped; only its outcome is discarded.
   - **The hold ceiling (ruling 8).** `AL_WORK_CLAIM_HOLD_CEILING_MS` (60 s,
@@ -4872,7 +4876,12 @@ The third question and its options, word for word as put to the maintainer on 20
     made, one lease later, in the store and not in the loop, so the clock that stamps the lease is
     the one it is judged on. A lease ending at the expiry itself is refused: the row is expired from
     that instant (`isExpiredAudit`, `>=`). The claim is lost there while its row still lives, its
-    last lease ending before the row's end, so another owner can take the row over. With ruling 8
+    last lease ending before the row's end, so another owner can take the row over. The claim lapses
+    at the first renewal whose lease would reach the row's end, so its last lease ends between half a
+    lease before the row's end and the row's end: another owner can recover the row only in that
+    window, 0 to 5 s with the 10 s lease. With #1195 a recovery inside it reports
+    `delivery-unfinished`; one that misses it, the rows being gone, is told `held-message-expired`
+    by #1195's code. The live tab does not always recover it in time. With ruling 8
     the earlier bound decides: the store refuses a renewal asked for (ruling 9), and the loop does
     not ask for one past the ceiling (ruling 8); both are tested in either order
     (`packages/tests/shared/alm/work/al-work-claim-leases.test.ts`), and the boundary in
@@ -4880,8 +4889,15 @@ The third question and its options, word for word as put to the maintainer on 20
     rows state the new guard.
   - **The live lease end.** `ALWorkLoop.getClaimLeaseUntilMs(key)` (through
     `ALWorkClaimLeases.getLeaseUntilMs`) answers the held claim's lease end as last renewed, and 0
-    once the claim is not held. #1203 has no caller of it; #1195's
-    `resolve-al-session-delivery-end.ts` is its named consumer, in place of the first lease end.
+    once the claim is not held. #1203 has no caller of it: the seam was agreed with #1195's owner,
+    and its consumer, #1195's `resolve-al-session-delivery-end.ts:54`, reads it in place of the
+    first lease end and lands on #1195 after #1203 merges. A merge fact for whichever of the two
+    lands second: #1195 (`4edd253861`) made `recovered` a required field of `ALWorkClaim`, which on
+    #1203 extends `ALWorkLease`; `renewALWorkLeases` (`packages/shared/alm/work/al-work-queue-port.ts`)
+    builds each renewed lease as `{ entry, leaseUntilMs }`, and a release keeps the claim's own
+    fields (`{ ...release.claim, ...live.lease }`), so `recovered` survives a renewal while it stays
+    on `ALWorkClaim`. Should the merge move it onto `ALWorkLease`, the second to land copies
+    `recovered` from the lease it renews.
   - **The registry.** Ruling 1's write is recorded in the `rows` of the three stores' entries of
     `docs/app-inbox-direct-write-registry.md`, with the question and answer; no store's review
     changes, and `alm-receipt-record` stays `under-review`. The browser and in-memory stores' write
@@ -4931,9 +4947,9 @@ The third question and its options, word for word as put to the maintainer on 20
      'delivery-unfinished'."
      - Options: "Renewal stops at the rows' end (Recommended)" (renewal never carries a lease past
        the rows' own end; the claim lapses with the rows, the live tab recovers it and reports
-       'delivery-unfinished'; no extra writes; code on #1203's side; a handler running past lifetime
-       - 10 s is told unfinished, a stated limit), "Rows follow the renewed lease", "Keep as is,
-         state the limit".
+       'delivery-unfinished'; no extra writes; code on #1203's side; a handler running past
+       lifetime + 10 s is told unfinished, a stated limit), "Rows follow the renewed lease", "Keep
+       as is, state the limit".
      - Answer: "Renewal stops at the rows' end (Recommended)".
 - Limits (`docs/rallar-alm-limits.md`, "Delivery and repeats"): renewal makes a second run rare,
   not impossible. A crash, a missed renewal (a throttled or frozen browser page, an event loop
@@ -4941,6 +4957,8 @@ The third question and its options, word for word as put to the maintainer on 20
   carrier sends and `writeEndedReceipt` are not fenced. A handler slower than the 60 s hold
   ceiling runs twice again (ruling 8): its claim lapses and the sweep gives its row to the next
   owner; `ALWorkLoop.dispose` waits for the handler, renewing up to the ceiling meanwhile. Losses found after the loop's last stated batch are not stated.
+  A claim that ruling 9 lapses leaves another owner 0 to 5 s to recover its row before the row
+  ends; with #1195, a recovery that misses that window is told `held-message-expired`.
 - Alternatives rejected:
   - A longer lease, 60 s like AppInbox: crash recovery becomes about six times slower, and the
     outbound holds tied to the lease grow with it.

@@ -180,10 +180,13 @@ Where the build differs from the design above, or says more:
   cancel. A claim is lost when its row was taken over, ended or expired, so whether anyone runs it
   again is not known; `willRetry: false` is the statement true in all three (review round 2;
   `willRetry` on a `cancelled` attempt changes no handle state). On a lane with the held-send
-  watch (whose rows no other process claims) the lost attempt's row is watched to its deadline as
-  any held row is, review round 3: the row's next claim takes it from the watch and settles the
-  message; a row no claim takes, one past its deadline already among them, is stated `expired` by
-  the watch, since an expired row is never claimed again. Before, the lost attempt watched
+  watch the lost attempt's row is watched to its deadline as any held row is, review round 3.
+  Where only this runtime claims the row (a memory lane, or a browser connect holding the
+  session's Web Lock), the row's next claim takes it from the watch and settles the message; a
+  row no claim takes, one past its deadline already among them, is stated `expired` by the watch,
+  since an expired row is never claimed again. Where the Locks API is missing or its request
+  fails, every tab owns the durable work, and the watch can state `expired` a message another tab
+  took over and sent, as the outbound README states for a released row. Before, the lost attempt watched
   nothing, and a message whose deadline came before its first renewal (the renewal then finds the
   row expired), or whose claim ruling 9 ended within a lease of the deadline and whose row no
   claim took in time, was never stated `expired`
@@ -219,16 +222,26 @@ Where the build differs from the design above, or says more:
   row's end. A lease ending at the expiry itself is refused, since the row is expired from that
   instant (`isExpiredAudit` compares `>=`) and could not be recovered in it. The claim is then
   lost as ruling 4 says, while its row lives: its last lease ends at most half a lease after, and
-  before the row's end, so another owner can take the row over in between. The two bounds compose
+  before the row's end, so another owner can take the row over in between. That window is
+  between 0 and half a lease (0 to 5 s): the last lease ends between half a lease before the
+  row's end and the row's end. The live tab does not always recover the row in it; with #1195 a
+  recovery inside it reports `delivery-unfinished`, and one that misses it is told
+  `held-message-expired` by #1195's code. The two bounds compose
   by whichever comes first: the store's refusal (ruling 9) is a renewal asked for and answered
   without the row; the ceiling (ruling 8) is a renewal not asked for. The design's proposal of
   #1195's session, to move the copy's retention with the renewal, is not built: ruling 9 chose to
   stop the renewal instead.
 - **The live lease end, for #1195.** `ALWorkLoop.getClaimLeaseUntilMs(key)` answers the held
   claim's lease end as the store last renewed it, beside `getClaimSignal`, and 0 once the claim is
-  not held (lost, lapsed, replaced or released). It has no caller on #1203: agreed with #1195's
-  owner, `resolve-al-session-delivery-end.ts` there reads it in place of the claim's first lease
-  end.
+  not held (lost, lapsed, replaced or released). It has no caller on #1203: the seam was agreed
+  with #1195's owner, and its consumer, #1195's `resolve-al-session-delivery-end.ts:54`, reads it
+  in place of the claim's first lease end; that change lands on #1195 after #1203 merges. A merge
+  fact for whichever lands second: #1195 (`4edd253861`) made `recovered` a required field of
+  `ALWorkClaim`, which on #1203 extends `ALWorkLease`; `renewALWorkLeases`
+  (`al-work-queue-port.ts`) builds each renewed lease as `{ entry, leaseUntilMs }`, and a release
+  keeps the claim's own fields (`{ ...release.claim, ...live.lease }`), so `recovered` survives a
+  renewal while it stays on `ALWorkClaim`. Should the merge move it onto `ALWorkLease`, the second
+  to land copies `recovered` from the lease it renews.
 - **A failed renewal** (the store did not answer) is reported as a batch failure and tried again a
   tenth of the lease later; a report that throws is logged and cannot reject the releases.
 

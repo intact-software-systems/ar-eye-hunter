@@ -1903,7 +1903,8 @@ first, with one diagnostic; the exceptions follow. So a handle settles and its l
 `expired` at the deadline with nothing read. Every lane of a browser runtime keeps the watch,
 because one runtime of the session drains its durable work and a memory pair belongs to its runtime.
 Where the Locks API is missing, or its request fails, every connect owns the session's durable work:
-two tabs then drain one IndexedDB store, and a tab can state a row expired that the other tab sent.
+two tabs then drain one IndexedDB store, and a tab can state a row expired that the other tab sent,
+a row it released or one whose claim it lost (below) alike.
 A runtime whose durable rows another process claims too (`sharesDurableWork`, the WS server, whose
 instances share one PostgreSQL store) keeps no watch on its durable lane, because it cannot know
 what became of a row it released. The watch holds at most `AL_OUTBOUND_HELD_SEND_DEADLINE_LIMIT`
@@ -1963,10 +1964,12 @@ settlement when it lands during or after the send. The loss of the attempt's wor
 row taken over by another owner, ended or expired) aborts the same signal, and that attempt states `outcome:
 'cancelled'` with `willRetry: false` and a detail naming the lost claim, whether the abort lands before the carrier
 runs or the carrier answers `cancelled` to it: this owner does not run the row again, and whether another does is
-not known here. The lost claim releases nothing. On a lane with the held-send watch, whose rows no other process
-claims, its row is watched as any held row is: the row's next claim takes it from the watch and settles the
-message, and a row no claim takes by its deadline, or that has expired already, is stated `expired` by the watch,
-since an expired row is never claimed again (review round 3). The page remembers the cancel for
+not known here. The lost claim releases nothing. On a lane with the held-send watch its row is watched as any held
+row is (review round 3). Where only this runtime claims the row (a memory lane, or a browser lane whose connect
+holds the session's Web Lock), the row's next claim takes it from the watch and settles the message, and a row no
+claim takes by its deadline, or that has expired already, is stated `expired` by the watch, since an expired row is
+never claimed again. Where the Locks API is missing or its request fails, every tab owns the durable work, and the
+watch can state `expired` a message another tab took over and sent (see the two-tab sentence above). The page remembers the cancel for
 `DEFAULT_AL_REPOSITORY_TTL_MS` (60 minutes, D181), which is its own immediate guard, and the lane that holds
 the message ends it where it is stored, in a commit the cancel starts and `dispose` joins, so the next owner
 drains nothing for it (D752). `handOver(msgId)` aborts the same signal, ends the message the same way and

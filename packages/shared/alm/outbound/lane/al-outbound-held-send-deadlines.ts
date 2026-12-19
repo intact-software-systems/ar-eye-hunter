@@ -131,7 +131,8 @@ interface ALOutboundHeldSendAttempt {
  * message is stated once, whichever of its copies lapses first, but for the exceptions the outbound README lists: a
  * copy never watched, or one whose attempt outlived its work lease, released after the statement is held anew and
  * stated again. Only a lane whose rows no other process claims may use it: a row another process claimed and sent
- * would be stated expired here too.
+ * would be stated expired here too. A browser without the Locks API, or whose lock request fails, breaks that: every
+ * tab owns the work (the outbound README states it).
  */
 export class ALOutboundHeldSendDeadlines {
     private readonly input: ALOutboundHeldSendDeadlines.Input;
@@ -240,8 +241,9 @@ export class ALOutboundHeldSendDeadlines {
         if (watched === undefined || attempt?.stated === true) {
             return;
         }
-        // A lost claim's row is watched as any released one is: only this lane claims it, so either its next claim
-        // takes it from the watch, or no claim does, and an expired row is never claimed again.
+        // A lost claim's row is watched as any released one is: where only this lane claims it, either its next claim
+        // takes it from the watch, or no claim does, and an expired row is never claimed again. Where the Locks API is
+        // missing or its request fails, every tab owns the work, and another tab's claim can send what this one states.
         if (outcome.status === 'not-ready' || outcome.status === 'retry') {
             this.hold(watched);
         }
