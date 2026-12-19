@@ -342,7 +342,27 @@ every server message keeps its one backend.
   `repairHintReadDurationMs` (the run's store reads for that dispatch) and `repairHintPlanDurationMs` (the repair plan
   it asked for that dispatch) ([`ALOutboundRepairHintPhases`](./al-outbound-commit-phases.ts)). With the event's
   own `readDurationMs` and `commitDurationMs` they span the claim's `durationMs`; a commit no hint's run made has none
-  of them.
+  of them. A hint whose page names several sequences runs one dispatch for each, so its claim spans at least the sum
+  of those dispatches' hint and commit phases.
+- **A slow step states the IndexedDB transactions it ran among.** On a page whose outbound diagnostics are on, one
+  [`IndexedDbTransactionTimings`](../../persistence/indexed-db-transaction-timings.ts) recorder per connect times
+  every transaction of its AL databases, each pair's under its owner label (`inbound`, `outbound` or `checkpoint`,
+  never a key or a namespace), by sorted stores and mode. A peer control's `control-admission` and a repair's
+  `commit-phases` end with `transactionWindow`; a durable `effect-drain` ends with `claimTransactionWindow` (from
+  `batchStartedAtMs`, before the batch's exhaustion sweep, selection and reservation, to `startedAtMs`) and
+  `releaseTransactionWindow` (the batch's last `releaseDurationMs`, its release flush); every `effect-drain` relays
+  `batchStartedAtMs`, `selectionDurationMs` (zero while the owner reserves without reading a page) and `queueWaitMs`
+  after `commitConflicts`, before those windows. A window has one scope per
+  owner, stores and mode: `transactionCount`, `answeredRequestCount`, `waitDurationMs` (creation to first answer,
+  where a transaction queued behind another's lock waits), `maxWaitDurationMs` and `runDurationMs` for those it
+  created, each timed whole even past the window's end, and `openAtStartCount`, `openAtStartAgeDurationMs`,
+  `maxOpenAtStartAgeDurationMs` and `openAtStartRunDurationMs` for those already open at its start; `truncated`
+  states that the recorder no longer holds the window's oldest transactions. A step's window starts where its phases
+  start (a repair hint's dispatch: where the hint's run for it started) and ends when its event is stated, on the
+  clock of the event's own times; the recorder places it on its own monotonic clock by the two clocks' readings at
+  that moment. A window counts the step's own transactions and those of every other owner and step on the database
+  alike, and two steps that ran at once have overlapping windows: never sum windows, or the transactions of a claim's
+  steps and of the claim's drain, to a total.
 
 ### The checkpoint lane
 
@@ -1517,8 +1537,9 @@ its `corrId`, so on a receipt they follow `phase`, then `durationMs` and a direc
 control's diagnostic (an ACK, NACK or repair) then splits `durationMs` by phase
 ([`ALOutboundControlAdmissionPhases`](./control/write-al-outbound-control-admission-diagnostic.ts)):
 `authorityReadDurationMs`, `decisionReadDurationMs`, `recipientProofDurationMs`, `commitDurationMs`,
-`retainDurationMs` and the remainder `otherDurationMs`, which sum to it, then `readOperationCount` and
-`commitAttemptCount`; a server receipt's or ordering report's has none of them.
+`retainDurationMs` and the remainder `otherDurationMs`, which sum to it, then `readOperationCount`,
+`commitAttemptCount` and, on a page that records IndexedDB transactions, `transactionWindow` (see "A slow step states
+the IndexedDB transactions it ran among"); a server receipt's or ordering report's has none of them.
 
 Every receipt row states its `acknowledgement` settlement through `toALOutboundAcknowledgementFact`.
 Under `hop` and `subtree` the row counts next hops, so its peers are both the hop lists and the
