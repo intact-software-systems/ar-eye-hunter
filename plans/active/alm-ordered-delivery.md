@@ -174,8 +174,10 @@ Browser sessions only; nothing is written on the server.
 3. One pure "what is due" function, beside `compute-al-ordering-held-entry.ts`, used by every wake-up in M2. Every ask
    and every skip writes the record under the same guard, so two lanes or two tabs cannot both act.
 4. There is no reminder row. The page's lane reports the earliest deadline stored in its conversations, and the engine
-   wakes at that instant. It also reads the conversations at least every 3 s, at start and after another tab's commit, so
-   a wrong memory costs at most 3 s. Only the carrier that revealed a gap asks for it; either carrier's lane may skip it.
+   wakes at that instant. It lists the conversations once at start. After that the store object tells every lane over
+   it of each write or removal of a conversation record, with the commit's number, and a lane ignores a change older
+   than what it holds. A lane lists every 3 s only when its tab owns the work beside another tab (a browser without
+   Locks), where nothing signals between the two. Only the carrier that revealed a gap asks for it; either carrier's lane may skip it.
 5. A sender out of presence, or an app that is not listening, postpones a skip; neither can end the wait for good.
 6. The app is told: `onOrderingTrackBreak` with `gave-up`, `held-message-expired` and `held-message-replaced`, carried
    over from #1185 with its tests, and a new reason for a held message the page refuses at delivery, as ruled. As
@@ -215,7 +217,7 @@ Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was r
   claim, read for that claim and not for the row, and never before its first lease's end: the store refuses to renew
   a claim within half a lease of the rows' end, and such a claim keeps its first lease (D1117, ruling 10). A renewed
   lease keeps its "recovered" mark. Reviewed ready at `b7a88c91f0` after two rounds.
-- **Task 5, built (2026-12-19; eleven fix rounds, the last review ready; round 12 open, below).** #1185's value is carried: its 260 test
+- **Task 5, built (2026-12-19; fix rounds through 12b, the last review ready at `f77330beba`; round 13 open, below).** #1185's value is carried: its 260 test
   titles were classified (63 already covered, 52 carried, the rest dropped with the design they tested), and its
   breaks have equivalents. Also built, each by a ruling in section 2:
   - _Late repair ask._ A gap opened by a message with no repair takes the ask of the first "repair" message held above
@@ -234,7 +236,9 @@ Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was r
     files are unchanged since the head before task 5 (rechecked each round). Proof of its rows and answers is the
     hosted medium-scale Postgres job and the ready gate's Postgres lanes; not yet read on the current head.
   - _A standing 3 s read on an idle page._ Kept in round 10 with proof of what it covers, then shown wrong by the
-    hosted lane (next bullet). Open.
+    hosted lane (next bullet). Removed in round 12: an idle lane reads nothing after its first list. The review of
+    round 12 showed an older change told last could erase a gap and stall the conversation untold; round 12b orders
+    changes by commit number, with that case as a test that failed first.
   - _Three skips the app is not told_, against section 8. Listed under "Open against Done" below.
   - Also done from it: the at-most-once gate runs on the shared single-flight helper and a bounded cache (no second
     implementation); a conversation's "stored" mark is taken back when no carrier takes the send.
@@ -243,7 +247,9 @@ Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was r
   each:
   - `volatile-default` (two-agent): **caused by this slice.** The cell wants no admission-store operation while
     unstored messages are sent; the 3 s conversation list is one. It fails whenever a list falls in the cell's
-    window. The check stays; round 12 makes an idle lane read nothing.
+    window. The check stays; round 12 makes an idle lane read nothing. Not yet rerun hosted. Round 13 has the
+    cell open its window only after the page's start-up list; connect does not wait for the browser lock, which
+    another tab may hold for as long as it lives (decided while building, not asked).
   - `relayed-gap-renewal` (three-agent): the same command and message fail on `main` (runs 50380170582, 50463885070).
     The sender admitted request 2 after an 11.2 s queue wait and never request 3.
   - `relayed-unreceipted-gap-renewal` (re-plan exposure job, which nothing waits for): the receiver gave message 2 up
@@ -253,7 +259,7 @@ Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was r
     and 55.4 s after the gap opened, and never in two. The wait is the sender's stored-work drain, which runs its
     claims one at a time (`al-work-loop.ts:729-748`). Ruled the same day (section 2): the give-up stays, the cell
     accepts a told skip, and the sender's delay opens the sender slice.
-- **Left in slice 2.** Round 12 and its review; the cell `relayed-unreceipted-gap-renewal` accepting a told skip, as
+- **Left in slice 2.** Round 13 and its review; the late-joiner test handed over from #1210, run on this head; the cell `relayed-unreceipted-gap-renewal` accepting a told skip, as
   ruled; a hosted full scope on that head; the hosted Postgres results; the
   final review; 50 seeds per mode; then ready.
 
