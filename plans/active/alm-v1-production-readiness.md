@@ -104,7 +104,8 @@ it:
    `unproven`, of the 16 it merged with (7 after #973 and #1010; T1 slice 5 closed four). Most
    differences between WS and RTC follow from what each carrier is and should stay. The ones that do
    not sit on the hand-over of `rtc-with-ws-fallback`, the default strategy (section 5.7): T1's
-   slices 1 to 5 and 5c are built, and 5b remains.
+   slices 1 to 5 and 5c are built, 5b is built in #1204, and T1 stays open on two questions to the
+   maintainer (5.7).
 7. **The product contract is not adopted.** Each of the ten completion criteria carries a mark since
    #950, one met and nine partial, criterion 5 is ruled met since 2026-11-28 and criterion 10 is
    met since #1197 closed C2; dozens of rulings
@@ -1020,8 +1021,10 @@ Notes on the rows that need them:
 - **R5.** A recipient the WS leg left out reads a gap the RTC origin cannot serve, and its track
   stalls until resync or expiry. Full closure needs a receipt field that states the audience the
   dequeue recorded, a protocol change. A related line: under the same strategy a late joiner waits
-  out a 7 to 10.5 s hold because the WS-leg floor raises its prior. Both are part of the
-  fallback-continuity item T1 in section 5.7.
+  out a 7 to 10.5 s hold because the WS-leg floor raises its prior. Since T1 slice 5b (#1204) a
+  hand-over's RTC end puts its sequence on that floor too, so a late joiner also holds after a
+  hand-over whose report misses the 1 s wait. Both are part of the fallback-continuity item T1 in
+  section 5.7.
 - **R6.** A relay does not re-send to a child that answered `not-yet-in-sync`, so the origin keeps
   one unconfirmed hop and the new relay records a false `receipt-exhausted` (the backlog). The
   maintainer ruled on 2026-11-14 that this re-send is its own slice after make-before-break (roadmap
@@ -2547,9 +2550,18 @@ These should be closed:
   - a `local-checkpoint` RTC send with a WS fallback, resumed after a reload from the last completed
     checkpoint, hands over the same way (slice 5c, #1142).
 
-  One remains, ruled on 2026-12-09 as recommended, and T1 closes after it: slice 5b, a recipient the
-  WS dequeue drops from a send handed over from RTC was already counted as sent by the RTC admission,
-  so it reads a gap on the next RTC send of the track ("Reproduce, fix first (Recommended)").
+  - a recipient the WS dequeue drops from a send handed over from RTC, which the RTC admission had
+    already counted as sent, reads the omission on the next RTC send of the track once the report
+    lands within that send's 1 s wait: the RTC end of the hand-over puts the sequence on the floor,
+    and the report writes a dropped position the send reads (slice 5b, #1204; ruled 2026-12-09,
+    "Reproduce, fix first (Recommended)", and 2026-12-19, "Separate 'dropped' note (Recommended)",
+    D1118).
+
+  T1 stays open on two questions to the maintainer, both recorded in the plan's slice 5b: the
+  AppInbox confirmation of the report's dropped-position rows, and risk 1 (RTC may already have
+  delivered the handed-over sequence to the dropped recipient). The limits page states what 5b
+  leaves: a report later than 1 s, lost or absent leaves the gap, every RTC send after a hand-over
+  waits up to 1 s, and a late joiner then holds too.
 
   The cancel that lands while the carrier admits a send, joined to item 2 on 2026-12-02, is no longer
   T1's: it is queue item 40 (controller ruling, 2026-12-09, not put to the maintainer: its own queue item after T1 slice 5c, shown with evidence first).
@@ -2918,8 +2930,9 @@ in two ways or by a ruled deferral (P5). P12 and R13 are the sixth and seventh c
 measured P12 and the maintainer ruled it on 2026-12-03, and R13 was closed by ruling as a limit.
 G3 is the eighth: #745 and #896 were closed as fixed on 2026-12-09.
 P13, a Decide that #1031 added after the triage, was read and run by #1037 (item 36) and ruled on
-2026-12-05; it is a Should, queued as items 37 and 38. The Blockers of 5.1 and 5.7 still open are R1 (item 21), T1 (item 2) and T4
-(item 3); R5 goes with T1 and R18 with R1.
+2026-12-05; it is a Should, queued as items 37 and 38. The Blockers of 5.1 and 5.7 still open are R1 (item 21) and T1 (item 2,
+its last slice 5b built in #1204 and waiting on two questions to the maintainer); T4 (item 3) is closed (#1173); R5 goes
+with T1 and R18 with R1.
 
 ## 6. What 1.0 means
 
@@ -2973,7 +2986,8 @@ on `main`. Criterion 4 is met (#1004), and no other is met in full.
    unicast; each was ruled on 2026-11-29 a Blocker, to be fixed in its own slice, and both fixes
    are on `main`. R1 is not read closed: decision 18 makes its close a stated ceiling and a typed
    refusal of a faster ordered track, built in #1002; R1 closes when it merges (section 7). T1's slices 1 to 5 and 5c
-   are built; 5b remains (ruled 2026-12-09). Since the triage of 2026-12-02 every Decide and Should of
+   are built, and 5b is built in #1204 (ruled 2026-12-09 and 2026-12-19); T1 waits on two questions to the
+   maintainer (5.7). Since the triage of 2026-12-02 every Decide and Should of
    section 5 has a queue item, a limits-page entry or a closure, item by item in 5.9; R11, R16,
    S4, P9 and G9 are closed. Still open under this criterion: the Blockers R1 and T1, and the
    Decide and Should items whose queue items are not built.
@@ -3036,7 +3050,7 @@ all.
 | Milestone            | Outcome                                                                       | Closes                          | State after #998                                                                                                                                     |
 | -------------------- | ----------------------------------------------------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                                                                                       |
-| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R11, R13, R15 to R17, R20 to R22, T2, T3, T5, T6 closed. R1 in a draft; T1 slices 1 to 5 built, 5b and 5c remain.                                |
+| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R11, R13, R15 to R17, R20 to R22, T2, T3, T5, T6 closed. R1 in a draft; T1 slices 1 to 5, 5b and 5c built; T1 waits on two maintainer questions. |
 | C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. G9 closed. `ws` full scope required (G1, D794). No `unproven` proof left (T6, #1173). Decisions 8, 9 on `main` (#998, #999); R1b open (#1003). |
 | D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S1 to S4 closed; signing in #1005. S8 built in #1039. Caps: slices 1 to 4 on `main`; #1018, #1019 open.                                              |
 | E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P13, G4                   | Fifteen local points: loss, churn, a granted topic, lateness. Nothing hosted. #1011 merged. P9 closed.                                               |
@@ -3379,13 +3393,15 @@ and added one row to the matrix.
    design and slice 1 merged in #1006, slices 2 to 4 in #1030, #1114 and #1122, and slice 5 closed
    four of the matrix's unproven proofs (T6 closed the other three, item 3) and brought the documents to
    what is built, `repair-exhausted` over the strategy among them. Ruled on 2026-12-09, each as
-   recommended, two slices remain, and T1 closes after both:
-   - 5b, "Reproduce, fix first (Recommended)": a red test on `main` first for a recipient the WS
-     dequeue drops from a handed-over send, which reads a gap on the next RTC send; the fix meets
-     `packages/shared/alm/outbound/admission/`, so it queues behind R7 and #1124;
-   - 5c, "Reproduce, build first (Recommended)": a red test first for a `local-checkpoint` send
-     with a WS fallback that a reload resumed; the resumed listing reads the checkpoint pair too,
-     with a bundle measure.
+   recommended, two more slices were added, and both are built:
+   - 5b, "Reproduce, fix first (Recommended)": the red test reproduced the gap for a recipient the
+     WS dequeue drops from a handed-over send; the correction ruled on 2026-12-19, "Separate
+     'dropped' note (Recommended)" (D1118), is built in #1204;
+   - 5c, "Reproduce, build first (Recommended)": a `local-checkpoint` send with a WS fallback that a
+     reload resumed hands over; built in #1142.
+
+   T1 closes once the maintainer answers the two questions slice 5b left open: the AppInbox
+   confirmation of the report's dropped-position rows, and risk 1.
 
    The cancel race joined here on 2026-12-02 is item 40 since 2026-12-09 (a controller ruling, not put to
    the maintainer).

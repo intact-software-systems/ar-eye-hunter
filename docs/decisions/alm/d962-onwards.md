@@ -5212,3 +5212,70 @@ The question and its options, word for word as put to the maintainer:
   `packages/tests/shared-server/integration/postgres/queuebox-reservation-renewal.test.ts`
 - Source: #1203 (its body records the design, the evidence and rulings 1 to 10, quoted here); the
   design was written under #1197 and retired by #1203; readiness plan, item 41 (R28).
+
+### D1118
+
+- Date: 2026-12-19
+- Status: In force
+- Question: T1 slice 5b (ruling 17 of `plans/active/alm-fallback-continuity.md`, "Reproduce, fix
+  first (Recommended)", 2026-12-09): a recipient the WS dequeue drops from a send handed over from
+  RTC was already recorded as sent by the send's RTC admission, so it reads a gap on the next RTC
+  send of the track. The red test reproduced it on #1204: expected `{ d: 1 }`, got `{}`. Which
+  correction should be built? The sequence of asks, as the plan records it:
+  - First ask. Answer: "I don't fully understand option 1. Explain it clearer".
+  - Second ask, after a plain explanation. Answer: "I am torn between A and B. Why not B?".
+  - Asked whether to decide now, or whether the builder should first check what depends on the
+    forward-only rule. Answer: "Check first".
+  - The findings, as the plan summarizes them: `main` relies on forward-only sent positions;
+    setting the entry back fails when two handed-over messages both drop the recipient and needs a
+    fence exemption; the note was correct in every order tested.
+  - Asked: "RTC connection (#1204), dropped recipient after a WS hand-over, asked again with the
+    evidence above: which correction should be built?"
+- Options: "Separate 'dropped' note (Recommended)": the report writes a note per dropped message
+  that the next send consults; entries stay forward-only; the next RTC send after a hand-over waits
+  up to 1 s for the report; ~170 lines in 6 files, one new stored row kind with the same expiry as
+  the entry it corrects, two readers changed; an early-expired note falls back to today's
+  behaviour. "Set the entry back". "Record only when RTC really sends".
+- Decision: "Separate 'dropped' note (Recommended)". As built in #1204:
+  - The note: `toALOutboundDroppedPositionKey` in the shared head's namespace, one row per track,
+    recipient and handed-over sequence, holding the prior that sequence stated for the recipient.
+    Only an ordering report writes it, for each audience member it names dropped whose sequence
+    stated a prior below it, in the commit that writes its sent-position rows, once, with the
+    track's expiry (at least 1 h on the durable pair).
+  - The reader: an RTC send on a shared head lists the track's notes (one list read) and reads a
+    recipient recorded at a dropped sequence at the prior that sequence stated, note by note down;
+    the walk steps only down, so it ends whatever the notes hold.
+  - The wait: the recording carrier's end of the hand-over adds the sequence to the room floor in
+    its commit, so every later RTC send of the track waits up to 1 s for the report from that end
+    on; the WS leg's first admission finds the sequence there and adds nothing. An end retained as
+    work after a conflict adds nothing, since it may run after the report; the WS leg's admission
+    adds it then.
+- Reason, as the question or the chosen option gives it: entries stay forward-only, which `main`
+  relies on; setting the entry back fails when two handed-over messages both drop the recipient;
+  the note was correct in every order tested.
+- Limits (`docs/rallar-alm-limits.md`, Carriers): a report later than the 1 s wait, lost or absent
+  leaves the dropped recipient reading the gap until its bounded hold ends (D713); past the wait
+  every recipient reads at least the handed-over sequence, so a late joiner outside the
+  handed-over send's audience holds behind it too, which before 5b it did not. The notes are never
+  pruned and every RTC send of the track lists them; on fake-indexeddb an admission took about 3
+  to 4 ms with 0 or 10 notes on its track, 7 ms with 100 and 55 ms with 500 (p50).
+- Not decided by this ruling: the confirmation, in the AppInbox rule's words, of the report's
+  dropped-position rows (the question named the new row kind but was not put in those words; the
+  registry entry `alm-outbound-admission` in
+  [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md) records the
+  rows); and risk 1, in the plan's words: "RTC may already have delivered sequence S to `d` before
+  the hand-over; `d` then drops S as stale if S+1 arrives first."
+- Code and tests:
+  `packages/shared/alm/outbound/admission/sequencing/al-outbound-dropped-positions.ts`,
+  `packages/shared/alm/outbound/admission/al-outbound-ordering-track-keys.ts`,
+  `packages/shared/alm/outbound/admission/to-al-outbound-sent-position-priors.ts`,
+  `packages/shared/alm/outbound/admission/sequencing/al-outbound-room-sent-floor.ts`,
+  `packages/shared/alm/outbound/admission/sequencing/compute-al-outbound-sequence-mint.ts`,
+  `packages/shared/alm/outbound/server-control/compute-al-outbound-ordering-report-admission.ts`,
+  `packages/shared/alm/outbound/server-control/read-al-outbound-report-track-positions.ts`,
+  `packages/shared/alm/outbound/message-end/write-al-outbound-message-end.ts`,
+  `packages/tests/shared/alm/outbound/al-outbound-ws-leg-origin-record.test.ts`,
+  `packages/tests/shared/alm/outbound/admission/sequencing/al-outbound-dropped-positions.test.ts`,
+  `packages/tests/shared/alm/outbound/admission/sequencing/al-outbound-room-sent-floor.test.ts`
+- Source: `plans/active/alm-fallback-continuity.md`, section 7 under ruling 17 and section 8's
+  slice 5b as built; #1204.

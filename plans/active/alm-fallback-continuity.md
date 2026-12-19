@@ -4,7 +4,8 @@ This is queue item 2 of `plans/active/alm-v1-production-readiness.md`, finding T
 questions in section 7 were ruled on 2026-11-29, each as recommended. Slices 1 to 4 are on `main` (#1006, #1030, #1114,
 #1122) and slice 5 closes the matrix's four proofs and the documents. Rulings 17 and 18 of 2026-12-09 added two slices:
 5b, a dequeue drop of a handed-over send, and 5c, a `local-checkpoint` send resumed after a reload. Slice 5c is built
-(#1142); T1 closes after 5b.
+(#1142). Slice 5b is built in #1204; T1 closes once the maintainer answers the two questions it left open (the AppInbox
+confirmation of the report's dropped-position rows, and risk 1; section 7, ruling 17).
 
 The design was read on `main` at `ba2b97dad`. It was also checked against #993 (branch `claude/alm-plan-records-evening`),
 which changes no line of T1, R5, T4 or T6.
@@ -1471,7 +1472,7 @@ A slice that crosses a budget raises it to the smallest whole KiB above its meas
    - Meets the four cells over the strategy and `alm-carrier-matrix.ts` with its test. #992 changes the matrix.
    - Meets the addendum's S4-ii paragraph, D525's trade, and the D64 and D630 rows.
    - Meets T1 and T4 in the readiness plan, and `docs/rallar-api-reference.md` for the strategy's lifecycle.
-   - Does not delete this file: rulings 17 and 18 place two more slices before T1 closes.
+   - Does not delete this file: rulings 17 and 18 placed two more slices, 5b and 5c, before T1 closes.
 6. **Slice 5b: a dequeue drop of a handed-over send (ruling 17).**
    - A red test on `main` first: a send handed from RTC to WS whose dequeue drops one recipient, then the next RTC send
      on the track, which that recipient must not read as a gap.
@@ -1487,18 +1488,31 @@ A slice that crosses a budget raises it to the smallest whole KiB above its meas
      - The reader: an RTC send on a shared head reads its own pair's row through the track's notes (one list read per
        track, beside the head's position and floor reads), so a recipient recorded at a dropped sequence reads at what
        that sequence stated, chain by chain. An expired or never-written note reads as before 5b.
-     - The wait: a WS leg's first admission of a handed-over sequence adds it to the room floor (the head is left where
-       the recording carrier put it), so the next RTC send waits up to `AL_ORDERING_REPORT_WAIT_MS` (1 s) for its
-       report. A report that never comes ends the wait at the timeout; that send then reads every recipient at least
-       at the pending sequence, as before 5b, recipients outside the frozen audience included.
+     - The wait: the recording carrier's end of the hand-over adds the sequence to the room floor in its commit
+       (`toALOutboundHandOverFloorMutation`, review fix: an RTC send admitted between the hand-over and the WS leg's
+       admission did not wait), and the WS leg's first admission finds it there (the head is left where the recording
+       carrier put it); an end retained as work after a conflict adds nothing, and the WS leg's admission adds it then.
+       So every later RTC send of the track waits up to `AL_ORDERING_REPORT_WAIT_MS` (1 s) for the report. A report
+       later than that, lost or absent ends the wait at the timeout; that send then reads every recipient at least at
+       the pending sequence. That is new for a hand-over: before 5b a hand-over never wrote the floor, so the send read
+       each recipient at its own record, and `d` at the sequence. Now a recipient outside the frozen audience, such as
+       a later joiner, reads at least the sequence too, and holds behind it up to D713's bound.
      - Not changed: the WS leg's word to the server already reads each WS copy's own origin record, so it names `d` at
        its real prior without the note (pinned by a test).
+     - Stated limits: the notes are never pruned; each lives with the track's expiry, at least 1 h on the durable
+       pair, and every RTC send of the track lists them all (one list read). Measured on fake-indexeddb, an RTC
+       send's admission took p50 about 3 to 4 ms with 0 or 10 notes on its track, 7 ms with 100 and 55 ms with 500, at 22
+       to 24 store reads a send whatever the count. The chain walk steps only down, so it ends whatever the notes
+       hold.
+     - Open with the maintainer, so T1 stays open: the AppInbox confirmation of the new row, and risk 1 (section 7,
+       ruling 17).
+     - Recorded as D1118.
 7. **Slice 5c: a `local-checkpoint` send resumed after a reload (ruling 18).**
    - A red test first: a `local-checkpoint` send with a WS fallback that a reload resumed is listed and hands over.
    - Met (as built; see "Slice 5c as built"): `outbound/fallback-carrier/` (the resumed listing reads every lane),
      `outbound/lane/` (each lane reads its own pair) and `work/al-work-loop.ts` (the hold); measured both bundle
      budgets.
-   - The pull request of 5b, the last of 5b and 5c, closes T1 and deletes this file.
+   - The pull request that closes T1 deletes this file: 5b is built (#1204), and T1 waits on the two open questions.
 
 Slices 1 and 2 both meet `packages/shared/alm/outbound/admission/`, so they run one after the other. Slices 3 and 4 touch
 disjoint files and can run beside 2 once their conflicting pull requests have merged.

@@ -1405,9 +1405,22 @@ order through their wait and their admission, so a later send never mints before
 report lands about when the WS copy reaches its recipients, which cannot deliver the RTC send before it anyway. A report
 that never lands (the origin's socket closed before it, limit 3 of the plan) keeps its sequence on the floor until its
 message expires; the first RTC send to wait it out remembers it, so later sends on the track wait only for a sequence
-above it (only a sequence its first read found pending: one minted during the wait had less than the bound), and a recipient that sequence left out holds for at most D713's bound. A dequeue
-drop of a handed-over send is named in the report but the RTC admission already recorded the recipient at the send's
-sequence in its own pair, which the report never moves back: that recipient still stalls (an open item of slice 2).
+above it (only a sequence its first read found pending: one minted during the wait had less than the bound), and a recipient that sequence left out holds for at most D713's bound.
+
+**A dequeue drop of a handed-over send (T1 slice 5b, D1118).** The RTC admission recorded each frozen recipient at
+the send's sequence in its own pair, which the report never moves back. The RTC end of the hand-over puts the sequence
+on the floor in its commit ([`writeALOutboundMessageEnd`](./message-end/write-al-outbound-message-end.ts),
+`toALOutboundHandOverFloorMutation`), so every later RTC send of the track waits for its report from that end on; the
+WS leg's first admission finds it there and adds nothing, and adds it itself only where that end did not commit first
+(an end retained as work after a conflict, which puts nothing on the floor, since it may run after the report). A
+report that names an audience member dropped, whose sequence stated a prior below it, writes a dropped position for
+it ([`al-outbound-dropped-positions.ts`](./admission/sequencing/al-outbound-dropped-positions.ts)), once, with the
+track's expiry (at least 1 h on the durable pair); the next RTC send reads the track's notes in one list read and states the recipient at the prior
+that sequence stated, note by note down. A report later than the 1 s wait, lost or absent leaves the recipient at the
+sequence, and its hold ends at D713's bound; past the wait every recipient reads at least that sequence, so a late
+joiner outside the handed-over send's audience holds behind it too. The notes are never pruned, and every RTC send of
+the track lists them all: on fake-indexeddb an admission took about 3 to 4 ms with 0 or 10 notes on its track, 7 ms
+with 100 and 55 ms with 500 (p50).
 The WS server's receipt admission has no shared head and writes none. A pair whose head is its own (the WS server)
 has no room-wide floor.
 A send whose latest-wins supersedence only the sender's QoS provider defaults applied carries it in its own signed `qos`:
