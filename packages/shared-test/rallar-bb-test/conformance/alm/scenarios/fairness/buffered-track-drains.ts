@@ -1,5 +1,3 @@
-import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
-
 import type {
     RallarBlackBoxTestCommand,
     RallarBlackBoxTestMessagesSendCommand
@@ -8,7 +6,11 @@ import type {
 import { NON_EXPIRING_SEND_TIMEOUT_MS, RESPONSE_MARGIN_MS } from '../../alm-conformance-budgets.ts';
 import { computeSenderBodyMs } from '../../alm-conformance-cell-parts.ts';
 import { ALM_INBOUND_DIAGNOSTICS_TOPIC, toVerdictTimeoutMs } from '../../alm-conformance-diagnostic-waits.ts';
-import { toHeldMessageFaultCommands, toHeldSendCommands } from '../../alm-conformance-fault-commands.ts';
+import {
+    toHeldFaultCommands,
+    toHeldMessageFaultCommands,
+    toHeldSendCommands
+} from '../../alm-conformance-fault-commands.ts';
 import { toAdmissionCommands, toSendCommand } from '../../alm-conformance-message-commands.ts';
 import { toOrderingKey, toSentCommands } from '../../alm-conformance-ordering-commands.ts';
 import { toReceivedCommand } from '../../alm-conformance-receiver-commands.ts';
@@ -30,6 +32,15 @@ import {
 import { FAIRNESS_SEND_INTERVAL_MS } from './to-send-loop-command.ts';
 
 /**
+ * How many sequences, from 3, arrive ahead of seq 2, so seq 2's arrival releases them all at once. Over `rtc` it is 32,
+ * not 64: the cell's worst case, 4 s a send, must leave the rtc two-agent family inside `ALM_LANE_FAMILY_TIMEOUT_MS`
+ * beside `ordering-skips-told`, and 64 would pass it by 90 s; 32 leaves 38 s. A loop cannot name them: its index counts
+ * from 0 with no offset, a sequence is a number a loop does not substitute, and an outer loop fixes an inner loop's
+ * index before it runs. So each is a literal send with a pause after it, and one iteration of a loop holds them all, so
+ * they share one budget.
+ */
+const BUFFERED_COUNTS = { ws: 64, rtc: 32 } as const;
+/**
  * The most one buffered send and its pause may take. Unlike a progress-bounded loop, the buffered sends need a fixed
  * budget: every one of them must outlive the loop and the drain (`computeBufferedTrackTtlMs`), within a volatile
  * session's 5-minute age bound. A send awaits its admission commit, so its pace is the runner's storage latency:
@@ -37,41 +48,28 @@ import { FAIRNESS_SEND_INTERVAL_MS } from './to-send-loop-command.ts';
  * 45068154152) and 1,326 ms on run 45258793437, whose runner read storage at 4 ms an operation.
  */
 const BUFFERED_SEND_ITERATION_CEILING_MS = 2_000;
-/** The slowest send iteration a GitHub runner showed (run 45258793437, above). */
-const SLOWEST_SEND_ITERATION_MS = 1_326;
 const BUFFERED_TRACK_LIFETIME = 'the buffered track\'s lifetime';
 const HELD_SEQ = 2;
-/** Over `ws` the WS server buffers the track, and it gives no gap up on a track that delivered something: 64. */
-const WS_BUFFERED_COUNT = 64;
-/** Seq 2's own steps once the buffered sends are done: its release, its admission at the receiver, and its hand-on. */
-const HELD_SEQ_STEPS = 3;
-const MIN_RTC_BUFFERED_COUNT = 3;
-/**
- * Over `rtc` the receiver, a browser session, gives a gap up at the earliest the sum of its renewal intervals after the
- * gap opens (ruled 2026-12-17: the wait stays 7 to 10.5 s). The gap opens at seq 3's arrival, so every
- * later buffered send and seq 2's three steps must fit inside that time, each charged the slowest send iteration a
- * runner showed: three fit, since two later sends and seq 2's steps take 6,630 of the 7,000 ms. Fewer than three would
- * prove no drain, so the cell refuses to be made.
- */
-const RTC_BUFFERED_COUNT = computeRtcBufferedCount();
 /** The receiver counts the track once the sender cued that seq 2 is released and admitted. */
 const RELEASED_CUE = `released-${HELD_SEQ}`;
 /** A count above zero starts with a digit from 1 to 9, and `promoted` is the last key `effect-drain` emits. */
 const NONZERO_LEADING_DIGITS = 9;
 
 /**
- * D190: seq 2 arrives after the buffered sends of one ordering key, and the receiver delivers every one: seq 3 to 66
- * over `ws`, and over `rtc` only as many as fit before a browser session would give seq 2 up, seq 3 to 5. The sender's
- * head only moves forward, so the sends leave in order and the transport reorders them: seq 1 opens the receiver's track, seq 2
- * is held by its message id, seq 3 to 66 pass, then seq 2 is released. A receiver with no position enters a recorded
- * track at its first copy, so seq 1 goes first: an entry at seq 3 would leave seq 2 below it. The sends ask for no
- * receipt: the receiver cannot acknowledge seq 3 to 66 before seq 2 arrives, so a receipted send would wait out its
- * ACK retries one after the other. They are bare, without an admission observation each, and paced. Over `rtc` the
- * receiver is the hop that buffered them, so one of its inbound batches states a buffered release it ran by
- * hand-on. The cell runs over both carriers: over `ws` the server NACKs the gap at each later frame's arrival, and
- * every report of the held seq 2 is the same gap, so the sender's one retransmit is charged once and the hold's
- * release delivers it (D573). Over `ws` the server is the hop that buffers the track and releases it when seq 2
- * arrives, so the receiver reads the arrivals and the promotion observation is the RTC receiver's.
+ * D190: seq 2 arrives after the buffered sends of one ordering key, and the receiver delivers them all: seq 3 to 66
+ * over `ws`, seq 3 to 34 over `rtc`. The sender's head only moves forward, so the sends leave in order and the
+ * transport reorders them: seq 1 opens the receiver's track, seq 2 is held by its message id, the later sends are held
+ * by the type while they are sent, at the runner's pace, and leave together, then seq 2 is released. A browser session
+ * gives a gap up 7 to 10.5 s after it opens, so the gap must not open while the sends are paced out: it opens at the
+ * release of the later sends and closes one fault command later. A receiver with no position enters a recorded track at
+ * its first copy, so seq 1 goes first: an entry at seq 3 would leave seq 2 below it. The sends ask for no receipt: the
+ * receiver cannot acknowledge the later sends before seq 2 arrives, so a receipted send would wait out its ACK retries
+ * one after the other. They are bare, without an admission observation each, and paced. Over `rtc` the receiver is the
+ * hop that buffered them, so one of its inbound batches states a buffered release it ran by hand-on. The cell runs over
+ * both carriers: over `ws` the server NACKs the gap at each later frame's arrival, and every report of the held seq 2
+ * is the same gap, so the sender's one retransmit is charged once and the hold's release delivers it (D573). Over `ws`
+ * the server is the hop that buffers the track and releases it when seq 2 arrives, so the receiver reads the arrivals
+ * and the promotion observation is the RTC receiver's.
  */
 export const bufferedTrackDrains: AlmConformanceScenarioDefinition = {
     scenarioId: 'buffered-track-drains',
@@ -117,6 +115,7 @@ function toBufferedSends(sender: AlmConformanceStepInput): readonly RallarBlackB
         { ...toTrackSend(sender, 1), ttlMs },
         ...toSentCommands({ ...sender, index: 1 }),
         ...toHeldSendCommands({ ...sender, index: HELD_SEQ }, [{ ...toTrackSend(sender, HELD_SEQ), ttlMs }]),
+        ...toHeldFaultCommands(sender, 'hold-buffered', 'until-cleared'),
         {
             kind: 'loop',
             commandId: toCommandId(sender, 'buffered-sends'),
@@ -131,9 +130,14 @@ function toBufferedSends(sender: AlmConformanceStepInput): readonly RallarBlackB
     ];
 }
 
-/** Seq 2 leaves once the buffered sends are done, and its admission is observed. */
+/**
+ * The buffered sends leave together once they are all sent, and seq 2 right after them, and its admission is observed:
+ * the receiver's gap is open from seq 3's arrival until seq 2's, one fault command later, far inside the 7 s a browser
+ * session waits before it gives a gap up (ruled 2026-12-17), however slowly the runner sent them.
+ */
 function toReleaseCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     return [
+        ...toHeldFaultCommands(sender, 'release-buffered', 0),
         ...toHeldMessageFaultCommands({ ...sender, index: HELD_SEQ }, `release-message-${HELD_SEQ}`, 0),
         ...toAdmissionCommands({ ...sender, index: HELD_SEQ })
     ];
@@ -154,34 +158,21 @@ function computeBufferedTrackTtlMs(sender: AlmConformanceStepInput): number {
         ...toReleaseCommands(sender),
         ...toReleasedCueCommands(sender)
     ], BUFFERED_TRACK_LIFETIME);
-    return heldBlockMs + computeBufferedSendsBudgetMs(sender) + afterLoopMs +
+    const holdBufferedMs = computeCommandsTimeoutMs(
+        toHeldFaultCommands(sender, 'hold-buffered', 'until-cleared'),
+        BUFFERED_TRACK_LIFETIME
+    );
+    return heldBlockMs + holdBufferedMs + computeBufferedSendsBudgetMs(sender) + afterLoopMs +
         toVerdictTimeoutMs(sender.input.deadlineMs);
 }
 
-/**
- * The sequences that arrive ahead of seq 2, from 3, so seq 2's arrival releases them all at once. A loop cannot name
- * them: its index counts from 0 with no offset, a sequence is a number a loop does not substitute, and an outer loop
- * fixes an inner loop's index before it runs. So each is a literal send with a pause after it, and one iteration of a
- * loop holds them all, so they share one budget.
- */
 function toBufferedSeqs(step: AlmConformanceStepInput): readonly number[] {
-    const count = step.input.carrier === 'rtc' ? RTC_BUFFERED_COUNT : WS_BUFFERED_COUNT;
+    const count = step.input.carrier === 'rtc' ? BUFFERED_COUNTS.rtc : BUFFERED_COUNTS.ws;
     return Array.from({ length: count }, (_, offset) => offset + HELD_SEQ + 1);
 }
 
 function computeBufferedSendsBudgetMs(step: AlmConformanceStepInput): number {
     return toBufferedSeqs(step).length * BUFFERED_SEND_ITERATION_CEILING_MS;
-}
-
-function computeRtcBufferedCount(): number {
-    const giveUpMs = AL_MESSAGE_RESOURCE_LIMITS.gapRenewalIntervalsMs.reduce((sum, intervalMs) => sum + intervalMs, 0);
-    const count = 1 + Math.floor((giveUpMs - HELD_SEQ_STEPS * SLOWEST_SEND_ITERATION_MS) / SLOWEST_SEND_ITERATION_MS);
-    if (count < MIN_RTC_BUFFERED_COUNT) {
-        throw new Error(
-            `buffered-track-drains fits ${count} buffered sends over rtc, fewer than ${MIN_RTC_BUFFERED_COUNT}.`
-        );
-    }
-    return count;
 }
 
 /** A track send without its lifetime: its command timeout reads none, so the lifetime can be sized from it. */

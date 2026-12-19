@@ -1134,10 +1134,11 @@ admitted only under the share: it is `acknowledged`, and its `stats`, read once 
 arrivals, reads `rallar.alm.inbound.admissions` `gte` 20, `rallar.alm.own.admissions` `lt` 10 and
 `rallar.alm.overloaded` false; it then reconnects without the field. `buffered-track-drains` (`ws` and `rtc`) sends seq
 1 on one ordering key and observes it `transport-accepted`, so it opens the receiver's track; it then holds seq 2 by the
-message id its send returned (the type's hold covers it until that id is known), sends seq 3 to 66 as 64 literal bare
-send commands (a loop index counts from 0 and a sequence is not substituted), each followed by a 75 ms absence wait as
-the pause, all in one iteration of a `loop` whose budget is that of 64 loop sends (2,000 ms each), and releases seq 2,
-which alone is observed admitted; it then cues `released-2`. The sends leave in sequence order, since a stated sequence
+message id its send returned (the type's hold covers it until that id is known), holds the type again, sends seq 3 to
+66 (to 34 over `rtc`) as literal bare send commands (a loop index counts from 0 and a sequence is not substituted),
+each followed by a 75 ms absence wait as the pause, all in one iteration of a `loop` whose budget is 2,000 ms a send,
+releases the type, so those sends leave together and the receiver's gap opens only then, far inside a browser
+session's 7 s wait before it gives a gap up, and releases seq 2, which alone is observed admitted; it then cues `released-2`. The sends leave in sequence order, since a stated sequence
 at or below the track's head is refused `unsupported`; the hold reorders their arrival. Seq 1 goes first so the
 receiver opens the track with no gap and the cell exercises the buffered drain alone: holding seq 1 instead would make
 the receiver open at 0 and ask the sender for seq 1, a repair this cell does not observe. All carry `ack: 'none'`,
