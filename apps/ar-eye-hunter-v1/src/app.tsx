@@ -14,6 +14,7 @@ import { DiagnosticsDrawer } from './arena-ui/diagnostics-drawer.tsx';
 import { ArenaMatchOutcome, resolveShownArenaOutcome } from './arena-ui/match-winner-overlay.tsx';
 import { PresenceToastStack } from './arena-ui/squad-link-chip.tsx';
 import { toArenaDiagnosticsAttributes } from './arena-ui/to-arena-labels.ts';
+import { useReturnedArenaOutcome } from './arena-ui/use-returned-arena-outcome.ts';
 import { arenaRoomEntry } from './game/arena-runtime/arena-room-entry.ts';
 import { isArenaReloadSafePoint } from './game/arena-runtime/is-arena-reload-safe-point.ts';
 import { useRallarArena } from './game/arena-runtime/use-rallar-arena.ts';
@@ -25,7 +26,7 @@ interface AppProps {
 export default function App({ pageReload }: AppProps) {
     const arena = useRallarArena();
     const presentation = useArenaPresentation(arena, Date.now);
-    const [returnedFrom, setReturnedFrom] = useState<string>();
+    const [returnedFrom, writeReturnedFrom] = useReturnedArenaOutcome();
     const outcome = resolveShownArenaOutcome(presentation.winnerMatch, arena, returnedFrom);
     usePageReloadAtSafePoint(pageReload, isArenaReloadSafePoint({ arena, showsOutcome: outcome !== undefined }));
     const [operationsOpen, setOperationsOpen] = useState(() =>
@@ -74,11 +75,12 @@ export default function App({ pageReload }: AppProps) {
             )}
             <ArenaMatchOutcome
                 outcome={outcome}
-                match={presentation.winnerMatch}
                 arena={arena}
                 pageReload={pageReload}
                 onReturnToBracket={() => {
-                    setReturnedFrom(outcome?.id);
+                    if (outcome) {
+                        writeReturnedFrom(outcome.id);
+                    }
                     setOperationsOpen(true);
                     requestAnimationFrame(() => document.querySelector('[aria-label="Tournaments"]')?.scrollIntoView());
                 }}

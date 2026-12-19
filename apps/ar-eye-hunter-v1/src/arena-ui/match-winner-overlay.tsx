@@ -4,9 +4,15 @@ import type { ArenaConnection } from '../game/arena-runtime/arena-connection-con
 import { ArenaRematchControls } from './arena-rematch-controls.tsx';
 
 /** The last match's result, or its cancellation, that the page shows. */
-export interface ArenaShownOutcome {
+export type ArenaShownOutcome = ArenaCancelledOutcome | ArenaCompletedOutcome;
+interface ArenaCancelledOutcome {
     readonly id: string;
-    readonly cancelled: boolean;
+    readonly cancelled: true;
+}
+interface ArenaCompletedOutcome {
+    readonly id: string;
+    readonly cancelled: false;
+    readonly match: ArenaMatchState;
 }
 
 interface MatchWinnerOverlayProps {
@@ -18,7 +24,6 @@ interface MatchWinnerOverlayProps {
 }
 interface ArenaMatchOutcomeProps extends Omit<MatchWinnerOverlayProps, 'match'> {
     readonly outcome: ArenaShownOutcome | undefined;
-    readonly match: ArenaMatchState | undefined;
 }
 
 /** The outcome the page shows: a completed match or a cancelled tournament one, until its player returns from it. */
@@ -28,12 +33,13 @@ export function resolveShownArenaOutcome(
     returnedFrom: string | undefined
 ): ArenaShownOutcome | undefined {
     const native = arena.tournament.snapshot;
-    const cancelled = native?.status === 'cancelled';
-    const id = cancelled ? native.binding.gameId : match?.matchId;
-    return id === undefined || id === returnedFrom ? undefined : { id, cancelled };
+    const outcome: ArenaShownOutcome | undefined = native?.status === 'cancelled'
+        ? { id: native.binding.gameId, cancelled: true }
+        : match && { id: match.matchId, cancelled: false, match };
+    return outcome?.id === returnedFrom ? undefined : outcome;
 }
 
-export function ArenaMatchOutcome({ outcome, match, arena, pageReload, onReturnToBracket }: ArenaMatchOutcomeProps) {
+export function ArenaMatchOutcome({ outcome, arena, pageReload, onReturnToBracket }: ArenaMatchOutcomeProps) {
     if (outcome?.cancelled) {
         return (
             <section className="match-winner" role="dialog" aria-modal="false" aria-label="Tournament match cancelled">
@@ -45,10 +51,10 @@ export function ArenaMatchOutcome({ outcome, match, arena, pageReload, onReturnT
             </section>
         );
     }
-    return outcome && match
+    return outcome
         ? (
             <MatchWinnerOverlay
-                match={match}
+                match={outcome.match}
                 arena={arena}
                 pageReload={pageReload}
                 onReturnToBracket={onReturnToBracket}

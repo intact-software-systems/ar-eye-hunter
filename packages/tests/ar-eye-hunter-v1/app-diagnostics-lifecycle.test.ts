@@ -304,6 +304,20 @@ describe('AR Eye Hunter page reload', () => {
         };
     }
     const director = { ...arenaConnectionDefaults.directorStatus, isDirector: true };
+    const tournament = { ...arenaConnectionDefaults.tournament, mode: 'tournament' as const };
+
+    async function returnToBracket() {
+        const bracket = [...container.querySelectorAll('button')].find((button) => button.textContent === 'Return to tournament bracket');
+        await act(async () => bracket?.click());
+    }
+
+    /** The app as a reload opens it again in the same tab, no longer signalled. */
+    async function reopenApp(arena: ArenaConnection) {
+        await act(async () => root?.unmount());
+        root = createRoot(container);
+        mockArena.current = arena;
+        await act(async () => root?.render(createElement(App, { pageReload: startQuietPageReloadAtSafePoint() })));
+    }
 
     it('reloads a signalled director between matches, never during one', async () => {
         const app = openSignalledApp();
@@ -318,25 +332,66 @@ describe('AR Eye Hunter page reload', () => {
 
     it('keeps a signalled page on its match result until its player returns to the tournament bracket', async () => {
         const app = openSignalledApp();
-        const tournament = { ...arenaConnectionDefaults.tournament, mode: 'tournament' as const };
         await app.render(createArenaConnection({ arenaSnapshot: toArenaSnapshotWithMatch('complete'), tournament }));
 
         app.signal();
         expect(app.reload).not.toHaveBeenCalled();
 
-        const bracket = [...container.querySelectorAll('button')].find((button) => button.textContent === 'Return to tournament bracket');
-        await act(async () => bracket?.click());
+        await returnToBracket();
         expect(app.reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens the page a return to the tournament bracket reloads without the result its player left', async () => {
+        const completed = createArenaConnection({ arenaSnapshot: toArenaSnapshotWithMatch('complete'), tournament });
+        const app = openSignalledApp();
+        await app.render(completed);
+        app.signal();
+        await returnToBracket();
+        expect(app.reload).toHaveBeenCalledTimes(1);
+
+        await reopenApp(completed);
+
+        expect(container.querySelector('[aria-label="Match results"]')).toBeNull();
+    });
+
+    it('shows a later result in the tab its player returned from an earlier one', async () => {
+        const app = openSignalledApp();
+        await app.render(createArenaConnection({ arenaSnapshot: toArenaSnapshotWithMatch('complete'), tournament }));
+        await returnToBracket();
+
+        await reopenApp(createArenaConnection({ arenaSnapshot: toArenaSnapshotWithMatch('complete', 'match-2'), tournament }));
+
+        expect(container.querySelector('[aria-label="Match results"]')).not.toBeNull();
+    });
+
+    it('shows the result again in a tab that cannot read what its player returned from', async () => {
+        const completed = createArenaConnection({ arenaSnapshot: toArenaSnapshotWithMatch('complete'), tournament });
+        const app = openSignalledApp();
+        await app.render(completed);
+        await returnToBracket();
+
+        vi.stubGlobal('sessionStorage', {
+            ...createBrowserTestStorage(),
+            getItem: () => {
+                throw new Error('The tab refuses its storage');
+            }
+        });
+        await reopenApp(completed);
+
+        expect(container.querySelector('[aria-label="Match results"]')).not.toBeNull();
     });
 });
 
-function toArenaSnapshotWithMatch(status: 'active' | 'complete' | undefined): ArenaConnection['arenaSnapshot'] {
+function toArenaSnapshotWithMatch(
+    status: 'active' | 'complete' | undefined,
+    matchId = 'match-1'
+): ArenaConnection['arenaSnapshot'] {
     const state = createInitialArenaState(7, 1_000);
     return toArenaSnapshot(
         {
             ...state,
             match: status && {
-                matchId: 'match-1',
+                matchId,
                 status,
                 enrollment: 'confirmed',
                 durationMs: 60_000,

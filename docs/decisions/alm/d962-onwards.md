@@ -4976,6 +4976,14 @@ The question and its options, word for word as put to the maintainer:
     running the director holds nothing a reload loses: the room appoints another director within about a second and
     the reloaded page rejoins." Options: "Director reloads too between matches (Recommended)", "Director never reloads
     in the room". Answer: "Director reloads too between matches (Recommended)".
+  - Builder's note on Q7, not a maintainer ruling (2026-12-19): the question's premise "the room appoints another
+    director within about a second" is not what the code does. A page attempts its automatic appointment only when its
+    connection or room changes (`useArenaAutomaticAppointment` in
+    `apps/ar-eye-hunter-v1/src/game/arena-runtime/actions/use-arena-session-actions.ts`), so the other pages in the
+    room do not appoint while the director's page reloads; the reloaded page, its connection and room new, appoints
+    itself again. The room has no running director while that page is away. Between matches the director still holds
+    the room's completed match, the one its players' result shows; a follow-up question on the director's reload at a
+    completed match is open (2026-12-19).
   - Q8, asked after Q6's review, the question put, word for word: "Tab signal (#1205), the result screen: when a
     match ends, should a page that holds a reload signal reload at once? The mapped rule counted 'finished' as a safe
     point in Relic, Grumpy Town and Dropworks, and 'no match active' in AR Eye. Review found that this reloads the
@@ -4987,11 +4995,16 @@ The question and its options, word for word as put to the maintainer:
 - Builder's calls inside Q8, not maintainer rulings (2026-12-19, by agreement with the coordinating session): a
   rematch must not reload its page into a match that is starting, so each app reloads before its rematch begins or
   waits for its next break, as its code allows. AR Eye's next match starts from the result with no break, so a
-  signalled page reloads at its player's "Play again", before the confirmation is sent, and returns to the same
-  result on the new build; its result also ends when its player returns to the tournament bracket or leaves the
-  arena. Relic's rematch starts its first round at once, so a page waits for its next break, this hunter's submitted
-  plan (Q6). Grumpy Town's rematch opens a lobby, a break before the next round, where a director also waits until
-  the ended round's guest clock is closed. Dropworks has no lobby: a seat leaves the result when its host opens the
+  signalled page reloads at its player's "Play again", before the confirmation is sent, and shows the result again on
+  the new build while the room's arena state holds the completed match, which its director holds; whether the
+  director's own page should reload there is the open follow-up question of the Q7 note. Its result also ends when its
+  player returns to the tournament bracket or leaves the arena; the tab's `sessionStorage` remembers the outcome its
+  player returned from, so a page that reloads at the bracket does not show that result again, while a later one
+  shows. Relic's rematch starts its first round at once, so a page waits for its next break, this hunter's submitted
+  plan (Q6). Grumpy Town's rematch opens a lobby, a break before the next round, where a director also waits while a
+  write of the guest round clock is in flight, the close of the ended round's clock included, or while the clock names
+  the lobby's own match, which a start writes before its round is committed; it does not wait for a close that
+  failed. Dropworks has no lobby: a seat leaves the result when its host opens the
   next attempt, and a signalled seat reloads at that attempt's first showing, before it holds a stroke or a ready
   vote of the seat's. A page that holds the signal only after that moment waits for the next one.
 - Builder's calls inside the rulings, not maintainer rulings (2026-12-19, by agreement with the coordinating
@@ -5049,7 +5062,8 @@ The question and its options, word for word as put to the maintainer:
     `packages/tests/shared-test/rallar-browser-runtime/diagnostics.test.ts`.
   - The director between matches and the result screen (Q7, Q8): the same checks; `reloadIfSignalled` in
     `page-reload-at-safe-point.ts`; AR Eye's shown outcome in `apps/ar-eye-hunter-v1/src/arena-ui/match-winner-overlay.tsx`
-    (`resolveShownArenaOutcome`) and its "Play again" in `arena-rematch-controls.tsx`; Dropworks' next attempt in
+    (`resolveShownArenaOutcome`), the outcome its player returned from in `use-returned-arena-outcome.ts`, and its
+    "Play again" in `arena-rematch-controls.tsx`; Dropworks' next attempt in
     `apps/dropworks/src/multiplayer/workshop-view.ts`. Tests: `page-reload-at-safe-point.test.ts`,
     `app-diagnostics-lifecycle.test.ts`, `packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts`,
     `relic-web-app.browser.test.ts`, `is-town-match-reload-safe-point.test.ts`, `workshop-view.test.ts`. The
