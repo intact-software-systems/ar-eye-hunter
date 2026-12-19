@@ -32,3 +32,8 @@ These are scripted routes with known controls. They establish feasibility
 and expose failures. Unaided discovery, voluntary second uses, physical
 device performance and the five-person [field trial](../worth-showing/field-trial.md)
 remain unknown. Offline checks used reload in the same browser profile.
+
+## Challenge evidence
+
+- [Twenty drawings, angle comparisons, reviews and saved inputs](drawings.md)
+- [Working harbour and five invention attempts](village.md)
