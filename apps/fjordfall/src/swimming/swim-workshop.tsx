@@ -80,18 +80,7 @@ function DraftWorkshop(props: WorkshopProps & { readonly draftKey: string; }) {
     const [designAtReturn, setDesignAtReturn] = useState<SwimmerDesign>();
     const [open, setOpen] = useState(false);
     const [loading, setLoading] = useState(true);
-    const interacted = useRef(false);
     const paper = useRef(false);
-    useEffect(() => {
-        if (studio.animateFromPaper !== props.item.id || !dialog.current) {
-            return;
-        }
-        studio.animateFromPaper = undefined;
-        interacted.current = true;
-        paper.current = true;
-        setOpen(true);
-        dialog.current.showModal();
-    }, [studio, props.item.id]);
     const editing = !!props.studio.snapshot().editing;
     const [parked, park] = useState<ParkedSwim>();
     const parking = useRef(false);
@@ -102,7 +91,7 @@ function DraftWorkshop(props: WorkshopProps & { readonly draftKey: string; }) {
         }
         let active = true;
         void parkedSwim(draftKey).then((saved) => {
-            if (!active || !saved || interacted.current) {
+            if (!active || !saved) {
                 return;
             }
             park(saved);
@@ -119,15 +108,25 @@ function DraftWorkshop(props: WorkshopProps & { readonly draftKey: string; }) {
             active = false;
         };
     }, [draftKey, editing, studio]);
-    function clearParked() {
+    async function clearParked() {
         if (!parked) {
             return;
         }
-        park(undefined);
-        void parkedSwim(draftKey, null).catch(() => studio.message('Could not clear the saved swim spot.'));
+        try {
+            await parkedSwim(draftKey, null);
+            park(undefined);
+        }
+        catch {
+            studio.message('Could not clear the saved swim spot. It may return after reload.');
+        }
+    }
+    async function closeWorkshop() {
+        if (parked) {
+            await clearParked();
+        }
+        dialog.current?.close();
     }
     function show() {
-        interacted.current = true;
         parking.current = false;
         if (parked) {
             const spot = resumeSwim(studio.snapshot(), props.item, parked);
@@ -144,6 +143,13 @@ function DraftWorkshop(props: WorkshopProps & { readonly draftKey: string; }) {
         setOpen(true);
         dialog.current?.showModal();
     }
+    useEffect(() => {
+        if (!loading && studio.animateFromPaper === props.item.id && dialog.current) {
+            studio.animateFromPaper = undefined;
+            paper.current = true;
+            show();
+        }
+    }, [loading, studio, props.item.id]);
     return (
         <>
             {editing
@@ -171,8 +177,19 @@ function DraftWorkshop(props: WorkshopProps & { readonly draftKey: string; }) {
                 className="swim-workshop"
                 ref={dialog}
                 onCancel={(event) => {
+                    const previous = event.currentTarget.querySelector<HTMLButtonElement>(
+                        '[data-creation-back="step"]'
+                    );
                     if (props.studio.savingPlacement) {
                         event.preventDefault();
+                    }
+                    else if (previous) {
+                        event.preventDefault();
+                        previous.click();
+                    }
+                    else if (parked) {
+                        event.preventDefault();
+                        void closeWorkshop();
                     }
                 }}
                 onClose={() => {
@@ -182,9 +199,6 @@ function DraftWorkshop(props: WorkshopProps & { readonly draftKey: string; }) {
                         }
                         paper.current = false;
                         setOpen(false);
-                        if (!parking.current) {
-                            clearParked();
-                        }
                         setResume(undefined);
                         setDesignAtReturn(undefined);
                     }
@@ -209,7 +223,7 @@ function DraftWorkshop(props: WorkshopProps & { readonly draftKey: string; }) {
                         dialog={dialog}
                         recipe={recipe}
                         change={change}
-                        close={() => dialog.current?.close()}
+                        close={closeWorkshop}
                     />
                 )}
             </dialog>
@@ -217,8 +231,8 @@ function DraftWorkshop(props: WorkshopProps & { readonly draftKey: string; }) {
     );
 }
 
-// The source keeps its dry controls. Only the released copy follows swimming rules.
-function swimmingCopy(item: WorldObject) {
+// The source keeps its dry controls. The copy can start a different movement.
+function withoutTravelControls(item: WorldObject) {
     let copy = item;
     for (const name of item.abilities?.enabled ?? []) {
         if (name === 'Fly' || name === 'Drive' || name === 'Float') {
@@ -242,7 +256,7 @@ function useWorkshop(props: SessionProps) {
     const { target, route, history, finEdit } = navigation;
     const model = useMemo(() => {
         const drawingModel = designSwimmer(source, design, drawing);
-        return editing ? drawingModel : swimmingCopy(drawingModel);
+        return editing ? drawingModel : withoutTravelControls(drawingModel);
     }, [source, design, drawing, editing]);
     const item = useMemo(() => finEdit ? { ...model, swimDesign: finEdit.design } : model, [model, finEdit]);
     const [paused, setPaused] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -334,6 +348,8 @@ function WorkshopSession(props: SessionProps) {
                     source={source}
                     travel={launching === 'Companion'
                         ? { kind: 'Companion', model: companionModel(source) }
+                        : launching !== 'Choose'
+                        ? { kind: launching, model: withoutTravelControls(source) }
                         : undefined}
                     back={() => launch(undefined)}
                     cancel={close}
@@ -345,7 +361,9 @@ function WorkshopSession(props: SessionProps) {
     return (
         <WorkshopFeedback studio={studio} localAlert={!!workshop.finEdit}>
             <div className="row">
-                <button data-creation-back onClick={back}>Back</button>
+                <button data-creation-back={step && !workshop.finEdit ? 'step' : 'workshop'} onClick={back}>
+                    Back
+                </button>
                 {step === 0 && !recipes && !area && !workshop.finEdit
                     ? (
                         <button className="friend-start" data-motion="Companion" onClick={() => launch('Companion')}>

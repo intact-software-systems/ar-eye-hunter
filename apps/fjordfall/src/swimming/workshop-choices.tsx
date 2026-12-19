@@ -58,7 +58,7 @@ export function WorkshopControls(workshop: Workshop & { readonly finish: () => v
                 <MotionPicker
                     face={() => workshop.showFace(true)}
                     travel={workshop.chooseTravel}
-                    launch={() => workshop.launch('Choose')}
+                    launch={(kind) => workshop.launch(kind ?? 'Choose')}
                     recipes={() => workshop.showRecipes(true)}
                     item={workshop.source}
                     previewing={!!workshop.previewWorld}

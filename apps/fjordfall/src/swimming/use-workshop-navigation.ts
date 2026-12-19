@@ -21,7 +21,7 @@ export function useWorkshopNavigation(
     { close, resume }: { close: () => void; resume: SwimReturn | undefined; }
 ) {
     const [finEdit, editFin] = useState<FinEdit | undefined>(() => editing ? startFinEdit(source) : undefined);
-    const [launching, launch] = useState<'Companion' | 'Choose'>();
+    const [launching, launch] = useState<'Companion' | 'Choose' | 'Boat' | 'Building'>();
     const [recipes, showRecipes] = useState(false);
     const [step, setStep] = useState(resume ? 3 : 0);
     const [area, chooseArea] = useState<FjordWorld>();

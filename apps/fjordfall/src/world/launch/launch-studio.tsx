@@ -34,7 +34,7 @@ import { MovementPicker } from './movement-picker.tsx';
 import './launch-studio.css';
 
 export interface LaunchStudioProps {
-    readonly travel?: { readonly model: WorldObject; readonly kind: 'Bird' | 'Vehicle' | 'Companion'; };
+    readonly travel?: { readonly model: WorldObject; readonly kind: LaunchKind; };
     readonly source: WorldObject;
     readonly studio: Studio;
     readonly back: () => void;
@@ -73,6 +73,9 @@ function launchHint(kind: LaunchKind | undefined, model: WorldObject, companion:
     }
     if (companion) {
         return 'Meet a copy that follows you between worlds. Your original stays here.';
+    }
+    if (kind === 'Building') {
+        return 'This copy stays in one place. Its animated parts still play.';
     }
     if (kind === 'Vehicle' && model.travelDesign?.gait) {
         return model.travelDesign.gait.kind + ' as a copy of your drawing.';

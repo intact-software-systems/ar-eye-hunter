@@ -51,10 +51,12 @@ export function useCreationBack(studio: Studio, home: () => void) {
                 history.pushState({ creation: true }, '');
             }
         }
-        if (active) {
-            arm();
-        }
+        arm();
         function previous() {
+            if (studio.savingPlacement) {
+                arm();
+                return;
+            }
             const dialog = document.querySelector<HTMLDialogElement>('dialog[open]:focus-within') ??
                 document.querySelector<HTMLDialogElement>('dialog[open]');
             if (dialog) {
@@ -69,9 +71,7 @@ export function useCreationBack(studio: Studio, home: () => void) {
             }
             else if (active) {
                 back();
-                if (studio.snapshot().mode !== 'Draw') {
-                    arm();
-                }
+                arm();
             }
             else {
                 home();

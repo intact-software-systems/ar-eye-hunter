@@ -56,7 +56,7 @@ export function motionPreview(item: WorldObject, name: QuickMotion) {
 interface PickerProps {
     readonly item: WorldObject;
     readonly face: () => void;
-    readonly launch: () => void;
+    readonly launch: (kind?: 'Boat' | 'Building') => void;
     readonly recipes: () => void;
     readonly travel: (name: TravelControl | Gait) => void;
     readonly swim: () => void;
@@ -87,13 +87,19 @@ export function MotionPicker(props: PickerProps) {
                     <button onClick={props.face}>
                         <Eye />Face
                     </button>
-                    <button data-motion="Choose" onClick={launch}>Launch as…</button>
+                    <button data-motion="Choose" onClick={() => launch()}>Launch as…</button>
                     <button onClick={recipes}>More recipes</button>
                 </div>
             </div>
             {previewing && <button onClick={toggle}>{paused ? 'Resume preview' : 'Pause preview'}</button>}
             {!choice && <span>{suggestion ? 'That tail looks ready to swim.' : 'Choose how your creation moves.'}
             </span>}
+            {!choice && (
+                <div className="row life-options">
+                    <button data-motion="Boat" onClick={() => launch('Boat')}>Float</button>
+                    <button data-motion="Building" onClick={() => launch('Building')}>Stay still</button>
+                </div>
+            )}
             {choice && <MotionSettings {...props} choice={choice} />}
         </div>
     );
