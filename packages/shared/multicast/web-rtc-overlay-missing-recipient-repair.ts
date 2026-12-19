@@ -23,11 +23,8 @@ import {
     type ALOutboundTransportMessage
 } from '../alm/outbound/al-outbound-transport-message.ts';
 import type { OverlayTree } from '../alm/outbound/transition-al-outbound-pending-ack.ts';
-import {
-    toRtcCopyReach,
-    type RtcCopyReach,
-    type ToRtcServedRecipientPeerIdsInput
-} from './dispatch-plan/to-rtc-served-recipient-peer-ids.ts';
+import { toRtcCarriedHopPeerIds } from './dispatch-plan/to-rtc-carried-hop-peer-ids.ts';
+import type { RtcLayoutsInForce } from './dispatch-plan/to-rtc-served-recipient-peer-ids.ts';
 import type { RtcSignedPublicationCarrier } from './publication/rtc-signed-publication-carrier.ts';
 import type { RtcInboundRoutes } from './resolve-rtc-upstream-peer-id.ts';
 import { toRtcTransportVisitedPeerIds } from './to-rtc-transport-visited-peer-ids.ts';
@@ -45,14 +42,20 @@ export interface ComputeMissingRecipientRepairInput {
     readonly adjacency: ALOverlayAdjacency | undefined;
 }
 
+/** What a missing-recipient retry routes over. */
+export interface RtcRepairRouting {
+    /** The accepted layout's adjacency; absent when the origin holds no accepted layout to route by. */
+    readonly adjacency: ALOverlayAdjacency | undefined;
+    /** The layouts in force the retried copies are routed over. */
+    readonly layouts: RtcLayoutsInForce;
+}
+
 export interface PlanRtcFailedPeerRepairInput {
     readonly msg: ALMessage;
     readonly request: ALOutboundRepairRequest;
     readonly selfPeerId: string;
-    /** Absent when the origin holds no accepted layout to route by. */
-    readonly adjacency: ALOverlayAdjacency | undefined;
-    /** The layouts in force the retried copies are routed over. */
-    readonly layouts: ToRtcServedRecipientPeerIdsInput['layouts'];
+    /** Read once, and only by a missing-recipient retry: a re-routed retry routes over the re-plan alone. */
+    readonly readRepairRouting: () => RtcRepairRouting;
     readonly planOutgoingMessage: (msg: ALMessage) => ALOutboundDispatchPlan<ALOutboundTransportMessage>;
     /**
      * Whether a missing recipient, or the hop a re-routed retry addresses, may still get a copy: a target refused here is
@@ -66,30 +69,28 @@ export interface ToRtcTargetedRepairCopyInput {
     readonly msg: ALMessage;
     readonly peerId: string;
     readonly selfPeerId: string;
-    /** What the copy to the peer reaches over each layout in force. */
-    readonly reach: RtcCopyReach;
+    /** The layouts in force the copy to the peer is routed over. */
+    readonly layouts: RtcLayoutsInForce;
 }
 
 interface ToRtcResentCopyInput {
-    /** A copy of `dispatch`, addressed to one of `sentHopPeerIds`. */
+    /** A copy of `dispatch`. */
     readonly copy: ALOutboundTransportMessage;
     readonly msg: ALMessage;
     readonly selfPeerId: string;
     readonly dispatch: ALOutboundDispatchPlan<ALOutboundTransportMessage>;
-    readonly sentHopPeerIds: ReadonlySet<string>;
-    /** What the copy reaches over each layout in force. */
-    readonly reach: RtcCopyReach;
+    /** The hops of `dispatch` the copy's hop carries it on to (`toRtcCarriedHopPeerIds`). */
+    readonly carriedHopPeerIds: ReadonlySet<string> | undefined;
 }
 
 interface RtcMissingRecipientRepairInput {
     readonly msg: ALMessage;
     readonly selfPeerId: string;
-    readonly layouts: ToRtcServedRecipientPeerIdsInput['layouts'];
+    readonly routing: RtcRepairRouting;
     readonly outgoing: ALOutboundDispatchPlan<ALOutboundTransportMessage>;
     readonly ackTracking: ALOutboundAckTrackingPlan;
     readonly request: ALOutboundRepairRequest;
     readonly frozen: ALFrozenMulticastAudience;
-    readonly adjacency: ALOverlayAdjacency | undefined;
     readonly isRepairTargetAdmitted: RtcSignedPublicationCarrier.RepairTargetAdmission;
 }
 
@@ -151,12 +152,11 @@ export function planRtcFailedPeerRepair(
         ? toMissingRecipientRepairPlan({
             msg: input.msg,
             selfPeerId: input.selfPeerId,
-            layouts: input.layouts,
+            routing: input.readRepairRouting(),
             outgoing,
             ackTracking: outgoing.ackTracking,
             request: input.request,
             frozen,
-            adjacency: input.adjacency,
             isRepairTargetAdmitted: input.isRepairTargetAdmitted
         })
         : planRtcAlternateParentRepair(input);
@@ -228,17 +228,17 @@ function toRtcRelayForwardRetryPlan(
  * itself.
  */
 export function toRtcTargetedRepairCopy(input: ToRtcTargetedRepairCopyInput): ALOutboundTransportMessage {
-    const { msg, peerId, selfPeerId } = input;
-    const planned = input.dispatch.preparedMessages.find((prepared) => isAddressedToAny(prepared, new Set([peerId])));
+    const { msg, peerId, selfPeerId, dispatch } = input;
+    const planned = dispatch.preparedMessages.find((prepared) => isAddressedToAny(prepared, new Set([peerId])));
     if (planned !== undefined) {
-        return toRtcResentCopy({
-            copy: planned,
+        const carriedHopPeerIds = toRtcCarriedHopPeerIds({
             msg,
             selfPeerId,
-            dispatch: input.dispatch,
-            sentHopPeerIds: new Set([peerId]),
-            reach: input.reach
+            nextHopPeerId: peerId,
+            unsentHopPeerIds: toHopPeerIds(dispatch.preparedMessages).filter((hopPeerId) => hopPeerId !== peerId),
+            layouts: input.layouts
         });
+        return toRtcResentCopy({ copy: planned, msg, selfPeerId, dispatch, carriedHopPeerIds });
     }
     return toALOutboundTransportMessage({
         ...msg,
@@ -272,65 +272,65 @@ function toMissingRecipientRepairPlan(
         frozen: frozen.recipientPeerIds,
         confirmed: frozen.recipientPeerIds.filter((peerId) => !failed.has(peerId)),
         tree: {
-            nextHopPeerIds: toDispatchHopPeerIds(outgoing),
+            nextHopPeerIds: toHopPeerIds(outgoing.preparedMessages),
             completedHopPeerIds: request.completedHopPeerIds
         },
         refusedHopPeerIds: request.refusedPeerIds,
-        adjacency: input.adjacency
+        adjacency: input.routing.adjacency
     });
-    const copies = toRtcResentCopiesAddressedToAny(input, new Set(repair.nextHopPeerIds));
+    const copies = toRtcCopiesAddressedToAny(outgoing, new Set(repair.nextHopPeerIds));
     return copies.preparedMessages.length === 0 ? undefined : {
         ...outgoing,
-        ...copies,
+        preparedMessages: toRtcRetriedCopies(input, copies.preparedMessages),
+        servedRecipientPeerIds: copies.servedRecipientPeerIds,
         ackTracking: { ...input.ackTracking, expectedPeerIdsUpdate: 'replace' },
         repairTracking: request.repair
     };
 }
 
 /**
- * The retry's copies addressed to one of `peerIds`, each restamped as resent beside those alone (`toRtcResentCopy`), with
- * the recipients its hop's subtree serves, read from the same reach.
+ * The retry's kept copies, each restamped as resent (`toRtcResentCopy`). A hop the re-plan addressed that gets no copy is
+ * left unvisited in the first kept copy whose hop carries it on toward a frozen recipient, so it gets one copy; a hop
+ * whose terminal NACK refused the message stays visited in every copy, so the retry routes nothing through it.
  */
-function toRtcResentCopiesAddressedToAny(
+function toRtcRetriedCopies(
     input: RtcMissingRecipientRepairInput,
-    peerIds: ReadonlySet<string>
-): Pick<ALOutboundDispatchPlan<ALOutboundTransportMessage>, 'preparedMessages' | 'servedRecipientPeerIds'> {
-    const { outgoing, msg, selfPeerId, layouts } = input;
-    const resent = outgoing.preparedMessages.flatMap((copy) => {
+    keptCopies: readonly ALOutboundTransportMessage[]
+): readonly ALOutboundTransportMessage[] {
+    const { outgoing, msg, selfPeerId } = input;
+    const visitedHopPeerIds = new Set([...toHopPeerIds(keptCopies), ...input.request.refusedPeerIds]);
+    let unsentHopPeerIds = toHopPeerIds(outgoing.preparedMessages).filter((peerId) => !visitedHopPeerIds.has(peerId));
+    const retried: ALOutboundTransportMessage[] = [];
+    for (const copy of keptCopies) {
         const nextHopPeerId = copy.forwarding?.nextHopPeerIds?.[0];
-        if (nextHopPeerId === undefined || !peerIds.has(nextHopPeerId)) {
-            return [];
-        }
-        const reach = toRtcCopyReach({ msg, selfPeerId, nextHopPeerId, layouts });
-        const resentCopy = toRtcResentCopy({
-            copy,
-            msg,
-            selfPeerId,
-            dispatch: outgoing,
-            sentHopPeerIds: peerIds,
-            reach
-        });
-        return [{ copy: resentCopy, served: reach.servedRecipientPeerIds ?? [] }];
-    });
-    return {
-        preparedMessages: resent.map((entry) => entry.copy),
-        servedRecipientPeerIds: resent.map((entry) => entry.served)
-    };
+        const carriedHopPeerIds = nextHopPeerId === undefined
+            ? undefined
+            : toRtcCarriedHopPeerIds({
+                msg,
+                selfPeerId,
+                nextHopPeerId,
+                unsentHopPeerIds,
+                layouts: input.routing.layouts
+            });
+        unsentHopPeerIds = unsentHopPeerIds.filter((peerId) => carriedHopPeerIds?.has(peerId) !== true);
+        retried.push(toRtcResentCopy({ copy, msg, selfPeerId, dispatch: outgoing, carriedHopPeerIds }));
+    }
+    return retried;
 }
 
 /**
- * A copy of `dispatch` resent when only the hops `sentHopPeerIds` get one. Of a frozen multicast, a hop of the dispatch
- * sent none that the copy's hop alone carries it on to in a layout in force is left unvisited, so the copy can reach the
- * recipients it states it serves (D1118); every other hop of the dispatch stays visited, so the copy's hop never owns it
- * (R-S2c-ii-8). A copy that states no served recipients, or whose reach no layout proves, is resent as planned.
+ * A copy of `dispatch` resent when not every hop of the dispatch gets one: of a frozen multicast, a hop the copy's hop
+ * carries it on to in a layout in force is left unvisited, so the copy can reach the recipients it states it serves
+ * (D1118); every other hop of the dispatch stays visited, so the copy's hop never owns it (R-S2c-ii-8). A copy that
+ * carries none, or whose reach no layout proves, is resent as planned.
  */
 function toRtcResentCopy(input: ToRtcResentCopyInput): ALOutboundTransportMessage {
-    const { carriedPeerIds, servedRecipientPeerIds } = input.reach;
-    if (servedRecipientPeerIds === undefined || carriedPeerIds === undefined) {
+    const { carriedHopPeerIds } = input;
+    if (carriedHopPeerIds === undefined || carriedHopPeerIds.size === 0) {
         return input.copy;
     }
-    const visitedHopPeerIds = toDispatchHopPeerIds(input.dispatch).filter((hopPeerId) =>
-        input.sentHopPeerIds.has(hopPeerId) || !carriedPeerIds.has(hopPeerId)
+    const visitedHopPeerIds = toHopPeerIds(input.dispatch.preparedMessages).filter((hopPeerId) =>
+        !carriedHopPeerIds.has(hopPeerId)
     );
     return {
         ...input.copy,
@@ -345,8 +345,8 @@ function toRtcResentCopy(input: ToRtcResentCopyInput): ALOutboundTransportMessag
     };
 }
 
-function toDispatchHopPeerIds(dispatch: ALOutboundDispatchPlan<ALOutboundTransportMessage>): readonly string[] {
-    return dispatch.preparedMessages.flatMap((prepared) => prepared.forwarding?.nextHopPeerIds ?? []);
+function toHopPeerIds(copies: readonly ALOutboundTransportMessage[]): readonly string[] {
+    return copies.flatMap((prepared) => prepared.forwarding?.nextHopPeerIds ?? []);
 }
 
 /** A plan's copies addressed to one of `peerIds`, each with the recipients the plan states it serves. */
@@ -411,9 +411,7 @@ function toRtcReceiptCopiesAddressedToAny(
     'preparedMessages' | 'servedRecipientPeerIds' | 'ackTracking' | 'receiptNextHopPeerIds'
 > {
     const copies = toRtcCopiesAddressedToAny(plan, peerIds);
-    const sentHopPeerIds = new Set(
-        copies.preparedMessages.flatMap((prepared) => prepared.forwarding?.nextHopPeerIds ?? [])
-    );
+    const sentHopPeerIds = new Set(toHopPeerIds(copies.preparedMessages));
     const isSentHop = (peerId: string) => sentHopPeerIds.has(peerId);
     const { ackTracking } = plan;
     return {

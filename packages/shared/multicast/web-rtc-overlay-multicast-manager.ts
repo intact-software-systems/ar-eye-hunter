@@ -100,7 +100,7 @@ import {
     toRtcPlannedOutboundDispatch,
     toRtcUnaddressedDispatchPlan
 } from './dispatch-plan/to-rtc-planned-outbound-dispatch.ts';
-import type { ToRtcServedRecipientPeerIdsInput } from './dispatch-plan/to-rtc-served-recipient-peer-ids.ts';
+import type { RtcLayoutsInForce } from './dispatch-plan/to-rtc-served-recipient-peer-ids.ts';
 import {
     toRtcTargetedRepairDispatchPlan,
     toRtcTargetedRepairRefusalPlan
@@ -204,7 +204,7 @@ interface RtcOriginAdmittedMessage {
 /** A repair's room authority, with the layouts it routes the repaired copies over. */
 interface RtcRepairAdmission {
     readonly admission: RtcRoomSnapshotAdmission;
-    readonly layouts: ToRtcServedRecipientPeerIdsInput['layouts'];
+    readonly layouts: RtcLayoutsInForce;
 }
 
 export namespace WebRtcOverlayMulticastManager {
@@ -1238,13 +1238,14 @@ export class WebRtcOverlayMulticastManager {
                 msg,
                 request,
                 selfPeerId,
-                adjacency: toRtcAcceptedOverlayAdjacency(this.readOutboundObservation(msg), selfPeerId),
-                layouts: this.readRepairAdmission(msg, undefined).layouts,
+                readRepairRouting: () => ({
+                    adjacency: toRtcAcceptedOverlayAdjacency(this.readOutboundObservation(msg), selfPeerId),
+                    layouts: this.readRepairAdmission(msg, undefined).layouts
+                }),
                 planOutgoingMessage: (repairMsg) => this.planOutgoingMessage(repairMsg, 'replan'),
                 isRepairTargetAdmitted
             });
         }
-
         return undefined;
     }
 

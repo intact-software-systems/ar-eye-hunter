@@ -7,83 +7,52 @@ import {
     type ALOverlayAdjacency
 } from '../../al-contracts/resolve-al-owned-child-peer-ids.ts';
 
+/** The layouts in force a copy is routed over: the accepted one, and the one it replaced while that is in force. */
+export type RtcLayoutsInForce = Pick<ALMessagePlanningContext, 'overlayNextHopsBySessionId' | 'previousOverlayLayout'>;
+
 export interface ToRtcServedRecipientPeerIdsInput {
     readonly msg: ALMessage;
     readonly selfPeerId: string;
     /** The first hop of each copy, in the order of the copies. */
     readonly nextHopPeerIds: readonly string[];
-    readonly layouts: Pick<ALMessagePlanningContext, 'overlayNextHopsBySessionId' | 'previousOverlayLayout'>;
-}
-
-export interface ToRtcCopyReachInput {
-    readonly msg: ALMessage;
-    readonly selfPeerId: string;
-    readonly nextHopPeerId: string;
-    readonly layouts: ToRtcServedRecipientPeerIdsInput['layouts'];
-}
-
-/** What one first-hop copy reaches over each layout in force. */
-export interface RtcCopyReach {
-    /**
-     * The peers the hop carries the copy on to: those its subtree, rooted away from this peer, holds in a layout in force
-     * that does not link them to this peer, so only the hop's branch reaches them there. Undefined when a layout in force
-     * has no adjacency.
-     */
-    readonly carriedPeerIds: ReadonlySet<string> | undefined;
-    /** The frozen recipients the hop's subtree holds over each layout in force; absent without a frozen audience. */
-    readonly servedRecipientPeerIds: readonly string[] | undefined;
+    readonly layouts: RtcLayoutsInForce;
 }
 
 /**
  * The recipients each first-hop copy of a frozen multicast serves: those the hop's subtree holds, rooted away from this
  * peer, over each layout in force, since a relay routes the copy over the layout it replaced too while that one is in
- * force. A layout without an adjacency makes the copy serve all of them. Absent without a frozen audience.
+ * force; a recipient no layout in force places below the hop is served by no copy (F1). A layout without an adjacency
+ * cannot prove that a subtree holds none of them: each copy serves all. Absent without a frozen audience.
  */
 export function toRtcServedRecipientPeerIds(
     input: ToRtcServedRecipientPeerIdsInput
 ): readonly (readonly string[])[] | undefined {
-    if (resolveALFrozenMulticastAudience(input.msg.targets) === undefined) {
+    const recipientPeerIds = resolveALFrozenMulticastAudience(input.msg.targets)?.recipientPeerIds;
+    if (recipientPeerIds === undefined) {
         return undefined;
     }
-    return input.nextHopPeerIds.map((nextHopPeerId) =>
-        toRtcCopyReach({ ...input, nextHopPeerId }).servedRecipientPeerIds ?? []
-    );
+    const adjacencies = toRtcLayoutInForceAdjacencies(input.selfPeerId, input.layouts);
+    if (adjacencies === undefined) {
+        return input.nextHopPeerIds.map(() => recipientPeerIds);
+    }
+    return input.nextHopPeerIds.map((nextHopPeerId) => {
+        const served = new Set(adjacencies.flatMap((adjacency) => [...toALSubtreePeerIds(nextHopPeerId, adjacency)]));
+        return recipientPeerIds.filter((peerId) => served.has(peerId));
+    });
 }
 
-/**
- * What one first-hop copy reaches over each layout in force: the recipients its subtree holds, so a recipient no layout
- * in force places below the hop is served by no copy (F1), and the peers only the hop's branch carries it on to. A
- * layout without an adjacency cannot prove that the subtree holds none of the recipients: the copy serves all of them.
- */
-export function toRtcCopyReach(input: ToRtcCopyReachInput): RtcCopyReach {
-    const { overlayNextHopsBySessionId, previousOverlayLayout } = input.layouts;
+/** The adjacency of each layout in force, seen from this peer; undefined when one of them carries none. */
+export function toRtcLayoutInForceAdjacencies(
+    selfPeerId: string,
+    layouts: RtcLayoutsInForce
+): readonly ALOverlayAdjacency[] | undefined {
+    const { overlayNextHopsBySessionId, previousOverlayLayout } = layouts;
     const adjacencies = [
-        toALOverlayAdjacency(input.selfPeerId, overlayNextHopsBySessionId),
+        toALOverlayAdjacency(selfPeerId, overlayNextHopsBySessionId),
         ...(previousOverlayLayout === undefined
             ? []
-            : [toALOverlayAdjacency(input.selfPeerId, previousOverlayLayout.nextHopsBySessionId)])
+            : [toALOverlayAdjacency(selfPeerId, previousOverlayLayout.nextHopsBySessionId)])
     ];
-    const recipientPeerIds = resolveALFrozenMulticastAudience(input.msg.targets)?.recipientPeerIds;
     const known = adjacencies.filter((adjacency): adjacency is ALOverlayAdjacency => adjacency !== undefined);
-    if (known.length < adjacencies.length) {
-        return { carriedPeerIds: undefined, servedRecipientPeerIds: recipientPeerIds };
-    }
-    const subtrees = known.map((adjacency) => toLayoutSubtree(input.nextHopPeerId, adjacency));
-    const subtreePeerIds = new Set(subtrees.flatMap((subtree) => subtree.subtreePeerIds));
-    return {
-        carriedPeerIds: new Set(subtrees.flatMap((subtree) => subtree.carriedPeerIds)),
-        servedRecipientPeerIds: recipientPeerIds?.filter((peerId) => subtreePeerIds.has(peerId))
-    };
-}
-
-/** A hop's subtree in one layout, and the part of it the layout does not link to this peer. */
-interface LayoutSubtree {
-    readonly subtreePeerIds: readonly string[];
-    readonly carriedPeerIds: readonly string[];
-}
-
-function toLayoutSubtree(childPeerId: string, adjacency: ALOverlayAdjacency): LayoutSubtree {
-    const linkedPeerIds = new Set(adjacency.nextHopsBySessionId[adjacency.selfPeerId] ?? []);
-    const subtreePeerIds = [...toALSubtreePeerIds(childPeerId, adjacency)];
-    return { subtreePeerIds, carriedPeerIds: subtreePeerIds.filter((peerId) => !linkedPeerIds.has(peerId)) };
+    return known.length < adjacencies.length ? undefined : known;
 }
