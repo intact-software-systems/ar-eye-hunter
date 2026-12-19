@@ -1991,6 +1991,21 @@ Notes on the rows that need them:
   shorten it". Answer, word for word: "I lean towards Option A, but ensure to build evidence for that case." Option A
   is the first: built test first, with evidence that a fresh connection recovers in Chromium, that the release is
   safe, and what the attempt budget does for a refusal that always happens.
+  Ruled again on 2026-12-19, on that evidence. Asked, word for word: "RTC connection (#1204), refused local offer,
+  follow-up: should the re-dial back off? 'Release the peer at once' is built and tested, and a one-off refusal like
+  the hosted failure now recovers immediately. But the evidence you asked for shows a cost: if the browser keeps
+  refusing even for about 100 ms, all 6 allowed attempts are spent within a millisecond, and then nothing tries again
+  when the 30 s cooldown ends unless the room happens to change (that last gap exists on main today; before the fix it
+  took 180 s to reach, now it is immediate). Why Chromium refuses is unknown, so a refusal that lasts a little while
+  cannot be ruled out." Options: "Back off, and wake at cooldown end (Recommended)" (first release immediate; later
+  ones wait a short growing delay, for example 1, 2, 4 s, within the same 6 attempts; when the cooldown ends one
+  reconcile runs, which also closes the existing no-retry gap for every exhausted peer; two small timers plus tests);
+  "Wake at cooldown end only"; "Short backoff only"; "Keep as built". Answer, word for word: "Back off, and wake at
+  cooldown end (Recommended)". Built test first and recorded as RTC2: a refused offer's setup is released at once the
+  first time and after 1, 2, then 4 s for each later one of the same peer, and the group manager reconciles once when
+  a desired peer's cooldown ends. A refusal that never stops now spends the six attempts over 15 s and starts again
+  50 s after each window began, about seven native connections a minute, where before nothing dialled after the first
+  instant.
 - **G3.** #797 says the Postgres integration suite had eight failures on ALM receipt and
   presence-lease paths; #799 covers `native-receiver-receipts`, which the backlog still records
   timing out at 5 s. Both predate the last three weeks of work. Triage them first: close, or fix.
