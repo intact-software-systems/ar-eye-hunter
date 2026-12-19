@@ -72,3 +72,25 @@ test('show a failed shape save and retry from Play', async ({ page }) => {
     await button(page, 'Edit world').click();
     await expect(button(page, 'Saved')).toBeVisible();
 });
+
+test('try walking, flapping and steering from Shape before placing anything', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await drawSquare(page);
+    await button(page, 'Make 3D').click();
+    await button(page, 'Shape').click();
+    for (const role of ['Walk', 'Fly', 'Drive']) {
+        await page.getByLabel('Try motion').selectOption(role, { timeout: 2500 });
+        await expect(button(page, 'Back')).toBeVisible();
+        await expect(page.getByText('Testing ' + role, { exact: true })).toBeVisible({ timeout: 3000 });
+        await page.keyboard.down('w');
+        await page.waitForTimeout(250);
+        await page.keyboard.up('w');
+        await button(page, 'Back').click();
+        await expect(button(page, 'Shape by touch')).toBeVisible({ timeout: 3500 });
+        await expect(button(page, 'Undo')).toBeDisabled();
+    }
+    await button(page, 'Shape by touch').click();
+    await page.getByLabel('Touch model').press('ArrowUp');
+    await button(page, 'Keep edit').click();
+    await expect(button(page, 'Undo')).toBeEnabled();
+});

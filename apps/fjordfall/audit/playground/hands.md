@@ -70,3 +70,18 @@ press naming the clip. A fresh recording cancels confirmation. Red tests
 stopped at the absent speed control and pivot hint. Twelve animation
 checks and two joint replays passed, including a slow then quick selection,
 explicit replacement of Flap and reopening with the other wing unchanged.
+
+## 1F · Try it alive
+
+Shape now offers Try motion for the current draft. Keep an edit in the
+workshop, test Walk, Fly or Drive on the temporary course, then Back
+reopens the same draft and its Shape tools. Back leaves history untouched.
+Keep ability remains an explicit choice. Invalid proposals use the same
+travel checks as the ability tools. The trial uses the local draft, so
+unconfirmed drags in the modal stay private until Keep edit.
+
+On a 320 px viewport the first test stopped at the missing selector.
+Peer review found the walking trial said Testing Drive. A second failing
+check captured that mismatch. Four browser replays passed after correction,
+including a W press in each role, returning without adding history and a
+subsequent touch edit. The return flag is scoped to world and draft.

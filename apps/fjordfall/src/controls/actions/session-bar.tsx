@@ -107,6 +107,8 @@ export function TrialInstructions(props: TrialProps) {
     if (!trial || !ability) {
         return null;
     }
+    const gait = ability === 'Drive' ? trial.candidate?.travelDesign?.gait?.kind : undefined;
+    const success = gait === 'Walk' ? 'You walked!' : gait === 'Crawl' ? 'You crawled!' : outcomes[ability];
     let hint: string;
     if (ability === 'Drive' || ability === 'Float') {
         const vehicle = trial.world.objects.find((item) => item.id === trial.source);
@@ -131,7 +133,7 @@ export function TrialInstructions(props: TrialProps) {
     }
     return (
         <div className="trial-instruction" role="note" aria-label={'How to try ' + abilityLabel(ability)}>
-            {hud.trialSuccess === ability && <div role="status" aria-label="Ability worked">✓ {outcomes[ability]}</div>}
+            {hud.trialSuccess === ability && <div role="status" aria-label="Ability worked">✓ {success}</div>}
             {hint}
         </div>
     );
@@ -157,7 +159,11 @@ export function PlayControls({ studio, reset, input }: PlayControlsProps) {
         return (
             <>
                 <button onClick={() => studio.finishTest(false)}>Back</button>
-                <strong>Testing {abilityLabel(trial.label)}</strong>
+                <strong>
+                    Testing {trial.label === 'Drive'
+                        ? trial.candidate?.travelDesign?.gait?.kind ?? 'Drive'
+                        : abilityLabel(trial.label)}
+                </strong>
                 {reset && <button onClick={reset}>Restart</button>}
                 {trial.label !== 'Camera' && trial.label !== 'creation' && (
                     <button

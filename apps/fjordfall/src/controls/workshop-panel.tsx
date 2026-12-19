@@ -7,12 +7,14 @@ import {
 } from 'lucide-react';
 import {
     useContext,
+    useLayoutEffect,
     useState,
     type ReactNode
 } from 'react';
 
 import { AbilityEditor } from '../abilities/ability-editor.tsx';
 import { LifeTools } from '../abilities/life-tools.tsx';
+import { proposeGait, proposeTravel } from '../abilities/travel-design.ts';
 import { TravelParts } from '../abilities/travel-workshop.tsx';
 import { Depth } from '../drawing/depth.tsx';
 import { Swatches } from '../drawing/drawing-tools.tsx';
@@ -82,7 +84,12 @@ export function WorkshopPanel(props: WorkshopProps) {
     const { tool, brush, partTool, target, outline } = studio.snapshot();
     const [panel, select] = useState<Panel>('Shape');
     const disabled = !!partTool?.gesture || !!target;
-    const tray = useToolTray(false);
+    const tray = useToolTray(
+        studio.shapeTrial?.world === studio.snapshot().world.id && studio.shapeTrial.draft === item.id
+    );
+    useLayoutEffect(() => {
+        studio.shapeTrial = undefined;
+    }, [studio]);
     const { open, show } = tray;
     if (outline) {
         return <OutlineTools studio={studio} preview={outline} />;
@@ -213,6 +220,42 @@ interface ToolsProps extends WorkshopProps {
     readonly choose: (panel: Panel) => void;
 }
 
+function TryMotion({ studio, item, audio }: Pick<WorkshopProps, 'studio' | 'item' | 'audio'>) {
+    const current = studio.snapshot();
+    const blocked = !!(current.busy || current.pending || current.revision || current.partTool?.gesture);
+    function start(role: string) {
+        const view = studio.snapshot();
+        if (
+            studio.room || view.mode !== 'Create' || view.draft !== item || view.busy || view.pending ||
+            view.revision || view.partTool?.gesture
+        ) {
+            return;
+        }
+        const travel = role === 'Fly' ? 'Fly' : 'Drive';
+        const model = role === 'Walk' ? proposeGait(view.world, item, 'Walk') : proposeTravel(view.world, item, travel);
+        if (typeof model === 'string') {
+            studio.message(model);
+            return;
+        }
+        audio.unlock();
+        studio.tryObject(model, travel);
+        if (studio.snapshot().testing?.candidate === model) {
+            studio.shapeTrial = { world: view.world.id, draft: item.id };
+        }
+    }
+    return (
+        <label>
+            Try motion
+            <select disabled={blocked} aria-label="Try motion" value="" onChange={(event) => start(event.target.value)}>
+                <option disabled value="">Choose a test</option>
+                <option>Walk</option>
+                <option>Fly</option>
+                <option>Drive</option>
+            </select>
+        </label>
+    );
+}
+
 function WorkshopTools({ studio, item, audio, active, children, choose }: ToolsProps) {
     const { editing } = studio.snapshot();
     const focus = { studio, item };
@@ -236,6 +279,7 @@ function WorkshopTools({ studio, item, audio, active, children, choose }: ToolsP
                         )}
                     </div>
                     <Depth {...focus} />
+                    {!studio.room && <TryMotion {...focus} audio={audio} />}
                     {children}
                     <PhysicalProperties {...focus} />
                 </>
