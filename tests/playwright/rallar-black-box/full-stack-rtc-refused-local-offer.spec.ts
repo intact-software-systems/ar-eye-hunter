@@ -56,6 +56,12 @@ interface RefusedOfferProbe {
     read(): RefusedOfferObservation;
 }
 
+declare global {
+    interface Window {
+        readonly __rallarRefusedOfferProbe: RefusedOfferProbe;
+    }
+}
+
 const config = readFullStackConfig();
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const rallarModuleUrl = `/@fs${path.join(repoRoot, 'packages/shared-web/browser/rallar.ts')}`;
@@ -203,9 +209,7 @@ async function waitForRoomReadiness(page: Page, groupId: string): Promise<RoomRe
 }
 
 async function readRefusedOfferObservation(page: Page): Promise<RefusedOfferObservation> {
-    return await page.evaluate(() =>
-        (window as unknown as { __rallarRefusedOfferProbe: RefusedOfferProbe; }).__rallarRefusedOfferProbe.read()
-    );
+    return await page.evaluate(() => window.__rallarRefusedOfferProbe.read());
 }
 
 test.describe('full-stack RTC refused local offer', () => {
@@ -253,8 +257,7 @@ test.describe('full-stack RTC refused local offer', () => {
                 ? [{ page, sessionId: sessionA, probe: probeA }, { page: pageB, sessionId: sessionB, probe: probeB }]
                 : [{ page: pageB, sessionId: sessionB, probe: probeB }, { page, sessionId: sessionA, probe: probeA }];
             await offering.page.evaluate(() => {
-                (window as unknown as { __rallarRefusedOfferProbe: RefusedOfferProbe; }).__rallarRefusedOfferProbe
-                    .armed = true;
+                window.__rallarRefusedOfferProbe.armed = true;
             });
 
             const groupId = await page.evaluate(async ({ moduleUrl, roomName }) => {
