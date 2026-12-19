@@ -1,6 +1,6 @@
 # ALM sender slice A: slow sender resend on relayed RTC
 
-Status: slice 1 (diagnosis) in progress; no product code changed. Branch `claude/alm-sender-resend` from `main`
+Status: slice 1 (diagnosis) delivered; the fix waits for a ruling. No product code changed. Branch `claude/alm-sender-resend` from `main`
 `444f18b53c`. The pull request is the delivery record; this file is deleted before the candidate is complete.
 
 ## Goal
@@ -62,9 +62,70 @@ What the origin's durable lane did during those crossings (each ms counted once)
 diagnostics it was idle 1 to 10 % of the time; it ran other controls' admission turns 21 to 54 % and repair-hint
 claims 17 to 44 %. On the two older runs, whose admissions carry no turn timing, 43 to 56 % is unattributed.
 
-Shown so far: on slow pages the delay is the origin lane's serial throughput, and each repair crosses two batches of
-it. Not yet measured: what inside one admission or one claim costs seconds (the diagnostics carry no per-phase timing
-of a control admission; `commit-phases` times the repair dispatch's reads and commit).
+### Why one step costs seconds
+
+The timed store steps on the origins (gap −5 s to +35 s) are bimodal. On the slow runs a repair dispatch's reads cost
+1 to 3 ms per operation at the median and 54 to 189 ms at p90; its commit 13 to 15 ms at the median and 0.6 to 1.6 s at
+p90; a batch's reservation 0.6 to 1.0 s at the median and up to 3.1 s. The same steps on the normal runs: reads 0 to
+1 ms per operation, commits 4 to 7 ms (p90 0.3 to 0.4 s). Same work, two costs: **inferred**, the store answers fast
+when free and slowly when the request waits behind another transaction. Repair commits that ran while a control
+admission ran on the same page took 0.6 to 1.6 s at the median on three of the four runs with four or more of them,
+against 6 to 15 ms alone (**inferred**, small samples). The inbound lane's drains on the same pages stay short (p50
+8 to 10 ms). The flake ledger records an unmerged measurement build (2026-11-29, before #1025) that timed every
+IndexedDB transaction: 30 to 108 ms a request on a slow runner and up to 3 to 4 s before a transaction's first answer
+on the database the inbound and outbound lanes share. **Not measured** now: the phases inside one control admission
+(authority read, repair plan, admission reads, commit attempts); the diagnostics do not carry them.
+
+### The real runtime on a manual clock
+
+A scratch test (not committed; `experiments/zz-scratch-repair-batch-crossings.test.ts` in the session scratchpad) runs
+the real outbound runtime, durable lane and `ALWorkLoop` with a faked `Date`. A gate send holds one batch while K
+unrelated sends commit; each send costs D = 1,000 ms on the clock; a gap NACK arrives during the first of the K. 7 of 7
+passed, and a rerun printed the same.
+
+| Case                                           | →commit | →hint claim | →repair send  | batches between |
+| ---------------------------------------------- | ------- | ----------- | ------------- | --------------- |
+| K = 4                                          | 1,000   | 4,000       | 4,000         | 2               |
+| K = 8                                          | 1,000   | 8,000       | 8,000         | 2               |
+| K = 4, each send commits another (a stream)    | 1,000   | 5,000       | 8,000         | 2               |
+| K = 4 or 8, hint row expedited                 | 1,000   | 1,000       | 4,000 / 8,000 | 1               |
+| K = 4 or 8, hint row and repair send expedited | 1,000   | 1,000       | 1,000         | 0               |
+
+The code path: the NACK is admitted at the batch's next claim boundary (`al-work-loop.ts` `shiftClaim` →
+`turns.runWaiting`); its admission writes the `repair-hint` row (`compute-al-outbound-control-admission.ts:380`) and
+`committed()` only sets `commitPending` while the batch runs. The owed batch claims the hint; the hint's claim commits the
+repair through the dispatch admission directly (`al-outbound-repair-retransmission.ts`), which calls no `committed()`,
+so the repair send waits for the engine's next round after that batch. With a stream of other work, the hint and the
+repair send each wait behind the other claims of their batch (claims run in key order).
+
+### Answers
+
+1. **Where the time goes** (shown, 122 chains on six runs): the two batch crossings 70 %, the turn wait 15 %, the
+   admission 8 %, the hint claim 5 %, parked replays 2 %. On the two runs before #1199 only the crossings are timed,
+   and they are as long.
+2. **Why a step costs seconds:** inferred, queueing in the page's IndexedDB behind other transactions; not measured
+   inside an admission.
+3. **The limiter:** the serial drain, in all six measured runs (shown: crossings 70 % against the turn wait's 15 %);
+   inferred in the two older runs. The turn queue adds to it twice: its own wait, and the admission turns that run
+   inside the batch between its claims (21 to 54 % of the crossing time).
+
+## Fix options (none chosen)
+
+1. **Expedite a repair's own rows (recommended).** When a gap NACK's admission commits its `repair-hint` row, and when
+   the hint's claim commits the repair dispatch, the lane names those rows to `ALWorkLoop.expedite()`, so the running
+   batch runs them before its next claim. On the manual clock this takes arrival → repair send from K × D to D. Changes
+   `al-outbound-store-lane.ts` and the result the admission and the retransmission return; not `al-work-loop.ts`, the
+   turn queue's bounds or the carry-over (D947), and no stored row. Cost: `expedite()` was built for parked controls
+   (D733, ruling 21) and was declined for the inbound hand-on because it grows a batch past its page; a repair's rows
+   then run ahead of the batch's other sends, and each expedite reads and claims its row (two store steps). Every
+   renewal mints its own hint and repair, so each one would jump the queue too. Expected hosted effect (inferred from
+   the phase medians): the 70 % goes; the turn wait, admission, hint and send stay, about 3 to 9 s at the median on a
+   slow page.
+2. **Coalesce renewals.** A renewal for a range whose repair has not yet been sent writes no new hint. Cuts the lane's
+   load (renewals are most of the controls in these windows). Cost: changes what an incoming control writes and the
+   per-request hint identity (S4ii-R3); effect not measured.
+3. **Bound a turn's whole wait** (reverses D947's as-built design). Addresses the 15 % only.
+4. **Measure first:** time an admission's phases in the diagnostics. Changes the diagnostic contract; fixes nothing.
 
 ## Boundaries
 
