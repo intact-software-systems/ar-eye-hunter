@@ -6,11 +6,27 @@ import { SELF } from '../../rules/object-rule.ts';
 import { createTerrain, type TerrainMaterial } from '../../terrain/landscapes.ts';
 import { createObject, createWorld, type FjordWorld, type WorldObject } from '../../world/fjord-world.ts';
 
-function lagoon() {
+function reefWalls(edits: Record<string, TerrainMaterial>) {
+    // Leave the central swim lanes clear at all depths, including the
+    // turning circle of a 64-block drawing.
+    for (const x of [-5, 4]) {
+        for (const z of [-5, -3, 0, 2, 4]) {
+            const tip = z % 2 === 0 ? -3 : -2;
+            for (let y = -6; y <= tip; y++) {
+                edits[[x, y, z].join(',')] = y === tip ? 'Sand' : y < -4 ? 'Rock' : 'Leaves';
+            }
+            edits[[x, tip - 1, z + 1].join(',')] = 'Leaves';
+            edits[[x, tip, z + 1].join(',')] = 'Snow';
+        }
+    }
+}
+
+function lagoon(deep = false) {
     const edits: Record<string, TerrainMaterial> = {};
     for (let z = -7; z < 7; z++) {
         for (let x = -6; x < 6; x++) {
-            const depth = Math.min(3, z + 8, 7 - z, 6 - x, x + 7);
+            const edge = Math.min(z + 8, 7 - z, 6 - x, x + 7);
+            const depth = deep ? Math.min(8, edge * 3) : Math.min(3, edge);
             edits[[x, -depth - 1, z].join(',')] = (z % 3 === 0 && Math.abs(x) < 2) ? 'Snow' : 'Sand';
             for (let y = -depth; y < 0; y++) {
                 edits[[x, y, z].join(',')] = 'Water';
@@ -27,6 +43,9 @@ function lagoon() {
                 }
             }
         }
+    }
+    if (deep) {
+        reefWalls(edits);
     }
     return { ...createTerrain('Highlands', 256, 77), edits };
 }
@@ -126,5 +145,48 @@ export function reefTrail(id: string, sketch: Sketch | undefined, shelter: boole
         name: 'The Coral Kingdom',
         terrain: lagoon(),
         objects: [guide, shoal[0], leader, shoal[2], ...anemones(world)]
+    };
+}
+
+// The last swimmer is the one offered by Become fish. Keep the shoal in
+// independent lanes so the player's drawing has a clear channel to dive.
+export function diveReef(id: string, sketch?: Sketch): FjordWorld {
+    const world = createWorld(id);
+    const shoal: WorldObject[] = [-2, 2, 3].map((x, i) => {
+        const z = 0;
+        return {
+            ...createObject(world, 'fish' + i, { x, z }),
+            name: 'Lantern fish',
+            solid: false,
+            speed: 1,
+            sketch: extrude(['  2    ', ' 777  6', '7127766', ' 777  6', '  2    '], 3),
+            light: '#6cfff6',
+            rules: [{ id: 'glow', trigger: 'Proximity', radius: 12, actions: [{ kind: 'Light up', target: SELF }] }],
+            swim: {
+                mode: 'Follow path',
+                radius: 6,
+                personality: 'Curious',
+                route: [
+                    { x, z: -4, depth: 3 },
+                    { x, z: 3, depth: 1.4 }
+                ]
+            }
+        };
+    });
+    const diver: WorldObject = {
+        ...createObject(world, 'invention', { x: 0, z: 3 }),
+        name: 'Reef diver',
+        solid: false,
+        turns: 3,
+        speed: 2,
+        scale: sketch ? .5 : 1,
+        sketch: sketch ?? extrude(['   3    ', '  222   ', ' 22221 3', '2F21F233', ' 22221 3', '  333   '], 4),
+        swim: { mode: 'Free swim', radius: 6, personality: 'Curious', route: [] }
+    };
+    return {
+        ...world,
+        name: 'The Coral Kingdom',
+        terrain: lagoon(true),
+        objects: [...anemones(world), ...shoal, diver]
     };
 }

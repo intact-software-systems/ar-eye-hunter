@@ -6,7 +6,7 @@ import { validateWorld } from '../../world/world-file.ts';
 import { forestTrail } from './forest.ts';
 import { gardenTrail } from './garden.ts';
 import { millTrail } from './mill.ts';
-import { reefTrail } from './reef.ts';
+import { diveReef, reefTrail } from './reef.ts';
 import { valleyTrail } from './valley.ts';
 import { wildernessTrail } from './wilderness.ts';
 
@@ -26,7 +26,8 @@ const trails = [
     {
         name: 'The Coral Kingdom',
         build: reefTrail,
-        options: ['Send a swimmer', 'Carry a shelter'],
+        dive: diveReef,
+        options: ['Send a swimmer', 'Carry a shelter', 'Dive with the shoal'],
         hint: 'Interact with your swimmer or walk through the shelter. Follow the fish across the shallows to dry land.'
     },
     {
@@ -62,14 +63,16 @@ interface TrailProps {
 export function DiscoveryTrails({ worlds, open, locked, createId }: TrailProps) {
     const [trail, visit] = useState(trails[0]);
     const [key, choose] = useState('');
-    const [alternate, switchPath] = useState(false);
+    const [path, switchPath] = useState(0);
+    const diving = path === 2 && trail.dive;
     const [issue, report] = useState('');
     const drawings = worlds.flatMap((world) =>
         world.objects.map((item) => ({ key: JSON.stringify([world.id, item.id]), item, world }))
     );
     const source = drawings.find((d) => d.key === key);
     function explore() {
-        const world = trail.build(createId(), source ? visibleArtwork(source.item) : undefined, alternate);
+        const build = diving || trail.build;
+        const world = build(createId(), source ? visibleArtwork(source.item) : undefined, path === 1);
         const [problem] = validateWorld(world);
         if (problem) {
             report(problem);
@@ -86,13 +89,17 @@ export function DiscoveryTrails({ worlds, open, locked, createId }: TrailProps) 
                     value={trail.name}
                     onChange={(event) => {
                         visit(trails[event.target.selectedIndex]);
-                        switchPath(false);
+                        switchPath(0);
                     }}
                 >
                     {trails.map((t) => <option key={t.name}>{t.name}</option>)}
                 </select>
             </label>
-            <p>{trail.hint}</p>
+            <p>
+                {diving
+                    ? 'Choose Become fish and hold Dive to swim below the shoal. Return to shore takes you back.'
+                    : trail.hint}
+            </p>
             <label>
                 Your drawing<select
                     aria-label="Your drawing"
@@ -112,8 +119,8 @@ export function DiscoveryTrails({ worlds, open, locked, createId }: TrailProps) 
             <label>
                 Approach<select
                     aria-label="Approach"
-                    value={trail.options[Number(alternate)]}
-                    onChange={(event) => switchPath(event.target.selectedIndex === 1)}
+                    value={trail.options[path]}
+                    onChange={(event) => switchPath(event.target.selectedIndex)}
                 >
                     {trail.options.map((o) => <option key={o}>{o}</option>)}
                 </select>

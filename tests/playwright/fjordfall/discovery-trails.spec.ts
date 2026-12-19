@@ -73,14 +73,14 @@ test('choose the cloud lift and reach the return pad', async ({ page }) => {
     }
 });
 
-test('dive with the shoal and get back to dry land on Low',async({page})=>{
- await trails(page);
- await page.getByLabel('Destination',{exact:true}).selectOption('The Coral Kingdom');
- await page.getByLabel('Approach').selectOption('Dive with the shoal',{timeout:3000});
- await button(page,'Explore').click();
- await button(page,'Become fish').click();
- await expect(button(page,'Dive')).toBeInViewport();
- await button(page,'Dive').click();
- await button(page,'Return to shore').click();
- await expect(button(page,'Become fish')).toBeVisible();
+test('dive with the shoal and get back to dry land on Low', async ({ page }) => {
+    await trails(page);
+    await page.getByLabel('Destination', { exact: true }).selectOption('The Coral Kingdom');
+    await page.getByLabel('Approach').selectOption('Dive with the shoal', { timeout: 3000 });
+    await button(page, 'Explore').click();
+    await button(page, 'Become fish').click();
+    await expect(button(page, 'Dive')).toBeInViewport();
+    await button(page, 'Dive').click();
+    await button(page, 'Return to shore').click();
+    await expect(button(page, 'Become fish')).toBeVisible();
 });
