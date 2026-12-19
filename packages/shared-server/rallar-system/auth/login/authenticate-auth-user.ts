@@ -7,6 +7,8 @@ import { normalizeAuthUsername } from '../credentials/normalize-auth-username.ts
 import type { AuthSessionAuthority } from '../mutation/auth-mutation-contracts.ts';
 import type { PersistedAuthUser } from '../persistence/persisted-auth-user.ts';
 
+import type { AuthLoginTiming } from './auth-login-timing.ts';
+
 export interface AuthenticatedUserIdentity {
     readonly clientId: string;
     readonly username: string;
@@ -28,6 +30,7 @@ export interface AuthUserLoginRepository {
 }
 
 export interface LoginAuthUserOptions {
+    readonly timing?: AuthLoginTiming;
     readonly userRepository: AuthUserLoginRepository;
     readonly staticClients?: readonly LoginClientData[];
     /** Only a registered user's proof derives a password; a static client takes no slot. */
@@ -39,19 +42,23 @@ export async function authenticateAuthUser(
     options: LoginAuthUserOptions
 ): Promise<AuthenticatedUserIdentity | undefined> {
     const normalizedUsername = normalizeAuthUsername(loginRequest.username);
+    const { timing } = options;
+    timing?.enter('lookupMs');
     const registeredUser = await options.userRepository.findByNormalizedUsernameEntry(normalizedUsername);
-    if (registeredUser) {
-        if (
-            registeredUser.value.status !== 'active' ||
-            !(await options.passwordDerivationAdmission.admit(() =>
-                verifyAuthUserPassword(loginRequest.password, registeredUser.value)
-            ))
-        ) {
-            return undefined;
-        }
-        return toRegisteredUserIdentity(registeredUser);
+    if (!registeredUser) {
+        timing?.enter('otherMs');
+        return authenticateStaticClient(loginRequest, options.staticClients ?? []);
     }
-    return authenticateStaticClient(loginRequest, options.staticClients ?? []);
+    if (registeredUser.value.status !== 'active') {
+        return undefined;
+    }
+    timing?.enter('admissionMs');
+    const verified = await options.passwordDerivationAdmission.admit(() => {
+        timing?.enter('verificationMs');
+        return verifyAuthUserPassword(loginRequest.password, registeredUser.value);
+    });
+    timing?.enter('otherMs');
+    return verified ? toRegisteredUserIdentity(registeredUser) : undefined;
 }
 
 /** The caller has verified the password against this exact row; the session authority pins its revision. */
