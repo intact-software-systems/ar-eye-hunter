@@ -1309,12 +1309,15 @@ it). The admission that reveals a gap stores it in the conversation's own record
 revealed it, its carrier, the peer its gap NACK went to and whether it signs, and its times, the same intervals and
 stretch as above, the last being the give-up (`toALSessionGapTerms` in
 [`al-session-conversation.ts`](./session-conversation/al-session-conversation.ts)); a copy that allows no repair stores
-the give-up alone. One pure rule says what is due at a look (`computeALSessionDue` in
+the give-up alone. Such a gap takes the terms of the first copy that allows repair held above it, whose own gap NACK
+asks for it, in the record that copy's admission writes (`toALSessionAskedGap`): the ask times a gap opened with repair
+would hold from when this one opened, those still ahead, and its give-up unchanged. A later copy above it changes
+nothing; a gap already given up is not asked for. One pure rule says what is due at a look (`computeALSessionDue` in
 [`compute-al-session-conversation.ts`](./session-conversation/compute-al-session-conversation.ts)): each gap of the
 looking lane's carrier whose ask times passed asks once, however many passed, and the lowest gap past its give-up is
 given up, above the position too, and the position passes everything below the next open gap, releasing the live
 held copies it passes. A record whose position passed nothing yet tells that skip `started-here` from 1; any other gap given
-up is told `gave-up`. Either lane may skip; only the revealing carrier's lane asks. A skip waits while the app has no
+up is told `gave-up`. Either lane may skip; only the lane of the gap's carrier asks. A skip waits while the app has no
 consumer for the lowest held copy or its plan answers "try again", and is looked at again after
 `AL_SESSION_BLOCKED_LOOK_DELAY_MS` (1 s). The lane's look
 ([`ALSessionConversationLook`](./session-conversation/al-session-conversation-look.ts)) commits each step under a guard

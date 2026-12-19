@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
     toALSessionArmedConversation,
+    toALSessionAskedGap,
     toALSessionGapTerms,
     type ALSessionConversation,
     type ALSessionGap,
@@ -411,6 +412,30 @@ describe('the terms a gap opens under', () => {
     it('holds only the give-up for a gap whose copy allows no repair', () => {
         expect(toALSessionGapTerms({ message: TERMS.message, carrier: 'ws', ask: null, nowMs: NOW_MS, stretch: 1 }).dueAtMs)
             .toEqual([NOW_MS + 7_000]);
+    });
+});
+
+describe('a gap without repair that a copy sent with repair asks for', () => {
+    // Ruled 2026-12-19, "Yes, 6 asks for 4": the gap takes the copy's terms at the ask times still ahead, its give-up kept.
+    it.each([
+        { stretch: 1, arrivalMs: 500, dueAtMs: [1_000, 3_000, 7_000] },
+        { stretch: 1, arrivalMs: 2_000, dueAtMs: [3_000, 7_000] },
+        { stretch: 1, arrivalMs: 6_000, dueAtMs: [7_000] },
+        { stretch: 1.5, arrivalMs: 2_000, dueAtMs: [4_500, 10_500] }
+    ])('opened at 0, at a stretch of $stretch, with the copy arriving at $arrivalMs ms', ({ stretch, arrivalMs, dueAtMs }) => {
+        const unasked = toALSessionGapTerms({ message: TERMS.message, carrier: 'ws', ask: null, nowMs: NOW_MS, stretch });
+        const gap: ALSessionGap = { from: 4, to: 4, ...unasked };
+        const copy = { senderId: 'origin', msgId: 'repairing' };
+        const terms = toALSessionGapTerms({ message: copy, carrier: 'rtc', ask: TERMS.ask, nowMs: NOW_MS + arrivalMs, stretch });
+
+        expect(toALSessionAskedGap(gap, terms, NOW_MS + arrivalMs)).toEqual({
+            from: 4,
+            to: 4,
+            message: copy,
+            carrier: 'rtc',
+            dueAtMs: dueAtMs.map((atMs) => NOW_MS + atMs),
+            ask: TERMS.ask
+        });
     });
 });
 
