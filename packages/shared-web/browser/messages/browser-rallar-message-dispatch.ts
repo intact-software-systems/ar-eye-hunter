@@ -402,34 +402,26 @@ export class BrowserRallarMessageDispatch {
         if (mixed !== undefined) {
             return toUncarriedResult(message, { kind: 'refused', reason: 'unsupported', detail: mixed });
         }
-        const admitted = await this.writeOnFixedTrack(
-            message,
-            undefined,
-            async () => await writeCarrierOutboxAdmission(delivery.context, delivery, message)
-        );
+        // The fix is in the turn of the check above, so two sends offered together cannot both pass it.
+        const fix = this.trackStorage.setTrack(message, undefined);
+        let admitted: ALOutboundEnqueueResult | undefined;
+        try {
+            admitted = await writeCarrierOutboxAdmission(delivery.context, delivery, message);
+        }
+        finally {
+            this.releaseUncarriedTrack(fix, admitted);
+        }
         recordStorageVerdict(storage, admitted.verdict, durability);
         return admitted;
     }
 
-    /**
-     * Fixes the send's track as its copy goes out, in the same turn as the check before it, so two sends offered
-     * together cannot both pass it; a copy no carrier took leaves the track as it was.
-     */
-    private async writeOnFixedTrack(
-        message: ALMessage,
-        downgrade: ALStorageUnavailable | undefined,
-        write: () => Promise<ALOutboundEnqueueResult>
-    ): Promise<ALOutboundEnqueueResult> {
-        const fix = this.trackStorage.setTrack(message, downgrade);
-        let admitted: ALOutboundEnqueueResult | undefined;
-        try {
-            admitted = await write();
-            return admitted;
-        }
-        finally {
-            if (admitted === undefined || !isCarrierOwnedVerdict(admitted.verdict)) {
-                this.trackStorage.releaseTrack(fix);
-            }
+    /** A copy no carrier took leaves its track as it was, unless another send joined it meanwhile. */
+    private releaseUncarriedTrack(
+        fix: BrowserOrderedTrackStorage.Fix | undefined,
+        admitted: ALOutboundEnqueueResult | undefined
+    ): void {
+        if (admitted === undefined || !isCarrierOwnedVerdict(admitted.verdict)) {
+            this.trackStorage.releaseTrack(fix);
         }
     }
 
@@ -454,15 +446,19 @@ export class BrowserRallarMessageDispatch {
             requested: toRequestedDurability(delivery.message),
             cause: unavailable.cause
         };
-        const volatile = toVolatileALMessage(delivery.message);
-        return toCapturedAdmission(
-            await this.writeOnFixedTrack(
-                delivery.message,
-                unavailable,
-                async () => await writeCarrierOutboxAdmission(delivery.context, delivery, volatile)
-            ),
-            downgrade
-        );
+        const fix = this.trackStorage.setTrack(delivery.message, unavailable);
+        let admitted: ALOutboundEnqueueResult | undefined;
+        try {
+            admitted = await writeCarrierOutboxAdmission(
+                delivery.context,
+                delivery,
+                toVolatileALMessage(delivery.message)
+            );
+        }
+        finally {
+            this.releaseUncarriedTrack(fix, admitted);
+        }
+        return toCapturedAdmission(admitted, downgrade);
     }
 
     private toCarrierAdmission(
