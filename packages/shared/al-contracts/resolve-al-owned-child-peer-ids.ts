@@ -187,7 +187,7 @@ export function resolveALUpstreamPeerId(
     originPeerId: string,
     readyPeerIds: readonly string[]
 ): string | undefined {
-    if (adjacency === undefined || !Object.hasOwn(adjacency.nextHopsBySessionId, originPeerId)) {
+    if (adjacency === undefined || !isALSessionPlaced(adjacency.nextHopsBySessionId, originPeerId)) {
         return undefined;
     }
     const upstreamPeerIds = resolveALChildPeerIdsTowardRecipients(
