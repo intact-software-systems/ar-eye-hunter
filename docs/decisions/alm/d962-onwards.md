@@ -4956,11 +4956,11 @@ The question and its options, word for word as put to the maintainer:
     The served recipients are the ones the targeted repair plan already states for its one copy
     (`toRtcServedRecipientPeerIds`, which `toRtcTargetedRepairDispatchPlan` calls). Since F1 (below)
     no copy serves a recipient a layout in force does not place, so over a layout that cannot place
-    every recipient a hop is admitted only when its subtree holds a placed frozen recipient; a
-    layout without an adjacency still makes the copy serve all of them. A direct leaf outside a
-    sequence's audience, and a relay whose subtree holds none of
-    it, now get no copy. This amends D519's (PL22's) `hop`/`subtree` exemption for granted
-    publications too: the exemption skips only the `subscribe` check now, not the frozen audience.
+    every recipient a hop is admitted only when it is a frozen recipient or its subtree holds a
+    placed one; a layout without an adjacency still makes the copy serve all of them. A direct leaf
+    outside a sequence's audience, and a relay whose subtree holds none of it, now get no copy.
+    This amends D519's (PL22's) `hop`/`subtree` exemption for granted publications too: the
+    exemption skips only the `subscribe` check now, not the frozen audience.
     The origin's missing-recipient retry runs only under a logical receipt, where each failed peer
     is judged as a target of its own, so it passes no served recipients, which only a hop receipt
     reads.
@@ -5053,7 +5053,8 @@ The question and its options, word for word as put to the maintainer:
       `unroutable` (`no-route`), as a volatile send at a carrier gap does today: the implementer's
       refinement of the ruling's "held, or handed to WS", since the existing carrier-gap hold
       takes persisted sends only. A recipient whose row in the adjacency has no edges counts as
-      placed.
+      unplaced, as one with no row does: no subtree can hold it, so it opens no disagreement fallback
+      (found in review; `isALSessionPlaced`).
     - The limit this leaves is stated in the [ALM limits page](../../rallar-alm-limits.md#delivery-and-repeats):
       a best-effort (`none`, `hop`, `subtree`) limited-audience send can miss a recipient the
       layout has no row for yet.

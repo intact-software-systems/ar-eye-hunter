@@ -61,8 +61,8 @@ passed.
 The hop case (D1118's hop rule): under a `hop` or `subtree` receipt `computeRtcRepairTargetAdmission` admits a hop
 only when it is a frozen recipient or the repair's copy toward it serves one, read from the served recipients the
 targeted repair plan already states for its copy (`toRtcServedRecipientPeerIds`). Since F1 no copy serves an unplaced
-recipient, so over a layout that cannot place every recipient a hop is admitted only when its subtree holds a placed
-frozen recipient. This amends D519/PL22's exemption for granted publications too.
+recipient, so over a layout that cannot place every recipient a hop is admitted only when it is a frozen recipient or
+its subtree holds a placed one. This amends D519/PL22's exemption for granted publications too.
 The function now reads its sequence once. Proofs: the red tests green (35 of 35); a deliberate break of the hop line
 turns 8 red; `packages/tests/shared/multicast` 1,128 passed; `packages/tests/shared/alm/outbound` 1,477 passed with two
 IndexedDB first-attempt cases timing out at 5 s under the parallel run, 13 of 13 when that file runs alone.

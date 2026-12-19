@@ -250,6 +250,29 @@ and it has no status list.
   stays unconfirmed the recipient waits on it, until the receipt's retry budget
   or deadline; over a layout that does not place the recipient, no hop gets a
   retried copy for it until a layout places it.
+- RTC overlap subtree repair marks an unreached recipient visited (found in
+  #1207, not fixed there; red on `main` too): during a layout overlap the
+  origin's subtree repair copy toward a relay carries the frozen recipient in
+  `visitedPeerIds` although no copy reached it, so the relay never forwards to
+  it and sends the sequence to a neighbour outside its audience instead.
+- An RTC `receiver` retry does not reach a child a newer layout places below a
+  relay that already holds the copy (found in #1207, not fixed there; shown on
+  `main`'s code too): the relay drops each retried copy as a duplicate and
+  forwards none, so the receipt ends `receipt-exhausted` at about 8 s with that
+  recipient unconfirmed.
+- An ordered late joiner stalls about 8 s over RTC (found in #1207, not fixed
+  there; shown on `main`'s code too): it NACKs a sequence it was never in the
+  audience for beside the one it missed; the missed one is repaired at once
+  but delivered only at about 9.2 to 9.8 s.
+- An ordered RTC recipient a newer layout places below a relay loses the
+  sequences it missed while unplaced under `hop` and `receiver` (found in
+  #1207, not fixed there; shown on the code before #1207 too): under `hop` the
+  relay marks its gap NACK `not-handled`, so the next sequence is delivered
+  only after about 7.85 s and the missed ones are lost; under `receiver` the
+  relay drops the origin's repair copies as duplicates, the fault above, and
+  the next sequence is delivered after about 9.65 s. Under `none` with
+  at-least-once the repair is answered within about 600 ms
+  (`rtc-relay-unplaced-ordered-gap-repair.test.ts`).
 - The flood of distinct forged statements at a relay (S8-ii, D600, D602): a
   child may send any number of distinct forged statements about a recipient,
   and each is stored, forwarded once and refused at the origin; each retried
