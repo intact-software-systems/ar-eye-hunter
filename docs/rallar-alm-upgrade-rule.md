@@ -117,10 +117,16 @@ Today nothing tells a page that the platform changed under it:
   `packages/shared-web/browser` and read by no ALM path.
 - A tab of another build that reclaims the ALM database under an open page closes that page's
   connection (`versionchange`), and the page's next store open refuses with
-  `ALStorageSchemaMismatchError`. The refusal is rethrown, not answered as a storage failure: the
-  next durable send's promise rejects instead of answering a verdict, and the `storage` port states
-  nothing
-  ([`browser-al-reclaim-under-open-session.test.ts`](../packages/tests/shared-web/al-runtime/browser-al-reclaim-under-open-session.test.ts)).
+  `ALStorageSchemaMismatchError`, which is the storage failure `superseded` (D1116 Q4, ruled
+  2026-12-19: "Storage failure plus reload signal (Recommended)"). The next durable send answers it
+  as any storage failure (`failed` with `storage-unavailable`, or one volatile send where the
+  channel asks for it), each store states `health` `failing` with cause `superseded` on the
+  `storage` port
+  ([`browser-al-reclaim-under-open-session.test.ts`](../packages/tests/shared-web/al-runtime/browser-al-reclaim-under-open-session.test.ts)),
+  and `pageReload` signals `{ reason: 'storage-reclaimed', pageBuild }` once per tab, a reload
+  included, since two builds that keep loading pages reclaim in turn at each load (below)
+  ([`browser-page-reload.test.ts`](../packages/tests/shared-web/page-reload/browser-page-reload.test.ts),
+  [`browser-page-reload-connect.test.ts`](../packages/tests/shared-web/page-reload/browser-page-reload-connect.test.ts)).
 - A page learns of a skew only from what fails, such as a refused frame or a missed delivery; the
   limits page lists those under [Upgrade skew](./rallar-alm-limits.md#upgrade-skew).
 
@@ -163,7 +169,8 @@ When a page opens the database (`openIndexedDbAdmissionStorage`):
 - A document that has opened the database before refuses it with `ALStorageSchemaMismatchError`
   and keeps it. This is a tab of the other build after the new build reclaimed the database under
   it: its connection closed on `versionchange`, and its next open finds a schema it cannot read. It
-  must reload. Only a first open reclaims, so two builds open side by side cannot empty the database
+  must reload: its stores state the storage failure `superseded`, and `pageReload` signals
+  `storage-reclaimed`. Only a first open reclaims, so two builds open side by side cannot empty the database
   in turn on every reopen.
 - That guarantee holds per document only. Every newly loaded document of either build reclaims
   again at its first open, a reload that is served the old build included, so two builds that keep

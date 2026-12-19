@@ -197,13 +197,15 @@ await rallar.auth.registerAndLogin({
 
 ### Page Reload
 
-`pageReload` tells a page that the platform moved under it. A page knows the build it was built from (`RALLAR_BUILD_ID` and `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`, baked in by each app's Vite build; a local build bakes in none). Each connect's server clock reads the server's `build` from every `GET /api/time` and socket clock reply. When the server runs a build other than the page's and committed after it, the page is out of date. A build of `null` on either side, the same build, an earlier build, or a different build committed at the same time never counts. A clock reply without a `build`, or with one that is not a full lower-case commit id and a non-negative whole commit time, is refused as a reply with a bad time is.
+`pageReload` tells a page that the platform moved under it. A page knows the build it was built from (`RALLAR_BUILD_ID` and `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`, baked in by each app's Vite build; a local build bakes in none). Each connect's server clock reads the server's `build` from every `GET /api/time` and socket clock reply. When the server runs a build other than the page's and committed after it, the page is out of date. A build of `null` on either side, the same build, an earlier build, or a different build committed at the same time never counts. A clock reply without a `build`, or with one that is not a full lower-case commit id and a non-negative whole commit time, is refused as a reply with a bad time is. A page is out of date too once a page of another build reclaimed its ALM storage: its stores then refuse the database (a `health` of `failing` with cause `superseded` on the `storage` port, below), whatever either build is.
 
 `pageReload.onSignal(listener)` returns an unsubscribe function. The listener receives a `RallarPageReloadSignal`, `{ reason: 'server-build-newer', pageBuild, serverBuild }`, for a server build committed after the last one signalled in this tab, or, when none was signalled yet, for any server build newer than the page's: the tab's `sessionStorage` remembers the last server build signalled, so a reload does not signal that build again. A page that reloads onto the same old bundle, as when the CDN still serves it, hears nothing more until the server runs a build committed later still; a new tab is signalled afresh. A tab duplicated from another copies its `sessionStorage`, so it is not a new tab, and same-origin frames of one tab share that memory. Where `sessionStorage` refuses to store, the page signals once per page instead.
 
+The listener receives `{ reason: 'storage-reclaimed', pageBuild }` (`pageBuild` is `null` for a local build) at the first store that states `superseded`, once per tab: the tab's `sessionStorage` remembers that it was signalled, so a reload is not signalled again, whatever reclaims its storage then. Two tabs on two bundles reclaim each other's database at every load ([upgrade rule](./rallar-alm-upgrade-rule.md#reclaiming-an-unreadable-browser-store)), so an app that reloaded on each such signal would not stop. A new tab is signalled afresh, and where `sessionStorage` refuses to store, once per page. The two reasons are remembered apart: each is signalled on its own rule, in the order it happens.
+
 Subscribe before `rallar.connect()`: the first signal can fire during the connect. A signal with no listener is not replayed, and a later subscriber hears no earlier signal; read `state()` instead.
 
-`pageReload.state()` returns `RallarPageReloadState`, `{ stale }`: the signal that describes why the page is out of date now, or `null`. It stays set after the signal and after a reload onto the same bundle, so an app can ask whether it is still stale; it clears when the server runs a build that no longer counts. Its changes are not pushed: only `onSignal` notifies.
+`pageReload.state()` returns `RallarPageReloadState`, `{ stale }`: the signal that describes why the page is out of date now, or `null`. It stays set after the signal and after a reload onto the same bundle, so an app can ask whether it is still stale; a newer server build clears when the server runs a build that no longer counts, and reclaimed storage stays for the page's life. While both hold, it names the reclaimed storage. Its changes are not pushed: only `onSignal` notifies.
 
 Messaging keeps running while the page is out of date. The app decides when to reload:
 
@@ -1776,7 +1778,10 @@ and recreates the current stores and identity in one IndexedDB upgrade, in place
 and reports a `reset` with reason `schema-mismatch`. Every record of every store is
 deleted, for every session of that scope. A document that opened the database before
 refuses another schema with `ALStorageSchemaMismatchError` and keeps it: a tab of the
-other build must reload. An identity or store schema that cannot be read is a storage
+other build must reload. That refusal is the storage failure `superseded`: a durable send
+answers it as any storage failure (`failed` with `storage-unavailable`, or one volatile send
+where the channel asks for it), the store states it on `health`, and `pageReload` signals
+`storage-reclaimed`. An identity or store schema that cannot be read is a storage
 failure (`ALStorageUnavailableError` with its original Error cause) and keeps the
 database; so does an upgrade that a connection not yet closed on `versionchange` blocks,
 an upgrade that fails, and a reclaim that another build's open made first (`open-failed`,
@@ -1803,7 +1808,9 @@ which the store's readiness tries again). Acquired handles close on failure. See
 - `health`: a store's `ALStorageHealthState` on each change of status
   (`ALStorageHealthStatus`) only, `failing` at the first storage failure and
   `healthy` at the first commit after it, with the failure as `lastFailure`; a
-  database evicted under the document reads `failing` with cause `evicted`. A
+  database evicted under the document reads `failing` with cause `evicted`, and one
+  another build reclaimed under a document that opened it before reads `failing` with
+  cause `superseded`. A
   checkpoint store (`browser-ws-client-checkpoint:<sessionId>`,
   `browser-rtc-overlay-checkpoint:<sessionId>`) also reads `delayed` once a
   checkpoint write failed or its oldest unsaved change is two interval targets

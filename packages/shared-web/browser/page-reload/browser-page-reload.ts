@@ -1,4 +1,5 @@
 import type { BrowserServerClock } from '@shared-web/browser/connection/server-clock/browser-server-clock.ts';
+import type { ALStorageEvent, ALStorageEventSink } from '@shared/alm/storage/al-storage-event.ts';
 import { computeIsNewerPlatformBuild, decodePlatformBuild, type PlatformBuild } from '@shared/api/api-config.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
@@ -11,22 +12,25 @@ export namespace BrowserPageReload {
     export interface Input {
         readonly pageBuild: PlatformBuild | null;
         /**
-         * This tab's sessionStorage, which outlives a reload: it remembers the last server build signalled, so a page
-         * that reloads onto the same old bundle is not signalled again.
+         * This tab's sessionStorage, which outlives a reload: it remembers the last server build signalled and whether
+         * reclaimed storage was, so a page that reloads onto the same old bundle is not signalled again.
          */
         readonly tabStorage: Pick<Storage, 'getItem' | 'setItem'>;
     }
 
-    /** The page's reload state as the transport runtime holds it: the public facade, and the sink its connects feed. */
+    /** The page's reload state as the transport runtime holds it: the public facade, and the sinks its connects feed. */
     export interface Port {
         readonly facade: RallarPageReloadFacade;
         readonly serverBuildSink: BrowserServerClock.ServerBuildSink;
+        /** Every event of a connect's `storage` port; only a store's failure `superseded` is read. */
+        readonly storageSink: ALStorageEventSink;
     }
 }
 
 const SIGNALLED_SERVER_BUILD_KEY = 'rallar.page-reload.signalled-server-build';
+const SIGNALLED_STORAGE_RECLAIM_KEY = 'rallar.page-reload.signalled-storage-reclaim';
 
-/** The page's reload state: one per page, fed by each connect's server clock. */
+/** The page's reload state: one per page, fed by each connect's server clock and storage port. */
 export class BrowserPageReload implements BrowserPageReload.Port {
     readonly #input: BrowserPageReload.Input;
     readonly #signals = new SynchronousNotifications<RallarPageReloadSignal>((error) => {
@@ -35,9 +39,11 @@ export class BrowserPageReload implements BrowserPageReload.Port {
     #serverBuild: PlatformBuild | null = null;
     /** Read from the tab on the first server build; undefined until then. */
     #signalledServerBuild: PlatformBuild | null | undefined;
+    /** Set by the first store that states `superseded`; the page refuses its storage from then on. */
+    #storageReclaim: RallarPageReloadSignal | null = null;
 
     readonly facade: RallarPageReloadFacade = {
-        state: () => ({ stale: this.#toSignal(this.#serverBuild) }),
+        state: () => ({ stale: this.#storageReclaim ?? this.#toSignal(this.#serverBuild) }),
         onSignal: (listener) => {
             const subscription = this.#signals.subscribe(listener);
             return () => subscription.unsubscribe();
@@ -56,6 +62,20 @@ export class BrowserPageReload implements BrowserPageReload.Port {
         this.#signals.publishLatest(signal);
     };
 
+    /** The first store to state that another build reclaimed the page's storage signals, once per tab (D1116 Q4). */
+    readonly storageSink: ALStorageEventSink = (event) => {
+        if (this.#storageReclaim !== null || !isStorageSuperseded(event)) {
+            return;
+        }
+        const signal: RallarPageReloadSignal = { reason: 'storage-reclaimed', pageBuild: this.#input.pageBuild };
+        this.#storageReclaim = signal;
+        if (this.#readTabItem(SIGNALLED_STORAGE_RECLAIM_KEY) !== null) {
+            return;
+        }
+        this.#writeTabItem(SIGNALLED_STORAGE_RECLAIM_KEY, 'signalled');
+        this.#signals.publishLatest(signal);
+    };
+
     constructor(input: BrowserPageReload.Input) {
         this.#input = input;
     }
@@ -63,11 +83,8 @@ export class BrowserPageReload implements BrowserPageReload.Port {
     /** A tab that cannot remember, or holds something else under the key, remembers nothing. */
     #readSignalledServerBuild(): PlatformBuild | null {
         if (this.#signalledServerBuild === undefined) {
-            this.#signalledServerBuild = Try.compute(() => {
-                const stored = this.#input.tabStorage.getItem(SIGNALLED_SERVER_BUILD_KEY);
-                if (stored === null) {
-                    return null;
-                }
+            const stored = this.#readTabItem(SIGNALLED_SERVER_BUILD_KEY);
+            this.#signalledServerBuild = stored === null ? null : Try.compute(() => {
                 const value: ApiJsonValue = JSON.parse(stored);
                 return decodePlatformBuild(value) ?? null;
             }).fold(() => null, (build) => build);
@@ -78,16 +95,32 @@ export class BrowserPageReload implements BrowserPageReload.Port {
     /** Remembered for this page even when the tab refuses it: then only a reload can signal the same build again. */
     #writeSignalledServerBuild(build: PlatformBuild): void {
         this.#signalledServerBuild = build;
-        Try.compute(() => this.#input.tabStorage.setItem(SIGNALLED_SERVER_BUILD_KEY, JSON.stringify(build)));
+        this.#writeTabItem(SIGNALLED_SERVER_BUILD_KEY, JSON.stringify(build));
+    }
+
+    /** A tab whose storage refuses to be read remembers nothing. */
+    #readTabItem(key: string): string | null {
+        return Try.compute(() => this.#input.tabStorage.getItem(key)).fold(() => null, (stored) => stored);
+    }
+
+    /** A tab whose storage refuses the write forgets it at the next reload. */
+    #writeTabItem(key: string, value: string): void {
+        Try.compute(() => this.#input.tabStorage.setItem(key, value));
     }
 
     /** A build of null on either side never signals (D1116 Q1). */
-    #toSignal(serverBuild: PlatformBuild | null): RallarPageReloadSignal | null {
+    #toSignal(
+        serverBuild: PlatformBuild | null
+    ): Extract<RallarPageReloadSignal, { reason: 'server-build-newer'; }> | null {
         const { pageBuild } = this.#input;
         return pageBuild !== null && serverBuild !== null && computeIsNewerPlatformBuild(serverBuild, pageBuild)
             ? { reason: 'server-build-newer', pageBuild, serverBuild }
             : null;
     }
+}
+
+function isStorageSuperseded(event: ALStorageEvent): boolean {
+    return event.kind === 'health' && event.status === 'failing' && event.lastFailure?.cause === 'superseded';
 }
 
 export function createDefaultBrowserPageReload(): BrowserPageReload {

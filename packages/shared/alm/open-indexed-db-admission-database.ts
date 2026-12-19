@@ -77,11 +77,11 @@ export interface OpenIndexedDbAdmissionDatabaseInput {
 
 /**
  * A database of another schema that this open may not reclaim: this document opened it before, so another context
- * replaced it since.
+ * replaced it since. It is the storage failure `superseded` (D1116 Q4).
  */
-export class ALStorageSchemaMismatchError extends Error {
+export class ALStorageSchemaMismatchError extends ALStorageUnavailableError {
     constructor(dbName: string, reason: string) {
-        super(`ALM storage "${dbName}" does not match its required schema: ${reason}`);
+        super({ cause: 'superseded', detail: `ALM storage "${dbName}" does not match its required schema: ${reason}` });
         this.name = 'ALStorageSchemaMismatchError';
     }
 }

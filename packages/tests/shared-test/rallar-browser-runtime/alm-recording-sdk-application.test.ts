@@ -147,9 +147,10 @@ it.each(REPLACED_ALM_PORT_CASES.flatMap((testCase) => [true, false].map((almDiag
         const external = facade.connect();
         const error = await acquisition;
         const completion = await external;
-        expect(completion.diagnosticsPorts).toBe(consumed[0]);
+        // The connect reports the ports it was given; its initializer reads their storage through the page reload tee.
+        expect(completion.diagnosticsPorts).toEqual({ ...consumed[0], storage: completion.diagnosticsPorts.storage });
         expect(Object.isFrozen(completion.diagnosticsPorts)).toBe(true);
-        expect(consumed[0]?.[port]).toBe(externalSink);
+        expect(completion.diagnosticsPorts[port]).toBe(externalSink);
         expect(error).toBeInstanceOf(Error);
         expect(error?.message).toMatch(/unverified.*close.*reinitializ/i);
         const writes = defaults.mock.calls.length;

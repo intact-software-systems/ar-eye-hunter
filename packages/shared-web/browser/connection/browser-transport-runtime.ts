@@ -25,6 +25,7 @@ import type { RallarPageReloadFacade } from '@shared-web/browser/page-reload/ral
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import type { RallarRtcIceConfigRefreshOptions } from '@shared-web/browser/rallar-rtc-facade.ts';
 import { readALBrowserLocks } from '@shared/alm/storage/al-browser-locks.ts';
+import type { ALStorageEvent } from '@shared/alm/storage/al-storage-event.ts';
 import {
     AppTopics,
     type AuthSession,
@@ -86,7 +87,10 @@ export namespace BrowserTransportRuntime {
     export interface Connection {
         readonly serverClock: BrowserServerClockSession.Port;
         readonly middleware: ApiMiddleware;
-        /** Immutable ports supplied to this middleware's initializer, retained across cached reuse. */
+        /**
+         * Immutable ports supplied to this connect, retained across cached reuse. Its stores' `storage` events also reach
+         * the page's reload state, through a tee the initializer is given in place of `storage`.
+         */
         readonly diagnosticsPorts: RallarDiagnosticsPorts;
         readonly rtcCapture: RtcSignalingDiagnostics.Readout<RtcSignalingDiagnostics.CaptureReceipt>;
     }
@@ -94,7 +98,7 @@ export namespace BrowserTransportRuntime {
     export interface Input {
         /** Opens each connect's session channel to the session's other tabs. */
         readonly openSessionChannelPort: BrowserALSessionChannel.OpenPort;
-        /** The page's reload state: each connect's server clock feeds its sink, and the page's facades read it. */
+        /** The page's reload state: each connect's server clock and storage port feed it; the page's facades read it. */
         readonly pageReload: BrowserPageReload.Port;
     }
 
@@ -517,10 +521,18 @@ export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
         options: BrowserConnectOptions
     ): Promise<BrowserTransportRuntime.Construction> {
         const diagnosticsPorts = Object.freeze({ ...options.diagnosticsPorts });
+        const { storage } = diagnosticsPorts;
+        const { storageSink } = this.input.pageReload;
+        // The page's reload state reads every event before the app's own port, so a port that throws cannot hide one.
+        // The connection keeps the ports as supplied: its consumers compare them by identity.
+        const tappedStorage = (event: ALStorageEvent): void => {
+            storageSink(event);
+            storage(event);
+        };
         const { middleware, checkpoints, rtcCaptureReceipt, serverClock } = await initialiseMiddleware(
             session,
             AppTopics.rtcSignaling,
-            { ...options, diagnosticsPorts }
+            { ...options, diagnosticsPorts: Object.freeze({ ...diagnosticsPorts, storage: tappedStorage }) }
         );
 
         return {

@@ -11,9 +11,10 @@ import {
 
 import {
     BROWSER_AL_RUNTIME_STORE_NAME,
-    toBrowserALRuntimeDbName
+    toBrowserALRuntimeDbName,
+    toBrowserSessionALInboundRuntimeStoreId,
+    toBrowserWsClientALRuntimeStoreId
 } from '@shared-web/browser/al-runtime/browser-al-runtime-identity.ts';
-import { resolveBrowserSessionALInboundRuntimeStores } from '@shared-web/browser/al-runtime/browser-al-runtime-stores.ts';
 import { newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALStorageEvent } from '@shared/alm/storage/al-storage-event.ts';
 import { createScriptedTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
@@ -36,10 +37,11 @@ beforeEach(() => {
     });
 });
 
-// Evidence for C1 (plans/active/alm-tab-signal-upgrade.md, item 3): what an open session of this build sees today when a
-// tab of a newer build reclaims its database under it. Nothing tells the page to reload.
-it('today rejects the next durable send and the inbound readiness, and states nothing, when another build reclaims the database under an open session', async () => {
+// D1116 Q4: an open session of this build whose database a tab of another build reclaims under it answers its next
+// durable send as a storage failure `superseded`, and its outbound and inbound stores state it on the storage port.
+it('answers the next durable send as superseded, and both stores state it, when another build reclaims the database under an open session', async () => {
     vi.stubGlobal('WebSocket', TestWebSocket);
+    const batchFailures = vi.spyOn(console, 'error');
     const scope = { applicationId: 'reclaim-under-open', workspaceId: crypto.randomUUID() };
     const dbName = toBrowserALRuntimeDbName(scope);
     const events: ALStorageEvent[] = [];
@@ -63,24 +65,50 @@ it('today rejects the next durable send and the inbound readiness, and states no
         onStorageReset: () => {}
     })).close();
     const after = await owner.service.enqueueOutboxIfAbsent(createDurableMessage(sessionId, 'after')).then((sent) => sent.verdict, toFailure);
-    const inboundStore = await resolveBrowserSessionALInboundRuntimeStores(sessionId).admissionStore.ready().then(
-        (outcome) => JSON.stringify(outcome),
+    const incoming = await owner.service.acceptIncomingMessage(createIncomingMessage(sessionId)).then(
+        () => 'answered',
         toFailure
     );
     await owner.drain();
     await vi.advanceTimersByTimeAsync(5_000);
 
-    const refusal = `ALStorageSchemaMismatchError: ALM storage "${dbName}" does not match its required schema: schema identity differs or is missing`;
-    expect({ before, after, inboundStore, eventsAfterReclaim: events.slice(eventsBefore) }).toEqual({
+    const superseded = {
+        cause: 'superseded',
+        detail: `ALM storage "${dbName}" does not match its required schema: schema identity differs or is missing`
+    };
+    const failing = (storeId: string) => expect.objectContaining({ kind: 'health', storeId, status: 'failing', lastFailure: superseded });
+    expect({ before, after, incoming, eventsAfterReclaim: events.slice(eventsBefore) }).toEqual({
         before: expect.objectContaining({ kind: 'admitted', durable: true }),
-        after: refusal,
-        inboundStore: refusal,
-        eventsAfterReclaim: []
+        after: { kind: 'storage-unavailable', ...superseded },
+        incoming: 'answered',
+        eventsAfterReclaim: [
+            failing(toBrowserWsClientALRuntimeStoreId(sessionId)),
+            failing(toBrowserSessionALInboundRuntimeStoreId(sessionId))
+        ]
     });
+    expect(batchFailures).not.toHaveBeenCalledWith('ALM work batch failed', expect.anything());
 });
 
 function toFailure(error: Error): string {
     return `${error.name}: ${error.message}`;
+}
+
+function createIncomingMessage(sessionId: string) {
+    return {
+        ...newALUnicastMessage({
+            createdAtEpochMs: Date.now(),
+            senderId: 'sender',
+            route: { topicId: 'reclaim', contextId: 'room', resourceId: 'incoming' },
+            toPeerId: sessionId,
+            typeId: 'reclaim.original',
+            resource: { original: true },
+            options: {
+                ttlMs: 30_000,
+                qos: { durability: { algo: 'local-outbox' } }
+            }
+        }),
+        delivery: { reliability: 'at-least-once', ack: 'none' }
+    } as const;
 }
 
 function createDurableMessage(sessionId: string, resourceId: string) {

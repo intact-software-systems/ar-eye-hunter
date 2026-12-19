@@ -1383,7 +1383,8 @@ the reclaim). The event's `data` is the event itself:
   reclaim deleted, the old identity row included
 
 A document that opened the database before refuses another schema with
-`ALStorageSchemaMismatchError` and keeps it, with no reset event.
+`ALStorageSchemaMismatchError` and keeps it, with no reset event: each of its stores
+states `health` `failing` with cause `superseded` instead.
 
 ## Storage Diagnostics
 

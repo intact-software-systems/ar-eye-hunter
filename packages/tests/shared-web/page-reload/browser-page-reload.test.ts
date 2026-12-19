@@ -2,11 +2,23 @@ import { describe, expect, it } from 'vitest';
 
 import { BrowserPageReload } from '@shared-web/browser/page-reload/browser-page-reload.ts';
 import type { RallarPageReloadSignal } from '@shared-web/browser/page-reload/rallar-page-reload-facade.ts';
+import type { ALStorageEvent } from '@shared/alm/storage/al-storage-event.ts';
+import type { ALStorageUnavailable } from '@shared/alm/storage/al-storage-unavailable.ts';
 import type { PlatformBuild } from '@shared/api/api-config.ts';
 
 const PAGE: PlatformBuild = { id: 'a'.repeat(40), committedAtEpochMs: 1_000 };
 const SERVER: PlatformBuild = { id: 'b'.repeat(40), committedAtEpochMs: 2_000 };
 const LATER_SERVER: PlatformBuild = { id: 'c'.repeat(40), committedAtEpochMs: 3_000 };
+
+const SUPERSEDED: ALStorageUnavailable = {
+    cause: 'superseded',
+    detail: 'ALM storage "rallar-al-runtime:app:workspace" does not match its required schema: schema identity differs'
+};
+
+/** What a store of the page states when its next open meets the database another build reclaimed under it. */
+function toFailing(storeId: string, lastFailure: ALStorageUnavailable = SUPERSEDED): ALStorageEvent {
+    return { kind: 'health', storeId, status: 'failing', lastFailure, lastRecoveryPointAtMs: 1, oldestUnsavedAgeMs: undefined };
+}
 
 /** One browser tab's sessionStorage, which survives a reload of the page in it. */
 function createTabStorage(): Pick<Storage, 'getItem' | 'setItem'> & { readonly items: Map<string, string>; } {
@@ -114,8 +126,10 @@ describe('the page reload signal', () => {
         const { pageReload, signals } = openPage(refusing);
         pageReload.serverBuildSink(SERVER);
         pageReload.serverBuildSink(SERVER);
+        pageReload.storageSink(toFailing('outbound'));
+        pageReload.storageSink(toFailing('inbound'));
 
-        expect(signals).toHaveLength(1);
+        expect(signals.map((signal) => signal.reason)).toEqual(['server-build-newer', 'storage-reclaimed']);
     });
 
     it('ignores a remembered value that is not a build', () => {
@@ -129,5 +143,93 @@ describe('the page reload signal', () => {
         reloaded.pageReload.serverBuildSink(SERVER);
 
         expect(reloaded.signals).toHaveLength(1);
+    });
+});
+
+describe('the page reload signal of reclaimed storage', () => {
+    it('signals a page whose storage another build reclaimed once, and keeps answering that it is stale', () => {
+        const { pageReload, signals } = openPage(createTabStorage());
+
+        pageReload.storageSink(toFailing('outbound'));
+        pageReload.storageSink(toFailing('inbound'));
+
+        const signal = { reason: 'storage-reclaimed', pageBuild: PAGE };
+        expect(signals).toEqual([signal]);
+        expect(pageReload.facade.state()).toEqual({ stale: signal });
+    });
+
+    it('signals no other storage event', () => {
+        const { pageReload, signals } = openPage(createTabStorage());
+
+        pageReload.storageSink(toFailing('outbound', { cause: 'quota', detail: 'QuotaExceededError' }));
+        pageReload.storageSink({ ...toFailing('outbound'), status: 'healthy' });
+        pageReload.storageSink({ kind: 'persist', outcome: 'granted' });
+        pageReload.storageSink({
+            kind: 'reset',
+            storeId: 'outbound',
+            event: {
+                dbName: 'rallar-al-runtime:app:workspace',
+                schemaId: 'rallar-alm-newer-build',
+                reason: 'schema-mismatch',
+                foundSchemaId: 'rallar-alm-older-build',
+                deletedRecords: 3
+            }
+        });
+
+        expect(signals).toEqual([]);
+        expect(pageReload.facade.state()).toEqual({ stale: null });
+    });
+
+    // Two tabs on two bundles reclaim each other at every load (docs/rallar-alm-upgrade-rule.md), so an app that reloads
+    // on the signal would loop: the tab is signalled once.
+    it('stays quiet after a reload whose storage is reclaimed again, and still answers that it is stale', () => {
+        const tabStorage = createTabStorage();
+        openPage(tabStorage).pageReload.storageSink(toFailing('outbound'));
+
+        const reloaded = openPage(tabStorage);
+        reloaded.pageReload.storageSink(toFailing('outbound'));
+
+        expect(reloaded.signals).toEqual([]);
+        expect(reloaded.pageReload.facade.state()).toEqual({ stale: { reason: 'storage-reclaimed', pageBuild: PAGE } });
+    });
+
+    it('signals again in a new tab', () => {
+        openPage(createTabStorage()).pageReload.storageSink(toFailing('outbound'));
+
+        const newTab = openPage(createTabStorage());
+        newTab.pageReload.storageSink(toFailing('outbound'));
+
+        expect(newTab.signals).toHaveLength(1);
+    });
+
+    // A reclaim compares no builds: the other build's schema replaced this page's storage whatever either build is.
+    it('signals a page built without a build', () => {
+        const { pageReload, signals } = openPage(createTabStorage(), null);
+
+        pageReload.storageSink(toFailing('outbound'));
+
+        expect(signals).toEqual([{ reason: 'storage-reclaimed', pageBuild: null }]);
+    });
+
+    it('signals a newer server build and reclaimed storage each once, and answers the reclaim while it lasts', () => {
+        const tabStorage = createTabStorage();
+        const { pageReload, signals } = openPage(tabStorage);
+
+        pageReload.serverBuildSink(SERVER);
+        pageReload.storageSink(toFailing('outbound'));
+        pageReload.serverBuildSink(LATER_SERVER);
+        pageReload.serverBuildSink(PAGE);
+
+        expect(signals).toEqual([
+            { reason: 'server-build-newer', pageBuild: PAGE, serverBuild: SERVER },
+            { reason: 'storage-reclaimed', pageBuild: PAGE },
+            { reason: 'server-build-newer', pageBuild: PAGE, serverBuild: LATER_SERVER }
+        ]);
+        expect(pageReload.facade.state()).toEqual({ stale: { reason: 'storage-reclaimed', pageBuild: PAGE } });
+
+        const reloaded = openPage(tabStorage);
+        reloaded.pageReload.storageSink(toFailing('outbound'));
+        reloaded.pageReload.serverBuildSink(LATER_SERVER);
+        expect(reloaded.signals).toEqual([]);
     });
 });
