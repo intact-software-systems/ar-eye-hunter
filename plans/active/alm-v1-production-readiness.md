@@ -1944,6 +1944,20 @@ Notes on the rows that need them:
   The slow-claim measurement is done (P4). Asked where its fix is built, the maintainer answered
   "In R1b's design (Recommended)" (2026-11-30).
 
+  Since #1199's diagnostics (read on 2026-12-19, `plans/active/alm-gap-cells-evidence.md`): the 20 runs of the two
+  cells since #1199 merged were read from their lane artifacts. 3 were red, every one on a slow job (50.75 to 63
+  ms/op), and every one at the origin's wait for a committed gap NACK; 5 slow and 12 normal runs were green. In every
+  red, the renewal the cell waits for was sent toward the origin 14 to 26 s before the deadline and had no committed
+  verdict by it. The origin admits incoming controls one at a time in its durable batch's turn queue (D947), each
+  admission costing seconds on a slow page, and time spent running turns counts toward no bound, so the renewal waits
+  behind every control ahead of it (turn waits up to 23.3 s, single admissions up to 16 s). The slow greens show the
+  same mechanism at smaller sums (their latest required commit at 22.9 s). The three red origins have the three
+  highest median durable readiness-probe times of 40 origin windows (771 to 1,006 ms, against at most 733 ms). Each
+  red adds one event the others lack: the third send leaving 11.2 s late behind a 27.5 s batch, an overdue release
+  that ran seven admissions side by side (23 backend conflicts), or a re-plan during the hold followed by a
+  `not-handled` verdict. The sender's version fence lost a commit in 2 of 40 windows and decided none, and no
+  not-yet-in-sync NACK was admitted (D1111 is not on the path). Open: why one admission costs seconds on these pages.
+
   Decision 8 is ruled: recipes wait on the product signal `rallar.browser.group_state.applied`, not
   on a harness pre-start phase. It is built: the cell-start settle of #822 waits on it, and #998
   (merged 2026-12-02) re-settles the room after a change inside a cell's body. In 14 `main`
@@ -3626,7 +3640,10 @@ and added one row to the matrix.
     memory, a page at a time, each waiting at most 3 s behind one batch step. On three full-scope
     lane runs parked controls fell to 1, 1 and 8 a run and no claim ran twice, but on the one slow
     runner (70.06 ms/op) both relayed gap cells still failed at their gap-request waits, with a
-    27.1 s durable batch: the cells stay open in the flake ledger.
+    27.1 s durable batch: the cells stay open in the flake ledger. Read again on 2026-12-19 with #1199's
+    diagnostics (`plans/active/alm-gap-cells-evidence.md`): the gap requests now wait in the batch's turn queue, one
+    admission after another, each costing seconds on a slow page; losses on the message's version fence are 0 to 6
+    per window in red and green alike, and the sender's fence decides none of the 3 reds. The fix is its own slice, not yet designed.
 19. **A review of the row lock on claimed queue rows (A10, question 5).** Done (#981). As the
     maintainer asked: "review that it is actually the right choice and not just an agent that did
     something without checking around". The review found the lock correct and kept it, recorded it
@@ -3740,7 +3757,11 @@ and added one row to the matrix.
     write in the approved `alm-outbound-admission` store, so before any code the question "This
     writes outside AppInbox" is put to the maintainer in the rule's words; it is not decided here.
     Meets: `packages/shared/alm/outbound/message-end/`,
-    `packages/shared/alm/outbound/control/al-outbound-control-admission.ts` and the first-hop wait.
+    `packages/shared/alm/outbound/control/al-outbound-control-admission.ts` and the first-hop wait. Since #1200 (D1111) the
+    not-yet-in-sync retry commits in the NACK's own admission, so the separate retry-schedule commit and its sender
+    fence are gone. Read on 2026-12-19 against the relayed gap cells (`plans/active/alm-gap-cells-evidence.md`): the
+    sender fence lost a commit in 2 of 40 hold windows, once each, and decided no red cell. Item 24 is not their
+    cause; it stays a narrowing of which commits fence the sender.
 25. **Granted-topic hardening. Done: #1045.** Ruled on 2026-12-02: "Harden now, state two
     (Recommended)". The five fixes, each with a test that was red before it: a token that joins a
     topic the page already holds asks the server again, so a grant given back resumes at that

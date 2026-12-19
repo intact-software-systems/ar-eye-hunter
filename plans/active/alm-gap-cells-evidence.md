@@ -1,33 +1,330 @@
 # ALM relayed gap cells: evidence from the diagnostics on `main`
 
-Status: in progress. Evidence only; no product code changes in this slice. The fix is a later slice.
+Status: diagnosis delivered; no product code changed. Read on 2026-12-19 at `main` `c3bc711240`. The fix is a later
+slice.
 
 Naming: queue numbers are those of `plans/active/alm-v1-production-readiness.md` section 7. The gap cells are
-`relayed-gap-renewal` and `relayed-unreceipted-gap-renewal`, three-agent family over `rtc` (G2, queue item 18's
-leftover). Item 24 is the sender's version fence. `plans/active/alm-sender-control-path.md` is the earlier diagnosis
-(#1199); it found no red-only mechanism and added the diagnostics read here.
+`relayed-gap-renewal` (`rgr` below) and `relayed-unreceipted-gap-renewal` (`rugr`), three-agent family over `rtc` (G2;
+queue item 18's leftover). Item 24 is the sender's version fence. `plans/active/alm-sender-control-path.md` is the
+earlier diagnosis (#1199). It found no red-only mechanism and added the diagnostics read here. Its hypotheses were
+re-tested here, not inherited.
+
+## The answer
+
+A gap cell goes red when its origin page cannot admit the gap NACKs in time. Every renewal the cell waits for was sent
+toward the origin in time, and every one whose arrival is measured reached the origin's outbound lane in time. The
+time went after that:
+
+- The origin admits incoming controls one at a time, in the durable batch's turn queue.
+- On a slow page each admission costs seconds.
+- A renewal that reached the lane in time therefore waits behind every control ahead of it. The wait has no bound:
+  time spent running turns counts toward none (`packages/shared/resilience/bounded-turn-queue.ts:13-20`, `:75-89`).
+  The design was ruled in D947 (#1025) and is pinned by `packages/tests/shared/resilience/bounded-turn-queue.test.ts`
+  (`:51`, `:172`, `:200`). That file passed 16 of 16 locally.
+
+All three red cells show this, and so do the slow green ones, at smaller sums. What separates red from green is how
+much admission time stands ahead of the renewal the cell waits for. One measured property of the origin page lines up
+with that sum: how long its storage reads take. The three red origins have the three highest median durable
+readiness-probe times of all 40 origin windows (771 to 1,006 ms). The next four are greens at 638 to 733 ms. The margin
+is thin, and about 12 probes per window is a small sample. Each red adds one aggravating event, each seen in that red
+only (below).
+
+Not shown:
+
+- why one admission costs seconds on these pages;
+- why the page's storage is slow.
+
+Not the cause, by count:
+
+- the sender's version fence;
+- #1200's not-yet-in-sync retry (D1111);
+- conflicts on the message's version fence.
 
 ## Runs read
 
-To be filled: every ALM conformance observation run since #1199 merged (`1cf2f00ac3`, 2026-12-18 22:16 UTC) in which
-the two cells ran, by job.
+These are all the ALM conformance observation runs since #1199 merged (`1cf2f00ac3`, 2026-12-18 22:16 UTC) in which the
+two cells ran. Ten three-agent `rtc` jobs ran in seven runs. Each job was classified by its job conclusion and its
+per-cell lane result (`alm-lane-result/rtc-full-three-agent.json`), with the lane's own pace line.
 
-## Timeline of a red cell
+- The re-plan exposure job ran on the three `main` pushes. It does not run on a pull request.
+- The release gate's `alm-full` lane runs `ws` only. The smoke scope does not run these cells, so neither has an `rtc`
+  run of them.
+- Run 50466778366 (#1201) was still running when it was read. Its three-agent job had completed.
 
-To be filled.
+| Run (event, head)             | Job          | Pace (ms/op, regime) | `rgr`                                           | `rugr`                                       | Other red cell              |
+| ----------------------------- | ------------ | -------------------- | ----------------------------------------------- | -------------------------------------------- | --------------------------- |
+| 50399949847 (main 1cf2f00ac3) | main         | 16.39, normal        | green                                           | green                                        | none                        |
+| 50399949847                   | re-plan 15 s | 65.09, slow          | green                                           | green                                        | `granted-rtc-ordered-relay` |
+| 50408277396 (#1200 merge)     | main         | 6.88, normal         | green                                           | green                                        | none                        |
+| 50410123036 (#1202 merge)     | main         | 1.56, normal         | green                                           | green                                        | none                        |
+| 50461797950 (main b8edd34138) | main         | 21.94, normal        | green                                           | green                                        | none                        |
+| 50461797950                   | re-plan 15 s | 63, slow             | green                                           | **red**, sender `gap-request-2-for-receiver` | `granted-rtc-ordered-relay` |
+| 50462598728 (#1202 merge)     | main         | 2.14, normal         | green                                           | green                                        | none                        |
+| 50463885070 (main c3bc711240) | main         | 50.75, slow          | **red**, sender `gap-request-3-for-recipient-b` | green                                        | none                        |
+| 50463885070                   | re-plan 15 s | 56.41, slow          | green                                           | **red**, sender `gap-request-2-for-receiver` | none                        |
+| 50466778366 (#1201 merge)     | main         | 3.38, normal         | green                                           | green                                        | none                        |
+
+**Counts:**
+
+- 20 cell runs: 3 red, 5 green slow, 12 green normal.
+- Every red is on a slow job.
+- All 6 normal jobs passed the family, and all 4 slow jobs failed it.
+- Each cell has two origins, the sender and the owner (`receiver`). That gives 40 origin windows: 3 red, 13 green
+  slow, 24 green normal.
+- Every red failed at the origin's wait for a committed gap NACK, the step `gap-request-N-for-<receiver>`. It waits
+  30 s from the origin's `send-3` (`HOLD_BUDGET_MS`,
+  `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/relay-path/relayed-gap-renewal.ts:73-80`, `:131-150`).
+- None failed at the held send's handle, failure mode (b) of #1199.
+
+**Artifacts.** All ten three-agent lane artifacts were downloaded: the three re-plan exposure artifacts
+(`alm-replan-exposure-<sha>`) and the seven main-job artifacts. They are in the session scratchpad, under
+`alm-gap-cells-evidence/artifacts/run-<id>-{main,exposure}/`, beside the scripts that read them. Neither is committed.
+The exposure job now uploads its lane artifact, which #1199's sample did not have.
+
+## Timelines of the three red cells
+
+Times are seconds from the origin's `send-3` result (the hold anchor). "Arrived" is the time the control reached the
+origin's outbound lane: the `control-admission`'s time less `durationMs` less `turnWaitMs`
+(`control/write-al-outbound-control-admission-diagnostic.ts:76-78`; the clock read is at
+`lane/al-outbound-store-lane.ts:351`). In every red cell `recipient-b` was the relay. A NACK's send time is its
+`acknowledgement-handoff` on the page that sent it.
+
+### 1. Run 50463885070, main job, `rgr`: the sender's wait for `recipient-b`, request 3
+
+1. **0.**
+   - `send-3` (S3) commits.
+   - The durable batch that started at −0.03 s had already selected its rows: S2's held send (`not-ready`) and S1's ACK
+     window.
+   - The ACK window's run lost on `sender-version` (`retryReason: conflict`, "Outbound ack timeout commit conflict"),
+     so it ran again later, at 17.6 s, for 1.5 s.
+   - That loss is the only sender-fence loss in this cell.
+2. **3.6 to 31.3.** The next batch (27.5 s; the run ended at teardown, `end: aborted`) runs in this order:
+   - the replay of a parked ACK, 4.5 s;
+   - S2's ACK window, 2.3 s;
+   - then S3's `send-prepared`, from 10.4 to 11.2.
+
+   S3 leaves the origin at **11.2 s**, the latest of all 40 origin windows. The next latest are 6.9 s and 4.5 s, both
+   green slow. S3 reaches `recipient-b` at 11.38 and the owner at 11.47, so the gap opens 11 s into the 30 s budget.
+3. **11.4 to 21.3.** `recipient-b` reports the gap at once and renews on its schedule (11.39, 13.79, 16.30, 21.29). It
+   forwards each of the owner's renewals within 15 ms of receiving it.
+4. **13.2 to 26.1.** From 13.19 on, the origin admits the controls one after another, each starting when the one
+   before it settled:
+
+   | Control (for whom)        | Arrived | Started | Settled |
+   | ------------------------- | ------- | ------- | ------- |
+   | repair                    | 11.53   | 13.19   | 13.26   |
+   | request 1 (`recipient-b`) | 11.69   | 13.26   | 14.62   |
+   | request 1 (owner)         | 13.19   | 14.62   | 14.66   |
+   | repair                    | 13.99   | 14.66   | 14.69   |
+   | request 2 (owner)         | 14.46   | 14.69   | 14.71   |
+   | request 2 (`recipient-b`) | 14.46   | 14.71   | 17.58   |
+   | request 3 (owner)         | 17.16   | 19.10   | 26.07   |
+
+   Request 3 for the owner ran **7.0 s** on its own.
+5. **To 30.4.** `recipient-b`'s request 3 was sent at 16.32. No verdict is reported for it before the deadline.
+   - Its first and only inbound record on the origin is an `acknowledgement-association` at 30.42, `result: threw`,
+     with both lanes `not-handled`, 18 ms after the cell failed. The record is published when the ingress ends
+     (`packages/shared/alm/inbound/al-inbound-message-runtime.ts:502`), so the control's ingress was still open until
+     then.
+   - The two later renewals got the same record at the same moment.
+   - The cell fails at 30.40.
+
+### 2. Run 50461797950, re-plan exposure job, `rugr`: the sender's wait for the owner, request 2
+
+1. S3 leaves at 1.8 s.
+2. The relay forwards the owner's requests 1 to 4 at 2.92, 4.21, 7.92 and 13.23.
+3. Seven admissions started between 13.884 and 13.905. Four had arrived at 3.9 to 4.7 s and waited 9.2 to 9.9 s, two
+   had arrived at 8.2 and 8.5 s and waited 5.7 and 5.4 s, and one arrived at 13.9 s and did not wait.
+   - The longer waits are more than the 3 s per-step bound (`AL_WORK_TURN_MAX_WAIT_MS`, `alm/work/al-work-loop.ts:28-34`).
+   - Starting together within 21 ms is the pattern of the queue's overdue release: it starts every
+     waiting turn at once (`bounded-turn-queue.ts:98-106`).
+   - Which step held them past the bound is not named by any diagnostic. The timing is the only evidence for the
+     release.
+4. The seven admissions ran **side by side**, for 6.8 to 16.1 s each. The lane counted 23 `control-admission`
+   conflicts on fence `backend` over the window, the most of all 40 windows. Four of the seven ended `pending-control`.
+5. The owner's request 1 reached `pending-control` at 29.98. Its request 2 has no verdict before teardown
+   (`acknowledgement-association` 30.63, `threw`).
+6. The cell fails at 30.10.
+
+### 3. Run 50463885070, re-plan exposure job, `rugr`: the sender's wait for the owner, request 2
+
+1. S3 leaves at 2.7 s.
+2. The relay forwards the owner's requests 1 to 4 at 3.41, 5.48, 9.26 and 16.61.
+3. At **13.0 to 14.0** the three pages plan and accept a new layout. This is the re-plan the exposure job exists to show
+   (its API runs at a 15 s re-plan age).
+4. The origin's turn queue is serial and slow:
+   - the owner's request 1 started at 10.09 and settled at 19.70 (9.6 s);
+   - then a repair, 5.7 s;
+   - then `recipient-b`'s request 2, from 25.35 to 29.07.
+5. The owner's request 2 had arrived at 5.80. It started at 29.07 after a **23.3 s** turn wait, the longest of all 40
+   windows. It settled at 29.08 as **`not-handled`**: its repair authority planned no repair
+   (`al-outbound-repair-admission.ts:146-157`, `:180-213`). That was 1.6 s before the deadline.
+6. The cell fails at 30.69.
+
+Whether the re-plan caused the `not-handled` is not established. The repair plan's reason is not emitted. Had the
+request committed, it would have landed 1.6 s inside the budget.
 
 ## Red against green
 
-To be filled.
+From the same artifacts, by origin window. "Last required commit" is the latest commit of a gap NACK at the cell's
+request floor (3 for `rgr`, 2 for `rugr`) over the origin's two receivers.
 
-## Cause or open question
+| Measure (origin window)                                   | Red (3)                                                                                  | Green slow (13) | Green normal (24) |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------- | --------------- | ----------------- |
+| Last required commit                                      | none by the deadline                                                                     | 9.3 to 22.9 s   | 1.4 to 15.2 s     |
+| Latest arrival of a required renewal at the outbound lane | the missing renewal was sent at 4.2 to 16.3 s; its arrival is known in red 3 only, 5.8 s | 3.1 to 12.6 s   | 1.4 to 10.8 s     |
+| Longest turn wait                                         | 2.1 / 9.9 / 23.3 s                                                                       | 3.0 to 17.8 s   | 0.3 to 10.5 s     |
+| Median control admission (`durationMs`)                   | 1,360 / 14,389 / 2,023 ms                                                                | 39 to 2,404 ms  | 12 to 1,829 ms    |
+| S3 leaves the origin                                      | 11.2 / 1.8 / 2.7 s                                                                       | 0.03 to 6.9 s   | 0.02 to 2.7 s     |
+| Median durable readiness probe on the origin              | 771 / 1,006 / 795 ms                                                                     | 22 to 733 ms    | 5 to 647 ms       |
+| Sender-version losses named (tally delta)                 | 1 / 0 / 0                                                                                | 1 in 13 windows | 0                 |
+| Not-yet-in-sync NACKs admitted                            | 0                                                                                        | 0               | 0                 |
 
-To be filled.
+Notes on the measures:
+
+- The probe is the outbound owner's `readiness-probe` on the durable lane, from 15 s before `send-3` to the end of the
+  gap waits.
+- The tally is the lane's running `commitConflicts` total on durable `effect-drain`s, from `send-3` to 40 s after it.
+- The renewals leave in time even in the reds: the missing one was sent toward the origin 14 to 26 s before the
+  deadline. The time is lost in the queue and the admission.
+- The slow greens show the same mechanism: turn waits up to 17.8 s, single admissions up to 11.7 s, commits up to 22.9
+  s. Even a normal-regime job (50399949847 main, 16.39 ms/op) had a 10.5 s turn wait. The difference is degree.
+- No single measure above separates red from green with a clear margin. The durable probe median puts the three reds
+  above all 37 greens, by 38 ms.
+- Every NACK admitted in all 40 windows had reason `gap`. Since #1200 a not-yet-in-sync NACK's admission includes its
+  retry write (D1111), but no such NACK was admitted in these windows. D1111 is not on this path.
+
+### #1199's hypotheses, re-tested
+
+- **Serial control admission and long drains on the origin: confirmed as the mechanism, with timing.**
+  - #1199 inferred the cost per control from residuals. Here it is measured: 0.01 to 16 s per admission, with turn
+    waits up to 23.3 s.
+  - The queue is the batch's turn queue, serial by design (D947).
+- **Control admissions park or lose `msg-version`: not a red-only cause.**
+  - `control-admission`/`message-version` tallies are 0 to 6 in red and green windows alike.
+  - `pending-control` appears in red 1 (once) and red 2 (four times, after the side-by-side release), and in 8 of the
+    37 green windows (one to four times each).
+- **A sender-fence conflict behind the post-release reschedule: not tested.** No red reached the release, so there was
+  no post-release path to test.
+- **A sender-fence conflict anywhere in the hold: present once.**
+  - `bundle`/`sender-version` was named in 2 of 40 windows: red 1 and one slow green (50399949847 exposure, `rgr`,
+    sender).
+  - In red 1 it cost one re-run of an ACK window, 1.5 s, about 19 s before the deadline. It does not decide the cell.
+  - Fence `backend` hides which fence lost (`runtime-diagnostic-contract.md`, "`backend` means the fence is unknown").
+    `control-admission`/`backend` was 0 to 23 per window, and 23 only in red 2.
+- **RTC not-ready: no sign of it.** Every `send-prepared` `not-ready` in the hold windows is S2's held send, which the
+  cell holds on purpose.
+- **Layout change during a hold: once, in red 3, on all three pages.**
+  - None was seen in the other 39 windows, by `rallar.browser.formation.layout` events between the origin's
+    `path-before-hold` and the end of its gap waits.
+  - The identity assessment names no layout-held issue in any red job log. It cannot: a failed cell has no
+    after-release layout read.
+
+## Cause, and what stays open
+
+**Named, with evidence (criteria a to c):**
+
+- **Mechanism.** The origin admits each incoming control in the durable batch's turn queue, one at a time
+  (`bounded-turn-queue.ts:75-89`, reached through `al-work-loop.ts:439-449` and `lane/al-outbound-store-lane.ts:347-353`).
+  On a slow page each admission costs seconds, so a renewal waits behind every control ahead of it.
+- **Counts.**
+  - (a) Present in all 3 reds: the required renewal was sent toward the origin 14 to 26 s before the deadline and had
+    no committed verdict by it.
+  - (b) Below the deadline in all 37 greens: the latest required commit was 22.9 s.
+- **Code path.** (c) as cited.
+- **The page factor.** The page factor that lines up with the queue's cost is the origin's storage latency. The three
+  reds are the three highest durable-probe medians of 40, at 771 to 1,006 ms, against at most 733 ms in the greens.
+  The separation is 38 ms.
+
+**Seen once each, in one red only. Not a cause on its own:**
+
+- S3's dispatch 11.2 s late, behind a 27.5 s batch (red 1).
+- An overdue release that ran seven admissions side by side, with 23 backend conflicts (red 2).
+- A re-plan during the hold, then a `not-handled` verdict (red 3).
+
+**Open:**
+
+- Why one gap NACK admission costs 1 to 16 s on these pages, when the same admissions cost tens of milliseconds on
+  fast ones. The admission's reads and writes are not timed separately: `commit-phases` covers dispatch and repair
+  commits, not control admissions.
+- Why the origin's storage reads take about 1 s on some slow runners. IndexedDB contention between the inbound and
+  outbound lanes, and CPU starvation, are both plausible. Neither is shown.
+- Which step held red 2's turns past the 3 s bound.
+- Why red 3's request 2 was `not-handled`.
+
+**Not attempted:**
+
+- A local reproduction under CPU load. Three reds with full diagnostics, and thirteen slow greens beside them, showed
+  the mechanism, so a local run would have tested only the budget arithmetic.
+- A new unit test. The queue's serial order and its unbounded wait behind turns are its specified behaviour, and
+  existing tests pin them.
+
+**Evidence that would decide what is left:**
+
+- a per-phase timing of a control admission (authority read, repair plan, commit);
+- the repair plan's reason on a `not-handled` verdict;
+- the step that releases overdue turns, named in the `effect-drain` record;
+- about ten more slow-regime runs of the family, to make the probe-median separation more than three points.
 
 ## Item 24
 
-To be filled.
+**What the code says (unchanged since #1199):**
+
+- The sender fence is the row `<ns>:version:<senderId>` (`admission/al-outbound-admission-keys.ts:12-14`).
+- It is checked only for bundles that set `fencesSender` (`admission/al-outbound-admission-store.ts:1147-1154`).
+- `msg-version` is checked for every bundle (`:1169-1173`).
+- D780's derivation exists only for dispatches (`admission/al-outbound-admission-reads.ts:149-153`).
+- Since #1200 (D1111) the not-yet-in-sync retry commits in the NACK's own admission. The separate retry-schedule commit
+  and its sender-fence check are gone, so that row of #1199's table no longer exists.
+
+**What the runs say:**
+
+- The sender fence lost a commit in 2 of 40 hold windows, once each. Neither loss decided a cell.
+- A `backend` conflict can hide a sender-version loss. In red 1, red 3 and most greens those counts are 0 to 11. Red 2's
+  23 come from seven admissions run side by side, which take no sender fence (#1199: control admissions never take it,
+  `control/al-outbound-control-admission.ts`).
+
+**Verdict:** item 24 is not the cause of the red gap cells. It stays what the readiness plan queues: a narrowing of
+which commits fence the sender, under D780's rule, whose "This writes outside AppInbox" question comes before any code.
 
 ## What a fix slice would touch
 
-To be filled.
+These are candidate files, not a design. The fix's direction is for the maintainer to choose. The levers the evidence
+points at:
+
+- shorten each control admission on a slow page;
+- stop a renewal from waiting behind controls it supersedes (the queue in red 1 held requests 1 and 2 of both
+  receivers ahead of request 3);
+- stop the overdue release from running admissions side by side;
+- or change the cell's budget, which the maintainer has so far ruled against.
+
+The files:
+
+- `packages/shared/resilience/bounded-turn-queue.ts`: the turn order and the overdue release.
+- `packages/shared/alm/work/al-work-loop.ts`: `runInTurn`, `AL_WORK_TURN_MAX_WAIT_MS`, and where a batch runs its
+  turns.
+- `packages/shared/alm/outbound/lane/al-outbound-store-lane.ts`: `acceptControlMessage`.
+- `packages/shared/alm/outbound/al-outbound-repair-admission.ts`: the authority read and plan inside each admission.
+- `packages/shared/alm/outbound/control/al-outbound-control-admission.ts`, and the admission store reads it makes
+  (`packages/shared/alm/outbound/admission/`).
+- With a diagnostic first: `control/write-al-outbound-control-admission-diagnostic.ts`.
+- If the recipe changes: `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/relay-path/relayed-gap-renewal.ts`.
+
+**Overlaps with open work, checked on 2026-12-19:**
+
+- **#1203** (`claude/alm-claim-renewal`) changes `al-outbound-store-lane.ts` and `al-work-loop.ts`.
+- **#1195** (`claude/alm-ordered-delivery`) changes `alm/work/al-work-queue-port.ts` and the inbound side.
+- Its sender slice was not read here. It shares the outbound sender files above, so the fix slice must not run beside
+  it. None of the files above is in `packages/shared/alm/inbound/**`, `packages/shared-web/browser/messages/**` or
+  `packages/shared-web/browser/al-runtime/**`.
+
+## How this was read
+
+The scripts are in the session scratchpad and are not committed. Each one reads the snapshot
+`alm-observation/rtc-full-three-agent-snapshot.json` of each artifact:
+
+- per-cell recipe steps from `results[].result.value.results`;
+- the outbound `effect-drain` claims, `control-admission` events and readiness probes;
+- the inbound `acknowledgement-handoff`, `acknowledgement-association` and `admission-outcome` events by control id.
+
+The job logs gave the pace lines and the failing step of each job.
