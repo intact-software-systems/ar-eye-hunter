@@ -401,7 +401,8 @@ describe('AL outbound durable effect lifecycle', () => {
                             carrier: 'ws'
                         })
                     ),
-                    'peer'
+                    'peer',
+                    undefined
                 );
             }
 
@@ -494,7 +495,8 @@ describe('AL outbound durable effect lifecycle', () => {
                             carrier: 'ws'
                         })
                     ),
-                    'peer'
+                    'peer',
+                    undefined
                 )
             ).toEqual({ kind: 'committed' });
             return 'conflict';

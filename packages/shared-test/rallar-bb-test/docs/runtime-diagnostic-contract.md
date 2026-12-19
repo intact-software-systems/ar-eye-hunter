@@ -599,12 +599,12 @@ every session the page opens. The event's `data` is the event itself:
   control whose replay parked again) or `error` (it threw anything else). `thrownMessage` is the thrown error's
   message, `none` for a run that threw nothing; a `conflict` run's message names the commit that lost (`Outbound
   repair follow-up hint commit conflict`, `Outbound ack timeout commit conflict`, `Outbound first-hop wait commit
-  conflict`, `Outbound message end commit conflict`, `Outbound not-yet-in-sync retry commit conflict`, ...).
+  conflict`, `Outbound message end commit conflict`, ...).
   `commitConflicts` lists the conditional writes of the lane's store that lost while the run ran, each
   `{ write, fence, count }`, and is empty when none did. `write` is `bundle` (a `commitBundle`: dispatch, repair, the
   repair-hint follow-up, the ACK window, the first-hop wait, a message end, a receipt or an ordering report),
-  `control-admission` (a peer control's admission, which retries in the call) or `retry-schedule` (a not-yet-in-sync
-  retry schedule). `fence` is the fence that decided the loss: `sender-version` (the sender's version row),
+  or `control-admission` (a peer control's admission, which retries in the call, with the not-yet-in-sync retry a NACK
+  commits beside it). `fence` is the fence that decided the loss: `sender-version` (the sender's version row),
   `message-version` (the message's own version, and for a control its owner too), `pending-admission` (a retained
   admission that changed), `observed-work` (a work row the write observed that moved), `guarded-row` (a guarded or
   identity row), `canonical-fact` (a canonical message or identity fact the commit re-read inside its write had
@@ -625,10 +625,10 @@ every session the page opens. The event's `data` is the event itself:
   `not-ready`), or `failed` for one whose release flush, or a claim group's
   start, threw. Only a `drained` batch reports the store's first-batch recovery
   and the server's dequeue timing; the counts of the other two describe no rows
-  they settled. Last, `commitConflicts` states every lost `bundle`, `control-admission` and `retry-schedule` write of
+  they settled. Last, `commitConflicts` states every lost `bundle` and `control-admission` write of
   the lane's store since the store was built, in the claim entries' `{ write, fence, count }` shape and the order each
-  pair first lost: the only count of the losses no claim ran, such as a direct admission's retry schedule that lost its
-  sender fence, whose throw its carrier discards. Two conflicts are not counted: an ordering message end
+  pair first lost: the only count of losses outside any claim, such as the lost in-call attempts of a control
+  admitted directly. Two conflicts are not counted: an ordering message end
   (`commitOrderingMessageEnd`), which `track-index-end` reports, and a pending-admission retention that lost, which
   reads the winning owner instead.
   Two drains of a lane differ by the losses between them. The inbound lanes relay drained batches only and state no
@@ -852,9 +852,8 @@ every session the page opens. The event's `data` is the event itself:
   conflict, and `replay` with `run` 1 once a later batch claims its row. After
   the trace pair every event states what its admission cost: `durationMs`, from
   the admission's start to its verdict (the repair-authority read, every
-  in-call attempt and any parking). The not-yet-in-sync retry schedule a
-  committed control may write runs after the verdict and is not in it: a lost
-  schedule shows only in a drain's `retry-schedule` count. Then, present exactly when `admission` is `direct`,
+  in-call attempt and any parking). A not-yet-in-sync NACK commits the retry
+  it owes in its own admission commit, so `durationMs` includes it. Then, present exactly when `admission` is `direct`,
   `turnWaitMs`, how long the control waited from its arrival at its lane for the
   running batch's turn (`runInTurn`) before the admission started; a replay ran
   in a claim, which its `effect-drain` entry times:

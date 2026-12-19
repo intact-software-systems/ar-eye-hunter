@@ -13,6 +13,8 @@ import {
     parseALControlMessage,
     type ALNackPayload
 } from '@shared/al-contracts/al-control.ts';
+import { toALOutboundWorkKey } from '@shared/alm/outbound/al-outbound-work-entry.ts';
+import { toALOutboundEffectId } from '@shared/alm/outbound/to-al-outbound-effect-id.ts';
 
 import { toAcceptedLayout, toPromotedLayout, type SessionNextHops } from './rtc-layout-mesh-fixture.ts';
 import {
@@ -236,6 +238,18 @@ describe('a relay\'s copy to a child that answers not yet in sync, or never', ()
         expect(readSettlementKinds(chain, 'relay').filter((kind) => kind === 'receipt-exhausted')).toHaveLength(1);
         expect(await chain.relay.readOutboundReceipt(receipt)).toMatchObject({ attempts: 3, ackedPeerIds: [] });
         expect(chain.child.delivered).toEqual([]);
+    });
+
+    // The relay's forward row re-sends on its receipt schedule; a not-yet-in-sync retry would re-plan it as the relay's own.
+    it('the relay schedules no not-yet-in-sync retry for its child\'s NACK', async () => {
+        const chain = await forwardThroughRelay('awaits-layout-promotion');
+
+        await exchange(chain, 1_000);
+
+        expect(readRelayNackAdmissions(chain)).toEqual([{ outcome: 'committed', reason: 'none' }]);
+        const store = chain.relay.outboundAdmissionStore;
+        const retryEffectId = toALOutboundEffectId(['nack-retry', chain.frame.id.msgId, 'not-yet-in-sync', 1]);
+        expect(await store.readWork(toALOutboundWorkKey(store.namespace, retryEffectId))).toBeUndefined();
     });
 
     // The relay's forwarding plan names the recipients each copy serves; the re-send keeps them aligned with its copies.

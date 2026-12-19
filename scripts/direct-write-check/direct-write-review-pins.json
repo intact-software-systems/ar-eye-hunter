@@ -173,11 +173,6 @@
       "stores": ["alm-outbound-admission"],
       "count": 1
     },
-    "admissionBackendWrites packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission.commitRetrySchedule": {
-      "class": "transport-direct",
-      "stores": ["alm-outbound-admission"],
-      "count": 1
-    },
     "admissionBackendWrites packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission.writeControlAdmission": {
       "class": "transport-direct",
       "stores": ["alm-outbound-admission"],

@@ -137,7 +137,7 @@ describe('the lost writes a claim run states', () => {
             [
                 { write: 'bundle', fence: 'message-version', count: 2 },
                 { write: 'bundle', fence: 'sender-version', count: 1 },
-                { write: 'retry-schedule', fence: 'sender-version', count: 1 }
+                { write: 'control-admission', fence: 'observed-work', count: 1 }
             ]
         ];
         const error = new RetryableConflictError('Outbound repair follow-up hint commit conflict');
@@ -148,7 +148,7 @@ describe('the lost writes a claim run states', () => {
             retryReason: 'conflict',
             commitConflicts: [
                 { write: 'bundle', fence: 'sender-version', count: 1 },
-                { write: 'retry-schedule', fence: 'sender-version', count: 1 }
+                { write: 'control-admission', fence: 'observed-work', count: 1 }
             ]
         }]);
     });

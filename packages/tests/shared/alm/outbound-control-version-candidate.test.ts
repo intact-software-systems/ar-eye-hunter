@@ -66,6 +66,7 @@ describe('outbound control version candidate', () => {
             parsed: parsePeerControl(control),
             source: 'peer',
             carrier: 'ws',
+            notYetInSyncRetry: undefined,
             recipientProof: 'carrier-authenticated',
             hopPeerIds: undefined,
             targetMsgId: message.id.msgId,
@@ -127,6 +128,7 @@ describe('outbound control version candidate', () => {
             parsed: parsePeerControl(ack),
             source: 'peer',
             carrier: 'ws',
+            notYetInSyncRetry: undefined,
             recipientProof: 'carrier-authenticated',
             hopPeerIds: undefined,
             targetMsgId: message.id.msgId,
@@ -222,7 +224,7 @@ describe('outbound control version candidate', () => {
             historyBeforeWrite.push(await backend.read(`${namespace}:control:nacks:${message.id.msgId}`, (value) => value) !== undefined);
             return await write(apply, deadline);
         });
-        expect(await controlAdmission.admit(control, 'peer')).toEqual({ kind: 'committed' });
+        expect(await controlAdmission.admit(control, 'peer', undefined)).toEqual({ kind: 'committed' });
         expect(injected).toBe(true);
         // Before the attempt that committed, the lost one had written no NACK history.
         expect(historyBeforeWrite).toEqual([false]);
@@ -296,6 +298,7 @@ async function createNackRead(namespace: string): Promise<ALControlAdmissionRead
         parsed: parsePeerControl(control),
         source: 'peer',
         carrier: 'ws',
+        notYetInSyncRetry: undefined,
         hopPeerIds: undefined,
         targetMsgId: message.id.msgId,
         nowMs: 1_000,
