@@ -1,8 +1,5 @@
-import type { PlatformBuild } from '@shared/api/api-config.ts';
+import { validatePlatformBuild, type PlatformBuild } from '@shared/api/api-config.ts';
 import type { ApiV1ConfigurationValueDecoder } from './decode-api-v1-configuration-values.ts';
-
-/** What `git rev-parse HEAD` prints: a SHA-1 or a SHA-256 object name. A page compares ids for equality. */
-const FULL_COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
 /** The rollout writes both values into each replica's unit from the checkout it starts; without them the process states none. */
 export function decodeApiV1PlatformBuild(decoder: ApiV1ConfigurationValueDecoder): PlatformBuild | null {
@@ -20,9 +17,13 @@ export function decodeApiV1PlatformBuild(decoder: ApiV1ConfigurationValueDecoder
         );
         return null;
     }
-    const id = decoder.nonEmptyString(idPath);
-    if (id.length > 0 && !FULL_COMMIT_ID.test(id)) {
-        decoder.sourceIssue(idPath, 'invalid-commit-id', 'Value must be a full lower-case hexadecimal commit id.');
+    const build = { id: decoder.nonEmptyString(idPath), committedAtEpochMs: decoder.integer(committedAtPath, 0) };
+    for (const issue of validatePlatformBuild(build)) {
+        const path = `publicApi.build.${issue.path}`;
+        // A value the decoder already refused stands as its own issue.
+        if (decoder.isValid(path)) {
+            decoder.sourceIssue(path, issue.code, issue.message);
+        }
     }
-    return { id, committedAtEpochMs: decoder.integer(committedAtPath, 0) };
+    return build;
 }

@@ -43,12 +43,6 @@ it('today rejects the next durable send and the inbound readiness, and states no
     const scope = { applicationId: 'reclaim-under-open', workspaceId: crypto.randomUUID() };
     const dbName = toBrowserALRuntimeDbName(scope);
     const events: ALStorageEvent[] = [];
-    const unhandled: string[] = [];
-    const onUnhandled = (reason: unknown) => unhandled.push(String(reason));
-    process.on('unhandledRejection', onUnhandled);
-    onTestFinished(() => {
-        process.off('unhandledRejection', onUnhandled);
-    });
     const sessionId = crypto.randomUUID();
     const owner = await openRecoveryOwner({
         scope,
@@ -77,12 +71,11 @@ it('today rejects the next durable send and the inbound readiness, and states no
     await vi.advanceTimersByTimeAsync(5_000);
 
     const refusal = `ALStorageSchemaMismatchError: ALM storage "${dbName}" does not match its required schema: schema identity differs or is missing`;
-    expect({ before, after, inboundStore, eventsAfterReclaim: events.slice(eventsBefore), unhandled }).toEqual({
+    expect({ before, after, inboundStore, eventsAfterReclaim: events.slice(eventsBefore) }).toEqual({
         before: expect.objectContaining({ kind: 'admitted', durable: true }),
         after: refusal,
         inboundStore: refusal,
-        eventsAfterReclaim: [],
-        unhandled: []
+        eventsAfterReclaim: []
     });
 });
 

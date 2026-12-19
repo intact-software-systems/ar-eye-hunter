@@ -1,5 +1,6 @@
 import type { GroupRef, GroupStateCausalRevision } from '@shared/api/group-types.ts';
 import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from './api-json-value.ts';
+import type { RallarValidationIssue } from './rallar-validation.ts';
 import type { RallarServerWsTopicPolicy } from './ws-topic-policy/rallar-server-ws-topic-policy.ts';
 
 /** The browser keeps a dropped edge open for its 15 s overlay transition grace, so a longer overlap could never take effect. */
@@ -30,6 +31,32 @@ export interface PlatformBuild {
     /** The full commit id. */
     readonly id: string;
     readonly committedAtEpochMs: number;
+}
+
+/**
+ * The rule a build stated by the API process and baked into a page both meet. Each issue's path names the field it is
+ * about: `id` or `committedAtEpochMs`.
+ */
+export function validatePlatformBuild(build: PlatformBuild): readonly RallarValidationIssue[] {
+    const { id, committedAtEpochMs } = build;
+    // What `git rev-parse HEAD` prints: a SHA-1 or a SHA-256 object name. A page compares ids for equality.
+    const isFullCommitId = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(id);
+    return [
+        ...(isFullCommitId
+            ? []
+            : [{
+                path: 'id',
+                code: 'invalid-commit-id',
+                message: 'Value must be a full lower-case hexadecimal commit id.'
+            }]),
+        ...(Number.isSafeInteger(committedAtEpochMs) && committedAtEpochMs >= 0
+            ? []
+            : [{
+                path: 'committedAtEpochMs',
+                code: 'invalid-commit-time',
+                message: 'Value must be a safe integer greater than or equal to 0.'
+            }])
+    ];
 }
 
 /** A fresh observation from the configured Rallar server, never a cacheable configuration value. */

@@ -228,9 +228,11 @@ verify_rallar_control_public_cors() {
 	echo "  ok: Access-Control-Allow-Origin=${allow_origin}"
 }
 
+# Builds both SPAs with the checkout's build baked in (read_rallar_checkout_build, rallar-controller-role.sh).
 build_rallar_black_box_spa() {
-	local checkout_dir="$1"
+	local checkout_dir="$1" RALLAR_BUILD_ID RALLAR_BUILD_COMMITTED_AT_EPOCH_MS
 
+	read_rallar_checkout_build "${checkout_dir}" || return 1
 	apply_rallar_public_spa_defaults
 	runuser -u rallar -- env \
 		VITE_RALLAR_PROVIDER=browser-rallar \
@@ -241,6 +243,8 @@ build_rallar_black_box_spa() {
 		VITE_RALLAR_WORKSPACE_ID="${RALLAR_BLACK_BOX_WORKSPACE_ID}" \
 		VITE_RALLAR_RUNNER_AGENT_PREFIX="${RALLAR_BLACK_BOX_AGENT_PREFIX}" \
 		VITE_RALLAR_RUNNER_AGENT_COUNT="${RALLAR_BLACK_BOX_AGENT_COUNT}" \
+		RALLAR_BUILD_ID="${RALLAR_BUILD_ID}" \
+		RALLAR_BUILD_COMMITTED_AT_EPOCH_MS="${RALLAR_BUILD_COMMITTED_AT_EPOCH_MS}" \
 		npm --prefix "${checkout_dir}" --workspace rallar-black-box run build
 
 	runuser -u rallar -- env \
@@ -252,6 +256,8 @@ build_rallar_black_box_spa() {
 		VITE_RALLAR_WORKSPACE_ID="${RALLAR_BLACK_BOX_WORKSPACE_ID}" \
 		VITE_RALLAR_RUNNER_AGENT_PREFIX="${RALLAR_BLACK_BOX_AGENT_PREFIX}" \
 		VITE_RALLAR_RUNNER_AGENT_COUNT="${RALLAR_BLACK_BOX_AGENT_COUNT}" \
+		RALLAR_BUILD_ID="${RALLAR_BUILD_ID}" \
+		RALLAR_BUILD_COMMITTED_AT_EPOCH_MS="${RALLAR_BUILD_COMMITTED_AT_EPOCH_MS}" \
 		npm --prefix "${checkout_dir}" --workspace rallar-black-box-headless run build
 }
 

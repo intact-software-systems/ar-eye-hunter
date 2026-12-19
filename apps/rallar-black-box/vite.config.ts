@@ -2,7 +2,10 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import { defineConfig } from 'vite';
 
+import { createPageBuildDefine } from '../../packages/shared-web/browser/connection/server-clock/page-build.ts';
+
 export default defineConfig({
+    define: createPageBuildDefine(process.env),
     plugins: [react()],
     envDir: path.resolve(__dirname, '../..'),
     envPrefix: ['VITE_'],

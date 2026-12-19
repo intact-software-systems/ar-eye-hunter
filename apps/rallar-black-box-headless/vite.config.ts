@@ -1,9 +1,12 @@
 import path from 'node:path';
 import { defineConfig } from 'vite';
 
+import { createPageBuildDefine } from '../../packages/shared-web/browser/connection/server-clock/page-build.ts';
+
 import { createBrowserClaimProbe } from '../rallar-black-box/scripts/postgres-observation/create-browser-claim-probe.ts';
 
 export default defineConfig({
+    define: createPageBuildDefine(process.env),
     base: '/headless/',
     plugins: process.env.RALLAR_BLACK_BOX_SIGNALING_SCHEDULE ? [createBrowserClaimProbe(process.env)] : [],
     envDir: path.resolve(__dirname, '../..'),

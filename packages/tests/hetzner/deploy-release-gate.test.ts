@@ -1,7 +1,10 @@
 import { load } from 'js-yaml';
-import { readdir, readFile } from 'node:fs/promises';
+import { chmod, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+
+import { createBuildCheckout } from './create-build-checkout.ts';
+import { runOwnedTestProcess } from './owned-test-process.ts';
 
 interface DeployWorkflowStep {
     readonly name?: string;
@@ -12,6 +15,8 @@ interface DeployWorkflowStep {
 interface CloudflareWebTarget {
     readonly app: string;
     readonly worker: string;
+    readonly api_variable?: string;
+    readonly api_base_url?: string;
 }
 
 interface DeployWorkflowJob {
@@ -92,6 +97,31 @@ describe('Deploy workflow release gate', () => {
         }
 
         expect(targets.map(({ app, worker }) => ({ app, worker })).sort(byApp)).toEqual(configuredApps.sort(byApp));
+    });
+
+    // Each page states the commit it was built from, so a page can tell when a newer server build replaced its own.
+    it('builds every web app with the checkout\'s build baked in', async (context) => {
+        const workflow = await readDeployWorkflow();
+        const job = workflow.jobs['cloudflare-web'];
+        const build = (job.steps ?? []).find((step) => step.name === 'Build for production');
+        const checkout = await createBuildCheckout(context);
+        const npm = path.join(checkout.directory, 'npm');
+        await writeFile(npm, '#!/usr/bin/env bash\nprintf "%s %s %s\\n" "$RALLAR_BUILD_ID" "$RALLAR_BUILD_COMMITTED_AT_EPOCH_MS" "$*"\n');
+        await chmod(npm, 0o755);
+
+        for (const target of job.strategy?.matrix.include ?? []) {
+            const script = (build?.run ?? '').replace(
+                /\$\{\{ matrix\.([a-z_]+) \}\}/gu,
+                (_match, key: keyof CloudflareWebTarget) => target[key] ?? ''
+            );
+            const { stdout } = await runOwnedTestProcess(context, {
+                executable: 'bash',
+                args: ['-e', '-c', script],
+                options: { cwd: checkout.directory, env: { PATH: `${checkout.directory}:${process.env.PATH}` } }
+            });
+
+            expect(stdout).toBe(`${checkout.commitId} ${checkout.committedAtEpochMs} run build\n`);
+        }
     });
 
     it('hands Cloudflare credentials only to the deploy step', async () => {
