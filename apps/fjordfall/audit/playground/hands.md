@@ -49,3 +49,24 @@ finger. A fixed-height tool row keeps the picture and touch surface stable.
 The first gesture checks and depth shortcut failed before implementation.
 39 geometry tests passed. Eight touch editor tests and three space tests
 passed in Chromium, including a cancelled stroke and the offline handle.
+
+## 1D · Suggest a pivot at the join
+
+Combine already snaps, lets the maker nudge the joint, previews a test
+pose and detaches by Undo. The gold star now recommends a validated
+centre for a roughly round drawing and otherwise a hinge. It checks the
+current size and nudge, keeping Fixed and other choices available. The
+star originally changed the button name for screen readers. An exact-name
+replay caught this. The corrected version exposes a separate description.
+Two offline replays passed, including the saved wing, manual override,
+invalid nudge, resetting and trying the joint before attachment.
+
+## 1E · Change the pace of a taught movement
+
+The left dragon wing already followed a drag. Recording speed now cycles
+between normal, half and one-and-a-half speed. The duration and accessible
+description follow the choice. Replacing an existing clip takes a second
+press naming the clip. A fresh recording cancels confirmation. Red tests
+stopped at the absent speed control and pivot hint. Twelve animation
+checks and two joint replays passed, including a slow then quick selection,
+explicit replacement of Flap and reopening with the other wing unchanged.

@@ -7,6 +7,7 @@ import {
 } from 'react';
 
 import { ModelPreview } from '../../controls/trick-stage.tsx';
+import { computeVolume } from '../../drawing/extrusion.ts';
 import { useAvailableDrawings, type DrawingChoice } from '../../library/available-drawings.ts';
 import { drawingGift } from '../../library/drawing-gift.ts';
 import type { RuleFocus } from '../../rules/rule-editor.tsx';
@@ -134,6 +135,26 @@ function useAssembly({ studio, base, choice, close }: AssemblyProps) {
             ? assemble({ base, donor, id, ...fit, kit: kit?.kind })
             : snaps[sides.indexOf(fit.side)], [base, donor, id, fit, kit, snaps]);
 
+    const suggestion = useMemo(() => {
+        if (kit?.kind === 'Lamp') {
+            return;
+        }
+        const volume = computeVolume(donor.sketch);
+        const width = volume.maxX - volume.minX + 1;
+        const height = volume.maxRow - volume.minRow + 1;
+        const rounded = Math.min(width, height) >= .8 * Math.max(width, height);
+        const preferred: Fit['pivot'] = !kit && rounded ? 'Centre' : 'Hinge';
+        if (fit.pivot === preferred && typeof model !== 'string') {
+            return preferred;
+        }
+        const alternative = assemble({ base, donor, id, ...fit, pivot: preferred, kit: kit?.kind });
+        if (typeof alternative !== 'string') {
+            return preferred;
+        }
+        if (preferred === 'Centre' && typeof assemble({ base, donor, id, ...fit, pivot: 'Hinge' }) !== 'string') {
+            return 'Hinge';
+        }
+    }, [base, donor, id, fit, kit, model]);
     function adjust(next: Partial<typeof fit>) {
         pose(false);
         report('');
@@ -160,7 +181,7 @@ function useAssembly({ studio, base, choice, close }: AssemblyProps) {
             report(studio.snapshot().notice || 'Could not attach this part.');
         }
     }
-    return { snaps, kit, model, donor, error, keep, fit, adjust, test, pose };
+    return { suggestion, snaps, kit, model, donor, error, keep, fit, adjust, test, pose };
 }
 
 function usePivotPreview({ model, test }: ReturnType<typeof useAssembly>) {
@@ -219,7 +240,7 @@ function AssemblyEditor(props: AssemblyProps) {
     );
 }
 
-function AttachmentOptions({ kit, fit, adjust, snaps }: ReturnType<typeof useAssembly>) {
+function AttachmentOptions({ suggestion, kit, fit, adjust, snaps }: ReturnType<typeof useAssembly>) {
     return (
         <>
             <div className="invention-options" role="group" aria-label="Attach on">
@@ -253,6 +274,8 @@ function AttachmentOptions({ kit, fit, adjust, snaps }: ReturnType<typeof useAss
                 {(['Fixed', 'Hinge', 'Centre'] as const).map((pivot) => (
                     <button
                         key={pivot}
+                        aria-label={pivot}
+                        aria-description={suggestion === pivot ? 'Suggested pivot' : undefined}
                         disabled={kit?.kind === 'Door' && pivot !== 'Hinge' ||
                             kit?.kind === 'Lamp' && pivot !== 'Fixed'}
                         aria-pressed={fit.pivot === pivot}

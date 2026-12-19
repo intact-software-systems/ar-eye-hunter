@@ -45,6 +45,7 @@ test('fit a saved wing and test its pivot before attaching', async ({ page }) =>
     await picture(page, 'landscape');
     await expect(attach).toBeInViewport({ ratio: 1 });
     await expect(button(page, 'Fixed')).toHaveAttribute('aria-pressed', 'true');
+    await expect(button(page, 'Hinge')).toHaveAccessibleDescription('Suggested pivot', { timeout: 2000 });
     await button(page, 'Hinge').click();
     await expect(button(page, 'Hinge')).toHaveAttribute('aria-pressed', 'true');
     const model = page.getByLabel('Invention preview');

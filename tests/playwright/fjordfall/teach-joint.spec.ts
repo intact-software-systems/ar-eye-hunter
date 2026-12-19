@@ -86,9 +86,15 @@ test('teach the left dragon wing a joint dance and keep its twin flapping', asyn
         }
     }
     await page.setViewportSize(original);
+    await button(page, 'Recording speed').click({ timeout: 2500 });
+    await expect(button(page, 'Recording speed')).toContainText('Slow');
+    await button(page, 'Recording speed').click();
+    await expect(button(page, 'Recording speed')).toContainText('Quick');
     await button(page, 'Replay recording').click();
     await picture(page, 'wing-dance');
     await button(page, 'Keep recording').click();
+    await expect(button(page, 'Replace Flap')).toBeVisible();
+    await button(page, 'Replace Flap').click();
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
     await expect(button(page, 'Saved')).toBeVisible();
@@ -100,7 +106,7 @@ test('teach the left dragon wing a joint dance and keep its twin flapping', asyn
         name: 'Left wing',
         axis: 'z',
         ability: 'Automatic',
-        clip: { name: 'Joint dance', loop: true }
+        clip: { name: 'Joint dance', loop: true, speed: 1.5 }
     });
     // The two hinges meet opposite edges of the 20-pixel body on the same row and depth.
     expect(left.pivot).toBe(right.pivot - 21);

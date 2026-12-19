@@ -126,9 +126,18 @@ function MotionControls({ studio, item, part, tool }: MotionFocus) {
 
 function GestureReview({ studio, item, part, tool }: MotionFocus) {
     const save = (next: ObjectPart) => saveAnimation({ studio, item }, next);
+    const [speed, pace] = useState(1);
+    const paceName = speed === 1 ? 'Normal' : speed === .5 ? 'Slow' : 'Quick';
+    const [replace, confirm] = useState(false);
+    const sample = tool.gesture?.kind === 'Record' ? tool.gesture.clip : undefined;
+    const clip = useMemo(() => sample && { ...sample, speed }, [sample, speed]);
+    useEffect(() => confirm(false), [sample]);
     if (tool.gesture?.kind === 'Record') {
-        const clip = tool.gesture.clip;
         function keep() {
+            if (part.clip && !replace) {
+                confirm(true);
+                return;
+            }
             const ability = !part.clip && part.ability === 'Manual' ? 'Automatic' : part.ability;
             if (clip && save({ ...part, clip, ability })) {
                 close();
@@ -139,14 +148,27 @@ function GestureReview({ studio, item, part, tool }: MotionFocus) {
             <>
                 <p>
                     {clip
-                        ? clip.duration.toFixed(1) + ' seconds · ' + clip.keys.length + ' keys. Drag again to replace.'
+                        ? (clip.duration / speed).toFixed(1) + ' seconds · ' + clip.keys.length + ' keys. Drag again to replace.'
                         : tool.gesture.axis
                         ? 'Drag left or right to turn ' + part.name + '. Tap Replay recording to see it loop.'
                         : 'Drag across the view to move left, right, up or down. Use Front for the closest match.'}
                 </p>
-                {clip && <RecordingPreview studio={studio} clip={clip} part={part} />}
+                {clip && (
+                    <div className="row">
+                        <RecordingPreview studio={studio} clip={clip} part={part} />
+                        <button
+                            aria-label="Recording speed"
+                            aria-description={paceName}
+                            onClick={() => pace(speed === 1 ? .5 : speed === .5 ? 1.5 : 1)}
+                        >
+                            {paceName}
+                        </button>
+                    </div>
+                )}
                 <div className="row">
-                    <button className="primary" disabled={!clip} onClick={keep}>Keep recording</button>
+                    <button className="primary" disabled={!clip} onClick={keep}>
+                        {replace && part.clip ? 'Replace ' + part.clip.name : 'Keep recording'}
+                    </button>
                     <button onClick={close}>Discard recording</button>
                 </div>
             </>

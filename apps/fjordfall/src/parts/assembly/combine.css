@@ -72,3 +72,10 @@ dialog.invention[open] {
 .invention-options[aria-label="Attach on"] span {
     color: var(--mint);
 }
+.invention-options button[aria-description="Suggested pivot"] {
+    box-shadow:inset 0 0 0 2px #ffe589;
+}
+.invention-options button[aria-description="Suggested pivot"]::before {
+    content:"✦ ";
+    font-size:11px;
+}
