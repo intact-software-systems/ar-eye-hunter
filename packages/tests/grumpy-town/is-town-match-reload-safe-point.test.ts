@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { isTownMatchReloadSafePoint } from '../../../apps/grumpy-town/src/match/is-town-match-reload-safe-point.ts';
+import {
+    isTownMatchReloadSafePoint,
+    type TownMatchReloadSafePointInput
+} from '../../../apps/grumpy-town/src/match/is-town-match-reload-safe-point.ts';
 import { createTownMatch, type TownMatchState } from '../../../apps/grumpy-town/src/match/town-match.ts';
 
 const lobby = createTownMatch('match-one', [
@@ -14,7 +17,7 @@ function inPhase(phase: TownMatchState['phase']): TownMatchState {
 
 describe('the Grumpy Town reload safe point', () => {
     it('is a settled lobby, or an ended round whose director closed its round clock', () => {
-        const at = (input: Partial<Parameters<typeof isTownMatchReloadSafePoint>[0]>) =>
+        const at = (input: Partial<TownMatchReloadSafePointInput>) =>
             isTownMatchReloadSafePoint({
                 match: lobby,
                 settledLobby: false,

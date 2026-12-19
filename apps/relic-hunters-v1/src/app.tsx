@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 
+import { usePageReloadAtSafePoint } from '@shared-react/page-reload/use-page-reload-at-safe-point.ts';
 import type { PageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 
 import { GameHudLayout } from './game/hud/GameHudLayout.tsx';
@@ -26,8 +27,7 @@ interface AppProps {
 
 export default function App({ pageReload }: AppProps) {
     const game = useRelicHunters();
-    const reloadSafe = isRelicReloadSafePoint(game);
-    useEffect(() => pageReload.reloadIfSafe(reloadSafe), [pageReload, reloadSafe]);
+    usePageReloadAtSafePoint(pageReload, isRelicReloadSafePoint(game));
     const preferences = useRelicPreferences(!!game.session);
     const playback = useRelicPlayback(game, preferences.lang);
     const turn = useRelicTurn(game, preferences, playback.events);

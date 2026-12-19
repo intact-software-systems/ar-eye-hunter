@@ -1,4 +1,8 @@
 import type { BrowserPageReload } from '@shared-web/browser/page-reload/browser-page-reload.ts';
+import {
+    startPageReloadAtSafePoint,
+    type PageReloadAtSafePoint
+} from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 import type {
     RallarPageReloadFacade,
     RallarPageReloadListener,
@@ -18,20 +22,30 @@ export const SERVER_BUILD_NEWER: RallarPageReloadSignal = {
     serverBuild: { id: 'b'.repeat(40), committedAtEpochMs: 2_000 }
 };
 
-/** A page reload facade the test signals by hand, to every listener subscribed at that moment. */
-export function createSignallingPageReload(): Pick<RallarPageReloadFacade, 'onSignal'> & {
+/** A page reload facade the test signals by hand: a signal reaches every listener subscribed then and stays stale. */
+export interface SignallingPageReload extends RallarPageReloadFacade {
     signal(signal?: RallarPageReloadSignal): void;
-} {
+}
+
+export function createSignallingPageReload(): SignallingPageReload {
     const listeners = new Set<RallarPageReloadListener>();
+    let stale: RallarPageReloadSignal | null = null;
     return {
+        state: () => ({ stale }),
         onSignal: (listener) => {
             listeners.add(listener);
             return () => listeners.delete(listener);
         },
         signal: (signal = SERVER_BUILD_NEWER) => {
+            stale = signal;
             for (const listener of [...listeners]) {
                 void listener(signal);
             }
         }
     };
+}
+
+/** An app's reload at its safe point on a page that is never signalled. */
+export function startQuietPageReloadAtSafePoint(): PageReloadAtSafePoint {
+    return startPageReloadAtSafePoint({ pageReload: QUIET_PAGE_RELOAD.facade, reload: () => {} });
 }

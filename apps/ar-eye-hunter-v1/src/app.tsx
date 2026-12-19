@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import { usePageReloadAtSafePoint } from '@shared-react/page-reload/use-page-reload-at-safe-point.ts';
 import type { PageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 
 import { ArenaOperations } from './arena-ui/arena-operations.tsx';
@@ -23,8 +24,7 @@ interface AppProps {
 
 export default function App({ pageReload }: AppProps) {
     const arena = useRallarArena();
-    const reloadSafe = isArenaReloadSafePoint(arena);
-    useEffect(() => pageReload.reloadIfSafe(reloadSafe), [pageReload, reloadSafe]);
+    usePageReloadAtSafePoint(pageReload, isArenaReloadSafePoint(arena));
     const presentation = useArenaPresentation(arena, Date.now);
     const [operationsOpen, setOperationsOpen] = useState(() =>
         window.matchMedia('(pointer: fine) and (min-width: 961px)').matches

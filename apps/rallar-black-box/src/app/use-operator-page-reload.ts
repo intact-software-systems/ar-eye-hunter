@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import { usePageReloadAtSafePoint } from '@shared-react/page-reload/use-page-reload-at-safe-point.ts';
 import {
     startDefaultPageReloadAtSafePoint,
     type PageReloadAtSafePoint
@@ -7,11 +8,19 @@ import {
 
 import { loadBrowserRallarFacade } from '../legacy/rallar/load-browser-rallar-facade.ts';
 
+export interface OperatorPageReloadInput {
+    /** The page runs the browser Rallar provider; any other loads no facade. */
+    readonly enabled: boolean;
+    /** The operator page's safe point, `isOperatorReloadSafePoint`. */
+    readonly safe: boolean;
+}
+
 /**
- * Subscribes the page's own Rallar facade to its reload signal once it loads, before an operator tool can connect it,
- * and states the page's safe point at each change. A page that runs no browser provider loads no facade.
+ * Subscribes the page's own Rallar facade to its reload signal once it loads, and states the page's safe point at each
+ * change.
  */
-export function useOperatorPageReload(enabled: boolean, safe: boolean): void {
+export function useOperatorPageReload(input: OperatorPageReloadInput): void {
+    const { enabled, safe } = input;
     const [pageReload, setPageReload] = useState<PageReloadAtSafePoint>();
     useEffect(() => {
         if (!enabled) {
@@ -19,6 +28,8 @@ export function useOperatorPageReload(enabled: boolean, safe: boolean): void {
         }
         let cancelled = false;
         let started: PageReloadAtSafePoint | undefined;
+        // Assumes no tool connects the facade as it mounts: a child's effect runs before this one, so such a connect could
+        // signal before this subscription.
         void loadBrowserRallarFacade()
             .then((facade) => {
                 if (!cancelled) {
@@ -34,5 +45,5 @@ export function useOperatorPageReload(enabled: boolean, safe: boolean): void {
             started?.stop();
         };
     }, [enabled]);
-    useEffect(() => pageReload?.reloadIfSafe(safe), [pageReload, safe]);
+    usePageReloadAtSafePoint(pageReload, safe);
 }

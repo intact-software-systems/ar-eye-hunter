@@ -13,6 +13,7 @@ export default defineConfig({
         alias: {
             '@shared-test': path.resolve(__dirname, '../../packages/shared-test'),
             '@shared-web': path.resolve(__dirname, '../../packages/shared-web'),
+            '@shared-react': path.resolve(__dirname, '../../packages/shared-react'),
             '@shared-server': path.resolve(__dirname, '../../packages/shared-server'),
             '@shared-graph': path.resolve(__dirname, '../../packages/shared-graph'),
             '@shared': path.resolve(__dirname, '../../packages/shared')

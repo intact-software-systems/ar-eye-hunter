@@ -64,7 +64,10 @@ import { computePartyCoordination } from '../../../apps/relic-hunters-v1/src/gam
 import type { RelicSceneProps } from '../../../apps/relic-hunters-v1/src/game/relic-scene.tsx';
 import { createBrowserTestStorage } from '../shared-test/browser-test-storage.ts';
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
-import { createSignallingPageReload } from '../shared-web/page-reload/page-reload-fixtures.ts';
+import {
+    createSignallingPageReload,
+    startQuietPageReloadAtSafePoint
+} from '../shared-web/page-reload/page-reload-fixtures.ts';
 import { createTimedOutRoundSnapshots } from './relic-timeout-snapshot-fixture.ts';
 import { requireRelicCommandApplied } from './require-relic-command-applied.ts';
 
@@ -898,7 +901,7 @@ it('summarizes current-room occupants, readiness, and steal pressure', () => {
 });
 
 async function renderApp(
-    pageReload: PageReloadAtSafePoint = startPageReloadAtSafePoint({ pageReload: { onSignal: () => () => {} }, reload: () => {} })
+    pageReload: PageReloadAtSafePoint = startQuietPageReloadAtSafePoint()
 ): Promise<void> {
     root = createRoot(container);
     await act(async () => {

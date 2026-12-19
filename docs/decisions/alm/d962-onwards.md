@@ -4974,7 +4974,7 @@ The question and its options, word for word as put to the maintainer:
   page whose web host still serves an older bundle than the API would otherwise reload into the same bundle and be
   signalled again; such a page stays on its bundle, quiet, until a later server build or a new tab, and `state()` still
   names it stale. The `storage-reclaimed` signal is remembered per tab too, as the page build it signalled, because two tabs on two
-  bundles reclaim each other at every load; a reload onto another bundle is signalled at its own first reclaim. The clock decoder refuses a clock answer without `build` (the contract requires it since
+  bundles reclaim each other at every load; a reload onto another bundle is signalled at its own first reclaim. A tab whose `sessionStorage` cannot remember a signal is signalled neither reason, for the same loop; `state()` still names it stale. The clock decoder refuses a clock answer without `build` (the contract requires it since
   #1144); every hosted producer states it (checked 2026-12-19), so this adds no compatibility read.
 - Code and tests: to be named as each slice lands (#1205).
 - Source: the maintainer's answers in the session of 2026-12-19, relayed by the coordinating session; #1205.

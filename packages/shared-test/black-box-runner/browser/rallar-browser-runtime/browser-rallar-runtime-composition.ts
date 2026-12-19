@@ -126,8 +126,8 @@ export interface BlackBoxBrowserRallarRuntimeDependency
     readonly crdt: BlackBoxBrowserCrdtDependency;
     readonly director: BlackBoxBrowserDirectorDependency;
     readonly diagnostics: BlackBoxBrowserDiagnosticsDependency;
-    /** The page's reload signal: an agent records it and never reloads (D1116 Q6). */
-    readonly pageReload: Pick<RallarPageReloadFacade, 'onSignal'>;
+    /** The page's reload state: an agent records it and never reloads (D1116 Q6). */
+    readonly pageReload: RallarPageReloadFacade;
     readonly deliveries: BlackBoxBrowserDeliveriesDependency;
     readonly peers: BlackBoxBrowserPeersDependency;
     readonly productSocket: BlackBoxBrowserProductSocketDependency;

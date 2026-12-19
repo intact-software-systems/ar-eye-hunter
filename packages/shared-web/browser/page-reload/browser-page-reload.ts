@@ -19,6 +19,7 @@ export namespace BrowserPageReload {
         /**
          * This tab's sessionStorage, which outlives a reload: it remembers the last server build signalled and the page
          * build last signalled reclaimed storage, so a page that reloads onto the same old bundle is not signalled again.
+         * A tab that cannot remember is never signalled: each reload onto the old bundle would signal it again.
          */
         readonly tabStorage: Pick<Storage, 'getItem' | 'setItem'>;
     }
@@ -64,8 +65,9 @@ export class BrowserPageReload implements BrowserPageReload.Port {
         if (signal === null || (signalled !== null && !computeIsNewerPlatformBuild(signal.serverBuild, signalled))) {
             return;
         }
-        this.#writeSignalledServerBuild(signal.serverBuild);
-        this.#signals.publishLatest(signal);
+        if (this.#rememberSignalledServerBuild(signal.serverBuild)) {
+            this.#signals.publishLatest(signal);
+        }
     };
 
     /**
@@ -83,8 +85,9 @@ export class BrowserPageReload implements BrowserPageReload.Port {
         if (this.#readTabItem(SIGNALLED_STORAGE_RECLAIM_KEY) === signalledBuild) {
             return;
         }
-        this.#writeTabItem(SIGNALLED_STORAGE_RECLAIM_KEY, signalledBuild);
-        this.#signals.publishLatest(signal);
+        if (this.#rememberInTab(SIGNALLED_STORAGE_RECLAIM_KEY, signalledBuild)) {
+            this.#signals.publishLatest(signal);
+        }
     };
 
     constructor(input: BrowserPageReload.Input) {
@@ -103,10 +106,10 @@ export class BrowserPageReload implements BrowserPageReload.Port {
         return this.#signalledServerBuild;
     }
 
-    /** Remembered for this page even when the tab refuses it: then only a reload can signal the same build again. */
-    #writeSignalledServerBuild(build: PlatformBuild): void {
+    /** Remembered for this page even when the tab refuses it, which then signals nothing. */
+    #rememberSignalledServerBuild(build: PlatformBuild): boolean {
         this.#signalledServerBuild = build;
-        this.#writeTabItem(SIGNALLED_SERVER_BUILD_KEY, JSON.stringify(build));
+        return this.#rememberInTab(SIGNALLED_SERVER_BUILD_KEY, JSON.stringify(build));
     }
 
     /** A tab whose storage refuses to be read remembers nothing. */
@@ -114,9 +117,10 @@ export class BrowserPageReload implements BrowserPageReload.Port {
         return Try.compute(() => this.#input.tabStorage.getItem(key)).fold(() => null, (stored) => stored);
     }
 
-    /** A tab whose storage refuses the write forgets it at the next reload. */
-    #writeTabItem(key: string, value: string): void {
+    /** Whether the tab holds the value once written: a tab that refuses the write or the read back forgets it. */
+    #rememberInTab(key: string, value: string): boolean {
         Try.compute(() => this.#input.tabStorage.setItem(key, value));
+        return this.#readTabItem(key) === value;
     }
 
     /** A build of null on either side never signals (D1116 Q1). */
@@ -136,8 +140,8 @@ export function createDefaultBrowserPageReload(): BrowserPageReload {
     return new BrowserPageReload({
         pageBuild: getPageBuild(),
         tabStorage: {
-            getItem: (key) => window.sessionStorage.getItem(key),
-            setItem: (key, value) => window.sessionStorage.setItem(key, value)
+            getItem: (key) => sessionStorage.getItem(key),
+            setItem: (key, value) => sessionStorage.setItem(key, value)
         }
     });
 }

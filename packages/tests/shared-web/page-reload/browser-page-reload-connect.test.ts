@@ -1,4 +1,4 @@
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { BROWSER_AL_RUNTIME_STORE_NAME, toBrowserALRuntimeDbName } from '@shared-web/browser/al-runtime/browser-al-runtime-identity.ts';
 import { defaultStateScope } from '@shared-web/browser/api/state-http-path.ts';
@@ -47,6 +47,15 @@ vi.mock(import('@shared/api/auth.ts'), async (importOriginal): Promise<AuthModul
 }));
 
 installFakeBroadcastChannelPerTest();
+
+beforeEach(() => {
+    // The tab's sessionStorage, which the page reload state needs to remember a signal before it states one.
+    const items = new Map<string, string>();
+    vi.stubGlobal('sessionStorage', {
+        getItem: (key: string) => items.get(key) ?? null,
+        setItem: (key: string, value: string) => void items.set(key, value)
+    });
+});
 
 describe('the page reload signal of a connect', () => {
     it('reaches the composed facade when the connect\'s server clock states a newer server build', async () => {

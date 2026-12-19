@@ -44,10 +44,16 @@ export default function App() {
     const [authError, setAuthError] = useState<string | undefined>();
     const experience = useExperienceRoute();
     const requiresLogin = bootstrap.providerMode === 'browser-rallar';
-    useOperatorPageReload(
-        requiresLogin,
-        isOperatorReloadSafePoint({ authBusy, runtimeBusy: runtime.busy, controlState: runtime.control.state })
-    );
+    useOperatorPageReload({
+        enabled: requiresLogin,
+        safe: isOperatorReloadSafePoint({
+            authBusy,
+            runtimeBusy: runtime.busy,
+            runState: runtime.runState,
+            connected: runtime.state.connection.connected,
+            controlState: runtime.control.state
+        })
+    });
 
     useEffect(() => {
         if (!requiresLogin) {

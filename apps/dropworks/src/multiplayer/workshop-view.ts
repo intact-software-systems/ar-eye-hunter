@@ -1,5 +1,8 @@
 import type { PageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 
+import type { BoardPage } from '../board/board-page.ts';
+import type { DrawingInput } from '../board/drawing-input.ts';
+import type { DropSimulation } from '../board/drop-simulation.ts';
 import type { DropworksBoard } from '../board/dropworks-board.ts';
 import type { WorldMotion } from '../challenges/challenge-world.ts';
 import { toBoardStroke } from '../drawing/ink.ts';
@@ -10,11 +13,44 @@ import type { WorkshopRole } from './workshop-role.ts';
 import type { WorkshopRound } from './workshop-round.ts';
 
 export namespace WorkshopView {
+    /** What the view reads and changes of the board. */
+    export interface Board extends
+        Pick<
+            DropworksBoard,
+            | 'refresh'
+            | 'startDrop'
+            | 'showMotion'
+            | 'selectChallenge'
+            | 'replaceStrokes'
+            | 'showComicResult'
+            | 'getChallenge'
+        > {
+        readonly page: Pick<
+            BoardPage,
+            | 'roomStatus'
+            | 'challenge'
+            | 'shuffleRelay'
+            | 'previousBoard'
+            | 'nextBoard'
+            | 'difficulty'
+            | 'surprise'
+            | 'sharing'
+            | 'phase'
+            | 'outcome'
+            | 'status'
+        >;
+        readonly player: Pick<DropSimulation, 'world' | 'clear'>;
+        readonly input: Pick<
+            DrawingInput,
+            'pending' | 'paint' | 'reset' | 'getReservation' | 'clearPointer' | 'showPeer'
+        >;
+    }
+
     export interface Dependencies {
-        readonly board: DropworksBoard;
+        readonly board: Board;
         /** The room serves only this computer's loopback address. */
         readonly localOnly: boolean;
-        /** Told at each round shown, and at each wait for one, whether the page is at a safe point to reload. */
+        /** Told at each round shown, at each wait for one, and at a version the seat cannot join, whether it may reload. */
         readonly pageReload: PageReloadAtSafePoint;
     }
 }
@@ -27,7 +63,7 @@ const PHASE_TEXT: Readonly<Record<WorkshopRound.Mode, string>> = {
 
 /** What the board shows of a shared workshop: the room's round, the seat's problems and the other players' strokes. */
 export class WorkshopView implements WorkshopConnection.Events {
-    private readonly board: DropworksBoard;
+    private readonly board: WorkshopView.Board;
     private readonly localOnly: boolean;
     private readonly pageReload: PageReloadAtSafePoint;
     private isHost = false;
@@ -59,7 +95,8 @@ export class WorkshopView implements WorkshopConnection.Events {
 
     /** Shows the board while the seat waits for the room's first round. */
     showEntered(): void {
-        this.pageReload.reloadIfSafe(isWorkshopReloadSafePoint(undefined));
+        // A seat waiting for its round knows neither the strokes nor the drop a reload would drop.
+        this.pageReload.reloadIfSafe(false);
         const page = this.board.page;
         this.board.player.clear();
         page.roomStatus.textContent = 'Waiting for the shared board…';
@@ -102,7 +139,8 @@ export class WorkshopView implements WorkshopConnection.Events {
     }
 
     showAppointment(isHost: boolean): void {
-        this.pageReload.reloadIfSafe(isWorkshopReloadSafePoint(undefined));
+        // A seat restoring its round as host, or reaching the host, does not yet know the round a reload would drop.
+        this.pageReload.reloadIfSafe(false);
         const { board } = this;
         this.isHost = isHost;
         board.player.clear();
@@ -134,7 +172,8 @@ export class WorkshopView implements WorkshopConnection.Events {
     }
 
     showIncompatible(): void {
-        this.pageReload.reloadIfSafe(isWorkshopReloadSafePoint(undefined));
+        // The seat cannot join this version and asks its player to reload.
+        this.pageReload.reloadIfSafe(true);
         this.waiting = true;
         this.board.page.roomStatus.textContent = 'Reload to join this workshop version.';
         this.board.refresh(false);
@@ -149,7 +188,8 @@ export class WorkshopView implements WorkshopConnection.Events {
     }
 
     showWaitingForHost(): void {
-        this.pageReload.reloadIfSafe(isWorkshopReloadSafePoint(undefined));
+        // The seat waits for its host to show the round again and to check the shape it last drew.
+        this.pageReload.reloadIfSafe(false);
         const { board } = this;
         this.waiting = true;
         board.page.challenge.disabled = true;

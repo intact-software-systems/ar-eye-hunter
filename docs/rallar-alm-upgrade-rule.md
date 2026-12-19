@@ -154,11 +154,13 @@ Today a page is told when the platform changed under it, and the app decides whe
   headless agents never reload by themselves: each records the signal in its run's evidence as
   `rallar.browser.page_reload.signal`
   ([runtime diagnostic contract](../packages/shared-test/rallar-bb-test/docs/runtime-diagnostic-contract.md#page-reload-diagnostics))
-  and stays on its build until the run ends. A Hetzner distributed run restarts its headless
-  workers before it starts: `hetzner-distributed-recipe-runner.yml` runs
-  `09-start-headless-workers.sh`, which restarts the worker service (`systemctl restart`), after
-  `10-stop-headless-workers.sh` for Hetzner agents, so each run's agents load the web build served
-  then. A worker started with `hetzner-headless-browsers.yml` runs until that workflow is
+  and stays on its build until the run ends. A Hetzner distributed run with Hetzner or mixed
+  agents restarts its headless workers before its recipe, so each run's headless agents load the
+  web build served then: `hetzner-distributed-recipe-runner.yml`, at its agent-readiness stage,
+  first stops the worker service with `10-stop-headless-workers.sh` (`systemctl stop`) for
+  Hetzner agents, then for both runs `09-start-headless-workers.sh`, which restarts it
+  (`systemctl restart`), and only then `14-run-distributed-recipe.sh`. A run with external agents
+  restarts none. A worker started with `hetzner-headless-browsers.yml` runs until that workflow is
   dispatched to stop or restart it. Nothing restarts an external agent or a black-box agent page
   an operator opened: its operator reopens it between runs.
 

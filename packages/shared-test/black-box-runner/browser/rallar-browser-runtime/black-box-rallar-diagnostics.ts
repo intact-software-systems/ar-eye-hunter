@@ -3,7 +3,10 @@ import {
     toRallarDiagnosticsPorts,
     type RallarDiagnosticsPorts
 } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
-import type { RallarPageReloadFacade } from '@shared-web/browser/page-reload/rallar-page-reload-facade.ts';
+import type {
+    RallarPageReloadFacade,
+    RallarPageReloadSignal
+} from '@shared-web/browser/page-reload/rallar-page-reload-facade.ts';
 import type { BrowserStateReadDiagnosticsSink } from '@shared-web/browser/state-read/diagnostics.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { ALInboundAcknowledgementEvidence } from '@shared/alm/inbound/control/al-inbound-acknowledgement-evidence.ts';
@@ -252,20 +255,26 @@ export function createBlackBoxRallarStateReadSink(
 
 /**
  * An agent page records each reload signal of its page in the run's evidence and never reloads: it holds the run's
- * progress in memory, so it stays on its build until the run ends (D1116 Q6). Subscribed for the page's life.
+ * progress in memory, so it stays on its build until the run ends (D1116 Q6). A page already stale when the recording
+ * starts is recorded once from `state()`, since a signal is not stated again to a later subscriber. Subscribed for the
+ * page's life.
  */
 export function startBlackBoxRallarPageReloadRecording(
-    pageReload: Pick<RallarPageReloadFacade, 'onSignal'>,
+    pageReload: RallarPageReloadFacade,
     diagnostics: BlackBoxRallarRuntimeDiagnostics
 ): void {
-    pageReload.onSignal((signal) =>
+    const record = (signal: RallarPageReloadSignal): void =>
         diagnostics.emit({
             kind: 'diagnostic',
             topic: 'rallar.browser.page_reload.signal',
             severity: 'warning',
             data: { ...signal }
-        })
-    );
+        });
+    const { stale } = pageReload.state();
+    if (stale !== null) {
+        record(stale);
+    }
+    pageReload.onSignal(record);
 }
 
 /** A live value the publication stage refused reads as a warning; others keep their topic's severity (D480). */

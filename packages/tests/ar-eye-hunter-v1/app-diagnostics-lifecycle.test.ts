@@ -20,7 +20,10 @@ import App from '../../../apps/ar-eye-hunter-v1/src/app.tsx';
 import type { ArenaConnection, MatchDelivery } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-connection-contracts.ts';
 import { createBrowserTestStorage } from '../shared-test/browser-test-storage.ts';
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
-import { createSignallingPageReload } from '../shared-web/page-reload/page-reload-fixtures.ts';
+import {
+    createSignallingPageReload,
+    startQuietPageReloadAtSafePoint
+} from '../shared-web/page-reload/page-reload-fixtures.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean; }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -64,7 +67,7 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
     it('keeps the spectator role in the status strip with Stats closed', async () => {
         mockArena.current = createArenaConnection({ spectating: true });
         root = createRoot(container);
-        await act(async () => root?.render(createElement(App, { pageReload: quietPageReload() })));
+        await act(async () => root?.render(createElement(App, { pageReload: startQuietPageReloadAtSafePoint() })));
         const status = container.querySelector('[aria-label="Arena status"]');
         expect(status?.querySelector('[data-stat="Arena"] strong')?.textContent).toBe('Watching');
         expect(status?.querySelector('[data-stat="Match"] strong')?.textContent).toBeTruthy();
@@ -73,7 +76,7 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
     it('stops diagnostics polling when the arena network is disabled', async () => {
         root = createRoot(container);
         await act(async () => {
-            root?.render(createElement(App, { pageReload: quietPageReload() }));
+            root?.render(createElement(App, { pageReload: startQuietPageReloadAtSafePoint() }));
         });
 
         await act(async () => {
@@ -96,7 +99,7 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
             session: undefined
         });
         await act(async () => {
-            root?.render(createElement(App, { pageReload: quietPageReload() }));
+            root?.render(createElement(App, { pageReload: startQuietPageReloadAtSafePoint() }));
         });
 
         await act(async () => {
@@ -113,7 +116,7 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
             openRoomsError: status === 'error' ? 'unavailable' : undefined
         });
         root = createRoot(container);
-        await act(async () => root?.render(createElement(App, { pageReload: quietPageReload() })));
+        await act(async () => root?.render(createElement(App, { pageReload: startQuietPageReloadAtSafePoint() })));
         const operations = container.querySelector('[aria-label="Arena operations"]');
         expect(operations?.textContent?.includes('Create an arena or join from another browser session.')).toBe(status === 'ready');
         expect(operations?.textContent?.includes('Loading open arenas…')).toBe(status === 'loading');
@@ -150,7 +153,7 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
             }]
         });
         root = createRoot(container);
-        await act(async () => root?.render(createElement(App, { pageReload: quietPageReload() })));
+        await act(async () => root?.render(createElement(App, { pageReload: startQuietPageReloadAtSafePoint() })));
         const operations = container.querySelector('[aria-label="Arena operations"]');
         expect(operations?.textContent).toContain('Last loaded arenas — refresh to check availability.');
         const rows = [...(operations?.querySelectorAll<HTMLButtonElement>('.room-row') ?? [])];
@@ -186,7 +189,7 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
         });
         root = createRoot(container);
         await act(async () => {
-            root?.render(createElement(App, { pageReload: quietPageReload() }));
+            root?.render(createElement(App, { pageReload: startQuietPageReloadAtSafePoint() }));
         });
         await act(async () => {
             findButton('Diag').click();
@@ -226,7 +229,7 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
         mockArena.current = createArenaConnection({ matchDelivery: delivery });
         root = createRoot(container);
         await act(async () => {
-            root?.render(createElement(App, { pageReload: quietPageReload() }));
+            root?.render(createElement(App, { pageReload: startQuietPageReloadAtSafePoint() }));
         });
         await act(async () => {
             findButton('Diag').click();
@@ -245,7 +248,7 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
             .mockReturnValueOnce(pendingCopy.promise);
         vi.stubGlobal('navigator', { clipboard: { writeText } });
         root = createRoot(container);
-        await act(async () => root?.render(createElement(App, { pageReload: quietPageReload() })));
+        await act(async () => root?.render(createElement(App, { pageReload: startQuietPageReloadAtSafePoint() })));
         await act(async () => findButton('Diag').click());
         await act(async () => findButton('Copy JSON').click());
         expect(findButton('Copy failed')).toBeDefined();
@@ -307,10 +310,6 @@ describe('AR Eye Hunter page reload', () => {
         expect(reload).toHaveBeenCalledTimes(1);
     });
 });
-
-function quietPageReload() {
-    return startPageReloadAtSafePoint({ pageReload: { onSignal: () => () => {} }, reload: () => {} });
-}
 
 function toArenaSnapshotWithMatch(status: 'active' | 'complete'): ArenaConnection['arenaSnapshot'] {
     const state = createInitialArenaState(7, 1_000);

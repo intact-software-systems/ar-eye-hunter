@@ -72,7 +72,10 @@ import {
     type ScriptedTransportFaultPort
 } from '@shared/transport-faults/transport-fault-port.ts';
 
-import { createSignallingPageReload } from '../../shared-web/page-reload/page-reload-fixtures.ts';
+import {
+    createSignallingPageReload,
+    type SignallingPageReload
+} from '../../shared-web/page-reload/page-reload-fixtures.ts';
 import { IDLE_RALLAR_EDGE_ORDER_USAGE } from '../idle-rallar-edge-order-usage.ts';
 
 export interface BrowserRuntimeFacadeRecords {
@@ -418,7 +421,7 @@ let inboundStoreCounts = new ALInboundStoreCounts();
 let pageReloadSignals = createSignallingPageReload();
 
 /** Signals every runtime of the current test, as the page's reload state signals its connects' facade. */
-export const facadePageReload: Pick<ReturnType<typeof createSignallingPageReload>, 'signal'> = {
+export const facadePageReload: Pick<SignallingPageReload, 'signal'> = {
     signal: (signal) => pageReloadSignals.signal(signal)
 };
 let deliveryRegistry = createFacadeDeliveryRegistry();
@@ -530,7 +533,10 @@ export const rallarFacadeTestDouble: BlackBoxBrowserRallarRuntimeDependency = {
     crdt,
     director,
     diagnostics,
-    pageReload: { onSignal: (listener) => pageReloadSignals.onSignal(listener) },
+    pageReload: {
+        state: () => pageReloadSignals.state(),
+        onSignal: (listener) => pageReloadSignals.onSignal(listener)
+    },
     deliveries,
     peers,
     productSocket

@@ -102,7 +102,13 @@ Not asked: how long a blocked upgrade waits. The runtime closes its connection o
    `isWorkshopReloadSafePoint` (Dropworks has no lobby: finished only), `isOperatorReloadSafePoint`; agents record
    `rallar.browser.page_reload.signal` through the runtime's diagnostics (`startBlackBoxRallarPageReloadRecording`).
    Hetzner distributed runs restart their headless workers before each run; external agents and operator-opened agent
-   pages have no restarter.
+   pages have no restarter. Review fixes: a tab whose `sessionStorage` cannot remember a signal is never signalled
+   (`browser-page-reload.ts`), so a safe-on-start app does not reload forever onto an old bundle; an agent runtime
+   installed after its page was signalled records `state().stale` once; the operator page also waits for no held
+   command connection and no finished run on screen; Dropworks reloads where it tells its player to, and starts one
+   page reload per page (`workshop-page-reload.ts`); React apps share `usePageReloadAtSafePoint`
+   (`packages/shared-react`). Open maintainer questions kept as built: AR Eye's director rule and the finished-screen
+   timing.
 5. **Documents.** The upgrade rule's rule 3 and "What an application developer does", the API reference, the limits
    page's "Removed by" lines; this plan entry is removed or reduced to the G5 follow-up before the candidate is
    reported.

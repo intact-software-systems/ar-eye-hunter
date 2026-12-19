@@ -690,7 +690,7 @@ it('states each failed server-clock renewal on rallar.browser.server_clock.renew
     ));
 });
 
-it('records each page reload signal in the run evidence on rallar.browser.page_reload.signal, and reloads nothing', async () => {
+it('records each page reload signal in the run evidence on rallar.browser.page_reload.signal', async () => {
     const runtime = await loadRuntime();
     onTestFinished(async () => {
         await runtime.close();
@@ -700,7 +700,6 @@ it('records each page reload signal in the run evidence on rallar.browser.page_r
     facade.pageReload.signal(SERVER_BUILD_NEWER);
     facade.pageReload.signal(reclaimed);
 
-    // An agent page holds its run's progress in memory: it stays on its build until the run ends (D1116 Q6).
     expect(events.filter((event) => event.topic === 'rallar.browser.page_reload.signal')).toEqual(
         [SERVER_BUILD_NEWER, reclaimed].map((data) =>
             expect.objectContaining({
@@ -711,6 +710,21 @@ it('records each page reload signal in the run evidence on rallar.browser.page_r
             })
         )
     );
+});
+
+// The black-box page installs the agent runtime only when a run first needs it, after its own facade may have connected.
+it('records a page already stale when the runtime is installed once, then each later signal', async () => {
+    const reclaimed: RallarPageReloadSignal = { reason: 'storage-reclaimed', pageBuild: null };
+    facade.pageReload.signal(SERVER_BUILD_NEWER);
+    const runtime = await loadRuntime();
+    onTestFinished(async () => {
+        await runtime.close();
+    });
+
+    facade.pageReload.signal(reclaimed);
+
+    expect(events.filter((event) => event.topic === 'rallar.browser.page_reload.signal').map((event) => event.data))
+        .toEqual([SERVER_BUILD_NEWER, reclaimed]);
 });
 
 /** A deletion names the snapshot it removed and holds none. */

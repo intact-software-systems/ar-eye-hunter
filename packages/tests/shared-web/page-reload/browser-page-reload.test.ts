@@ -35,6 +35,16 @@ function createTabStorage(): Pick<Storage, 'getItem' | 'setItem'> & { readonly i
     };
 }
 
+/** A tab whose sessionStorage the browser denies, as in a sandboxed frame or with site data blocked. */
+const REFUSING_TAB: Pick<Storage, 'getItem' | 'setItem'> = {
+    getItem: () => {
+        throw new DOMException('denied', 'SecurityError');
+    },
+    setItem: () => {
+        throw new DOMException('denied', 'SecurityError');
+    }
+};
+
 /** A page instance in the tab: a fresh load, or a reload onto the bundle the CDN serves. */
 function openPage(tabStorage: Pick<Storage, 'getItem' | 'setItem'>, pageBuild: PlatformBuild | null = PAGE) {
     const pageReload = new BrowserPageReload({ pageBuild, tabStorage });
@@ -119,22 +129,22 @@ describe('the page reload signal', () => {
         expect(pageReload.facade.state()).toEqual({ stale: null });
     });
 
-    it('signals once per page when the tab storage refuses to remember', () => {
-        const refusing = {
-            getItem: (): string | null => {
-                throw new Error('storage disabled');
-            },
-            setItem: (): void => {
-                throw new Error('storage disabled');
-            }
-        };
-        const { pageReload, signals } = openPage(refusing);
+    it.each(
+        [
+            ['refuses to be read and written', REFUSING_TAB],
+            ['refuses to be read', { ...createTabStorage(), getItem: REFUSING_TAB.getItem }],
+            ['refuses to be written', { getItem: () => null, setItem: REFUSING_TAB.setItem }]
+        ] as const
+    )('never signals a page whose tab storage %s, and still answers that it is stale', (_label, tabStorage) => {
+        const { pageReload, signals } = openPage(tabStorage);
         pageReload.serverBuildSink(SERVER);
-        pageReload.serverBuildSink(SERVER);
+        expect(pageReload.facade.state()).toEqual({
+            stale: { reason: 'server-build-newer', pageBuild: PAGE, serverBuild: SERVER }
+        });
         pageReload.storageSink(toFailing('outbound'));
-        pageReload.storageSink(toFailing('inbound'));
 
-        expect(signals.map((signal) => signal.reason)).toEqual(['server-build-newer', 'storage-reclaimed']);
+        expect(signals).toEqual([]);
+        expect(pageReload.facade.state()).toEqual({ stale: { reason: 'storage-reclaimed', pageBuild: PAGE } });
     });
 
     it('ignores a remembered value that is not a build', () => {

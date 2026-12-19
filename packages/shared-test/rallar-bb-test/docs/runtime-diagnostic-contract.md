@@ -114,10 +114,13 @@ the event's `data` is the signal itself (`rallar.pageReload`,
   `storage-reclaimed`, with `pageBuild`, `null` for a page built without one
 
 An agent page and a headless agent never reload on it (D1116 Q6): they hold the run's progress in memory, so a reload
-would lose or duplicate evidence. They record it, from the runtime's construction for the page's life, and stay on
-their build until the run ends; the event says the run met a server build newer than its agents, or a page of another
-build reclaimed an agent's ALM storage. The page signals each reason on its own rule, remembered in the tab, so an agent
-page records at most one event per newer server build and one for reclaimed storage.
+would lose or duplicate evidence. They stay on their build until the run ends; the event says the run met a server
+build newer than its agents, or a page of another build reclaimed an agent's ALM storage. The runtime records from its
+construction for the page's life: once for a page already stale then (`rallar.pageReload.state()`), since the
+black-box page installs the runtime only when a run first needs it, after its own facade may have connected and been
+signalled, and then once per signal. The page signals each reason on its own rule, remembered in the tab, so an agent
+page records at most one event per newer server build and one for reclaimed storage; a tab whose `sessionStorage`
+cannot remember a signal is not signalled, so only a page stale at the runtime's construction records there.
 
 ## Server Clock Renewal Diagnostics
 

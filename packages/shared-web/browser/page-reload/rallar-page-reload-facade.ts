@@ -37,7 +37,8 @@ export type RallarPageReloadListener = (signal: RallarPageReloadSignal) => void 
  * newer than the page's), so a page that reloads onto the same old bundle hears nothing more until a later server
  * build. It signals reclaimed storage once per page build in a tab, a reload included: two tabs on two bundles reclaim
  * each other at every load, so an app that reloads on each signal would not stop. A reload onto another bundle is
- * signalled at its own first reclaim. `state()` still answers whether it is stale.
+ * signalled at its own first reclaim. A tab that cannot remember a signal, its sessionStorage denied, is never
+ * signalled, since each reload would signal it again. `state()` still answers whether it is stale.
  */
 export interface RallarPageReloadFacade {
     state(): RallarPageReloadState;
