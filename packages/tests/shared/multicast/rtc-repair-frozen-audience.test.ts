@@ -13,6 +13,7 @@ import {
     ORIGIN_ROOM,
     signRoomNackPayload,
     useFakeClock,
+    type CapturedChannel,
     type RtcOriginOverlayFixture
 } from './rtc-origin-overlay-fixture.ts';
 
@@ -65,16 +66,20 @@ describe('the RTC origin\'s repair of an ungranted ordered room send through a r
     useFakeClock();
 
     it.each(['receiver', 'none'] as const)(
-        'sends the relay no copy of a %s sequence for a recipient below it that the sequence\'s frozen audience leaves out',
+        'commits the relay\'s gap NACK for a recipient below it that a %s sequence\'s frozen audience leaves out, and sends the relay neither that sequence nor any control',
         async (ack) => {
             const origin = await createListedTrackOrigin({ ack, audienceBySeq: SEQ_2_WITHOUT_C, nextHops: C_BELOW_RELAY_R });
             const missing = origin.frames[1]!;
             const sentToRBefore = origin.fixture.channels.r!.sent.length;
 
             await acceptGapNack(origin.fixture, { fromPeerId: 'r', logicalRecipientPeerId: 'c', revealing: origin.frames[2]! });
+            // Past the longest bounded hold a requester keeps its gap open (10.5 s): nothing answers it, as D530's granted case.
+            await vi.advanceTimersByTimeAsync(11_000);
 
+            expect(readControlAdmissionOutcomes(origin.fixture, 'gap-from-r')).toEqual(['committed']);
             expect(readCopiesOf(origin.fixture.channels.r!.sent.slice(0, sentToRBefore), missing)).toEqual([]);
-            expect(readCopiesOf(origin.fixture.channels.r!.sent.slice(sentToRBefore), missing)).toEqual([]);
+            // Only the receipt retries of the sequences the relay's subtree is owed cross the link: no repair, no refusal control.
+            expect(readSeqsSentSince(origin.fixture.channels.r!, sentToRBefore).filter((seq) => seq !== 1 && seq !== 3)).toEqual([]);
         }
     );
 
@@ -172,6 +177,15 @@ function readFirstCopy(fixture: RtcOriginOverlayFixture, message: ALMessage): AL
 
 function readCopiesOf(sent: readonly ALMessage[], message: ALMessage): readonly ALMessage[] {
     return sent.filter((copy) => copy.id.msgId === message.id.msgId);
+}
+
+/** The sequence of every frame sent on `channel` since `index`; a control carries none. */
+function readSeqsSentSince(channel: CapturedChannel, index: number): readonly (number | undefined)[] {
+    return channel.sent.slice(index).map((sent) => sent.ordering?.seq);
+}
+
+function readControlAdmissionOutcomes(fixture: RtcOriginOverlayFixture, controlMsgId: string): readonly string[] {
+    return fixture.diagnostics.flatMap((event) => event.kind === 'control-admission' && event.msgId === controlMsgId ? [event.outcome] : []);
 }
 
 /** A gap NACK `fromPeerId` sends the origin, naming `revealing` and asking seq 2: the origin must not trust it. */

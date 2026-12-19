@@ -269,6 +269,32 @@ describe('the WS server repairs its own ordered publication', () => {
         expect(readSeqs(server.sockets.c)).toEqual([]);
     });
 
+    // The shape of the RTC leak D1112 closed: the requester is admitted to the sequence its NACK names and to one sequence
+    // of its range, not to the other. Each sequence is served by its own row's captured audience.
+    it.each([
+        { track: 'a relayed browser-origin track', toMessage: (seq: number) => browserEvent(seq), toPeerId: 'a', trackKey: A_TRACK_KEY },
+        { track: 'its own publication', toMessage: (seq: number) => roundEvent(`event-${seq}`), toPeerId: SERVER_ID, trackKey: TRACK_KEY }
+    ])('serves a ranged repair on $track only the sequences whose captured audience holds the requester', async ({ toMessage, toPeerId, trackKey }) => {
+        const server = await createOrderedServer();
+        const audienceBySeq: Readonly<Record<number, readonly string[]>> = { 1: ['b', 'c'], 2: ['b'], 3: ['b', 'c'] };
+        for (const seq of [1, 2, 3]) {
+            await publishEvent(server, toMessage(seq), audienceBySeq[seq]!);
+        }
+        const revealing = toMessage(3).id.msgId;
+
+        const admitted = await server.service.acceptIncomingMessage(
+            toNack(server, { fromPeerId: 'c', msgId: revealing, reason: 'gap', missingRanges: [{ from: 1, to: 2 }], toPeerId, trackKey }),
+            'c'
+        );
+
+        expect(admitted.left).toBeUndefined();
+        await expect.poll(() => runEngine(server, () => readSeqs(server.sockets.c))).toEqual([1, 3, 1]);
+        await settle(server);
+        expect(server.controlAdmissions.map(({ targetMsgId, outcome }) => [targetMsgId, outcome])).toEqual([[revealing, 'committed']]);
+        expect(readSeqs(server.sockets.c)).toEqual([1, 3, 1]);
+        expect(readSeqs(server.sockets.b)).toEqual([1, 2, 3]);
+    });
+
     it('ends the whole receipt of a message one receiver NACKs resync-required, so no recipient is retried', async () => {
         const server = await createOrderedServer();
         await publishEvents(server, 3);
