@@ -1,0 +1,288 @@
+import {
+    BookOpen,
+    Compass,
+    Map,
+    Pencil,
+    Settings,
+    UserRound,
+    Users,
+    X
+} from 'lucide-react';
+import {
+    useEffect,
+    useRef,
+    useState,
+    type MouseEvent
+} from 'react';
+
+import { ExplorerEditor } from '../controls/explorer/explorer-editor.tsx';
+import { DeviceSettings } from '../controls/settings/device-settings.tsx';
+import type { SoundBank } from '../controls/sound-bank.ts';
+import { LibraryPanel } from '../library/library-panel.tsx';
+import { Together } from '../multiplayer/together.tsx';
+import type { Terrain } from '../terrain/landscapes.ts';
+import { useResidentChoice } from '../terrain/resident-choice.tsx';
+import { starterTerrain } from '../terrain/starter-terrain.ts';
+import {
+    createWorld,
+    projectName,
+    type FjordWorld
+} from '../world/fjord-world.ts';
+import { canSwitchWorld } from '../world/studio-view.ts';
+import type { Studio } from '../world/studio.ts';
+import { useHomeViews } from './home-view.tsx';
+import { LagoonDemo } from './lagoon-demo.tsx';
+import { LagoonLife } from './lagoon-life.tsx';
+import lagoon from './lagoon.avif';
+import { Continue, RecentProjects } from './project-cards.tsx';
+import { WorldChooser } from './world-chooser.tsx';
+import './home-screen.css';
+
+type Panel = 'My explorer' | 'Choose world' | 'My library' | 'Play together' | 'Settings';
+
+interface PanelSession {
+    readonly name: Panel;
+    readonly key: number;
+}
+
+interface HomeProps {
+    readonly resumeAdventure?: string;
+    readonly studio: Studio;
+    readonly audio: SoundBank;
+    readonly enter: () => void;
+}
+
+export function HomeScreen({ studio, audio, enter, resumeAdventure }: HomeProps) {
+    const [demo, setDemo] = useState(false);
+    const { open, create } = useHomeWorlds(studio, enter);
+    const [panel, setPanel] = useState<PanelSession>();
+    const panelKey = useRef(0);
+
+    // Focus can return to the launcher before the previous dialog's close event arrives.
+    function openPanel(name: Panel) {
+        panelKey.current += 1;
+        setPanel({ name, key: panelKey.current });
+    }
+    function closePanel() {
+        setPanel((current) => current === panel ? undefined : current);
+    }
+
+    const view = studio.snapshot();
+    const home = useHomeViews(view.worlds);
+    const returning = view.worlds.length > 0;
+    const locked = !canSwitchWorld(view);
+    function explore() {
+        audio.unlock();
+        setDemo(true);
+    }
+    if (demo) {
+        return <LagoonDemo studio={studio} audio={audio} close={() => setDemo(false)} />;
+    }
+    return (
+        <main className="home-screen">
+            <img
+                className="home-landscape"
+                src={lagoon}
+                alt="Fjordfall lagoon"
+                onError={(event) => {
+                    event.currentTarget.hidden = true;
+                }}
+            />
+            <LagoonLife
+                still={studio.graphics.level === 0}
+                explore={explore}
+                choose={() => openPanel('Choose world')}
+            />
+            <HomeMenu
+                resumeAdventure={resumeAdventure}
+                openPanel={openPanel}
+                studio={studio}
+                returning={returning}
+                home={home}
+                locked={locked}
+                drawNew={() => create(starterTerrain('Blank world'))}
+                enter={enter}
+                explore={explore}
+            />
+            {returning && <RecentProjects home={home} studio={studio} locked={locked} open={open} />}
+            {view.notice && (
+                <button className="notice" role="alert" onClick={() => studio.message('')}>
+                    {view.notice}
+                    <X />
+                </button>
+            )}
+            {panel?.name === 'Choose world'
+                ? (
+                    <WorldChooser
+                        key={panel.key}
+                        studio={studio}
+                        enter={enter}
+                        close={closePanel}
+                        open={open}
+                        create={create}
+                        locked={locked}
+                    />
+                )
+                : panel && (
+                    <HomePanel
+                        key={panel.key}
+                        panel={panel.name}
+                        studio={studio}
+                        enter={enter}
+                        close={closePanel}
+                    />
+                )}
+        </main>
+    );
+}
+
+function useHomeWorlds(studio: Studio, enter: () => void) {
+    const residents = useResidentChoice();
+    const view = studio.snapshot();
+    async function open(world: FjordWorld | string, meet?: boolean) {
+        const id = typeof world === 'string' ? world : world.id;
+        if (view.world.id !== id) {
+            await studio.files.switchWorld(world);
+        }
+        if (studio.snapshot().world.id === id) {
+            if (meet !== undefined) {
+                residents.setWorld(id, meet);
+                studio.mode('Play');
+            }
+            enter();
+        }
+    }
+    function create(terrain: Terrain, meet?: boolean) {
+        void open(
+            { ...createWorld(studio.nextId()), name: projectName(terrain.landscape, view.worlds), terrain },
+            meet
+        );
+    }
+    return { open, create };
+}
+
+interface HomePanelProps {
+    readonly panel: Exclude<Panel, 'Choose world'>;
+    readonly studio: Studio;
+    readonly enter: () => void;
+    readonly close: () => void;
+}
+
+function HomePanel({ panel, studio, enter, close }: HomePanelProps) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    useEffect(() => {
+        dialog.current?.showModal();
+    }, []);
+
+    return (
+        <dialog
+            className={panel === 'My explorer' ? 'explorer-window' : undefined}
+            data-steps
+            ref={dialog}
+            aria-label={panel}
+            onClose={close}
+        >
+            <div data-panel-root style={{ display: 'contents' }}>
+                <div className="row">
+                    <strong>{panel}</strong>
+                    <button aria-label="Close" onClick={() => dialog.current?.close()}>
+                        <X />
+                    </button>
+                </div>
+                {panel === 'My library' && <LibraryPanel studio={studio} close={enter} expanded>{null}</LibraryPanel>}
+                {panel === 'Play together' && <Together studio={studio} expanded />}
+                {panel === 'My explorer' && <ExplorerEditor studio={studio} close={() => dialog.current?.close()} />}
+                {panel === 'Settings' && <DeviceSettings studio={studio} />}
+            </div>
+        </dialog>
+    );
+}
+
+interface HomeMenuProps {
+    readonly resumeAdventure?: string;
+    readonly home: ReturnType<typeof useHomeViews>;
+    readonly studio: Studio;
+    readonly openPanel: (panel: Panel) => void;
+    readonly returning: boolean;
+    readonly locked: boolean;
+    readonly drawNew: () => void;
+    readonly enter: () => void;
+    readonly explore: () => void;
+}
+
+function HomeMenu(
+    { home, resumeAdventure, studio, openPanel, returning, locked, drawNew, enter, explore }: HomeMenuProps
+) {
+    function launchPanel(event: MouseEvent<HTMLButtonElement>, panel: Panel) {
+        // WebKit needs a focus target to return to after a tap.
+        event.currentTarget.focus({ preventScroll: true });
+        openPanel(panel);
+    }
+    return (
+        <>
+            <HomeTools launchPanel={launchPanel} />
+            <section className="home-intro">
+                <svg className="summits" viewBox="0 0 124 62" aria-hidden>
+                    <path d="M4 56L44 14L64 35L91 7L120 39" fill="none" stroke="currentColor" strokeWidth="10" />
+                </svg>
+                <h1>Fjordfall</h1>
+                {returning && <Continue home={home} resumeAdventure={resumeAdventure} studio={studio} enter={enter} />}
+                <div role="group" aria-labelledby="home-create">
+                    <button
+                        className={returning ? undefined : 'primary'}
+                        disabled={returning && locked}
+                        aria-labelledby="home-create home-draw"
+                        onClick={returning ? drawNew : enter}
+                    >
+                        <strong id="home-create">
+                            <Pencil />Create
+                        </strong>
+                        <span id="home-draw">{returning ? 'Draw new' : 'Start drawing'}</span>
+                    </button>
+                </div>
+                <div role="group" aria-labelledby="home-play">
+                    <button
+                        aria-labelledby="home-play home-worlds"
+                        onClick={(event) => launchPanel(event, 'Choose world')}
+                    >
+                        <strong id="home-play">
+                            <Map />Play
+                        </strong>
+                        <span id="home-worlds">Choose world or adventure</span>
+                    </button>
+                </div>
+                <button className="explore" onClick={explore}>
+                    <Compass />Explore lagoon
+                </button>
+            </section>
+        </>
+    );
+}
+
+interface HomeToolsProps {
+    readonly launchPanel: (event: MouseEvent<HTMLButtonElement>, panel: Panel) => void;
+}
+
+function HomeTools({ launchPanel }: HomeToolsProps) {
+    return (
+        <nav className="home-tools" aria-label="Fjordfall tools">
+            <button aria-label="My explorer" onClick={(event) => launchPanel(event, 'My explorer')}>
+                <UserRound />
+                <span>My explorer</span>
+                <span className="explorer-short">Me</span>
+            </button>
+            <button onClick={(event) => launchPanel(event, 'Play together')}>
+                <Users />Play together
+            </button>
+            <button onClick={(event) => launchPanel(event, 'My library')}>
+                <BookOpen />My library
+            </button>
+            <button
+                aria-label="Settings"
+                onClick={(event) => launchPanel(event, 'Settings')}
+            >
+                <Settings />
+            </button>
+        </nav>
+    );
+}

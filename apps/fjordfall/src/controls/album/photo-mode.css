@@ -1,0 +1,78 @@
+.play-status:has(.photo-mode) {
+    pointer-events: auto;
+    display: grid;
+    gap: 6px;
+    min-width: 180px;
+}
+.photo-mode[open] {
+    width: min(92vw, 720px);
+    max-height: 94dvh;
+    gap: 2px;
+    padding-block: 8px;
+    color: inherit;
+}
+.photo-mode canvas {
+    position: static;
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 46dvh;
+    object-fit: contain;
+    align-self: center;
+}
+.photo-mode label, .photo-mode .row {
+    justify-content: space-between;
+    flex-wrap: wrap;
+}
+.photo-mode input { width: 48%; }
+.photo-mode > * {flex-shrink:0;}
+
+.photo-mode select { appearance:none; height:44px; }
+
+.photo-mode:has(.photo-weather[open]) canvas {
+    max-height: min(46dvh, 94dvh - 280px);
+}
+.photo-mode .photo-weather[open] {
+    gap: 4px;
+}
+
+@media (orientation: landscape) and (max-height: 600px) {
+    .photo-mode[open] {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(300px, 1fr);
+        width: 96vw;
+        padding: 8px;
+        font-size: 13px;
+    }
+    .photo-mode canvas, .photo-mode:has(.photo-weather[open]) canvas {
+        grid-column: 1;
+        grid-row: 1 / span 6;
+        max-height: 84dvh;
+        justify-self: center;
+    }
+    .photo-mode > :not(canvas) {grid-column: 2;}
+    .photo-mode .photo-weather:not([open]) { order: 1; }
+}
+.photo-mode .photo-header {
+    flex-wrap: nowrap;
+}
+.photo-header:has(.badge-stamp) button {
+    flex: 1;
+    padding-inline: 4px;
+}
+.photo-mode .badge-stamp[aria-pressed=true] {
+    background: var(--mint);
+    color: #142634;
+}
+
+.photo-mode .photo-shape,
+.photo-mode .photo-shape label {
+    gap: 4px;
+}
+.photo-shape select {
+    padding-inline: 8px;
+}
+.photo-shape button[aria-pressed=true] {
+    color: var(--mint);
+    background: #19473f;
+}

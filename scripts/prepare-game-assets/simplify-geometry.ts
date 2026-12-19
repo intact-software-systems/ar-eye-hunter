@@ -43,10 +43,23 @@ export async function simplifyGeometry(document: Document, target: GeometryTarge
 function computeVertexLocks(positions: Float32Array, triangles: Uint32Array, primitive: Primitive): Uint8Array {
     const locks = computeExtremaLocks(positions);
     const sharedPosition = MeshoptSimplifier.generatePositionRemap(positions, 3);
-    for (const semantic of primitive.listSemantics()) {
-        if (!semantic.startsWith('TEXCOORD_')) {
-            continue;
+
+    // Textured surfaces use the atlas bands below. Without a base map, the paint itself defines the pattern.
+    const paint = primitive.getAttribute('COLOR_0');
+    if (paint && !primitive.getMaterial()?.getBaseColorTexture()) {
+        for (const [index, representative] of sharedPosition.entries()) {
+            if (index === representative || locks[representative]) {
+                continue;
+            }
+            const reference = paint.getElement(representative, []);
+            if (paint.getElement(index, []).some((value, channel) => value !== reference[channel])) {
+                locks[representative] = 1;
+            }
         }
+    }
+
+    const textureSets = primitive.listSemantics().filter((semantic) => semantic.startsWith('TEXCOORD_'));
+    for (const semantic of textureSets) {
         const uv = primitive.getAttribute(semantic)?.getArray();
         if (!uv) {
             continue;

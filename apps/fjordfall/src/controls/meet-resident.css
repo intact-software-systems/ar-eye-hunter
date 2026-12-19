@@ -1,0 +1,43 @@
+.resident-prompt {
+    position: absolute;
+    top: 60%;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #102337;
+    border: 1px solid #71d8be;
+    color: #fff;
+    box-shadow: 0 6px 16px #04122254;
+    white-space: nowrap;
+    padding: 4px 12px 4px 6px;
+}
+.resident-prompt svg { width: 36px; height: 34px; }
+.resident-visit .quick-sketch button:has(svg) { flex: 2; }
+.resident-visit .quick-sketch svg { width: 30px; height: 28px; flex: none; }
+dialog.resident-visit:not(:has(.face-workshop)) { width: min(94vw, 420px); }
+.resident-visit > .row { justify-content: space-between; }
+.resident-visit p { margin: 0; line-height: 1.4; }
+.resident-tip { display: flex; align-items: center; gap: 14px; }
+.resident-tip svg { width: 30%; height: auto; flex-shrink: 0; }
+.resident-visit summary { padding: 12px 0; cursor: pointer; }
+.resident-visit details button { width: 100%; margin: 4px 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+    .resident-tip .resident-eyes {
+        transform-origin: 32px 29px;
+        animation: resident-blink 4s infinite;
+    }
+    .resident-tip .resident-pupils { animation: resident-glance 4s infinite; }
+}
+@keyframes resident-blink {
+    0%, 22%, 27%, 100% { transform: scaleY(1); }
+    24% { transform: scaleY(.08); }
+}
+@keyframes resident-glance {
+    0%, 22%, 85%, 100% { transform: translate(0); }
+    32%, 74% { transform: translate(-4px, 2px); }
+}
+
+/* Keep the basket and the crossing visible below the invitation. */
+.resident-prompt[data-village] {
+    top: max(13%, calc(56px + env(safe-area-inset-top)));
+}

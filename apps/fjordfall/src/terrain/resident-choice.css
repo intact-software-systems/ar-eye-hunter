@@ -1,0 +1,27 @@
+.meet-residents {
+    display: flex;
+    margin-bottom: 10px;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 8px;
+    border-radius: 12px;
+    background: var(--ui-control, #192d40);
+    cursor: pointer;
+}
+.meet-residents svg { width: 48px; height: 44px; }
+.meet-residents small { display: block; color: var(--mint); }
+.meet-residents input { width: 22px; height: 22px; margin-left: auto; accent-color: var(--mint); }
+.world-choices button:has(.resident-tag) { position: relative; }
+.resident-tag {
+    position: absolute;
+    left: 9px;
+    top: 9px;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    background: #102337ed;
+    border-radius: 16px;
+    padding: 2px 9px 2px 3px;
+    pointer-events: none;
+}
+.resident-tag svg { width: 27px; height: 25px; }

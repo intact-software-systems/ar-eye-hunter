@@ -1,0 +1,58 @@
+dialog.ink-picker[open] {
+    width: min(94vw,420px);
+    max-height: 95dvh;
+    gap: 8px;
+    font-size: 15px;
+}
+.ink-picker > * { flex-shrink: 0; }
+.ink-picker small { color: var(--soft); }
+.swatches .open-materials { padding: 0; width: 44px; flex-shrink: 0; }
+.ink-picker .row button { padding: 6px; font-size: 14px; }
+.ink-preview {
+    width: 100%;
+    height: min(30dvh,250px);
+    background: #314b60;
+    border-radius: 12px;
+    shape-rendering: crispEdges;
+    cursor: crosshair;
+}
+.ink-strip { display: flex; gap: 5px; overflow: auto; padding: 4px; }
+.ink-picker .ink-strip button { flex: none; width: 58px; padding: 0; border: 1px solid var(--line); }
+.ink-strip button[aria-pressed=true] { outline: 2px solid var(--mint); outline-offset: 1px; }
+.ink-strip span { font-size: 11px; background: #0c1721bb; color: white; padding: 2px 5px; border-radius: 6px; }
+@media(max-height:560px) and (orientation:landscape) {
+    .drawing > .swatches:has(.open-materials) {
+        display: grid;
+        grid-template-columns: minmax(0,1fr) 44px;
+        grid-template-rows: auto auto;
+        align-content: center;
+        width: 100%;
+        gap: 4px;
+    }
+    .drawing > .swatches .colour-strip { grid-column: 1/-1; grid-row: 2; justify-content: center; max-height: 100%; }
+    .drawing > .swatches .open-materials { grid-column: 2; grid-row: 1; }
+    .projections .swatches:has(.open-materials) {
+        display: grid;
+        grid-template-columns: minmax(0,1fr) 44px;
+        gap: 2px;
+    }
+    .projections .swatches .open-materials { grid-column: 2; grid-row: 1; }
+    .projections .swatches .colour-strip { grid-column: 1/-1; grid-row: 2; }
+    dialog.ink-picker[open]:has(.ink-preview) {
+        display: grid;
+        grid-template-columns: minmax(0,1fr) minmax(270px,52%);
+        width: min(96vw,760px);
+        gap: 3px 8px;
+        padding: 6px;
+    }
+    .ink-picker:has(.ink-preview) > * { grid-column: 2; }
+    .ink-picker:has(.ink-preview) > .ink-preview {
+        grid-column: 1;
+        grid-row: 2 / 8;
+        height: 100%;
+        max-height: 70dvh;
+    }
+    .ink-picker:has(.ink-preview) > .row:first-child { grid-column: 1; grid-row: 1; }
+    .ink-picker:has(.ink-preview) small { font-size: 12px; }
+    .ink-picker:has(.ink-preview) .row button { padding: 3px; font-size: 13px; }
+}

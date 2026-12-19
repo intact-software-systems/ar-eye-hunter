@@ -1,0 +1,75 @@
+import { expect, test, type Page } from '@playwright/test';
+
+import { advanceFrames, button, hasDrawingAndWater, picture, worldFile } from './studio-controls.ts';
+
+async function launchTrout(page: Page, action: 'Step ashore' | 'Swim now') {
+    await page.goto('/');
+    for (const choice of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', action]) {
+        await button(page, choice).click();
+    }
+    await expect(button(page, action === 'Step ashore' ? 'Make it hop' : 'Dive')).toBeVisible();
+}
+
+async function expectWholeTrout(page: Page, label = 'Fjordfall landscape') {
+    const canvas = page.getByLabel(label);
+    await expect.poll(async () =>
+        page.evaluate(hasDrawingAndWater, {
+            bytes: (await canvas.screenshot()).toString('base64'),
+            drawing: 'whole trout' as const,
+            minimumWater: 0
+        })
+    ).toBe(true);
+}
+
+test('a reduced-motion visit frames the whole swimmer on a postcard', async ({ page }) => {
+    const start = new Date('2026-01-01T12:00:00Z');
+    await page.clock.install({ time: start });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await launchTrout(page, 'Swim now');
+    await button(page, 'Edit world').click();
+    await page.clock.pauseAt(new Date(start.getTime() + 120000));
+    await button(page, 'Visit creation').click();
+    await expect(button(page, 'Follow fish')).toBeVisible();
+    await advanceFrames(page, 16);
+    await button(page, 'Play menu').click();
+    await button(page, 'Photo mode').click();
+    await picture(page, 'visit-swimmer');
+    await expectWholeTrout(page, 'Photo preview');
+});
+
+test('the shore drawing stays in view when turning an idle phone upright', async ({ page }) => {
+    await page.setViewportSize({ width: 568, height: 320 });
+    await launchTrout(page, 'Step ashore');
+    await picture(page, 'shore-before-turn');
+    await expectWholeTrout(page);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await picture(page, 'shore-after-turn');
+    await expectWholeTrout(page);
+});
+
+test('continue offline and visit the selected shore drawing without another release', async ({ page, context }) => {
+    await launchTrout(page, 'Step ashore');
+    await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+    });
+    await page.close();
+    await context.setOffline(true);
+    const back = await context.newPage();
+    await back.goto('/');
+    await expect(button(back, 'Continue')).toHaveAccessibleDescription(/Build.*Archipelago/);
+    await button(back, 'Continue').click();
+    await expect(button(back, 'Edit creation')).toBeVisible();
+    const visit = button(back, 'Visit creation');
+    await expect(visit).toBeInViewport({ ratio: 1, timeout: 3000 });
+    await picture(back, 'visit-selected');
+    await visit.click();
+    await expect(button(back, 'Edit world')).toBeVisible();
+    await expect(button(back, 'Make it hop')).toBeHidden();
+    await expectWholeTrout(back);
+    await picture(back, 'offline-visit');
+    await button(back, 'Edit world').click();
+    const { world } = await worldFile(back);
+    expect(world.objects).toHaveLength(1);
+    expect(world.objects[0].sketch.grid).toEqual(world.sketch.grid);
+});

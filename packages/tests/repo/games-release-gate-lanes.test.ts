@@ -1,15 +1,28 @@
 import { load } from 'js-yaml';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import {
+    describe,
+    expect,
+    it
+} from 'vitest';
 
 interface WorkflowStep {
+    readonly env?: Readonly<Record<string, string>>;
+    readonly shell?: string;
     readonly run?: string;
+    readonly if?: string;
+    readonly uses?: string;
+    readonly with?: { readonly path?: string; };
 }
 
 interface WorkflowJob {
+    readonly needs?: string | readonly string[];
     readonly steps?: readonly WorkflowStep[];
-    readonly strategy?: Readonly<{ matrix: Readonly<{ lane?: readonly string[]; }>; }>;
+    readonly strategy?: {
+        readonly 'fail-fast': boolean;
+        readonly matrix: { readonly lane?: readonly string[]; readonly shard?: readonly number[]; };
+    };
 }
 
 interface WorkflowDocument {
@@ -46,12 +59,49 @@ describe('Games Release Gate lanes', () => {
         }
     });
 
-    it('runs only the three game lanes', () => {
-        expect(Object.keys(gamesReleaseGate.jobs).toSorted()).toEqual([
-            'bun-games',
-            'checks-games',
-            'e2e-game-rooms'
+    it('partitions the solo suite exactly once and keeps multiplayer independent of solo failures', () => {
+        const solo = gamesReleaseGate.jobs['fjordfall-solo'];
+        const rooms = gamesReleaseGate.jobs['e2e-game-rooms'];
+        expect(solo.needs ?? []).not.toContain('e2e-game-rooms');
+        expect(rooms.needs ?? []).not.toContain('fjordfall-solo');
+        const shards = solo?.strategy?.matrix.shard ?? [];
+        expect(shards.length).toBeGreaterThan(1);
+        expect(shards.toSorted((a, b) => a - b)).toEqual(Array.from({ length: shards.length }, (_, i) => i + 1));
+        expect(solo.strategy?.['fail-fast']).toBe(false);
+        const soloRun = toRunText({ solo });
+        expect(soloRun).toContain('--shard=${{ matrix.shard }}/${{ strategy.job-total }}');
+        expect(soloRun).not.toContain('apps/fjordfall/multiplayer.config.ts');
+
+        const roomsRun = toRunText({ rooms });
+        expect(roomsRun).not.toContain('apps/fjordfall/playwright.config.ts');
+    });
+
+    it('provides Mesa a virtual display only for the two Fjordfall browser commands', () => {
+        const mesa = Object.entries(gamesReleaseGate.jobs).flatMap(([job, definition]) =>
+            (definition.steps ?? [])
+                .filter((step) => step.env?.FJORDFALL_CHROMIUM_RENDERER === 'mesa')
+                .map((step) => [job, step.shell, step.run])
+        );
+        const display = 'xvfb-run -a bash --noprofile --norc -eo pipefail {0}';
+        const command = /^npx playwright test --config apps\/fjordfall\/playwright\.config\.ts\s/;
+        expect(mesa.toSorted()).toEqual([
+            ['e2e-game-rooms', display, 'npx playwright test --config apps/fjordfall/multiplayer.config.ts'],
+            ['fjordfall-solo', display, expect.stringMatching(command)]
         ]);
+    });
+
+    it('keeps private Fjordfall room output out of release artifacts even after a failure', () => {
+        for (const job of Object.values(gamesReleaseGate.jobs)) {
+            for (const step of job.steps ?? []) {
+                if (!step.uses?.startsWith('actions/upload-artifact@')) {
+                    continue;
+                }
+                expect(step.with?.path).not.toContain('tmp/fjordfall-multiplayer');
+                if (job === gamesReleaseGate.jobs['e2e-game-rooms'] && step.if?.includes('failure()')) {
+                    expect(step.if).toContain("matrix.lane != 'fjordfall'");
+                }
+            }
+        }
     });
 
     it('routes game Bun tests through the split script', () => {
@@ -60,6 +110,7 @@ describe('Games Release Gate lanes', () => {
 
     it('runs the supported game-room browser lanes', () => {
         expect(gamesReleaseGate.jobs['e2e-game-rooms']?.strategy?.matrix?.lane).toEqual([
+            'fjordfall',
             'dropworks',
             'ar-eye',
             'relic',

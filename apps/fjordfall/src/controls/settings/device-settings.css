@@ -1,0 +1,82 @@
+.touch-layout {
+    display: contents;
+    --stick-size: 108px;
+    --action-size: 44px;
+}
+.touch-layout[data-stick="92"] { --stick-size: 92px; }
+.touch-layout[data-stick="132"] { --stick-size: 132px; }
+.touch-layout[data-action="50"] { --action-size: 50px; }
+.touch-layout[data-action="56"] { --action-size: 56px; }
+
+.device-settings {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 4px;
+    margin: -4px;
+    scroll-padding-block: 8px;
+    overscroll-behavior: contain;
+    container-type: inline-size;
+}
+
+.device-settings fieldset {
+    border: none;
+    border-top: 1px solid var(--line);
+    padding: 8px 0 0;
+    min-width: 0;
+    margin: 0;
+    gap: 8px;
+}
+
+.device-settings legend {
+    padding: 0 8px 0 0;
+    color: var(--mint);
+    font-weight: 700;
+}
+
+.device-settings small {
+    color: var(--soft);
+    line-height: 1.4;
+}
+
+.device-settings label {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 184px;
+    gap: 4px;
+}
+
+.device-settings label:has(input) { grid-template-columns: 1fr auto; }
+.device-settings input { width: 44px; margin: 0; }
+.device-settings select { min-width: 0; width: 100%; }
+.device-settings :is(select, button) { min-height: 48px; }
+
+@container (width < 328px) {
+    .device-settings label { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (pointer: coarse), (max-width: 900px) {
+    .touch-layout .play .stick {
+        width: var(--stick-size);
+        height: var(--stick-size);
+    }
+    .touch-layout .play .hud.bottom {
+        max-width: calc(100% - var(--stick-size) - 52px);
+    }
+    .touch-layout .play .hud.bottom > button, .touch-layout .play :is(.pedals, .vehicle-tools) button {
+        min-height: var(--action-size);
+        min-width: var(--action-size);
+    }
+    .touch-layout[data-hand="left"] .play .stick { left: auto; right: 22px; }
+    .touch-layout[data-hand="left"] .play .hud.bottom { right: auto; left: 8px; }
+    .touch-layout[data-hand="left"] .play :is(.quick-build, .show-controls) { left: auto; right: 8px; }
+}
+@media (max-height: 410px) and (orientation: landscape) and (max-width: 900px) {
+    .touch-layout .play .quick-build { top: 66px; }
+    .touch-layout .play .show-controls { top: 114px; }
+    .touch-layout .play .key-hint { top: 70px; max-width: calc(100% - 120px); }
+}
+
+.device-settings > nav {display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 4px;}
+.device-settings > nav button {padding-inline: 4px;}

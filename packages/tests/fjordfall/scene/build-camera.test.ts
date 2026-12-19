@@ -1,0 +1,316 @@
+import * as THREE from 'three';
+import { expect, it } from 'vitest';
+
+import { computeVolume } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { nearClip, verticalFovDegrees } from '../../../../apps/fjordfall/src/play/visibility.ts';
+import { BuildCamera } from '../../../../apps/fjordfall/src/scene/camera/build-camera.ts';
+import { createVoxelMesh } from '../../../../apps/fjordfall/src/scene/voxel-mesh.ts';
+import { motionPreview } from '../../../../apps/fjordfall/src/swimming/motion-picker.tsx';
+import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+
+const world = createWorld('bay');
+const item = {
+    ...createObject(world, 'boat', { x: 2, z: 4 }),
+    sketch: {
+        ...world.sketch,
+        depth: 4,
+        grid: world.sketch.grid.map((_, i) => Number(i % 64 < 32 && i < 12 * 64))
+    }
+};
+const workshop = { worldId: world.id, mode: 'Create', item } as const;
+const perspective = (aspect: number) => new THREE.PerspectiveCamera(verticalFovDegrees, aspect, nearClip, 300);
+
+function tab() {
+    const records = new Map<string, string>();
+    return {
+        getItem: (key: string) => records.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+            records.set(key, value);
+        }
+    };
+}
+
+function coverage(camera: THREE.Camera) {
+    const screen = new THREE.Box3();
+    for (const x of [-1.6, 1.6]) {
+        for (const y of [0, 1.2]) {
+            for (const z of [-0.2, 0.2]) {
+                screen.expandByPoint(new THREE.Vector3(x + item.x, y, z + item.z).project(camera));
+            }
+        }
+    }
+    expect(screen.min.x).toBeGreaterThan(-1);
+    expect(screen.min.y).toBeGreaterThan(-1);
+    expect(screen.max.x).toBeLessThan(1);
+    expect(screen.max.y).toBeLessThan(1);
+    return Math.max(screen.max.x - screen.min.x, screen.max.y - screen.min.y) / 2;
+}
+
+it('keeps a single block in view throughout a Bob preview even after switching moves', () => {
+    const dot = { ...item, sketch: { ...item.sketch, depth: 1, grid: item.sketch.grid.map((_, i) => Number(i === 0)) } };
+    const build = new BuildCamera(perspective(1));
+    for (const motion of ['Spin', 'Bob'] as const) {
+        const model = motionPreview(dot, motion).world.objects[0];
+        build.open({ ...workshop, purpose: 'motion', item: model });
+    }
+    // One 0.1-unit block travels three block heights.
+    for (const y of [0, .4]) {
+        const point = new THREE.Vector3(dot.x, y, dot.z).project(build.camera);
+        expect(Math.abs(point.y)).toBeLessThan(1);
+    }
+});
+
+it.each([1.8, 0.45])('fits the occupied bounds in the limiting dimension at aspect %f', (aspect) => {
+    const lens = perspective(aspect);
+    const build = new BuildCamera(lens);
+    build.focus(item);
+    lens.updateMatrixWorld();
+    expect(coverage(build.camera)).toBeCloseTo(0.7, 2);
+    lens.aspect = 1 / aspect;
+    lens.updateProjectionMatrix();
+    build.resize();
+    expect(coverage(build.camera)).toBeCloseTo(0.7, 2);
+});
+
+it.each(
+    [
+        ['Front', 4],
+        ['Back', 5],
+        ['Right', 0],
+        ['Left', 1],
+        ['Top', 2],
+        ['Bottom', 3]
+    ] as const
+)('picks the %s voxel face through an exact orthographic projection', (view, face) => {
+    const build = new BuildCamera(perspective(0.45));
+    build.open(workshop);
+    build.snap(view);
+    expect(build.camera).toBeInstanceOf(THREE.OrthographicCamera);
+    expect(coverage(build.camera)).toBeCloseTo(0.7, 2);
+    const { mesh, faces } = createVoxelMesh(computeVolume(item.sketch), new THREE.MeshLambertMaterial());
+    mesh.position.set(item.x, 0, item.z);
+    mesh.updateMatrixWorld();
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(0.02, 0.02), build.camera);
+    const hit = ray.intersectObject(mesh)[0];
+    expect(faces[Math.floor(hit.faceIndex! / 2)] % 6).toBe(face);
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+});
+
+it('reveals the illustrated side regardless of travel, then snaps around the shortest arc', () => {
+    const build = new BuildCamera(perspective(1));
+    build.open({ ...workshop, item: { ...item, forward: 1 } });
+    build.reveal(0);
+    expect(build.camera.position.x).toBeCloseTo(item.x);
+    expect(build.camera.position.z).toBeGreaterThan(item.z);
+    build.reveal(1);
+    expect(build.camera.position.x).toBeGreaterThan(item.x);
+    build.snap('Left');
+    build.snap('Front', 0);
+    expect(build.view).toBe('Front');
+    expect(build.angles.yaw).toBeCloseTo(-Math.PI / 2);
+    build.snap('Front', 0.5);
+    expect(build.angles.yaw).toBeCloseTo(-Math.PI / 4);
+    build.snap('Front', 1);
+    expect(build.angles.yaw).toBeCloseTo(0);
+    expect(build.camera.position.x).toBeLessThan(item.x);
+});
+
+it('relabels the visible side when Right becomes front without moving the camera', () => {
+    const build = new BuildCamera(perspective(1.6));
+    build.open(workshop);
+    build.snap('Right');
+    const position = build.camera.position.clone();
+    expect(build.angles.yaw).toBeCloseTo(Math.PI / 2);
+    expect(build.open({ ...workshop, item: { ...item, forward: 1 } })).toBe('unchanged');
+    expect(build.view).toBe('Front');
+    expect(build.angles.yaw).toBeCloseTo(0);
+    expect(build.camera.position.distanceTo(position)).toBeCloseTo(0);
+});
+
+it.each(['Top', 'Bottom'] as const)('retains the visible %s orientation after a forward change and reload', (view) => {
+    const session = tab();
+    const live = new BuildCamera(perspective(1.6), session);
+    live.open(workshop);
+    live.snap(view);
+    const before = live.camera.quaternion.clone();
+    const changed = { ...workshop, item: { ...item, forward: 1 } };
+    live.open(changed);
+    expect(live.camera.quaternion.angleTo(before)).toBeCloseTo(0);
+    const restored = new BuildCamera(perspective(1.6), session);
+    expect(restored.open(changed)).toBe('restored');
+    expect(restored.view).toBe(view);
+    expect(restored.camera.quaternion.angleTo(live.camera.quaternion)).toBeCloseTo(0);
+    expect(restored.angles.yaw).toBeCloseTo(live.angles.yaw);
+});
+
+it('keeps the visible 3D orientation when a rotated Build item is restored', () => {
+    const session = tab();
+    const live = new BuildCamera(perspective(1.6), session);
+    const placement = { ...workshop, mode: 'Build' as const };
+    live.open(placement);
+    const changed = { ...placement, item: { ...item, turns: 1 } };
+    live.open(changed);
+    live.flush();
+    const restored = new BuildCamera(perspective(1.6), session);
+    restored.open(changed);
+    expect(restored.camera.quaternion.angleTo(live.camera.quaternion)).toBeCloseTo(0);
+});
+
+it('snaps to a lower corner and supports screen-plane pan and zoom without losing the projection', () => {
+    const build = new BuildCamera(perspective(1.3));
+    build.open(workshop);
+    build.snap('Back bottom right');
+    expect(build.angles.yaw).toBeCloseTo(3 * Math.PI / 4);
+    expect(build.angles.elevation).toBeCloseTo(-Math.asin(1 / Math.sqrt(3)));
+    const before = build.center.clone();
+    build.pan(65, 50, 500);
+    const after = before.project(build.camera);
+    expect(after.x).toBeCloseTo(0.2);
+    expect(after.y).toBeCloseTo(-0.2);
+    build.orbit(0, 0, 0.5);
+    expect(build.camera).toBeInstanceOf(THREE.OrthographicCamera);
+    build.orbit(0.2, 0.1, 1);
+    expect(build.view).toBe('Free');
+    expect(build.camera).toBeInstanceOf(THREE.PerspectiveCamera);
+    expect(build.camera.position.y).toBeLessThan(build.center.y);
+});
+
+it('isolates Build and Create cameras through play, navigation, renderer replacement and reload', () => {
+    const session = tab();
+    const lens = perspective(1);
+    const build = new BuildCamera(lens, session);
+    const landscape = { ...workshop, mode: 'Build' as const };
+    expect(build.open(landscape)).toBe('fresh');
+    build.orbit(0.45, -0.1, 0.8);
+    const edited = lens.position.clone();
+    lens.position.set(80, 45, -50);
+    expect(build.open(landscape)).toBe('unchanged');
+    expect(lens.position.distanceTo(edited)).toBeCloseTo(0);
+    expect(build.open(workshop)).toBe('fresh');
+    build.snap('Top');
+    build.pan(30, 0, 600);
+    build.orbit(0, 0, 1.4);
+    const top = build.camera.position.clone();
+    expect(build.open(landscape)).toBe('restored');
+    expect(lens.position.distanceTo(edited)).toBeCloseTo(0);
+    const reload = new BuildCamera(perspective(1), session);
+    expect(reload.open(workshop)).toBe('restored');
+    expect(reload.view).toBe('Top');
+    expect(reload.camera.position.distanceTo(top)).toBeCloseTo(0);
+    expect(coverage(reload.camera)).toBeCloseTo(0.5, 2);
+    expect(reload.open({ ...workshop, room: 'other' })).toBe('fresh');
+    expect(reload.open({ ...workshop, worldId: 'other' })).toBe('fresh');
+    expect(reload.open({ ...workshop, item: { ...item, id: 'other' } })).toBe('fresh');
+});
+
+it('reloads directly at the snap destination even if the animation did not finish', () => {
+    const session = tab();
+    const build = new BuildCamera(perspective(1), session);
+    build.open(workshop);
+    build.snap('Bottom', 0);
+    build.flush();
+    const reload = new BuildCamera(perspective(1), session);
+    expect(reload.open(workshop)).toBe('restored');
+    expect(reload.view).toBe('Bottom');
+    expect(reload.angles.elevation).toBeCloseTo(-Math.PI / 2);
+});
+
+it('settles a partial reveal on replacement and never saves its flattened view as 3D', () => {
+    const session = tab();
+    const build = new BuildCamera(perspective(1), session);
+    build.open(workshop);
+    const destination = build.camera.position.clone();
+    build.reveal(0.3);
+    build.flush();
+    const reload = new BuildCamera(perspective(1), session);
+    expect(reload.open(workshop)).toBe('restored');
+    expect(reload.camera.position.distanceTo(destination)).toBeCloseTo(0);
+});
+
+it('keeps the center of a one-block object in view on raised terrain after edits and reload', () => {
+    const session = tab();
+    const build = new BuildCamera(perspective(1), session);
+    const dot = { ...item, sketch: { ...item.sketch, depth: 1, grid: item.sketch.grid.map((_, i) => Number(i === 3711)) } };
+    const scene = { ...workshop, mode: 'Build' as const, item: dot, floor: 11 };
+    build.open(scene);
+    build.snap('Front');
+    expect(build.center.y).toBeCloseTo(11.05);
+    const corner = new THREE.Vector3(item.x - 0.05, 11.1, item.z).project(build.camera);
+    expect(corner.x).toBeCloseTo(0.7);
+    expect(corner.y).toBeCloseTo(0.7);
+    const changed = { ...scene, item: { ...item, turns: 1 }, floor: 4 };
+    build.open(changed);
+    expect(build.center.y).toBeCloseTo(4.6);
+    expect(build.view).toBe('Left');
+    const reload = new BuildCamera(perspective(1), session);
+    reload.open(changed);
+    expect(reload.view).toBe('Left');
+    expect(reload.center.y).toBeCloseTo(4.6);
+});
+
+it('uses a fresh view for malformed storage and keeps navigation working without storage access', () => {
+    const build = new BuildCamera(perspective(1), {
+        getItem: () => '{"view":"Bottom","yaw":1}',
+        setItem: () => {
+            throw new Error('Quota exceeded');
+        }
+    });
+    expect(build.open(workshop)).toBe('fresh');
+    build.snap('Front');
+    build.open({ worldId: world.id, mode: 'Build' });
+    expect(build.open(workshop)).toBe('restored');
+    expect(build.view).toBe('Front');
+});
+
+it('keeps the closest block in front of the near clip plane at maximum perspective zoom', () => {
+    const build = new BuildCamera(perspective(1.8));
+    build.open(workshop);
+    build.orbit(0, 0, 0.01);
+    const corner = new THREE.Vector3(item.x + 1.6, 1.2, item.z + 0.2);
+    expect(corner.applyMatrix4(build.camera.matrixWorldInverse).z).toBeLessThan(-nearClip);
+    const before = build.camera.position.clone();
+    build.orbit(0, 0, 1.4);
+    expect(build.camera.position.distanceTo(before)).toBeGreaterThan(0);
+});
+
+it('preserves the original Build view before selection, then fits the entire map after resize', () => {
+    const lens = perspective(1);
+    const build = new BuildCamera(lens);
+    build.open({ worldId: 'bay', mode: 'Build' });
+    expect(build.center.toArray()).toEqual([0, 0, 3]);
+    expect(lens.position.distanceTo(build.center)).toBeCloseTo(15);
+    build.focus(undefined);
+    lens.aspect = 0.35;
+    lens.updateProjectionMatrix();
+    build.resize();
+    for (const x of [-18, 18]) {
+        for (const z of [-42, 18]) {
+            const point = new THREE.Vector3(x, 0, z).project(lens);
+            expect(Math.max(Math.abs(point.x), Math.abs(point.y), Math.abs(point.z))).toBeLessThan(1);
+        }
+    }
+});
+
+it('frames the entire group when placing, rotating, resizing and refocusing on a phone', () => {
+    const build = new BuildCamera(perspective(.65), tab());
+    for (const turns of [0, 1]) {
+        const anchor = { ...item, turns, scale: turns ? .5 : 1 };
+        const other = { ...anchor, id: 'other', x: turns ? 2 : 12, z: turns ? -1 : 4 };
+        build.open({ worldId: world.id, mode: 'Build', purpose: 'placement', item: anchor, companions: [{ item: other, floor: 3 }] });
+        for (const focus of [false, true]) {
+            if (focus) {
+                build.focus(anchor);
+            }
+            for (const member of [anchor, other]) {
+                for (const sign of [-1, 1]) {
+                    const point = new THREE.Vector3(member.x + (turns ? .1 : 1.6) * sign, member === anchor ? 0 : 4, member.z + (turns ? .8 : .2) * sign)
+                        .project(build.camera);
+                    expect(Math.abs(point.x)).toBeLessThan(1);
+                    expect(Math.abs(point.y)).toBeLessThan(1);
+                }
+            }
+        }
+    }
+});

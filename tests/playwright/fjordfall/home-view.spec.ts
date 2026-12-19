@@ -1,0 +1,167 @@
+import { expect, test } from '@playwright/test';
+
+import { button, drawBoot, picture, worldFile } from './studio-controls.ts';
+
+test('a world keeps its own landmark and private portrait offline, even beside a namesake', async ({ page, context }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/#studio');
+    await button(page, 'Draw mine').click();
+    await drawBoot(page);
+    for (const name of ['Wake up', 'Save to album', 'Back to editing', 'Keep movement', 'Place in world', 'Place']) {
+        await button(page, name).click();
+    }
+    const { world } = await worldFile(page);
+    await button(page, 'Home').click();
+    const edit = button(page, 'My view of home');
+    const resume = button(page, 'Continue');
+    await picture(page, 'before-choice');
+    await expect(edit).toBeInViewport({ ratio: 1, timeout: 2500 });
+    await edit.click();
+    const landmark = world.objects[0].name;
+    await button(page, landmark).click();
+    await button(page, 'Postcard 1').click();
+    await picture(page, 'choose');
+    await button(page, 'Use on Continue').click();
+    await expect(resume).toContainText(landmark);
+    await expect(resume.getByRole('img')).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 568, height: 320 });
+    await expect(edit).toBeInViewport({ ratio: 1 });
+    await expect(resume).toBeInViewport({ ratio: 1 });
+    await picture(page, 'portrait-landscape');
+    await page.setViewportSize({ width: 320, height: 568 });
+    await resume.click();
+    expect((await worldFile(page)).world).toEqual(world);
+    await button(page, 'New world').click();
+    await button(page, 'Try the trout').click();
+    await button(page, 'Worlds').click();
+    const title = page.getByRole('textbox', { name: 'Name', exact: true });
+    await title.fill(world.name);
+    await title.blur();
+    await button(page, 'Home').click();
+    await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+    });
+    await context.setOffline(true);
+    await page.reload();
+    const projects = page.getByRole('region', { name: 'Recent projects' }).getByRole('button');
+    await expect(projects).toHaveCount(2);
+    await expect(projects.last().getByAltText('Home portrait')).toBeVisible();
+    await expect(projects.first().getByAltText('Home portrait')).toHaveCount(0);
+    await expect(resume).not.toContainText(landmark);
+    await picture(page, 'namesakes');
+    for (
+        const name of [
+            'Continue',
+            'Wake up',
+            'My Fjordfall Album',
+            'Delete postcard',
+            'Confirm delete',
+            'Back to editing',
+            'Back to drawing',
+            'Worlds',
+            'Home'
+        ]
+    ) {
+        await button(page, name).click();
+    }
+    await projects.last().click();
+    await button(page, 'Worlds').click();
+    await button(page, 'Home').click();
+    await expect(resume).toContainText(landmark);
+    await expect(resume.getByAltText('Home portrait')).toHaveCount(0);
+    await expect(resume.locator('svg')).toBeInViewport({ ratio: 1 });
+    await picture(page, 'fallback');
+    await edit.click();
+    await button(page, 'Automatic').click();
+    await button(page, 'Use on Continue').click();
+    await expect(resume).not.toContainText(landmark);
+});
+
+test('a missing landmark falls back to the world and a fresh choice', async ({ page }) => {
+    await page.goto('/#studio');
+    for (
+        const name of [
+            'Try the trout',
+            'Make 3D',
+            'Place in world',
+            'Place',
+            'Worlds',
+            'Home',
+            'My view of home',
+            'Creation 1',
+            'Use on Continue'
+        ]
+    ) {
+        await button(page, name).click();
+    }
+    const resume = button(page, 'Continue');
+    await expect(resume).toContainText('Creation 1');
+    await resume.click();
+    await button(page, 'Shape').click();
+    await button(page, 'Delete').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await button(page, 'Worlds').click();
+    await button(page, 'Home').click();
+    await button(page, 'My view of home').click();
+    await expect(button(page, 'Automatic')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Close').click();
+    await expect(resume).not.toContainText('Creation 1');
+    await expect(resume).toBeEnabled();
+});
+
+test('an unavailable album cannot erase a portrait while changing the landmark', async ({ page }) => {
+    await page.addInitScript(() => {
+        const open = IDBFactory.prototype.open;
+        IDBFactory.prototype.open = function (name, version) {
+            if (name.includes('fjordfall-album')) {
+                throw Error('Unavailable');
+            }
+            return open.call(this, name, version);
+        };
+    });
+    await page.goto('/#studio');
+    for (const name of ['Try the trout', 'Worlds', 'Home', 'My view of home']) {
+        await button(page, name).click();
+    }
+    await expect(page.getByRole('alert')).toContainText('Cannot access this album');
+    await expect(button(page, 'Use on Continue')).toBeDisabled({ timeout: 1500 });
+    await button(page, 'Close').click();
+    await expect(button(page, 'Continue')).toBeEnabled();
+});
+
+test('opening the editor retries a portrait the home screen could not load', async ({ page }) => {
+    await page.goto('/#studio');
+    for (
+        const name of [
+            'Try the trout',
+            'Wake up',
+            'Save to album',
+            'Back to editing',
+            'Back to drawing',
+            'Worlds',
+            'Home',
+            'My view of home',
+            'Postcard 1',
+            'Use on Continue'
+        ]
+    ) {
+        await button(page, name).click();
+    }
+    const resume = button(page, 'Continue');
+    await expect(resume.getByAltText('Home portrait')).toBeVisible();
+    await page.addInitScript(() => {
+        const open = IDBFactory.prototype.open;
+        IDBFactory.prototype.open = function (name, version) {
+            if (name.includes('fjordfall-album')) {
+                IDBFactory.prototype.open = open;
+                throw Error('Unavailable once');
+            }
+            return open.call(this, name, version);
+        };
+    });
+    await page.reload();
+    await button(page, 'My view of home').click();
+    await expect(button(page, 'Postcard 1')).toHaveAttribute('aria-pressed', 'true', { timeout: 2500 });
+    await button(page, 'Use on Continue').click();
+    await expect(resume.getByAltText('Home portrait')).toBeVisible();
+});

@@ -1,0 +1,115 @@
+.studio.workshop > .workshop-panel.outline-tools {
+    padding-block: 4px;
+    gap: 4px;
+}
+.outline-tools .workshop-tools:not([hidden]) {
+    gap: 4px;
+    padding-block: 4px;
+}
+.outline-tools > .row { align-items: stretch; }
+.outline-tools .row > button {
+    flex: 1;
+    padding-inline: 4px;
+    line-height: 1.15;
+}
+.outline-tools strong { color: var(--mint); font-size: 14px; }
+.outline-angles {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.outline-angles > div {
+    flex: 1.55;
+    text-align: center;
+    background: #435565;
+    color: white;
+    border-radius: 8px;
+    padding: 2px;
+    font-size: 13px;
+}
+.outline-angles canvas {
+    position: static;
+    width: 100%;
+    height: 68px;
+    object-fit: contain;
+}
+.outline-tools .outline-angles button {
+    flex: 1;
+    padding: 2px;
+    font-size: 14px;
+}
+@media (orientation: portrait) and (max-height: 700px) {
+    .studio.workshop > .workshop-panel.outline-tools { max-height: 56dvh; }
+    .outline-angles canvas { height: 52px; }
+}
+.outline-tools input[type=range] { width: 0; }
+.outline-map {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    align-items: center;
+    gap: 8px;
+}
+.outline-map > svg {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    cursor: pointer;
+    background: #667684;
+    border-radius: 6px;
+    touch-action: manipulation;
+}
+.outline-map > div { display: grid; grid-template-columns: minmax(0,1fr); gap: 4px; }
+.outline-map select { height: 44px; font-size: 14px; padding-inline: 4px; }
+.outline-map label > span { width: 26px; height: 26px; flex: none; border: 1px solid currentColor; border-radius: 50%; }
+.outline-map label select { flex: 1; }
+.outline-tools .outline-map .row { flex-wrap: nowrap; font-size: 14px; }
+.thickness-selection {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) minmax(110px, 34%);
+    align-items: center;
+    gap: 8px;
+}
+.thickness-selection > div:first-child {
+    position: relative;
+    height: clamp(140px, 22dvh, 260px);
+    border-radius: 10px;
+    background: #253747;
+}
+.thickness-selection canvas:focus-visible {
+    outline: 3px solid #ffb751;
+    outline-offset: -3px;
+}
+.thickness-selection > div:last-child { display: grid; text-align: center; gap: 8px; }
+.thickness-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(48px, 1fr));
+    gap: 4px;
+}
+.thickness-options button { min-height: 44px; padding: 2px; font-size: 13px; }
+.outline-profiles {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+}
+.outline-profiles:has(:nth-child(7)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.outline-profiles button {
+    flex-direction: column;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 3px;
+    gap: 2px;
+    font-size: 13px;
+    line-height: 1.15;
+}
+.outline-profiles canvas {
+    position: static;
+    pointer-events: none;
+    width: min(100%, 80px);
+    height: auto;
+    border-radius: 4px;
+    background: #435565;
+}
+.outline-profiles button[aria-pressed=true] { box-shadow: inset 0 0 0 1px currentColor; }
+.outline-profiles button:focus-visible { outline-offset: -3px; }
+.toy-choices button:nth-child(2) canvas { background: #704962; }
+.toy-choices button:nth-child(3) canvas { background: #365955; }

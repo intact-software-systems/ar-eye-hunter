@@ -1,0 +1,145 @@
+import {
+    useId,
+    useLayoutEffect,
+    useRef,
+    useState
+} from 'react';
+
+import type { Studio } from '../../world/studio.ts';
+import type { LibraryActions } from '../library-panel.tsx';
+import { type LibraryVersion } from '../library-version.ts';
+import type { WorkingDraft } from '../working-drafts.ts';
+import { copyWorld } from './copy-world.ts';
+import { externalReferences, requiresLinks } from './external-references.ts';
+
+interface UseCopyProps {
+    readonly draftLabel?: string;
+    readonly entry: LibraryVersion | WorkingDraft;
+    readonly actions: Pick<LibraryActions, 'studio' | 'message' | 'close' | 'cardNotice'>;
+    readonly locked: boolean;
+}
+
+export function UseCopy(props: UseCopyProps) {
+    const { entry, actions } = props;
+    const [links, setLinks] = useState(new Map<string, string>());
+    const missing = externalReferences(entry.world);
+    function link(id: string, value: string) {
+        const next = new Map(links);
+        for (const key of next.keys()) {
+            if (key.startsWith(id + '/')) {
+                next.delete(key);
+            }
+        }
+        next.set(id, value);
+        setLinks(next);
+    }
+    return (
+        <>
+            {missing.length > 0 && (
+                <small>Choose object to reconnect each missing link. Linked actions stay disabled until then.</small>
+            )}
+            {missing.map((ref) => (
+                <label key={ref}>
+                    Choose {ref.includes('/') ? 'clip' : 'target'} · {ref}
+                    <select value={links.get(ref) ?? ''} onChange={(event) => link(ref, event.target.value)}>
+                        <option value="">Select…</option>
+                        {targets(actions.studio, ref, links).map((target) => (
+                            <option key={target.id} value={target.id}>{target.name}</option>
+                        ))}
+                    </select>
+                </label>
+            ))}
+            <CopyActions {...props} links={links} />
+        </>
+    );
+}
+
+function CopyActions({ entry, actions, locked, draftLabel, links }: UseCopyProps & {
+    readonly links: ReadonlyMap<string, string>;
+}) {
+    const { studio, close, message, cardNotice } = actions;
+    const cardId = useId();
+    const view = studio.snapshot();
+    const privateCopy = !studio.room && view.mode !== 'Play' &&
+        (entry.kind === 'Draft' || entry.kind === 'Creation' || entry.kind === 'Autosave');
+    const disabled = locked || requiresLinks(entry.world, links);
+
+    function open(action: 'Play' | 'Edit') {
+        const issue = action === 'Play' ? studio.playLibraryCopy(entry, links) : studio.openDraftCopy(entry, links);
+        if (issue) {
+            message(issue, cardId);
+        }
+        else if (action === 'Edit') {
+            close();
+        }
+    }
+    return (
+        <div className="library-actions">
+            {privateCopy && (
+                <>
+                    <button className="primary" disabled={disabled || view.draftSaving} onClick={() => open('Play')}>
+                        Play
+                    </button>
+                    <button disabled={disabled} onClick={() => open('Edit')}>
+                        {entry.kind === 'Autosave' ? 'Edit autosaved copy' : 'Edit a copy'}
+                    </button>
+                </>
+            )}
+            {entry.kind !== 'Autosave' && (
+                <button
+                    className={privateCopy ? undefined : 'primary'}
+                    disabled={disabled}
+                    onClick={() => placeCopy(entry, actions, links)}
+                >
+                    {entry.kind === 'Draft'
+                        ? draftLabel ?? 'Place draft copy'
+                        : entry.kind === 'Creation' || entry.kind === 'Collection'
+                        ? 'Place a copy'
+                        : 'Open a copy'}
+                </button>
+            )}
+            {cardNotice?.cardId === cardId && <CopyAlert notice={cardNotice} />}
+        </div>
+    );
+}
+
+function CopyAlert({ notice }: { readonly notice: NonNullable<LibraryActions['cardNotice']>; }) {
+    const alert = useRef<HTMLParagraphElement>(null);
+    useLayoutEffect(() => {
+        alert.current?.scrollIntoView({ block: 'nearest' });
+    }, [notice]);
+    return <p ref={alert} role="alert">{notice.text}</p>;
+}
+
+function placeCopy(entry: LibraryVersion, actions: UseCopyProps['actions'], links: ReadonlyMap<string, string>) {
+    const { studio, close, message } = actions;
+    const result = copyWorld(entry.world, links, () => studio.nextId());
+    if (!result.right) {
+        message(result.left!);
+        return;
+    }
+    if (entry.kind === 'Collection' || entry.kind === 'Creation' || entry.kind === 'Draft') {
+        if (entry.kind === 'Collection') {
+            studio.beginCollection(result.right.objects);
+        }
+        else {
+            studio.beginCopy({ ...result.right.objects[0], libraryVersion: entry.id });
+        }
+        if (!studio.snapshot().pending) {
+            message(studio.snapshot().notice);
+            return;
+        }
+    }
+    else {
+        void studio.files.switchWorld(result.right);
+    }
+    close();
+}
+
+function targets(studio: Studio, ref: string, links: Map<string, string>) {
+    const objects = studio.snapshot().world.objects;
+    if (!ref.includes('/')) {
+        return objects;
+    }
+    return objects.find((item) => item.id === links.get(ref.split('/')[0]))?.parts?.filter((part) => part.clip) ?? [];
+}

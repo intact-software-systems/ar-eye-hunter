@@ -1,0 +1,78 @@
+.logic-block {
+    --edge: #65c7ec;
+    position: relative;
+    min-width: 0;
+}
+
+.logic-block:first-child { --edge: #60edc3; }
+.logic-block:nth-child(2) { --edge: #ffbc62; }
+
+.logic-block > button {
+    text-align: left;
+    justify-content: flex-start;
+    overflow-wrap: anywhere;
+    width: 100%;
+    border-left: 5px solid var(--edge);
+    padding-right: 30px;
+    scroll-margin-top: 52px;
+}
+
+.logic-block > button > span {
+    position: absolute;
+    right: 12px;
+}
+
+.logic-block > button[aria-expanded=true] { border-color: var(--edge); }
+
+.logic-block + .logic-block::before {
+    content: '';
+    position: absolute;
+    left: 18px;
+    top: -12px;
+    height: 12px;
+    border-left: 3px solid var(--edge);
+}
+
+.logic-fields {
+    display: grid;
+    gap: 10px;
+    padding: 10px 0;
+}
+.logic-fields :is(input, select) { min-width: 0; max-width: 65%; }
+.logic-fields .targets input { max-width: 100%; }
+
+/* Keep the 44px confirmation and 8px gap above the focused search field. */
+.rules .targets input { scroll-margin-top: 52px; }
+
+.switch-editor label { justify-content:flex-start; min-height:44px; padding:6px 8px; gap:10px; border:1px solid var(--line); border-radius:12px; overflow-wrap:anywhere; }
+.switch-editor label:has(input:checked) { border-color:var(--mint); background:#24564f; }
+.switch-editor input[type=checkbox] { flex:none; width:20px; height:20px; accent-color:var(--mint); }
+
+.rules label:has(> strong + select) {
+    flex-wrap: wrap;
+}
+
+.rules label > strong {
+    flex: 1 0 4em;
+    color: var(--mint);
+    white-space: nowrap;
+}
+
+.rules label > strong small {
+    display: block;
+    color: var(--soft);
+    font-weight: normal;
+}
+
+.rules label > strong + select {
+    min-width: 0;
+    max-width: 100%;
+    flex: 1 1 max(65%, calc(10.5em + 44px));
+}
+
+.rules .target-hint {
+    padding: 8px;
+    border-left: 4px solid #ffbc62;
+    background: var(--ui-selected, #122f32);
+    border-radius: 8px;
+}

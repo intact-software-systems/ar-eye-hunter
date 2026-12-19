@@ -1,0 +1,31 @@
+.terrain-editor, .terrain-editor > section, .generation section {
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    gap:8px;
+}
+.terrain-editor > section:not(:first-child), .generation section + section {
+    border-top:1px solid var(--line);
+    padding-top:12px;
+}
+.terrain-editor > section > h2 {font-size:var(--editor-title);margin:0;}
+.terrain-editor label {justify-content:space-between;}
+.terrain-editor select {
+    appearance:none;
+    height:44px;
+    width:58%;
+    padding:4px 24px 4px 8px;
+    background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);
+    background-position:right 14px center,right 8px center;
+    background-size:6px 6px;
+    background-repeat:no-repeat;
+}
+.brush-actions {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;}
+.brush-actions select {width:100%;}
+.inspector .brush-actions button {padding-inline:8px;}
+.terrain-editor .row label {flex:1;min-width:0;}
+.terrain-editor .row input {width:100%;min-width:44px;}
+.terrain-editor .seed-control label {display:grid;grid-template-columns:auto minmax(0,1fr);}
+.terrain-preview canvas {position:static;width:100%;height:auto;max-height:38dvh;object-fit:contain;image-rendering:pixelated;}
+.terrain-preview .row {position:sticky;bottom:0;background:var(--panel);}
+
+.landscape-actions > button {flex:1;}

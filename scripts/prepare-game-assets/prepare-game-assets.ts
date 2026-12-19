@@ -136,7 +136,7 @@ async function writeStagedAsset(
         if (heightMetres <= 0) {
             return Either.ofLeft(`bounds actual ${heightMetres} m, expected positive height for LOD projection`);
         }
-        const prepared = await optimizeAsset(asset.right.glb, description.right, selected.budget);
+        const prepared = await optimizeAsset(asset.right.glb, description.right, selected);
         if (!prepared.right) {
             return Either.ofLeft(`export ${prepared.left}`);
         }

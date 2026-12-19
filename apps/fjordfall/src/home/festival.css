@@ -1,0 +1,7 @@
+.world-choices.festival {display:grid;gap:8px;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere;}
+.festival .row button,.festival button {flex:1;align-items:center;justify-content:center;padding:5px;}
+.festival summary,.festival label {line-height:44px;}
+.festival select,.festival input {width:100%;min-height:44px;}
+.festival-stage {display:flex;height:clamp(84px,20dvh,166px);overflow:hidden;border-radius:14px;background:radial-gradient(ellipse at 50% 70%,#456294,#211b48);}
+.festival-stage canvas {position:static;min-width:0;flex:1;height:100%;max-height:none;object-fit:contain;}
+.festival select {appearance:none;height:44px;padding-inline:10px;font-size:16px;}

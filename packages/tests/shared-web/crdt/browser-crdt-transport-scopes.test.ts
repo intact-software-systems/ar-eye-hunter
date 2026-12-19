@@ -3,15 +3,17 @@
 import '../../setup-browser-indexeddb.ts';
 
 import { RALLAR_CRDT_CATCH_UP_REQUEST_TYPE_ID, rallarCrdtBatch } from '@shared/crdt/mod.ts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { createTransportDocument, FakeCrdtTransportNetwork } from './rallar-crdt-test-runtime.ts';
 
 describe('the audience of a CRDT document\'s WS sends', () => {
     it('sends an app document to the sender\'s world and a room document to its room', async () => {
         const network = new FakeCrdtTransportNetwork();
+        const sent = vi.spyOn(network, 'send');
         const app = await createTransportDocument({ replicaId: 'tab-a', network, transport: 'ws', scope: { kind: 'app' } });
         await app.applyLocal(rallarCrdtBatch([{ kind: 'map.set', path: [], key: 'title', value: 'App title' }]));
+        expect(sent.mock.calls.at(-1)?.[2].contextId).toBe('rallar-test');
         const appScopes = network.sentScopes('ws');
         const room = await createTransportDocument({ replicaId: 'tab-b', network, transport: 'ws' });
         await room.applyLocal(rallarCrdtBatch([{ kind: 'map.set', path: [], key: 'title', value: 'Room title' }]));

@@ -1,0 +1,53 @@
+.play-options.drawing-form label {
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.play-options.drawing-form select {
+    width: 100%;
+}
+
+.drawing-form .drawing-source svg {
+    width: clamp(88px, 16dvh, 132px);
+    height: clamp(88px, 16dvh, 132px);
+}
+
+.play-tools:empty {
+    display: none;
+}
+
+.play-tools > :only-child,
+.play-tools > button:first-child:nth-last-child(2):has(+ dialog) {
+    grid-column: 1 / -1;
+}
+
+.play-options .play-reset {
+    align-self: flex-end;
+}
+
+@media (max-width: 380px) {
+    .play-options .play-mute {
+        min-width: 48px;
+    }
+
+    .play-options .play-mute span {
+        display: none;
+    }
+}
+
+@media (orientation:landscape) and (max-height:380px) {
+    .play dialog.play-options[open]:has(.play-reset) {
+        width:min(96vw,560px);
+        max-width:96vw;
+        gap:3px;
+        padding:5px;
+    }
+    .play .play-options:has(.play-reset) button,
+    .play .play-options:has(.play-reset) select {
+        min-height:44px;
+        height:44px;
+        padding-block:2px;
+    }
+    .play .play-options .play-tools { grid-template-columns:repeat(auto-fit,minmax(103px,1fr)); }
+    .play-tools button {font-size:14px;}
+}

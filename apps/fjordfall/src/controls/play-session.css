@@ -1,0 +1,585 @@
+.hud.top:has(.trial-instruction) {
+    flex-wrap: wrap;
+    max-width: min(34rem, calc(100% - 16px));
+    z-index: 2;
+}
+
+.trial-instruction {
+    flex-basis: 100%;
+    text-align: center;
+    color: var(--mint);
+    padding: 2px 6px;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+}
+
+@media (max-width: 540px) {
+    .hud.top:has(.trial-instruction) strong {
+        order: 1;
+        flex-basis: 100%;
+        text-align: center;
+    }
+
+    .trial-instruction {
+        order: 2;
+        font-size: 14px;
+    }
+}
+
+.hud.top button.primary {
+    background: var(--ui-primary, var(--mint));
+}
+
+.vehicle-tools {
+    display: contents;
+}
+
+.hud.bottom > strong, .speed {
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    white-space: nowrap;
+    background: var(--ui-panel, #101821de);
+    border-radius: 10px;
+}
+
+.play .hud.bottom {
+    padding: 0;
+    gap: 4px;
+    background: transparent;
+    box-shadow: none;
+    justify-content: flex-end;
+    bottom: max(12px, env(safe-area-inset-bottom));
+}
+
+.play .hud.bottom > button:not(:hover),
+.play .hud.bottom :is(.pedals, .vehicle-tools) > button:not(:hover),
+.play .hud.swim-actions > button:not(:hover) {
+    background: var(--ui-control, #101f2eea);
+}
+
+.hud.bottom .control-label {
+    overflow-wrap: anywhere;
+}
+
+.compact-action {
+    display: none;
+}
+
+@media (pointer: coarse), (max-width: 900px) {
+    .play .hud.driving {
+        display: grid;
+        grid-template-columns: repeat(2, var(--action-size));
+        right: max(8px, env(safe-area-inset-right));
+        row-gap: 4px;
+    }
+
+    .driving .pedals {
+        display: contents;
+    }
+
+    .play .driving :is(.pedals, .vehicle-tools) button, .play .driving > button {
+        padding: 0;
+        font-size: 12px;
+        line-height: 1.1;
+    }
+
+    .driving .control-label {
+        display: none;
+    }
+
+    .driving .compact-action {
+        display: grid;
+        justify-items: center;
+        overflow-wrap: anywhere;
+        min-width: 0;
+    }
+
+    .driving > button:last-child {
+        order: -1;
+    }
+
+    .driving .vehicle-tools button {
+        order: -2;
+    }
+
+    .play .hud.driving:has(.cargo-action) {
+        grid-template-columns: repeat(2, max(52px, var(--action-size)));
+    }
+
+    .play .hud.driving > button.cargo-action {
+        background: #ffda86;
+        color: #102532;
+    }
+
+    .driving .cargo-action .compact-action {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+    }
+
+    .play .driving :is(.pedals button, [aria-label="Ascend"], [aria-label="Descend"]) {
+        border-color: var(--mint);
+        color: var(--mint);
+    }
+
+    .play .driving .pedals button:first-child:not(:hover) {
+        background: var(--ui-primary, var(--mint));
+        color: #082921;
+    }
+
+    .play .hud .speed {
+        position: fixed;
+        pointer-events: none;
+        bottom: 32px;
+        left: calc(22px + var(--stick-size) / 2);
+        transform: translateX(-50%);
+        padding: 0 4px;
+        font-size: 12px;
+        line-height: 16px;
+    }
+
+    [data-hand="left"] .play .hud .speed {
+        left: auto;
+        right: calc(22px + var(--stick-size) / 2);
+        transform: translateX(50%);
+    }
+
+    [data-hand="left"] .play .hud.bottom {
+        justify-content: flex-start;
+    }
+}
+
+.play .hud.swim-actions {
+    top: max(60px, calc(env(safe-area-inset-top) + 52px));
+    right: max(8px, env(safe-area-inset-right));
+    gap: 4px;
+    padding: 0;
+    max-width: calc(100% - 16px);
+    background: transparent;
+    box-shadow: none;
+}
+
+.hud.swim-actions > button {
+    padding: 4px 8px;
+    line-height: 1.15;
+}
+
+@media (max-width: 700px) {
+    .play .hud.swim-actions {
+        font-size: 13px;
+    }
+
+    .hud.swim-actions > button {
+        padding: 2px;
+    }
+}
+
+@media (orientation: landscape) {
+    .play:has(.hud.bottom:not(.driving)) .play-status {
+        /* Leave room for two 44px action rows and their gaps. */
+        bottom: max(24%, 112px, calc(env(safe-area-inset-bottom) + 100px));
+    }
+
+    .play .hud.swim-actions {
+        right: 50%;
+        transform: translateX(50%);
+        top: max(8px, env(safe-area-inset-top));
+        max-width: calc(100% - 240px);
+    }
+}
+
+@media (orientation: landscape) and (max-width: 700px) {
+    .play .hud.swim-actions {
+        top: max(60px, calc(env(safe-area-inset-top) + 52px));
+        right: max(8px, env(safe-area-inset-right));
+        transform: none;
+        max-width: calc(100% - 16px);
+    }
+}
+
+.hud.portal-actions {
+    top: 22%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100% - 24px);
+}
+.hud.portal-actions button {overflow-wrap:anywhere;}
+.hud.portal-actions button.primary {background: var(--ui-primary, var(--mint));}
+
+.cargo-prompt {
+    overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse), (max-width: 900px) {
+    .play:has(.driving):not(:has(.game-score)) .play-status,
+    .play:has(.cargo-action) .play-status {
+        top: max(60px, calc(env(safe-area-inset-top) + 52px));
+        bottom: auto;
+        padding: 4px 8px;
+        width: max-content;
+        max-width: calc(100% - 16px);
+        overflow-wrap: anywhere;
+        font-size: 14px;
+    }
+}
+
+.play-status button {
+    pointer-events: auto;
+}
+
+@media (max-width: 1040px) {
+    .play-readouts:has(.game-score):has(.play-guidance > *) {
+        position: absolute;
+        top: 78px;
+        inset-inline: 12px;
+        display: flex;
+        flex-direction: row-reverse;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 8px;
+        pointer-events: none;
+    }
+    .play-readouts:has(.game-score):has(.play-guidance > *) > * {
+        position: static;
+        transform: none;
+        min-width: 0;
+    }
+    .play-readouts .game-score { pointer-events: auto; }
+}
+@media (max-width: 600px) {
+    .play-readouts:has(.game-score):has(.play-guidance > *) {
+        flex-direction: column-reverse;
+        align-items: center;
+    }
+    .play-readouts .game-score { max-height: calc(100dvh - 152px); }
+}
+
+.play-readouts .adventure-score {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 10px;
+    font-size: 14px;
+    line-height: 1.25;
+    max-height: none;
+    overflow-wrap: anywhere;
+}
+
+.adventure-score [role=status] > div > svg {
+    display: block;
+    width: 116px;
+    height: auto;
+}
+
+.adventure-score summary > span:not(.companion-guide) {
+    margin-inline-start: 4px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.adventure-score summary {
+    display: list-item;
+    padding: 4px;
+}
+
+.adventure-score button.primary {
+    white-space: nowrap;
+    background: var(--ui-primary, var(--mint));
+}
+
+.companion-guide { display: block; padding: 4px; border-top: 1px solid #ffffff38; font-variant-numeric: tabular-nums; }
+.companion-guide b { display: inline-block; color: #ffda86; max-width: 10ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+
+.play-readouts .adventure-score:has(details) {
+    top: max(8px, env(safe-area-inset-top));
+    right: 50%;
+    transform: translateX(50%);
+    padding: 0;
+    width: max-content;
+    max-width: min(380px, 50%);
+}
+
+.adventure-score details[open] {
+    padding: 4px;
+}
+
+@media (max-width: 700px), (max-height: 600px) {
+    .play-readouts .adventure-score:has(details) {
+        right: max(8px, env(safe-area-inset-right));
+        transform: none;
+        max-width: 156px;
+        font-size: 13px;
+    }
+
+    .play:has(.play-navigation:not(:empty)) .play-readouts .adventure-score:has(details) {
+        right: 64px;
+        max-width: 144px;
+        font-size: 12px;
+    }
+
+    .play:has(.open-map) .play-readouts .adventure-score:has(details:not([open])) {
+        max-width: 72px;
+    }
+
+    .play:has(.play-navigation:not(:empty)) .play-readouts .adventure-score:has(.companion-guide) {
+        max-width: 136px;
+    }
+
+    .adventure-score:has(.companion-guide) summary,
+    .play:has(.open-map) .adventure-score summary {
+        line-height: 1;
+        padding: 1px;
+        letter-spacing: -.2px;
+    }
+
+    .companion-guide {
+        padding: 0;
+    }
+
+    .adventure-score summary {
+        padding: 2px;
+        line-height: 1.15;
+    }
+}
+
+@media (max-width: 540px) and (orientation: landscape) {
+    .play:has(.play-navigation:not(:empty)) .play-readouts .adventure-score:has(.companion-guide) {
+        top: max(56px, calc(env(safe-area-inset-top) + 48px));
+        right: max(8px, env(safe-area-inset-right));
+    }
+}
+
+.play .transform-action { display:flex; flex-direction:column; align-items:center; background:#102d43e6; color:white; border-radius:16px; padding-bottom:4px; position:absolute; right:14px; top:30%; z-index:1; box-shadow:0 3px 14px #05142370; }
+[data-hand="left"] .play .transform-action { right:auto; left:14px; }
+
+.hud.top .effect-button {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px 10px;
+    width: min(290px, calc(100vw - 24px));
+    padding: 7px 12px;
+    background: var(--ui-panel, #101821ed);
+    border-color: var(--mint);
+    font-variant-numeric: tabular-nums;
+}
+.effect-button span { color: var(--mint); grid-row: span 2; font-size: 14px; }
+.effect-button small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+
+@media (orientation: landscape) and (max-height: 440px) {
+    .play:has(.quick-build) .hud.top .effect-button {
+        left: 52px;
+        max-width: calc(100vw - 120px);
+    }
+}
+.world-effects { display: flex; flex-wrap: wrap; gap: 5px; }
+.inspector .world-effects button {
+    flex: 1 1 22%;
+    min-width: 0;
+    padding: 3px;
+    font-size: 14px;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+}
+
+.hud.top .crossing-button { width: min(320px, calc(100vw - 24px)); }
+.hud.top .crossing-button:disabled { opacity: 1; border-color: #ffda86; }
+.crossing-button:disabled span { color: #ffda86; }
+.crossing-button b { grid-column: 1 / -1; white-space: normal; overflow-wrap: anywhere; font-size: 13px; }
+
+.play .hud.top, .play .hud.play-navigation {
+    top: max(8px, env(safe-area-inset-top));
+    gap: 4px;
+    padding: 4px;
+    flex-wrap: wrap;
+}
+
+.play .hud.top {
+    left: max(8px, env(safe-area-inset-left));
+}
+
+.play .play-navigation {
+    right: max(8px, env(safe-area-inset-right));
+    justify-content: flex-end;
+    max-width: calc(100% - 184px);
+}
+
+.play-navigation:empty, .hud.top > [aria-label="Mute"] span {
+    display: none;
+}
+
+.play .hud.play-navigation button {
+    padding: 4px;
+}
+
+.play .hud.top:has([aria-label="Play menu"]),
+.play .hud.play-navigation {
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+.play .hud.top > button:is([aria-label="Play menu"], [aria-label="Edit world"]) {
+    padding: 4px;
+}
+
+.play .hud:is(.top, .play-navigation) > button:not(:hover, .primary) {
+    background: var(--ui-control, #101f2eea);
+}
+
+dialog.play-options[open] {
+    padding: 16px;
+    gap: 12px;
+    max-height: calc(100dvh - 24px);
+    text-align: left;
+    font-size: 16px;
+}
+
+@media (orientation: landscape) and (max-height: 380px) {
+    dialog.play-options[open] {
+        padding-block: 8px;
+        gap: 6px;
+    }
+}
+
+.play-options .row, .play-options label {
+    justify-content: space-between;
+}
+
+.play-options .row strong {
+    padding: 0;
+    font-size: 20px;
+}
+
+.play-tools {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.play .play-options button, .play-options select {
+    min-height: 48px;
+    padding: 8px;
+    touch-action: manipulation;
+    overflow-wrap: anywhere;
+}
+
+.play-options select {
+    width: 48%;
+    appearance: none;
+    height: 48px;
+    padding-right: 24px;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: right 14px center, right 8px center;
+    background-size: 6px 6px;
+    background-repeat: no-repeat;
+}
+
+@media (max-width: 700px) and (orientation: portrait) {
+    .play:has(.swim-actions) {
+        --shore-help-top: max(164px, 34%);
+    }
+
+    .swim-actions ~ .quick-build ~ .show-controls {
+        top: var(--shore-help-top);
+    }
+
+    .swim-actions ~ .quick-build:has(~ .show-controls) {
+        top: calc(var(--shore-help-top) - 48px);
+    }
+
+    .play .driving ~ :is(.key-hint, .show-controls) {
+        top: 26%;
+    }
+}
+
+@media (max-width: 380px) and (orientation: portrait) {
+    .driving:has([aria-label="Ascend"]) .vehicle-tools :is([aria-label="Camera"], [aria-label="Lights"]) {
+        position: fixed;
+        left: 8px;
+        bottom: calc(var(--stick-size) + 28px);
+    }
+
+    [data-hand="left"] .driving:has([aria-label="Ascend"]) .vehicle-tools :is([aria-label="Camera"], [aria-label="Lights"]) {
+        left: auto;
+        right: 8px;
+    }
+
+    .driving:has([aria-label="Ascend"]) .vehicle-tools [aria-label="Camera"] {
+        bottom: calc(var(--stick-size) + var(--action-size) + 32px);
+    }
+}
+
+.trial-instruction.cart-trial {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.cart-trial button {
+    flex: none;
+    pointer-events: auto;
+}
+
+.trial-instruction.machine-trial {
+    max-height: 20dvh;
+    overflow-y: auto;
+    pointer-events: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    padding: 4px 8px;
+}
+
+.play-readouts .adventure-score:has(.keep-crossing) {
+    gap: 6px;
+    overflow-wrap: normal;
+}
+
+.keep-crossing {
+    width: min(360px, 90vw);
+    max-height: 82dvh;
+    overflow: auto;
+    pointer-events: auto;
+}
+.keep-crossing[open] { display: grid; gap: 8px; }
+.keep-crossing p { margin: 4px 0; }
+
+.play .hud.bottom.loose-toy {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: min(192px, 58vw);
+}
+
+.play .hud.bottom.loose-toy button {
+    min-width: 0;
+    min-height: 44px;
+    padding: 4px;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.play .loose-toy > button:last-child {
+    grid-column: span 2;
+}
+
+.play .loose-toy .restore-tower {
+    grid-column: 1 / -1;
+}
+
+.play .loose-toy .control-label {
+    display: none;
+}
+
+.play .loose-toy .compact-action {
+    display: grid;
+    justify-items: center;
+}
+
+.play .hud.bottom.loose-toy > button.primary:not(:hover) {
+    background: var(--ui-primary, var(--mint));
+}

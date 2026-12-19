@@ -1,0 +1,40 @@
+.drawing > .swatches .paper-toggle {
+    flex: 0 0 44px;
+    min-height: 44px;
+    width: 44px;
+    padding: 0;
+    font-size: 12px;
+    background: #f6f0de;
+    color: #172330;
+}
+.drawing > .swatches .paper-toggle[aria-pressed=true] {
+    color: #f6f0de;
+    background: #172330;
+}
+@media (orientation: portrait) and (max-width: 520px) {
+    .drawing > .swatches:has(.paper-toggle) { gap: 2px; padding-inline: 0; }
+    .drawing > .swatches:has(.paper-toggle) select[aria-label=Material] {
+        min-width: 0;
+        width: 52px;
+        appearance: none;
+        padding: 1px;
+        font-size: 13px;
+        text-align: center;
+    }
+    .drawing > .swatches:has(.paper-toggle) .colour-strip { min-width: 176px; flex-basis: 176px; }
+}
+@media (orientation: portrait) and (max-width: 422px) {
+    .drawing > .swatches:has(.paper-toggle) { width: calc(100% + 12px); max-width: none; gap: 0; }
+    .drawing > .swatches:has(.paper-toggle) select[aria-label=Material] { width: 50px; }
+}
+@media (orientation: portrait) and (max-width: 375px) {
+    .drawing > .swatches:has(.brush-width):has(.paper-toggle) select:is(.brush-width,[aria-label=Material]) { width: 44px; appearance: none; padding: 1px; }
+    .drawing > .swatches:has(.brush-width) .colour-strip { min-width: 132px; flex-basis: 132px; }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+    .drawing > .swatches:has(.open-materials):has(.paper-toggle) { grid-template-columns: minmax(0,1fr) 44px 44px; }
+    .drawing > .swatches:has(.open-materials) .paper-toggle { grid-column: 3; grid-row: 1; }
+    .drawing > .swatches:has(.open-materials) select { min-width: 0; }
+    .drawing > .swatches:has(.brush-width):has(.paper-toggle) .paper-toggle { grid-column: 1; grid-row: 2; }
+    .drawing > .swatches:has(.brush-width):has(.paper-toggle) .colour-strip { margin-left: 48px; min-width: 132px; }
+}

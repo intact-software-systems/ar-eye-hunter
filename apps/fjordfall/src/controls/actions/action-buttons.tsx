@@ -1,0 +1,192 @@
+import {
+    ArrowDown,
+    ArrowUp,
+    Camera,
+    Lightbulb,
+    Megaphone,
+    MoveRight
+} from 'lucide-react';
+
+import { activeGait } from '../../abilities/travel-design.ts';
+import { actionLabelKey } from '../../play/action-label.ts';
+import { toyMoves } from '../../play/physics/loose-toys.ts';
+import type { WorldObject } from '../../world/fjord-world.ts';
+import type { PlayerInput } from '../input/player-input.ts';
+import type { Display } from '../use-play-session.ts';
+import { ContextActions, type QuickShape } from './context-actions.tsx';
+
+interface ActionButtonsProps {
+    readonly context?: { item: WorldObject; worldId: string; edit: () => void; shape?: QuickShape; };
+    readonly flight?: () => void;
+    readonly input: PlayerInput;
+    readonly hud: Display;
+    readonly occupied: WorldObject | undefined;
+}
+
+interface VehicleControls {
+    readonly flying: boolean;
+    readonly pedal: 'Forward' | 'Gas';
+}
+
+export function resolveVehicleControls(item: WorldObject | undefined): VehicleControls {
+    const flying = item?.abilities?.enabled.includes('Fly') === true;
+    return { flying, pedal: flying || (item && activeGait(item)) ? 'Forward' : 'Gas' };
+}
+
+export function ActionButtons(props: ActionButtonsProps) {
+    const { input, hud, flight } = props;
+    if (!input.view) {
+        return <AvatarActions {...props} />;
+    }
+    if (input.view === 'Fly') {
+        return (
+            <div className="hud bottom">
+                <strong aria-label="Flight height">{hud.flightHeight}</strong>
+                {actionButton(input, 'KeyR', 'Ascend')}
+                {actionButton(input, 'KeyQ', 'Descend')}
+                <button onClick={flight}>{input.winged ? 'Land at start' : 'Return to avatar'}</button>
+            </div>
+        );
+    }
+    if (input.view.mode === 'Follow') {
+        return null;
+    }
+    return (
+        <div className="hud bottom">
+            {actionButton(input, 'KeyQ', 'Dive')}
+            {actionButton(input, 'KeyR', 'Rise')}
+        </div>
+    );
+}
+
+function AvatarActions({ input, hud, occupied, flight, context }: ActionButtonsProps) {
+    const loose = hud.loose;
+    if (loose?.mode) {
+        return (
+            <div className="hud bottom loose-toy">
+                {loose.restore && <button className="restore-tower" onClick={loose.restore}>Undo tower</button>}
+                {toyMoves.map((mode) => (
+                    <button
+                        key={mode}
+                        aria-pressed={loose.mode === mode}
+                        onClick={() => loose.choose(mode)}
+                    >
+                        {mode}
+                    </button>
+                ))}
+                {actionButton(input, 'KeyC', 'Camera')}
+                <button className="primary" disabled={!loose.ready} onClick={loose.release}>
+                    {!loose.ready
+                        ? 'Find space'
+                        : loose.base
+                        ? 'Stack on ' + loose.base
+                        : loose.mode === 'Place'
+                        ? 'Place here'
+                        : loose.mode + ' now'}
+                </button>
+            </div>
+        );
+    }
+    const storageKey = context ? actionLabelKey(context.worldId, context.item) : '';
+    const vehicle = occupied?.abilities;
+    const { flying, pedal } = resolveVehicleControls(occupied);
+    const driving = hud.driving && !vehicle?.rideable;
+    const horn = vehicle?.horn !== false || occupied?.rules.some((rule) => rule.trigger === 'Honk input');
+    const lights = vehicle?.lights !== false || occupied?.rules.some((rule) => rule.trigger === 'Lights input');
+
+    return (
+        <div className={driving ? 'hud bottom driving' : 'hud bottom'}>
+            <div className="vehicle-tools">
+                {actionButton(input, 'KeyC', 'Camera')}
+                {driving && <strong className="speed">{hud.speed} km/h</strong>}
+                {driving && horn && actionButton(input, 'KeyH', hud.game?.hornLabel ?? 'Honk')}
+                {driving && lights && actionButton(input, 'KeyF', 'Lights')}
+            </div>
+            {loose?.undo && <button onClick={loose.undo}>Undo release</button>}
+            {flight && <button onClick={flight}>Free flight</button>}
+            {hud.whaleCabin && (
+                <button onClick={hud.whaleCabin.use}>
+                    {hud.whaleCabin.place === 'dock' ? 'Board cabin' : 'Return to shore'}
+                </button>
+            )}
+            {flying && <>{actionButton(input, 'KeyR', 'Ascend')}{actionButton(input, 'KeyQ', 'Descend')}</>}
+            {driving && (
+                <span className="pedals">
+                    {actionButton(input, 'KeyW', pedal)}
+                    {actionButton(input, 'KeyS', 'Brake')}
+                </span>
+            )}
+            {context
+                ? (
+                    <ContextActions
+                        key={storageKey}
+                        storageKey={storageKey}
+                        item={context.item}
+                        edit={context.edit}
+                        shape={context.shape}
+                        input={input}
+                        prompt={hud.prompt}
+                        primary={(label) => actionButton(input, 'KeyE', label)}
+                    />
+                )
+                : hud.prompt && actionButton(input, 'KeyE', hud.prompt)}
+        </div>
+    );
+}
+
+function compactAction(label: string) {
+    switch (label) {
+        case 'Camera':
+            return <Camera />;
+        case 'Honk':
+            return <Megaphone />;
+        case 'Lights':
+            return <Lightbulb />;
+        case 'Ascend':
+            return (
+                <>
+                    <ArrowUp />Up
+                </>
+            );
+        case 'Descend':
+            return (
+                <>
+                    <ArrowDown />Down
+                </>
+            );
+        case 'Forward':
+            return (
+                <>
+                    <MoveRight />Go
+                </>
+            );
+        default:
+            return label.split(' ', 1)[0];
+    }
+}
+
+function actionButton(input: PlayerInput, code: string, label: string) {
+    const cargo = code === 'KeyE' && /^(Grip|Deliver) /.test(label);
+    return (
+        <button
+            key={code}
+            className={cargo ? 'cargo-action' : undefined}
+            aria-label={label}
+            title={label}
+            onPointerDown={(event) => {
+                event.currentTarget.setPointerCapture(event.pointerId);
+                input.press(code, event.pointerId);
+            }}
+            onLostPointerCapture={(event) => input.release(code, event.pointerId)}
+            onClick={(event) => {
+                if (!event.detail) {
+                    input.activate(code);
+                }
+            }}
+        >
+            <kbd>{code.slice(-1)}</kbd>
+            <span className="control-label">{label}</span>
+            <span className="compact-action" aria-hidden="true">{cargo ? label : compactAction(label)}</span>
+        </button>
+    );
+}

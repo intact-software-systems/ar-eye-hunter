@@ -1,0 +1,232 @@
+import type { LibraryVersion } from '../library/library-version.ts';
+import type { WorkingDraft } from '../library/working-drafts.ts';
+import type { FjordWorld } from './fjord-world.ts';
+import { confirmPlacement, place } from './placement/confirm-placement.ts';
+import { preview } from './placement/preview.ts';
+import {
+    beginCollection,
+    beginCopy,
+    beginPlacement,
+    cancelPlacement,
+    placeAt
+} from './placement/start-placement.ts';
+import { saveRelease } from './release/save-release.ts';
+import { create, mode, prepareCreation } from './studio/creation-mode.ts';
+import { depth, resolveRevision } from './studio/drawing-revision.ts';
+import {
+    paint,
+    remove,
+    reshape,
+    sculpt,
+    update
+} from './studio/edit-blocks.ts';
+import {
+    applyChanges,
+    cancelEdit,
+    editCreation,
+    saveAsNew
+} from './studio/edit-creation.ts';
+import { commit, history, renameShoreFriend, shapeInPlay } from './studio/editor-history.ts';
+import { openDraftCopy, playLibraryCopy } from './studio/open-draft-copy.ts';
+import { outline } from './studio/outline-preview.ts';
+import {
+    join,
+    leave,
+    saveRoomCopy
+} from './studio/room-participation.ts';
+import {
+    finishTest,
+    group,
+    multi,
+    pickTarget,
+    select,
+    testGame,
+    tryObject,
+    ungroup
+} from './studio/selection-tools.ts';
+import { StudioSession } from './studio/studio-session.ts';
+import {
+    linkPortal,
+    travel,
+    visitCompanionHome
+} from './studio/world-travel.ts';
+import type { WorldLibrary } from './world-library.ts';
+
+export namespace Studio {
+    export interface Dependencies {
+        readonly library: WorldLibrary;
+        readonly nextId: () => string;
+    }
+}
+export class Studio {
+    private readonly session: StudioSession;
+    gridSnap = false;
+    // A shape trial temporarily unmounts the workshop. Only reopen the original draft's tools.
+    shapeTrial?: { readonly world: string; readonly draft: string; };
+    readonly subscribe;
+    readonly snapshot;
+    readonly companion;
+    readonly files;
+    readonly graphics;
+    readonly dispose;
+    readonly nextId;
+    readonly quality;
+    readonly message;
+    readonly takeRelease;
+    readonly drawTool;
+    readonly brush;
+    readonly dragBrush;
+    readonly ink;
+    readonly tool;
+    readonly terrainTool;
+    readonly partTool;
+    readonly join;
+    readonly saveRoomCopy;
+    readonly leave;
+    readonly pickTarget;
+    readonly select;
+    readonly multi;
+    readonly group;
+    readonly ungroup;
+    readonly tryObject;
+    readonly finishTest;
+    readonly linkPortal;
+    readonly travel;
+    readonly visitCompanionHome;
+    readonly mode;
+    readonly create;
+    readonly outline;
+    readonly saveRelease;
+    readonly commit;
+    readonly history;
+    readonly shapeInPlay;
+    readonly renameShoreFriend;
+    readonly update;
+    readonly reshape;
+    readonly paint;
+    readonly sculpt;
+    readonly remove;
+    readonly depth;
+    readonly resolveRevision;
+    readonly editCreation;
+    readonly cancelEdit;
+    readonly applyChanges;
+    readonly saveAsNew;
+    readonly beginCopy;
+    readonly beginCollection;
+    readonly beginPlacement;
+    readonly cancelPlacement;
+    readonly placeAt;
+    readonly preview;
+    readonly openDraftCopy;
+    readonly confirmPlacement;
+    readonly place;
+    constructor(dependencies: Studio.Dependencies) {
+        const session = new StudioSession(dependencies);
+        this.session = session;
+        this.subscribe = session.subscribe;
+        this.snapshot = session.snapshot;
+        this.companion = session.companion;
+        this.files = session.files;
+        this.graphics = session.graphics;
+        this.dispose = session.dispose.bind(session);
+        this.nextId = session.nextId.bind(session);
+        this.quality = session.quality.bind(session);
+        this.message = session.message.bind(session);
+        this.takeRelease = session.takeRelease.bind(session);
+        this.drawTool = session.drawTool.bind(session);
+        this.brush = session.brush.bind(session);
+        this.dragBrush = session.dragBrush.bind(session);
+        this.ink = session.ink.bind(session);
+        this.tool = session.tool.bind(session);
+        this.terrainTool = session.terrainTool.bind(session);
+        this.partTool = session.partTool.bind(session);
+        this.join = join.bind(undefined, session);
+        this.saveRoomCopy = saveRoomCopy.bind(undefined, session);
+        this.leave = leave.bind(undefined, session);
+        this.pickTarget = pickTarget.bind(undefined, session);
+        this.select = select.bind(undefined, session);
+        this.multi = multi.bind(undefined, session);
+        this.group = group.bind(undefined, session);
+        this.ungroup = ungroup.bind(undefined, session);
+        this.tryObject = tryObject.bind(undefined, session);
+        this.finishTest = finishTest.bind(undefined, session);
+        this.linkPortal = linkPortal.bind(undefined, session);
+        this.travel = travel.bind(undefined, session);
+        this.visitCompanionHome = visitCompanionHome.bind(undefined, session);
+        this.mode = mode.bind(undefined, session);
+        this.create = create.bind(undefined, session);
+        this.outline = outline.bind(undefined, session);
+        this.saveRelease = saveRelease.bind(undefined, session);
+        this.commit = commit.bind(undefined, session);
+        this.history = history.bind(undefined, session);
+        this.shapeInPlay = shapeInPlay.bind(undefined, session);
+        this.renameShoreFriend = renameShoreFriend.bind(undefined, session);
+        this.update = update.bind(undefined, session);
+        this.reshape = reshape.bind(undefined, session);
+        this.paint = paint.bind(undefined, session);
+        this.sculpt = sculpt.bind(undefined, session);
+        this.remove = remove.bind(undefined, session);
+        this.depth = depth.bind(undefined, session);
+        this.resolveRevision = resolveRevision.bind(undefined, session);
+        this.editCreation = editCreation.bind(undefined, session);
+        this.cancelEdit = cancelEdit.bind(undefined, session);
+        this.applyChanges = applyChanges.bind(undefined, session);
+        this.saveAsNew = saveAsNew.bind(undefined, session);
+        this.beginCopy = beginCopy.bind(undefined, session);
+        this.beginCollection = beginCollection.bind(undefined, session);
+        this.beginPlacement = beginPlacement.bind(undefined, session);
+        this.cancelPlacement = cancelPlacement.bind(undefined, session);
+        this.placeAt = placeAt.bind(undefined, session);
+        this.preview = preview.bind(undefined, session);
+        this.openDraftCopy = openDraftCopy.bind(undefined, session);
+        this.confirmPlacement = confirmPlacement.bind(undefined, session);
+        this.place = place.bind(undefined, session);
+    }
+    playLibraryCopy(entry: LibraryVersion | WorkingDraft, links: ReadonlyMap<string, string>) {
+        return playLibraryCopy(this.session, entry, links);
+    }
+    testGame(rehearsal?: FjordWorld) {
+        testGame(this.session, rehearsal);
+    }
+    retryWorkspace() {
+        const view = this.snapshot();
+        if (
+            view.draftSaveFailed && !view.draftSaving && !view.busy && view.status === 'Saved' && !this.room &&
+            !view.testing
+        ) {
+            this.session.saveWorkspace();
+            this.session.publish({});
+        }
+    }
+    get room() {
+        return this.session.room;
+    }
+    get roomCopyStatus() {
+        return this.session.roomCopyStatus;
+    }
+    get roomCopyNotice() {
+        return this.session.roomCopyNotice;
+    }
+    get selection() {
+        return this.session.selection;
+    }
+    get sketch() {
+        return this.session.sketch;
+    }
+    get canUndo() {
+        return this.session.canUndo;
+    }
+    get canRedo() {
+        return this.session.canRedo;
+    }
+    previewCreation() {
+        return prepareCreation(this.session, 'wake-preview');
+    }
+    get draftMatchesDrawing() {
+        return this.session.draftMatchesDrawing;
+    }
+    get savingPlacement() {
+        return this.session.savingPlacement;
+    }
+}

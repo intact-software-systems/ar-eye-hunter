@@ -1,0 +1,30 @@
+.turntable[open] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(120px, 1fr) auto;
+    padding: 10px;
+    width: min(96vw, 480px);
+    height: min(96dvh, 780px);
+    gap: 8px;
+}
+.turntable canvas {
+    position: static;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    border-radius: 12px;
+}
+.turntable-tools { display: grid; gap: 6px; min-width: 0; }
+.turntable-tools > .row { flex-wrap: nowrap; }
+.turntable-tools > .row > :is(select,input) { flex: 1; width: 0; min-height: 44px; }
+.turntable-tools > .row > select { appearance: none; height: 44px; }
+.library .turntable svg { width: 18px; height: 18px; }
+.library-portrait img { width: 88px; height: 88px; object-fit: contain; border-radius: 10px; }
+@media (orientation: landscape) and (max-height: 600px) {
+    .turntable[open] {
+        grid-template-columns: minmax(0, 1fr) minmax(230px, 40%);
+        grid-template-rows: minmax(0, 1fr);
+        width: min(96vw, 850px);
+    }
+    .turntable-tools { overflow: auto; }
+}

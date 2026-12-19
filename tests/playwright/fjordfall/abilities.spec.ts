@@ -1,0 +1,45 @@
+import { expect, test } from '@playwright/test';
+import { button, picture, place } from './studio-controls.ts';
+test('try, go back, keep and undo', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await place(page);
+    await picture(page, 'abilities');
+    await button(page, 'Drive').click();
+    await button(page, 'Try Drive').click();
+    await expect(button(page, 'Exit Creation 1')).toBeVisible();
+    await picture(page, 'testing');
+    await button(page, 'Back').click();
+    await button(page, 'Try Drive').click();
+    await button(page, 'Keep ability').click();
+    await expect(button(page, 'Drive')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Undo').click();
+    await expect(button(page, 'Drive')).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('audition a sound without saving it, then launch, change camera and land', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await place(page);
+    await button(page, 'Play sound').click();
+    await page.getByRole('combobox', { name: 'Sound', exact: true }).selectOption('Chime');
+    await button(page, 'Listen to Chime').click();
+    await button(page, 'Close settings').click();
+    await expect(button(page, 'Play sound')).toHaveAttribute('aria-pressed', 'false');
+    await button(page, 'Fly').click();
+    await button(page, 'Try Fly').click();
+    await expect(page.getByText(/R or Up.*Q or Down/)).toBeVisible({ timeout: 1500 });
+    await expect(button(page, 'Exit Creation 1')).toBeVisible();
+    await page.keyboard.down('r');
+    await page.keyboard.down('w');
+    await expect(page.getByText(/^[1-9][0-9]* km\/h$/)).toBeVisible();
+    await page.keyboard.up('r');
+    await button(page, 'Camera').click();
+    await page.keyboard.down('q');
+    await expect(page.getByText('0 km/h', { exact: true })).toBeVisible();
+    await page.keyboard.up('q');
+    await page.keyboard.up('w');
+    await button(page, 'Back').click();
+    await button(page, 'Close settings').click();
+    await expect(button(page, 'Fly')).toHaveAttribute('aria-pressed', 'false');
+});

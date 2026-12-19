@@ -1,0 +1,66 @@
+import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
+import { releaseCreation, type Destination } from '../world/release-creation.ts';
+import type { Studio } from '../world/studio.ts';
+import type { swimTrial } from './prepare-island.ts';
+import { ReleaseControls } from './release-position.tsx';
+import { SwimPath } from './swim-path.tsx';
+import type { useWorkshopNavigation } from './use-workshop-navigation.ts';
+
+interface SwimReleaseProps {
+    readonly trial: ReturnType<typeof swimTrial>;
+    readonly studio: Studio;
+    readonly source: WorldObject;
+    readonly item: WorldObject;
+    readonly destination: Destination;
+    readonly routes: ReturnType<typeof useWorkshopNavigation>['routes'];
+    readonly chooseArea: (area: FjordWorld) => void;
+    readonly drawingLoop: boolean;
+    readonly setDrawingLoop: (drawing: boolean) => void;
+}
+
+export function SwimRelease(
+    { trial, studio, source, item, destination, routes, chooseArea, drawingLoop, setDrawingLoop }: SwimReleaseProps
+) {
+    if (!trial) {
+        return;
+    }
+    const { world, fish, history, size, issue } = trial;
+    const view = studio.snapshot();
+    const disabled = !!issue || view.busy || view.status !== 'Saved' || view.draftSaving || !!studio.room;
+    function release(play: boolean) {
+        void releaseCreation(studio, { destination, world, source, model: item, item: fish, play });
+    }
+    return (
+        <>
+            <ReleaseControls
+                world={world}
+                history={history}
+                change={(positions) => routes.move(destination, positions)}
+                chooseArea={typeof destination === 'string' ? undefined : () => chooseArea(destination)}
+            />
+            <SwimPath
+                editing={drawingLoop}
+                setEditing={setDrawingLoop}
+                fish={fish}
+                route={routes.route}
+                change={(points) => routes.change(points, history)}
+                undo={routes.undo}
+            />
+            <span>Preview · {world.name} · {fish.swim.mode}</span>
+            <small>
+                {destination === view.world
+                    ? 'Release starts on shore. Place opens Build. Your original stays in Create.'
+                    : 'Release starts on shore. Place opens Build. Your original stays in ' + view.world.name + '.'}
+            </small>
+            {!!fish.disabledRules?.length && <small role="status">Reconnect missing rule targets in Build.</small>}
+            <div className="release-actions">
+                <button className="primary" disabled={disabled} onClick={() => release(true)}>
+                    {size ? 'Release at ' + size : 'Release fish'}
+                </button>
+                <button disabled={disabled} onClick={() => release(false)}>
+                    {size ? 'Place at ' + size : 'Place in world'}
+                </button>
+            </div>
+        </>
+    );
+}

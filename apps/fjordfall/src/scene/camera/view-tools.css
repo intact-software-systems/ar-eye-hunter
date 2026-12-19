@@ -1,0 +1,185 @@
+.camera-angle {
+    text-align: center;
+    color: var(--ui-text, white);
+    background: var(--ui-panel, #142437e6);
+    position: relative;
+    display: grid;
+    align-content: center;
+    padding: 2px 16px 2px 4px;
+    font-size: 13px;
+    border-radius: 9px;
+}
+.camera-angle span { display: none; }
+.orientation:has(option[data-drawing-side=true]:checked) .camera-angle span {
+    display: block;
+    color: var(--mint);
+    font-size: 12px;
+    line-height: 1.2;
+}
+.orientation select {
+    min-width: 0;
+    height: 100%;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
+.orientation:has(select:focus-visible) .camera-angle { outline: 3px solid var(--mint); }
+.cube-zone {
+    --half: 27px;
+    width: 96px;
+    height: 96px;
+    touch-action: none;
+    display: grid;
+    place-items: center;
+    cursor: grab;
+}
+.angle-cube {
+    width: calc(2 * var(--half));
+    height: calc(2 * var(--half));
+    transform-style: preserve-3d;
+    position: relative;
+}
+.angle-cube span {
+    display: grid;
+    place-items: center;
+    user-select: none;
+    position: absolute;
+    inset: 0;
+    padding: 0;
+    min-width: 0;
+    min-height: 0;
+    backface-visibility: hidden;
+    font-weight: 750;
+    font-size: 11px;
+    color: #152335;
+    background: linear-gradient(155deg,#f3f8ff,#a3c3dd);
+    border: 1px solid #294360;
+    border-radius: 4px;
+}
+.polish-shape {
+    position: absolute;
+    bottom: 4px;
+    right: 4px;
+    padding: 4px 8px;
+    font-size: 14px;
+    color: var(--mint);
+}
+.workshop:has(.workshop-tools:not([hidden])) .polish-shape { display: none; }
+.painted-side {
+    position: absolute;
+    bottom: 4px;
+    left: 4px;
+    width: 62px;
+    padding: 2px;
+    font-size: 13px;
+    line-height: 1.1;
+}
+.focus-return {
+    position: absolute;
+    bottom: 4px;
+    left: 70px;
+    max-width: min(180px, 100% - 74px);
+    padding: 6px;
+    border-radius: 10px;
+    color: var(--mint);
+    background: var(--panel);
+    pointer-events: none;
+}
+.camera-trigger {
+    position: absolute;
+    bottom: calc(100% + 4px);
+    left: calc(100dvw - env(safe-area-inset-left) - env(safe-area-inset-right) - var(--camera-space));
+    width: var(--camera-space);
+    padding: 0 4px;
+    display: flex;
+    gap: 4px;
+    z-index: 2;
+}
+.camera-trigger > button {
+    flex: 1;
+    padding: 2px 4px;
+    font-size: 14px;
+}
+.camera-trigger > button[aria-expanded] {
+    flex-direction: column;
+    overflow: hidden;
+    gap: 0;
+    line-height: 1.15;
+}
+.workshop-camera output {
+    font-size: 12px;
+    color: var(--mint);
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.workshop-camera section:not([hidden]) {
+    position: absolute;
+    top: 0;
+    left: 100%;
+    width: var(--camera-tray);
+    height: 100%;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 6px;
+    overflow: auto;
+    padding: 6px 14px 6px 8px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    box-shadow: 0 10px 25px #081a3055;
+}
+.workshop-camera :is(.presets,.forward-tools) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+.workshop-camera .orientation {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    grid-template-rows: 1fr 1fr;
+    gap: 6px;
+}
+.orientation .cube-zone { grid-row: 1 / 3; }
+.orientation :is(.camera-angle, select) { grid-area: 1 / 2; }
+.camera-angle::after { content: '▾'; position: absolute; right: 6px; top: 50%; transform: translateY(-50%); }
+.workshop-camera .orientation button { color: var(--mint); }
+.camera-adjustments {
+    display: grid;
+    align-content: start;
+    gap: 6px;
+    overflow: auto;
+    padding: 6px;
+    margin: -6px;
+}
+.workshop-camera .presets button, .workshop-camera .row button { padding-inline: 6px; flex: 1; }
+.workshop-camera .row { font-size: 14px; }
+.workshop-camera .forward-tools button { padding-inline: 5px; }
+@media (orientation: portrait) {
+    .workshop-camera section:not([hidden]) {
+        top: 100%;
+        left: 0;
+        width: 100%;
+        height: var(--camera-tray);
+        grid-template-columns: minmax(0, 360px);
+        justify-content: center;
+    }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+    .camera-trigger { bottom: 100%; }
+}
+@media (max-width: 900px) and (min-height: 561px), (max-width: 700px) and (orientation: portrait) {
+    .camera-trigger { bottom: auto; top: 4px; left: auto; right: 4px; padding: 0; width: auto; }
+    .camera-trigger > button { flex: none; font-size: 13px; }
+}
+@media (orientation: portrait) and (max-height: 700px) {
+    .workshop:has(.workshop-panel[data-expanded=true]) .camera-trigger,
+    .workshop:has(.workshop-tools:not([hidden]) .part-selection) .camera-trigger {
+        left: 4px;
+        justify-content: space-between;
+        pointer-events: none;
+    }
+    .camera-trigger > button { pointer-events: auto; }
+}

@@ -1,0 +1,92 @@
+.drawing-actions .try-ideas {
+    color: var(--mint);
+    border-color: var(--mint);
+    white-space: nowrap;
+}
+
+@media (max-width: 760px), (max-height: 560px) {
+    .drawing-actions .try-ideas span { display: none; }
+    .drawing-actions .try-ideas { width: 44px; }
+}
+
+dialog.drawing-ideas[open] {
+    width: min(96vw, 520px);
+    max-height: 95dvh;
+    padding: 12px;
+    gap: 8px;
+    text-align: center;
+}
+
+.drawing-ideas strong { font-size: 18px; }
+.drawing-ideas small { color: var(--soft); }
+.drawing-ideas svg { shape-rendering: crispEdges; }
+.drawing-ideas > svg {
+    width: 100%;
+    height: min(29dvh, 256px);
+    border-radius: 12px;
+    flex: none;
+}
+
+.idea-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(max(72px, 18%), 1fr));
+    grid-auto-rows: max-content;
+    gap: 5px;
+    overflow-y: auto;
+}
+
+.idea-list button {
+    position: relative;
+    flex-direction: column;
+    padding: 4px 1px;
+    gap: 2px;
+    font-size: 12px;
+    line-height: 1.15;
+}
+.idea-list button[aria-pressed=true] { border: 2px solid var(--mint); }
+.idea-list svg:first-child { width: 100%; height: clamp(44px, 8dvh, 74px); }
+.idea-list svg + svg { position: absolute; right: 1px; top: 1px; color: var(--mint); }
+
+@media (max-height: 520px) and (orientation: landscape) {
+    dialog.drawing-ideas[open] {
+        display: grid;
+        width: min(96vw, 760px);
+        padding-block: 5px;
+        grid-template-columns: 30% 1fr;
+        grid-template-rows: auto minmax(76px, 1fr) auto auto;
+        gap: 5px;
+    }
+    .drawing-ideas > svg { grid-column: 1; grid-row: 1 / 5; height: 100%; }
+    .idea-list button { flex-direction: row; }
+    .idea-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .idea-list svg:first-child { width: 35%; }
+}
+
+.idea-parts { display: grid; gap: 6px; overflow: auto; }
+.idea-parts > div {
+    display: grid;
+    grid-template-columns: 42px 44px minmax(0, 1fr) 44px;
+    align-items: center;
+    gap: 4px;
+}
+.idea-parts strong { text-align: left; font-size: 14px; color: var(--soft); }
+.idea-parts select { width: 100%; padding-inline: 4px; font-size: 14px; }
+.idea-parts button { padding: 0; color: var(--mint); }
+
+.drawing-ideas > .row { justify-content: space-between; }
+.palette-preview { position: relative; height: min(36dvh, 300px); background: #0b121a; border-radius: 12px; }
+.colour-themes { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; }
+.colour-themes button { flex-direction: column; padding: 5px; gap: 3px; font-size: 14px; }
+.colour-themes span { display: flex; width: 100%; height: 14px; overflow: hidden; border-radius: 5px; }
+.colour-themes i { flex: 1; }
+.colour-scope button { font-size: 14px; padding-inline: 4px; }
+@media (max-height: 520px) and (orientation: landscape) {
+    .drawing-ideas .palette-preview { grid-column: 1; grid-row: 1 / 5; height: 100%; }
+    dialog.drawing-ideas[open]:has(.palette-preview) { grid-template-columns: 38% 1fr; }
+}
+
+.drawing-ideas > .row button { padding-inline: 8px; font-size: 14px; }
+.drawing-ideas > .row strong { font-size: 16px; }
+.drawing-ideas > svg, .idea-list svg:first-child { background: #ced8df; border-radius: 8px; }
+.idea-joint { cursor: grab; touch-action: none; shape-rendering: geometricPrecision; }
+.idea-joint:focus-visible circle:last-child { stroke: #1267bf; stroke-width: 1px; }

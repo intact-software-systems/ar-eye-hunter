@@ -1,0 +1,54 @@
+.spot-tools {display:grid;gap:8px;}
+.spot-options {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;}
+.inspector .spot-options button {padding:4px;font-size:14px;}
+.spot-options [aria-pressed=true] {color:var(--mint);background:var(--ui-selected, #19473f);border-color:var(--mint);}
+.spot-tools small {color:var(--soft);display:grid;gap:4px;}
+.inspector:has(.spot-tools) .row button {flex:1;}
+@media(max-width:700px){
+ .inspector:has(.spot-tools){gap:8px;}
+ .inspector:has(.spot-tools) h2 {font-size:16px;margin:0;}
+}
+
+.snap-tools summary{cursor:pointer;}
+.snap-tools[open]{gap:8px;}
+.snap-tools label{justify-content:space-between;}
+.snap-tools select{max-width:62%;min-width:0;min-height:44px;}
+.snap-point{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr));}
+.snap-point label{display:grid;grid-template-columns:minmax(0,1fr);}
+.snap-point select{max-width:100%;width:100%;}
+
+.placement-tools {
+    display:flex;
+    flex-direction:column;
+    gap:12px;
+    min-height:0;
+    overflow:auto;
+    overscroll-behavior:contain;
+    scroll-padding-block:4px;
+    padding:4px;
+    margin:-4px;
+}
+.placement-tools > * { flex:none; }
+.build .inspector:has(.placement-tools):not(.collapsed) {
+    overflow:hidden;
+    padding-bottom:10px;
+}
+.build .inspector > .placement-tools { flex:1 1 auto; }
+.placement-actions { border-top:1px solid var(--line); padding-top:6px; }
+.placement-actions > small { display:block; margin-bottom:6px; }
+@media (max-width:700px) and (orientation:portrait) {
+    .build .inspector:has(.placement-tools):not(.collapsed,.expanded) { height:50dvh; max-height:50dvh; }
+    .build .inspector.expanded:has(.placement-tools) { height:72dvh; }
+    .placement-tools { gap:8px; }
+    .build .inspector.collapsed > .placement-actions { display:block; }
+}
+@media (max-height:560px) and (orientation:landscape) {
+    .build .inspector.collapsed > .placement-actions { display:block; }
+    .inspector.collapsed .placement-actions .row { flex-direction:column; align-items:stretch; }
+    .build .inspector:has(.placement-tools):not(.collapsed) {
+        display:grid;
+        grid-template-columns:minmax(0,1fr);
+        grid-template-rows:auto minmax(0,1fr) auto;
+        gap:8px;
+    }
+}

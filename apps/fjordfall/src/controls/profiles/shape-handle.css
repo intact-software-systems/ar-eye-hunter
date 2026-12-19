@@ -1,0 +1,61 @@
+dialog.shape-handle[open] {
+    display: grid;
+    grid-template-rows: auto minmax(0,1fr) auto auto;
+    width: min(620px, 98vw);
+    height: min(740px, 96dvh);
+    padding: 6px;
+    background: #18344b;
+    color: white;
+    gap: 4px;
+    border: 1px solid #578188;
+    border-radius: 16px;
+}
+.shape-handle .row { display:flex; gap:4px; }
+.shape-handle .row button { padding: 4px; min-height:44px; flex:1; }
+.touch-view { position:relative; background:radial-gradient(#a9c8d2,#46708b); overflow:hidden; border-radius:12px; }
+.shape-handle .touch-view canvas { position:absolute; inset:0; width:100%; height:100%; touch-action:none; }
+.touch-view i { position:absolute; border:3px solid #fff; box-shadow:0 0 0 2px #142336; width:32px; height:32px; border-radius:50%; pointer-events:none; }
+.shape-handle footer { display:flex; align-items:center; gap:10px; font-size:14px; }
+.shape-handle footer canvas { position:static; width:124px; height:64px; }
+.shape-handle .touch-view canvas + canvas { pointer-events:none; background:radial-gradient(#a9c8d2,#46708b); }
+.touch-view:focus-within { outline:2px solid white; }
+.patch-options { display:flex; gap:6px; align-items:center; justify-content:space-evenly; }
+.patch-options label,.patch-options select { display:flex; align-items:center; font-size:14px; min-height:44px; min-width:0; }
+.patch-options select { width:100px; flex:none; }
+@media(max-height:400px){
+.shape-handle footer canvas { width:84px;height:44px; }
+}
+.shape-handle[open] { grid-template-columns: minmax(0, 1fr); }
+.shape-handle .row button { min-width:44px; font-size:14px; }
+.patch-options label { gap:3px; line-height:1.15; }
+.patch-options input[type=checkbox] {
+    margin:0;
+    width:22px;
+    height:22px;
+    min-height:22px;
+    min-width:22px;
+    flex:none;
+    accent-color:var(--mint);
+}
+.patch-options select { height:44px; }
+@media(max-width:359px) {
+    .patch-options label { flex-direction:column; text-align:center; flex:1; font-size:12px; }
+    .shape-handle footer canvas { width:90px; height:48px; }
+}
+.touch-view output {
+    position:absolute;
+    transform:translate(-50%, -50%);
+    pointer-events:none;
+    color:#123449;
+    background:var(--mint);
+    border-radius:16px;
+    font-weight:bold;
+    padding:5px 9px;
+}
+.touch-view .mirror-axis {
+    position: absolute;
+    inset: 0 auto 0 50%;
+    border-left: 2px dashed white;
+    filter: drop-shadow(1px 0 1px #102b38);
+    pointer-events: none;
+}

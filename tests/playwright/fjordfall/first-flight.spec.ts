@@ -1,0 +1,96 @@
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+
+import {
+    button,
+    holdWorldSave,
+    picture,
+    worldFile
+} from './studio-controls.ts';
+
+async function choose(page: Page, ...actions: string[]) {
+    for (const action of actions) {
+        await button(page, action).click();
+    }
+}
+
+test('fly an editable copy in five actions and return to the original drawing', async ({ page, hasTouch }) => {
+    await page.goto('/');
+    for (const action of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Fly now']) {
+        const control = button(page, action);
+        await expect(control).toBeInViewport({ ratio: 1 });
+        if (action === 'Fly now') {
+            await expect(control).toHaveAccessibleDescription(/copy.*Fjordfall/i);
+        }
+        if (hasTouch) {
+            await control.tap();
+        }
+        else {
+            await control.click();
+        }
+    }
+    await expect(button(page, 'Exit Creation 1')).toBeVisible();
+    await page.keyboard.down('w');
+    await expect(page.getByText(/^[1-9][0-9]* km\/h$/)).toBeVisible();
+    await page.keyboard.up('w');
+
+    await choose(page, 'Edit world');
+    const { world } = await worldFile(page);
+    expect(world.objects).toHaveLength(1);
+    const [copy] = world.objects;
+    expect(copy.travelDesign?.wings).toBeDefined();
+    expect(copy.sketch.grid).toEqual(world.sketch.grid);
+    await choose(page, 'Close', 'Creation 1', 'Fly', 'Remove wings', 'Keep ability');
+    await expect(button(page, 'Saved')).toBeVisible();
+    const edited = (await worldFile(page)).world.objects[0];
+    expect(edited.id).toBe(copy.id);
+    expect(edited.abilities?.enabled).toContain('Fly');
+    expect(edited.travelDesign?.wings).toBeUndefined();
+    await choose(page, 'Close', 'Create');
+    await expect(page.getByLabel('Object name')).toBeEditable();
+});
+
+test('offer a new Sky Islands world when the current world has a game', async ({ page }) => {
+    await page.goto('/#studio');
+    await choose(page, 'Build', 'Games', 'Create game');
+    await page.getByRole('navigation').getByRole('button', { name: 'Draw', exact: true }).click();
+    await choose(page, 'Try the trout', 'Make 3D');
+    const original = (await worldFile(page)).world;
+    expect(original.game).toBeDefined();
+    await choose(page, 'Close', 'Bring to life');
+    await expect(button(page, 'Fly now')).toHaveAccessibleDescription(/copy.*new.*Sky Islands/i);
+    await choose(page, 'Fly now', 'Edit world');
+    const { world } = await worldFile(page);
+    expect(world.id).not.toBe(original.id);
+    expect(world.terrain?.landscape).toBe('Sky Islands');
+    expect(world.objects[0].travelDesign?.wings).toBeDefined();
+    expect(world.game).toBeUndefined();
+});
+
+for (const remove of [true, false]) {
+    test('Fly now respects ' + (remove ? 'removed wings' : 'custom tint') + ' during a slow save', async ({ page }) => {
+        await page.setViewportSize(remove ? { width: 320, height: 568 } : { width: 568, height: 320 });
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await page.goto('/#studio');
+        await choose(page, 'Try the trout', 'Make 3D', 'Bring to life', 'Fly', remove ? 'Remove wings' : 'Berry');
+        await choose(page, 'Keep for later', 'Bring to life');
+        const fly = button(page, 'Fly now');
+        await expect(fly).toBeInViewport({ ratio: 1 });
+        await expect(fly).toBeEnabled();
+        await picture(page, 'flight-offer');
+        await expect(button(page, 'See preview')).toBeInViewport({ ratio: 1, timeout: 1500 });
+        await page.evaluate(holdWorldSave, false);
+        await fly.press('Enter');
+        await page.keyboard.press('Enter');
+        await page.keyboard.press('Escape');
+        await expect(page.locator('dialog[open]')).toBeVisible();
+        await page.evaluate(() => document.dispatchEvent(new Event('release-save')));
+        await choose(page, 'Edit world');
+        const { world } = await worldFile(page);
+        expect(world.objects).toHaveLength(1);
+        expect(world.objects[0].travelDesign?.wings?.tint).toBe(remove ? undefined : 0xff3399);
+    });
+}

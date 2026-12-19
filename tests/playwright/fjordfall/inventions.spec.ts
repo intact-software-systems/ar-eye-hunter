@@ -1,0 +1,158 @@
+import { expect, test } from '@playwright/test';
+
+import {
+    button,
+    drawBoot,
+    drawSquare,
+    picture,
+    place,
+    worldFile
+} from './studio-controls.ts';
+
+test('attach a saved trout to a boot and play with the invention as one creation', async ({ page }) => {
+    test.setTimeout(120000);
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await place(page);
+    await page.getByRole('banner').getByRole('button', { name: 'Draw', exact: true }).click();
+    if (await button(page, 'Clear').isVisible()) {
+        await button(page, 'Clear').click();
+    }
+    await button(page, 'Draw mine').click();
+    await drawBoot(page);
+    await button(page, 'Make 3D').click();
+    await button(page, 'Parts').click();
+    await button(page, 'Combine').click();
+    await button(page, 'Half').click();
+    await expect(page.getByLabel('Invention preview')).toBeVisible();
+    await picture(page, 'invention');
+    await button(page, 'Attach part').click();
+    await button(page, 'Undo').click();
+    await button(page, 'Redo').click();
+    await button(page, 'Combine').click();
+    await page.getByLabel('Copy from').selectOption({ label: 'Creation 1 · My creations' });
+    await expect(button(page, 'Fixed')).toHaveAttribute('aria-pressed', 'true');
+    await expect(button(page, 'Test pivot')).toBeDisabled();
+    await button(page, 'Quarter').click();
+    await button(page, 'Bottom').click();
+    await button(page, 'Hinge').click();
+    await button(page, 'Test pivot').click();
+    await picture(page, 'saved-hinge');
+    await button(page, 'Turn view').click();
+    await button(page, 'Attach part').click();
+    await button(page, 'Try it').click();
+    await expect(button(page, 'Restart')).toBeVisible();
+    await button(page, 'Back').click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Road').click();
+    await button(page, 'Place').click();
+    await button(page, 'Parts').click();
+    await page.getByLabel('Edit part').selectOption({ index: 1 });
+    await expect(page.getByLabel('Part name')).toHaveValue('Creation 1');
+    await button(page, 'Spin').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    await button(page, 'Enter world').click();
+    await button(page, 'Edit world').click();
+    const { world } = await worldFile(page);
+    expect(world.objects).toHaveLength(2);
+    expect(world.objects[0].parts).toBeUndefined();
+    expect(world.objects[1].parts).toHaveLength(2);
+    expect(world.objects[1].parts?.[1]).toMatchObject({
+        name: 'Creation 1 (2)',
+        ability: 'Interact',
+        clip: { name: 'Hinge', loop: false }
+    });
+    expect(world.objects[1].parts?.[1].blocks.length).toBeLessThan(world.objects[1].parts![0].blocks.length);
+    expect(world.objects[1].parts?.[0]).toMatchObject({ name: 'Creation 1', clip: { name: 'Spin' } });
+});
+
+test('cancel both kit and saved drawing previews without attaching a part', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/#studio');
+    for (const name of ['Try the trout', 'Make 3D', 'Parts', 'Combine']) {
+        await button(page, name).click();
+    }
+    const source = page.getByLabel('Copy from');
+    await picture(page, 'choose-part');
+    await expect(page.getByLabel('Invention preview')).toHaveCount(0, { timeout: 1600 });
+    const choices = page.getByRole('group', { name: 'Choose a part' });
+    await expect(choices.getByRole('button')).toHaveCount(8);
+    await expect(choices).toBeInViewport({ ratio: .98 });
+    await choices.getByRole('button', { name: 'Lamp' }).click();
+    const preview = page.getByLabel('Invention preview');
+    const lamp = await preview.screenshot();
+    await source.selectOption({ label: 'Sail · Kit' });
+    await expect.poll(async () => lamp.equals(await preview.screenshot())).toBe(false);
+    await button(page, 'Cancel').click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    await page.getByRole('banner').getByRole('button', { name: 'Draw', exact: true }).click();
+    if (await button(page, 'Clear').isVisible()) {
+        await button(page, 'Clear').click();
+    }
+    for (const name of ['Try the trout', 'Make 3D', 'Parts', 'Combine', 'Full', 'Left']) {
+        await button(page, name).click();
+    }
+    const dialog = page.getByRole('dialog');
+    await expect(source.locator('option:checked')).toHaveText('Creation 1 · Fjordfall');
+    expect(await dialog.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    await dialog.getByRole('button', { name: 'Top', exact: true }).click();
+    await expect(button(page, 'Attach part')).toBeEnabled();
+    await button(page, 'Cancel').click();
+    await button(page, 'Parts').click();
+    await expect(page.getByLabel('Edit part').getByRole('option')).toHaveCount(1);
+});
+
+test('use a kit door on a first drawing and keep its hinge after reloading', async ({ page }) => {
+    await drawSquare(page);
+    for (const name of ['Make 3D', 'Parts', 'Combine']) {
+        await button(page, name).click();
+    }
+    const source = page.getByLabel('Copy from');
+    const preview = page.getByLabel('Invention preview');
+    const attach = button(page, 'Attach part');
+    const dialog = page.getByRole('dialog');
+    const hint = dialog.getByRole('status');
+    for (const piece of ['Lamp', 'Sail', 'Seat', 'Roof', 'Door']) {
+        await source.selectOption({ label: piece + ' · Kit' });
+        if (piece === 'Roof') {
+            await expect(hint).toContainText('Try Full');
+            await button(page, 'Full').click();
+            await expect.soft(hint).toContainText('Move the roof', { timeout: 1000 });
+        }
+        await expect(attach).toBeEnabled();
+        await picture(page, 'kit-' + piece);
+    }
+    await expect.soft(hint).toContainText('Interact swings the door without cutting a hole.', { timeout: 1000 });
+    for (const name of ['Front', 'Half', 'Hinge']) {
+        await expect(dialog.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    }
+    await expect(button(page, 'Centre')).toBeDisabled();
+    const closed = await preview.screenshot();
+    await button(page, 'Test pivot').click();
+    await expect.poll(async () => closed.equals(await preview.screenshot())).toBe(false);
+    const viewport = page.viewportSize()!;
+    for (const size of [{ width: 320, height: 568 }, { width: 568, height: 320 }, viewport]) {
+        await page.setViewportSize(size);
+        await picture(page, 'door-swing-' + size.width);
+        await expect(preview).toBeInViewport({ ratio: .99 });
+        await expect(attach).toBeInViewport({ ratio: .99 });
+    }
+    await attach.click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    const { world } = await worldFile(page);
+    expect(world.objects).toHaveLength(1);
+    const [building] = world.objects;
+    expect(building.parts).toMatchObject([
+        { name: 'Door', axis: 'y', locked: false, ability: 'Interact', clip: { name: 'Hinge', loop: false } }
+    ]);
+    const door = building.parts![0];
+    expect(door.blocks).toContain(door.pivot);
+    const columns = door.blocks.map((block) => block % 64);
+    expect([Math.min(...columns), Math.max(...columns)]).toContain(door.pivot % 64);
+    expect(Math.abs(door.clip!.keys.at(-1)!.rotation[1])).toBe(90);
+});
