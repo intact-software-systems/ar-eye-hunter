@@ -12,10 +12,10 @@ import {
     type SessionNextHops,
     type TransportCopy
 } from './rtc-layout-mesh-fixture.ts';
-import { createOriginSnapshot, ORIGIN_ROOM, useFakeClock } from './rtc-origin-overlay-fixture.ts';
+import { createOriginSnapshot, ORIGIN_ROOM, toOriginDirectedSnapshot, useFakeClock } from './rtc-origin-overlay-fixture.ts';
 
 /**
- * D1118 under a `receiver` receipt at a relay: `b` forwarded a copy to `c` alone while its layout left the frozen
+ * D1118 under a logical (`receiver` or `leader`) receipt at a relay: `b` forwarded a copy to `c` alone while its layout left the frozen
  * recipient `u` unplaced, and its relay row completed with `c`. Once a layout places `u` below `b`, the origin's resend
  * of that message (an ordered gap repair, or the receipt's ack-timeout retry) reaches `b` again, and `b` must pass it
  * down to `u`, since `u` is in the message's frozen audience.
@@ -27,7 +27,7 @@ const SESSIONS = ['a', 'b', 'c', 'd', 'u'];
 /** Inside each send's 30 s deadline, and past the receipt's retry budget. */
 const SETTLE_MS = 15_000;
 
-describe('a receiver-receipted recipient a newer layout places below a relay that already forwarded the message', () => {
+describe('a logically receipted recipient a newer layout places below a relay that already forwarded the message', () => {
     useFakeClock();
 
     it('gets the ordered sequences it missed while unplaced repaired in order through the relay', async () => {
@@ -63,11 +63,33 @@ describe('a receiver-receipted recipient a newer layout places below a relay tha
         expect(mesh.origin.settlements.filter((settlement) => settlement.kind === 'acknowledgement').at(-1))
             .toMatchObject({ complete: true, confirmedRecipientPeerIds: ['c', 'u'], unconfirmedRecipientPeerIds: [] });
     }, 60_000);
+
+    it(
+        'gets a group-leader room send the relay admitted before its own layout placed it, the leader, below it, and the receipt completes with it confirmed',
+        async () => {
+            const mesh = createMesh(toOriginDirectedSnapshot(createOriginSnapshot(SESSIONS, 4), 'u', Date.now()));
+            const sent: TransportCopy[] = [];
+            await placeU(mesh, sent, ['a', 'c', 'd', 'u']);
+            const message = await send(mesh, createLeaderSend(), sent);
+
+            expect(readEdges(sent, message)).toEqual(['a>b']);
+            await placeU(mesh, sent, ['b']);
+            await exchangeUntilDelivered(mesh, 1, sent);
+
+            expect(mesh.peers.get('u')!.delivered.map((delivered) => delivered.id.msgId)).toEqual([message.id.msgId]);
+            expect(['b', 'c', 'd'].flatMap((peerId) => mesh.peers.get(peerId)!.delivered)).toEqual([]);
+            expect(readCopiesTo(sent, 'd', [message])).toBe(0);
+            expect(mesh.origin.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([]);
+            expect(mesh.origin.settlements.filter((settlement) => settlement.kind === 'acknowledgement').at(-1))
+                .toMatchObject({ complete: true, confirmedRecipientPeerIds: ['u'], unconfirmedRecipientPeerIds: [] });
+        },
+        60_000
+    );
 });
 
-function createMesh(): LayoutMesh {
+function createMesh(snapshot = createOriginSnapshot(SESSIONS, 4)): LayoutMesh {
     return createLayoutMesh({
-        snapshot: createOriginSnapshot(SESSIONS, 4),
+        snapshot,
         initialTree: UNPLACING_U,
         sessionIds: SESSIONS,
         openEdgePeerIds: (sessionId) => toOpenEdgePeerIds(sessionId, [UNPLACING_U, U_BELOW_B]),
@@ -75,8 +97,8 @@ function createMesh(): LayoutMesh {
     });
 }
 
-async function placeU(mesh: LayoutMesh, sent: TransportCopy[]): Promise<void> {
-    for (const sessionId of SESSIONS) {
+async function placeU(mesh: LayoutMesh, sent: TransportCopy[], sessionIds = SESSIONS): Promise<void> {
+    for (const sessionId of sessionIds) {
         acceptMeshLayout(mesh, sessionId, toPromotedLayout(U_BELOW_B));
     }
     await exchangeFor(mesh, 200, sent);
@@ -143,6 +165,24 @@ function createReceiverSend(seq: number, ordered: boolean): ALMessage {
             groupRef: ORIGIN_ROOM,
             recipientPeerIds: ['c', 'u'],
             ...(ordered ? { ordering: { orderingKey: 'feed', seq } } : {})
+        }
+    });
+}
+
+function createLeaderSend(): ALMessage {
+    return newALBroadcastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: 'a',
+        route: { topicId: 'chat', resourceId: 'leader-1', contextId: ORIGIN_ROOM.groupId },
+        scope: 'room',
+        typeId: 'chat.message.v1',
+        resource: {},
+        options: {
+            ack: 'group-leader',
+            reliability: 'at-least-once',
+            ttlMs: 30_000,
+            traceId: 'trace-leader-1',
+            groupRef: ORIGIN_ROOM
         }
     });
 }
