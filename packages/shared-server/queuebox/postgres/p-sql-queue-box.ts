@@ -465,11 +465,11 @@ export class PSqlQueueBox implements QueueBoxResourceEntryRepository {
     /** One autocommit statement on the database's clock; this instance's clock takes no part. */
     async renewReservations(
         observed: readonly ResourceEntry[],
-        leaseTs: Temporal.Duration
+        outliveTs: Temporal.Duration
     ): Promise<Map<Key, ResourceEntry>> {
         const renewed = await this.resourceInbox.reservations.renewReserved(
             toValidatedResourceInboxRenewals(observed).map(computeResourceInboxObservation),
-            leaseTs.total({ unit: 'milliseconds' })
+            outliveTs.total({ unit: 'milliseconds' })
         );
         return new Map(renewed.map((entry) => [entry.key, entry]));
     }

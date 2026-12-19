@@ -395,7 +395,7 @@ export class IndexedDbQueueBox implements QueueBoxResourceEntryRepository {
 
     async renewReservations(
         observed: readonly ResourceEntry[],
-        leaseTs: Temporal.Duration
+        outliveTs: Temporal.Duration
     ): Promise<Map<Key, ResourceEntry>> {
         const validated = toValidatedResourceInboxRenewals(observed);
         if (validated.length === 0) {
@@ -412,7 +412,7 @@ export class IndexedDbQueueBox implements QueueBoxResourceEntryRepository {
                 db,
                 storeName: this.#storeName,
                 observed: validated,
-                renewal: { renewedAt: this.#now(), leaseTs }
+                renewal: { renewedAt: this.#now(), outliveTs }
             });
         }
         finally {

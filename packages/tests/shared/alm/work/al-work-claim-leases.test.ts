@@ -288,9 +288,16 @@ describe('a work loop renewing its live claims', () => {
         });
     });
 
+    // A renewal is refused once its lease end plus half a lease reaches the row's expiry (ruling 10): with the row
+    // ending at 22 s the renewal at 5 s is the last (5 + 15 < 22) and the one at 10 s is refused (10 + 15 >= 22). With
+    // the row ending at 80 s the store would refuse only at 65 s, so the ceiling's lapse at 55 s comes first.
     it.each([
-        { bound: 'its row\'s expiry', expiresAfterMs: 2 * LEASE_MS + 2_000, lapsedAtMs: 3 * HALF_LEASE_MS },
-        { bound: 'the hold ceiling', expiresAfterMs: AL_WORK_CLAIM_HOLD_CEILING_MS + LEASE_MS, lapsedAtMs: AL_WORK_CLAIM_HOLD_CEILING_MS - HALF_LEASE_MS }
+        { bound: 'its row\'s expiry', expiresAfterMs: 2 * LEASE_MS + 2_000, lapsedAtMs: 2 * HALF_LEASE_MS },
+        {
+            bound: 'the hold ceiling',
+            expiresAfterMs: AL_WORK_CLAIM_HOLD_CEILING_MS + 2 * LEASE_MS,
+            lapsedAtMs: AL_WORK_CLAIM_HOLD_CEILING_MS - HALF_LEASE_MS
+        }
     ])(
         'lets a claim lapse at the renewal past $bound, whichever comes first, and a second loop sweeps the row before it expires',
         async ({ expiresAfterMs, lapsedAtMs }) => {
@@ -334,6 +341,43 @@ describe('a work loop renewing its live claims', () => {
                 lapsed: EntityStatus.RESERVED,
                 swept: [{ row: 'a', attempts: 2 }]
             });
+        }
+    );
+
+    // The row ends a lifetime plus one lease after its claim, as #1195's browser rows of an ordered copy do. Whatever the
+    // phase of that end against the 5 s renewals, the claim's last lease ends between one lease and half a lease before
+    // it, so another owner has at least half a lease of the row to recover it in (ruling 10).
+    it.each([
+        { lifetimeMs: 10_000 },
+        { lifetimeMs: 10_001 },
+        { lifetimeMs: 10_200 },
+        { lifetimeMs: 12_500 },
+        { lifetimeMs: 14_999 },
+        { lifetimeMs: 15_000 },
+        { lifetimeMs: 15_001 },
+        { lifetimeMs: 17_500 }
+    ])(
+        'ends a claim\'s last lease between one lease and half a lease before a row that ends $lifetimeMs ms plus a lease after its claim',
+        async ({ lifetimeMs }) => {
+            const expiresAfterMs = lifetimeMs + LEASE_MS;
+            const harness = await startRenewalHarness({ answers: { a: 'gated' }, expiresAfterMs: { a: expiresAfterMs } });
+            const batch = harness.runBatch();
+            await expect.poll(() => harness.log).toEqual(['run:a']);
+            const signal = harness.workLoop.getClaimSignal(newWorkEntry('AL_TEST', 'a').key);
+
+            while (!signal.aborted) {
+                await harness.advance(HALF_LEASE_MS);
+            }
+            const lapsed = (await harness.readRow('a'))!;
+            harness.open('a');
+            await batch;
+            const recoveryWindowMs = Number(lapsed.audit.expiryTs.epochMilliseconds) -
+                (lapsed.dequeueAudit.startTs!.epochMilliseconds + LEASE_MS);
+
+            expect({
+                moreThanHalfALease: recoveryWindowMs > HALF_LEASE_MS,
+                atMostALease: recoveryWindowMs <= LEASE_MS
+            }).toEqual({ moreThanHalfALease: true, atMostALease: true });
         }
     );
 

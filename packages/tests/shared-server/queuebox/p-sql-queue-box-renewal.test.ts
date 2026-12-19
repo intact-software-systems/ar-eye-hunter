@@ -93,7 +93,7 @@ it('a PostgreSQL renewal of several reservations is one autocommit statement, pl
 
     expect(statements.map(({ text, plannedPerExecution }) => ({
         renewsStart: text.startsWith('update resource_inbox set start_ts = now() at time zone \'UTC\''),
-        outlivesLease: text.includes('and resource_inbox.expire_ts > (now() at time zone \'UTC\') + ? * interval \'1 millisecond\''),
+        outlivesBound: text.includes('and resource_inbox.expire_ts > (now() at time zone \'UTC\') + ? * interval \'1 millisecond\''),
         plannedPerExecution
-    }))).toEqual([{ renewsStart: true, outlivesLease: true, plannedPerExecution: true }]);
+    }))).toEqual([{ renewsStart: true, outlivesBound: true, plannedPerExecution: true }]);
 });

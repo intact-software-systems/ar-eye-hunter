@@ -188,7 +188,7 @@ Where the build differs from the design above, or says more:
   fails, every tab owns the durable work, and the watch can state `expired` a message another tab
   took over and sent, as the outbound README states for a released row. Before, the lost attempt watched
   nothing, and a message whose deadline came before its first renewal (the renewal then finds the
-  row expired), or whose claim ruling 9 ended within a lease of the deadline and whose row no
+  row expired), or whose claim rulings 9 and 10 ended before the deadline and whose row no
   claim took in time, was never stated `expired`
   (`packages/tests/shared/alm/outbound/lane/al-outbound-claim-renewal.test.ts`, both red before
   the fix). A newer claim of a row decides it in place of an older, lost one that settles late,
@@ -212,25 +212,46 @@ Where the build differs from the design above, or says more:
   its row waits for its last lease to end, which the lease sweep then recovers as on `main`. With
   the 10 s lease a claim is renewed ten times, its signal aborts 55 s after its reservation and its
   row's lease ends at 60 s.
-- **The rows' end (ruling 9).** `renewReservations(observed, leaseTs)` now carries the lease, and
-  each store leaves out a row whose expiry falls at or before the renewal's start plus that lease:
+- **The rows' end (ruling 9).** `renewReservations(observed, outliveTs)` carries the span a row
+  must outlive (as first built, the lease), and each store leaves out a row whose expiry falls at
+  or before the renewal's start plus that span:
   the pure compute shared by memory and IndexedDB (`computeResourceInboxRenewal`, which asks
   `isExpiredResourceEntry` at the new lease end where it asked it at the renewal's start) and
-  PostgreSQL's statement (`expire_ts > now() + leaseMs`). The check lives in the store, not the
+  PostgreSQL's statement (`expire_ts > now() + outliveMs`). The check lives in the store, not the
   loop: it replaces the expiry check the renewal already made, one lease later, on the clock that
   stamps the lease, so no clock skew between the loop and the store can let a lease reach the
   row's end. A lease ending at the expiry itself is refused, since the row is expired from that
   instant (`isExpiredAudit` compares `>=`) and could not be recovered in it. The claim is then
   lost as ruling 4 says, while its row lives: its last lease ends at most half a lease after, and
-  before the row's end, so another owner can take the row over in between. That window is
-  between 0 and half a lease (0 to 5 s): the last lease ends between half a lease before the
-  row's end and the row's end. The live tab does not always recover the row in it; with #1195 a
-  recovery inside it reports `delivery-unfinished`, and one that misses it is told
-  `held-message-expired` by #1195's code. The two bounds compose
-  by whichever comes first: the store's refusal (ruling 9) is a renewal asked for and answered
-  without the row; the ceiling (ruling 8) is a renewal not asked for. The design's proposal of
-  #1195's session, to move the copy's retention with the renewal, is not built: ruling 9 chose to
-  stop the renewal instead.
+  before the row's end, so another owner can take the row over in between. As first built, with
+  the lease as the span, that window was between 0 and half a lease (0 to 5 s); tested with
+  #1195, gaps of 1 ms and 200 ms left the other tab too late, which ruling 10 answers. The two
+  bounds compose by whichever comes first: the store's refusal (rulings 9 and 10) is a renewal
+  asked for and answered without the row; the ceiling (ruling 8) is a renewal not asked for. The
+  design's proposal of #1195's session, to move the copy's retention with the renewal, is not
+  built: ruling 9 chose to stop the renewal instead.
+- **Half a lease before the rows' end (ruling 10).** The port asks each row to outlive the new
+  lease by half a lease: `renewALWorkLeases` passes `computeALWorkRenewalOutliveMs(leaseMs)`, the
+  lease plus `leaseMs / AL_WORK_RENEWAL_RECOVERY_MARGIN_DIVISOR` (2) rounded up
+  (`packages/shared/alm/work/al-work-queue-port.ts`), as `outliveTs`. The stores keep their one
+  check; the store sets `startTs` and nothing else, so the span is only the refusal bound and the
+  renewed lease still ends one lease after the stamp. The margin is the room another owner needs to
+  recover a lapsed claim, an ALM choice, so it lives in the port, not the store contract. With
+  the 10 s lease and a row ending at E, the store refuses a renewal at t once t + 15 s reaches E:
+  the last renewal it accepts falls in [E − 20 s, E − 15 s), the last lease ends in
+  [E − 10 s, E − 5 s), and another owner has more than 5 s and at most 10 s to recover the row. The
+  claim lapses at the refused renewal, in [E − 15 s, E − 10 s): a handler loses up to 5 s more of
+  hold, and an outbound send in flight, whose row ends at its deadline, is cancelled more than one
+  lease and at most one and a half leases (10 to 15 s) before it, where it was 5 to 10 s. This
+  holds for a claim taken more than one and a half leases before the row's end; a claim whose
+  first lease already ends within half a lease of it is refused at its first renewal and keeps
+  that lease. Tests: the store contract at the new bound on memory, IndexedDB and PostgreSQL
+  (`queue-reservation-renewal-contract.ts`; on memory's frozen clock a row expiring at the bound is
+  refused and 1 ms later renewed), the port's bound (`al-work-queue-port.test.ts`), the recovery
+  window at eight phases of E = lifetime + 10 s (`al-work-claim-leases.test.ts`) and the
+  outbound cancellation time (`al-outbound-claim-renewal.test.ts`), the last two red with the lease
+  as the span. With #1195 a tab that stops running past the rows' end stays #1195's stated limit;
+  no backstop is pending: #1195's owner will not build a stored "was claimed" mark.
 - **The live lease end, for #1195.** `ALWorkLoop.getClaimLeaseUntilMs(key)` answers the held
   claim's lease end as the store last renewed it, beside `getClaimSignal`, and 0 once the claim is
   not held (lost, lapsed, replaced or released). It has no caller on #1203: the seam was agreed
@@ -240,8 +261,8 @@ Where the build differs from the design above, or says more:
   `ALWorkClaim`, which on #1203 extends `ALWorkLease`; `renewALWorkLeases`
   (`al-work-queue-port.ts`) builds each renewed lease as `{ entry, leaseUntilMs }`, and a release
   keeps the claim's own fields (`{ ...release.claim, ...live.lease }`), so `recovered` survives a
-  renewal while it stays on `ALWorkClaim`. Should the merge move it onto `ALWorkLease`, the second
-  to land copies `recovered` from the lease it renews.
+  renewal while it stays on `ALWorkClaim`. `ALWorkLease.recovered` is not made optional: whichever
+  of the two lands second copies `recovered` in `renewALWorkLeases`.
 - **A failed renewal** (the store did not answer) is reported as a batch failure and tried again a
   tenth of the lease later; a report that throws is logged and cannot reject the releases.
 
@@ -301,6 +322,24 @@ for word:
      10 s is told unfinished, a stated limit), "Rows follow the renewed lease", "Keep as is, state
      the limit".
    - Answer: "Renewal stops at the rows' end (Recommended)".
+
+A later question was asked on 2026-12-19, after ruling 9 was built, and answered the same day, word
+for word:
+
+10. Half a lease before the rows' end. The question: "Claim renewal (#1203): should renewal stop a
+    margin before the rows' end? You ruled that renewal never carries a lease past the rows' end, so
+    the claim lapses with the rows and the other tab recovers it and reports 'delivery-unfinished'.
+    As built, renewals come every 5 s and only a lease that would reach the rows' end is refused,
+    so the last lease can end anywhere from 5 s to 1 ms before the rows vanish. Tested with #1195:
+    when that gap is 1 ms or 200 ms the other tab is too late and reports 'held-message-expired'
+    for a message the app still holds; with gaps of 2.5 s or more it reports
+    'delivery-unfinished'."
+    - Options: "Stop half a lease earlier (Recommended)" (the store refuses a renewal whose lease end
+      plus 5 s would reach the rows' end; the other tab then always has 5 to 10 s to recover; no
+      extra writes; a handler loses up to 5 s more of hold before the rows' end, and an outbound
+      send in flight is cancelled up to 15 s before its deadline instead of 10 s), "Keep as built,
+      state the limit", "Leave it to #1195 only".
+    - Answer: "Stop half a lease earlier (Recommended)".
 
 The design above is the one approved. The pull request that builds it records the write in
 `docs/app-inbox-direct-write-registry.md` as ruling 1 says, and gives the second run that stays

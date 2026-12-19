@@ -105,7 +105,7 @@ describe('ALWorkQueuePort', () => {
         expect(claim.leaseUntilMs).toBe(14_999);
     });
 
-    it('renews every lease still held as observed in one queue write, from the store\'s clock, and leaves a lost one out', async () => {
+    it('renews every lease still held as observed in one queue write, from the store\'s clock, asks each row to outlive the lease by half a lease, and leaves a lost one out', async () => {
         let queueNowMs = 10_000;
         const queue = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(queueNowMs));
         const port = createALWorkQueuePort({
@@ -121,11 +121,11 @@ describe('ALWorkQueuePort', () => {
         const claims = await port.claim({ maxCount: 2, observedEntries: undefined, heldTypes: new Set() });
         const lost = claims.find((claim) => claim.entry.key.contextId === 'w-lost')!;
         await port.releaseAll([{ claim: lost, outcome: { status: 'completed' } }]);
-        const renewals: number[] = [];
+        const renewals: { readonly rows: number; readonly outliveMs: number; }[] = [];
         const renewReservations = queue.renewReservations.bind(queue);
-        queue.renewReservations = async (observed, leaseTs) => {
-            renewals.push(observed.length);
-            return await renewReservations(observed, leaseTs);
+        queue.renewReservations = async (observed, outliveTs) => {
+            renewals.push({ rows: observed.length, outliveMs: outliveTs.total({ unit: 'milliseconds' }) });
+            return await renewReservations(observed, outliveTs);
         };
 
         queueNowMs = 12_500;
@@ -139,7 +139,8 @@ describe('ALWorkQueuePort', () => {
             leaseUntilMs: kept?.leaseUntilMs,
             stored: (await port.readEntry(kept!.entry.key))?.dequeueAudit.startTs?.epochMilliseconds
         }).toEqual({
-            renewals: [2],
+            // The row must outlive the new lease by half a lease (ruling 10); the lease itself stays one lease.
+            renewals: [{ rows: 2, outliveMs: 7_500 }],
             keys: [toKeyAsString(newWorkEntry('AL_TEST', 'w-kept').key)],
             startedAtMs: 12_500,
             leaseUntilMs: 17_500,

@@ -24,6 +24,13 @@ const AL_WORK_MAX_ATTEMPTS = DEFAULT_RESOURCE_INBOX_RETRY_POLICY.maxAttempts;
 /** The part of a claim the lease-timeout sweep reads for before pending work, as a divisor of the claim's rows. */
 const AL_WORK_TIMEOUT_SWEEP_SHARE_DIVISOR = 4;
 
+/**
+ * The margin a renewed claim's row must outlive its new lease end by, as a divisor of the lease: half a lease (ruling
+ * 10, D1112). A refused renewal then leaves another owner more than half a lease, and at most a lease, of the row to
+ * recover it in.
+ */
+const AL_WORK_RENEWAL_RECOVERY_MARGIN_DIVISOR = 2;
+
 export type ALWorkOutcome =
     | Readonly<{ status: 'completed'; }>
     | Readonly<{ status: 'non-retryable'; }>
@@ -180,7 +187,7 @@ async function renewALWorkLeases(
     }
     const renewed = await input.queue.renewReservations(
         leases.map((lease) => lease.entry),
-        Temporal.Duration.from({ milliseconds: input.leaseMs })
+        Temporal.Duration.from({ milliseconds: computeALWorkRenewalOutliveMs(input.leaseMs) })
     );
     return new Map(
         [...renewed.values()].map((entry) => [
@@ -188,6 +195,11 @@ async function renewALWorkLeases(
             { entry, leaseUntilMs: computeALWorkLeaseUntilMs(entry, input.leaseMs) }
         ])
     );
+}
+
+/** How long past a renewal's start its row must live for the store to renew it: the lease and the recovery margin. */
+export function computeALWorkRenewalOutliveMs(leaseMs: number): number {
+    return leaseMs + Math.ceil(leaseMs / AL_WORK_RENEWAL_RECOVERY_MARGIN_DIVISOR);
 }
 
 async function claimALWork(

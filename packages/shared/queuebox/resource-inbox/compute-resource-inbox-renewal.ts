@@ -9,10 +9,10 @@ import {
     type ResourceEntryKeyString
 } from '../ResourceEntry.ts';
 
-/** A renewal's stamp, from the store's own clock, and the lease it gives each row it renews. */
-export interface ResourceInboxRenewalLease {
+/** A renewal's stamp, from the store's own clock, and how long past it a row must live to be renewed. */
+export interface ResourceInboxRenewalTerms {
     readonly renewedAt: Temporal.Instant;
-    readonly leaseTs: Temporal.Duration;
+    readonly outliveTs: Temporal.Duration;
 }
 
 /** Each renewal names a distinct row: a claim holds one snapshot of its row. */
@@ -26,19 +26,19 @@ export function toValidatedResourceInboxRenewals(observed: readonly ResourceEntr
 
 /**
  * The row with its reservation renewed at `renewedAt`, or undefined where the claim is lost: the row is gone, no
- * longer RESERVED exactly as the claim observed it, or expired by the new lease's end. A renewal never carries a lease
- * to its row's end, so the claim lapses while the row lives and another owner can still take it (ruled 2026-12-18,
- * D1112); a lease ending at the expiry itself is refused, since the row is expired from that instant.
+ * longer RESERVED exactly as the claim observed it, or expired by `outliveTs` past the renewal. The caller names a
+ * span past its new lease end, so the claim lapses while the row lives and another owner can still take it (rulings 9
+ * and 10, D1112); a row expiring at that bound itself is refused, since it is expired from that instant.
  */
 export function computeResourceInboxRenewal(
     current: ResourceEntry | undefined,
     observed: ResourceEntry,
-    { renewedAt, leaseTs }: ResourceInboxRenewalLease
+    { renewedAt, outliveTs }: ResourceInboxRenewalTerms
 ): ResourceEntry | undefined {
     if (
         current === undefined ||
         current.status !== EntityStatus.RESERVED ||
-        isExpiredResourceEntry(current, renewedAt.add(leaseTs)) ||
+        isExpiredResourceEntry(current, renewedAt.add(outliveTs)) ||
         !hasSameResourceEntryValue(current, observed)
     ) {
         return undefined;
@@ -50,7 +50,7 @@ export function computeResourceInboxRenewal(
 export function computeResourceInboxRenewals(
     observed: readonly ResourceEntry[],
     getCurrent: (key: ResourceEntryKeyString) => ResourceEntry | undefined,
-    renewal: ResourceInboxRenewalLease
+    renewal: ResourceInboxRenewalTerms
 ): readonly ResourceEntry[] {
     return toValidatedResourceInboxRenewals(observed).flatMap((entry) =>
         computeResourceInboxRenewal(getCurrent(toKeyAsString(entry.key)), entry, renewal) ?? []

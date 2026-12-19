@@ -1,15 +1,16 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { describe, expect, it } from 'vitest';
 
-import { computeALWorkLeaseUntilMs } from '@shared/alm/work/al-work-queue-port.ts';
+import { computeALWorkLeaseUntilMs, computeALWorkRenewalOutliveMs } from '@shared/alm/work/al-work-queue-port.ts';
 import { resolveALWorkEntryReadyAt } from '@shared/alm/work/read-al-work-ready-at.ts';
 import type { QueueBoxResourceEntryRepository } from '@shared/queuebox/queue-box-types.ts';
 import { EntityStatus, NEVER_EXPIRE_TS, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
 const RENEWAL_TYPE_ID = 'renewal.v1';
 const LEASE_MS = 10_000;
-/** The lease each renewal gives its rows: a row must outlive it to be renewed. */
-export const RENEWAL_LEASE_TS = Temporal.Duration.from({ milliseconds: LEASE_MS });
+const LEASE_TS = Temporal.Duration.from({ milliseconds: LEASE_MS });
+/** How long past a renewal's start a row must live to be renewed, as the ALM work port asks: a lease and a half. */
+export const RENEWAL_OUTLIVE_TS = Temporal.Duration.from({ milliseconds: computeALWorkRenewalOutliveMs(LEASE_MS) });
 
 /** A queue and the clock it keeps for itself: the one its reservations stamp and its lease sweep compares against. */
 export interface RenewalQueue {
@@ -82,7 +83,7 @@ export function describeQueueReservationRenewalContract(
             await passTime(5);
 
             const before = await readClock();
-            const renewed = await queue.renewReservations([observed], RENEWAL_LEASE_TS);
+            const renewed = await queue.renewReservations([observed], RENEWAL_OUTLIVE_TS);
             const after = await readClock();
 
             const [entry] = [...renewed.values()];
@@ -101,11 +102,11 @@ export function describeQueueReservationRenewalContract(
             const { queue, passTime } = await createQueue();
             const [observed] = await reserveLive(queue, 'twice');
             await passTime(5);
-            const [first] = [...(await queue.renewReservations([observed], RENEWAL_LEASE_TS)).values()];
+            const [first] = [...(await queue.renewReservations([observed], RENEWAL_OUTLIVE_TS)).values()];
             await passTime(5);
 
-            const stale = await queue.renewReservations([observed], RENEWAL_LEASE_TS);
-            const [second] = [...(await queue.renewReservations([first], RENEWAL_LEASE_TS)).values()];
+            const stale = await queue.renewReservations([observed], RENEWAL_OUTLIVE_TS);
+            const [second] = [...(await queue.renewReservations([first], RENEWAL_OUTLIVE_TS)).values()];
 
             expect({
                 stale: stale.size,
@@ -123,7 +124,7 @@ export function describeQueueReservationRenewalContract(
                 timeSinceStartTs: Temporal.Duration.from({ milliseconds: 1 })
             });
 
-            const renewed = await queue.renewReservations([observed], RENEWAL_LEASE_TS);
+            const renewed = await queue.renewReservations([observed], RENEWAL_OUTLIVE_TS);
 
             expect({ swept: toResourceIds(swept.values()), renewed: renewed.size }).toEqual({ swept: ['swept'], renewed: 0 });
             expect(toRecord(await queue.getItem(observed.key))).toEqual(toRecord([...swept.values()][0]));
@@ -136,7 +137,7 @@ export function describeQueueReservationRenewalContract(
                 { entry: observed, disposition: { status: EntityStatus.COMPLETED, delayMs: null } }
             ]);
 
-            const renewed = await queue.renewReservations([observed], RENEWAL_LEASE_TS);
+            const renewed = await queue.renewReservations([observed], RENEWAL_OUTLIVE_TS);
 
             expect(renewed.size).toBe(0);
             expect(toRecord(await queue.getItem(observed.key))).toEqual(toRecord([...released.values()][0]));
@@ -152,23 +153,25 @@ export function describeQueueReservationRenewalContract(
             await queue.removeItem(observed[1].key);
             await passTime(400);
 
-            const renewed = await queue.renewReservations(observed, RENEWAL_LEASE_TS);
+            const renewed = await queue.renewReservations(observed, RENEWAL_OUTLIVE_TS);
 
             expect(renewed.size).toBe(0);
         });
 
-        it('leaves out a live reservation whose row would end within the lease it renews, and renews one that outlives it', async () => {
+        it('leaves out a live reservation whose row ends by the bound it must outlive, and renews one that outlives it', async () => {
             const { queue, readClock } = await createQueue();
             const clock = await readClock();
             const observed = await reserveEach(queue, [
-                createRenewalEntry('ends-at-lease-end', clock.add(RENEWAL_LEASE_TS)),
-                createRenewalEntry('outlives-lease', clock.add(RENEWAL_LEASE_TS).add(RENEWAL_LEASE_TS))
+                createRenewalEntry('ends-after-lease-end', clock.add(LEASE_TS).add({ seconds: 2 })),
+                createRenewalEntry('ends-at-bound', clock.add(RENEWAL_OUTLIVE_TS)),
+                createRenewalEntry('outlives-bound', clock.add(RENEWAL_OUTLIVE_TS).add({ seconds: 2 }))
             ]);
 
-            const renewed = await queue.renewReservations(observed, RENEWAL_LEASE_TS);
+            const renewed = await queue.renewReservations(observed, RENEWAL_OUTLIVE_TS);
 
-            expect(toResourceIds(renewed.values())).toEqual(['outlives-lease']);
-            expect(toRecord(await queue.getItem(observed[0].key))).toEqual(toRecord(observed[0]));
+            expect(toResourceIds(renewed.values())).toEqual(['outlives-bound']);
+            expect(await Promise.all(observed.slice(0, 2).map(async (entry) => toRecord(await queue.getItem(entry.key)))))
+                .toEqual(observed.slice(0, 2).map(toRecord));
         });
 
         it('renews in one call the reservations still held and leaves out the rest', async () => {
@@ -179,7 +182,7 @@ export function describeQueueReservationRenewalContract(
             ]);
             await passTime(5);
 
-            const renewed = await queue.renewReservations(observed, RENEWAL_LEASE_TS);
+            const renewed = await queue.renewReservations(observed, RENEWAL_OUTLIVE_TS);
 
             expect(toResourceIds(renewed.values())).toEqual(['a-held', 'c-held']);
         });
@@ -188,14 +191,14 @@ export function describeQueueReservationRenewalContract(
             const { queue } = await createQueue();
             const [observed] = await reserveLive(queue, 'twice-named');
 
-            await expect(queue.renewReservations([observed, observed], RENEWAL_LEASE_TS)).rejects.toThrow(TypeError);
+            await expect(queue.renewReservations([observed, observed], RENEWAL_OUTLIVE_TS)).rejects.toThrow(TypeError);
             expect(toRecord(await queue.getItem(observed.key))).toEqual(toRecord(observed));
         });
 
         it('answers nothing for no reservations', async () => {
             const { queue } = await createQueue();
 
-            const renewed = await queue.renewReservations([], RENEWAL_LEASE_TS);
+            const renewed = await queue.renewReservations([], RENEWAL_OUTLIVE_TS);
 
             expect(renewed.size).toBe(0);
         });
@@ -208,7 +211,7 @@ export function describeQueueReservationRenewalContract(
             await passTime(5);
             const [b] = await reserveLive(queue, 'b');
             await passTime(200);
-            const [renewedA] = [...(await queue.renewReservations([a], RENEWAL_LEASE_TS)).values()];
+            const [renewedA] = [...(await queue.renewReservations([a], RENEWAL_OUTLIVE_TS)).values()];
 
             const page = await queue.readWorkPage({
                 typeId: RENEWAL_TYPE_ID,

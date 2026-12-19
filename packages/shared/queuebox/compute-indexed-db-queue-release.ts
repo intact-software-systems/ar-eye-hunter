@@ -18,7 +18,7 @@ import {
 import { hasSameResourceEntryValue } from './resource-entry-observations.ts';
 import {
     computeResourceInboxRenewals,
-    type ResourceInboxRenewalLease
+    type ResourceInboxRenewalTerms
 } from './resource-inbox/compute-resource-inbox-renewal.ts';
 import {
     EntityStatus,
@@ -85,7 +85,7 @@ export function computeIndexedDbQueueRelease(
 
 interface ComputeIndexedDbQueueRenewalsInput {
     readonly observed: readonly ResourceEntry[];
-    readonly renewal: ResourceInboxRenewalLease;
+    readonly renewal: ResourceInboxRenewalTerms;
     readonly storedEntries: ReadonlyMap<string, StoredResourceEntry>;
 }
 

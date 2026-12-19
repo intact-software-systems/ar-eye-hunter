@@ -1,7 +1,7 @@
 import { toError } from '../resilience/to-error.ts';
 import { computeIndexedDbQueueRenewals } from './compute-indexed-db-queue-release.ts';
 import { readStoredQueueEntries } from './indexed-db-queue-box-store.ts';
-import type { ResourceInboxRenewalLease } from './resource-inbox/compute-resource-inbox-renewal.ts';
+import type { ResourceInboxRenewalTerms } from './resource-inbox/compute-resource-inbox-renewal.ts';
 import { toKeyAsString, type Key, type ResourceEntry } from './ResourceEntry.ts';
 import { writeComputedIndexedDbQueueMutations } from './write-computed-indexed-db-queue-mutations.ts';
 
@@ -9,7 +9,7 @@ export interface WriteRenewedIndexedDbQueueReservationsInput {
     readonly db: IDBDatabase;
     readonly storeName: string;
     readonly observed: readonly ResourceEntry[];
-    readonly renewal: ResourceInboxRenewalLease;
+    readonly renewal: ResourceInboxRenewalTerms;
 }
 
 /**

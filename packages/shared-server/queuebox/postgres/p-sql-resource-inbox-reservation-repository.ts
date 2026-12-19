@@ -398,17 +398,17 @@ export class PSqlResourceInboxReservationRepository {
     }
 
     /**
-     * The renewed rows, in one statement; a row still reserved as observed, and live past `leaseMs` from now, is renewed,
-     * every other is left out.
+     * The renewed rows, in one statement; a row still reserved as observed, and live past `outliveMs` from now, is
+     * renewed, every other is left out.
      */
     async renewReserved(
         observations: readonly ResourceInboxObservation[],
-        leaseMs: number
+        outliveMs: number
     ): Promise<readonly ResourceEntry[]> {
         if (observations.length === 0) {
             return [];
         }
-        const rows = await renewObservedResourceInboxReservations(this.sql, observations, leaseMs);
+        const rows = await renewObservedResourceInboxReservations(this.sql, observations, outliveMs);
         return rows.map(toDomain);
     }
 

@@ -181,7 +181,7 @@ describe('an outbound claim its work loop renews', () => {
 describe('a prepared send whose claim is lost by its row\'s end', () => {
     it.each([
         { case: 'expired before its first renewal', ttlMs: AL_OUTBOUND_WORK_LEASE_MS / 2 - 100 },
-        { case: 'ending within the lease its renewal asks for', ttlMs: AL_OUTBOUND_WORK_LEASE_MS + 2_000 }
+        { case: 'ending within the span its renewal asks the row to outlive', ttlMs: AL_OUTBOUND_WORK_LEASE_MS + 2_000 }
     ])('states the message expired once, with its row $case', async ({ ttlMs }) => {
         const stores = createDefaultOutboundTestStores();
         const settlements: ALDeliverySettlement[] = [];
@@ -212,6 +212,47 @@ describe('a prepared send whose claim is lost by its row\'s end', () => {
     });
 });
 
+// The outbound row ends at the message's deadline. A renewal is refused once its lease end plus half a lease reaches it
+// (ruling 10), so a send still in flight is cancelled between one and a half leases and one lease before the deadline:
+// with a 22 s lifetime the renewal at 10 s is refused (12 s before), with 25.001 s the one at 15 s (10.001 s before).
+describe('a prepared send in flight whose claim renewal stops before its deadline', () => {
+    it.each([
+        { ttlMs: 2 * AL_OUTBOUND_WORK_LEASE_MS + 2_000, abortedAtMs: AL_OUTBOUND_WORK_LEASE_MS },
+        { ttlMs: 2 * AL_OUTBOUND_WORK_LEASE_MS + AL_OUTBOUND_WORK_LEASE_MS / 2 + 1, abortedAtMs: 3 * AL_OUTBOUND_WORK_LEASE_MS / 2 },
+        { ttlMs: 2 * AL_OUTBOUND_WORK_LEASE_MS + AL_OUTBOUND_WORK_LEASE_MS / 2 - 1, abortedAtMs: AL_OUTBOUND_WORK_LEASE_MS }
+    ])('is cancelled $abortedAtMs ms after its claim when its message lives $ttlMs ms', async ({ ttlMs, abortedAtMs }) => {
+        const stores = createDefaultOutboundTestStores();
+        const abortsAtMs: number[] = [];
+        const claimedAtMs = Date.now();
+        const runtime = createDefaultOutboundTestRuntime({
+            stores,
+            planOutgoingMessage: (msg) => ({ msg, dropReasonCode: undefined, lane: 'durable', preparedMessages: [{ peer: 'receiver' }] }),
+            sendPreparedMessage: (_prepared, _phase, lifecycle) =>
+                new Promise((resolve) => {
+                    lifecycle.signal.addEventListener('abort', () => {
+                        abortsAtMs.push(Date.now() - claimedAtMs);
+                        resolve({ status: 'cancelled', submissionAttempted: false, reason: 'The send was aborted.' });
+                    }, { once: true });
+                })
+        });
+        await runtime.enqueueIfAbsent(createOutboundMessage('cancelled-before-deadline', { ttlMs }));
+        const drained = runOutboundWorkTask(runtime);
+        await vi.advanceTimersByTimeAsync(ttlMs + AL_OUTBOUND_WORK_LEASE_MS);
+        await drained;
+
+        // A later claim of the row, once its lapsed lease ends, is cancelled again by its own refused renewal.
+        expect({
+            firstAbortAtMs: abortsAtMs[0],
+            beforeDeadlineMs: ttlMs - abortsAtMs[0]
+        }).toEqual({
+            firstAbortAtMs: abortedAtMs,
+            beforeDeadlineMs: expect.toSatisfy(
+                (ms: number) => ms > AL_OUTBOUND_WORK_LEASE_MS && ms <= 3 * AL_OUTBOUND_WORK_LEASE_MS / 2
+            )
+        });
+    });
+});
+
 async function startHeldDequeue(
     text: string,
     settlements: (settlement: ALDeliverySettlement) => void = () => undefined
@@ -220,9 +261,9 @@ async function startHeldDequeue(
     const renewedAtMs: number[] = [];
     let authorityReads = 0;
     const renewReservations = outbox.renewReservations.bind(outbox);
-    outbox.renewReservations = async (observed, leaseTs) => {
+    outbox.renewReservations = async (observed, outliveTs) => {
         renewedAtMs.push(Date.now());
-        return await renewReservations(observed, leaseTs);
+        return await renewReservations(observed, outliveTs);
     };
     const runtime = createDefaultOutboundTestRuntime({
         outbox,
