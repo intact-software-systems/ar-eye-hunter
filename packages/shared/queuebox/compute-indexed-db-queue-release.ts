@@ -1,11 +1,8 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { Either } from '../resilience/Either.ts';
-import { toError } from '../resilience/to-error.ts';
 import { computeResourceInboxRelease } from './compute-resource-inbox-release.ts';
 import {
     decodeStoredResourceEntry,
-    decodeStoredResourceEntryValue,
-    encodeStoredResourceEntry,
     type StoredResourceEntry
 } from './indexed-db-queue-box-entry-codec.ts';
 import {
@@ -20,7 +17,7 @@ import {
 } from './queue-box-types.ts';
 import { hasSameResourceEntryValue } from './resource-entry-observations.ts';
 import {
-    computeResourceInboxRenewal,
+    computeResourceInboxRenewals,
     type ResourceInboxRenewalLease
 } from './resource-inbox/compute-resource-inbox-renewal.ts';
 import {
@@ -37,14 +34,14 @@ interface ComputeIndexedDbQueueReleaseInput {
     readonly storedEntries: ReadonlyMap<string, StoredResourceEntry>;
 }
 
-interface ComputedIndexedDbQueueRelease {
+interface ComputedIndexedDbQueueWrite {
     readonly mutations: readonly ComputedIndexedDbQueueMutation[];
     readonly result: Map<Key, ResourceEntry>;
 }
 
 export function computeIndexedDbQueueRelease(
     input: ComputeIndexedDbQueueReleaseInput
-): Either<ResourceInboxLostReservationError, ComputedIndexedDbQueueRelease> {
+): Either<ResourceInboxLostReservationError, ComputedIndexedDbQueueWrite> {
     const result = new Map<Key, ResourceEntry>();
     const mutations: ComputedIndexedDbQueueMutation[] = [];
     for (const release of input.releases) {
@@ -86,34 +83,23 @@ export function computeIndexedDbQueueRelease(
     return Either.ofRight({ mutations, result });
 }
 
-interface ComputedIndexedDbQueueRenewal {
-    readonly entry: ResourceEntry;
-    readonly value: StoredResourceEntry;
+interface ComputeIndexedDbQueueRenewalsInput {
+    readonly observed: readonly ResourceEntry[];
+    readonly renewal: ResourceInboxRenewalLease;
+    readonly storedEntries: ReadonlyMap<string, StoredResourceEntry>;
 }
 
-/**
- * The stored row renewed at its next revision, or null where the claim is lost: the row is gone, expired or no
- * longer reserved as observed. A row that does not decode, or decodes under another key, is an error.
- */
-export function computeIndexedDbQueueRenewal(
-    value: IDBRequest['result'],
-    observed: ResourceEntry,
-    renewal: ResourceInboxRenewalLease
-): Either<Error, ComputedIndexedDbQueueRenewal | null> {
-    if (value === undefined) {
-        return Either.ofRight(null);
-    }
-    try {
-        const stored = decodeStoredResourceEntryValue(value);
-        if (stored.keyString !== toKeyAsString(observed.key)) {
-            return Either.ofLeft(new TypeError('IndexedDB queue lookup returned a row for another key'));
-        }
-        const entry = computeResourceInboxRenewal(decodeStoredResourceEntry(stored), observed, renewal);
-        return Either.ofRight(
-            entry === undefined ? null : { entry, value: encodeStoredResourceEntry(entry, stored.revision + 1) }
-        );
-    }
-    catch (error) {
-        return Either.ofLeft(toError(error));
-    }
+/** Each observed row the read found still reserved as observed, renewed at its next revision; any other row is lost. */
+export function computeIndexedDbQueueRenewals(
+    input: ComputeIndexedDbQueueRenewalsInput
+): ComputedIndexedDbQueueWrite {
+    const { storedEntries } = input;
+    const renewed = computeResourceInboxRenewals(input.observed, (key) => {
+        const stored = storedEntries.get(key);
+        return stored === undefined ? undefined : decodeStoredResourceEntry(stored);
+    }, input.renewal);
+    return {
+        mutations: renewed.map((entry) => computeIndexedDbQueuePut(storedEntries.get(toKeyAsString(entry.key)), entry)),
+        result: new Map(renewed.map((entry) => [entry.key, entry]))
+    };
 }

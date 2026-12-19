@@ -4793,8 +4793,12 @@ The third question and its options, word for word as put to the maintainer on 20
     which uses the release's observed-entry comparison `hasSameResourceEntryValue`;
     `packages/shared/queuebox/in-memory-queue-box.ts#InMemoryQueueBox.renewReservations`,
     `packages/shared/queuebox/indexed-db-queue-box.ts#IndexedDbQueueBox.renewReservations` through
-    `packages/shared/queuebox/write-computed-indexed-db-queue-mutations.ts#writeIndexedDbQueueRenewals`
-    and `packages/shared/queuebox/compute-indexed-db-queue-release.ts#computeIndexedDbQueueRenewal`).
+    `packages/shared/queuebox/write-renewed-indexed-db-queue-reservations.ts#writeRenewedIndexedDbQueueReservations`, which
+    reads the rows, computes with
+    `packages/shared/queuebox/compute-indexed-db-queue-release.ts#computeIndexedDbQueueRenewals` and
+    writes revision-guarded puts, as the release does; a row another writer changed after the read
+    conflicts that write, so each row is then read and renewed on its own and that row is lost
+    alone; a row that then fails is lost alone too, the failure raised only when no row was renewed).
     PostgreSQL renews them all in one autocommit statement,
     `update resource_inbox set start_ts = now() at time zone 'UTC' ... returning`, guarded by the
     observed-row predicate and `ri_status = RESERVED`

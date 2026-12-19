@@ -84,10 +84,8 @@ import {
     type ResourceEntryKeyString
 } from './ResourceEntry.ts';
 import { DEFAULT_RESOURCE_INBOX_RETRY_POLICY } from './ResourceInboxRetryPolicy.ts';
-import {
-    writeComputedIndexedDbQueueMutations,
-    writeIndexedDbQueueRenewals
-} from './write-computed-indexed-db-queue-mutations.ts';
+import { writeComputedIndexedDbQueueMutations } from './write-computed-indexed-db-queue-mutations.ts';
+import { writeRenewedIndexedDbQueueReservations } from './write-renewed-indexed-db-queue-reservations.ts';
 
 export { IndexedDbQueueWriteConflictError } from './indexed-db-queue-write-conflict-error.ts';
 
@@ -410,7 +408,7 @@ export class IndexedDbQueueBox implements QueueBoxResourceEntryRepository {
                 await decision;
             }
             const db = await operation.open();
-            return await writeIndexedDbQueueRenewals({
+            return await writeRenewedIndexedDbQueueReservations({
                 db,
                 storeName: this.#storeName,
                 observed: validated,

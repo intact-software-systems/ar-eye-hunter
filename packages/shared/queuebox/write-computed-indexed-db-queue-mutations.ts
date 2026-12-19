@@ -4,14 +4,11 @@ import {
     type PersistenceWriteDeadline
 } from '../persistence/persistence-write-deadline.ts';
 import { toError } from '../resilience/to-error.ts';
-import { computeIndexedDbQueueRenewal } from './compute-indexed-db-queue-release.ts';
 import type {
     ComputedIndexedDbQueueMutation,
     IndexedDbQueueExpectedState
 } from './indexed-db-queue-box-entry.ts';
 import { validateComputedIndexedDbQueueMutations } from './indexed-db-queue-box-entry.ts';
-import type { ResourceInboxRenewalLease } from './resource-inbox/compute-resource-inbox-renewal.ts';
-import { toKeyAsString, type Key, type ResourceEntry } from './ResourceEntry.ts';
 
 export interface IndexedDbQueueWriteState {
     conflict: boolean;
@@ -163,43 +160,4 @@ function readIndexedDbQueueRevision(value: IDBRequest['result']): number | undef
         throw new TypeError('IndexedDB queue revision must be a non-negative safe integer data field');
     }
     return revision.value;
-}
-
-export interface WriteIndexedDbQueueRenewalsInput {
-    readonly db: IDBDatabase;
-    readonly storeName: string;
-    readonly observed: readonly ResourceEntry[];
-    readonly renewal: ResourceInboxRenewalLease;
-}
-
-/**
- * Every renewal in one readwrite transaction: each row is read and, still reserved as observed, written in the same
- * transaction, so no other writer lands between the comparison and the write and a lost row loses alone.
- */
-export async function writeIndexedDbQueueRenewals(
-    input: WriteIndexedDbQueueRenewalsInput
-): Promise<Map<Key, ResourceEntry>> {
-    const transaction = input.db.transaction(input.storeName, 'readwrite');
-    const completed = waitForIndexedDbTransaction(transaction);
-    const store = transaction.objectStore(input.storeName);
-    const renewed = new Map<Key, ResourceEntry>();
-    const storedValueErrors: Error[] = [];
-    for (const observed of input.observed) {
-        const request = store.get(toKeyAsString(observed.key));
-        request.onsuccess = () => {
-            const renewal = computeIndexedDbQueueRenewal(request.result, observed, input.renewal);
-            if (renewal.left !== undefined) {
-                storedValueErrors.push(renewal.left);
-                transaction.abort();
-            }
-            else if (renewal.right) {
-                store.put(renewal.right.value);
-                renewed.set(renewal.right.entry.key, renewal.right.entry);
-            }
-        };
-    }
-    await completed.catch((error) => {
-        throw storedValueErrors[0] ?? toError(error);
-    });
-    return renewed;
 }
