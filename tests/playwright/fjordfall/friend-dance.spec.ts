@@ -21,6 +21,11 @@ test('two friends dance, then the visitor chooses to learn one step', async ({ p
     ) {
         await button(page, label).click();
     }
+    await button(page, 'Copy my steps').click({ timeout: 2200 });
+    await expect(page.getByText('Follow the leader')).toBeVisible();
+    await button(page, 'Stop copying').click();
+    await button(page, 'My companion').click();
+    await button(page, 'My friends').click();
     await button(page, 'Dance together').click({ timeout: 2500 });
     await expect(page.getByRole('status').filter({ hasText: 'Our dance' })).toBeVisible();
     await button(page, 'Stop dance').click();

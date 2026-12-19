@@ -91,6 +91,10 @@ export function reactionAtTick(gesture: CompanionGesture, id: string, frame: Rea
     const reaction = responding ? answer.reaction : gesture.reaction;
     if (exchange) {
         const performing = id === (exchange.resident ? answer?.id : gesture.id);
+        if (exchange.echo) {
+            const local = elapsed - (responding ? replyStart : 0);
+            return local >= 0 && local < togetherStart ? perform(exchange, local, frame) : undefined;
+        }
         if (elapsed < togetherStart) {
             return performing || exchange.duet ? perform(exchange, elapsed, frame) : undefined;
         }

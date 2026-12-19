@@ -143,6 +143,8 @@ export function CompanionMenu(props: CompanionMenuProps) {
                                 ? 'A little lift'
                                 : meeting.activity === 'Party'
                                 ? 'Welcome · ' + meeting.resident.house?.roof
+                                : meeting.activity === 'Copy'
+                                ? 'Follow the leader'
                                 : 'Our dance · ' + meeting.exchange?.trick.moves.join(' + ')}
                             {meeting.neighbours?.some((friend) => friend.watching) && ' · A shy friend watches'}
                         </span>
@@ -151,6 +153,8 @@ export function CompanionMenu(props: CompanionMenuProps) {
                                 ? 'Land now'
                                 : meeting.activity === 'Party'
                                 ? 'End party'
+                                : meeting.activity === 'Copy'
+                                ? 'Stop copying'
                                 : 'Stop dance'}
                         </button>
                     </div>

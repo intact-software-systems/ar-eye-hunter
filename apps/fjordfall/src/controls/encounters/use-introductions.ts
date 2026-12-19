@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { meetingPlace } from '../../play/playground-friends.ts';
 
 import { companionReaction, type CompanionGesture } from '../../scene/companion-reaction.ts';
 import type { FjordScene } from '../../scene/fjord-scene.ts';
@@ -26,7 +27,7 @@ export function sharedGreeting(a: CompanionBond, b: CompanionBond) {
     return greetings[(seed >>> 8) % greetings.length];
 }
 
-export type Visit = 'Dance' | 'Ride' | 'Party';
+export type Visit = 'Dance' | 'Copy' | 'Ride' | 'Party';
 interface Meeting {
     readonly activity?: Visit;
     readonly neighbours?: CompanionGesture['neighbours'];
@@ -198,7 +199,7 @@ export function useIntroductions(scene: FjordScene, state: ReturnType<typeof use
         }
         const timer = window.setInterval(() => {
             const saved = guest.game;
-            const place = saved && saved.world === world?.id ? saved.spot : undefined;
+            const place = world && meetingPlace(saved, world);
             const position = play.solo.current?.walkingView();
             const nearby = place && position && Math.hypot(position.x - place.x, position.z - place.z) <= 2;
             const resident = candidates.find((friend) => {
@@ -221,7 +222,11 @@ export function useIntroductions(scene: FjordScene, state: ReturnType<typeof use
                         first: false,
                         automatic: true,
                         activity: 'Dance',
-                        exchange: { resident: true, trick: pairDance(guest, resident), duet: true }
+                        exchange: {
+                            resident: true,
+                            trick: favouriteExchange(guest, resident)?.trick ?? pairDance(guest, resident),
+                            duet: true
+                        }
                     });
                     return;
                 }
@@ -262,7 +267,9 @@ export function useIntroductions(scene: FjordScene, state: ReturnType<typeof use
             ride,
             activity,
             ...activity === 'Party' ? welcome(resident) : {},
-            ...activity === 'Dance'
+            ...activity === 'Copy'
+                ? { exchange: { resident: false, duet: true, echo: true, trick: pairDance(guest, resident) } }
+                : activity === 'Dance'
                 ? { exchange: { resident: true, trick: pairDance(guest, resident), duet: true } }
                 : {}
         });

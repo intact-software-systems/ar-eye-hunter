@@ -7,6 +7,7 @@ import {
     type RefObject
 } from 'react';
 import type { ExplorerGesture } from '../../play/explorer-gesture.ts';
+import { meetingPlace } from '../../play/playground-friends.ts';
 import type { CompanionTrick } from '../../world/companion-choice.ts';
 
 import { adventureFor } from '../../games/create-adventure.ts';
@@ -189,11 +190,12 @@ function useRoutines({ studio, solo, reset }: CompanionSession, allowed: boolean
             }
         }
         const game = bond?.game;
-        if (bond?.travelling && game?.world === world.id && game.spot) {
+        const place = meetingPlace(game, world);
+        if (bond?.travelling && game && place) {
             const peer = memory.friends.find((entry) => entry.world === game.world && entry.object === game.peer);
             if (peer && !peer.outing) {
                 places.set(peer.object, {
-                    ...game.spot,
+                    ...place,
                     personality: peer.personality,
                     movement: peer.movement ?? 'Ground'
                 });

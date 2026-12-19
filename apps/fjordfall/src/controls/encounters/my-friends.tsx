@@ -137,6 +137,12 @@ function Introduction({ state, friend, meet }: IntroductionProps) {
                             >
                                 Dance together
                             </button>
+                            <button
+                                disabled={state.busy || state.waiting || !state.visitor}
+                                onClick={() => update(!meet('Copy'))}
+                            >
+                                Copy my steps
+                            </button>
                             {state.bond.movement !== 'Swim' && (!friend.movement || friend.movement === 'Ground') && (
                                 offer
                                     ? (
@@ -195,7 +201,7 @@ function FavouriteGame({ state }: Pick<FriendListProps, 'state'>) {
         item.id !== state.visitor && !(world.id === bond.world && item.id === bond.object) &&
         !state.friends.some((peer) => peer.world === world.id && item.id === peer.object) && harmless(item)
     );
-    const { spot, ...rest } = game;
+    const { spot, byToy, ...rest } = game;
     const peer = state.friends.find((entry) => entry.world === world.id && entry.object === game.peer);
     function meetHere() {
         const at = state.solo.current?.walkingView();
@@ -231,7 +237,10 @@ function FavouriteGame({ state }: Pick<FriendListProps, 'state'>) {
                     value={toy?.id ?? ''}
                     disabled={busy}
                     onChange={(event) =>
-                        void studio.companion.choose({ ...bond, game: { ...game, toy: event.target.value || null } })}
+                        void studio.companion.choose({
+                            ...bond,
+                            game: { ...rest, ...spot ? { spot } : {}, toy: event.target.value || null }
+                        })}
                 >
                     <option value="">Star</option>
                     {toys.map((item) => (
@@ -244,8 +253,20 @@ function FavouriteGame({ state }: Pick<FriendListProps, 'state'>) {
                     {spot ? 'Move meeting' : 'Meet here'}
                 </button>
             )}
-            {spot && (
-                <button disabled={busy} onClick={() => void studio.companion.choose({ ...bond, game: rest })}>
+            {toy && peer && !peer.outing && (
+                <button
+                    aria-pressed={!!byToy}
+                    disabled={busy}
+                    onClick={() => void studio.companion.choose({ ...bond, game: { ...rest, byToy: true } })}
+                >
+                    Meet by {toy.name}
+                </button>
+            )}
+            {(spot || byToy) && (
+                <button
+                    disabled={busy}
+                    onClick={() => void studio.companion.choose({ ...bond, game: rest })}
+                >
                     Forget meeting
                 </button>
             )}

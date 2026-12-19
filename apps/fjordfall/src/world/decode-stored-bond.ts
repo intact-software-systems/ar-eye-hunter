@@ -141,6 +141,9 @@ function validGame(game: unknown) {
     if (!game || typeof game !== 'object') {
         return false;
     }
+    if ('byToy' in game && (game.byToy !== true || 'spot' in game || !('toy' in game) || !game.toy)) {
+        return false;
+    }
     if ('spot' in game) {
         const { spot } = game;
         if (
@@ -150,7 +153,7 @@ function validGame(game: unknown) {
             return false;
         }
     }
-    return Object.keys(game).length === ('spot' in game ? 5 : 4) && 'world' in game &&
+    return Object.keys(game).length === ('spot' in game || 'byToy' in game ? 5 : 4) && 'world' in game &&
         isId(game.world) && 'peer' in game && isId(game.peer) && 'toy' in game &&
         (game.toy === null || isId(game.toy)) && 'kind' in game && (game.kind === 'Pass' || game.kind === 'Hide');
 }

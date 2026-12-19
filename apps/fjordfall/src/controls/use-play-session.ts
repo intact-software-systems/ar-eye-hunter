@@ -5,6 +5,7 @@ import {
     useRef,
     useState
 } from 'react';
+import { blockedLanding } from '../play/playground-friends.ts';
 import { harmless } from '../scene/neighbour-toy.ts';
 
 import type { TravelForm } from '../abilities/travel-design.ts';
@@ -174,6 +175,7 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
             const personality = friend.bond.personality ?? 'Curious';
             const play = solo.current;
             const game = friend.bond.game;
+            const landing = friend.bond.movement === 'Fly' ? blockedLanding(friend.world) : undefined;
             const favourite = game?.world === friend.world.id
                 ? friend.world.objects.find((item) =>
                     item.id === game.toy && harmless(item) &&
@@ -181,12 +183,18 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
                 )?.id
                 : undefined;
             return scene.noticeInventions(visitor, {
-                favourite,
+                favourite: landing ?? favourite,
                 neighbours: neighbours.map((peer) => peer.object),
                 personality,
                 inspect: (target, id) => {
                     const toy = target && friend.world.objects.find((item) => item.id === target);
-                    inviteOver(toy ? (target === favourite ? 'Let’s play with ' : 'Come see ') + toy.name : '');
+                    inviteOver(
+                        toy && target === landing
+                            ? 'Follow me · Check the crossing'
+                            : toy
+                            ? (target === favourite ? 'Let’s play with ' : 'Come see ') + toy.name
+                            : ''
+                    );
                     const peer = neighbours.find((other) =>
                         other.object === id && !other.house && other.personality !== 'Shy' &&
                         (other.movement ?? 'Ground') === 'Ground'

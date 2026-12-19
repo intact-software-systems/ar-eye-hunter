@@ -21,3 +21,22 @@ in rain and snow. Shy heads home while Playful explores and rests for
 the change and passed alongside the existing routines (23 tests). Use the
 same wet interval as daylight precipitation. Reviewers flagged the subtle
 pace difference. Visibility on a physical phone remains open.
+
+## Neighbours, memories and guidance · 4D–F
+
+The missing Copy my steps action failed the first browser replay. A visitor
+now starts the dance and the neighbour follows one second later. Stop copying
+returns control immediately. The two dances, porch, neighbouring workshop
+and gesture checks passed together in five WebKit cases.
+
+A saved pair can Meet by a named toy. Moving it moves the proposed meeting,
+and removing it cancels the destination. Forget meeting keeps the game.
+The return dance uses a remembered favourite when available. A flying
+companion can point at the basket path when the crossing needs help.
+Ignoring the signal uses the existing timeout.
+
+Review prompted three corrections. Place the meeting outside the projected
+toy edge and reject water or void before normal movement checks. Avoid
+naming a cause before the player inspects the bridge. Drop the signal
+when the path disappears. Two focused tests passed after these changes.
+The full offline pair journey still needs observation.

@@ -44,6 +44,7 @@ export interface CompanionAffection {
 export type CompanionOuting = (GroundPoint | { readonly post: string; }) & { readonly paused: boolean; };
 
 export interface CompanionGame {
+    readonly byToy?: true;
     readonly spot?: GroundPoint;
     readonly world: string;
     readonly peer: string;
