@@ -91,6 +91,8 @@ import {
     type RtcCarrierGapAdmission,
     type RtcOutboundCarrierAvailability
 } from './compute-rtc-outbound-carrier-availability.ts';
+import { resolveRtcUnplacedAudienceHold } from './dispatch-plan/resolve-rtc-unplaced-audience-hold.ts';
+import { RTC_STORED_SEND_STAGES, type RtcOutgoingPlanStage } from './dispatch-plan/rtc-outgoing-plan-stage.ts';
 import { toRtcNoRouteDispatchPlan } from './dispatch-plan/to-rtc-no-route-dispatch-plan.ts';
 import {
     toRtcCarrierGapHeldDispatchPlan,
@@ -150,12 +152,6 @@ import {
     planRtcFailedPeerRepair,
     toRtcRetriedCopyRetransmission
 } from './web-rtc-overlay-missing-recipient-repair.ts';
-
-/** Which plan of the session's own message this is; only a new admission's plan reads backpressure (D184). */
-type RtcOutgoingPlanStage = 'admission' | 'dequeue' | 'replan' | 'hand-over';
-
-/** The plans that re-send a stored own message: each re-reads its publish grant (S3-R8); none states hop acceptance. */
-const RTC_STORED_SEND_STAGES: ReadonlySet<RtcOutgoingPlanStage> = new Set(['replan', 'dequeue']);
 
 type RtcOutboundCarrierHooks = Pick<
     ALOutboundMessageRuntime.Dependencies<ALOutboundTransportMessage>,
@@ -994,8 +990,12 @@ export class WebRtcOverlayMulticastManager {
         const planned = stage === 'admission' && this.decideBackpressure(msg, plan)
             ? multicaster.createOriginatingPlan(msg, context, { ...qos, live: { ...qos.live, backpressured: true } })
             : plan;
+        const hold = resolveRtcUnplacedAudienceHold({ msg, plan: planned, overlay: context.overlay, stage });
+        if (hold.kind === 'waiting') {
+            throw new NotReadyException(50, hold.reason);
+        }
         return {
-            ...this.planOutboundDispatch(msg, planned),
+            ...(hold.kind === 'held' ? hold.plan : this.planOutboundDispatch(msg, planned)),
             hopAcceptance: toRtcPlannedHopAcceptance(acceptance, planned.handlingPlan.forwarding.nextHopPeerIds)
         };
     }

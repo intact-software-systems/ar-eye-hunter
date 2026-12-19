@@ -132,8 +132,8 @@ function toALOverlapAdjacency(
 
 /**
  * One layout's children for a frozen multicast: every ownable neighbour without an adjacency, else those its adjacency
- * leads to a recipient; absent when this peer is no recipient and none of them does, which leaves the fallback to the
- * caller.
+ * leads to a recipient; absent when this peer is no recipient and none of them leads to one the adjacency places,
+ * which leaves the fallback to the caller. A recipient the adjacency does not place waits for a layout that does.
  */
 function resolveALLayoutPrunedPeerIds(
     layout: ALLayoutChildCandidates,
@@ -144,17 +144,26 @@ function resolveALLayoutPrunedPeerIds(
         return ownablePeerIds;
     }
     const towardRecipients = resolveALChildPeerIdsTowardRecipients(ownablePeerIds, adjacency, recipientPeerIds);
-    return towardRecipients.length > 0 || recipientPeerIds.includes(adjacency.selfPeerId)
+    const placesARecipient = recipientPeerIds.some((peerId) =>
+        isALSessionPlaced(adjacency.nextHopsBySessionId, peerId)
+    );
+    return towardRecipients.length > 0 || recipientPeerIds.includes(adjacency.selfPeerId) || !placesARecipient
         ? towardRecipients
         : undefined;
 }
 
+/** Whether every recipient some layout in force places has a path child there; an unplaced one needs none (F1). */
 function hasEveryRecipientAPathChildUnlessVisited(
     layouts: readonly ALLayoutChildCandidates[],
     recipientPeerIds: readonly string[],
     isOwnableUnlessVisited: (peerId: string) => boolean
 ): boolean {
-    return recipientPeerIds.every((recipientPeerId) =>
+    const placedPeerIds = recipientPeerIds.filter((peerId) =>
+        layouts.some(({ adjacency }) =>
+            adjacency !== undefined && isALSessionPlaced(adjacency.nextHopsBySessionId, peerId)
+        )
+    );
+    return placedPeerIds.every((recipientPeerId) =>
         layouts.some(({ neighborPeerIds, adjacency }) =>
             adjacency !== undefined &&
             neighborPeerIds.some((peerId) =>
@@ -178,7 +187,7 @@ export function resolveALUpstreamPeerId(
     originPeerId: string,
     readyPeerIds: readonly string[]
 ): string | undefined {
-    if (adjacency === undefined || !Object.hasOwn(adjacency.nextHopsBySessionId, originPeerId)) {
+    if (adjacency === undefined || !isALSessionPlaced(adjacency.nextHopsBySessionId, originPeerId)) {
         return undefined;
     }
     const upstreamPeerIds = resolveALChildPeerIdsTowardRecipients(
@@ -191,15 +200,16 @@ export function resolveALUpstreamPeerId(
 
 /**
  * The children whose subtree, rooted away from this peer over the adjacency the caller passes, holds one of the
- * recipients; none when this peer is every recipient. Without an adjacency, or with a recipient the adjacency does not
- * place, every child stays: the layout cannot prove that a pruned subtree holds none of them.
+ * recipients; none when this peer is every recipient. A recipient the adjacency does not place is in no subtree, so
+ * no child is kept for it alone (F1). Without an adjacency every child stays: nothing proves that a pruned subtree
+ * holds none of them.
  */
 export function resolveALChildPeerIdsTowardRecipients(
     childPeerIds: readonly string[],
     adjacency: ALOverlayAdjacency | undefined,
     recipientPeerIds: readonly string[]
 ): readonly string[] {
-    if (adjacency === undefined || !isEveryALRecipientPlaced(adjacency, recipientPeerIds)) {
+    if (adjacency === undefined) {
         return childPeerIds;
     }
     const recipients = new Set(recipientPeerIds);
@@ -209,8 +219,19 @@ export function resolveALChildPeerIdsTowardRecipients(
 /** Whether the adjacency places every recipient but this peer, so a walk over it can prove which ones a subtree holds. */
 export function isEveryALRecipientPlaced(adjacency: ALOverlayAdjacency, recipientPeerIds: readonly string[]): boolean {
     return recipientPeerIds.every((peerId) =>
-        peerId === adjacency.selfPeerId || Object.hasOwn(adjacency.nextHopsBySessionId, peerId)
+        peerId === adjacency.selfPeerId || isALSessionPlaced(adjacency.nextHopsBySessionId, peerId)
     );
+}
+
+/**
+ * Whether a layout's adjacency places `peerId`: it has a row with at least one edge. A row with no edges places it
+ * nowhere, since no subtree can hold it (F1).
+ */
+export function isALSessionPlaced(
+    nextHopsBySessionId: Readonly<Record<string, readonly string[]>>,
+    peerId: string
+): boolean {
+    return Object.hasOwn(nextHopsBySessionId, peerId) && nextHopsBySessionId[peerId]?.length !== 0;
 }
 
 function hasRecipientInSubtree(

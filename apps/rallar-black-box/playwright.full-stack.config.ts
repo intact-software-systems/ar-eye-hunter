@@ -82,7 +82,7 @@ const storage = process.env.RALLAR_BLACK_BOX_STORAGE_DIR;
 const apiOrigins = [fullStackApiBaseUrl, ...clusterApiBaseUrls];
 if (
     signalingSchedule && (
-        !['authored', 'concurrent', 'waves', 'aged-waves', 'shifted-waves'].includes(signalingSchedule) ||
+        !['synchronized', 'concurrent', 'waves', 'aged-waves', 'shifted-waves'].includes(signalingSchedule) ||
         !fullStackEnabled ||
         !headlessSpaEnabled ||
         !liveRtcClusterEnabled || !requireFreshPostgresApi || !storage ||

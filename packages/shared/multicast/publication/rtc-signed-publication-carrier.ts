@@ -76,8 +76,15 @@ export namespace RtcSignedPublicationCarrier {
         readonly clock: ALOutboundMessageRuntime.Clock;
     }
 
-    /** Whether a repair may serve `peerId` under the receipt the repair tracks. */
-    export type RepairTargetAdmission = (peerId: string, receiptMode: ALAckAlgo) => boolean;
+    /**
+     * Whether a repair may serve `peerId` under the receipt the repair tracks, given the frozen recipients its copy
+     * toward `peerId` serves (`RtcRepairTargetAdmissionInput.servedRecipientPeerIds`).
+     */
+    export type RepairTargetAdmission = (
+        peerId: string,
+        receiptMode: ALAckAlgo,
+        servedRecipientPeerIds: readonly string[] | undefined
+    ) => boolean;
 
     /** One incoming frame as its room judged it: the plan before the room's refusal, and the plan after it. */
     export interface IncomingPlanInput {
@@ -212,18 +219,22 @@ export class RtcSignedPublicationCarrier {
     }
 
     /**
-     * A repair of a granted publication, or of a frame its origin marked granted (Q5) though this page does not grant
-     * its topic yet: the origin serves its own only while it holds `publish`, and a repair serves only targets the
-     * responder still admits; `plan` reads the same admission for the recipients it retries. A refused requester gets no
-     * copy, never a widened one. Any other repair is planned as it is.
+     * A repair serves only targets the responder admits. It serves none outside the audience its origin froze, and no
+     * hop whose copy serves none of that audience. For a granted publication, or a frame its origin marked granted (Q5)
+     * though this page does not grant its topic yet, it serves no recipient whose subscribe grant lapsed; the origin
+     * serves its own granted one only while it holds `publish`. `plan` reads the same admission for the targets it
+     * retries. A refused requester gets no copy, never a widened one.
      */
     planRepair(
         msg: ALMessage,
         request: ALOutboundRepairRequest,
         plan: (isTargetAdmitted: RtcSignedPublicationCarrier.RepairTargetAdmission) => RtcRepairPlan
     ): RtcRepairPlan {
-        const isTargetAdmitted: RtcSignedPublicationCarrier.RepairTargetAdmission = (peerId, receiptMode) =>
-            this.isRepairTargetAdmitted({ msg, targetPeerId: peerId, receiptMode });
+        const isTargetAdmitted: RtcSignedPublicationCarrier.RepairTargetAdmission = (
+            peerId,
+            receiptMode,
+            servedRecipientPeerIds
+        ) => this.isRepairTargetAdmitted({ msg, targetPeerId: peerId, receiptMode, servedRecipientPeerIds });
         return this.readOwnRepairRefusal(msg).fold(
             (refusal) => refusal,
             () => toRequesterAdmittedPlan(plan(isTargetAdmitted), request, isTargetAdmitted)
@@ -254,13 +265,12 @@ export class RtcSignedPublicationCarrier {
 
     private isRepairTargetAdmitted(input: RtcRepairTargetInput): boolean {
         const { msg } = input;
-        if (!this.isRepairedAsGranted(msg)) {
-            return true;
-        }
         return computeRtcRepairTargetAdmission({
+            granted: this.isRepairedAsGranted(msg),
             snapshot: this.readRoomSnapshot(msg),
-            frozenRecipientPeerIds: resolveALFrozenMulticastAudience(msg.targets)?.recipientPeerIds ?? [],
+            frozenRecipientPeerIds: resolveALFrozenMulticastAudience(msg.targets)?.recipientPeerIds,
             targetPeerId: input.targetPeerId,
+            servedRecipientPeerIds: input.servedRecipientPeerIds,
             topicId: msg.route.topicId,
             receiptMode: input.receiptMode,
             nowEpochMs: this.#dependencies.clock.nowMs()
@@ -387,12 +397,16 @@ interface RtcRepairTargetInput {
     readonly msg: ALMessage;
     readonly targetPeerId: string;
     readonly receiptMode: ALAckAlgo;
+    readonly servedRecipientPeerIds: readonly string[] | undefined;
 }
 
 /**
  * A requester-targeted repair serves its requester only while the responder admits, under the receipt it tracks, the
  * recipient it is for: the requester itself, or the recipient below a relay that asked for it (S4ii-R3). The copy
- * still goes to the requester; checking the recipient keeps a relay's repair to the audience its origin froze.
+ * still goes to the requester; checking the recipient keeps a relay's repair to the audience its origin froze, and the
+ * recipients the plan states its one copy serves keep a hop's repair to a subtree that holds some of that audience.
+ * A requester-targeted plan (`toRtcTargetedRepairDispatchPlan`) holds exactly one copy, toward the requester, so its
+ * served recipients are the plan's first entry.
  */
 function toRequesterAdmittedPlan(
     planned: RtcRepairPlan,
@@ -401,7 +415,11 @@ function toRequesterAdmittedPlan(
 ): RtcRepairPlan {
     const { requestedByPeerId, logicalRecipientPeerId } = request;
     return planned === undefined || requestedByPeerId === undefined ||
-            isTargetAdmitted(logicalRecipientPeerId ?? requestedByPeerId, planned.ackTracking?.mode ?? 'none')
+            isTargetAdmitted(
+                logicalRecipientPeerId ?? requestedByPeerId,
+                planned.ackTracking?.mode ?? 'none',
+                planned.servedRecipientPeerIds?.[0]
+            )
         ? planned
         : undefined;
 }
