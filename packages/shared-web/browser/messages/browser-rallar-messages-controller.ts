@@ -49,6 +49,8 @@ export namespace BrowserRallarMessagesController {
         readonly nowMs: () => number;
         /** The page's timers: edge order releases what it holds by them. */
         readonly timers: Pick<Timers, 'schedule'>;
+        /** The page's own monotonic clock: edge order measures a listener's run time by it. */
+        readonly nowMonotonicMs: () => number;
         /** Mints an edge-ordered send stream's id in memory; never derived from the session. */
         readonly newEdgeOrderStreamId: () => string;
         readonly wsInbox: BrowserWebSocketInbox;
@@ -105,7 +107,8 @@ export class BrowserRallarMessagesController {
             readInboundDiagnostics: input.readInboundDiagnostics,
             edgeOrderLimits: EDGE_ORDER_RECEIVER_DEFAULT_LIMITS,
             edgeOrderDefaultWaits: EDGE_ORDER_DEFAULT_STREAM_WAITS,
-            timers: input.timers
+            timers: input.timers,
+            nowMonotonicMs: input.nowMonotonicMs
         });
         new BrowserMessageReplyInbox({
             wsInbox: input.wsInbox,

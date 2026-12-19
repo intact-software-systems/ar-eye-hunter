@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
 
 import { BrowserDeliverySettlements } from '@shared-web/browser/connection/browser-delivery-settlements.ts';
+import type { BrowserServerClockSession } from '@shared-web/browser/connection/server-clock/browser-server-clock-session.ts';
 import { BrowserChannelRecoveryOwners } from '@shared-web/browser/messages/browser-channel-recovery-owners.ts';
 import { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
 import { BrowserRallarMessagesController } from '@shared-web/browser/messages/browser-rallar-messages-controller.ts';
@@ -76,8 +77,16 @@ export interface EdgeOrderPage {
     acknowledge(carrier: ALDeliveryCarrier, message: ALMessage): void;
     /** The carrier settles a message this page sent `superseded`: a newer one replaced it before it left. */
     supersede(carrier: ALDeliveryCarrier, message: ALMessage): void;
-    /** The connect goes away: what the lifecycle composition runs at detach. */
+    /** The connect goes away: what the lifecycle composition runs at detach, then the end of the connect's clock. */
     detach(): void;
+    /** The connect's server clock ends: every read of it throws from here on. */
+    endClock(): Promise<void>;
+    /** A new connect: its server clock is the one the page reads from here on. */
+    reconnect(): void;
+    /** A refresh moves the connect's server clock estimate by `byMs` against the page's own clock. */
+    stepServerClock(byMs: number): void;
+    /** Runs `run` right after the page's next read of its own clock, before what read it goes on. */
+    afterNextOwnClockRead(run: () => void): void;
     /** Each call to connect waits for the next resolver a test queued here; with none queued it resolves at once. */
     readonly heldConnects: Array<Promise<void>>;
     /** The page's current room, none until a test sets one; a test may change it while a connect is held. */
@@ -99,9 +108,20 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
         sent[carrier].push(message);
         return await Promise.resolve(toQueuedMessageAdmission(message));
     };
+    const serverClock = { offsetMs: 0 };
+    const readServerClockMs = () => Date.now() + serverClock.offsetMs;
+    const connect = { clock: createDefaultBrowserServerClockFixture(readServerClockMs) };
+    const serverTime: BrowserServerClockSession.Port = {
+        get signal() {
+            return connect.clock.signal;
+        },
+        readWindow: () => connect.clock.readWindow(),
+        readWorkEpochMs: () => connect.clock.readWorkEpochMs(),
+        close: async (reason) => await connect.clock.close(reason)
+    };
     const context = createDefaultApiMiddlewareTestDouble({
         session: { sessionId: input.sessionId },
-        serverTime: createDefaultBrowserServerClockFixture(() => Date.now()),
+        serverTime,
         middleware: {
             rtcRxStreamer: { enqueueOutboxIfAbsent: admit('rtc') },
             webSocketQueueBox: { enqueueOutboxIfAbsent: admit('ws') },
@@ -136,6 +156,7 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
     const currentRoom: EdgeOrderPage['currentRoom'] = { ref: undefined };
     const defaultRoom: EdgeOrderPage['defaultRoom'] = { ref: undefined };
     const unresolvedRoomIds = new Set<string>();
+    const afterOwnClockReads: Array<() => void> = [];
     const controller = new BrowserRallarMessagesController({
         creation: {
             createUnicast: newALUnicastMessage,
@@ -149,6 +170,13 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
         publicationStages: new BrowserPublicationStages(),
         nowMs: Date.now,
         timers: createDefaultTimers(),
+        // The page's own clock is the fake Date: `vi.setSystemTime` stands for a page too busy to run its timers,
+        // and a faked `performance.now` would not see that time pass.
+        nowMonotonicMs: () => {
+            const nowMs = Date.now();
+            afterOwnClockReads.shift()?.();
+            return nowMs;
+        },
         newEdgeOrderStreamId: crypto.randomUUID.bind(crypto),
         wsInbox: {
             subscribe: (subscriber) => {
@@ -231,7 +259,21 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
                 detail: 'A newer message replaced it.',
                 traceId: message.id.traceId
             }),
-        detach: () => controller.subscriptions.dropHeldEdgeOrderMessages()
+        // As the session's cleanup does: the lifecycle detaches, then the transport shuts down and ends the clock.
+        detach: () => {
+            controller.subscriptions.dropHeldEdgeOrderMessages();
+            void serverTime.close();
+        },
+        endClock: async () => await serverTime.close(),
+        reconnect: () => {
+            connect.clock = createDefaultBrowserServerClockFixture(readServerClockMs);
+        },
+        stepServerClock: (byMs) => {
+            serverClock.offsetMs += byMs;
+        },
+        afterNextOwnClockRead: (run) => {
+            afterOwnClockReads.push(run);
+        }
     };
 }
 

@@ -2,7 +2,11 @@ import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 import { scheduleAtDeadline } from '@shared/resilience/timing/schedule-at-deadline.ts';
 
-import { computeEdgeOrderStreamStep } from '@shared-web/browser/messages/edge-order/compute-edge-order-stream-step.ts';
+import {
+    computeEdgeOrderStreamStep,
+    isEdgeOrderExpiredAt,
+    type EdgeOrderStreamStep
+} from '@shared-web/browser/messages/edge-order/compute-edge-order-stream-step.ts';
 import {
     createEdgeOrderReceivedStream,
     toEdgeOrderStreamKey,
@@ -27,11 +31,16 @@ export namespace EdgeOrderReceiver {
         readonly message: Message;
     }
 
-    /** Both ports are called inside `accept` or a wake, one stream's messages in position order, and must not throw. */
+    /**
+     * Both ports are called inside `accept`, `settleDueWakes` or a wake, one stream's messages in position order, and
+     * must not throw. `decidedAtMs` is the instant the step was decided for: the arrival's, or an instant a wake of
+     * the stream was planned for, which a wake that runs late still decides for, but never before the message
+     * arrived. A message handed over was not past its deadline at that instant.
+     */
     export interface Dependencies<Message> {
         readonly timers: Timers;
-        handOver(message: Message, origin: EdgeOrderStreamOrigin): void;
-        reportGap(gap: RallarMessageOrderGap): void;
+        handOver(message: Message, origin: EdgeOrderStreamOrigin, decidedAtMs: number): void;
+        reportGap(gap: RallarMessageOrderGap, decidedAtMs: number): void;
     }
 
     /** `expired`: the arrival was already past its own deadline, so its position was given up, not handed over. */
@@ -42,7 +51,10 @@ export namespace EdgeOrderReceiver {
         readonly heldMessages: number;
         readonly lateMessages: number;
         readonly duplicateMessages: number;
-        /** Messages that reached their turn past their own deadline: a release timer that fired late. */
+        /**
+         * Messages past their own deadline at the instant their turn was decided for. A held message's release is
+         * planned before its deadline, and a wake that runs late decides for that instant, so each arrived past it.
+         */
         readonly expiredMessages: number;
         /** Held messages given up by `dropHeldMessages`. */
         readonly droppedMessages: number;
@@ -79,6 +91,10 @@ export class EdgeOrderReceiver<Message> {
         const nowMs = this.dependencies.timers.nowMs();
         const origin = { ...arrival.origin, stream: arrival.stamp.stream };
         const key = toEdgeOrderStreamKey(origin);
+        // Before the table is read, so the arrival finds the streams as on-time wakes would have left them. At the cap
+        // a new stream pushes one out, so every stream settles first; a hand-over can change the table meanwhile.
+        const atCap = this.streams.peek(key) === undefined && this.streams.size() >= this.limits.maxStreams;
+        this.settleWakesDueBy(atCap ? [...this.streams.keys()] : [key], nowMs);
         const known = this.streams.take(key);
         const forgotten = known === undefined ? this.takeStreamToForget() : undefined;
         const stream = known ?? createEdgeOrderReceivedStream<Message>({
@@ -92,10 +108,15 @@ export class EdgeOrderReceiver<Message> {
         // The arrival's stream is in the table first: a hand-over can bring that stream's next arrival in the same turn.
         if (forgotten !== undefined) {
             forgotten.forgotten = true;
-            this.release(forgotten);
+            this.release(forgotten, nowMs);
             this.recordEvicted(forgotten);
         }
         return this.holdArrival(stream, arrival, nowMs);
+    }
+
+    /** Decides every stream's wake due by `nowMs`, as its timer on time would have. */
+    settleDueWakes(nowMs: number): void {
+        this.settleWakesDueBy([...this.streams.keys()], nowMs);
     }
 
     /**
@@ -107,8 +128,7 @@ export class EdgeOrderReceiver<Message> {
         for (const key of this.streams.keys()) {
             const stream = this.streams.peek(key);
             if (stream !== undefined) {
-                stream.cancelWake?.();
-                stream.cancelWake = undefined;
+                clearWake(stream);
                 stream.held.clear();
                 stream.heldBytes = 0;
             }
@@ -146,20 +166,22 @@ export class EdgeOrderReceiver<Message> {
             return 'duplicate';
         }
 
-        stream.held.set(stamp.position, {
+        const held: EdgeOrderHeldMessage<Message> = {
             stamp,
             expiresAtMs: arrival.expiresAtMs,
             byteLength: arrival.byteLength,
             heldSinceMs: nowMs,
             message: arrival.message
-        });
+        };
+        stream.held.set(stamp.position, held);
         stream.heldBytes += arrival.byteLength;
         this.heldMessages += 1;
-        this.release(stream);
+        this.release(stream, nowMs);
         if (stream.held.has(stamp.position)) {
             return 'held';
         }
-        return arrival.expiresAtMs <= nowMs ? 'expired' : 'handed-over';
+        // Taken at once, so decided for its arrival: no release decides for an instant past now.
+        return isEdgeOrderExpiredAt(held.expiresAtMs, nowMs) ? 'expired' : 'handed-over';
     }
 
     /** At the stream cap: the least recently heard stream that holds nothing, or else the least recently heard. */
@@ -183,55 +205,111 @@ export class EdgeOrderReceiver<Message> {
         }
     }
 
-    private release(stream: EdgeOrderReceivedStream<Message>): void {
-        let nowMs = this.dependencies.timers.nowMs();
-        let step = computeEdgeOrderStreamStep(stream, nowMs, this.limits);
-        while (step.kind !== 'rest' && step.kind !== 'wait') {
-            if (step.kind === 'hand-over') {
-                this.handOver(stream, step.held, nowMs);
+    /** Each stream still in the table when its turn comes: a hand-over can push one out or bring one in. */
+    private settleWakesDueBy(keys: readonly string[], nowMs: number): void {
+        for (const key of keys) {
+            const stream = this.streams.peek(key);
+            if (stream?.wake !== undefined && stream.wake.atMs <= nowMs) {
+                this.release(stream, nowMs);
+            }
+        }
+    }
+
+    /**
+     * Takes the stream's steps from the instant its wake was planned for, or from now when none is due, and uses the
+     * wake up: a wake that runs late, or not at all before the next arrival, decides each step at its planned
+     * instant, in order. A release that a port call reaches while the stream is being released goes on from the
+     * instant that release has reached, so it takes what the call brought at once.
+     */
+    private release(stream: EdgeOrderReceivedStream<Message>, nowMs: number): void {
+        const outermost = stream.decidingAtMs === undefined;
+        const fromMs = stream.decidingAtMs ?? Math.min(stream.wake?.atMs ?? nowMs, nowMs);
+        clearWake(stream);
+        try {
+            this.takeSteps(stream, fromMs, nowMs);
+        }
+        finally {
+            if (outermost) {
+                stream.decidingAtMs = undefined;
+            }
+        }
+    }
+
+    /** A step's port call can take a nested release, which moves `stream.decidingAtMs` on: it is read again after each. */
+    private takeSteps(stream: EdgeOrderReceivedStream<Message>, fromMs: number, nowMs: number): void {
+        stream.decidingAtMs = fromMs;
+        let step = computeEdgeOrderStreamStep(stream, stream.decidingAtMs, this.limits);
+        while (step.kind !== 'rest') {
+            if (step.kind !== 'wait') {
+                this.takeStep(stream, step);
+            }
+            else if (step.untilMs > nowMs) {
+                this.armWake(stream, step.untilMs);
+                return;
             }
             else {
-                stream.nextPosition = step.nextPosition;
+                stream.decidingAtMs = step.untilMs;
             }
-            if (step.kind === 'skip') {
-                this.dependencies.reportGap({
-                    ...stream.origin,
-                    fromPosition: step.fromPosition,
-                    toPosition: step.nextPosition - 1,
-                    reason: step.reason
-                });
-            }
-            nowMs = this.dependencies.timers.nowMs();
-            step = computeEdgeOrderStreamStep(stream, nowMs, this.limits);
+            step = computeEdgeOrderStreamStep(stream, stream.decidingAtMs, this.limits);
         }
-
-        stream.cancelWake?.();
-        stream.cancelWake = step.kind === 'wait'
-            ? scheduleAtDeadline(this.dependencies.timers, step.untilMs, () => this.release(stream))
-            : undefined;
     }
 
-    /** A message whose turn comes past its own deadline is given up: a release timer can fire late. */
-    private handOver(
+    /** A release that a port call reached may have armed one already. */
+    private armWake(stream: EdgeOrderReceivedStream<Message>, atMs: number): void {
+        clearWake(stream);
+        stream.wake = {
+            atMs,
+            cancel: scheduleAtDeadline(this.dependencies.timers, atMs, () => {
+                this.release(stream, this.dependencies.timers.nowMs());
+            })
+        };
+    }
+
+    private takeStep(
         stream: EdgeOrderReceivedStream<Message>,
-        held: EdgeOrderHeldMessage<Message>,
-        nowMs: number
+        step: Exclude<EdgeOrderStreamStep<Message>, { kind: 'rest' | 'wait'; }>
     ): void {
-        const { position } = held.stamp;
-        stream.held.delete(position);
-        stream.heldBytes -= held.byteLength;
-        stream.nextPosition = position + 1;
-        this.heldMessages -= 1;
-        if (held.expiresAtMs > nowMs) {
-            this.dependencies.handOver(held.message, stream.origin);
-            return;
+        if (step.kind === 'hand-over' || step.kind === 'expire') {
+            this.takeHeld(stream, step.held);
         }
-        this.expiredMessages += 1;
-        this.dependencies.reportGap({
-            ...stream.origin,
-            fromPosition: position,
-            toPosition: position,
-            reason: 'held-message-expired'
-        });
+        else {
+            stream.nextPosition = step.nextPosition;
+        }
+        if (step.kind === 'hand-over') {
+            this.dependencies.handOver(step.held.message, stream.origin, step.decidedAtMs);
+        }
+        else if (step.kind === 'expire') {
+            this.expiredMessages += 1;
+            const { position } = step.held.stamp;
+            this.reportGap(
+                stream,
+                { fromPosition: position, toPosition: position, reason: 'held-message-expired' },
+                step.decidedAtMs
+            );
+        }
+        else if (step.kind === 'skip') {
+            const positions = { fromPosition: step.fromPosition, toPosition: step.nextPosition - 1 };
+            this.reportGap(stream, { ...positions, reason: step.reason }, step.decidedAtMs);
+        }
     }
+
+    private takeHeld(stream: EdgeOrderReceivedStream<Message>, held: EdgeOrderHeldMessage<Message>): void {
+        stream.held.delete(held.stamp.position);
+        stream.heldBytes -= held.byteLength;
+        stream.nextPosition = held.stamp.position + 1;
+        this.heldMessages -= 1;
+    }
+
+    private reportGap(
+        stream: EdgeOrderReceivedStream<Message>,
+        positions: Pick<RallarMessageOrderGap, 'fromPosition' | 'toPosition' | 'reason'>,
+        decidedAtMs: number
+    ): void {
+        this.dependencies.reportGap({ ...stream.origin, ...positions }, decidedAtMs);
+    }
+}
+
+function clearWake<Message>(stream: EdgeOrderReceivedStream<Message>): void {
+    stream.wake?.cancel();
+    stream.wake = undefined;
 }

@@ -218,7 +218,8 @@ function createSubscriptionsFixture(): SubscriptionsFixture {
         readInboundDiagnostics: () => (event) => diagnostics.push(event),
         edgeOrderLimits: EDGE_ORDER_RECEIVER_DEFAULT_LIMITS,
         edgeOrderDefaultWaits: EDGE_ORDER_DEFAULT_STREAM_WAITS,
-        timers: createDefaultTimers()
+        timers: createDefaultTimers(),
+        nowMonotonicMs: () => performance.now()
     });
     return {
         subscriptions,

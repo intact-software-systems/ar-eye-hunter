@@ -91,6 +91,14 @@ Every entry states `main` as of #1011, except an entry whose source names a late
   - Applies to: Every carrier; edge-ordered room channels.
   - Removed by: Nothing planned.
   - Source: `EDGE_ORDER_RECEIVER_DEFAULT_LIMITS` in [`edge-order-receiver-limits.ts`](../packages/shared-web/browser/messages/edge-order/edge-order-receiver-limits.ts); [API reference, Edge Order](rallar-api-reference.md#edge-order) ("Gaps", "An acknowledged message can still be skipped").
+- **Open: changed by #1202.** A receiving page judges a held edge-order message's deadline when its release timer runs, so a timer that runs late, as on a page busy with long tasks or a slow listener, gives up as `held-message-expired` a message an on-time timer would have handed over, while a turn that starts once the connect's clock is gone is handed over whatever its wait. #1202 decides each release for the instant the timer was planned for and places each listener's turn on the timeline of those planned instants, so a late timer gives the application what an on-time one would have, only later, and a turn that starts once the clock is gone is judged on that timeline too, so a message behind a slow listener can then be `held-message-expired`.
+  - Applies to: Every carrier; edge-ordered room channels, at a receiving page.
+  - Removed by: #1202 (open).
+  - Source: [API reference, Edge Order](rallar-api-reference.md#edge-order) ("Gaps"); on `main`, "drops a held message its release timer reaches after its deadline, and reports its position" in `edge-order-receiver.test.ts`; with #1202, its "a release wake that runs late" in the same file. Ruled 2026-12-18, asked "On an edge-ordered channel, may the app be handed a message after its own deadline (ttl) when the only reason is that the release timer ran late?": "Yes, timer lateness only (Recommended)".
+- **Open: added by #1202.** The application can be handed an edge-order message past its deadline by at most the time its stream's release timers ran late, plus the page's own sorting work at the decision, plus any forward step of the connect's clock meanwhile, and page work during or between a stream's turns counts against that stream's messages. An application that must not act on a message past its deadline compares `message.raw.constraints.expiresAtMs` with its own clock in its listener.
+  - Applies to: Every carrier; edge-ordered room channels, at a receiving page.
+  - Removed by: Nothing planned.
+  - Source: [API reference, Edge Order](rallar-api-reference.md#edge-order) ("A release timer that runs late", "What remains"); #1202's "a disconnect while a release wake is due", "counts page work that runs between a stream's turns" and "keeps a stream's timeline until $otherStreams other streams' turns end after its own" in `edge-order-independent-streams.test.ts`; the clock ends on `visibilitychange` to hidden, `freeze` and `pagehide` in [`browser-server-clock-session.ts`](../packages/shared-web/browser/connection/server-clock/browser-server-clock-session.ts).
 
 The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
 
@@ -776,6 +784,11 @@ Each line names the open pull request and the entries on this page it changes. N
 
 - #1185: a browser session moves past a passed sequence with no stored slot, as the WS server does,
   and states the skip ([Delivery and repeats](#delivery-and-repeats), [R26]).
+- #1202: a receiving page decides a late edge-order release timer, and the listener turns after it,
+  on the timeline of planned instants, so the sorter's decision never depends on when the timer ran
+  and a turn's judgement forgives its lateness, and judges on that timeline a turn that starts once
+  the connect's clock is gone, which `main` always hands over; it adds the limits that remain
+  ([Ordering](#ordering)).
 
 Merged and changing no entry here: #999, the `message-end-stored` outbound diagnostic (D790),
 which the `durable-takeover` owner waits on after its cancel, #998 (lane recipes wait on

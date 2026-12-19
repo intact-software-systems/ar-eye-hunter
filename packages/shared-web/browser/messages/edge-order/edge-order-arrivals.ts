@@ -1,3 +1,8 @@
+import { isEdgeOrderExpiredAt } from '@shared-web/browser/messages/edge-order/compute-edge-order-stream-step.ts';
+import {
+    computeEdgeOrderTurnStart,
+    type EdgeOrderTurnEnd
+} from '@shared-web/browser/messages/edge-order/compute-edge-order-turn-start.ts';
 import {
     toEdgeOrderStreamKey,
     type EdgeOrderStreamOrigin
@@ -20,11 +25,20 @@ import {
     type ALInboundRuntimeDiagnosticsSink
 } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 
 type EdgeOrderCarrier = Extract<RallarMessageTransport, 'rtc' | 'ws'>;
+
+/** A turn waiting in its stream: the instant it was decided for, and when it was queued on the page's own clock. */
+interface QueuedEdgeOrderTurn {
+    readonly key: string;
+    readonly decidedAtMs: number;
+    readonly queuedAtMonotonicMs: number;
+    readonly queuedAtMs: number | undefined;
+}
 
 /** An arrival that was not handed over at once: held for its turn, or dropped. */
 interface UnhandedEdgeOrderArrival {
@@ -74,6 +88,8 @@ export namespace EdgeOrderArrivals {
          * it throws once that connect is gone. Its timers are the page's.
          */
         readonly timers: Timers;
+        /** The page's own monotonic clock: a turn's wait and run time are durations, so they need no server clock. */
+        nowMonotonicMs(): number;
         readInboundDiagnostics(): ALInboundRuntimeDiagnosticsSink;
         /** Runs the listeners of the carrier the message came over. Never rejects. */
         handOver(handOver: HandOver): Promise<void>;
@@ -101,20 +117,33 @@ export class EdgeOrderArrivals {
      * settles, so an async listener finishes a message first, and one stream's turns do not wait for another's.
      */
     private readonly streamRuns = new KeyedSerialRuns<string>();
+    /**
+     * Per stream, where its last turn ended, on the timeline the sorter decided it for and on the page's own clock.
+     * It outlasts an idle stream, as a release timer that runs late can decide a turn for an instant the turn before
+     * it still ran at. It keeps the streams whose turns ended most recently, as many as `maxStreams` and
+     * `maxEvictedStreams` together, whatever streams the sorter follows or keeps a record of; a stream past that
+     * starts a new timeline.
+     */
+    private readonly turnEnds: LatestRepository<string, EdgeOrderTurnEnd>;
     /** The runs of positions given up since the page loaded, whatever the reason. */
     private gaps = 0;
 
     constructor(dependencies: EdgeOrderArrivals.Dependencies) {
         this.dependencies = dependencies;
+        this.turnEnds = new LatestRepository({
+            maxEntries: dependencies.limits.maxStreams + dependencies.limits.maxEvictedStreams
+        });
         this.receiver = new EdgeOrderReceiver(dependencies.limits, {
             timers: {
                 nowMs: () => dependencies.timers.nowMs(),
                 schedule: (run, delayMs) => dependencies.timers.schedule(() => this.runWake(run), delayMs)
             },
-            handOver: (handOver, origin) => {
-                this.runInStreamTurn(origin, async () => await this.handOverInTurn(origin, handOver));
+            handOver: (handOver, origin, decidedAtMs) => {
+                this.runInStreamTurn(origin, decidedAtMs, async (startAtMs) => {
+                    await this.handOverInTurn(origin, handOver, startAtMs);
+                });
             },
-            reportGap: (gap) => this.reportGap(gap)
+            reportGap: (gap, decidedAtMs) => this.reportGap(gap, decidedAtMs)
         });
     }
 
@@ -178,8 +207,15 @@ export class EdgeOrderArrivals {
         };
     }
 
-    /** The connect is gone, and with it the clock every held message was judged by. */
+    /**
+     * The connect is going, and with it the clock every held message was judged by. A due wake is settled first, as
+     * its timer on time would have, while that clock can still be read; once it is gone, what is held is dropped.
+     */
     dropHeldMessages(): void {
+        const nowMs = this.readNowMs();
+        if (nowMs !== undefined) {
+            this.receiver.settleDueWakes(nowMs);
+        }
         const count = this.receiver.dropHeldMessages();
         if (count > 0) {
             recordALInboundDiagnostic(this.dependencies.readInboundDiagnostics(), {
@@ -200,17 +236,22 @@ export class EdgeOrderArrivals {
     }
 
     /** States the gap, and gives it to its channel's handler in the stream's turn. */
-    private reportGap(gap: RallarMessageOrderGap): void {
+    private reportGap(gap: RallarMessageOrderGap, decidedAtMs: number): void {
         this.recordGap(gap);
-        this.runInStreamTurn(gap, async () => await this.notifyGap(gap));
+        this.runInStreamTurn(gap, decidedAtMs, async () => await this.notifyGap(gap));
     }
 
     /**
-     * A message's turn in its stream. It waited behind the listeners of the messages before it, so its deadline is
-     * judged again here, as the inbound runtime judges a hand-over: past it, the position is a gap.
+     * A message's turn in its stream. It waited behind the turns before it, so its deadline is judged again here, as
+     * the inbound runtime judges a hand-over: past it at the turn's start, the position is a gap.
      */
-    private async handOverInTurn(origin: EdgeOrderStreamOrigin, handOver: EdgeOrderArrivals.HandOver): Promise<void> {
-        if (!this.isPastDeadline(handOver.message)) {
+    private async handOverInTurn(
+        origin: EdgeOrderStreamOrigin,
+        handOver: EdgeOrderArrivals.HandOver,
+        startAtMs: number
+    ): Promise<void> {
+        const expiresAtMs = handOver.message.constraints?.expiresAtMs;
+        if (expiresAtMs === undefined || !isEdgeOrderExpiredAt(expiresAtMs, startAtMs)) {
             await this.dependencies.handOver(handOver);
             return;
         }
@@ -225,25 +266,54 @@ export class EdgeOrderArrivals {
         await this.notifyGap(gap);
     }
 
-    /** With the connect gone no clock judges the message: the sorter released it in time, so it is handed over. */
-    private isPastDeadline(message: ALMessage): boolean {
-        const expiresAtMs = message.constraints?.expiresAtMs;
-        if (expiresAtMs === undefined) {
-            return false;
-        }
+    /** One stream's hand-overs and gap reports run one at a time, in the order the sorter released them. */
+    private runInStreamTurn(
+        origin: EdgeOrderStreamOrigin,
+        decidedAtMs: number,
+        turn: (startAtMs: number) => Promise<void>
+    ): void {
+        const key = toEdgeOrderStreamKey(origin);
+        const queuedAtMonotonicMs = this.dependencies.nowMonotonicMs();
+        const queuedAtMs = this.readNowMs();
+        void this.streamRuns.run(key, async () => {
+            await this.runTimedTurn({ key, decidedAtMs, queuedAtMonotonicMs, queuedAtMs }, turn);
+        }).catch((error) => {
+            console.error('Error in a Rallar edge-order hand-over', error);
+        });
+    }
+
+    /**
+     * Places the turn on the stream's timeline of decisions, as `computeEdgeOrderTurnStart` states, and records where
+     * it ended: its start plus the time its listener or gap handler ran on the page's own clock.
+     */
+    private async runTimedTurn(
+        queued: QueuedEdgeOrderTurn,
+        turn: (startAtMs: number) => Promise<void>
+    ): Promise<void> {
+        const startsAtMonotonicMs = this.dependencies.nowMonotonicMs();
+        const startAtMs = computeEdgeOrderTurnStart({
+            decidedAtMs: queued.decidedAtMs,
+            previousTurn: this.turnEnds.take(queued.key),
+            queuedAtMonotonicMs: queued.queuedAtMonotonicMs,
+            startsAtMonotonicMs,
+            queuedAtMs: queued.queuedAtMs
+        });
         try {
-            return expiresAtMs <= this.dependencies.timers.nowMs();
+            await turn(startAtMs);
         }
-        catch {
-            return false;
+        finally {
+            const atMonotonicMs = this.dependencies.nowMonotonicMs();
+            this.turnEnds.set(queued.key, { atMs: startAtMs + atMonotonicMs - startsAtMonotonicMs, atMonotonicMs });
         }
     }
 
-    /** One stream's hand-overs and gap reports run one at a time, in the order the sorter released them. */
-    private runInStreamTurn(origin: EdgeOrderStreamOrigin, turn: () => Promise<void>): void {
-        void this.streamRuns.run(toEdgeOrderStreamKey(origin), turn).catch((error) => {
-            console.error('Error in a Rallar edge-order hand-over', error);
-        });
+    private readNowMs(): number | undefined {
+        try {
+            return this.dependencies.timers.nowMs();
+        }
+        catch {
+            return undefined;
+        }
     }
 
     private recordGap(gap: RallarMessageOrderGap): void {
