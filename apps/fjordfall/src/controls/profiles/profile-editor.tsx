@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import {
+    bowProfile,
     computeProfile,
     mirrorStencil,
     profileGuide,
@@ -195,6 +196,14 @@ function ProfileTools({ guide, mask, tool, choose, stage, undo, canUndo }: Retur
                         onClick={() => choose(name)}
                     >
                         {name}
+                    </button>
+                ))}
+                {!roof && (['left', 'right'] as const).map((end) => (
+                    <button
+                        key={end}
+                        onClick={() => stage(profileStencil(bowProfile({ ...guide, mask }, end)))}
+                    >
+                        Taper {end}
                     </button>
                 ))}
                 {roof && (

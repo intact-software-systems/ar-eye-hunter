@@ -155,3 +155,31 @@ test('taper the nose of a car without losing side paint or the wheel gap', async
         }
     }
 });
+
+test('preview a pointed bow from above without cutting through the side', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Start drawing').click();
+    await drawCar(page);
+    for (
+        const label of [
+            'Shape',
+            'Draw another view',
+            'Top',
+            'Taper right',
+            'Taper left',
+            'Undo stroke',
+            'Taper left',
+            'Apply'
+        ]
+    ) {
+        await button(page, label).click({ timeout: 3000 });
+    }
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    const { world } = await worldFile(page);
+    const { overrides, depth } = world.objects[0].sketch;
+    const edge = 30 * 64 + 12;
+    expect(overrides[edge]).toBe(0);
+    expect(overrides[edge + Math.floor(depth / 2) * 4096]).toBeUndefined();
+    expect(overrides[edge + 39]).toBe(0);
+});

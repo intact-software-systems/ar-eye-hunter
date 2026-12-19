@@ -3,6 +3,7 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { depthVariants } from '../../drawing/depth-variants.ts';
 import type { Sketch } from '../../drawing/extrusion.ts';
 import { firstShape } from '../../drawing/first-shape.ts';
+import { fullBody } from '../../drawing/full-body.ts';
 import {
     computeOutlineOptions,
     toOutlineSketch,
@@ -22,7 +23,7 @@ import { update } from './edit-blocks.ts';
 import { changeOutlineChoice, type OutlineEdit } from './outline-choice.ts';
 import type { StudioSession } from './studio-session.ts';
 
-export type ToyShape = 'Sculpt' | 'Plush' | 'Blocky' | 'Fan out' | 'Deep band';
+export type ToyShape = 'Sculpt' | 'Plush' | 'Blocky' | 'Fan out' | 'Deep band' | 'Full body';
 interface ToyChoice {
     readonly flatPaint: boolean;
     readonly previous: OutlinePreview | undefined;
@@ -30,6 +31,7 @@ interface ToyChoice {
     readonly shape: ToyShape;
 }
 export interface OutlinePreview {
+    readonly returnToShapes?: OutlinePreview;
     readonly model: WorldObject;
     readonly polish?: ToyChoice & {
         readonly after: WorldObject;
@@ -106,6 +108,10 @@ function polishPreview(draft: WorldObject, source: Drawing, choice: ToyChoice): 
     offer('Sculpt', toToy(draft, sculpt, 'Clay'));
     offer('Plush', toToy(draft, plush, 'Plush'));
     if (choice.flatPaint) {
+        const full = fullBody({ ...draft, sketch: base });
+        if (full) {
+            offer('Full body', { ...draft, sketch: full, surface: 'Smooth' });
+        }
         const { fan, band } = depthVariants(plush);
         if (fan) {
             offer('Fan out', toToy(draft, fan, 'Plush'));
@@ -121,7 +127,7 @@ function polishPreview(draft: WorldObject, source: Drawing, choice: ToyChoice): 
         polish: { choices, flatPaint: choice.flatPaint, after, previous, front, shape, canProject },
         choice: previous?.choice ?? { profile: 'Soft', open: [], ink: 1 },
         options: [],
-        regions: [],
+        regions: choice.flatPaint && !previous ? computeOutlineRegions(source) : [],
         previous: [],
         repair: undefined,
         joined: false,
@@ -140,7 +146,7 @@ function originalPreview(preview: OutlinePreview | undefined) {
 export function outline(session: StudioSession, action: PreviewAction) {
     const { outline: preview, draft, draftSource, mode, busy, revision } = session.view;
     if (action === 'cancel') {
-        session.publish({ outline: originalPreview(preview), notice: '' });
+        session.publish({ outline: preview?.returnToShapes ?? originalPreview(preview), notice: '' });
         return;
     }
     if (session.room || !draft || !draftSource || mode !== 'Create' || busy || revision || session.archiving) {
@@ -167,7 +173,8 @@ export function outline(session: StudioSession, action: PreviewAction) {
             ? previewRoundBody(draft, draftSource)
             : createOutlinePreview(draft, draftSource, { regions: computeOutlineRegions(draftSource), round: false });
         if (outline) {
-            session.publish({ outline, notice: '', tool: 'Orbit', partTool: undefined });
+            const next = preview?.polish ? { ...outline, returnToShapes: preview } : outline;
+            session.publish({ outline: next, notice: '', tool: 'Orbit', partTool: undefined });
         }
         return;
     }
@@ -176,7 +183,7 @@ export function outline(session: StudioSession, action: PreviewAction) {
     }
     if (
         action === 'front' || action === 'Sculpt' || action === 'Plush' || action === 'Blocky' ||
-        action === 'Fan out' || action === 'Deep band' || action === 'compare'
+        action === 'Fan out' || action === 'Deep band' || action === 'Full body' || action === 'compare'
     ) {
         selectToy(session, preview, action);
         return;

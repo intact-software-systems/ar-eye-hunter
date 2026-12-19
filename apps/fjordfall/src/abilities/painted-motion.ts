@@ -53,7 +53,25 @@ function wheelPatch(start: number, includes: (pixel: number) => boolean, marked 
     return round && (!marked || centred) ? corners : edge;
 }
 
-function wheelPixels(grid: readonly number[], joint: number) {
+export function wheelPixels(grid: readonly number[], joint: number) {
+    // A partly painted tyre can border both the hub and body colours.
+    // Match a complete lower rim by its centre before selecting a hub alone.
+    const bottom = Math.floor(grid.findLastIndex(Boolean) / GRID_SIZE);
+    const foot = bottom * GRID_SIZE + joint % GRID_SIZE;
+    if (grid[foot]) {
+        const tyre = wheelPatch(foot, (pixel) => grid[pixel] === grid[foot]);
+        if (tyre.round && tyre.width >= 4 && tyre.centre === joint) {
+            const x = joint % GRID_SIZE;
+            const row = Math.floor(joint / GRID_SIZE);
+            const hub = floodPixels([joint], (i) =>
+                grid[i] === grid[joint] &&
+                Math.hypot(i % GRID_SIZE - x, Math.floor(i / GRID_SIZE) - row) < tyre.width / 2);
+            for (const pixel of hub) {
+                tyre.pixels.add(pixel);
+            }
+            return tyre.pixels;
+        }
+    }
     const hub = wheelPatch(joint, (pixel) => !!grid[pixel] && grid[pixel] === grid[joint], true).pixels;
     const rim = new Set<number>();
     for (const pixel of hub) {

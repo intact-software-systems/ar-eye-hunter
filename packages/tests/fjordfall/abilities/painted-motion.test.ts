@@ -149,3 +149,19 @@ it('adds wings without fitting a second wheel set after reopening a painted car'
     expect(hybrid.travelDesign?.wheels).toBeUndefined();
     expect(canTransform(hybrid)).toBe(true);
 });
+
+it('leaves the chassis fixed when an open tyre surrounds a hub painted through to the roof', () => {
+    const open = grid.map((ink, i) => {
+        const x = i % 64;
+        const y = Math.floor(i / 64);
+        return (x === 16 || x === 47) && y >= 34 && y <= 40 || ink === 12 ? 4 : ink;
+    });
+    const model = { ...item, sketch: { ...item.sketch, grid: open } };
+    const car = paintMotion({ ...input, item: model, name: 'Drive' });
+    if (typeof car === 'string') {
+        throw Error(car);
+    }
+    const wheels = car.parts!.flatMap((part) => part.blocks);
+    expect(wheels).not.toContain(20 * 64 + 16);
+    expect(wheels).toContain(46 * 64 + 16);
+});

@@ -99,6 +99,17 @@ export function profileStroke(
     return { mask: painted, untrimmed: painted.map((value, i) => value === mask[i] ? untrimmed[i] : value) };
 }
 
+export function bowProfile({ width, height, mask, volume }: ProfileGuide, end: 'left' | 'right') {
+    const span = volume.maxX - volume.minX + 1;
+    const border = (width - span) / 2;
+    return mask.map((ink, i) => {
+        const x = i % width;
+        const distance = (end === 'left' ? x : width - x - 1) - border;
+        const radius = Math.max(1, (height - 2) / 2 * Math.min(1, 2 * distance / span));
+        return Math.abs(Math.floor(i / width) + .5 - height / 2) <= radius ? ink : 0;
+    });
+}
+
 export function roofProfile({ width, mask, volume }: ProfileGuide) {
     const rows = volume.maxRow - volume.minRow + 1;
     const roof = Math.ceil(rows / 3);

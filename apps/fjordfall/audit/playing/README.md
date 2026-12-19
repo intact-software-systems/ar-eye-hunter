@@ -22,3 +22,26 @@ The chair and sailboat perch the rider on their highest point. Fix
 where parts meet the drawing before adding more movement. The jellyfish
 and octopus swimming clips are useful controls. The bright flight
 silhouette is brief, so check the lighting state before changing paint.
+
+## Give the drawing volume
+
+Use **Try shapes → Full body** on a drawing with a substantial core.
+The sports car started six blocks deep across a 57-block drawing.
+Now the broad strokes reach 16 blocks, the gold stripe stays visible
+and the wheels sit on separate tracks. Compare [the original](sculpture/sports.jpg)
+with [the end view](sportsright.jpg). No template replaces the paper.
+A rim painted against two colours initially selected only the hub.
+A second regression caught a hub sharing ink with the roof. Selection
+now stops within the wheel. Narrow bicycle supports keep a central rim.
+
+**Check holes** opens the existing region editor. Fill an opening or
+leave it open. Cancel returns to the same comparison. The teapot's
+handle stays hollow all the way through. In **Shape → Draw another view
+→ Top**, taper either end and refine the mask by hand. Tapering the other
+end preserves the first edit. The same conflict preview protects the side.
+
+Before the changes the three actions were missing. Review reproduced
+lost edits on cancel and on a second taper, and detached bicycle rims.
+All eight focused WebKit journeys and fifteen painted movement tests
+passed after correction. The revised hole check also exercised filling
+and reopening. [Packing the art](packing.md) freed space for the tools.
