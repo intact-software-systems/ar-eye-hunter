@@ -465,7 +465,28 @@ the app.
 >   recommended.
 > - **D: keep as built, state it.** No cap. The limits page states the pure-RTC gap and the server's opaque refusal.
 
-If A or B is chosen, the design settles the following unless the maintainer objects:
+### Ruling, 2026-12-19
+
+**Option A, a cap of 256 per page held an hour, was chosen.** D1127 is reserved for this ruling. The decision entry
+is written when the code is built.
+
+The question and its options, word for word as the coordinating session put them to the maintainer:
+
+> Ordered room track cap (#1212): should the number of ordered room conversations a page can open be capped, and how?
+>
+> - "Cap at 256 per page, held an hour (Recommended)": the 257th conversation a page opens within an hour is refused
+>   with a clear capacity reason on every carrier, before anything is sent; same figure and hour as the server's
+>   existing gate; built after #1195 and #1204 land; cost: one sender can still fill a receiver's whole
+>   256-conversation table.
+> - "Cap at 64 per page"
+> - "Count them in the existing 64 bound"
+> - "Keep as built and state it"
+
+Answer: "Cap at 256 per page, held an hour (Recommended)".
+
+### The builder's calls (not rulings)
+
+The maintainer was not asked about these and did not object to them. They are the builder's calls:
 
 - The count is per page life, not seeded from stored rows.
 - Hand-overs and resumed legs are not judged.
@@ -473,7 +494,9 @@ If A or B is chosen, the design settles the following unless the maintainer obje
 - Message-row growth is stated as its own limit.
 - `churn-bounded-tracks` raises the new figure in its raised reconnect.
 
-## 6. Implementation outline for Option A (after the ruling, and after #1195 lands)
+No code is written until #1195 and #1204 have merged.
+
+## 6. Implementation outline for Option A (ruled; build after #1195 and #1204 merge)
 
 ### Where the code belongs
 
@@ -544,7 +567,7 @@ ledger's `charge` covers both points without a second check.
      edit that entry.
    - The API reference gets the refusal.
    - The outbound README gets the bound.
-   - A decision entry records the ruling word for word.
+   - Decision entry D1127 (reserved) records the ruling of 2026-12-19 word for word, with the builder's calls named as such.
    - Item 38's follow-up line is marked done.
    - The `KeyedRateLimiter` follow-up's line records its key figure and the re-keying on the track key.
 
