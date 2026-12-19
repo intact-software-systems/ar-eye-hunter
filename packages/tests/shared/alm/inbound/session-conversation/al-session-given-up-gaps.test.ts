@@ -21,19 +21,70 @@ async function admitWithoutRepair(page: InboundTestRuntime, copy: Omit<SessionCo
     await page.runtime.admitIncomingMessage(withoutRepair(session({ orderingKey: 'chat', ...copy })), INBOUND_TEST_SOURCE);
 }
 
+/** `seq` sent without repair by a sender that recorded nothing for this page: its record names no prior. */
+async function admitWithoutPrior(page: InboundTestRuntime, seq: number): Promise<void> {
+    const msg = withoutRepair(session({ orderingKey: 'chat', seq, priorSeq: seq - 1 }));
+    await page.runtime.admitIncomingMessage({ ...msg, ordering: { orderingKey: 'chat', seq } }, INBOUND_TEST_SOURCE);
+}
+
+const REPAIRS = [
+    { repair: 'with repair', admitCopy: admit, asks: true },
+    { repair: 'without repair', admitCopy: admitWithoutRepair, asks: false }
+] as const;
+
 describe('a session whose give-up meets held copies that expired', () => {
-    // #1185 H2: the give-up of 2 releases 3, passes 4, which expired while held, and delivers 5.
-    it.each(STORAGES)('on %s, tells 2 given up and 4 expired, each in its place', async (storage) => {
-        const { page, heard } = createNoticePage(`given-up-expired-held-${storage}`, storage);
+    // #1185 H2: the give-up of 2 releases 3, passes 4, which expired while held, and delivers 5. #1185 unrepaired-gap:
+    // sent without repair, the same notices, and nothing asked for 2.
+    it.each(STORAGES.flatMap((storage) => REPAIRS.map((repair) => ({ storage, ...repair }))))(
+        'on $storage, sent $repair, tells 2 given up and 4 expired, each in its place',
+        async ({ storage, repair, admitCopy, asks }) => {
+            const { page, heard } = createNoticePage(`given-up-expired-held-${storage}-${repair}`, storage);
+            await admitCopy(page, { seq: 1, priorSeq: 0 });
+            await admitCopy(page, { seq: 3, priorSeq: 2 });
+            await admitCopy(page, { seq: 4, priorSeq: 3, ttlMs: 2_000 });
+            await admitCopy(page, { seq: 5, priorSeq: 4 });
+            await runUntil(page, 12_000, 1_000);
+            await admitCopy(page, { seq: 6, priorSeq: 5 });
+            await runUntil(page, 12_500);
+
+            expect(heard).toEqual([1, 'gave-up 2-2', 3, 'held-message-expired 4-4', 5, 6]);
+            expect(toNewGapNacks(page, 0, 0).length > 0).toBe(asks);
+        }
+    );
+
+    // #1185 skip-rule: 4's record says 3 was sent to others; only 2 is given up, and nothing is told for 3 or 5.
+    it.each(STORAGES)('on %s, gives up only 2 below an expired 4 whose record skips 3, and tells nothing for 3', async (storage) => {
+        const { page, heard } = createNoticePage(`given-up-expired-for-others-${storage}`, storage);
         await admit(page, { seq: 1, priorSeq: 0 });
-        await admit(page, { seq: 3, priorSeq: 2 });
-        await admit(page, { seq: 4, priorSeq: 3, ttlMs: 2_000 });
-        await admit(page, { seq: 5, priorSeq: 4 });
+        await admit(page, { seq: 4, priorSeq: 2, ttlMs: 2_000 });
+        await admit(page, { seq: 6, priorSeq: 4 });
         await runUntil(page, 12_000, 1_000);
-        await admit(page, { seq: 6, priorSeq: 5 });
+        await admit(page, { seq: 7, priorSeq: 6 });
         await runUntil(page, 12_500);
 
-        expect(heard).toEqual([1, 'gave-up 2-2', 3, 'held-message-expired 4-4', 5, 6]);
+        expect(heard).toEqual([1, 'gave-up 2-2', 'held-message-expired 4-4', 6, 7]);
+    });
+
+    // #1185 skip-rule: 2 expires before the app listens, and the gaps on both sides of the expired 4 are given up.
+    it.each(STORAGES)('on %s, tells 2 expired untaken and gives up the gaps on both sides of the expired 4', async (storage) => {
+        const notices = createNoticePage(`given-up-around-expired-${storage}`, storage);
+        notices.listening = false;
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: 1_000 });
+        await admit(notices.page, { seq: 4, priorSeq: 3, ttlMs: 2_000 });
+        await admit(notices.page, { seq: 6, priorSeq: 5 });
+        await runUntil(notices.page, 1_250);
+        notices.listening = true;
+        await runUntil(notices.page, 12_000, 1_000);
+
+        expect(notices.heard).toEqual([
+            1,
+            'held-message-expired 2-2',
+            'gave-up 3-3',
+            'held-message-expired 4-4',
+            'gave-up 5-5',
+            6
+        ]);
     });
 
     // #1185 skip-rule: two gaps opened 3 s apart, each given up at its own deadline, an expired copy between them.
@@ -133,6 +184,16 @@ describe('a session whose start is given up', () => {
 
         expect(heard).toEqual(['started-here 1-2', 3, 'gave-up 4-4', 5, 6]);
     });
+
+    // #1185 skip-rule: the start, the expired 3 and the gap at 4 end in one give-up, each told in its place.
+    it.each(STORAGES)('on %s, tells the start, the copy that expired above it and the gap above that', async (storage) => {
+        const { page, heard } = createNoticePage(`given-up-start-expired-gap-${storage}`, storage);
+        await admit(page, { seq: 3, priorSeq: 2, ttlMs: 2_000 });
+        await admit(page, { seq: 5, priorSeq: 4 });
+        await runUntil(page, 12_000, 1_000);
+
+        expect(heard).toEqual(['started-here 1-2', 'held-message-expired 3-3', 'gave-up 4-4', 5]);
+    });
 });
 
 describe('a session whose ordered conversation is sent without repair', () => {
@@ -170,6 +231,31 @@ describe('a session whose ordered conversation is sent without repair', () => {
         expect(heard).toEqual([1, 'gave-up 2-2', 3, 'gave-up 4-4', 5]);
         expect(toNewGapNacks(page, 0, 0)).toEqual([]);
     });
+
+    // #1185 unrepaired-gap: a copy without repair owes no start, so the page enters at 2 and tells the start at once.
+    it.each(STORAGES)('on %s, enters at its first copy and gives up the gap after it', async (storage) => {
+        const { page, heard } = createNoticePage(`unrepaired-entered-${storage}`, storage);
+        await admitWithoutRepair(page, { seq: 2, priorSeq: 1 });
+        await admitWithoutRepair(page, { seq: 4, priorSeq: 3 });
+        await runUntil(page, 8_000, 1_000);
+        await admitWithoutRepair(page, { seq: 5, priorSeq: 4 });
+        await runUntil(page, 8_500);
+
+        expect(heard).toEqual(['started-here 1-1', 2, 'gave-up 3-3', 4, 5]);
+        expect(toNewGapNacks(page, 0, 0)).toEqual([]);
+    });
+
+    // #1185 unrepaired-gap: a sender that recorded nothing for this page names no prior; the gap runs to the copy's own.
+    it.each(STORAGES)('on %s, gives up a gap revealed by copies whose record names no prior', async (storage) => {
+        const { page, heard } = createNoticePage(`unrepaired-no-prior-${storage}`, storage);
+        await admitWithoutRepair(page, { seq: 1, priorSeq: 0 });
+        await admitWithoutPrior(page, 3);
+        await admitWithoutPrior(page, 4);
+        await runUntil(page, 8_000, 1_000);
+
+        expect(heard).toEqual([1, 'gave-up 2-2', 3, 4]);
+        expect(toNewGapNacks(page, 0, 0)).toEqual([]);
+    });
 });
 
 describe('a page that wakes past a give-up', () => {
@@ -199,6 +285,23 @@ describe('a page that wakes past a give-up', () => {
         expect(asksBeforeSleep).toBe(1);
         expect(toNewGapNacks(page, asksBeforeSleep, 0)).toEqual([]);
         expect(committed.effectIds.slice(committedBeforeSleep)).toEqual([]);
+    });
+});
+
+describe('a session whose app has no consumer for an in-order copy until it expires', () => {
+    // #1185 skip-rule: 3 is held behind the untaken 2 already; 2 is told expired in its place, and 3 and 4 follow.
+    it.each(STORAGES)('on %s, tells it expired and delivers the copy held behind it', async (storage) => {
+        const notices = createNoticePage(`untaken-expired-${storage}`, storage, {
+            consumes: (msg) => msg.ordering?.seq !== 2
+        });
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: 2_000 });
+        await admit(notices.page, { seq: 3, priorSeq: 2 });
+        await runUntil(notices.page, 3_000);
+        await admit(notices.page, { seq: 4, priorSeq: 3 });
+        await runUntil(notices.page, 4_000);
+
+        expect(notices.heard).toEqual([1, 'held-message-expired 2-2', 3, 4]);
     });
 });
 
