@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { WS_CONNECTION_HOLDER_LOSS_BOUND_MS } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-loss-bound.ts';
-
 import { createApiV1WsConnectionHolderLeases } from '../../../../../apps/api-v1/src/composition/create-api-v1-ws-connection-holder-leases.ts';
 import {
+    CLOSE_COMPLETION_TIMEOUT_MS,
     expectHeldSocketsUntouched,
     expectPresenceClosedAtLapse,
     expectReconnectedUnder,
@@ -77,7 +76,7 @@ describe('A lone server\'s restart on PostgreSQL', () => {
                         b.runtime.dequeueUntilSettled(closedAll)
                     ]);
                     expect(storedAtEpochMs - pollStartedAtEpochMs).toBeLessThan(FIRST_PASSES_STORE_BOUND_MS);
-                    expect(lastClosedAtEpochMs - pollStartedAtEpochMs).toBeLessThan(WS_CONNECTION_HOLDER_LOSS_BOUND_MS);
+                    expect(lastClosedAtEpochMs - pollStartedAtEpochMs).toBeLessThan(CLOSE_COMPLETION_TIMEOUT_MS);
 
                     await expectLostSocketsClosedOnce(cluster, { closed: lost.slice(1), closes: lost.length, lapsedAtEpochMs });
                     await expectReconnectedUnder(cluster, b, reconnected);
@@ -110,7 +109,7 @@ describe('A lone server\'s restart on PostgreSQL', () => {
                         b.runtime.dequeueUntilSettled(closedAll)
                     ]);
                     expect(lapse.statesBefore).toEqual(expect.arrayContaining(['live', 'lapsing']));
-                    expect(lastClosedAtEpochMs - lapse.lapsedAtEpochMs).toBeLessThan(WS_CONNECTION_HOLDER_LOSS_BOUND_MS);
+                    expect(lastClosedAtEpochMs - lapse.lapsedAtEpochMs).toBeLessThan(CLOSE_COMPLETION_TIMEOUT_MS);
 
                     await expectLostSocketsClosedOnce(cluster, { closed: lost, closes: lost.length, lapsedAtEpochMs: lapse.lapsedAtEpochMs });
                     await expectReplacementUntouched(cluster, own, observations);
@@ -176,7 +175,7 @@ async function readLapseAfterNoCloses(run: LostHolderRun, lost: LostHolderInstan
 
 /** The database instant both commands of every close are stored, whatever their status: what the poll's passes write. */
 async function readServerLostClosesStoredAt(run: LostHolderRun, closes: number): Promise<number> {
-    const deadline = Date.now() + WS_CONNECTION_HOLDER_LOSS_BOUND_MS;
+    const deadline = Date.now() + CLOSE_COMPLETION_TIMEOUT_MS;
     while (Date.now() < deadline) {
         const counts = await readServerLostCommandCounts(run);
         if (counts.disconnectsOfAnyStatus >= closes && counts.cleanupsOfAnyStatus >= closes) {

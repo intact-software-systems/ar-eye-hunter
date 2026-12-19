@@ -4839,6 +4839,90 @@ The question and its options, word for word as put to the maintainer:
 >   3. "(c) Leave it"
 > - Answer: "(a) One transaction (Recommended)".
 
+### D1112
+
+- Date: 2026-12-18
+- Status: In force; amended by D1113
+- Other entries: confirms D854
+- Question: How do database deadlines affect the holder lease and loss detection?
+- Options: “Derive it from lease + lapse margin + poll interval (126 seconds by default)” or
+  “Add a separate configurable maximum and reject settings that exceed it”.
+- Decision: “Implement both slices with a 20-second database deadline and a 120-second lease.”
+  “Derive it from lease + lapse margin + poll interval (126 seconds by default)”.
+  This replaces the 90 s R3 detection target. The 60 s drain test stays independent.
+- Reason: A renewal blocked on PostgreSQL could fail while the process still held a valid lease.
+  Keep the last confirmed local deadline during a confirmed database timeout. Verify expiry
+  after locking and defer loss while a renewal can still commit. The configured detection
+  window assumes a responsive database and timely polls.
+- Code and tests: `apps/api-v1/src/db/postgres-operation-deadline.ts`,
+  `packages/shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-loss-bound.ts`,
+  `apps/api-v1/test/db/api-v1-database-deadline.test.ts` and
+  `packages/tests/shared-server/integration/postgres/rtc-topology-delivery-stream-lease.test.ts`.
+- Source: Maintainer answers in the discussion of [PR #1201](https://github.com/intact-software-systems/ar-eye-hunter/pull/1201)
+  and [PostgreSQL evidence](https://github.com/intact-software-systems/ar-eye-hunter/pull/1201#issuecomment-7854529743).
+
+### D1113
+
+- Date: 2026-12-19
+- Status: In force; amended by D1114
+- Other entries: amends D1112
+- Question: Should the holder lease depend on an application database deadline?
+- Options: not recorded
+- Decision: “We need to Remove your timeout mechanism completely. Keep the lease configs.
+  Investigate how to configure postgres sql transactional timeouts and leave read out for now.”
+  Restore normal driver scheduling for reads and writes. Remove the special renewal retry
+  for an aborted database operation. Keep the 120 s lease, local fence, expiry checks and
+  derived 126 s default detection window. No new PostgreSQL setting is enabled.
+- Reason, as measured in the PR: the adapter comparison failed the performance gate.
+  Reserving a connection alone increased elapsed time in four local read trials.
+- Code and tests: `apps/api-v1/src/db/postgres-sql-adapter.ts`,
+  `apps/api-v1/test/db/postgres-sql-adapter.test.ts` and
+  `packages/tests/shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.test.ts`.
+- Source: [PR #1201](https://github.com/intact-software-systems/ar-eye-hunter/pull/1201#issuecomment-7855778948)
+  and the maintainer's follow-up.
+
+### D1114
+
+- Date: 2026-12-19
+- Status: In force; amended by D1115
+- Other entries: amends D1113
+- Question: How should the application pool limit long PostgreSQL statements?
+- Options: a global default, a connection startup setting, or SET LOCAL in write transactions.
+- Decision: “Let's do both recommendations.” Exercise expiration backlogs on disposable
+  PostgreSQL and configure the application pool's statement_timeout at connection startup.
+  The default is 20,000 ms per statement for reads and writes. The listener and migration
+  settings remain independent. Keep normal pool scheduling and the 120 s lease.
+- Reason, as measured in the PR: no individual statement was shown to need 20 s on Hetzner.
+  Even at twice the observed table populations, each synthetic cleanup completed within
+  10 s without contention. Lock waits can still exhaust the limit. PostgreSQL cancels
+  the statement and the driver can reuse the connection after rollback.
+- Code and tests: `apps/api-v1/src/db/api-v1-database-lifecycle.ts`,
+  `apps/api-v1/resources/configuration/defaults-config.json` and
+  `apps/api-v1/test/db/api-v1-query-planning.test.ts`.
+- Source: [Hetzner investigation](https://github.com/intact-software-systems/ar-eye-hunter/pull/1201#issuecomment-7862763415)
+  and [backlog and cancellation trials](https://github.com/intact-software-systems/ar-eye-hunter/pull/1201#issuecomment-7863484811).
+
+### D1115
+
+- Date: 2026-12-19
+- Status: In force
+- Other entries: amends D1114
+- Question: What happens when a PostgreSQL renewal statement times out?
+- Options: wait for the next scheduled heartbeat within the confirmed lease or fence immediately.
+- Decision: “Keep the confirmed lease on statement timeout and retry on the next heartbeat.
+  Preserve fencing on loss or expiry.” Warn once per timed-out renewal. Only a confirmed
+  success moves the deadline. A refusal, an uncertain outcome or any other failure still fences.
+  SQLSTATE 57014 also covers manual cancellation. Require ERROR severity and the exact
+  PostgreSQL statement timeout message. Unrecognized messages fail closed.
+- Reason, as measured in the PR: a 32 s lock triggered the health failure callback at 30 s
+  despite a valid 120 s lease. A timeout cancelled the renewal without revoking the lease.
+- Code and tests: `packages/shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.ts`,
+  `packages/shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-validation.ts`,
+  `packages/tests/shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.test.ts`
+  and `apps/api-v1/test/db/api-v1-query-planning.test.ts`.
+- Source: [PostgreSQL reproduction and recovery in #1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194#issuecomment-7863702654)
+  and the maintainer's decision on [PR #1201](https://github.com/intact-software-systems/ar-eye-hunter/pull/1201).
+
 ### D1116
 
 - Date: 2026-12-19

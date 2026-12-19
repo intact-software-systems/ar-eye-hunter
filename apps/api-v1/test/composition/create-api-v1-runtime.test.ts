@@ -76,7 +76,7 @@ test('runtime rejects missing room bindings and invalid lease margins before SQL
     assert.equal(effects, 0);
 });
 
-test('runtime refuses a holder lease past the loss bound and a reservation lease the retirement floor does not clear', () => {
+test('runtime rejects retirement within a reservation even with a two-minute holder lease', () => {
     let effects = 0;
     const unreachable = (): never => {
         effects += 1;
@@ -84,16 +84,12 @@ test('runtime refuses a holder lease past the loss bound and a reservation lease
     };
     const database: PSqlSql = Object.assign(unreachable, { begin: unreachable });
     const input = createInput(database, { beginStartupGeneration: unreachable, register: unreachable, stop: async () => {} }, new NotificationPort());
-    const longLease = { ...input, topologyDelivery: { ...TEST_TOPOLOGY_DELIVERY, leaseDurationMs: 85_000 } };
+    const longLease = { ...input, topologyDelivery: { ...TEST_TOPOLOGY_DELIVERY, leaseDurationMs: 120_000 } };
     const longReservation = new ResourceInboxResilience({ ...input.resilience.inbox, reservationLeaseMs: 120_000 });
 
     assert.throws(
-        () => createApiV1Runtime(longLease),
-        /^Error: A survivor finds a lost server and enqueues its sockets' closes up to 91000 ms after it is lost/
-    );
-    assert.throws(
         () => createApiV1Runtime({ ...longLease, resilience: { ...input.resilience, inbox: longReservation } }),
-        /past the 90000 ms bound; A lapsed stream retired 120000 ms after its lapse must wait longer than the 120000 ms reservation lease$/
+        /^Error: A lapsed stream retired 120000 ms after its lapse must wait longer than the 120000 ms reservation lease$/
     );
     assert.equal(effects, 0);
 });
@@ -573,7 +569,7 @@ function createInput(
 const TEST_TOPOLOGY_DELIVERY: CreateApiV1RuntimeInput['topologyDelivery'] = {
     publicationRetentionMs: 86_400_000,
     heartbeatIntervalMs: 10_000,
-    leaseDurationMs: 30_000,
+    leaseDurationMs: 120_000,
     antiEntropyIntervalMs: 1_000,
     pageSize: 100,
     maxPagesPerTurn: 10,

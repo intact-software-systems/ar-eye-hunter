@@ -5,10 +5,9 @@ import {
 } from '../../../../shared/api/group-lifecycle/group-layout-identity.ts';
 import { isIdentityList, isSameIdentitySet } from '../../browser/diagnostic-recording/routine-diagnostic-values.ts';
 import { matchesFleetRoom } from '../mixed-rtc/decode-fleet-formation-diagnostic.ts';
-import type { SendPair } from './compute-rtc-layout-report.ts';
+import type { ClosingDelivery } from './compute-control-delivery.ts';
+import type { SendPair } from './decode-send-pair.ts';
 import type { RtcLayoutPromotion } from './read-rtc-layout-promotions.ts';
-
-import { computeClosingDelivery, type ClosingDelivery } from './compute-closing-delivery.ts';
 
 export interface PostPromotionConvergence extends ClosingDelivery {
     readonly phase: 'before-opening' | 'common-window';
@@ -16,6 +15,7 @@ export interface PostPromotionConvergence extends ClosingDelivery {
     readonly allAcceptedMs: number | null;
     readonly formationReadyAgents: number;
     readonly readyAgents: number;
+    readonly readyAtSendWithoutPriorConfirmationAgents: number;
     readonly allReadyMs: number | null;
     readonly observedReadyUntilClosingMs: number | null;
 }
@@ -25,12 +25,13 @@ interface PostPromotionInput {
     readonly promotion: RtcLayoutPromotion;
     readonly start: number;
     readonly end: number;
+    readonly delivery: ClosingDelivery;
 }
 
 // Durations are relative to the final promotion. Formation diagnostics sample the room,
 // so the observed interval cannot rule out a transient change between observations.
 export function computePostPromotionConvergence(
-    { pairs, promotion, start, end }: PostPromotionInput
+    { pairs, promotion, start, end, delivery }: PostPromotionInput
 ): PostPromotionConvergence | null {
     const promoted = start + promotion.afterOpeningMs;
     const beforeOpening = promotion.afterOpeningMs <= 0;
@@ -43,6 +44,7 @@ export function computePostPromotionConvergence(
         return null;
     }
     let formationReadyAgents = 0;
+    let readyAtSendWithoutPriorConfirmationAgents = 0;
     const accepted: number[] = [];
     const ready: number[] = [];
     for (const pair of pairs) {
@@ -56,6 +58,9 @@ export function computePostPromotionConvergence(
         if (readyAt !== undefined) {
             ready.push(readyAt);
         }
+        else if (pair.closing.readyAtSend) {
+            readyAtSendWithoutPriorConfirmationAgents++;
+        }
     }
     const allReady = ready.length === pairs.length ? Math.max(...ready) : null;
     return {
@@ -64,9 +69,10 @@ export function computePostPromotionConvergence(
         allAcceptedMs: accepted.length === pairs.length ? Math.max(...accepted) - promoted : null,
         formationReadyAgents,
         readyAgents: ready.length,
+        readyAtSendWithoutPriorConfirmationAgents,
         allReadyMs: allReady === null ? null : allReady - promoted,
         observedReadyUntilClosingMs: allReady === null ? null : end - allReady,
-        ...computeClosingDelivery(pairs, promoted)
+        ...delivery
     };
 }
 

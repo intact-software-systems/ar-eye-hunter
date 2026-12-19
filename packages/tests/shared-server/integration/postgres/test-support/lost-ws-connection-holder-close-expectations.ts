@@ -1,7 +1,6 @@
 import { expect } from 'vitest';
 
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
-import { WS_CONNECTION_HOLDER_LOSS_BOUND_MS } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-loss-bound.ts';
 import { CLIENT_STATE_SESSIONS_NAMESPACE } from '@shared-server/rallar-system/client-state/persistence/client-state-runtime-namespaces.ts';
 import { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
 import { PSqlGroupStateEventRepository } from '@shared-server/rallar-system/state-events/postgres/p-sql-group-state-event-repository.ts';
@@ -22,6 +21,7 @@ export interface ServerLostCommandCounts {
     readonly atEpochMs: number;
 }
 
+export const CLOSE_COMPLETION_TIMEOUT_MS = 90_000;
 const SERVER_LOST = 'server-lost';
 
 type ClosedState = Pick<ClientSession, 'status' | 'disconnectedAtEpochMs' | 'disconnectReason'>;
@@ -35,7 +35,7 @@ export async function waitForServerLostCloses(
     run: LostHolderRun,
     { lost, closes }: Readonly<{ lost: LostHolderInstance; closes: number; }>
 ): Promise<number> {
-    const deadline = Date.now() + WS_CONNECTION_HOLDER_LOSS_BOUND_MS;
+    const deadline = Date.now() + CLOSE_COMPLETION_TIMEOUT_MS;
     let completed = await readServerLostCommandCounts(run);
     while (Date.now() < deadline) {
         if (completed.disconnects > closes || completed.cleanups > closes) {

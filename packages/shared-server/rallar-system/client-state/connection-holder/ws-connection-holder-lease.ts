@@ -1,13 +1,10 @@
-/**
- * How long after a holder's lease expires it still reads `lapsing` rather than `lapsed`: a renewal racing the expiry
- * commits within its one statement, well inside this margin, so a lease read `lapsed` was not renewed.
- */
+/** Allow a short observation window after expiry. A locked renewal must independently defer loss. */
 export const WS_CONNECTION_HOLDER_LAPSE_MARGIN_MS = 1_000;
 
 /**
  * The liveness lease of the process a socket generation's record names as its holder, judged on the database clock by
- * the statement that read it: `live` while it can still renew, `lapsing` within the lapse margin after it expired,
- * `lapsed` at the instant it expired once the margin has passed, `absent` when the process has no lease row.
+ * the statement that read it: `live` while it can still renew, `lapsing` during the margin or while expiry cannot be confirmed,
+ * `lapsed` once the unchanged expiry is confirmed after the margin, `absent` when the process has no lease row.
  */
 export type WsConnectionHolderLease =
     | Readonly<{ holderId: string; state: 'live' | 'lapsing' | 'absent'; }>
