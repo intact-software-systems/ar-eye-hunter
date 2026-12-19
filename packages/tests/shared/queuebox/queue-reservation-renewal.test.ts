@@ -142,6 +142,31 @@ it('an IndexedDB renewal that falls back to row by row keeps the rows it renewed
     expect([...renewed.values()].map((entry) => entry.key.resourceId)).toEqual(['kept']);
 });
 
+it('an IndexedDB renewal that falls back to row by row fails when no row is renewed and another row fails', async () => {
+    const db = await openIndexedDbWithStores(
+        `queue-reservation-renewal-${crypto.randomUUID()}`,
+        [toIndexedDbQueueStoreDefinition(IndexedDbQueueBox.DEFAULT_STORE_NAME)]
+    );
+    onTestFinished(() => db.close());
+    const queue = new IndexedDbQueueBox({
+        connection: new IndexedDbConnection(async () => db),
+        storeName: IndexedDbQueueBox.DEFAULT_STORE_NAME,
+        observer: createPassThroughIndexedDbOperationObserver()
+    });
+    const swept = createReservedEntry('swept');
+    const broken = createReservedEntry('broken');
+    await writeRows(db, [swept, broken]);
+    const observed = await Promise.all([swept, broken].map(async (entry) => (await queue.getItem(entry.key))!));
+    runBeforeFirstWrite(db, (open) => {
+        writeSweptRow(open, swept);
+        open(IndexedDbQueueBox.DEFAULT_STORE_NAME, 'readwrite')
+            .objectStore(IndexedDbQueueBox.DEFAULT_STORE_NAME)
+            .put({ keyString: toKeyAsString(broken.key), resource: 'malformed' });
+    });
+
+    await expect(queue.renewReservations(observed, RENEWAL_OUTLIVE_TS)).rejects.toThrow('IndexedDB queue row fields are invalid');
+});
+
 /** Runs `beforeFirstWrite` once, as the next readwrite transaction on `db` is opened and before it is. */
 function runBeforeFirstWrite(db: IDBDatabase, beforeFirstWrite: (open: IDBDatabase['transaction']) => void): void {
     const open: IDBDatabase['transaction'] = db.transaction.bind(db);
