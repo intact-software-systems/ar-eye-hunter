@@ -198,7 +198,7 @@ export function toConnectCommand(step: AlmConformanceStepInput): RallarBlackBoxT
                 : { messageSelector: { ...step.messages.messageSelector } }),
             ...(step.role === 'successor' ? RESTORED_SESSION_RALLAR : {}),
             ...(installsRecoveryOwner(step) ? { recoveryOwner: 'record' } : {}),
-            ...(installsTrackBreakListener(step) ? { trackBreakListener: 'record' } : {}),
+            ...(isAlmTrackBreakListenerInstalled(step) ? { trackBreakListener: 'record' } : {}),
             ...(step.messages.order === undefined ? {} : { channelOrder: step.messages.order })
         },
         timeoutMs: CONNECT_TIMEOUT_MS,
@@ -218,7 +218,7 @@ function installsRecoveryOwner(step: AlmConformanceStepInput): boolean {
 }
 
 /** Only a recipient is told of skips in the lane's cells, so only its connect installs the recording listener. */
-function installsTrackBreakListener(step: AlmConformanceStepInput): boolean {
+export function isAlmTrackBreakListenerInstalled(step: AlmConformanceStepInput): boolean {
     return step.input.trackBreakListener === 'record' && isAlmRecipientRole(step.role);
 }
 
