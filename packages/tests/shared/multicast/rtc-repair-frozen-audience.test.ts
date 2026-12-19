@@ -263,10 +263,15 @@ describe('the RTC origin\'s repair of an ungranted ordered room send after a lay
         }
     );
 
-    it.each(['hop', 'subtree'] as const)(
-        'repairs a %s-receipted sequence to the relay asking for its own subtree once the replaced layout is gone, and the relay carries it on to the frozen recipient below it',
-        async (ack) => {
-            const origin = await createListedTrackOrigin({ ack, audienceBySeq: SEQ_2_TO_C_ALONE, nextHops: R_LEAF, replacedLayoutOverlapMs: OVERLAP_MS.gone });
+    it.each(cases)(
+        'repairs a %s-receipted sequence to the relay asking for its own subtree, the replaced layout %s, and the relay carries it on to the frozen recipient below it alone',
+        async (ack, replaced) => {
+            const origin = await createListedTrackOrigin({
+                ack,
+                audienceBySeq: SEQ_2_TO_C_ALONE,
+                nextHops: R_LEAF,
+                replacedLayoutOverlapMs: OVERLAP_MS[replaced]
+            });
             const missing = origin.frames[1]!;
             await acceptRelayedLayout(origin, B_AND_C_BELOW_RELAY_R);
             const sentToRBefore = origin.fixture.channels.r!.sent.length;
@@ -360,6 +365,64 @@ describe('the RTC origin\'s receipt retry re-routed around a failed hop whose fa
         expect(readAcknowledgements(origin.fixture).at(-1)).toMatchObject({ complete: true });
     });
 });
+
+describe('the RTC origin\'s receiver retry toward a frozen recipient a newer layout places below a relay, the replaced layout in force', () => {
+    useFakeClock();
+
+    it('leaves the confirmed recipient below the relay unvisited in the relay\'s copy, so the relay forwards the retry to it', async () => {
+        const origin = await createLatePlacedRecipientRetryOrigin();
+        const relay = createRtcRelayOverlayFixture({
+            selfPeerId: 'r',
+            snapshot: origin.snapshot,
+            neighbourPeerIds: C_BELOW_B_BELOW_RELAY_R.r!,
+            initialOverlay: createOriginOverlay(C_BELOW_B_BELOW_RELAY_R.r!, C_BELOW_B_BELOW_RELAY_R)
+        });
+        const retried = readCopiesOf(origin.fixture.channels.r!.sent, origin.frame);
+        expect(retried).toHaveLength(1);
+
+        await relay.receive(retried[0]!, 'a');
+
+        expect(readCopiesOf(await relay.readSent('b'), origin.frame)).toHaveLength(1);
+    });
+});
+
+/** The layout the send went out on: `b` and the relay `r` leaves of the origin, the frozen recipient `c` unplaced. */
+const B_AND_R_LEAVES: SessionNextHops = { a: ['b', 'r'], b: ['a'], r: ['a'] };
+
+/** The newer layout: `c` below `b`, below the relay `r`. */
+const C_BELOW_B_BELOW_RELAY_R: SessionNextHops = { a: ['r'], r: ['a', 'b'], b: ['r', 'c'], c: ['b'] };
+
+interface LatePlacedRecipientRetryOrigin {
+    readonly snapshot: GroupSnapshot;
+    readonly fixture: RtcOriginOverlayFixture;
+    readonly frame: ALMessage;
+}
+
+/**
+ * The origin `a` sent seq 1, frozen to `b` and `c`, over `B_AND_R_LEAVES`; `b` confirmed and completed its hop, and the
+ * origin accepted `C_BELOW_B_BELOW_RELAY_R` with the replaced layout in force, then ran its first receipt retry for `c`.
+ */
+async function createLatePlacedRecipientRetryOrigin(): Promise<LatePlacedRecipientRetryOrigin> {
+    const snapshot = createOriginSnapshot(['a', 'b', 'c', 'r'], 4);
+    const fixture = createRtcOriginOverlayFixture({ snapshot, nextHopPeerIds: B_AND_R_LEAVES.a!, nextHopsBySessionId: B_AND_R_LEAVES });
+    const admitted = await fixture.manager.enqueueLegIfAbsent(createListedFrame(1, { ack: 'receiver', audienceBySeq: { 1: ['b', 'c'] } }), 'hold');
+    await vi.advanceTimersByTimeAsync(0);
+    const frame = readFirstCopy(fixture, admitted.message);
+    for (const status of ['delivered', 'subtree-complete'] as const) {
+        await acknowledgeAtOrigin(fixture.manager, {
+            msgId: frame.id.msgId,
+            fromPeerId: 'b',
+            logicalRecipientPeerId: 'b',
+            status,
+            key: ROOM_PUBLICATION_CRYPTO
+        });
+    }
+    const accepted = toAcceptedLayout(snapshot, toPromotedLayout(C_BELOW_B_BELOW_RELAY_R), 'a');
+    fixture.groups.accept('room', accepted.snapshot);
+    fixture.acceptOverlay(accepted.overlay);
+    await vi.advanceTimersByTimeAsync(FIRST_RECEIPT_RETRY_MS);
+    return { snapshot, fixture, frame };
+}
 
 /** `d` below `b`, `c` a direct leaf, and the relay `r` a leaf no sequence lists. */
 const D_BELOW_B_C_AND_R_LEAVES: SessionNextHops = { a: ['b', 'c', 'r'], b: ['a', 'd'], c: ['a'], d: ['b'], r: ['a'] };
