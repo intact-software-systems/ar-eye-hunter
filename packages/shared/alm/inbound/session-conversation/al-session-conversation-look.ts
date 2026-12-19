@@ -92,6 +92,8 @@ export interface ALInboundConversationLook {
     forget(): void;
     /** The lane is disposed: it hears no more commits on its store. */
     dispose(): void;
+    /** A claim of the lane threw `error`. */
+    noteFailedRun(error: Error): void;
     /** A delivery on the track completed at `position`: a notice it held back may be told now. */
     noteDelivered(position: Readonly<{ trackKey: string; completedThrough: number; }>): void;
     /**
@@ -114,6 +116,7 @@ const AL_INBOUND_UNLOOKED_CONVERSATIONS: ALInboundConversationLook = {
     readNextReadyAtMs: (readWorkReadyAtMs) => readWorkReadyAtMs(),
     forget: () => undefined,
     dispose: () => undefined,
+    noteFailedRun: () => undefined,
     noteDelivered: () => undefined,
     noteNotice: () => undefined,
     selectAfter: (selectReady) => selectReady()
@@ -170,6 +173,16 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
 
     dispose(): void {
         this.commits.unsubscribe();
+    }
+
+    /**
+     * A row of the lane's store that does not decode ended a claim: the list this starts drops a conversation record
+     * that does not either, which nothing else reads on an idle page.
+     */
+    noteFailedRun(error: Error): void {
+        if (error instanceof ALAdmissionCorruptionError) {
+            this.memory.forget();
+        }
     }
 
     noteDelivered(position: Readonly<{ trackKey: string; completedThrough: number; }>): void {

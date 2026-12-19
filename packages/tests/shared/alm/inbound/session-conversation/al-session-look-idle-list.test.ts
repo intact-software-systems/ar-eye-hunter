@@ -20,6 +20,7 @@ import {
     deliveredSeqs,
     ENGINE_TEST_TIMEOUT_MS,
     LIST_ROUND_MS,
+    overrideAdmissionStore,
     startPage,
     STORAGES,
     T0
@@ -29,7 +30,7 @@ const IDLE_MS = 30_000;
 /** A volatile message every this long while the page is otherwise idle. */
 const VOLATILE_EVERY_MS = 500;
 
-/** The store operations a page's durable lanes made: each call of a member that reads or writes the store. */
+/** The store operations a page's durable lanes made: each read, list or commit of its conversations and copies. */
 interface CountedStores {
     readonly stores: ALInboundRuntimeStores;
     readonly observer: CountingIndexedDbOperationObserver;
@@ -87,22 +88,33 @@ function createCountedStores(storage: InboundTestStorage, name: string): Counted
     const observer = createCountingIndexedDbOperationObserver();
     const stores = createInboundTestStores({ namespace: `idle-${name}-${storage}`, storage, observer });
     const calls: string[] = [];
-    const store = stores.admissionStore;
-    const admissionStore = new Proxy(store, {
-        get(target, key) {
-            const member = Reflect.get(target, key, target);
-            if (typeof member !== 'function') {
-                return member;
-            }
-            return (...args: unknown[]) => {
-                if (typeof key === 'string' && /^(read|list|commit|write)/.test(key)) {
-                    calls.push(key);
-                }
-                return member.apply(target, args);
-            };
+    const counted = overrideAdmissionStore(stores, {
+        readOrderingTrack: (read, input) => {
+            calls.push('readOrderingTrack');
+            return read(input);
+        },
+        listConversations: (list, nowMs) => {
+            calls.push('listConversations');
+            return list(nowMs);
+        },
+        commitConversationStep: (commit, step) => {
+            calls.push('commitConversationStep');
+            return commit(step);
+        },
+        commitDeliveryCompletion: (commit, completion) => {
+            calls.push('commitDeliveryCompletion');
+            return commit(completion);
+        },
+        commitBundle: (commit, bundle) => {
+            calls.push('commitBundle');
+            return commit(bundle);
+        },
+        writeBrokenConversation: (write, trackKey, nowMs) => {
+            calls.push('writeBrokenConversation');
+            return write(trackKey, nowMs);
         }
     });
-    return { stores: { ...stores, admissionStore }, observer, calls };
+    return { stores: counted, observer, calls };
 }
 
 function readCounts(counted: CountedStores) {

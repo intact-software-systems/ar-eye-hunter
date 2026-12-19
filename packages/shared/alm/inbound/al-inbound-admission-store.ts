@@ -939,9 +939,7 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         removedTrackKeys: readonly string[]
     ): void {
         const written = toALSessionWrittenConversations(mutations);
-        if (written.length > 0 || removedTrackKeys.length > 0) {
-            this.conversationChanges.capture([{ written, removedTrackKeys }]).publish();
-        }
+        this.conversationChanges.capture([{ written, removedTrackKeys }]).publish();
     }
 
     private async writeDeliveryCompletion(

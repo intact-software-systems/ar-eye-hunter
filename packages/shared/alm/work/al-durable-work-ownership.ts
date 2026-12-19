@@ -119,6 +119,14 @@ export const ALWAYS_OWNED_AL_DURABLE_WORK: ALDurableWorkOwnership = {
     onForeignCommit: () => () => undefined
 };
 
+/**
+ * Whether another tab may own the work beside this one and announce nothing of it: a memory lane's store (no ownership)
+ * is its page's own.
+ */
+export function isALDurableWorkShared(ownership: ALDurableWorkOwnership | undefined): boolean {
+    return ownership !== undefined && !ownership.ownsAlone();
+}
+
 /** A lane without a session ownership (a memory lane) owns its work from construction. */
 export function toALDurableWorkLaneOwnership(
     ownership: ALDurableWorkOwnership | undefined,
