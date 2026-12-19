@@ -8,9 +8,9 @@ export interface ArenaReloadSafePointInput {
 
 /**
  * A page may reload while no match is active, since a reload drops its player out of a live match (D1116 Q6), the
- * room's director included (D1116 Q7): between matches it still holds the room's completed match, the room has no
- * running director until the reloaded page appoints itself again, and whether it should reload there is an open
- * question (2026-12-19). A match's outcome stays on screen until its player leaves it (D1116 Q8).
+ * room's director included (D1116 Q7). A match's outcome stays on screen until its player leaves it (D1116 Q8), so a
+ * director holding the room's completed match reloads only at its player's "Play again", which hands the room to a
+ * player holding that match first (`hand-over-arena-director.ts`, D1116 Q9, Q10).
  */
 export function isArenaReloadSafePoint(input: ArenaReloadSafePointInput): boolean {
     return input.arena.arenaSnapshot?.match?.status !== 'active' && !input.showsOutcome;

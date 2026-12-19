@@ -72,6 +72,10 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
         }
     },
     {
+        filePath: 'packages/shared-web/game/director/room-director-succession-runtime.ts',
+        expected: { values: ['RoomDirectorSuccessionRuntime'], types: [], starExports: [], namespaceExports: [] }
+    },
+    {
         filePath: 'packages/shared-web/browser/rallar.ts',
         expected: {
             values: [

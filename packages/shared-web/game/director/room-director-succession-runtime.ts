@@ -6,7 +6,7 @@ import type { RoomDirectorSuccession } from '@shared/api/room-directors/room-dir
 import type { RemoteClockDeadlineComparison } from '@shared/resilience/remote-clock.ts';
 import { SingleFlight } from '@shared/resilience/single-flight.ts';
 
-export namespace WorkshopSuccession {
+export namespace RoomDirectorSuccessionRuntime {
     export interface Seat {
         readonly principalId: string;
         readonly sessionId: string;
@@ -21,29 +21,21 @@ export namespace WorkshopSuccession {
         readonly rooms: Pick<RoomDirectorOperations, 'readDirector' | 'watchDirector' | 'changeDirector'>;
         readonly session: Session;
         readonly seat: Seat;
+        /** The app's windows, configured before the room's first succession appointment. */
+        readonly policy: RoomDirectorSuccession.Policy;
         readonly compareDeadline: (deadlineEpochMs: number) => RemoteClockDeadlineComparison;
         /** Each newer appointment, once. */
         readonly appointed: (director: RallarGroupDirectorAppointment) => void;
     }
 }
 
-/**
- * A workshop's owner configures these windows before it appoints itself: a lost host's seat waits five seconds for
- * it to reconnect. A workshop names no deputy.
- */
-const WORKSHOP_DIRECTOR_POLICY: RoomDirectorSuccession.Policy = {
-    reconnectWindowMs: 5000,
-    deputyWindowMs: 2000,
-    deputyPrincipalId: null
-};
-
 /** Follows the room's director appointment and sends the succession command this seat may send. */
-export class WorkshopSuccession {
-    private readonly dependencies: WorkshopSuccession.Dependencies;
+export class RoomDirectorSuccessionRuntime {
+    private readonly dependencies: RoomDirectorSuccessionRuntime.Dependencies;
     private readonly reading = new SingleFlight<'director', void>();
     private view: RoomDirectorOperations.View | undefined = undefined;
 
-    constructor(dependencies: WorkshopSuccession.Dependencies) {
+    constructor(dependencies: RoomDirectorSuccessionRuntime.Dependencies) {
         this.dependencies = dependencies;
     }
 
@@ -59,6 +51,33 @@ export class WorkshopSuccession {
     /** Reads the appointment and claims what this seat may claim; a call while one runs joins it. */
     refresh(signal: AbortSignal): Promise<void> {
         return this.reading.run('director', () => this.readAndClaim(signal));
+    }
+
+    /**
+     * An owner's or admin's appointment of `target`, epoch-checked against the appointment it read; a room appointed
+     * without a succession policy is configured first. Answers the room after it; a refused appointment fails.
+     */
+    async appoint(
+        target: RoomDirectorSuccessionRuntime.Seat,
+        signal: AbortSignal
+    ): Promise<RoomDirectorOperations.View> {
+        const { rooms, session, policy } = this.dependencies;
+        let view = await rooms.readDirector(session.roomRef, { signal });
+        this.observe(view);
+        if (view.succession === null) {
+            view = await this.sendCommand({
+                operation: 'configure',
+                expectedDirectorEpoch: view.appointment?.epoch ?? 0,
+                expectedRevision: 0,
+                ...policy
+            }, signal);
+        }
+        return await this.sendCommand({
+            operation: 'appoint',
+            expectedDirectorEpoch: view.appointment?.epoch ?? 0,
+            targetPrincipalId: target.principalId,
+            targetSessionId: target.sessionId
+        }, signal);
     }
 
     private observe(view: RoomDirectorOperations.View): void {
@@ -113,7 +132,7 @@ export class WorkshopSuccession {
     }
 
     private resolveCommand(view: RoomDirectorOperations.View): RoomDirectorSuccession.Command | undefined {
-        const { seat, session, compareDeadline } = this.dependencies;
+        const { seat, session, policy, compareDeadline } = this.dependencies;
         const role = session.snapshot()?.members.find((member) => member.principalId === seat.principalId)?.role;
         if (role === undefined) {
             return undefined;
@@ -122,7 +141,7 @@ export class WorkshopSuccession {
             appointment: view.appointment,
             succession: view.succession,
             seat: { ...seat, role },
-            initialPolicy: WORKSHOP_DIRECTOR_POLICY,
+            initialPolicy: policy,
             compareDeadline
         });
     }

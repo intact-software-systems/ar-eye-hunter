@@ -12,11 +12,17 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 import type { RemotePlayer } from '../../arena-contracts.ts';
 import { ARENA_RALLAR_GAME_DATA_CHANNEL_LANES } from '../../rallar-game-match-adapter.ts';
-import type { ArenaConnectionState } from '../arena-connection-contracts.ts';
+import type {
+    ArenaConnectionState,
+    DirectorAttemptSource,
+    DirectorAttemptState
+} from '../arena-connection-contracts.ts';
 import { isArenaPlayerSession, isCurrentArenaSpectator } from '../arena-participation.ts';
 import { arenaRecentRooms, arenaRoomEntry } from '../arena-room-entry.ts';
 
 interface ArenaConnectionSessionLifecycleInput {
+    readonly attemptDirectorAppointment: (source: DirectorAttemptSource) => Promise<void>;
+    readonly directorAttemptRef: RefObject<DirectorAttemptState>;
     readonly nowMs: () => number;
     readonly clearRoomScopedArenaState: () => void;
     readonly bumpNetworkGeneration: () => number;
@@ -49,8 +55,10 @@ export function useArenaConnectionSessionLifecycle(
     ]);
     useEffect(() => {
         void connect();
-        const unsubscribe = rallar.auth.onChange(state => {
-            if (state.session?.guestRoom) void connect();
+        const unsubscribe = rallar.auth.onChange((state) => {
+            if (state.session?.guestRoom) {
+                void connect();
+            }
         }, { emitCurrent: false });
         return () => {
             unsubscribe();
@@ -172,7 +180,13 @@ function registerArenaSessionTimers(
 ): void {
     const directorPoll = window.setInterval(() => {
         const currentRoomId = input.roomIdRef.current;
-        input.setDirectorStatus(rallar.director.status(currentRoomId));
+        const status = rallar.director.status(currentRoomId);
+        input.setDirectorStatus(status);
+        // A room whose director has left its presence is attempted again at each read, so a closed director tab leaves
+        // the room without a director for at most one heartbeat TTL and one read.
+        if (currentRoomId && !status.active && input.directorAttemptRef.current.status !== 'pending') {
+            void input.attemptDirectorAppointment('auto');
+        }
     }, 1_000);
     subscriptions.add(() => window.clearInterval(directorPoll));
 

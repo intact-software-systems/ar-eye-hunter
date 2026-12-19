@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
 import { evaluateRallarGameRematchStart, type RallarGameParticipant } from '@shared/rallar-game/rematch.ts';
 
@@ -23,6 +25,7 @@ export function ArenaRematchControls({ match, arena, pageReload }: ArenaRematchC
     const sessionId = arena.session?.sessionId;
     const member = participants.find((participant) => participant.sessionId === sessionId);
     const { pending, error, send } = useArenaRematchConfirmation({ arena, match, rematch, member });
+    const [handingOver, setHandingOver] = useState(false);
     if (!rematch || !arena.session || arena.tournament.mode !== 'casual') {
         return null;
     }
@@ -37,13 +40,13 @@ export function ArenaRematchControls({ match, arena, pageReload }: ArenaRematchC
                 <>
                     <button
                         type="button"
-                        disabled={pending || !member || !arena.directorStatus.isFresh}
+                        disabled={pending || handingOver || !member || !arena.directorStatus.isFresh}
                         onClick={() => {
-                            // The next match starts from this result with no break, so a signalled page reloads at
-                            // its player's step into it, before its confirmation (D1116 Q8).
-                            if (ready || !pageReload.reloadIfSignalled()) {
+                            if (ready || !pageReload.isSignalled()) {
                                 send({ kind: 'ready', ready: !ready });
+                                return;
                             }
+                            void playAgainAfterReload({ arena, pageReload, setHandingOver, send });
                         }}
                     >
                         {ready ? 'Cancel ready' : 'Play again'}
@@ -59,10 +62,37 @@ export function ArenaRematchControls({ match, arena, pageReload }: ArenaRematchC
                     )}
                 </>
             )}
+            {handingOver && <p role="status">Handing the arena to another player before this page updates…</p>}
             {pending && <p role="status">Waiting for the director to confirm…</p>}
             {error && <p role="alert">{error}</p>}
         </section>
     );
+}
+
+interface ArenaPlayAgainAfterReloadInput extends Pick<ArenaRematchControlsProps, 'arena' | 'pageReload'> {
+    readonly setHandingOver: (handingOver: boolean) => void;
+    readonly send: (draft: ArenaRematchDraft) => void;
+}
+
+/**
+ * The next match starts from this result with no break, so a signalled page reloads at its player's step into it,
+ * before its confirmation (D1116 Q8). The room's director first hands the room to a player holding its state, and a
+ * director that keeps the room stays on its build and confirms (D1116 Q9, Q10).
+ */
+async function playAgainAfterReload(input: ArenaPlayAgainAfterReloadInput): Promise<void> {
+    const { arena, pageReload, setHandingOver, send } = input;
+    if (arena.directorStatus.isDirector) {
+        setHandingOver(true);
+        const release = await arena.handOverDirector();
+        setHandingOver(false);
+        if (release === 'kept') {
+            send({ kind: 'ready', ready: true });
+            return;
+        }
+    }
+    if (!pageReload.reloadIfSignalled()) {
+        send({ kind: 'ready', ready: true });
+    }
 }
 
 interface ArenaRematchRosterProps extends Omit<ArenaRematchControlsProps, 'pageReload'> {

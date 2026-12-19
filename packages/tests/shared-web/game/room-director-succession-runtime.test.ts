@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { RoomDirectorOperations } from '@shared-web/browser/director/room-director-operations.ts';
+import { RoomDirectorSuccessionRuntime } from '@shared-web/game/director/room-director-succession-runtime.ts';
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 import {
     readRallarGroupDirectorAppointment,
@@ -15,23 +16,25 @@ import {
     type RoomDirectorSuccession
 } from '@shared/api/room-directors/room-director-succession-record.ts';
 
-import { WorkshopSuccession } from '../../../../apps/dropworks/src/multiplayer/workshop-succession.ts';
-import { createGroupSnapshotFixture } from '../../shared-web/authoritative-group-fixtures.ts';
+import { createGroupSnapshotFixture } from '../authoritative-group-fixtures.ts';
+import { toDirectorAppointment } from '../director-group-snapshot-fixture.ts';
 
-const owner: WorkshopSuccession.Seat = { principalId: 'owner', sessionId: 'owner' };
-const guest: WorkshopSuccession.Seat = { principalId: 'guest', sessionId: 'guest' };
+const owner: RoomDirectorSuccessionRuntime.Seat = { principalId: 'owner', sessionId: 'owner' };
+const guest: RoomDirectorSuccessionRuntime.Seat = { principalId: 'guest', sessionId: 'guest' };
+
+/** A lost director's seat waits five seconds for it to reconnect; the room names no deputy. */
+const policy: RoomDirectorSuccession.Policy = { reconnectWindowMs: 5_000, deputyWindowMs: 2_000, deputyPrincipalId: null };
 
 const openedAtMs = 1_000;
 const ownerLeaseEndMs = 15_000;
-// Dropworks configures a 5-second reconnect window before it appoints its owner.
-const reconnectUntilMs = ownerLeaseEndMs + 5_000;
+const reconnectUntilMs = ownerLeaseEndMs + policy.reconnectWindowMs;
 
 /**
- * One workshop room whose director metadata the server rule changes: `changeDirector` decodes and judges a command
- * as the room service does, at the room's current time.
+ * One room whose director metadata the server rule changes: `changeDirector` decodes and judges a command as the room
+ * service does, at the room's current time.
  */
-class FakeRoom implements WorkshopSuccession.Session {
-    readonly roomRef = { applicationId: 'dropworks', workspaceId: 'default', groupId: 'workshop' };
+class FakeRoom implements RoomDirectorSuccessionRuntime.Session {
+    readonly roomRef = { applicationId: 'game', workspaceId: 'default', groupId: 'room' };
     readonly sent: RoomDirectorSuccession.Command[] = [];
     room: GroupSnapshot;
     nowMs = openedAtMs;
@@ -63,7 +66,7 @@ class FakeRoom implements WorkshopSuccession.Session {
         this.room = { ...this.room, group: { ...this.room.group, metadata } };
     }
 
-    createRooms(seat: WorkshopSuccession.Seat): WorkshopSuccession.Dependencies['rooms'] {
+    createRooms(seat: RoomDirectorSuccessionRuntime.Seat): RoomDirectorSuccessionRuntime.Dependencies['rooms'] {
         return {
             readDirector: async () => this.readView(),
             watchDirector: () => () => {},
@@ -71,7 +74,10 @@ class FakeRoom implements WorkshopSuccession.Session {
         };
     }
 
-    private changeDirector(seat: WorkshopSuccession.Seat, command: RoomDirectorSuccession.Command): RoomDirectorOperations.View {
+    private changeDirector(
+        seat: RoomDirectorSuccessionRuntime.Seat,
+        command: RoomDirectorSuccession.Command
+    ): RoomDirectorOperations.View {
         const decoded = decodeRoomDirectorSuccessionCommand(command);
         this.sent.push(decoded);
         const decision = changeRoomDirectorSuccession({
@@ -97,29 +103,37 @@ class FakeRoom implements WorkshopSuccession.Session {
     }
 }
 
-/** Reads the room and sends what the seat may send at the room's current time; answers the appointments it saw. */
-async function claimAs(room: FakeRoom, seat: WorkshopSuccession.Seat): Promise<RallarGroupDirectorAppointment[]> {
-    const appointments: RallarGroupDirectorAppointment[] = [];
-    const succession = new WorkshopSuccession({
+function createRuntime(
+    room: FakeRoom,
+    seat: RoomDirectorSuccessionRuntime.Seat,
+    appointments: RallarGroupDirectorAppointment[]
+): RoomDirectorSuccessionRuntime {
+    return new RoomDirectorSuccessionRuntime({
         rooms: room.createRooms(seat),
         session: room,
         seat,
+        policy,
         compareDeadline: (deadlineMs) => room.nowMs >= deadlineMs ? 'at-or-after' : 'before',
         appointed: (director) => appointments.push(director)
     });
-    await succession.refresh(new AbortController().signal);
+}
+
+/** Reads the room and sends what the seat may send at the room's current time; answers the appointments it saw. */
+async function claimAs(room: FakeRoom, seat: RoomDirectorSuccessionRuntime.Seat): Promise<RallarGroupDirectorAppointment[]> {
+    const appointments: RallarGroupDirectorAppointment[] = [];
+    await createRuntime(room, seat, appointments).refresh(new AbortController().signal);
     return appointments;
 }
 
-async function createWorkshop(): Promise<FakeRoom> {
+async function createOpenedRoom(): Promise<FakeRoom> {
     const room = new FakeRoom();
     await claimAs(room, owner);
     room.sent.length = 0;
     return room;
 }
 
-describe('Dropworks workshop succession', () => {
-    it('opens an empty room under its owner, configuring the workshop windows first, and leaves it to the owner', async () => {
+describe('room director succession', () => {
+    it('opens an empty room under its owner, configuring the policy first, and leaves it to the owner', async () => {
         const room = new FakeRoom();
         expect(await claimAs(room, guest)).toEqual([]);
         expect(room.sent).toEqual([]);
@@ -134,8 +148,8 @@ describe('Dropworks workshop succession', () => {
         });
     });
 
-    it('holds a lost host seat through the workshop reconnect window, then lets a guest claim it', async () => {
-        const room = await createWorkshop();
+    it('holds a lost director seat through the reconnect window, then lets a guest claim it', async () => {
+        const room = await createOpenedRoom();
         for (const nowMs of [ownerLeaseEndMs - 1, reconnectUntilMs - 1]) {
             room.nowMs = nowMs;
             expect(await claimAs(room, guest)).toMatchObject([{ principalId: 'owner', epoch: 1 }]);
@@ -148,9 +162,9 @@ describe('Dropworks workshop succession', () => {
         expect(room.sent).toEqual([{ operation: 'claim-player', expectedDirectorEpoch: 1 }]);
     });
 
-    // B5: a host that returns after its window with the same session re-claims the seat before a guest takes it.
-    it('lets a host that returns after its reconnect window re-claim its own seat', async () => {
-        const room = await createWorkshop();
+    // B5: a director that returns after its window with the same session re-claims the seat before a guest takes it.
+    it('lets a director that returns after its reconnect window re-claim its own seat', async () => {
+        const room = await createOpenedRoom();
         room.nowMs = reconnectUntilMs + 1_000;
         const renewed = { principalId: owner.principalId, sessionId: owner.sessionId, expiresAtEpochMs: 60_000 };
         room.renewSession(renewed);
@@ -161,5 +175,44 @@ describe('Dropworks workshop succession', () => {
             { principalId: 'owner', sessionId: 'owner', epoch: 2 }
         ]);
         expect(room.sent).toEqual([{ operation: 'claim-player', expectedDirectorEpoch: 1 }]);
+    });
+
+    it('lets the owner hand a directed room to another present seat in one appointment', async () => {
+        const room = await createOpenedRoom();
+        const appointments: RallarGroupDirectorAppointment[] = [];
+        const view = await createRuntime(room, owner, appointments).appoint(guest, new AbortController().signal);
+        expect(room.sent).toEqual([{
+            operation: 'appoint',
+            expectedDirectorEpoch: 1,
+            targetPrincipalId: 'guest',
+            targetSessionId: 'guest'
+        }]);
+        expect(view.appointment).toMatchObject({ principalId: 'guest', sessionId: 'guest', epoch: 2 });
+        expect(appointments).toMatchObject([{ epoch: 1 }, { principalId: 'guest', epoch: 2 }]);
+    });
+
+    it('configures the policy before handing over a room appointed without one, keeping its heartbeat TTL', async () => {
+        const room = new FakeRoom();
+        room.setMetadata({
+            rallarDirector: toDirectorAppointment({
+                sessionId: owner.sessionId,
+                principalId: owner.principalId,
+                epoch: 1,
+                appointedAtEpochMs: openedAtMs,
+                heartbeatTtlMs: 10_000
+            })
+        });
+        const view = await createRuntime(room, owner, []).appoint(guest, new AbortController().signal);
+        expect(room.sent.map((command) => command.operation)).toEqual(['configure', 'appoint']);
+        expect(view.appointment).toMatchObject({ sessionId: 'guest', epoch: 2, heartbeatTtlMs: 10_000 });
+        expect(view.succession).toMatchObject({ reconnectWindowMs: 5_000, loss: null });
+    });
+
+    it('fails an appointment the room refuses, leaving the director in place', async () => {
+        const room = await createOpenedRoom();
+        const appointments: RallarGroupDirectorAppointment[] = [];
+        const refused = createRuntime(room, guest, appointments).appoint(guest, new AbortController().signal);
+        await expect(refused).rejects.toThrow('Only a room owner or admin can appoint or configure.');
+        expect(readRallarGroupDirectorAppointment(room.room.group.metadata)).toMatchObject({ sessionId: 'owner', epoch: 1 });
     });
 });

@@ -3,13 +3,23 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createRallarFacade } from '@shared-web/browser/rallar.ts';
+import type { RoomDirectorOperations } from '@shared-web/browser/director/room-director-operations.ts';
+import { createRallarFacade, type RallarFacade } from '@shared-web/browser/rallar.ts';
 import type { RallarRoomState } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import type { RallarGameRallarFacade } from '@shared-web/game/mod.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
-import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
+import { readRallarGroupDirectorAppointment } from '@shared/api/group-director.ts';
+import type { GroupRef, GroupRole, GroupSnapshot } from '@shared/api/group-types.ts';
+import { changeRoomDirectorSuccession } from '@shared/api/room-directors/change-room-director-succession.ts';
+import {
+    decodeRoomDirectorSuccessionCommand,
+    readRoomDirectorSuccession,
+    type RoomDirectorSuccession
+} from '@shared/api/room-directors/room-director-succession-record.ts';
 import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { GAME_PROTOCOL, type ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 import { finishArenaMatchIfDue, startArenaMatch } from '@ar-eye-hunter/arena-match.ts';
@@ -17,6 +27,7 @@ import { createInitialVitalsState } from '@ar-eye-hunter/arena-player-state.ts';
 import type { ArenaRematchCommand } from '@ar-eye-hunter/arena-rematch.ts';
 import { createInitialLoadoutState } from '@ar-eye-hunter/arena-weapons.ts';
 import { createInitialArenaState, toArenaSnapshot, upsertPlayerPose } from '@ar-eye-hunter/simulation.ts';
+import type { ArenaDirectorRelease } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/hand-over-arena-director.ts';
 import type { ArenaRallarGameMatchHandle } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 
 import { createDefaultTestSession } from '../shared-web/api-middleware-test-double.ts';
@@ -27,8 +38,9 @@ import { createGameRoomStateFixture } from '../shared-web/rallar-game-room-state
 
 /**
  * Two AR Eye pages in one room, each with its own Rallar session, director relay and messaging stack, and each running
- * the app's own match runtime and director state acceptance. The app binds the `rallar` module singleton, so each page
- * imports the app modules afresh with its own facade in place of that singleton.
+ * the app's own match runtime, director state acceptance and director hand-over. The app binds the `rallar` module
+ * singleton, so each page imports the app modules afresh with its own facade in place of that singleton. The room's
+ * director changes go through the server's succession rule, `changeRoomDirectorSuccession`, at the test clock.
  */
 const ROOM_REF: GroupRef = { applicationId: 'ar-eye-hunter', workspaceId: 'players', groupId: 'arena-1' };
 const DIRECTOR_SESSION_ID = 'director-session';
@@ -37,6 +49,8 @@ const PEER_SESSION_ID = 'peer-session';
 const PRINCIPAL_ID = createDefaultTestSession().clientId;
 /** AR Eye's director heartbeat TTL: `DEFAULT_RALLAR_GAME_HEARTBEAT_TTL_MS` in `packages/shared-web/game/match.ts`. */
 const HEARTBEAT_TTL_MS = 10_000;
+/** The hand-over waits two heartbeat TTLs for its successor (`hand-over-arena-director.ts`). */
+const HAND_OVER_BOUND_MS = 2 * HEARTBEAT_TTL_MS;
 const COMPLETED_MATCH_ID = 'completed-match';
 
 interface ArenaRoom {
@@ -44,6 +58,8 @@ interface ArenaRoom {
     roomState: RallarRoomState;
     /** The room snapshots every page's director status reads; the test replaces an entry to change the appointment. */
     readonly snapshots: GroupSnapshot[];
+    /** Every director command the room admitted or refused, in order. */
+    readonly commands: RoomDirectorSuccession.Command[];
 }
 
 interface ArenaPage {
@@ -52,6 +68,8 @@ interface ArenaPage {
     readonly arenaSnapshotRef: { current: ArenaSnapshot | undefined; };
     /** How many of the messages this page sent on each carrier the test has already delivered. */
     readonly delivered: Record<ALDeliveryCarrier, number>;
+    /** The page's director hand-over before its reload, as its "Play again" runs it. */
+    handOver(): Promise<ArenaDirectorRelease>;
     stop(): Promise<void>;
 }
 
@@ -74,20 +92,20 @@ afterEach(async () => {
 });
 
 describe('an AR Eye director that reloads at Play again', () => {
-    it('leaves its peers the completed match and the rematch roster, and loses no ready vote', async () => {
-        const room = createArenaRoom();
+    it('hands the room to its peer first, which keeps the completed match, the roster and a cancelled vote', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID] });
         const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
         const peer = await startArenaPage(PEER_SESSION_ID, room);
-        director.arenaSnapshotRef.current = createCompletedArenaSnapshot(room);
-        await director.match.publishSnapshot(director.arenaSnapshotRef.current, { reliable: true });
-        await deliverSent(director, peer);
-        await sendReady(peer, room, true);
-        await deliverSent(peer, director);
-        await deliverSent(director, peer);
-        expect(readReadySessionIds(peer)).toEqual([PEER_SESSION_ID]);
+        await playCompletedMatch(room, director, peer);
 
-        // Play again on the director's signalled page reloads it (`arena-rematch-controls.tsx`). The tab keeps its
-        // session in sessionStorage, so the reloaded page is the same session and still the appointed director.
+        // Play again on the director's signalled page hands the room over before it reloads (`arena-rematch-controls.tsx`).
+        const handingOver = director.handOver();
+        await settleTurns();
+        expect(readAppointedSessionId(room)).toBe(PEER_SESSION_ID);
+        const released = await deliverUntilSettled(handingOver, [[peer, director], [director, peer]]);
+        expect(released).toBe('released');
+
+        // The tab keeps its session in sessionStorage, so the reloaded page is the same session, a player of the room.
         await director.stop();
         // A page admits its session to the room's presence under a generation of its own
         // (`browser-session-heartbeat.ts`), so the room every page holds names the reloaded page's generation.
@@ -103,27 +121,87 @@ describe('an AR Eye director that reloads at Play again', () => {
         await reloaded.match.publishSnapshot(reloaded.arenaSnapshotRef.current, { reliable: true });
         await deliverSent(reloaded, peer);
 
-        expect.soft(peer.arenaSnapshotRef.current?.match).toMatchObject({ matchId: COMPLETED_MATCH_ID, status: 'complete' });
-        expect.soft(peer.arenaSnapshotRef.current?.match?.results?.map((result) => result.sessionId).sort()).toEqual(
+        expect(peer.arenaSnapshotRef.current?.match).toMatchObject({ matchId: COMPLETED_MATCH_ID, status: 'complete' });
+        expect(peer.arenaSnapshotRef.current?.match?.results?.map((result) => result.sessionId).sort()).toEqual(
             [DIRECTOR_SESSION_ID, PEER_SESSION_ID].sort()
         );
-        // The roster is still the rematch's, and the cancelled vote the room's leader confirmed is in it.
-        expect.soft(readRoster(peer)).toEqual([
+        // The roster is still the rematch's, and the cancelled vote the room's new leader admitted is in it.
+        expect(readRoster(peer)).toEqual([
             { sessionId: DIRECTOR_SESSION_ID, ready: false },
             { sessionId: PEER_SESSION_ID, ready: false }
         ]);
     });
+
+    it('keeps the room and its build when its successor shows no heartbeat and snapshot within the bound', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const peer = await startArenaPage(PEER_SESSION_ID, room);
+        await playCompletedMatch(room, director, peer);
+
+        const handingOver = director.handOver();
+        await settleTurns();
+        expect(readAppointedSessionId(room)).toBe(PEER_SESSION_ID);
+        // Nothing the successor sends reaches the director.
+        await vi.advanceTimersByTimeAsync(HAND_OVER_BOUND_MS - 1_000);
+        expect(await isSettled(handingOver)).toBe(false);
+        await vi.advanceTimersByTimeAsync(2_000);
+
+        expect(await handingOver).toBe('kept');
+        expect(readAppointedSessionId(room)).toBe(DIRECTOR_SESSION_ID);
+        expect(director.arenaSnapshotRef.current?.match).toMatchObject({ matchId: COMPLETED_MATCH_ID, status: 'complete' });
+        expect(peer.arenaSnapshotRef.current?.match).toMatchObject({ matchId: COMPLETED_MATCH_ID, status: 'complete' });
+        expect(readReadySessionIds(peer)).toEqual([PEER_SESSION_ID]);
+    });
+
+    it('reloads at once when no other player session is in the room', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+
+        expect(await director.handOver()).toBe('released');
+        expect(room.commands).toEqual([]);
+    });
+
+    // A series occurrence refuses succession (`computeGroupDirectorAppointment`), so its director cannot hand over.
+    it('keeps the room and its build in a series occurrence while its peer is in the room', async () => {
+        const room = createArenaRoom({
+            role: 'owner',
+            sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID],
+            metadata: { rallarSessionSchedule: { revision: 1, startsAtEpochMs: 900_000, cancelledAtEpochMs: null, seriesId: 'series-1' } }
+        });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        await startArenaPage(PEER_SESSION_ID, room);
+
+        expect(await director.handOver()).toBe('kept');
+        expect(room.commands).toEqual([]);
+    });
+
+    // Only a room owner or admin appoints another session (`changeRoomDirectorSuccession`).
+    it('keeps the room and its build when it directs as a member', async () => {
+        const room = createArenaRoom({ role: 'member', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        await startArenaPage(PEER_SESSION_ID, room);
+
+        expect(await director.handOver()).toBe('kept');
+        expect(room.commands).toEqual([]);
+    });
 });
 
-function createArenaRoom(): ArenaRoom {
+interface ArenaRoomInput {
+    readonly role: GroupRole;
+    readonly sessionIds: readonly string[];
+    readonly metadata?: ApiJsonObject;
+}
+
+/** A room its director session directs under an appointment made before the room had a succession policy. */
+function createArenaRoom(input: ArenaRoomInput): ArenaRoom {
     const roomState = createGameRoomStateFixture(ROOM_REF, [{
         principalId: PRINCIPAL_ID,
         username: 'hunter',
-        role: 'member',
+        role: input.role,
         status: 'active',
-        isOwner: false,
+        isOwner: input.role === 'owner',
         isOnline: true,
-        sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID],
+        sessionIds: [...input.sessionIds],
         topicGrants: {}
     }]);
     const current = roomState.currentRoom;
@@ -137,24 +215,73 @@ function createArenaRoom(): ArenaRoom {
         appointedAtEpochMs: Date.now(),
         heartbeatTtlMs: HEARTBEAT_TTL_MS
     });
-    const snapshot = { ...current, group: { ...current.group, metadata: { rallarDirector: appointment } } };
-    return { roomState: { ...roomState, currentRoom: snapshot }, snapshots: [snapshot] };
+    const snapshot = {
+        ...current,
+        group: { ...current.group, metadata: { ...input.metadata, rallarDirector: appointment } }
+    };
+    return { roomState: { ...roomState, currentRoom: snapshot }, snapshots: [snapshot], commands: [] };
+}
+
+/** The room every page holds after a change the server made. */
+function replaceRoom(room: ArenaRoom, snapshot: GroupSnapshot): void {
+    room.roomState = { ...room.roomState, currentRoom: snapshot };
+    room.snapshots[0] = snapshot;
 }
 
 /** The session's page connected again: the room's presence names it under a new generation. */
 function readmitSession(room: ArenaRoom, sessionId: string): void {
-    const current = room.roomState.currentRoom;
-    if (!current) {
-        throw new Error('The room state carries the current room.');
-    }
-    const readmitted: GroupSnapshot = {
+    const current = room.snapshots[0];
+    replaceRoom(room, {
         ...current,
         activeSessions: current.activeSessions.map((session) =>
             session.sessionId === sessionId ? { ...session, generationId: `${session.generationId}-reloaded` } : session
         )
+    });
+}
+
+/** The room's director operations, judged by the server's succession rule at the test clock. */
+function createRoomDirectorOperations(
+    room: ArenaRoom,
+    actor: { readonly principalId: string; readonly sessionId: string; }
+): Pick<RoomDirectorOperations, 'readDirector' | 'watchDirector' | 'changeDirector'> {
+    const readView = (): RoomDirectorOperations.View => {
+        const metadata = room.snapshots[0].group.metadata;
+        return {
+            revision: room.commands.length,
+            appointment: readRallarGroupDirectorAppointment(metadata) ?? null,
+            succession: readRoomDirectorSuccession(metadata)
+        };
     };
-    room.roomState = { ...room.roomState, currentRoom: readmitted };
-    room.snapshots[0] = readmitted;
+    return {
+        readDirector: async () => readView(),
+        watchDirector: () => () => {},
+        changeDirector: async (_room, command) => {
+            const decoded = decodeRoomDirectorSuccessionCommand(command);
+            room.commands.push(decoded);
+            const snapshot = room.snapshots[0];
+            const decision = changeRoomDirectorSuccession({ snapshot, actor, command: decoded, nowEpochMs: Date.now() });
+            if ('rejectionCode' in decision) {
+                throw new Error(decision.message);
+            }
+            replaceRoom(room, { ...snapshot, group: { ...snapshot.group, metadata: decision.metadata } });
+            return readView();
+        }
+    };
+}
+
+function readAppointedSessionId(room: ArenaRoom): string | undefined {
+    return readRallarGroupDirectorAppointment(room.snapshots[0].group.metadata)?.sessionId;
+}
+
+/** The director publishes the match both sessions completed, and the peer's player chooses Play again. */
+async function playCompletedMatch(room: ArenaRoom, director: ArenaPage, peer: ArenaPage): Promise<void> {
+    director.arenaSnapshotRef.current = createCompletedArenaSnapshot(room);
+    await director.match.publishSnapshot(director.arenaSnapshotRef.current, { reliable: true });
+    await deliverSent(director, peer);
+    await sendReady(peer, room, true);
+    await deliverSent(peer, director);
+    await deliverSent(director, peer);
+    expect(readReadySessionIds(peer)).toEqual([PEER_SESSION_ID]);
 }
 
 /** A completed match both sessions played, as its director holds it. */
@@ -238,6 +365,22 @@ async function deliverSent(from: ArenaPage, to: ArenaPage): Promise<void> {
     await settleTurns();
 }
 
+/** Lets time pass in quarter seconds, delivering what each page sent to the other, until the operation settles. */
+async function deliverUntilSettled<T>(operation: Promise<T>, routes: readonly (readonly [ArenaPage, ArenaPage])[]): Promise<T> {
+    for (let elapsedMs = 0; elapsedMs <= HAND_OVER_BOUND_MS && !(await isSettled(operation)); elapsedMs += 250) {
+        await vi.advanceTimersByTimeAsync(250);
+        for (const [from, to] of routes) {
+            await deliverSent(from, to);
+        }
+    }
+    return await operation;
+}
+
+async function isSettled<T>(operation: Promise<T>): Promise<boolean> {
+    const pending = Symbol('pending');
+    return await Promise.race([operation.then(() => true, () => true), settleTurns().then(() => pending)]) !== pending;
+}
+
 async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<ArenaPage> {
     const relay = createDirectorRelayPage(sessionId, room.snapshots);
     const rallar = createArenaPageFacade(relay, room);
@@ -248,6 +391,12 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
     );
     const { useArenaStateAcceptance } = await import(
         '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-state-acceptance.ts'
+    );
+    const { handOverArenaDirector } = await import(
+        '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/hand-over-arena-director.ts'
+    );
+    const { createArenaDirectorSuccession } = await import(
+        '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/create-arena-director-succession.ts'
     );
     vi.doUnmock('@shared-web/browser/rallar.ts');
     const arenaSnapshotRef: { current: ArenaSnapshot | undefined; } = { current: undefined };
@@ -294,6 +443,15 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
         match,
         arenaSnapshotRef,
         delivered: { ws: relay.page.sent.ws.length, rtc: relay.page.sent.rtc.length },
+        handOver: () =>
+            handOverArenaDirector({
+                match,
+                roomRef: ROOM_REF,
+                readSnapshot: () => arenaSnapshotRef.current,
+                succession: createArenaDirectorSuccession(ROOM_REF, relay.session, ignore),
+                timers: createDefaultTimers(),
+                signal: new AbortController().signal
+            }),
         stop: async () => {
             match.stop();
             await acceptance.unmount();
@@ -328,15 +486,21 @@ async function renderStateAcceptance<T>(
     };
 }
 
-/** One page's Rallar facade: its own session, director status and relay, and the room state the test fixes. */
-function createArenaPageFacade(page: DirectorRelayPage, room: ArenaRoom): RallarGameRallarFacade {
+/** One page's Rallar facade: its own session, director status and relay, and the room the test holds. */
+function createArenaPageFacade(
+    page: DirectorRelayPage,
+    room: ArenaRoom
+): RallarGameRallarFacade & Pick<RallarFacade, 'compareDeadline'> {
     const base = createRallarFacade();
     const subscribeNone = () => () => {};
+    const actor = { principalId: page.session.clientId, sessionId: page.session.sessionId };
     return {
         session: () => page.session,
+        compareDeadline: (deadlineEpochMs: number) => Date.now() >= deadlineEpochMs ? 'at-or-after' : 'before',
         subscriptions: base.subscriptions,
         rooms: {
             ...base.rooms,
+            ...createRoomDirectorOperations(room, actor),
             state: () => room.roomState,
             onChange: subscribeNone,
             waitForPresence: () => Promise.reject(new Error('No page in this test waits for presence.'))

@@ -508,6 +508,7 @@ const arenaConnectionDefaults: Omit<ArenaConnection, 'session' | 'rooms' | 'conn
     joinAsPlayer: vi.fn(),
     leaveRoom: vi.fn(),
     appointSelfAsDirector: vi.fn(),
+    handOverDirector: vi.fn(),
     refreshDiagnostics: mockArena.refreshDiagnostics,
     requestArenaSync: vi.fn(),
     dismissPresenceNotice: vi.fn(),

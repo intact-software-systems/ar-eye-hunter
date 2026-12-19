@@ -9,6 +9,13 @@ are grouped by the owner that makes each runtime decision:
   and match standings.
 - `director/` elects, appoints, and tracks the peer that currently directs a
   match. Its relay runtime forwards director-owned traffic.
+  `director/room-director-succession-runtime.ts` (`RoomDirectorSuccessionRuntime`)
+  drives a room's epoch-fenced director succession for a browser seat: it claims
+  a lost seat by the shared succession rule, watches the room's director change,
+  and hands the room to another session (`appoint`), configuring succession first
+  in a room without it. Dropworks claims seats with it; AR Eye hands its director
+  over before a reload with it. It is imported by path, outside `mod.ts` and the
+  `rallar.ts` aggregate.
 - `match/` owns match lifecycle, public status, capability publication,
   diagnostics, and director-aware egress.
 - `transport/` owns game envelopes, RTC lane policy, presence egress, and the

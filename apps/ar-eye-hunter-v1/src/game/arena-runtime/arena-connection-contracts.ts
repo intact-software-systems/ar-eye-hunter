@@ -18,6 +18,7 @@ import type { GroupDirectoryEntry, GroupDirectoryOrder } from '@shared/api/group
 import type { GroupJoinMode, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { ArenaSceneState } from '../scene/arena-scene-state.ts';
 import type { useArenaTournament } from '../tournament/use-arena-tournament.ts';
+import type { ArenaDirectorRelease } from './match/hand-over-arena-director.ts';
 
 import type {
     ArenaEvent,
@@ -186,6 +187,8 @@ export interface ArenaConnection {
     joinAsPlayer(): Promise<void>;
     leaveRoom(): Promise<void>;
     appointSelfAsDirector(): Promise<void>;
+    /** The room's director hands the room over before its page reloads (`hand-over-arena-director.ts`). */
+    handOverDirector(): Promise<ArenaDirectorRelease>;
     refreshDiagnostics(options?: ArenaDiagnosticsRefreshOptions): Promise<void>;
     requestArenaSync(): Promise<void>;
     dismissPresenceNotice(id: string): void;

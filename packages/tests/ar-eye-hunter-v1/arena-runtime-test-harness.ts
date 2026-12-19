@@ -93,6 +93,7 @@ const mockRallar = vi.hoisted(() => ({
         logout: vi.fn()
     },
     start: vi.fn(),
+    compareDeadline: vi.fn<RallarFacade['compareDeadline']>(),
     people: { onChange: () => () => undefined },
     messages: { ws: { onMessage: () => () => undefined } },
     rooms: {
@@ -104,7 +105,9 @@ const mockRallar = vi.hoisted(() => ({
         create: vi.fn(),
         createAndSwitch: vi.fn(),
         rotateJoinCode: vi.fn(),
-        join: vi.fn()
+        join: vi.fn(),
+        readDirector: vi.fn<RallarFacade['rooms']['readDirector']>(),
+        changeDirector: vi.fn<RallarFacade['rooms']['changeDirector']>()
     },
     director: {
         status: vi.fn(),
@@ -314,6 +317,9 @@ function resetArenaRoomsFixture(): void {
     mockRallar.rooms.create.mockReset();
     mockRallar.rooms.createAndSwitch.mockReset();
     mockRallar.rooms.rotateJoinCode.mockReset();
+    mockRallar.rooms.readDirector.mockReset();
+    mockRallar.rooms.changeDirector.mockReset();
+    mockRallar.compareDeadline.mockReset().mockReturnValue('before');
     mockRallar.director.onStatus.mockReturnValue(vi.fn());
 }
 

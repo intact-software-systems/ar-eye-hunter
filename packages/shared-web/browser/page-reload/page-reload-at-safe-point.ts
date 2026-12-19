@@ -39,6 +39,14 @@ export class PageReloadAtSafePoint {
     }
 
     /**
+     * Whether the page holds a signal it has not reloaded on. The signal is stated once, to the subscribers present
+     * then, so an app that must prepare its reload first, such as a director handing over its room, asks here.
+     */
+    isSignalled(): boolean {
+        return this.#signalled && !this.#done;
+    }
+
+    /**
      * A moment the app knows is safe but its check does not hold, such as its player's step out of a match result into
      * the next match (D1116 Q8): reloads when the page holds a signal and answers whether it did. The check is unchanged.
      */

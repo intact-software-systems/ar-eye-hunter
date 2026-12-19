@@ -4978,12 +4978,12 @@ The question and its options, word for word as put to the maintainer:
     in the room". Answer: "Director reloads too between matches (Recommended)".
   - Builder's note on Q7, not a maintainer ruling (2026-12-19): the question's premise "the room appoints another
     director within about a second" is not what the code does. A page attempts its automatic appointment only when its
-    connection or room changes (`useArenaAutomaticAppointment` in
+    connection or room changes (`useArenaAutomaticAppointment`, removed for Q9, in
     `apps/ar-eye-hunter-v1/src/game/arena-runtime/actions/use-arena-session-actions.ts`), so the other pages in the
     room do not appoint while the director's page reloads; the reloaded page, its connection and room new, appoints
     itself again. The room has no running director while that page is away. Between matches the director still holds
-    the room's completed match, the one its players' result shows; a follow-up question on the director's reload at a
-    completed match is open (2026-12-19).
+    the room's completed match, the one its players' result shows; the follow-up question on the director's reload at a
+    completed match is Q9.
   - Q8, asked after Q6's review, the question put, word for word: "Tab signal (#1205), the result screen: when a
     match ends, should a page that holds a reload signal reload at once? The mapped rule counted 'finished' as a safe
     point in Relic, Grumpy Town and Dropworks, and 'no match active' in AR Eye. Review found that this reloads the
@@ -4992,12 +4992,64 @@ The question and its options, word for word as put to the maintainer:
     dismisses the result, starts a rematch or returns to the lobby; each app's check reads one more state it already
     has; a player who leaves the result open stays on the old build until they act), "Reload when the match ends".
     Answer: "Reload once the player leaves the result (Recommended)".
+  - Q9, asked after the Q7 note, the question put, word for word: "Tab signal (#1205), AR Eye director, asked again
+    because my earlier premise was wrong: a signalled director that reloads wipes the result and the rematch roster for
+    the whole room, because it alone holds the arena state and nobody takes over. What should the director do when it
+    holds a reload signal?" Answer: "Hand over first, then reload (Recommended)" (other pages retry the appointment
+    when the director goes stale; a signalled director releases its appointment, waits until a peer holding the state
+    is elected, then reloads; makes the earlier ruling true and also closes main's existing gap when a director's tab
+    closes; a change to AR Eye's director election with new tests, in this PR; the wipe is proven in a test first). The
+    corrected premise: the director holds the room's finished match, and no page replaces a director that goes away.
+  - Q10, asked after Q9, the question put, word for word: "Tab signal (#1205), AR Eye director hand-over: a member
+    cannot take the director role while the owner director is still in the room, so the ruled hand-over needs more
+    than app code. How should the owner director hand over before it reloads?" Options: "Use room director succession
+    (Recommended)" (the mechanism Dropworks and Grumpy Town already use: the director appoints the elected peer
+    atomically, waits for that peer's heartbeat and a snapshot as new as its own, then reloads; a closed tab is covered
+    by the server's recorded loss; cost: the succession helper moves from the Dropworks app into shared-web (a
+    platform change, to avoid a copy); AR Eye casual rooms switch to succession; series and tournament rooms refuse
+    succession, so their director stays on the old build while the room plays), "App only: hand over when someone is
+    eligible", "Change the server rule", "App only now; succession as its own PR". Answer: "Use room director
+    succession (Recommended)".
+- Builder's calls inside Q9 and Q10, not maintainer rulings (2026-12-19, by agreement with the coordinating session):
+  - The hand-over runs at the director's "Play again" while the page holds a signal it has not reloaded on. It picks
+    the elected eligible player session other than its own, else the first other player in the room, appoints it with
+    the room's succession, and reloads once that session's heartbeat names it the fresh director and a snapshot of the
+    same match, at least as new as the one it held, has reached the page after the appointment. It asks the successor
+    for that snapshot once its heartbeat arrives.
+  - The wait is bounded at 20 s, two of AR Eye's 10 s heartbeat TTLs (`DEFAULT_RALLAR_GAME_HEARTBEAT_TTL_MS`,
+    `packages/shared-web/game/match.ts`); the successor's first heartbeat and its snapshot each arrive within one. A
+    successor that does not catch up in time leaves the director to appoint itself again, keep the room, stay on its
+    build and send its confirmation.
+  - A director alone in its room reloads at once, as before. A series occurrence's director keeps the room and stays on
+    its build, since the server refuses succession there (`computeGroupDirectorAppointment`: "Use the series
+    occurrence host offer to hand over play."); so does a director that is not the room's owner or admin, which the
+    succession rule does not let appoint another session. A tournament match has no browser director: AR Eye starts no
+    match runtime outside casual mode (`roomId: casual ? state.roomId : undefined` in `use-rallar-arena.ts`).
+  - A room takes succession at its first hand-over, not when it opens: an appointment by succession in a room without
+    one inherits the server's 5 s default heartbeat TTL, half of AR Eye's 10 s, which heartbeats each half TTL, so its
+    director would turn stale between heartbeats. Configuring first keeps the room's own appointment and its 10 s TTL;
+    the moved helper's tests state that. Its policy is Dropworks' (5 s reconnect window, 2 s deputy window, no deputy).
+  - The appointment is attempted again at each read of the 1 s director status poll while the room's appointed session
+    is not in its presence and no attempt is pending, so a closed director tab leaves the room without a director for
+    at most one heartbeat TTL and one read; the one-shot rule at connection and room change is gone. A page attempts
+    nothing at start while another session in the room's presence is appointed, since an owner or admin may appoint
+    over a live director. A room's own record picks the rule: a room with a succession record is claimed by the shared
+    succession rule (`refresh`, which claims a lost seat as a player once its reconnect window has passed after the
+    server's recorded loss), since the server refuses the old appointment there; any other room by the elected
+    appointment, as before.
+  - The page learns whether it holds a signal it has not reloaded on from `PageReloadAtSafePoint.isSignalled()`, the
+    same condition `reloadIfSignalled()` acts on: `rallar.pageReload.state()` names a page stale even when its tab
+    remembers that signal and does not reload, and the signal is stated once, to the subscribers present then.
+  - The succession helper has one home, `packages/shared-web/game/director/room-director-succession-runtime.ts`
+    (`RoomDirectorSuccessionRuntime`, moved from Dropworks' `workshop-succession.ts`), imported by path outside
+    `rallar.ts`; its policy is now an input. Grumpy Town keeps its own use: it already calls the shared resolver
+    (`resolveRoomDirectorSuccessionCommand`) with its own candidates and presence policy, so it holds no copy.
 - Builder's calls inside Q8, not maintainer rulings (2026-12-19, by agreement with the coordinating session): a
   rematch must not reload its page into a match that is starting, so each app reloads before its rematch begins or
   waits for its next break, as its code allows. AR Eye's next match starts from the result with no break, so a
   signalled page reloads at its player's "Play again", before the confirmation is sent, and shows the result again on
   the new build while the room's arena state holds the completed match, which its director holds; whether the
-  director's own page should reload there is the open follow-up question of the Q7 note. Its result also ends when its
+  director's own page should reload there is Q9. Its result also ends when its
   player returns to the tournament bracket or leaves the arena; the tab's `sessionStorage` remembers the outcome its
   player returned from, so a page that reloads at the bracket does not show that result again, while a later one
   shows. Relic's rematch starts its first round at once, so a page waits for its next break, this hunter's submitted
@@ -5069,6 +5121,18 @@ The question and its options, word for word as put to the maintainer:
     `relic-web-app.browser.test.ts`, `is-town-match-reload-safe-point.test.ts`, `workshop-view.test.ts`. The
     reloaded page's own appointment back in its room: `packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts`
     ("auto-appoints regular room members when the owner is offline").
+  - The director's hand-over (Q9, Q10): `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/hand-over-arena-director.ts`,
+    `create-arena-director-succession.ts` and `use-arena-director-appointment.ts` beside it; `playAgainAfterReload` in
+    `apps/ar-eye-hunter-v1/src/arena-ui/arena-rematch-controls.tsx`; the poll's retry in
+    `apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/use-arena-connection-session-lifecycle.ts`;
+    `isSignalled` in `page-reload-at-safe-point.ts`; the moved
+    `packages/shared-web/game/director/room-director-succession-runtime.ts`. Tests:
+    `packages/tests/ar-eye-hunter-v1/arena-director-reload-handover.test.ts` (two pages with real director relays: the
+    hand-over, the 20 s bound, the solo director, the series director, the member director),
+    `packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts` (the closed director tab, the owner page that loads
+    into a room another session directs, the claim of a lost seat in a room on succession),
+    `arena-rematch-feedback.test.ts`, `page-reload-at-safe-point.test.ts`,
+    `packages/tests/shared-web/game/room-director-succession-runtime.test.ts`.
   - The rehearsal (Q5) is not built in #1205; its follow-up is `plans/active/alm-tab-signal-upgrade.md`.
 - Source: the maintainer's answers in the session of 2026-12-19, relayed by the coordinating session; #1205.
 

@@ -67,6 +67,18 @@ describe('a page reload at the app\'s safe point', () => {
         expect(reload).toHaveBeenCalledTimes(1);
     });
 
+    it('states whether it holds a signal it has not reloaded on, so an app can prepare its reload first', () => {
+        const { atSafePoint, signalNewerServer } = openPage();
+        atSafePoint.reloadIfSafe(false);
+        expect(atSafePoint.isSignalled()).toBe(false);
+
+        signalNewerServer();
+        expect(atSafePoint.isSignalled()).toBe(true);
+
+        atSafePoint.reloadIfSignalled();
+        expect(atSafePoint.isSignalled()).toBe(false);
+    });
+
     it('treats a page whose app has stated nothing yet as unsafe', () => {
         const { atSafePoint, reload, signalNewerServer } = openPage();
 
