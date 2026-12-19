@@ -63,6 +63,11 @@ sent without a receipt stays a stated limit. Edge-order streams (`docs/rallar-al
 | 2026-12-19 | Claim renewal (#1203): should renewal stop a margin before the rows' end? (asked by the orchestrator session, relayed)              | "Stop half a lease earlier (Recommended)": the last renewed lease ends at least half a lease before the rows do, so another tab has time to recover the claim and tell `delivery-unfinished`. The other options were "Keep as built, state the limit" and "Leave it to #1195 only".                          |
 | 2026-12-19 | An app's message listener throws while handling a message: what happens to the message?                                             | "Count as delivered (Recommended)": the error is logged, the message counts as delivered and is not handed over again. The other option was "Deliver it again".                                                                                                                                              |
 | 2026-12-19 | At most once per tab: once per message, or once per listener?                                                                       | "The way I think about notifier/listener pattern is one-to-many, and I believe this is what most of the world thinks too. We can say that the application listener callback must handle exceptions, and the notifier in Rallar will only promise to try once for each listener."                             |
+| 2026-12-19 | A room send whose stored/unstored setting differs from its conversation's                                                           | "Refuse room sends (Recommended)": refused with an error at the sender; no extra read or write. An app that numbers its own messages and mixes them stays a stated limit.                                                                                                                                    |
+| 2026-12-19 | A gap opened by a message without repair, with a "repair" message held above it                                                     | "Yes, 6 asks for 4 (Recommended)": the gap takes the ask of the first "repair" message held above it.                                                                                                                                                                                                        |
+| 2026-12-19 | Should Relic Hunters listen for skips, and where?                                                                                   | "Yes, in #1195 (Recommended)": the game refreshes once per skip; #1195 then also runs the games release gate.                                                                                                                                                                                                |
+| 2026-12-19 | `buffered-track-drains` over rtc: 32 or 64 buffered sends                                                                           | "Keep the test as strong as today, so 64 is it?": 64 on both carriers; the rtc family limit rises only as far as the arithmetic needs.                                                                                                                                                                       |
+| 2026-12-19 | Storage fails mid-page on a stored room conversation whose channel says "send unstored anyway"                                      | "Refuse that send (Recommended)": the send fails with an error the app can act on; the option no longer applies to ordered room conversations that already sent stored messages.                                                                                                                             |
 
 Everything else here is a proposal of this plan.
 
@@ -185,7 +190,7 @@ Browser sessions only; nothing is written on the server.
 Done when the rule test is green over 50 seeds in each mode, every deliberate break of #1185's reviews still fails a
 committed test, the WS server's rows and answers are unchanged against `main`, and the full-scope lane passes hosted.
 
-#### Where slice 2 stands (2026-12-18)
+#### Where slice 2 stands (2026-12-19)
 
 Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was reviewed ready at `e901e93796`; its unreadable-record part at `853b09bc09`.
 
@@ -206,7 +211,22 @@ Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was r
   claim, read for that claim and not for the row, and never before its first lease's end: the store refuses to renew
   a claim within half a lease of the rows' end, and such a claim keeps its first lease (D1117, ruling 10). A renewed
   lease keeps its "recovered" mark. Reviewed ready at `b7a88c91f0` after two rounds.
-- **Left in slice 2.** Task 5: #1185's tests and breaks, the lane scenarios, the documents and the hosted full scope.
+- **Task 5, built (2026-12-19; nine fix rounds, the last review ready).** #1185's value is carried: its 260 test
+  titles were classified (63 already covered, 52 carried, the rest dropped with the design they tested), and its
+  breaks have equivalents. Also built, each by a ruling in section 2:
+  - _Late repair ask._ A gap opened by a message with no repair takes the ask of the first "repair" message held above
+    it, at ask times still ahead; the give-up does not move. No added read, write or timer.
+  - _Mixed stored and unstored room sends are refused_ in the browser with `unsupported`, before the rate charge and
+    the sequence. A room conversation's setting is fixed for the life of the page (page memory, 256 conversations,
+    the one sent on least recently forgotten first; no timer, no stored row). A send that missing storage would
+    downgrade on a conversation fixed as stored is refused too; a mix that only arises after the offer is refused with
+    the rate charge standing. The server is unchanged.
+  - _Relic Hunters listens for skips_ on its own game's round conversations and feeds its existing throttled resync.
+  - _Lane._ New cell `ordering-skips-told` (rtc); receivers that record skips and expect none end each cell with a
+    zero-told-skips check; `buffered-track-drains` buffers 64 on both carriers and the family limit is 2,682 s (the
+    rtc two-agent family's 2,490 s worst case plus the 192 s it cleared before).
+- **Left in slice 2.** The hosted full scope on the pushed head (the first browser run of the lane changes), the
+  bird's-eye and final reviews, 50 seeds per mode, then ready.
 
 - **A conversation record the page cannot read.** As ruled: the page deletes the record and the copies held under
   it, tells the app `conversation-broken` once, and the next message enters as a fresh start. Decided while building,
@@ -227,8 +247,8 @@ Limits of task 3, stated and not ruled:
   again.
 - A listener on another carrier, or added after the tab notified a message, does not hear that message. An app that
   wants a retry does it inside its listener.
-- A listener that never returns keeps its message and its claim for the life of the tab, and holds later messages of
-  that conversation.
+- A listener that never returns keeps its message for the life of the tab and holds later messages of that
+  conversation. Its claim does not last: it lapses at the 60 s renewal ceiling or at the rows' end.
 - A message no consumer received can be told `delivery-unfinished` where `held-message-expired` is right: the carrier
   answers "retry" both when a consumer failed and when none was there. Telling them apart needs a new value on the
   carrier's answer in both services. Decided while building, not asked; pinned by a test.
@@ -258,6 +278,14 @@ Limits of task 3, stated and not ruled:
 - Another tab that claims, after the lifetime, a message this tab's handler failed tells `held-message-expired`.
   Reading the stored attempt count to say `delivery-unfinished` was tried and taken back: the count also counts
   claims that handed nothing, so a single tab would be told unfinished of a message it was never handed.
+
+Limits of task 5, stated:
+
+- The refusal's memory is per page: a reload or another tab starts empty, and so does a conversation forgotten past
+  256. An app that numbers its own messages and mixes stored and unstored on one key is not refused.
+- `relayed-gap-renewal` over rtc keeps about 2.5 s between the latest request 3 (4.5 s) and the earliest give-up (7 s).
+- Found, not changed: the sign-in fence test (`browser-rtc-capture-acquisition.test.ts`, "fences capture after missing
+  storage") passes on an incidental pause in the send path, on `main` too. It is in `plans/backlog.md`.
 
 Notes for slice 3, from this work and its neighbours:
 
