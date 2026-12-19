@@ -73,8 +73,7 @@ test('follow the keyboard cursor to the edge on zoomed paper and keep its positi
     ).toBe(true);
     await page.keyboard.press('Space');
     await button(page, 'Colour #12151c').press('Enter');
-    await button(page, 'Drawing options').press('Shift+Tab');
-    await page.keyboard.press('ArrowRight');
+    await paper.press('ArrowRight');
     await page.keyboard.press('Space');
     const { world } = await worldFile(page);
     expect(world.sketch.grid.flatMap((ink, cell) => ink ? [cell] : [])).toEqual([32, 33]);
@@ -124,3 +123,39 @@ for (const width of [320, 390]) {
         expect(world.sketch.grid.filter(Boolean)).toEqual([14]);
     });
 }
+
+test('a second tap on paper contrast leaves a held stroke intact', async ({ page, hasTouch }) => {
+    await page.goto('/');
+    await button(page, 'Start drawing').click();
+    await button(page, 'Draw mine').click();
+    const paper = page.getByLabel('Drawing canvas');
+    const swatch = button(page, 'Paper contrast');
+    const bounds = (await paper.boundingBox())!;
+    const step = Math.min(bounds.width, bounds.height) / 64;
+    const x = bounds.x + bounds.width / 2 + step / 2;
+    const y = bounds.y + bounds.height / 2 + step / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 3 * step, y);
+    if (hasTouch) {
+        await swatch.tap();
+    }
+    else {
+        await swatch.press('Enter');
+    }
+    await page.mouse.move(x + 6 * step, y);
+    await page.mouse.up();
+    await expect.soft(swatch).toHaveAttribute('aria-pressed', 'false', { timeout: 1000 });
+    await swatch.click();
+    await expect(swatch).toHaveAttribute('aria-pressed', 'true');
+    const { world } = await worldFile(page);
+    expect(world.sketch.grid.flatMap((ink, cell) => ink ? [cell] : [])).toEqual([
+        2080,
+        2081,
+        2082,
+        2083,
+        2084,
+        2085,
+        2086
+    ]);
+});

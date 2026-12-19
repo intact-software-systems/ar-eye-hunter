@@ -19,7 +19,8 @@ import {
     useLayoutEffect,
     useRef,
     useState,
-    type ReactNode
+    type ReactNode,
+    type RefObject
 } from 'react';
 
 import { PinnedTools } from '../controls/settings/pinned-tools.tsx';
@@ -63,6 +64,7 @@ interface DrawingStart {
 }
 
 interface SurfaceProps extends DrawingControls {
+    readonly feed: RefObject<DrawingFeed>;
     readonly started: boolean;
     readonly guide: Sketch | undefined;
     readonly setStart: (start: DrawingStart | undefined) => void;
@@ -243,6 +245,7 @@ export function DrawingTools({ studio }: { readonly studio: Studio; }) {
         useDrawingTable(studio);
     const { options, change } = settings;
     const { world, drawTool } = studio.snapshot();
+    const feed = useRef<DrawingFeed>({ latest: studio.sketch });
     return (
         <>
             <DrawingPins {...settings} />
@@ -251,6 +254,7 @@ export function DrawingTools({ studio }: { readonly studio: Studio; }) {
                 <DrawingSurface
                     {...settings}
                     frame={frame}
+                    feed={feed}
                     layer={active?.id ?? ''}
                     started={start?.world === world.id}
                     guide={guide}
@@ -273,7 +277,11 @@ export function DrawingTools({ studio }: { readonly studio: Studio; }) {
                         aria-label="Paper contrast"
                         title={options.lightPaper ? 'Switch to dark paper' : 'Switch to light paper'}
                         aria-pressed={options.lightPaper}
-                        onClick={() => change({ ...options, lightPaper: !options.lightPaper })}
+                        onClick={() => {
+                            if (!feed.current.busy?.()) {
+                                change({ ...options, lightPaper: !options.lightPaper });
+                            }
+                        }}
                     >
                         Paper
                     </button>
@@ -327,11 +335,9 @@ function DrawingPins({ studio, options, change, fit }: DrawingControls) {
 }
 
 function DrawingSurface(
-    { studio, options, change, frame, layer, starters, empty, started, guide, setStart }: SurfaceProps
+    { studio, options, change, feed, frame, layer, starters, empty, started, guide, setStart }: SurfaceProps
 ) {
     const tool = studio.snapshot().drawTool;
-    const sketch = studio.sketch;
-    const feed = useRef<DrawingFeed>({ latest: sketch });
 
     const world = studio.snapshot().world.id;
 

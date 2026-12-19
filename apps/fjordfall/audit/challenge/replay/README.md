@@ -41,3 +41,13 @@ the grid. [Six checks](../../../../../tests/playwright/fjordfall/drawing-assists
 passed across WebKit and Chromium including undo, retarget and zoom.
 Independent reviews checked the magnifier, the compact brush layout
 and the release boundary.
+
+### Keep a held stroke intact
+
+A second tap on Paper during a held stroke changed the sheet and
+lost all seven painted cells in touch Chromium. The switch now reads
+the canvas's existing busy flag. All seven cells survive and Paper
+works immediately after release. Chromium also exposed a test that
+pressed Clear after the first stroke enabled that button. The test
+now directs the second arrow key to the canvas. All 18 paper checks
+passed on WebKit and touch and desktop Chromium.
