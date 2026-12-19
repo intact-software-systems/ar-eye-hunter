@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
+import { travelParts } from '../../../../apps/fjordfall/src/abilities/travel-parts.ts';
 
 import { createPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
@@ -8,12 +9,19 @@ import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/cre
 import { disposeTree } from '../../../../apps/fjordfall/src/scene/dispose-tree.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
-function scene(plain = false) {
+function scene(plain = false, butterfly = false) {
     const world = createWorld('cove');
     const sketch = { ...world.sketch, depth: 1, overrides: { 0: 2, 1: 4 } };
     const friend = { ...createObject(world, 'friend', { x: -.6, z: 6 }), sketch };
     const wing = createPart({ id: 'wing', name: 'Wing', blocks: [1], light: '#ffffff' });
-    const toy = { ...friend, id: 'plane', name: 'Plane', x: .6, parts: plain ? undefined : [wing] };
+    const toy = {
+        ...friend,
+        ...(butterfly ? { travelDesign: { version: 1 as const, wings: travelParts.wings } } : {}),
+        id: 'plane',
+        name: 'Plane',
+        x: .6,
+        parts: plain ? undefined : [wing]
+    };
     const frame = new SoloPlay({ ...world, objects: [friend, toy] }).advance(0, idleInput);
     const camera = new THREE.PerspectiveCamera(58, 1, .025, 300);
     camera.position.set(0, 1.6, 9);
@@ -218,6 +226,39 @@ it('invites once to a familiar plain toy and releases it on removal', () => {
         interest.draw({ ...frame, tick: 47 }, view);
         expect(visits).toEqual(['plane', undefined]);
         expect(interest.visible).toBe(false);
+    }
+    finally {
+        dispose();
+    }
+});
+
+it('hesitates before a shy invitation and interrupts it immediately on a command', () => {
+    const { interest, frame, view, dispose } = scene();
+    const events: Array<string | undefined> = [];
+    try {
+        interest.attention = { personality: 'Shy', inspect: (target) => events.push(target) };
+        interest.draw(frame, view);
+        interest.draw({ ...frame, tick: 44 }, view);
+        expect(events).toEqual([]);
+        interest.draw({ ...frame, tick: 94 }, view);
+        expect(events).toEqual(['plane']);
+        interest.draw({ ...frame, tick: 95 }, { ...view, busy: true });
+        expect(events).toEqual(['plane', undefined]);
+        expect(interest.visible).toBe(false);
+    }
+    finally {
+        dispose();
+    }
+});
+
+it('notices a perched winged drawing even without a separate animated part', () => {
+    const { interest, frame, view, dispose } = scene(true, true);
+    const events: Array<string | undefined> = [];
+    try {
+        interest.attention = { personality: 'Curious', inspect: (target) => events.push(target) };
+        interest.draw(frame, view);
+        interest.draw({ ...frame, tick: 62 }, view);
+        expect(events).toEqual(['plane']);
     }
     finally {
         dispose();

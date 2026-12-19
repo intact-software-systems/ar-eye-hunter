@@ -227,7 +227,7 @@ export class CreationMesh {
         const turn = reduced ? 0 : pose.turnDegrees ?? 0;
         const depth = reduced || pose.swimTicks === undefined ? 0 : Math.max(0, -pose.y - this.bodyHeight);
         this.fin?.pose(reduced ? 0 : pose.swimTicks ?? 0, turn, depth);
-        this.travel?.pose({ travel: pose.travel, tick, reduced, turn, terrain });
+        this.travel?.pose({ travel: pose.travel, pose, tick, reduced, turn, terrain });
         this.showTrailer(pose.travel?.cart, reduced);
         this.showParcel(pose.parcel);
     }

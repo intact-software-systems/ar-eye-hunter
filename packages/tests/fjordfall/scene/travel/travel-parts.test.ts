@@ -447,3 +447,42 @@ it('banks a player-flown drawing through reversals without needing a joint or a 
     expect(Math.abs(first)).toBeGreaterThan(1);
     expect(steer(-1) * first).toBeLessThan(0);
 });
+
+it('glides during sustained level flight then beats its wings again while climbing', () => {
+    const paint = new THREE.MeshLambertMaterial();
+    const creation = new CreationMesh(boot, paint);
+    const start = new SoloPlay({ ...world, objects: [boot] }).advance(0, idleInput).poses[0];
+    const travel = { flying: true, metres: 0 };
+    const span: number[] = [];
+    for (let tick = 0; tick < 145; tick++) {
+        const pose = { ...start, travel, z: start.z - tick / 18, y: 4 + Math.max(0, tick - 90) / 25 };
+        creation.play({ pose, tick, reduced: false });
+        const wing = visible(creation, travelParts.wings.tint)[0];
+        span.push(bounds(wing).max.y);
+    }
+    const glide = span.slice(60, 90), climb = span.slice(110);
+    expect(Math.max(...glide) - Math.min(...glide)).toBeLessThan(.03);
+    expect(Math.max(...climb) - Math.min(...climb)).toBeGreaterThan(.15);
+    creation.dispose();
+    paint.dispose();
+});
+
+it('steers the front axle on a moving kit without a trailer and centres at rest', () => {
+    const paint = new THREE.MeshLambertMaterial();
+    const creation = new CreationMesh({ ...boot, forward: 1 }, paint);
+    const start = new SoloPlay({ ...world, objects: [boot] }).advance(0, idleInput).poses[0];
+    function axle(tick: number, metres: number, yaw: number) {
+        const pose = { ...start, travel: { flying: false, metres }, yaw };
+        creation.play({ pose, tick, reduced: false });
+        return visible(creation, travelParts.wheels.tint).map((wheel) => {
+            const axis = new THREE.Vector3(0, 0, 1).applyQuaternion(wheel.getWorldQuaternion(new THREE.Quaternion()));
+            return axis.x;
+        });
+    }
+    const rest = axle(0, 0, 0);
+    const right = axle(4, .3, .08);
+    expect(right.filter((x, i) => Math.abs(x - rest[i]) > .05)).toHaveLength(2);
+    expect(axle(10, .3, .08)).toEqual(rest);
+    creation.dispose();
+    paint.dispose();
+});

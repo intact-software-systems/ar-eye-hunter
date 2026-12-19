@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { CompanionPersonality } from '../world/companion-choice.ts';
 
-import type { PlayFrame } from '../play/solo-play.ts';
+import type { PlayFrame, SoloFrame } from '../play/solo-play.ts';
 import { creationFit } from './creations/creation-fit.ts';
 import type { CreationMesh } from './creations/creation-mesh.ts';
 import { hitsVisibleActor } from './hits-visible-actor.ts';
@@ -14,6 +14,13 @@ interface View {
     readonly reduced: boolean;
     readonly busy?: boolean;
     readonly focus?: string;
+}
+
+interface Encounter {
+    readonly friend: CreationMesh;
+    readonly toy: CreationMesh;
+    readonly to: THREE.Vector3;
+    readonly tick: number;
 }
 
 interface Pause {
@@ -87,7 +94,15 @@ export class InventionInterest extends EffectMarks {
             }
             return;
         }
-        const elapsed = tick - pause.start - 39;
+        this.invite(pause, { friend, toy, to, tick }, view);
+    }
+
+    private invite(pause: Pause, encounter: Encounter, view: View) {
+        const { friend, toy, tick } = encounter;
+        const target = toy.root.position;
+        const personality = this.attention?.personality;
+        const delay = personality === 'Shy' ? 78 : personality === 'Brave' ? 22 : 39;
+        const elapsed = tick - pause.start - delay;
         if (elapsed >= 180) {
             this.stop();
             return;
@@ -116,10 +131,22 @@ export class InventionInterest extends EffectMarks {
             this.seen.add(toy.item.id);
             this.attention?.inspect(toy.item.id, pause.peer);
         }
+        this.pointTo({ ...encounter, from, elapsed, peerId: pause.peer }, view);
+    }
+
+    private pointTo(
+        { from, to, friend, toy, tick, elapsed, peerId }: Encounter & {
+            from: THREE.Vector3;
+            elapsed: number;
+            peerId?: string;
+        },
+        view: View
+    ) {
         this.visible = true;
         this.description = 'Your companion noticed ' + toy.item.name;
         if (friend.face) {
-            friend.face.glance(centre(toy), tick, view.reduced);
+            const lookBack = this.attention && !view.reduced && elapsed > 120;
+            friend.face.glance(lookBack ? view.camera.position.clone() : centre(toy), tick, view.reduced);
         }
         if (view.reduced && this.attention) {
             friend.root.rotation.z -= Math.sign(to.x - from.x) * .18;
@@ -133,7 +160,7 @@ export class InventionInterest extends EffectMarks {
         }
         this.count = 0;
         point(this, { from, to: to.clone(), camera: view.camera });
-        const peer = pause.peer && view.objects.get(pause.peer);
+        const peer = peerId && view.objects.get(peerId);
         if (peer && peer.root.visible && elapsed >= 36) {
             const start = pin(peer, view.camera);
             if (start) {
@@ -145,7 +172,7 @@ export class InventionInterest extends EffectMarks {
         this.finish();
     }
 
-    private nearest(frame: PlayFrame, origin: THREE.Vector3, { objects, focus, camera }: View) {
+    private nearest(frame: SoloFrame, origin: THREE.Vector3, { objects, focus, camera }: View) {
         let best = 6;
         let nearest: { toy: CreationMesh; to: THREE.Vector3; } | undefined;
         for (const pose of frame.poses) {
@@ -157,6 +184,7 @@ export class InventionInterest extends EffectMarks {
             if (
                 !entry?.root.visible ||
                 (pose.id !== this.attention?.favourite &&
+                    !(this.attention && entry.item.travelDesign?.wings && !pose.travel?.flying) &&
                     !entry.item.parts?.some((part) => !part.whole && !part.hidden))
             ) {
                 continue;

@@ -68,3 +68,27 @@ also check or retain coverage of quiet poses, landing, contact and banking.
 Sixteen WebKit journeys passed including a new flight comparison that
 exports Graceful and leaves physics unset. The five new values require a
 reader that recognises them. No feedback from unaided makers is available.
+
+## Gliding, turning and being noticed · 3C, 3D, 4B and 4C
+
+During sustained level travel, a pair of wings eases out of the beat over
+0.6 seconds. A climb or sharp turn brings the beat back. The fitted wings
+fold at rest. Steering the front axle uses the heading change per metre
+travelled, including reverse. A coupled cart keeps its own steering.
+Reduced motion suppresses both flourishes.
+
+A companion with a personality can notice a settled drawing with fitted
+wings, even when it lacks separate moving parts. It checks visibility
+before inviting the maker, then looks back near the end. Brave waits
+about a third of a second and Shy waits 1.3 seconds. Playful sways.
+A command clears the invitation. With reduced motion, a still gesture
+and the pointer remain. None of this changes the target drawing.
+
+Before these changes the wings kept flapping at the same height range
+in a glide and climb, the uncoupled front wheels stayed straight, Shy
+responded immediately after the usual delay and the winged visitor was
+ignored. All 39 travel and attention checks passed after the fixes.
+Ten WebKit journeys passed, including reduced motion, transformations,
+offline restart and the swimmer's side trip ashore. Review found no
+blocker. These checks cover landing on supported ground. They do not
+demonstrate flower contact or a whale crossing a particular canopy.
