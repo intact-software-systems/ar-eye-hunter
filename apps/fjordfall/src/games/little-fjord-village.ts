@@ -1,6 +1,7 @@
 import { createVillageDrawing, extrude } from '../library/village/village-drawing.ts';
 import { createObject, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
 import { storyHarbour } from './story-harbour.ts';
+import { villageLandmarks } from './village-adventures.ts';
 
 export function isLittleFjordVillage(world: FjordWorld) {
     return world.terrain?.seed === 174 && world.terrain.landscape === 'Fjordfall' &&
@@ -45,7 +46,11 @@ export function littleFjordVillage(id: string): FjordWorld {
         scale: 1.5
     };
     const doorstep = { ...createVillageDrawing(harbour, 'Path'), x: 0, z: 5, id: 'doorstep', name: 'Basket path' };
-    return { ...harbour, name: 'Little Fjord Village', objects: [...kept, shop, workshop, doorstep] };
+    return {
+        ...harbour,
+        name: 'Little Fjord Village',
+        objects: [...kept, shop, workshop, doorstep, ...villageLandmarks(harbour)]
+    };
 }
 
 export function villagePlank(world: FjordWorld): WorldObject {

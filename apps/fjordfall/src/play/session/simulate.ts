@@ -120,6 +120,10 @@ function advanceObjectsAndRules(
         session.factory?.advance(session.space());
         const message = moveTransports(session.space(), session.tick);
         session.challenge?.advance(session.tick);
+        const discovery = leader && session.village?.advance(leader, session.tick);
+        if (discovery) {
+            leader?.hint(discovery, session.tick);
+        }
         if (message) {
             leader?.hint(message, session.tick);
         }

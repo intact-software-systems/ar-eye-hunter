@@ -1,4 +1,6 @@
 import { FixedStepClock } from '@shared/resilience/timing/fixed-step-clock.ts';
+import { isLittleFjordVillage } from '../../games/little-fjord-village.ts';
+import { VillageAdventures } from '../../games/village-adventures.ts';
 
 import { AbilityTrial } from '../../abilities/ability-trial.ts';
 import { adventureFor, type Adventure } from '../../games/create-adventure.ts';
@@ -37,6 +39,7 @@ export class SimulationState {
     readonly loose = new LooseToys(this);
     readonly pulley = new Pulley(this);
     readonly factory?: ShellFactory;
+    readonly village?: VillageAdventures;
     readonly invitation: ResidentInvitation;
     access?: HostPermissions;
     // One nanosecond of tolerance keeps exact frame splits from losing a step to rounding.
@@ -119,6 +122,9 @@ export class SimulationState {
             this.challenge = startChallenge(world, this.byId);
             if (!world.game) {
                 this.factory = shellFactory(this.byId);
+                if (isLittleFjordVillage(world)) {
+                    this.village = new VillageAdventures(world, this.byId);
+                }
             }
         }
         const target = previewId ? this.byId.get(previewId) : undefined;

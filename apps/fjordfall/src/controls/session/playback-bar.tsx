@@ -6,6 +6,7 @@ import {
     VolumeX
 } from 'lucide-react';
 import { useState } from 'react';
+import { isLittleFjordVillage } from '../../games/little-fjord-village.ts';
 import { isReveal } from '../../play/trip-camera.ts';
 
 import { effectRadius, type RainbowBridgeControl } from '../../abilities/world-effect.ts';
@@ -185,6 +186,19 @@ function PlayOptions(controls: PlayOptionsProps) {
             <PlaySpeed {...controls} />
             {onFoot && <ExplorerGestures {...controls} />}
             <PlayTools {...controls} onFoot={onFoot} />
+            {!props.studio.room && !world.game && isLittleFjordVillage(world) && (
+                <details>
+                    <summary>Village hints</summary>
+                    <p>
+                        Cross to the market any way you like. Look left for the owl. Reach its branch and land on dry
+                        ground.
+                    </p>
+                    <p>
+                        Try a bell near the giant or bring your own music. Follow tracks beyond the tree. Bring the hare
+                        to the workshop.
+                    </p>
+                </details>
+            )}
             <button
                 className="play-reset"
                 onClick={() => {

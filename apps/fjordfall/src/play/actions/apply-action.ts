@@ -65,6 +65,7 @@ export function applyAction(session: SimulationState, { player, source, action, 
             session.cues.push(action.sound);
             if (!session.access) {
                 session.challenge?.hear?.(target, action.sound, trigger);
+                session.village?.music.hear(target, action.sound, trigger);
             }
             break;
         case 'Flash lights':

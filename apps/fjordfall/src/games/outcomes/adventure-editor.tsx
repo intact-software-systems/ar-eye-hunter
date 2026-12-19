@@ -1,4 +1,9 @@
 import { useMemo, useState } from 'react';
+import { villageCrossing } from '../../play/village-walk.ts';
+import { projectName } from '../../world/fjord-world.ts';
+import { canSwitchWorld } from '../../world/studio-view.ts';
+import { validateWorld } from '../../world/world-file.ts';
+import { isLittleFjordVillage } from '../little-fjord-village.ts';
 
 import { Thumbnail } from '../../rules/target-picker.tsx';
 import type { FjordWorld } from '../../world/fjord-world.ts';
@@ -13,6 +18,8 @@ interface Props {
 export function AdventureEditor({ studio, close }: Props) {
     const { world, busy, mode } = studio.snapshot();
     const [theme, choose] = useState<AdventureGoal>(world.game?.outcome ?? outcomes[0]);
+    const village = isLittleFjordVillage(world);
+    const repaired = useMemo(() => village && !!villageCrossing(world).route, [world, village]);
     const blank = !world.objects.length && !world.terrain && !world.game;
     const sample = useMemo(() => openAdventure(world, theme), [world, theme]);
     const source = blank ? sample : world;
@@ -35,6 +42,29 @@ export function AdventureEditor({ studio, close }: Props) {
     const draft = { ...source, game: { ...sample.game, spawn: source.game?.spawn ?? sample.game.spawn, objectives } };
     const issue = adventureIssue(draft);
     const disabled = !!issue || busy || mode !== 'Build' || !!studio.room;
+    function celebrate() {
+        choose('The Festival of Dragons');
+        assign(['doorstep', 'workshop', 'market']);
+        if (song === 'A song fills the valley') {
+            writeSong('The market sings');
+        }
+        if (sun === 'Spring returns') {
+            writeSun('Lanterns fill the village');
+        }
+    }
+    function saveChallenge() {
+        const view = studio.snapshot();
+        if (disabled || studio.room || view.world !== world || !canSwitchWorld(view)) {
+            return;
+        }
+        const copy = { ...draft, id: studio.nextId(), name: projectName('Village challenge', view.worlds) };
+        const error = validateWorld(copy)[0];
+        if (error) {
+            studio.message(error);
+            return;
+        }
+        void studio.files.switchWorld(copy);
+    }
     function keep() {
         if (world.game && !window.confirm('Replace these objectives? Your drawings stay.')) {
             return;
@@ -46,6 +76,9 @@ export function AdventureEditor({ studio, close }: Props) {
     return (
         <section className="story-board" aria-label="Open adventures">
             <button onClick={close}>Back to games</button>
+            {village && (repaired
+                ? <button onClick={celebrate}>Village celebration</button>
+                : <small>Repair the crossing for a village celebration.</small>)}
             <label>
                 Adventure idea<select value={theme} onChange={(e) => choose(e.target.value as AdventureGoal)}>
                     {outcomes.map((name) => <option key={name}>{name}</option>)}
@@ -60,7 +93,11 @@ export function AdventureEditor({ studio, close }: Props) {
             {mountain && (
                 <>
                     <label>
-                        Song ending<input maxLength={32} value={song} onChange={(e) => writeSong(e.target.value)} />
+                        Song ending<input
+                            maxLength={32}
+                            value={song}
+                            onChange={(e) => writeSong(e.target.value)}
+                        />
                     </label>
                     <label>
                         Sunrise ending<input maxLength={32} value={sun} onChange={(e) => writeSun(e.target.value)} />
@@ -71,7 +108,16 @@ export function AdventureEditor({ studio, close }: Props) {
             <button disabled={disabled} className="primary" onClick={() => studio.testGame(draft)}>
                 Rehearse adventure
             </button>
-            <button disabled={disabled} onClick={keep}>Keep adventure</button>
+            {village
+                ? (
+                    <>
+                        <small>Rehearse here. Save a separate world, then use Play together to invite a visitor.</small>
+                        <button disabled={disabled || !canSwitchWorld(studio.snapshot())} onClick={saveChallenge}>
+                            Save challenge copy
+                        </button>
+                    </>
+                )
+                : <button disabled={disabled} onClick={keep}>Keep adventure</button>}
         </section>
     );
 }

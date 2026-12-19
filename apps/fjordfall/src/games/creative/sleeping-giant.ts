@@ -66,7 +66,7 @@ const sleepingFace = [
     '   NNNNN NNNNN'
 ];
 
-function giant(world: FjordWorld): WorldObject {
+export function sleepingFaceDrawing(world: FjordWorld): WorldObject {
     const eyes = openingEyes(starter(sleepingFace));
     const body: WorldObject = {
         ...createObject(world, sentinel, { x: 0, z: -6 }),
@@ -102,7 +102,7 @@ export function sleepingGiant(
                     actions: [{ kind: 'Play sound', target: SELF, sound }]
                 }]
             },
-            giant(world),
+            sleepingFaceDrawing(world),
             {
                 ...createObject(world, 'dawn-bell', { x: -3, z: -3 }),
                 name: 'Gold bell',
@@ -163,6 +163,10 @@ export class GiantAwakening {
         }
     }
 
+    get awake() {
+        return this.wokeAt > 0;
+    }
+
     status(): GameStatus {
         return {
             hornLabel: 'Sing',
@@ -172,7 +176,8 @@ export class GiantAwakening {
                 : this.inRange(this.ride)
                 ? 'Sing now!'
                 : 'Wake the sleeping giant',
-            instruction: 'Drive close and tap Sing, ring the gold bell, wire Flash lights to the giant or give it a nudge.',
+            instruction:
+                'Drive close and tap Sing, ring the gold bell, wire Flash lights to the giant or give it a nudge.',
             seconds: 0,
             place: 0,
             inventory: [],
