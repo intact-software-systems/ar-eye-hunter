@@ -47,6 +47,7 @@ import type { ALOutboundCommitConflictCount } from './admission/commit-fences/al
 import { admitALOutboundOrderedTrackRate } from './admission/sequencing/admit-al-outbound-ordered-track-rate.ts';
 import type { ALOrderedTrackRate, ALOrderedTrackRateLimit } from './admission/sequencing/al-ordered-track-rate.ts';
 import type { ALOutboundDispatchAdmission } from './al-outbound-dispatch-admission.ts';
+import type { ALOutboundRepairHintPhases } from './al-outbound-repair-hint-phases.ts';
 import { controlTargetMsgId, type ALOutboundControlSource } from './compute-al-outbound-control-admission.ts';
 import type { ALOutboundComputedDto } from './compute-al-outbound-dispatch.ts';
 import type { ALOutboundCongestionDrop } from './congestion/to-al-outbound-congestion-drop.ts';
@@ -430,6 +431,12 @@ export type ALOutboundRuntimeDiagnosticsEvent =
             commitAttemptCount: number;
         }>
         & ALMessageTrace
+        /**
+         * The repair hint whose run committed this repair dispatch, and what the run spent before it: present together
+         * exactly when a hint's run made the commit. The claim of `repairHintEffectId` in its `effect-drain` entry spans
+         * those phases and this commit's own read and commit.
+         */
+        & Partial<ALOutboundRepairHintPhases.Fields>
     )
     | (
         & Readonly<{

@@ -5,6 +5,7 @@ import type {
     ALOutboundCommitOrigin,
     ALOutboundRuntimeDiagnosticsEvent
 } from './al-outbound-message-runtime.ts';
+import type { ALOutboundRepairHintPhases } from './al-outbound-repair-hint-phases.ts';
 
 export namespace ALOutboundCommitPhases {
     export interface Input {
@@ -14,6 +15,8 @@ export namespace ALOutboundCommitPhases {
         readonly typeId: string;
         readonly origin: ALOutboundCommitOrigin;
         readonly trace: ALMessageTrace;
+        /** What the repair hint's run spent before this commit; undefined for a commit no hint's run made. */
+        readonly repairHint: ALOutboundRepairHintPhases.Fields | undefined;
         readonly nowMs: () => number;
         readonly getReadOperationCount: () => number;
     }
@@ -76,7 +79,9 @@ export class ALOutboundCommitPhases {
             commitDurationMs: this.commitDurationMs,
             commitOutcome: this.commitOutcome,
             commitAttemptCount: this.commitAttemptCount,
-            ...this.input.trace
+            ...this.input.trace,
+            // After the trace, so every match above still finds the event: the hint whose run committed it.
+            ...this.input.repairHint
         };
     }
 

@@ -195,6 +195,7 @@ function createRepairRetransmission(
             diagnostics: undefined,
             settlements: record
         }),
+        clock: { nowMs: Date.now },
         planOutgoingMessage: planners.planOutgoingMessage,
         planRepairMessage: planners.planRepairMessage,
         relayForward: undefined,

@@ -244,6 +244,7 @@ function toRepair(lane: SenderFenceLane, msg: ALMessage, attemptIdentity: string
             diagnostics: undefined,
             settlements: () => {}
         }),
+        clock: { nowMs: Date.now },
         planOutgoingMessage: lane.planner,
         planRepairMessage: undefined,
         hopPeerIds: undefined,

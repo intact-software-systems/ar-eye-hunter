@@ -882,6 +882,7 @@ function createALOutboundLaneAdmissions<TPrepared>(
         repairRetransmission: new ALOutboundRepairRetransmission({
             admissionStore: stores.admissionStore,
             dispatchAdmission,
+            clock: runtime.clock,
             planOutgoingMessage: runtime.planOutgoingMessage,
             planRepairMessage: runtime.planRepairMessage,
             relayForward: runtime.relayForward,

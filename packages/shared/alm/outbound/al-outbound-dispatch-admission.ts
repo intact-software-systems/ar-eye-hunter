@@ -45,6 +45,7 @@ import {
     readALOutboundPendingDispatch,
     type ALOutboundPendingDispatchVerdict
 } from './al-outbound-pending-admission.ts';
+import type { ALOutboundRepairHintPhases } from './al-outbound-repair-hint-phases.ts';
 import {
     computeALOutboundDispatch,
     toALOutboundCommitSettlements,
@@ -151,6 +152,8 @@ export namespace ALOutboundDispatchAdmission {
         readonly phase: ALOutboundDispatchPhase;
         readonly origin: ALOutboundCommitOrigin;
         readonly options: ALOutboundCommitDispatchOptions;
+        /** What the repair hint's run spent before this dispatch; present exactly when a hint's run commits it. */
+        readonly repairHint?: ALOutboundRepairHintPhases.Fields;
     }
 
     export interface CommitResultInput<TPrepared> {
@@ -272,6 +275,7 @@ export class ALOutboundDispatchAdmission<TPrepared> {
             typeId: dispatch.msg.payload.typeId,
             origin: dispatch.origin,
             trace: toALMessageTrace(dispatch.msg),
+            repairHint: dispatch.repairHint,
             nowMs: () => this.readNowMs(),
             getReadOperationCount: () => this.admissionStore.getReadOperationCount()
         });

@@ -483,6 +483,7 @@ function createRetransmission(
             diagnostics: undefined,
             settlements: record
         }),
+        clock: { nowMs: Date.now },
         planOutgoingMessage,
         planRepairMessage: undefined,
         relayForward: undefined,

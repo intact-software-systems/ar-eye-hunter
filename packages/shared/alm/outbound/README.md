@@ -337,6 +337,12 @@ every server message keeps its one backend.
 - **Every lane-emitted diagnostic names its lane.** `commit-phases`, `effect-drain-started`, `effect-drain`
   and `readiness-probe` carry a required `lane` (`ALStoreDurability`: `durable`, `checkpoint` or
   `volatile`) (R-S3a-15), so a reader of the runner's storage speed can leave the memory lanes out.
+- **A repair hint's claim is attributable.** The `commit-phases` event of a repair dispatch a hint's run commits ends,
+  after its trace, with `repairHintEffectId` (the hint's work row, which the claim names in its `effect-drain` entry),
+  `repairHintReadDurationMs` (the run's store reads for that dispatch) and `repairHintPlanDurationMs` (the repair plan
+  it asked for that dispatch) ([`ALOutboundRepairHintPhases`](./al-outbound-repair-hint-phases.ts)). With the event's
+  own `readDurationMs` and `commitDurationMs` they span the claim's `durationMs`; a commit no hint's run made has none
+  of them.
 
 ### The checkpoint lane
 
