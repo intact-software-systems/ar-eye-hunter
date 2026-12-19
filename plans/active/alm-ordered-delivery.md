@@ -196,6 +196,14 @@ Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was r
   handler asks for a retry. Effects outside the tab stay the app's concern. Task 5: #1185's tests and breaks, the lane
   scenarios, the documents and the hosted full scope.
 
+- **A conversation record the page cannot read.** As ruled: the page deletes the record and the copies held under
+  it, tells the app `conversation-broken` once, and the next message enters as a fresh start. Decided while building,
+  not asked: the fresh start is one field on the record, and nothing below the entering message is asked for again; a
+  record that nothing names is still dropped, and the next message tells; the notice claims only the range the page
+  can know; it is the only notice, with no `started-here` after it. The WS server keeps refusing a conversation whose
+  own row it cannot read. First review: not ready (a message at or below the broken position, held messages when the
+  gap fill arrives first, and a changed server read); fixes in progress.
+
 Limits of task 3, stated and not ruled:
 
 - A holding tab that dies with no other tab open until its rows end has the message told `held-message-expired` by
@@ -238,8 +246,8 @@ Slices 1 and 2 are built in the pull request that adds this plan. Each later sli
 
 ## 6. Still to be asked, each when its slice needs it
 
-0. Answered on 2026-12-18 (section 2): a page drops a conversation record it cannot read and tells the app. To build in
-   slice 2, with the capped store's eviction pass no longer stopped by one unreadable record.
+0. Answered on 2026-12-18 (section 2): a page drops a conversation record it cannot read and tells the app. Built in
+   slice 2 and in review; "Where slice 2 stands" has the state.
 1. Slice 3: how late may a sender learn of a normal delivery (proposal: up to 200 ms), and what does it see for a
    message the receiver skipped?
 2. Slice 4: while the sender answers, may a page wait longer than 10.5 s, up to the message's lifetime? This reopens
