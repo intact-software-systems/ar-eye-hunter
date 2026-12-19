@@ -15,3 +15,5 @@ export const villageParts = [
 ] as const;
 
 export type VillagePart = typeof villageParts[number];
+
+export const villageUses = ['None', 'Seat', 'Shelter', 'Crossing', 'Light'] as const;

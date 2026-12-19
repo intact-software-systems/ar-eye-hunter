@@ -13,6 +13,9 @@ interface Crossing {
 }
 
 function levelSurface(deck: WorldObject, lane: number) {
+    if (deck.villageUse && deck.villageUse !== 'Crossing') {
+        return;
+    }
     if (!deck.solid || deck.height || deck.parts?.some((part) => part.hidden || part.clip)) {
         return;
     }
@@ -65,7 +68,9 @@ function clearBank(world: FjordWorld, bank: Footprint, deck: WorldObject) {
             }
         }
     }
-    return !world.objects.some((item) => item !== deck && item.solid && overlaps(bank, computeFootprint(item)));
+    return !world.objects.some((item) =>
+        item !== deck && item.solid && (item.height ?? 0) <= 1 && overlaps(bank, computeFootprint(item))
+    );
 }
 
 function bend(lane: number, end: GroundPoint, direction: number): Footprint {
@@ -84,12 +89,23 @@ export function villageCrossing(world: FjordWorld): Crossing {
         return { hint: 'Put the market on the far path.' };
     }
     const exit = { x: market.x, z: market.z + 1 };
+    // Try the short path first. Painted road on either bank breaks the tie between equal detours.
+    function paving(lane: number) {
+        let cells = 0;
+        for (let z = Math.ceil(exit.z); z <= home.z; z++) {
+            if (world.terrain?.edits[[lane, -1, z].join(',')] === 'Road') {
+                cells++;
+            }
+        }
+        return cells;
+    }
+    const lanes = paving(1) > paving(-1) ? [0, 1, -1] : [0, -1, 1];
     let hint = 'Cover the water between the two wooden banks with a wide, flat drawing.';
     for (const deck of world.objects) {
         if (Math.abs(deck.z - 1) > 1 || Math.abs(deck.x) > 2) {
             continue;
         }
-        for (const lane of [0, -1, 1]) {
+        for (const lane of lanes) {
             const top = levelSurface(deck, lane);
             if (!top) {
                 continue;
@@ -137,7 +153,7 @@ export class VillageWalk {
                 Math.abs(pose.yaw - deck.turns * Math.PI / 2) > .001 ||
                 poses.some((other) => {
                     const box = this.obstacles.get(other.id);
-                    if (!box || other.y > 1 || (box.x === other.x && box.z === other.z && box.yaw === other.yaw)) {
+                    if (!box || other.y > 1) {
                         return false;
                     }
                     return route.corridor.some((section) => overlaps(section, { ...box, ...other }));

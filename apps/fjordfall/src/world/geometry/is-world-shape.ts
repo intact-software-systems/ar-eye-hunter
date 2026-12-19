@@ -13,7 +13,7 @@ import {
 } from '../../drawing/palette.ts';
 import { objectives, outcomes } from '../../games/game-definition.ts';
 import { directions, layerLimit } from '../../layers/drawing-layers.ts';
-import { villageParts } from '../../library/village/village-part.ts';
+import { villageParts, villageUses } from '../../library/village/village-part.ts';
 import { partIdSchema, partsSchema } from '../../parts/parts-schema.ts';
 import { behaviors } from '../../play/autonomy.ts';
 import { materials } from '../../play/physics/material-physics.ts';
@@ -191,6 +191,7 @@ export const worldObject = record({
     libraryVersion: identifier,
     variationFamily: identifier,
     villagePart: { enum: villageParts },
+    villageUse: { enum: villageUses },
     scale: { type: 'number', minimum: .5, maximum: 2 },
     height: { type: 'number', minimum: 0, maximum: 64 },
     pilotFit: record({ side: { enum: ['Auto', 'Left', 'Centre', 'Right'] }, grip: { enum: ['Auto', 'Low', 'High'] } }),

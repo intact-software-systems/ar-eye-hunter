@@ -6,7 +6,7 @@ import type { eyeSettings, eyeStyles, faceDetails, FacialFeature, FeaturePositio
 import type { PaintProperties, surfaceEffects } from '../drawing/palette.ts';
 import type { GameDefinition } from '../games/game-definition.ts';
 import { bakedSketch, type Drawing } from '../layers/drawing-layers.ts';
-import type { VillagePart } from '../library/village/village-part.ts';
+import type { VillagePart, villageUses } from '../library/village/village-part.ts';
 import type { ObjectPart } from '../parts/part-selection.ts';
 import type { Behavior } from '../play/autonomy.ts';
 import type { materials, Physics } from '../play/physics/material-physics.ts';
@@ -73,6 +73,7 @@ export interface WorldObject extends GroundPoint {
     readonly libraryVersion?: string;
     readonly variationFamily?: string;
     readonly villagePart?: VillagePart;
+    readonly villageUse?: typeof villageUses[number];
     readonly disabledRules?: readonly LinkedRule[];
     readonly group?: string;
     readonly name: string;

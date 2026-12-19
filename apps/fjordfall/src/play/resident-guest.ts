@@ -11,6 +11,7 @@ import { residentFor } from '../terrain/residents.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import type { PlayObject } from './play-object.ts';
 import type { SoloFrame } from './solo-play.ts';
+import { seatFits } from './village-use.ts';
 
 export interface ResidentGuest {
     readonly id: string;
@@ -71,6 +72,12 @@ export class ResidentInvitation {
 }
 
 export function resolveGuestActivity(item: WorldObject): ResidentGuest['kind'] | undefined {
+    if (item.villageUse === 'None') {
+        return;
+    }
+    if (item.villageUse === 'Seat') {
+        return seatFits(item, .45) ? 'sit' : undefined;
+    }
     if (item.villagePart === 'Seat') {
         return 'sit';
     }

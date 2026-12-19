@@ -57,3 +57,20 @@ export after reload. Four unit checks cover geometry, a stranded walker
 and one delivery. Review identified the turns at the banks and the need
 to watch moving obstacles. We now check the whole turn and the live
 position of moving solids. The route stays within the wooden approaches.
+
+## 2B and 2C · Jobs and paths
+
+Quick build → Village → Give a drawing a job. A seat needs continuous
+level support and appears in the existing resident invitations. Compare
+Pip's footprint with a giant's before choosing. Raise a shelter above
+the player or add an interactive light. Remove job stops new seat
+invitations and opts the drawing out of automatic crossing discovery.
+Undo restores the earlier geometry and role together. We use one optional
+object field so existing drawings keep their original behaviour.
+
+Pip tests the short lane first. If blocked, the more heavily paved of
+two neighbouring lanes gets first refusal. A wall spanning all three
+blocks delivery. In review, a descending roof could enter a route without
+changing horizontal position. The guard now checks the live height too.
+The original detour test chose the unmarked side when both sides were
+clear. Fifteen focused checks passed after the road tie-break and guards.
