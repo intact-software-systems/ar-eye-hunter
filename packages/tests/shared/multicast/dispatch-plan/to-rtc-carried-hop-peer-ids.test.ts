@@ -51,6 +51,17 @@ describe('the unsent hops a first-hop copy of a frozen multicast carries on towa
         })).toEqual([]);
     });
 
+    it('reads both of two hops outside the frozen audience that each lead the relay on to the one frozen recipient below them', () => {
+        expect(readCarriedHopPeerIds({
+            recipientPeerIds: ['r', 'c'],
+            unsentHopPeerIds: ['h1', 'h2'],
+            layouts: toOverlap(
+                { a: ['r'], r: ['a', 'h1', 'h2'], h1: ['r', 'c'], h2: ['r', 'c'], c: ['h1', 'h2'] },
+                { a: ['h1', 'h2', 'r'], h1: ['a'], h2: ['a'], r: ['a'] }
+            )
+        })).toEqual(['h1', 'h2']);
+    });
+
     it('proves nothing while a layout in force has no adjacency', () => {
         expect(readCarriedHopPeerIds({
             recipientPeerIds: ['r', 'c'],

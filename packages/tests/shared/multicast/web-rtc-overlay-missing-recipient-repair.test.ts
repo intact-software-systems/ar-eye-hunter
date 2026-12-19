@@ -24,9 +24,11 @@ import {
     toALOutboundTransportMessage,
     type ALOutboundTransportMessage
 } from '@shared/alm/outbound/al-outbound-transport-message.ts';
+import type { RtcLayoutsInForce } from '@shared/multicast/dispatch-plan/to-rtc-served-recipient-peer-ids.ts';
 import {
     computeMissingRecipientRepair,
-    planRtcFailedPeerRepair
+    planRtcFailedPeerRepair,
+    toRtcTargetedRepairCopy
 } from '@shared/multicast/web-rtc-overlay-missing-recipient-repair.ts';
 
 import type { SessionNextHops } from './rtc-layout-mesh-fixture.ts';
@@ -243,6 +245,20 @@ describe('the RTC origin\'s receiver retry through a relay during a layout overl
         ]);
     });
 
+    it('keeps a completed hop that confirmed as a recipient visited in the relay\'s copy when it leads to no missing recipient', () => {
+        expect(
+            planOverlapRetry({
+                dispatchHopPeerIds: ['x', 'r'],
+                frozen: ['r', 'x', 'c'],
+                refusedPeerIds: [],
+                completedHopPeerIds: ['x'],
+                accepted: { a: ['r'], r: ['a', 'x', 'c'], x: ['r'], c: ['r'] },
+                replaced: X_AND_R_LEAVES,
+                servedByHop: { x: ['x'], r: ['r', 'x', 'c'] }
+            }).copies
+        ).toEqual([{ hopPeerId: 'r', visitedPeerIds: ['a', 'x', 'r'] }]);
+    });
+
     it('states for each kept copy the recipients the re-plan states it serves', () => {
         expect(
             planOverlapRetry({
@@ -292,6 +308,32 @@ describe('the RTC origin\'s receiver retry through a relay during a layout overl
                 servedByHop: { x: ['x'], r: ['r', 'x', 'c'] }
             }).copies
         ).toEqual([{ hopPeerId: 'r', visitedPeerIds: ['a', 'x', 'r'] }]);
+    });
+});
+
+describe('the RTC origin\'s targeted repair copy to a relay during a layout overlap (D1126)', () => {
+    it('keeps a hop whose terminal NACK refused the message visited in the relay\'s copy, though the relay carries it toward the frozen audience', () => {
+        const repaired: OverlapRetryInput = {
+            dispatchHopPeerIds: ['x', 'r'],
+            frozen: ['x', 'c'],
+            refusedPeerIds: ['x'],
+            completedHopPeerIds: [],
+            accepted: C_BELOW_X_BELOW_RELAY_R,
+            replaced: X_AND_R_LEAVES,
+            servedByHop: { x: ['x'], r: ['x', 'c'] }
+        };
+        const msg = { ...createOriginReceiverMulticast('targeted-refused'), targets: toOriginFrozenTargets(repaired.frozen, 1) };
+
+        const copy = toRtcTargetedRepairCopy({
+            dispatch: toOverlapReplan(msg, repaired),
+            msg,
+            peerId: 'r',
+            selfPeerId: 'a',
+            layouts: toOverlapLayouts(repaired),
+            refusedPeerIds: repaired.refusedPeerIds
+        });
+
+        expect(copy.diagnostics?.visitedPeerIds).toEqual(['a', 'x', 'r']);
     });
 });
 
@@ -1285,13 +1327,7 @@ function planOverlapRetry(input: OverlapRetryInput): OverlapRetry {
         selfPeerId: 'a',
         readRepairRouting: () => ({
             adjacency: { selfPeerId: 'a', nextHopsBySessionId: input.accepted },
-            layouts: {
-                overlayNextHopsBySessionId: input.accepted,
-                previousOverlayLayout: {
-                    neighborPeerIds: (input.replaced ?? input.accepted).a!,
-                    nextHopsBySessionId: input.replaced
-                }
-            }
+            layouts: toOverlapLayouts(input)
         }),
         planOutgoingMessage: (msg) => toOverlapReplan(msg, input),
         isRepairTargetAdmitted: () => true
@@ -1302,6 +1338,16 @@ function planOverlapRetry(input: OverlapRetryInput): OverlapRetry {
             visitedPeerIds: prepared.diagnostics?.visitedPeerIds
         })) ?? [],
         servedRecipientPeerIds: plan?.servedRecipientPeerIds
+    };
+}
+
+function toOverlapLayouts(input: OverlapRetryInput): RtcLayoutsInForce {
+    return {
+        overlayNextHopsBySessionId: input.accepted,
+        previousOverlayLayout: {
+            neighborPeerIds: (input.replaced ?? input.accepted).a!,
+            nextHopsBySessionId: input.replaced
+        }
     };
 }
 

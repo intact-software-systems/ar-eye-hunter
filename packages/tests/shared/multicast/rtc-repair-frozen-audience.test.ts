@@ -39,6 +39,9 @@ const SEQ_2_TO_C_ALONE: ListedAudienceBySeq = { 1: ['b', 'c'], 2: ['c'], 3: ['b'
 /** Seq 2 is listed to `b` and to `d`, which the layout does not place; seq 1 and seq 3 to `b` and `c`. */
 const SEQ_2_WITHOUT_C_WITH_UNPLACED_D: ListedAudienceBySeq = { 1: ['b', 'c'], 2: ['b', 'd'], 3: ['b', 'c'] };
 
+/** Every sequence is listed to `b` and `c`. */
+const SEQ_TO_B_AND_C: ListedAudienceBySeq = { 1: ['b', 'c'], 2: ['b', 'c'], 3: ['b', 'c'] };
+
 /** Seq 3 is listed to `b` alone; seq 1 and seq 2 to `b` and `c`. */
 const SEQ_3_WITHOUT_C: ListedAudienceBySeq = { 1: ['b', 'c'], 2: ['b', 'c'], 3: ['b'] };
 
@@ -341,6 +344,34 @@ describe('the RTC origin\'s repair of an ungranted ordered room send after a lay
     );
 });
 
+describe('the RTC origin\'s repair through a relay after a frozen recipient refused the sequence, the replaced layout in force', () => {
+    useFakeClock();
+
+    it.each(['hop', 'subtree'] as const)(
+        'keeps the recipient that refused a %s-receipted sequence visited in the relay\'s copy, so the relay carries it on to the other recipient below it alone',
+        async (ack) => {
+            const origin = await createListedTrackOrigin({
+                ack,
+                audienceBySeq: SEQ_TO_B_AND_C,
+                nextHops: R_LEAF,
+                replacedLayoutOverlapMs: OVERLAP_MS['in force']
+            });
+            const missing = origin.frames[1]!;
+            await refuseAtOrigin(origin.fixture, { fromPeerId: 'b', refused: missing });
+            await acceptRelayedLayout(origin, B_AND_C_BELOW_RELAY_R);
+            const sentToRBefore = origin.fixture.channels.r!.sent.length;
+            await acceptGapNack(origin.fixture, { fromPeerId: 'r', logicalRecipientPeerId: 'r', revealing: origin.frames[2]! });
+            const relay = createRelayOn(origin, B_AND_C_BELOW_RELAY_R);
+
+            await relay.receive(readCopiesOf(origin.fixture.channels.r!.sent.slice(sentToRBefore), missing)[0]!, 'a');
+
+            expect(readControlAdmissionOutcomes(origin.fixture, 'refusal-from-b')).toEqual(['committed']);
+            expect(readCopiesOf(await relay.readSent('c'), missing)).toHaveLength(1);
+            expect(readCopiesOf(await relay.readSent('b'), missing)).toEqual([]);
+        }
+    );
+});
+
 describe('the RTC origin\'s receipt retry re-routed around a failed hop whose fallback copies serve a part of the frozen audience', () => {
     useFakeClock();
 
@@ -587,6 +618,27 @@ function readSeqsSentSince(channel: CapturedChannel, index: number): readonly (n
 
 function readControlAdmissionOutcomes(fixture: RtcOriginOverlayFixture, controlMsgId: string): readonly string[] {
     return fixture.diagnostics.flatMap((event) => event.kind === 'control-admission' && event.msgId === controlMsgId ? [event.outcome] : []);
+}
+
+interface RefusalNackInput {
+    readonly fromPeerId: string;
+    readonly refused: ALMessage;
+}
+
+/** The terminal NACK by which `fromPeerId`, in its own word, refuses `refused` for good: it fences the sender. */
+async function refuseAtOrigin(fixture: RtcOriginOverlayFixture, input: RefusalNackInput): Promise<void> {
+    const { fromPeerId, refused } = input;
+    await fixture.manager.acceptControlMessage(newALNackControlMessage(
+        { v: 4, msgId: `refusal-from-${fromPeerId}`, senderId: fromPeerId, ts: Date.now(), traceId: refused.id.traceId },
+        await signRoomNackPayload(toTestALNackPayload({
+            msgId: refused.id.msgId,
+            fromPeerId,
+            toPeerId: 'a',
+            reason: 'membership-fenced',
+            observedAtEpochMs: Date.now()
+        }))
+    ));
+    await vi.advanceTimersByTimeAsync(0);
 }
 
 /** A gap NACK `fromPeerId` sends the origin, naming `revealing` and asking seq 2: the origin must not trust it. */
