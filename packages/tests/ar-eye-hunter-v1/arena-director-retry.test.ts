@@ -217,6 +217,26 @@ describe('an AR Eye owner page that loads into a room another session directs', 
         expect(mockMatch.appointIfElected).not.toHaveBeenCalled();
     });
 
+    // A director's heartbeats reach the page on its socket first (`sendHeartbeat`, `bestEffortFirst: 'ws'`), so a page
+    // whose socket is down reads every director as silent.
+    it('counts a present director\'s silence only while its own socket is open', async () => {
+        mockRallar.director.status.mockImplementation(directorSilent);
+        setDirectedRoom({ directorPresent: true, role: 'owner' });
+        const open = mockRallar.ws.status();
+        mockRallar.ws.status.mockReturnValue({ ...open, connectState: 'disconnected', readyState: 'closed', isOpen: false });
+        await arena.render();
+        await waitForState(() => arena.current?.connectionState === 'connected');
+        await advance(2 * HEARTBEAT_TTL_MS);
+        expect(mockMatch.appointIfElected).not.toHaveBeenCalled();
+
+        mockRallar.ws.status.mockReturnValue(open);
+        await advance(HEARTBEAT_TTL_MS - 2 * DIRECTOR_POLL_MS);
+        expect(mockMatch.appointIfElected).not.toHaveBeenCalled();
+
+        await advance(3 * DIRECTOR_POLL_MS);
+        expect(mockMatch.appointIfElected).toHaveBeenCalled();
+    });
+
     // `BrowserDirectorStatusRuntime` reads no director as active without a server-time window.
     it('does not attempt the appointment while it cannot place the server time and the director is present', async () => {
         mockRallar.director.status.mockImplementation(directorInactive);

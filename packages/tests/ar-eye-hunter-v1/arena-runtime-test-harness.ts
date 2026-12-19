@@ -288,6 +288,25 @@ export async function answerDirectorOfferWithoutArena(): Promise<void> {
     }
 }
 
+/** The page's answers to its offer are read each quarter second (`offerArenaDirectorState`). */
+const DIRECTOR_OFFER_READ_MS = 250;
+
+/**
+ * A page that became the director asks its players for the room's arena at its first read of its arena; every other
+ * player answers holding none, and the page's next read of the answers ends its hold (`ArenaDirectorStateRecovery`).
+ */
+export async function settleDirectorStateRecovery(): Promise<void> {
+    const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
+    await act(async () => {
+        config?.readSnapshot?.();
+    });
+    await waitForState(() => mockMatch.publishEvent.mock.calls.some(([event]) => event.kind === 'director-hand-over-offer'));
+    await answerDirectorOfferWithoutArena();
+    await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 2 * DIRECTOR_OFFER_READ_MS));
+    });
+}
+
 export async function waitForState(predicate: () => boolean): Promise<void> {
     await vi.waitFor(async () => {
         await act(async () => {

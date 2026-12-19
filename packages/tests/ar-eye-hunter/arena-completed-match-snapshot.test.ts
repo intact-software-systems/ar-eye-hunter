@@ -5,6 +5,7 @@ import {
     finishArenaMatchIfDue,
     isArenaSnapshotAhead,
     isArenaSnapshotBehindCompletedMatch,
+    resolveNewestArenaSnapshot,
     startArenaMatch
 } from '../../../packages/ar-eye-hunter/arena-match.ts';
 import { createInitialVitalsState } from '../../../packages/ar-eye-hunter/arena-player-state.ts';
@@ -109,24 +110,77 @@ describe('a director snapshot reaching a page that holds a completed match', () 
 });
 
 // A new director takes the newest arena its players answered when it is ahead of its own (`ArenaDirectorStateRecovery`).
+// The arena's revision is one counter across its matches (`startArenaMatch`, `startPreparedArenaMatch`), and an arena
+// that started a match never holds none again (`createInitialArenaState` is the only state without one).
 describe('a player\'s arena that a new director compares with its own', () => {
-    const held = toSnapshot(createCompletedState());
+    const completed = createCompletedState();
+    const held = toSnapshot(completed);
     const fresh = toArenaSnapshot(createInitialArenaState(undefined, NOW_MS), 'arena-1', NOW_MS);
+    const rematch = toSnapshot(startRematch(completed));
 
     it('is ahead when it holds a match and the director holds none, or no arena at all', () => {
         expect(isArenaSnapshotAhead(held, fresh)).toBe(true);
         expect(isArenaSnapshotAhead(held, undefined)).toBe(true);
     });
 
-    it('is ahead only at a newer revision of the same match', () => {
+    it('is ahead at a higher revision of the room\'s arena, whichever match it holds', () => {
         expect(isArenaSnapshotAhead({ ...held, revision: held.revision + 1 }, held)).toBe(true);
+        expect(rematch.match?.matchId).not.toBe(held.match?.matchId);
+        expect(rematch.revision).toBeGreaterThan(held.revision);
+        expect(isArenaSnapshotAhead(rematch, held)).toBe(true);
+        expect(isArenaSnapshotAhead(held, rematch)).toBe(false);
         expect(isArenaSnapshotAhead(held, held)).toBe(false);
-        expect(isArenaSnapshotAhead(held, { ...held, revision: held.revision + 1 })).toBe(false);
     });
 
-    it('is never ahead without a match, or with another match', () => {
-        expect(isArenaSnapshotAhead(fresh, undefined)).toBe(false);
-        const other = { ...held, revision: held.revision + 5, match: { ...held.match!, matchId: 'another-match' } };
-        expect(isArenaSnapshotAhead(other, held)).toBe(false);
+    // Free play: the scores and pickups of an arena that has started no match.
+    it('is ahead without a match at a higher revision of an arena that holds none either', () => {
+        expect(isArenaSnapshotAhead(fresh, undefined)).toBe(true);
+        expect(isArenaSnapshotAhead({ ...fresh, revision: fresh.revision + 3 }, fresh)).toBe(true);
+        expect(isArenaSnapshotAhead(fresh, { ...fresh, revision: fresh.revision + 3 })).toBe(false);
+    });
+
+    it('is never ahead without a match of an arena that holds one', () => {
+        expect(isArenaSnapshotAhead({ ...fresh, revision: held.revision + 5 }, held)).toBe(false);
     });
 });
+
+describe('the newest arena a new director takes from its players\' answers', () => {
+    const completed = createCompletedState();
+    const held = toSnapshot(completed);
+    const rematch = toSnapshot(startRematch(completed));
+
+    it('is the highest revision answered, in whichever order the answers came', () => {
+        expect(resolveNewestArenaSnapshot(held, new Map([['a', held], ['b', rematch]]))).toBe(rematch);
+        expect(resolveNewestArenaSnapshot(held, new Map([['b', rematch], ['a', held]]))).toBe(rematch);
+        expect(resolveNewestArenaSnapshot(undefined, new Map([['b', rematch], ['a', held]]))).toBe(rematch);
+    });
+
+    it('is none when no answer is ahead of the director\'s own arena', () => {
+        expect(resolveNewestArenaSnapshot(rematch, new Map([['a', held], ['b', rematch]]))).toBeUndefined();
+        expect(resolveNewestArenaSnapshot(held, new Map())).toBeUndefined();
+    });
+
+    it('is the answer of the first session in order among answers at the same revision', () => {
+        const other = { ...rematch, match: { ...rematch.match!, matchId: 'another-match' } };
+        expect(resolveNewestArenaSnapshot(held, new Map([['b', other], ['a', rematch]]))).toBe(rematch);
+        expect(resolveNewestArenaSnapshot(held, new Map([['a', rematch], ['b', other]]))).toBe(rematch);
+    });
+});
+
+/** The rematch both players readied for, started from the completed match at the arena's next revision. */
+function startRematch(completed: ReturnType<typeof createCompletedState>): ReturnType<typeof createCompletedState> {
+    const authority = {
+        nowEpochMs: NOW_MS,
+        leaderSessionId: 'director',
+        participants: [{ sessionId: 'director', participationKey: 'director-key' }]
+    };
+    const identity = { sessionId: 'director', completedGameId: 'completed-match', settingsKey: 'duration:60000:0' };
+    const ready = applyArenaRematchCommand(completed, {
+        ...identity,
+        kind: 'ready',
+        ready: true,
+        participationKey: 'director-key'
+    }, authority);
+    const started = applyArenaRematchCommand(ready.right!.state, { ...identity, kind: 'start' }, authority);
+    return started.right!.state;
+}

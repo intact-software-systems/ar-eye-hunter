@@ -28,7 +28,8 @@ export class ArenaDirectorOfferAnswers {
         }
     }
 
-    getAnswers(): ReadonlyMap<string, ArenaSnapshot | null> {
-        return this.answers;
+    /** The answers to the given offer while it is the open one; none to any other. */
+    getAnswers(offerId: string): ReadonlyMap<string, ArenaSnapshot | null> {
+        return this.offerId === offerId ? this.answers : new Map();
     }
 }

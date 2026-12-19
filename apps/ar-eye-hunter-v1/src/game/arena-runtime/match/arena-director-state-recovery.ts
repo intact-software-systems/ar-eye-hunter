@@ -4,7 +4,7 @@ import type { RallarGameMatchStatus } from '@shared-web/game/mod.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 
 import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
-import { isArenaSnapshotAhead } from '@ar-eye-hunter/arena-match.ts';
+import { resolveNewestArenaSnapshot } from '@ar-eye-hunter/arena-match.ts';
 import type { ArenaRallarGameMatchHandle } from '../../rallar-game-match-adapter.ts';
 import type { ArenaDirectorOfferAnswers } from './arena-director-offer-answers.ts';
 import { offerArenaDirectorState, readArenaOtherPlayers } from './offer-arena-director-state.ts';
@@ -33,9 +33,10 @@ const RECOVERY_BOUND_MS = PLAYER_HOSTED_ROOM_DIRECTOR_POLICY.reconnectWindowMs;
  * publishes its own (D1116 Q9): a page appointed holding none of the room's state, such as a reloaded director, or an
  * older revision of the match, such as one that missed the last ready vote, would otherwise publish an arena the
  * players refuse (`isArenaSnapshotBehindCompletedMatch`) and refuse their commands against the state they hold. It
- * offers once it is the fresh director (`offerArenaDirectorState`), holds its arena back until every other player in
- * the room's presence answered or one reconnect window passed, takes the newest arena a player answered when it is ahead
- * of its own (`isArenaSnapshotAhead`), and then publishes the arena it holds.
+ * offers once it is the fresh director (`offerArenaDirectorState`), holds its arena back, and refuses the intents that
+ * would move it on (`acceptArenaStateIntent`), until every other player in the room's presence answered or one
+ * reconnect window passed, takes the arena at the highest revision a player answered when it is ahead of its own
+ * (`resolveNewestArenaSnapshot`), and then publishes the arena it holds.
  */
 export class ArenaDirectorStateRecovery {
     private readonly input: ArenaDirectorStateRecovery.Input;
@@ -115,14 +116,13 @@ export class ArenaDirectorStateRecovery {
             deadlineAtMs: timers.nowMs() + RECOVERY_BOUND_MS,
             isSettled: (received) => !this.isDirecting(page) || others.every((other) => received.has(other))
         });
-        const own = page.readSnapshot();
-        let newest = own;
-        for (const snapshot of answered.values()) {
-            if (snapshot !== null && snapshot.roomId === page.roomId && isArenaSnapshotAhead(snapshot, newest)) {
-                newest = snapshot;
+        const roomArenas = new Map<string, ArenaSnapshot>();
+        for (const [sessionId, snapshot] of answered) {
+            if (snapshot !== null && snapshot.roomId === page.roomId) {
+                roomArenas.set(sessionId, snapshot);
             }
         }
-        return newest === own ? undefined : newest;
+        return resolveNewestArenaSnapshot(page.readSnapshot(), roomArenas);
     }
 
     private isDirecting(page: ArenaDirectorStateRecovery.Page): boolean {

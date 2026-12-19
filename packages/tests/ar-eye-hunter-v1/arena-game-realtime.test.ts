@@ -11,6 +11,7 @@ import {
     mockMatch,
     mockRallar,
     session,
+    settleDirectorStateRecovery,
     waitForState
 } from './arena-runtime-test-harness.ts';
 
@@ -164,6 +165,95 @@ describe('arena game realtime acceptance and egress', () => {
         await waitForState(() => arena.current?.publishArenaSnapshot(scene, undefined) === true);
 
         expect(mockMatch.publishSnapshot).toHaveBeenCalledWith(scene, { reliable: true });
+    });
+
+    // An intent a new director accepted while it holds its arena back would move that arena past the one its players
+    // answer with, which it would then keep and publish over theirs.
+    it.each(['hit', 'pickup', 'start'] as const)('refuses a %s intent while a new director asks its players for the room\'s arena', async (kind) => {
+        mockRallar.director.status.mockReturnValue(freshDirectorStatus());
+        mockMatch.status.mockReturnValue(localDirectorMatchStatus());
+        await arena.render();
+        await waitForState(() => arena.current?.connectionState === 'connected');
+        const fixture = acceptedIntentFixture(kind === 'start' ? 'hit' : kind, Date.now());
+        await receiveDirectorSnapshot(fixture.snapshot);
+        const message: GameRealtimeMessage = kind === 'start'
+            ? {
+                protocol: 'ar-eye-hunter.v1',
+                kind: 'match-start-intent',
+                intent: { matchId: 'during-recovery', directorSessionId: session.sessionId, durationMs: 60_000, sentAtEpochMs: Date.now() }
+            }
+            : fixture.message;
+        const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
+
+        await act(async () => config?.onIntent?.(intentEnvelope(kind === 'start' ? session.sessionId : 'peer-1', message)));
+
+        expect(mockMatch.publishEvent.mock.calls.map(([event]) => event.kind)).toEqual(['director-hand-over-offer']);
+        expect(mockMatch.publishSnapshot).not.toHaveBeenCalled();
+        expect(arena.current?.arenaSnapshot?.revision).toBe(fixture.snapshot.revision);
+    });
+
+    // The player's rematch controls show the refusal, and the player confirms again (`acceptArenaDirectorOutput`).
+    it('answers a rematch command with a refusal while a new director asks its players for the room\'s arena', async () => {
+        mockRallar.director.status.mockReturnValue(freshDirectorStatus());
+        mockMatch.status.mockReturnValue(localDirectorMatchStatus());
+        await arena.render();
+        await waitForState(() => arena.current?.connectionState === 'connected');
+        const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
+        const command = {
+            kind: 'ready',
+            ready: true,
+            sessionId: 'peer-1',
+            participationKey: 'peer-1-key',
+            completedGameId: 'completed-match',
+            settingsKey: 'duration:60000:0'
+        } as const;
+
+        await act(async () => config?.onIntent?.(intentEnvelope('peer-1', { protocol: 'ar-eye-hunter.v1', kind: 'match-rematch-intent', command })));
+
+        expect(mockMatch.publishEvent).toHaveBeenCalledWith({
+            protocol: 'ar-eye-hunter.v1',
+            kind: 'director-rematch-refused',
+            sessionId: 'peer-1',
+            completedGameId: 'completed-match',
+            message: 'The room\'s new director is gathering the match. Confirm again in a moment.'
+        });
+        expect(mockMatch.publishSnapshot).not.toHaveBeenCalled();
+    });
+
+    // `acceptArenaMatchIntent` counts an answer only from the session it names.
+    it('keeps holding a new director\'s arena back on an answer whose session is not its sender\'s', async () => {
+        mockRallar.director.status.mockReturnValue(freshDirectorStatus());
+        mockMatch.status.mockReturnValue(localDirectorMatchStatus());
+        await arena.render();
+        await waitForState(() => arena.current?.connectionState === 'connected');
+        const scene = arenaSnapshot(1);
+        await act(async () => {
+            arena.current?.publishArenaSnapshot(scene, undefined);
+        });
+        const offer = mockMatch.publishEvent.mock.calls.map(([event]) => event)
+            .findLast((event) => event.kind === 'director-hand-over-offer');
+        if (offer?.kind !== 'director-hand-over-offer') {
+            throw new Error('The new director made no offer.');
+        }
+        const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
+        const others = arenaMembershipSnapshot().activeSessions.map((presence) => presence.sessionId)
+            .filter((sessionId) => sessionId !== session.sessionId);
+
+        // One player's page answers for every other player in the room, each answer naming that player's session.
+        for (const sessionId of others) {
+            await act(async () =>
+                config?.onIntent?.(intentEnvelope('peer-1', {
+                    protocol: 'ar-eye-hunter.v1',
+                    kind: 'player-hand-over-answer',
+                    sessionId,
+                    offerId: offer.offerId,
+                    snapshot: sessionId === 'peer-1' ? null : arenaSnapshot(9)
+                }))
+            );
+        }
+
+        expect(arena.current?.publishArenaSnapshot(scene, undefined)).toBe(false);
+        expect(mockMatch.publishSnapshot).not.toHaveBeenCalled();
     });
 
     it('deduplicates reliable director snapshots by revision', async () => {
@@ -560,6 +650,7 @@ describe('arena game realtime acceptance and egress', () => {
         if (hasSnapshot) {
             await receiveDirectorSnapshot(arenaSnapshot(1));
         }
+        await settleDirectorStateRecovery();
         const published: ArenaSnapshot[] = [];
         mockMatch.sendIntent.mockImplementationOnce(async (payload) => {
             await config?.onIntent?.(createRallarGameEnvelope({
@@ -763,7 +854,7 @@ describe('arena game realtime acceptance and egress', () => {
         const input: ArenaMatchRuntimeInput = {
             acceptRematchIntent: async () => {},
             nowMs: Date.now,
-            ...createArenaOfferState(),
+            ...createSettledArenaOfferState(),
             arenaMatchRef: { current: undefined },
             arenaSnapshotRef: { current: undefined },
             roomIdRef: { current: 'arena-1' },
@@ -1087,6 +1178,21 @@ function directorEnvelope<T>(kind: 'snapshot' | 'event', payload: T) {
     });
 }
 
+/** An intent the given session's page sent this page as the room's director. */
+function intentEnvelope(senderId: string, payload: GameRealtimeMessage) {
+    return createRallarGameEnvelope({
+        protocol: 'ar-eye-hunter.v1',
+        kind: 'intent',
+        roomRef: arenaRoomRef,
+        senderId,
+        senderGenerationId: `generation-${senderId}`,
+        seq: 1,
+        directorEpoch: 1,
+        sentAtEpochMs: Date.now(),
+        payload
+    });
+}
+
 function remoteDirectorMatchStatus(): RallarGameMatchStatus {
     return { ...localDirectorMatchStatus(), directorPeerId: 'director-session' };
 }
@@ -1117,4 +1223,9 @@ async function receiveDirectorSnapshot(snapshot: ArenaSnapshot): Promise<void> {
 function createArenaOfferState(): Pick<ArenaMatchRuntimeInput, 'offerAnswers' | 'stateRecovery'> {
     const offerAnswers = new ArenaDirectorOfferAnswers();
     return { offerAnswers, stateRecovery: new ArenaDirectorStateRecovery({ timers: createDefaultTimers(), answers: offerAnswers }) };
+}
+
+/** The offer state of a director page that already took its players' arena, so it holds nothing back. */
+function createSettledArenaOfferState(): Pick<ArenaMatchRuntimeInput, 'offerAnswers' | 'stateRecovery'> {
+    return { offerAnswers: new ArenaDirectorOfferAnswers(), stateRecovery: { attach: () => {}, observe: () => {}, holds: () => false } };
 }

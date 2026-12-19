@@ -5067,18 +5067,40 @@ The question and its options, word for word as put to the maintainer:
     this SPA", a succession claim, or the hand-over itself) asks the room for its arena before it publishes one: it
     makes the same offer, and holds back its scene's snapshots (`publishCurrentArenaSnapshot`, which the scene calls
     each frame), its relay's snapshot and its answer to a sync request (`ArenaDirectorStateRecovery.holds`,
-    `arena-director-state-recovery.ts`). It takes the newest arena a player answered when that is ahead of its own: of
-    the same match a higher revision, or any match where it holds none (`isArenaSnapshotAhead`,
-    `packages/ar-eye-hunter/arena-match.ts`); an arena of another match is never taken. Without that, a director
-    without the room's state splits the room: its players refuse its snapshot without the match, and it refuses their
-    ready and "Play again" commands as against a stale preparation. The wait ends once every other player in the
-    room's presence answered, else after one reconnect window (5 s, `PLAYER_HOSTED_ROOM_DIRECTOR_POLICY`), and the
-    page then publishes the arena it holds, reliably; that is also the snapshot a hand-over's predecessor waits for.
-    Its scene publishes again on the next frame, from the arena it took. Intents that arrive during the wait are
-    judged against the arena the page held before.
+    `arena-director-state-recovery.ts`). The highest revision of the room's arena wins: the arena's revision is one
+    counter across its matches (`startArenaMatch` and the rematch's `startPreparedArenaMatch` each take the next one),
+    so a player's rematch at revision 51 is ahead of the completed match a director holds at 50, and a free-play arena
+    (scores and pickups, no match) at a higher revision is ahead of one that holds no match either; an arena without a
+    match is never ahead of one that holds a match, since an arena that started a match never holds none again
+    (`isArenaSnapshotAhead`, `packages/ar-eye-hunter/arena-match.ts`). Among the answers it takes the highest
+    revision, answers at the same revision resolving to the first answering session in order, so their arrival order
+    decides nothing (`resolveNewestArenaSnapshot`). Without that, a director without the room's state splits the
+    room: its players refuse its snapshot without the match, and it refuses their ready and "Play again" commands as
+    against a stale preparation. The wait ends once every other player in the room's presence answered, else after
+    one reconnect window (5 s, `PLAYER_HOSTED_ROOM_DIRECTOR_POLICY`), and the page then publishes the arena it holds,
+    reliably; that is also the snapshot a hand-over's predecessor waits for. Its scene publishes again on the next
+    frame, from the arena it took.
+  - During the wait the page also refuses the intents that move its arena on (`acceptArenaStateIntent` in
+    `acceptance/accept-arena-match-intent.ts`): a rematch command, a player hit, a pickup and its own match start,
+    since each takes the arena's next revision and could make the arena it held win over the newer one its players
+    answer with. A rematch command is answered with `director-rematch-refused`, whose text its sender's rematch
+    controls show, and its player confirms again. A hit is dropped as a stale one is (`resolvePlayerHitIntent` refuses
+    a hit 1.5 s after it was sent), and its player fires again. A pickup is dropped, and its page does not send it
+    again while the pickup stays in the arena (`detectLocalPickup`, `sentPickupIds`), so a pickup touched during the
+    wait, at most 5 s, stays untaken by that player until it leaves the arena, and its claim holds it from other
+    players for the 4 s claim TTL (`PICKUP_CLAIM_TTL_MS`). A dropped match start leaves the director's start control
+    to be used again. A shot, which moves no arena state, is relayed as before.
+  - Any current player of the room can now supply the arena a new director adopts: the director takes an answer from
+    the session that sent it and names itself in it (an answer naming another session is not counted), and trusts the
+    arena in it as its players' own. That is the player-hosted trust model of a casual room, where the director is
+    itself a player's page; a tournament room has no browser director and makes no offer.
   - A director in the room's presence whose heartbeat is not fresh is away once this page has read it stale for one
     more heartbeat TTL (`arena-director-away-watch.ts`), so a hung director page is replaced; the check stands behind
-    the clock-window guard above, so a page that cannot place the server's time still attempts nothing. An automatic
+    the clock-window guard above, so a page that cannot place the server's time still attempts nothing. The grace
+    counts only while this page's own socket is open (`rallar.ws.status().isOpen`), since a director's heartbeats
+    reach its players on the socket first (`sendHeartbeat`, `bestEffortFirst: 'ws'`), and a page whose socket is down
+    reads every director as silent; once it reopens, the grace counts again from its next stale read. A socket that
+    reads open but delivers nothing is not detected by this check. An automatic
     attempt that throws, as a network error does, backs off as a refused one does.
   - The page learns whether it holds a signal it has not reloaded on from `PageReloadAtSafePoint.isSignalled()`, the
     same condition `reloadIfSignalled()` acts on: `rallar.pageReload.state()` names a page stale even when its tab
@@ -5169,7 +5191,8 @@ The question and its options, word for word as put to the maintainer:
     `arena-director-succession-seat.ts`, `arena-director-away-watch.ts` and `use-arena-director-appointment.ts` beside
     it; the offer's answer and the recovery's hold in `create-arena-match-runtime.ts` and
     `acceptance/accept-arena-match-intent.ts`; the scene's hold in `game-actions/use-arena-world-actions.ts`;
-    `isArenaSnapshotBehindCompletedMatch` and `isArenaSnapshotAhead` in `packages/ar-eye-hunter/arena-match.ts`; `playAgainAfterReload` in
+    `isArenaSnapshotBehindCompletedMatch`, `isArenaSnapshotAhead` and `resolveNewestArenaSnapshot` in
+    `packages/ar-eye-hunter/arena-match.ts`; `playAgainAfterReload` in
     `apps/ar-eye-hunter-v1/src/arena-ui/arena-rematch-controls.tsx`; the poll's retry in
     `apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/use-arena-connection-session-lifecycle.ts`;
     `isSignalled` in `page-reload-at-safe-point.ts`; the moved
@@ -5179,10 +5202,12 @@ The question and its options, word for word as put to the maintainer:
     the 20 s bound; a refused re-appointment; an abort; a sync request sent again; another room; the solo, series and
     member directors; a player page that keeps its match from a director without it, and takes a rematch; an offer
     made again until answered; a new director that takes a player's completed match and plays on, one that takes a
-    newer revision, and one that publishes its own arena after the bound), `arena-director-offer-answers.test.ts`,
-    `arena-game-realtime.test.ts` (the scene's hold),
+    newer revision, one that takes a player's rematch over the completed match it holds, and one that publishes its
+    own arena after the bound), `arena-director-offer-answers.test.ts`, `arena-game-realtime.test.ts` (the scene's
+    hold, the intents refused during it, and an answer naming another session),
     `packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts` (the closed director tab by presence, the backoff,
-    the backoff of attempts that fail on the network, a present director that stopped heartbeating, the
+    the backoff of attempts that fail on the network, a present director that stopped heartbeating, its silence
+    counted only while the page's socket is open, the
     owner page that loads into a room another session directs, a page without the server's time, the claims of a lost
     seat by a page holding the match and one holding none, the owner's own appointment by succession, a page without a
     match runtime), `packages/tests/ar-eye-hunter/arena-completed-match-snapshot.test.ts`,

@@ -34,7 +34,7 @@ export interface ArenaMatchRuntimeInput
     readonly arenaSnapshotRef: RefObject<ArenaSnapshot | undefined>;
     /** The answers to this page's open offer, while it directs the room. */
     readonly offerAnswers: ArenaDirectorOfferAnswers;
-    readonly stateRecovery: ArenaDirectorStateRecovery;
+    readonly stateRecovery: Pick<ArenaDirectorStateRecovery, 'attach' | 'observe' | 'holds'>;
     readonly isCurrentNetworkGeneration: (generation: number) => boolean;
     readonly roomIdRef: RefObject<string | undefined>;
     readonly setActiveEvent: Dispatch<SetStateAction<ArenaEvent | undefined>>;

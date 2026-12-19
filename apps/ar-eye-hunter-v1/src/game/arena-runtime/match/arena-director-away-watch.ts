@@ -18,7 +18,9 @@ interface SilentDirector {
  * lost its relay. Only a page that places the server's time judges: without it a page reads no director as active
  * (`BrowserDirectorStatusRuntime`) and the room it holds may be stale, and an owner page could otherwise take a director
  * still in the room (an owner or admin may appoint over a live director). The grace counts from this page's own first
- * stale read, so a page that loaded after the director's last heartbeat waits for the next one.
+ * stale read, so a page that loaded after the director's last heartbeat waits for the next one, and only while this
+ * page's socket is open: a director's heartbeats reach its players on the socket first (`sendHeartbeat`), so a page
+ * whose socket is down reads every director as silent, and it counts again from its first stale read once it reopens.
  */
 export class ArenaDirectorAwayWatch {
     private readonly timers: Timers;
@@ -39,7 +41,7 @@ export class ArenaDirectorAwayWatch {
             return true;
         }
         const status = rallar.director.status(roomId);
-        if (!appointment || status.isDirector || status.isFresh) {
+        if (!appointment || status.isDirector || status.isFresh || !rallar.ws.status().isOpen) {
             this.silent = undefined;
             return false;
         }

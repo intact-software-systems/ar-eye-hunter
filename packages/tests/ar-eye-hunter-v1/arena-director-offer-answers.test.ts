@@ -26,20 +26,30 @@ describe('the answers to an AR Eye director\'s offer', () => {
         answers.record(answer('peer', 'offer-1', 5));
         answers.record(answer('late', 'offer-1', undefined));
 
-        expect([...answers.getAnswers().keys()]).toEqual(['peer', 'late']);
-        expect(answers.getAnswers().get('peer')?.revision).toBe(5);
-        expect(answers.getAnswers().get('late')).toBeNull();
+        expect([...answers.getAnswers('offer-1').keys()]).toEqual(['peer', 'late']);
+        expect(answers.getAnswers('offer-1').get('peer')?.revision).toBe(5);
+        expect(answers.getAnswers('offer-1').get('late')).toBeNull();
     });
 
     it('take no answer to another offer, or once the offer closed', () => {
         const answers = new ArenaDirectorOfferAnswers();
         answers.open('offer-2');
         answers.record(answer('peer', 'offer-1', 4));
-        expect(answers.getAnswers().size).toBe(0);
+        expect(answers.getAnswers('offer-2').size).toBe(0);
 
         answers.close('offer-2');
         answers.record(answer('peer', 'offer-2', 4));
 
-        expect(answers.getAnswers().size).toBe(0);
+        expect(answers.getAnswers('offer-2').size).toBe(0);
+    });
+
+    // A hand-over and a new director's recovery each read the answers to their own offer.
+    it('answer none to an offer that is not the open one', () => {
+        const answers = new ArenaDirectorOfferAnswers();
+        answers.open('offer-2');
+        answers.record(answer('peer', 'offer-2', 4));
+
+        expect(answers.getAnswers('offer-1').size).toBe(0);
+        expect(answers.getAnswers('offer-2').size).toBe(1);
     });
 });

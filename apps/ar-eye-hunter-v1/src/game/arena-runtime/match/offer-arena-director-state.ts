@@ -48,11 +48,11 @@ export async function offerArenaDirectorState(
                         .catch(() => {});
                 }
                 reads += 1;
-                return offer.answers.getAnswers();
+                return offer.answers.getAnswers(offerId);
             },
             accept: offer.isSettled
         });
-        return offer.answers.getAnswers();
+        return offer.answers.getAnswers(offerId);
     }
     finally {
         offer.answers.close(offerId);

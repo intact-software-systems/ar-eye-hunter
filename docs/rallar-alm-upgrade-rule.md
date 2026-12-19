@@ -164,10 +164,12 @@ Today a page is told when the platform changed under it, and the app decides whe
   over. The director offers the room again each second until a player answers. Other pages
   replace a director whose session has left the room's presence (its socket closed or its
   presence lease expired), or one still present whose heartbeat has been stale for one heartbeat
-  TTL more, not one whose heartbeat is merely late; automatic attempts that fail, on the network
-  too, back off. A player page holding a completed match refuses a director snapshot that would
-  take it away, and a page that becomes the director asks its players for the room's arena first,
-  for up to 5 s, and takes the newest one ahead of its own before it publishes.
+  TTL more, counted while their own socket is open, not one whose heartbeat is merely late;
+  automatic attempts that fail, on the network too, back off. A player page holding a completed
+  match refuses a director snapshot that would take it away, and a page that becomes the director
+  asks its players for the room's arena first, for up to 5 s, takes the one at the highest arena
+  revision when it is ahead of its own before it publishes, and refuses rematch commands, hits,
+  pickups and match starts meanwhile.
   Black-box agent pages and
   headless agents never reload by themselves: each records the signal in its run's evidence as
   `rallar.browser.page_reload.signal`
