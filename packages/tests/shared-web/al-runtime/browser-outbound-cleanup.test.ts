@@ -187,16 +187,19 @@ describe('browser canonical outbound cleanup', () => {
     });
 
     it('times its sweeps\' transactions on the AL database as the cleanup\'s, when the connect records them', async () => {
-        await admitForSession(`timed-${crypto.randomUUID()}`, 20);
+        await admitForSession(`timed-${crypto.randomUUID()}`, 60_000);
         const transactionTimings = new IndexedDbTransactionTimings({ nowMs: () => 0, capacity: 64, mainThreadDelay: undefined });
+        // Its own lifetime takes the sweep over from any other still running, as a replacement connection does.
+        const lifetime = new AbortController();
 
-        const stop = await initBrowserALRuntimeExpiryEviction({
+        await initBrowserALRuntimeExpiryEviction({
             currentScope: SCOPE,
             storage: diagnosticsPorts.storage,
             intervalMs: 60_000,
-            transactionTimings
+            transactionTimings,
+            signal: lifetime.signal
         });
-        stop();
+        lifetime.abort();
 
         const scopes = transactionTimings.summarize({ startMs: 0, endMs: 0, clockNowMs: 0 }).scopes;
         expect(scopes.map((window) => window.owner)).toContain('cleanup');
