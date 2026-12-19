@@ -45,9 +45,13 @@ export function isAlmToldSkipRecorded(step: AlmConformanceStepInput): boolean {
     return step.input.trackBreakListener === 'record';
 }
 
-/** Only a recipient is told of skips in the lane's cells, so only its connect installs the recording listener. */
+/**
+ * Only a recipient is told of skips in most of the lane's cells, so only its connect installs the recording listener;
+ * a cell whose every page receives a track it may give up installs it on every page.
+ */
 export function isAlmTrackBreakListenerInstalled(step: AlmConformanceStepInput): boolean {
-    return isAlmToldSkipRecorded(step) && isAlmRecipientRole(step.role);
+    return isAlmToldSkipRecorded(step) &&
+        (isAlmRecipientRole(step.role) || step.connect?.toldSkipsOnEveryRole === true);
 }
 
 /**
@@ -91,6 +95,16 @@ function toNoneToldSkipWait(
     return { ...absence, timeoutMs: 0 };
 }
 
+/** A wait nested in a parallel group or a loop counts: a role may claim the skips it is told among alternatives. */
 function isToldSkipWait(command: RallarBlackBoxTestCommand): boolean {
-    return command.kind === 'wait' && command.match.topic === ALM_TOLD_SKIP_TOPIC && command.absent !== true;
+    switch (command.kind) {
+        case 'wait':
+            return command.match.topic === ALM_TOLD_SKIP_TOPIC && command.absent !== true;
+        case 'parallel':
+            return command.groups.some((group) => group.commands.some(isToldSkipWait));
+        case 'loop':
+            return command.commands.some(isToldSkipWait);
+        default:
+            return false;
+    }
 }

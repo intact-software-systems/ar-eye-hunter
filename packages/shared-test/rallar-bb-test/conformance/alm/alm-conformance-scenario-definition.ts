@@ -283,9 +283,14 @@ export type AlmConformanceMessages =
         readonly order?: 'edge';
     };
 
-/** How a scenario's waiting connect judges readiness: the count of its ready RTC peers that settles the connect. */
+/**
+ * How a scenario's waiting connect judges readiness: the count of its ready RTC peers that settles the connect. Where the
+ * lane records told skips, only recipients' connects record them, unless `toldSkipsOnEveryRole`: a cell whose every page
+ * receives a track it may give a sequence of up.
+ */
 export interface AlmConformanceConnect {
     readonly minReadyPeers: number;
+    readonly toldSkipsOnEveryRole?: true;
 }
 
 /**
