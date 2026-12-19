@@ -642,6 +642,18 @@ describe('the WS server, whose first copy of a browser origin\'s track follows a
         ]);
         expect(await readRenewalHeldStarts(fixture)).toEqual([false]);
     });
+
+    // D1106/D713: the WS server orders the track for its audience and never gives a gap up, as on main; only a
+    // browser session does (#1195). It asks at 1, 3 and 7 s, numbered 2, 3 and 4, then waits and enters nowhere.
+    it('asks again at 1 s, 3 s and 7 s for a gap above its delivered position, then stops, and never enters past it', async () => {
+        const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(1, 0), INBOUND_TEST_SOURCE);
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(3, 2), INBOUND_TEST_SOURCE);
+        await advanceThrough(fixture, [1_000, 3_000, 7_000, 29_000]);
+
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([1]);
+        expect(gapControls(fixture).map((control) => control.gapRequestNumber)).toEqual([1, 1, 2, 2, 3, 3, 4, 4]);
+    });
 });
 
 describe('a receiver holding a recorded track at its start (the bounded hold)', () => {
