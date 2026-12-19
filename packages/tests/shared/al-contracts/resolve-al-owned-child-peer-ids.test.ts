@@ -55,6 +55,18 @@ describe('the children a peer owns for a multicast frozen to its recipients', ()
         expect(resolveRelayChildren(['unplaced'])).toEqual([]);
     });
 
+    // A row with no edges places its session nowhere: no subtree holds it, so it opens no disagreement fallback.
+    it('keeps none at the origin for a recipient whose row in its layout has no edges (F1)', () => {
+        const edgeless = { a: ['b', 'c'], b: ['a'], c: ['a'], d: [] };
+
+        expect(resolveALOwnedChildPeerIds(createFrozenMulticast(['d']), {
+            nowMs: 0,
+            selfPeerId: 'a',
+            overlayNeighborPeerIds: edgeless.a,
+            overlayNextHopsBySessionId: edgeless
+        })).toEqual([]);
+    });
+
     it('keeps every child when a recipient the layout places sits behind its sender, though it does not place another', () => {
         expect(resolveRelayChildren(['a1', 'unplaced'])).toEqual(['b', 'c']);
     });

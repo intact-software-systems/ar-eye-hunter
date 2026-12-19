@@ -30,6 +30,9 @@ const WITHOUT_ADJACENCY: OverlayInfo['nextHopsBySessionId'] = undefined;
 /** The origin's direct edges to `b` and `c`, which place neither `d` nor an edge toward it. */
 const NOT_PLACING_D: SessionNextHops = { a: ['b', 'c'], b: ['a'], c: ['a'] };
 
+/** The layout names `d` with no edges, which places it nowhere. */
+const D_WITHOUT_EDGES: SessionNextHops = { a: ['b', 'c'], b: ['a'], c: ['a'], d: [] };
+
 /** `d` below `b`; `c` a direct leaf. */
 const D_BELOW_B: SessionNextHops = { a: ['b', 'c'], b: ['a', 'd'], c: ['a'], d: ['b'] };
 
@@ -97,6 +100,29 @@ describe('the RTC origin\'s first send of a frozen room send its layout cannot r
         await vi.advanceTimersByTimeAsync(AFTER_FIRST_RETRY_MS);
 
         expect(whileUnplaced).toEqual({ b: 0, c: 0 });
+        expect(readCopies(origin, 'b', frame)).toBeGreaterThan(0);
+        expect(readCopies(origin, 'c', frame)).toBe(0);
+    });
+
+    it('over a layout whose row for d has no edges, sends a volatile none send frozen to d alone to no neighbour', async () => {
+        const origin = createOrigin(D_WITHOUT_EDGES);
+
+        const result = await origin.manager.enqueueLegIfAbsent(createRoomSend({ listed: ['d'], ack: 'none' }), 'hold');
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(readCopies(origin, 'b', result.message)).toBe(0);
+        expect(readCopies(origin, 'c', result.message)).toBe(0);
+    });
+
+    it('over a layout whose row for d has no edges, holds a persisted receiver send frozen to d alone, then sends it through b once a layout puts d below b', async () => {
+        const origin = createOrigin(D_WITHOUT_EDGES);
+
+        const frame = await sendAdmitted(origin, { listed: ['d'], ack: 'receiver', durability: 'local-outbox' });
+        const whileEdgeless = { b: readCopies(origin, 'b', frame), c: readCopies(origin, 'c', frame) };
+        acceptLayout(origin, D_BELOW_B);
+        await vi.advanceTimersByTimeAsync(AFTER_FIRST_RETRY_MS);
+
+        expect(whileEdgeless).toEqual({ b: 0, c: 0 });
         expect(readCopies(origin, 'b', frame)).toBeGreaterThan(0);
         expect(readCopies(origin, 'c', frame)).toBe(0);
     });
