@@ -95,7 +95,7 @@ async function runRound(sql: Sql, topic: string, index: number): Promise<Round> 
 
 const arms = [];
 for (const reserved of [false, true, true, false]) {
-    enableQueueObservation(reserved);
+    enableQueueObservation(reserved ? 'generation' : 'shared');
     const { sql } = await connectDisposablePostgres('rtc-notice-contention', 2);
     try {
         const received: string[] = [];

@@ -160,13 +160,22 @@ export class PSqlRtcTopologyDeliveryRepository
     ): Promise<RtcTopologyDeliveryStreamLeaseRenewalResult> {
         assertRtcTopologyDeliveryStreamId(input.streamId);
         assertPositiveDuration(input.leaseDurationMs);
+        // Materialize the locked row before evaluating expiry. A plain UPDATE can test it before the lock wait.
         const rows = await this.sql<StreamRow[]>`
       update rtc_topology_delivery_stream
       set lease_expires_at = clock_timestamp() +
             ${input.leaseDurationMs} * interval '1 millisecond',
           updated_at = clock_timestamp()
       where stream_id = ${input.streamId}
-        and lease_expires_at > clock_timestamp()
+        and (
+          with locked as materialized (
+            select lease_expires_at
+            from rtc_topology_delivery_stream
+            where stream_id = ${input.streamId}
+            for no key update
+          )
+          select lease_expires_at > clock_timestamp() from locked
+        )
       returning
         stream_id::text,
         head_sequence::double precision as head_sequence,

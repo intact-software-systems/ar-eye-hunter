@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
-import { WS_CONNECTION_HOLDER_LOSS_BOUND_MS } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-loss-bound.ts';
 import { RTC_TOPOLOGY_REPLAY_COMPACTION_PAGE_SIZE } from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-policy.ts';
 import { PSqlRtcTopologyReplayRepository } from '@shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-replay-repository.ts';
 
@@ -46,8 +45,8 @@ const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.ski
 const LOST_HOLDER_SESSIONS = 1_000;
 /** The sockets each survivor holds itself, which neither survivor may close. */
 const SURVIVOR_HOLDER_SESSIONS = 2;
-/** The ruled CI two thirds of the 90 s bound: every close B's lapse enqueues completes within it. */
-const CI_DRAIN_BOUND_MS = WS_CONNECTION_HOLDER_LOSS_BOUND_MS * 2 / 3;
+/** Preserve the 1,000-session drain target independently of the lease duration. */
+const CI_DRAIN_BOUND_MS = 60_000;
 const RETIRE_AFTER_LAPSE_MS = 3_000;
 /** A reconnect opens a new socket after the browser's first socket opened. */
 const RECONNECT_AFTER_SOCKET_MS = 100;
