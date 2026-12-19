@@ -840,7 +840,6 @@ function holdFirstCommit(store: SharedHeadCarrierStores['ws']['admissionStore'])
     return { held, release, outcomes };
 }
 
-/** Two receipted RTC admissions of the track, 2 and 3, both handed over in order before the RTC carrier sends either. */
 /**
  * The RTC origin admits 2 and 3 while its channel to b is not open, so its carrier sends neither, and hands each to the
  * WS leg; the channel is open again for the track's next RTC send.

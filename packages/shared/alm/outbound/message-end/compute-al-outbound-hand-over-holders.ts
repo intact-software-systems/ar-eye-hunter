@@ -27,9 +27,9 @@ export interface ALOutboundHandOverHolders {
  * The recorded recipients this pair may have put the handed-over message on the wire toward (ruled 2026-12-19): one
  * a send serving it may have handed to a carrier, and one that answered the receipt. Only a send whose row never left
  * the queue unclaimed, or was released only as not ready, provably was not, and one this page completed unsent once the
- * message was handed over: its row reads as a sent one's. Every other status counts, and so does a send row gone, whose
- * served recipients nobody can read; a claim another page holds may be sending. A relayed send counts for every
- * recipient its hop serves. The
+ * message was handed over, while its row still reads that first claim: it reads as a sent one's. Every other status
+ * counts, and so does a send row gone, whose served recipients nobody can read; a claim another page holds may be
+ * sending, even of a send this page recorded unsent. A relayed send counts for every recipient its hop serves. The
  * sends no carrier claimed are ended in the stamp's commit, which conflicts if one moved since this read, so none is
  * sent after the stamp names its recipients out. Undefined for a row that records no recipients, or whose canonical
  * row is gone: there is nothing to read the sends by, and any recipient may hold the message.
@@ -49,7 +49,7 @@ export function computeALOutboundHandOverHolders(
     const mayHoldPeerIds = Object.keys(stored.sentPositions).filter((recipientPeerId) =>
         answered.has(recipientPeerId) ||
         sends.some((send) =>
-            isServing(send, recipientPeerId) && !isUnclaimedSend(send) && !unsentSendIds.has(send.effectId)
+            isServing(send, recipientPeerId) && !isUnclaimedSend(send) && !isRecordedUnsent(send, unsentSendIds)
         )
     );
     const { msgId, traceId } = decodePersistedALMessageRow(canonical).id;
@@ -63,6 +63,14 @@ export function computeALOutboundHandOverHolders(
 function isServing(send: ALOutboundStoredSend, recipientPeerId: string): boolean {
     return send.observed === undefined || send.servedRecipientPeerIds === null ||
         send.servedRecipientPeerIds.includes(recipientPeerId);
+}
+
+/**
+ * A send this page completed unsent on its first counted claim (`ALOutboundSendControls.recordEndedBeforeEffect`), whose
+ * row still reads that claim. A later claim, another page's after this page's lease lapsed, may have sent it.
+ */
+function isRecordedUnsent(send: ALOutboundStoredSend, unsentSendIds: ReadonlySet<string>): boolean {
+    return send.observed !== undefined && send.observed.dequeueAudit.attempts === 1 && unsentSendIds.has(send.effectId);
 }
 
 /**

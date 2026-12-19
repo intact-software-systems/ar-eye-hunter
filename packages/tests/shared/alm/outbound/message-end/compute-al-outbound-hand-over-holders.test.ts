@@ -46,6 +46,16 @@ describe('who may hold a handed-over message, as its end reads the RTC sends and
             .toEqual({ mayHoldPeerIds: [], endedSends: [] });
     });
 
+    it('stamps every recipient a recorded-unsent send serves once another claim took it past this page\'s first attempt', () => {
+        const reclaimed = send('send-b', EntityStatus.RESERVED, ['b', 'c'], 2);
+        const goneAfterRecord: ALOutboundStoredSend = { effectId: 'send-d', observed: undefined };
+
+        expect(holdersOf([reclaimed], { unsentSendIds: new Set(['send-b']) }))
+            .toEqual({ mayHoldPeerIds: ['b', 'c'], endedSends: [] });
+        expect(holdersOf([goneAfterRecord], { unsentSendIds: new Set(['send-d']) })?.mayHoldPeerIds)
+            .toEqual(['b', 'c', 'd']);
+    });
+
     it('stamps every recorded recipient behind a send that serves them all, and behind a send row gone', () => {
         expect(holdersOf([send('send-all', EntityStatus.COMPLETED, null)])?.mayHoldPeerIds).toEqual(['b', 'c', 'd']);
         expect(holdersOf([send('send-b', EntityStatus.NEW, ['b']), { effectId: 'send-gone', observed: undefined }]))

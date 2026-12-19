@@ -20,11 +20,15 @@ export interface ALOutboundMessageEndReadInput {
  * sends a hand-over reads to stamp who may hold the message.
  */
 export interface ALOutboundStoredMessageEndRead extends ALOutboundMessageEndRead {
-    /** Read only for an end that puts the sequence on the floor (`readHandOverRoomFloor`); undefined otherwise. */
+    /**
+     * Read only for an end that puts the sequence on the floor of a row not yet ended (`readHandOverRoomFloor`);
+     * undefined otherwise. An ended row's end writes no floor.
+     */
     readonly handOverFloor: ALOutboundHandOverRoomFloor | undefined;
     /**
-     * Read only for a hand-over that ends a recorded row not yet ended (`computeALOutboundHandOverHolders`); undefined
-     * otherwise. After an earlier end the lane completes a send without sending it, so its row no longer tells.
+     * Read only for a hand-over that ends a row not yet ended (`computeALOutboundHandOverHolders`, which stamps nothing
+     * on a row that records no recipients); undefined otherwise. After an earlier end the lane completes a send
+     * without sending it, so its row no longer tells.
      */
     readonly handOverSends: ALOutboundStoredSends | undefined;
 }
@@ -58,13 +62,10 @@ export async function readALOutboundMessageEnd<TPrepared>(
         reads.readPendingAck(session, { originPeerId: senderId, msgId }),
         reads.readFirstHopWait(session, msgId)
     ]);
-    const stamps = end.handsOver && storedMessage !== undefined && !storedMessage.ended &&
-        storedMessage.sentPositions !== null;
+    const marks = storedMessage !== undefined && !storedMessage.ended;
     const [handOverFloor, handOverSends] = await Promise.all([
-        end.readsHandOverFloor && storedMessage !== undefined
-            ? readHandOverRoomFloor(reads, session, storedMessage)
-            : undefined,
-        stamps ? readALOutboundStoredSends(reads, session, storedMessage) : undefined
+        end.readsHandOverFloor && marks ? readHandOverRoomFloor(reads, session, storedMessage) : undefined,
+        end.handsOver && marks ? readALOutboundStoredSends(reads, session, storedMessage) : undefined
     ]);
     return { storedMessage, clientRecord, messageVersion, pendingAck, firstHopWait, handOverFloor, handOverSends };
 }
