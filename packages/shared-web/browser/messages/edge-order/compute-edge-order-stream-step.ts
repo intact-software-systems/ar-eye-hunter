@@ -6,19 +6,23 @@ import type { EdgeOrderReceiverLimits } from '@shared-web/browser/messages/edge-
 import type { RallarMessageOrderGapReason } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 
 /**
- * What a stream does next. `start` and `skip` both continue the stream at `nextPosition`; `skip` also gives up the
- * positions from `fromPosition` up to it.
+ * What a stream does next. `hand-over` and `expire` both take the message at the stream's next position: `expire`
+ * gives it up, because it is past its own deadline at `decidedAtMs`. `start` and `skip` both continue the stream at
+ * `nextPosition`; `skip` also gives up the positions from `fromPosition` up to it. Each step a port is told of states
+ * the instant it was decided for.
  */
 export type EdgeOrderStreamStep<Message> =
     | { readonly kind: 'rest'; }
     | { readonly kind: 'wait'; readonly untilMs: number; }
-    | { readonly kind: 'hand-over'; readonly held: EdgeOrderHeldMessage<Message>; }
+    | { readonly kind: 'hand-over'; readonly held: EdgeOrderHeldMessage<Message>; readonly decidedAtMs: number; }
+    | { readonly kind: 'expire'; readonly held: EdgeOrderHeldMessage<Message>; readonly decidedAtMs: number; }
     | { readonly kind: 'start'; readonly nextPosition: number; }
     | {
         readonly kind: 'skip';
         readonly fromPosition: number;
         readonly nextPosition: number;
         readonly reason: RallarMessageOrderGapReason;
+        readonly decidedAtMs: number;
     };
 
 /** When the stream must stop holding its lowest message whatever is still missing, and why. */
@@ -31,43 +35,64 @@ interface EdgeOrderHoldingStream<Message> {
     readonly stream: Readonly<EdgeOrderReceivedStream<Message>>;
     readonly lowest: EdgeOrderHeldMessage<Message>;
     readonly release: EdgeOrderHeldRelease;
-    readonly nowMs: number;
+    readonly atMs: number;
 }
 
-/** A message is handed over at the latest this long before its deadline, the first instant it would be expired. */
+/**
+ * A message is expired from its deadline on, so a wait its own deadline ends is planned to end this long before it:
+ * the last instant at which the message can still be handed over.
+ */
 const HAND_OVER_LEAD_MS = 1;
 
+/** A message is expired from its deadline on. */
+export function isEdgeOrderExpiredAt(expiresAtMs: number, atMs: number): boolean {
+    return expiresAtMs <= atMs;
+}
+
+/**
+ * The step decided for the instant `atMs`: the instant a wake of the stream was planned for, or now. A wake that runs
+ * late is decided for its planned instant, so it gives what an on-time wake would have given. A message is never
+ * decided for an instant before it arrived.
+ */
 export function computeEdgeOrderStreamStep<Message>(
     stream: Readonly<EdgeOrderReceivedStream<Message>>,
-    nowMs: number,
+    atMs: number,
     limits: EdgeOrderReceiverLimits
 ): EdgeOrderStreamStep<Message> {
     const next = stream.nextPosition === undefined ? undefined : stream.held.get(stream.nextPosition);
     if (next !== undefined) {
-        return { kind: 'hand-over', held: next };
+        const decidedAtMs = Math.max(atMs, next.heldSinceMs);
+        return isEdgeOrderExpiredAt(next.expiresAtMs, decidedAtMs)
+            ? { kind: 'expire', held: next, decidedAtMs }
+            : { kind: 'hand-over', held: next, decidedAtMs };
     }
     const lowest = resolveLowestHeld(stream.held);
-    const endedSkip = stream.nextPosition === undefined
-        ? undefined
-        : computeEndedSkip(stream, stream.nextPosition, lowest);
+    const endedSkip = computeEndedSkip(stream, lowest, atMs);
     if (endedSkip !== undefined) {
         return endedSkip;
     }
     if (lowest === undefined) {
         return { kind: 'rest' };
     }
-    const holding = { stream, lowest, release: computeHeldRelease(stream, limits), nowMs };
+    const holding = { stream, lowest, release: computeHeldRelease(stream, limits), atMs };
     return stream.nextPosition === undefined
         ? computeEntryStep(holding)
         : computeGapStep(holding, stream.nextPosition);
 }
 
-/** The skip past the positions from `nextPosition` up that the sender has said are over; absent when it said none. */
+/**
+ * The skip past the positions from the stream's next one up that the sender has said are over; absent when it said
+ * none, or while the stream is entering.
+ */
 function computeEndedSkip<Message>(
     stream: Readonly<EdgeOrderReceivedStream<Message>>,
-    nextPosition: number,
-    lowest: EdgeOrderHeldMessage<Message> | undefined
+    lowest: EdgeOrderHeldMessage<Message> | undefined,
+    atMs: number
 ): EdgeOrderStreamStep<Message> | undefined {
+    const { nextPosition } = stream;
+    if (nextPosition === undefined) {
+        return undefined;
+    }
     const firstOpenPosition = computeFirstOpenPosition(stream, nextPosition);
     if (firstOpenPosition === nextPosition) {
         return undefined;
@@ -77,7 +102,8 @@ function computeEndedSkip<Message>(
         fromPosition: nextPosition,
         // A held message is never passed: a send cancelled after a copy of it arrived is still handed over.
         nextPosition: Math.min(firstOpenPosition, lowest?.stamp.position ?? firstOpenPosition),
-        reason: 'ended-at-sender'
+        reason: 'ended-at-sender',
+        decidedAtMs: atMs
     };
 }
 
@@ -103,13 +129,13 @@ function computeFirstOpenPosition<Message>(
 }
 
 function computeEntryStep<Message>(holding: EdgeOrderHoldingStream<Message>): EdgeOrderStreamStep<Message> {
-    const { stream, lowest, nowMs } = holding;
+    const { stream, lowest, atMs } = holding;
     const entryEndsAtMs = Math.min(
         stream.firstSeenAtMs + stream.waits.orderEntryWindowMs,
-        lowest.stamp.earlierCanArriveUntilMs ?? nowMs,
+        lowest.stamp.earlierCanArriveUntilMs ?? atMs,
         holding.release.atMs
     );
-    return entryEndsAtMs > nowMs && lowest.stamp.position > stream.endedBelowPosition
+    return entryEndsAtMs > atMs && lowest.stamp.position > stream.endedBelowPosition
         ? { kind: 'wait', untilMs: entryEndsAtMs }
         : { kind: 'start', nextPosition: lowest.stamp.position };
 }
@@ -119,13 +145,19 @@ function computeGapStep<Message>(
     fromPosition: number
 ): EdgeOrderStreamStep<Message> {
     const arrivalEnd: EdgeOrderHeldRelease = {
-        atMs: holding.lowest.stamp.earlierCanArriveUntilMs ?? holding.nowMs,
+        atMs: holding.lowest.stamp.earlierCanArriveUntilMs ?? holding.atMs,
         reason: 'cannot-arrive'
     };
     const waitEnd = holding.release.atMs < arrivalEnd.atMs ? holding.release : arrivalEnd;
-    return waitEnd.atMs > holding.nowMs
+    return waitEnd.atMs > holding.atMs
         ? { kind: 'wait', untilMs: waitEnd.atMs }
-        : { kind: 'skip', fromPosition, nextPosition: holding.lowest.stamp.position, reason: waitEnd.reason };
+        : {
+            kind: 'skip',
+            fromPosition,
+            nextPosition: holding.lowest.stamp.position,
+            reason: waitEnd.reason,
+            decidedAtMs: holding.atMs
+        };
 }
 
 function computeHeldRelease<Message>(

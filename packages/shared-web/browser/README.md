@@ -480,9 +480,15 @@ Message ownership is concentrated under [`messages/`](./messages/):
     released message goes to the listeners of the carrier it arrived on. One stream's messages are handed over
     one at a time, through [KeyedSerialRuns](../../shared/resilience/keyed-serial-runs.ts): an async listener
     finishes a message before any listener is given the next of that stream, and another stream's turns do not
-    wait for it. A message whose deadline passes while it waits behind its stream's listener is not handed over:
-    its position is a `held-message-expired` gap. The listener's `payload` is the application's own;
-    `message.order` is `{ stream, position }`; `message.raw` is the envelope as it travelled, wrapper included.
+    wait for it. A message whose deadline passes while it waits for its turn is not handed over: its position is
+    a `held-message-expired` gap. The receiver decides each release for the instant it planned it, never before
+    the message arrived, and [computeEdgeOrderTurnStart](./messages/edge-order/compute-edge-order-turn-start.ts)
+    places each turn on that planned timeline, with the turns before it and the page work before it started
+    measured on the page's own monotonic clock: a release timer that runs late gives the application what an
+    on-time one would have, only later. What that still leaves is in the
+    [API reference, Edge Order](../../../docs/rallar-api-reference.md#edge-order) ("A release timer that runs
+    late"). The listener's `payload` is the application's own; `message.order` is `{ stream, position }`;
+    `message.raw` is the envelope as it travelled, wrapper included.
   - **Gaps.** A receiver waits for a missing position only while it can still arrive. It skips at once a
     position that a stamp it has says is over: one below the lowest open position, or a hole stated by a message
     it holds. A message it holds is never skipped, so a send cancelled after a copy arrived is still handed over.
@@ -494,7 +500,8 @@ Message ownership is concentrated under [`messages/`](./messages/):
     logged and does not stop the stream. The reasons are `ended-at-sender` and `cannot-arrive` (the message could
     no longer arrive), `held-message-deadline`, `channel-wait-cap`, `held-message-cap`, `held-byte-cap` and
     `stream-cap` (a bound of this page was reached; the message is dropped as late if it still arrives), and
-    `held-message-expired` (the position arrived and was held past its own deadline).
+    `held-message-expired` (the position arrived past its own deadline, or its deadline passed while it waited
+    behind its stream's listeners and gap handlers).
   - **A granted channel.** The payload is wrapped before the message is created, so the stamp is inside what the
     RTC carrier's publisher proof signs: a relay and the subscriber verify the frame as they verify any granted
     frame, and neither reads the stamp. `subscribe(listener)` is given the publications of each publisher's stream

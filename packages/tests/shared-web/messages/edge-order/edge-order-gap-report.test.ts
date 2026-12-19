@@ -249,6 +249,7 @@ describe('an edge-ordered room channel: usage', () => {
         });
 
         pages.bob.detach();
+        pages.bob.reconnect();
         expect(pages.bob.messages.readUsage().edgeOrder).toMatchObject({ heldMessages: 0, heldDropped: 2 });
     });
 });

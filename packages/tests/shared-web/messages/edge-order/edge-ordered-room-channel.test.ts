@@ -405,7 +405,8 @@ describe('an edge-ordered room channel: gaps and drops', () => {
         expect(pages.seen.map((move) => move.n)).toEqual([1]);
         expect(readEdgeOrderDrops(pages.bob)).toEqual([{ kind: 'edge-order-held-dropped', count: 2 }]);
 
-        // A copy of 1 is still late, and 2 is still next.
+        // After a reconnect, a copy of 1 is still late, and 2 is still next.
+        pages.bob.reconnect();
         await pages.bob.deliver('ws', first);
         vi.setSystemTime(1_000_000);
         await pages.bob.deliver('ws', second);
