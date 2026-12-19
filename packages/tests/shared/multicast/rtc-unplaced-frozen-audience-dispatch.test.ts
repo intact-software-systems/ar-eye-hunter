@@ -6,7 +6,7 @@ import type { ALAckAlgo } from '@shared/al-contracts/al-policy.ts';
 import { isALDeliveryAdmissionFallbackVerdict } from '@shared/alm/delivery/resolve-al-delivery-fallback-trigger.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 
-import { toAcceptedLayout, toPromotedLayout, type SessionNextHops } from './rtc-layout-mesh-fixture.ts';
+import { toAcceptedLayout, toPromotedLayout, type RoomLayout, type SessionNextHops } from './rtc-layout-mesh-fixture.ts';
 import {
     acknowledgeAtOrigin,
     createOriginSnapshot,
@@ -75,6 +75,31 @@ describe('the RTC origin\'s first send of a frozen room send its layout cannot r
             expect(readCopies(origin, 'c', frame)).toBe(0);
         }
     );
+
+    // Only a send its layout routes to no neighbour waits; one with a placed recipient goes out at once.
+    it('over a layout that does not place d, sends a persisted receiver send frozen to b and to d to b at once, and nothing to c', async () => {
+        const origin = createOrigin(NOT_PLACING_D);
+
+        const frame = await sendAdmitted(origin, { listed: ['b', 'd'], ack: 'receiver', durability: 'local-outbox' });
+
+        expect(readCopies(origin, 'b', frame)).toBe(1);
+        expect(readCopies(origin, 'c', frame)).toBe(0);
+    });
+
+    it('keeps holding a persisted send frozen to d alone at each dequeue over a newer layout that still does not place d, and sends it through b once one puts d below b', async () => {
+        const origin = createOrigin(NOT_PLACING_D);
+        const frame = await sendAdmitted(origin, { listed: ['d'], ack: 'receiver', durability: 'local-outbox' });
+
+        acceptLayout(origin, NOT_PLACING_D, 2);
+        await vi.advanceTimersByTimeAsync(AFTER_FIRST_RETRY_MS);
+        const whileUnplaced = { b: readCopies(origin, 'b', frame), c: readCopies(origin, 'c', frame) };
+        acceptLayout(origin, D_BELOW_B, 3);
+        await vi.advanceTimersByTimeAsync(AFTER_FIRST_RETRY_MS);
+
+        expect(whileUnplaced).toEqual({ b: 0, c: 0 });
+        expect(readCopies(origin, 'b', frame)).toBeGreaterThan(0);
+        expect(readCopies(origin, 'c', frame)).toBe(0);
+    });
 
     // A volatile send has no carrier-gap hold to wait in: it ends as a send in a carrier gap does.
     it.each(['receiver', 'none'] as const)(
@@ -212,8 +237,10 @@ function createOrigin(nextHopsBySessionId: OverlayInfo['nextHopsBySessionId']): 
     });
 }
 
-function acceptLayout(origin: RtcOriginOverlayFixture, tree: SessionNextHops): void {
-    const accepted = toAcceptedLayout(createOriginSnapshot(['a', 'b', 'c', 'd'], 4), toPromotedLayout(tree), 'a');
+/** Accepts `tree` at the origin; absent a version, as the fixture's one promotion past the initial layout. */
+function acceptLayout(origin: RtcOriginOverlayFixture, tree: SessionNextHops, version?: number): void {
+    const layout: RoomLayout = version === undefined ? toPromotedLayout(tree) : { tree, version };
+    const accepted = toAcceptedLayout(createOriginSnapshot(['a', 'b', 'c', 'd'], 4), layout, 'a');
     origin.groups.accept('room', accepted.snapshot);
     origin.acceptOverlay(accepted.overlay);
 }
