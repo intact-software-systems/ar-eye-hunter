@@ -25,6 +25,7 @@ import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { createGroupSnapshotFixture } from '../../shared-web/authoritative-group-fixtures.ts';
 
 interface ReplayObservedState {
@@ -374,6 +375,7 @@ function createReplayFixture(relay: boolean, stores = createDefaultInMemoryALInb
     const planner = createReplayPlanner(observed, relay);
     const engine = new InboxOutboxEngine();
     const runtime = new ALInboundMessageRuntime({
+        appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         ...createDefaultALInboundRuntimeResources({
             selfPeerId: 'receiver',
             stores,

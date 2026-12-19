@@ -261,10 +261,11 @@ export namespace ALInboundMessageRuntime {
          */
         readonly onOrderingSkip?: (skip: ALInboundOrderingSkip) => void;
         /**
-         * The messages this tab handed its app (`ALSessionAppHandOvers`), which a session's lanes read to tell a copy no
-         * claim may hand on unfinished. Absence: none were, as at the WS server, whose lanes never ask.
+         * The messages this tab handed its consumers (`ALSessionAppHandOvers`), which a session's lanes note and read to
+         * tell a copy no claim may hand on unfinished; the WS server, whose lanes never ask, passes
+         * `AL_SESSION_NO_APP_HAND_OVERS`.
          */
-        readonly appHandOvers?: ALSessionAppHandOvers;
+        readonly appHandOvers: ALSessionAppHandOvers;
         /**
          * Receives each kept message a replay of this runtime admitted, after its commit and before that replay's
          * work batch returns. Absence means nothing follows a replay's admission.

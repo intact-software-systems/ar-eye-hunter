@@ -24,6 +24,7 @@ import { EntityStatus, NOT_COMPLETED_RETRYABLE_STATUSES } from '@shared/queuebox
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { createRuntimeStatePostgresSql, requirePostgresDatabaseUrl } from '../../runtime-state/postgres/postgres-runtime-state-client-fixtures.ts';
 
 const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.skip;
@@ -256,6 +257,7 @@ async function createStores(): Promise<readonly [ALInboundRuntimeStores, ALInbou
 
 function createRuntime(stores: ALInboundRuntimeStores, received: string[], controls: ALMessage[] = [], skips: string[] = []) {
     const runtime = new ALInboundMessageRuntime({
+        appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         ...createDefaultALInboundRuntimeResources({
             selfPeerId: 'receiver',
             stores,

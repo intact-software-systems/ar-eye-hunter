@@ -40,6 +40,7 @@ import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { toALInboundMessageKey } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { createPSqlAdmissionTestStorage, type PSqlAdmissionTestStorage } from '../shared-server/al-runtime/postgres/create-p-sql-admission-test-storage.ts';
 import { createOutboundTestDequeueDependencies } from '../shared/alm/create-outbound-test-dequeue-dependencies.ts';
 import { loseInboundWritesFromNowOn } from '../shared/alm/inbound-runtime-test-fixture.ts';
@@ -326,6 +327,7 @@ function createInboundTestRuntime(
     controls: ALMessage[]
 ): ALInboundMessageRuntime {
     const runtime = new ALInboundMessageRuntime({
+        appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         ...createDefaultALInboundRuntimeResources({
             selfPeerId: 'self',
             stores,

@@ -1,8 +1,9 @@
 import { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
-import { BrowserMessageHandOvers, BrowserRallarMessageSubscriptions } from '@shared-web/browser/messages/browser-rallar-message-subscriptions.ts';
+import { BrowserRallarMessageSubscriptions } from '@shared-web/browser/messages/browser-rallar-message-subscriptions.ts';
 import { EDGE_ORDER_RECEIVER_DEFAULT_LIMITS } from '@shared-web/browser/messages/edge-order/edge-order-receiver-limits.ts';
 import { EDGE_ORDER_DEFAULT_STREAM_WAITS } from '@shared-web/browser/messages/edge-order/edge-order-stream-waits.ts';
 import type { RallarMessage } from '@shared-web/browser/messages/rallar-message-contracts.ts';
+import { BROWSER_MESSAGE_HAND_OVERS_MAX_MESSAGES, BrowserMessageHandOvers } from '@shared-web/browser/messages/tab-inbound/browser-message-hand-overs.ts';
 import type { RallarMessageReplySender } from '@shared-web/browser/messages/to-rallar-message.ts';
 import { createRallarFacade } from '@shared-web/browser/rallar.ts';
 import type {
@@ -274,6 +275,47 @@ describe('a tab processing each message it hands its app at most once', () => {
         reported.mockRestore();
     });
 
+    it('ends a second hand-over that waited, so a lane\'s dispose does not hang, though the tab handed more messages than it remembers meanwhile', async () => {
+        const fixture = createSubscriptionsFixture();
+        const first = Promise.withResolvers<void>();
+        fixture.subscriptions.subscribe('ws', 'app.ask.v1', async (message) => {
+            if (message.raw.id.msgId === 'message-held') {
+                await first.promise;
+            }
+        });
+        const held = toWsMessage('message-held', undefined);
+        const firstHandOver = fixture.deliver(held);
+        const steps: string[] = [];
+        const secondHandOver = fixture.deliver(held).then(() => steps.push('second hand-over ended'));
+        for (let index = 0; index <= BROWSER_MESSAGE_HAND_OVERS_MAX_MESSAGES; index++) {
+            await fixture.deliver(toWsMessage(`message-${index}`, undefined));
+        }
+
+        first.resolve();
+        await firstHandOver;
+        await secondHandOver;
+
+        expect(steps).toEqual(['second hand-over ended']);
+    });
+
+    it('runs a message for the next user of the tab, which the user before handled, and does not read it handed for them', async () => {
+        const fixture = createSubscriptionsFixture();
+        const received: string[] = [];
+        fixture.subscriptions.subscribe('ws', 'app.ask.v1', (message) => {
+            received.push(`${fixture.readSessionId()} ${message.raw.id.msgId}`);
+        });
+        const message = toWsMessage('message-1', undefined);
+        await fixture.deliver(message);
+        const before = fixture.readSessionId();
+
+        fixture.connectAs('session-next');
+        expect(fixture.handOvers.toSessionHandOvers('session-next').isHanded(message.id)).toBe(false);
+        await fixture.deliver(message);
+
+        expect(received).toEqual([`${before} message-1`, 'session-next message-1']);
+        expect(fixture.handOvers.toSessionHandOvers(before).isHanded(message.id)).toBe(true);
+    });
+
     it('takes one message id from two senders as two messages', async () => {
         const fixture = createSubscriptionsFixture();
         const received: string[] = [];
@@ -304,7 +346,8 @@ describe('a tab processing each message it hands its app at most once', () => {
         await fixture.deliver(failed);
         await fixture.deliver(unheard);
 
-        expect([handled, failed, unheard, toWsMessage('message-4', undefined)].map((message) => fixture.handOvers.isHanded(message.id)))
+        const lanes = fixture.handOvers.toSessionHandOvers('session-1');
+        expect([handled, failed, unheard, toWsMessage('message-4', undefined)].map((message) => lanes.isHanded(message.id)))
             .toEqual([true, true, false, false]);
     });
 });
@@ -318,6 +361,10 @@ interface SubscriptionsFixture {
     deliver(message: ALMessage): Promise<void>;
     deliverRtc(message: ALMessage): Promise<void>;
     deliverOn(transport: 'ws' | 'rtc', message: ALMessage): Promise<void>;
+    /** The session the tab is connected as. */
+    readSessionId(): string;
+    /** Connects the tab again, as another session. */
+    connectAs(sessionId: string): void;
 }
 
 function createSubscriptionsFixture(): SubscriptionsFixture {
@@ -342,6 +389,7 @@ function createSubscriptionsFixture(): SubscriptionsFixture {
         await Promise.resolve(registry.open({ message: request, carrier: 'ws', readDeadlineEpochMs: Date.now }))
     );
     const middleware = createDefaultApiMiddlewareTestDouble();
+    const connected = { middleware };
     const rtcCallbacks = new Map<string, Parameters<typeof middleware.middleware.rtcRxStreamer.onInboxMessageDo>[1]>();
     vi.mocked(middleware.middleware.rtcRxStreamer.onInboxMessageDo).mockImplementation((typeId, callback) => {
         rtcCallbacks.set(typeId, callback);
@@ -356,7 +404,7 @@ function createSubscriptionsFixture(): SubscriptionsFixture {
         wsInbox,
         handOvers,
         sendReply,
-        readMiddleware: () => middleware,
+        readMiddleware: () => connected.middleware,
         readInboundDiagnostics: () => (event) => diagnostics.push(event),
         edgeOrderLimits: EDGE_ORDER_RECEIVER_DEFAULT_LIMITS,
         edgeOrderDefaultWaits: EDGE_ORDER_DEFAULT_STREAM_WAITS,
@@ -380,7 +428,11 @@ function createSubscriptionsFixture(): SubscriptionsFixture {
         diagnostics,
         deliver,
         deliverRtc,
-        deliverOn: async (transport, message) => transport === 'ws' ? await deliver(message) : await deliverRtc(message)
+        deliverOn: async (transport, message) => transport === 'ws' ? await deliver(message) : await deliverRtc(message),
+        readSessionId: () => connected.middleware.session.sessionId,
+        connectAs: (sessionId) => {
+            connected.middleware = { ...middleware, session: { ...middleware.session, sessionId } };
+        }
     };
 }
 

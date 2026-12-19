@@ -22,7 +22,10 @@ import {
 import { toALRtcPeerSource } from '../alm/inbound/al-inbound-source-validation.ts';
 import { createDefaultALInboundRuntimeResources } from '../alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import type { ALInboundOrderingSkip } from '../alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
-import type { ALSessionAppHandOvers } from '../alm/inbound/session-conversation/al-session-app-hand-overs.ts';
+import {
+    AL_SESSION_NO_APP_HAND_OVERS,
+    type ALSessionAppHandOvers
+} from '../alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import type { ALOutboundCancelOutcome, ALOutboundEnqueueResult } from '../alm/outbound/al-outbound-message-runtime.ts';
 import type { ALDurableWorkOwnership } from '../alm/work/al-durable-work-ownership.ts';
 import {
@@ -115,7 +118,7 @@ export namespace WebRtcRxStreamerService {
         readonly inboundDiagnostics: ALInboundRuntimeDiagnosticsSink | undefined;
         readonly onResyncRequired: ((resync: ALInboundResyncRequired) => void) | undefined;
         readonly onOrderingSkip: ((skip: ALInboundOrderingSkip) => void) | undefined;
-        readonly appHandOvers: ALSessionAppHandOvers | undefined;
+        readonly appHandOvers: ALSessionAppHandOvers;
     }
 }
 
@@ -645,6 +648,6 @@ export function createDefaultWebRtcRxStreamerService(input: WebRtcRxStreamerServ
         inboundDiagnostics: input.inboundDiagnostics,
         onResyncRequired: input.onResyncRequired,
         onOrderingSkip: input.onOrderingSkip,
-        appHandOvers: input.appHandOvers
+        appHandOvers: input.appHandOvers ?? AL_SESSION_NO_APP_HAND_OVERS
     });
 }

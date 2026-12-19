@@ -484,7 +484,7 @@ export class ALInboundOrderedDelivery {
     /**
      * A copy whose slot is gone completed if the progress passed it. A session's copy the app was handed whose rows
      * ended before the delivery could be recorded, as a handler slower than the copy's lifetime and its claim leaves
-     * it, is told unfinished by the look, as only this tab knows it handed it.
+     * it, is noted handed in the tab's record and told unfinished by the look, as only this tab knows it handed it.
      */
     private async confirmCompletion(
         trackKey: string,
@@ -500,6 +500,7 @@ export class ALInboundOrderedDelivery {
             return toALInboundCompleted(trackKey, progress.completedThrough);
         }
         if (handed !== undefined) {
+            this.dependencies.appHandOvers.noteHanded(handed);
             this.dependencies.conversationLook.noteNotice(trackKey, handed);
         }
         throw new NonRetryableException('Inbound buffered message is missing without durable completion evidence');

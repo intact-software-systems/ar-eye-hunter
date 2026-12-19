@@ -16,6 +16,7 @@ import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conver
 import type { ApiConfigResponse } from '@shared/api/api-config.ts';
 
 import '../../setup-browser-indexeddb.ts';
+import { BrowserMessageHandOvers } from '@shared-web/browser/messages/tab-inbound/browser-message-hand-overs.ts';
 import { NO_DECLARATIONS } from '../../shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
@@ -37,7 +38,7 @@ const options = {
     diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
     onResyncRequired: () => {},
     onOrderingSkip: () => {},
-    appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
+    appHandOvers: new BrowserMessageHandOvers(),
     publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
     publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
     topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,

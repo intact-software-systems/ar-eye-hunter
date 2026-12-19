@@ -57,6 +57,7 @@ import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { advanceUntil } from '../../shared/advance-until.ts';
 import {
     createOriginSnapshot,
@@ -651,6 +652,7 @@ async function createReceiptLoopReceiver(input: ReceiptLoopReceiverInput): Promi
         findGroupSnapshot: () => snapshot
     });
     const rtc = new ALInboundMessageRuntime({
+        appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         readUpstreamPeerId: () => undefined,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
         isRoutedPeerReady: () => false,

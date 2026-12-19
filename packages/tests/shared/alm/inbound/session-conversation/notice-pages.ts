@@ -79,6 +79,8 @@ export interface NoticePageInput {
     readonly tabOf?: NoticePage;
     /** Absent, a tab of its own; else this tab connected again: its stores, its app and its record of what it handed. */
     readonly connectionOf?: NoticePage;
+    /** Absent, the app's message listeners take each copy; `false`, a consumer that notes nothing it takes. */
+    readonly handsToMessageListeners?: false;
 }
 
 export function createNoticePage(name: string, storage: InboundTestStorage, input: NoticePageInput = {}): NoticePage {
@@ -102,6 +104,7 @@ export function createNoticePage(name: string, storage: InboundTestStorage, inpu
         ...(input.plan === undefined ? {} : { plan: input.plan }),
         ...(input.verifyPublicationProof === undefined ? {} : { verifyPublicationProof: input.verifyPublicationProof }),
         ...(input.connectionOf === undefined ? {} : { appHandOvers: input.connectionOf.page.appHandOvers }),
+        ...(input.handsToMessageListeners === undefined ? {} : { handsToMessageListeners: input.handsToMessageListeners }),
         carrier: 'ws',
         effectWorkerId: name,
         random: () => 0,

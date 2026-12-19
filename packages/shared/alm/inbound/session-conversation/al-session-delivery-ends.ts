@@ -60,7 +60,8 @@ export class ALSessionDeliveryEnds {
 
     /**
      * How the claim of a copy the app was handed ended. With no delivery recorded -- the handler failed or asked for it
-     * again, or every completion write was lost -- the look is told of it, so it tells the copy once its rows are gone.
+     * again, or every completion write was lost -- the tab's record notes it handed, whichever consumer took it, and the
+     * look is told of it, so it tells the copy once its rows are gone.
      */
     noteAnswered(
         msg: ALMessage,
@@ -73,7 +74,9 @@ export class ALSessionDeliveryEnds {
             }
         }
         else if (trackKey !== undefined) {
-            this.dependencies.conversationLook.noteNotice(trackKey, toALInboundMessageReference(msg));
+            const handed = toALInboundMessageReference(msg);
+            this.dependencies.appHandOvers.noteHanded(handed);
+            this.dependencies.conversationLook.noteNotice(trackKey, handed);
         }
         return completion;
     }

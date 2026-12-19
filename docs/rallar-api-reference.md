@@ -3009,7 +3009,11 @@ function that stops listening. The skip (`ALInboundOrderingSkip`, exported with
 conversation by sender, key and epoch, not by room, so a key shared by two
 rooms is one conversation. Listeners belong to the tab and outlive its
 connects; one that throws is logged and changes nothing. Without a listener a
-skip is not heard.
+skip is not heard, and a listener added after a skip was told never hears it:
+the tab keeps no told skip to replay. The tab tells each skip once while its
+connection lasts; a skip whose stored record could not be removed after it was
+told is told again by the lane of the next connect, once the first lane's claim
+on it ends, as after a reload.
 
 What an app does depends on the reason:
 

@@ -24,6 +24,7 @@ import {
     type BrowserSessionVolatileBound
 } from '@shared-web/browser/connection/create-browser-session-volatile-bound.ts';
 import type { RallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
+import type { BrowserMessageHandOvers } from '@shared-web/browser/messages/tab-inbound/browser-message-hand-overs.ts';
 import { createBrowserQueueBoxEngine } from '@shared-web/browser/queuebox/create-browser-queue-box-engine.ts';
 import type { RallarBrowserMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import { DEFAULT_REALTIME_DATA_CHANNEL_LANE } from '@shared-web/browser/rallar-realtime-facade.ts';
@@ -142,7 +143,8 @@ export interface MiddlewareInitOptions {
     /** Where both carriers' inbound runtimes hand a message they can no longer order. */
     readonly onResyncRequired: (resync: ALInboundResyncRequired) => void;
     readonly onOrderingSkip: (skip: ALInboundOrderingSkip) => void;
-    readonly appHandOvers: ALSessionAppHandOvers;
+    /** The tab's record of what it handed its consumers, kept apart per session. */
+    readonly appHandOvers: BrowserMessageHandOvers;
     /** The key pair of the session this connect connects, read for it by the session controller; awaited once. */
     readonly publicationCrypto: Promise<PublicationCrypto>;
     /** Built once per page over its WebCrypto; each connect's RTC overlay verifies granted frames with it. */
@@ -206,6 +208,8 @@ export interface InitialiseBrowserTransportInput {
     readonly creation: BrowserMiddlewareCreation;
     readonly session: AuthSession;
     readonly clientData: ClientInfo;
+    /** The tab's record of what it handed, as this connect's session notes and reads it. */
+    readonly appHandOvers: ALSessionAppHandOvers;
     readonly inboundStores: ALInboundRuntimeStores;
     readonly inboundVolatileStores: ALVolatileInboundRuntimeStores;
     readonly volatileBound: BrowserSessionVolatileBound;
@@ -426,6 +430,7 @@ export function createBrowserTransportInput(
         connectionId: readBrowserConnectionIdentity(),
         session,
         clientData,
+        appHandOvers: options.appHandOvers.toSessionHandOvers(session.sessionId),
         inboundStores: resolveBrowserSessionALInboundRuntimeStores(clientData.sessionId),
         inboundVolatileStores: createBrowserALVolatileInboundRuntimeStores(
             toBrowserSessionALInboundRuntimeStoreId(clientData.sessionId),
@@ -562,7 +567,7 @@ export function toBrowserWebSocketQueueBoxInput(
         inboundDiagnostics: input.inboundOrderingCounters.sink,
         onResyncRequired: input.options.onResyncRequired,
         onOrderingSkip: input.options.onOrderingSkip,
-        appHandOvers: input.options.appHandOvers
+        appHandOvers: input.appHandOvers
     };
 }
 
@@ -743,7 +748,7 @@ async function initialiseBrowserRtcTransport(
                 inboundDiagnostics: input.inboundOrderingCounters.sink,
                 onResyncRequired: input.options.onResyncRequired,
                 onOrderingSkip: input.options.onOrderingSkip,
-                appHandOvers: input.options.appHandOvers
+                appHandOvers: input.appHandOvers
             }
         );
         acquired.rtcRxStreamer = rtcRxStreamer;

@@ -229,6 +229,11 @@ export interface CreateInboundTestRuntimeInput {
     readonly gateDispatch?: (msg: ALMessage) => Promise<void>;
     /** Absent, the runtime is a tab of its own; another runtime's record makes it the same tab, connected again. */
     readonly appHandOvers?: InboundTestAppHandOvers;
+    /**
+     * Absent, each dispatch reaches the tab's message listeners, which note it handed as `rallar.messages` does; `false`
+     * hands it to a consumer that notes nothing, as the room and state events do.
+     */
+    readonly handsToMessageListeners?: false;
     /** Absent sends every control; a call carrying a message this names throws, the way a transport refusal does. */
     readonly failControlSend?: (msg: ALMessage) => boolean;
     /** Absent leaves the runtime owning its durable work, as every runtime without a session claim does. */
@@ -310,7 +315,9 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
         onReplayAdmitted: input.onReplayAdmitted,
         dispatchInboxEntry: async (entry) => {
             const msg = decodePersistedALMessage(entry.resource);
-            appHandOvers.noteHanded(msg.id);
+            if (input.handsToMessageListeners !== false) {
+                appHandOvers.noteHanded(msg.id);
+            }
             await input.gateDispatch?.(msg);
             delivered.push('dispatched');
             deliveredMessages.push(msg);

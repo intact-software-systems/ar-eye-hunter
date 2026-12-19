@@ -10,8 +10,8 @@ describe('at-most-once runs', () => {
         runs.finish('a', 'done');
 
         expect(runs.begin('a').kind).toBe('done');
-        expect(runs.isBegun('a')).toBe(true);
-        expect(runs.isBegun('b')).toBe(false);
+        expect(runs.isKnown('a')).toBe(true);
+        expect(runs.isKnown('b')).toBe(false);
     });
 
     it('lets a key run again once its run failed, still remembering that it began', () => {
@@ -19,7 +19,7 @@ describe('at-most-once runs', () => {
         runs.begin('a');
         runs.finish('a', 'failed');
 
-        expect(runs.isBegun('a')).toBe(true);
+        expect(runs.isKnown('a')).toBe(true);
         expect(runs.begin('a').kind).toBe('run');
         runs.finish('a', 'done');
         expect(runs.begin('a').kind).toBe('done');
@@ -53,9 +53,53 @@ describe('at-most-once runs', () => {
             runs.finish(key, 'done');
         }
 
-        expect(runs.isBegun('a')).toBe(false);
+        expect(runs.isKnown('a')).toBe(false);
         expect(runs.begin('a').kind).toBe('run');
         expect(runs.begin('c').kind).toBe('done');
+    });
+
+    it('settles a waiter on a run in progress once it finishes, though more keys than it holds were begun meanwhile', async () => {
+        const runs = new AtMostOnceRuns<string>({ maxKeys: 2 });
+        runs.begin('a');
+        const waiting = runs.begin('a');
+        if (waiting.kind !== 'running') {
+            throw new Error(`Expected the run in progress, got ${waiting.kind}`);
+        }
+        for (const key of ['b', 'c', 'd']) {
+            runs.begin(key);
+            runs.finish(key, 'done');
+        }
+        const settled: string[] = [];
+        void waiting.settled.then(() => settled.push('settled'));
+
+        runs.finish('a', 'done');
+        await Promise.resolve();
+
+        expect(settled).toEqual(['settled']);
+        expect(runs.begin('a').kind).toBe('done');
+    });
+
+    it('answers a third caller with the run in progress, though more keys than it holds were begun meanwhile', () => {
+        const runs = new AtMostOnceRuns<string>({ maxKeys: 2 });
+        runs.begin('a');
+        for (const key of ['b', 'c', 'd']) {
+            runs.begin(key);
+            runs.finish(key, 'done');
+        }
+
+        expect(runs.begin('a').kind).toBe('running');
+    });
+
+    it('remembers a key it saw without running it, which then runs once', () => {
+        const runs = new AtMostOnceRuns<string>({ maxKeys: 4 });
+        runs.note('a');
+
+        expect(runs.isKnown('a')).toBe(true);
+        expect(runs.begin('a').kind).toBe('run');
+        runs.note('a');
+        runs.finish('a', 'done');
+        runs.note('a');
+        expect(runs.begin('a').kind).toBe('done');
     });
 
     it('refuses a bound that is not a positive whole number', () => {

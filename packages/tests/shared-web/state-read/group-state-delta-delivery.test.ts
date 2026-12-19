@@ -29,6 +29,7 @@ import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 import type { OnMessageCallback } from '@shared/services/queue-message-callbacks.ts';
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
 import {
     createDeltaEnvelopeFixture,
@@ -258,6 +259,7 @@ class GroupDeltaReceiver implements StateCacheInboxSource {
             options: { scope: SCOPE }
         });
         this.inbound = new ALInboundMessageRuntime({
+            appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
             readUpstreamPeerId: () => undefined,
             readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
             isRoutedPeerReady: () => false,

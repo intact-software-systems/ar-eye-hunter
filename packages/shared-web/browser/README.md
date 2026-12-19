@@ -317,8 +317,14 @@ Message ownership is concentrated under [`messages/`](./messages/):
   channel definition's optional `recovery: RallarChannelRecovery` names the
   application's owner of resynchronization, `onResyncRequired(cursor)`, which
   `channel(...)` registers by route (topic and type, or type alone) in
-  [BrowserChannelRecoveryOwners](./messages/browser-channel-recovery-owners.ts);
+  [BrowserChannelRecoveryOwners](./messages/tab-inbound/browser-channel-recovery-owners.ts);
   the latest declaration for a route stands.
+- [BrowserMessageHandOvers](./messages/tab-inbound/browser-message-hand-overs.ts)
+  is the tab's record of the messages it handed its consumers, per session,
+  built once per tab beside the recovery owners. The `rallar.messages`
+  listeners run each message to a done outcome at most once through it, and
+  each connect's inbound lanes note and read it as that session's
+  `ALSessionAppHandOvers`.
 - [BrowserResyncRecovery](./messages/browser-resync-recovery.ts) is the
   `onResyncRequired` sink of the WS and RTC inbound runtimes, composed before
   the session by `createBrowserResyncRecoveryComposition` in

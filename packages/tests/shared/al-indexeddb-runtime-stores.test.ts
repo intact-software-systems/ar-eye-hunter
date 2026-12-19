@@ -59,6 +59,7 @@ import { decodeOutboundTestPayload, type OutboundTestPayload } from './alm/outbo
 import { waitForALInboundWorkDueNowSettled, waitForSettledALInboundWork } from './wait-for-al-inbound-work.ts';
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { toTestALAckPayload, toTestALNackPayload } from '../al-control-test-payloads.ts';
 import { createOutboundTestDequeueDependencies } from './alm/create-outbound-test-dequeue-dependencies.ts';
 
@@ -228,6 +229,7 @@ describe('IndexedDB AL runtime stores', () => {
         });
         const dispatchedMsgIds: string[] = [];
         const runtime = new ALInboundMessageRuntime({
+            appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
             ...createDefaultALInboundRuntimeResources({
                 selfPeerId: 'self',
                 stores: createDefaultIndexedDbALInboundRuntimeStores({
@@ -924,6 +926,7 @@ interface IndexedDbInboundFixtureInput {
 function createDefaultInboundRuntime(input: IndexedDbInboundFixtureInput): ALInboundMessageRuntime {
     const { dbName, namespace, dispatchedMsgIds } = input;
     const runtime = new ALInboundMessageRuntime({
+        appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         ...createDefaultALInboundRuntimeResources({
             selfPeerId: 'self',
             stores: input.stores ?? createDefaultIndexedDbALInboundRuntimeStores({

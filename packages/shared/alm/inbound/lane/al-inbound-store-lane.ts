@@ -75,7 +75,6 @@ import {
     type ALInboundClaimedControlSend,
     type ALInboundWorkSelector
 } from '../read-al-inbound-work-selection.ts';
-import { resolveALSessionAppHandOvers } from '../session-conversation/al-session-app-hand-overs.ts';
 import {
     createALInboundConversationLook,
     type ALInboundConversationLook
@@ -156,7 +155,7 @@ export class ALInboundStoreLane {
         this.dependencies = toALInboundLaneDependencies(input);
         const workPort = createALInboundLaneWorkPort(this.dependencies);
         const gapRenewalStretch = computeALGapRenewalStretch(input.runtime.random);
-        const appHandOvers = resolveALSessionAppHandOvers(input.runtime.appHandOvers);
+        const { appHandOvers } = input.runtime;
         this.conversationLook = createALInboundConversationLook({ ...this.dependencies, appHandOvers });
         this.admission = new ALInboundMessageAdmission({
             ...this.dependencies,

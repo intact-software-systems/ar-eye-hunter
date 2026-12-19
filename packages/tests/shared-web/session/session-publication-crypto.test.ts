@@ -6,6 +6,7 @@ import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conver
 import { toGroupPresencePublicationKey } from '@shared/api/group-presence/to-group-presence-publication-key.ts';
 import type { PublicationKeyStore } from '@shared/signature/publication-key-store.ts';
 
+import { BrowserMessageHandOvers } from '@shared-web/browser/messages/tab-inbound/browser-message-hand-overs.ts';
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
 import { createPagePublicationKeyStore, InMemoryDurablePublicationKeyStore } from '../../shared/signature/publication-key-store-fixtures.ts';
@@ -94,7 +95,7 @@ async function createSessionController(
         ),
         onResyncRequired: () => {},
         onOrderingSkip: () => {},
-        appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
+        appHandOvers: new BrowserMessageHandOvers(),
         subtle: foundation.subtle,
         publicationKeyStore: foundation.publicationKeyStore,
         publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,

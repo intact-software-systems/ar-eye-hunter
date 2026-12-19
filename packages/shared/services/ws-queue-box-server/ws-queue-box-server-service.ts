@@ -35,6 +35,7 @@ import {
 import type { ALInboundRuntimeDiagnosticsSink } from '../../alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { createDefaultALInboundRuntimeResources } from '../../alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import { ALInboundParkLosses } from '../../alm/inbound/lane/al-inbound-park-losses.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '../../alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import type { ALOutboundPlanningAuthority } from '../../alm/outbound/admission/al-outbound-admission-store.ts';
 import type { ALOutboundCapturedPolicy } from '../../alm/outbound/admission/al-outbound-admission-validation.ts';
 import {
@@ -727,6 +728,7 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
             ...dependencies.inboundRuntime,
             carrier: 'ws',
             orderingObserver: 'every-track',
+            appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
             receiptProofs: { kind: 'carrier-authenticated' },
             readPendingAdmissionAuthority: (message, source) =>
                 this.inboundAuthority.readPendingAdmissionAuthority(message, source),

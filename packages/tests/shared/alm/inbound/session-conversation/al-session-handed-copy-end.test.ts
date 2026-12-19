@@ -53,6 +53,25 @@ describe('a session whose app was handed a copy that no later claim may hand on'
     });
 });
 
+describe('a session whose app was handed a copy a gap held, which no later release may hand on', () => {
+    // 3 arrives before 2, so the gap holds it; 2 releases it at 3.75 s. Its lifetime ends at 5 s, and its rows a claim
+    // later, at 15 s: the release after the failure finds the tab handed it.
+    it.each(STORAGES)('on %s, tells it unfinished when its handler failed and the release is due after the lifetime', async (storage) => {
+        const hold = createHold(3);
+        const notices = createHoldingPage(`handed-released-failed-${storage}`, storage, hold);
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await runUntil(notices.page, 0);
+        setPageTime(notices.page, 3_750);
+        await admit(notices.page, { seq: 3, priorSeq: 2, ttlMs: 1_250 });
+        await admit(notices.page, { seq: 2, priorSeq: 1 });
+        await runUntil(notices.page, 4_750);
+        hold.end(new Error('The app failed on this message'));
+        await runUntil(notices.page, 6_000);
+
+        expect(notices.heard).toEqual([1, 2, 3, 'delivery-unfinished 3-3']);
+    });
+});
+
 describe('a session whose app returns a copy after its claim ended, before the copy\'s rows end', () => {
     // A tab alone runs no work while its handler runs, so nothing took the row over; the return 300 ms after the claim
     // ended still finds the rows, and completes nothing as delivered: the claim that recorded it is gone.
@@ -118,6 +137,47 @@ describe('a session whose tab, connected again, claims after the lifetime a copy
         await runUntil(failing.page, 0);
         expect(failing.heard).toEqual([1, 2]);
         const reconnected = createNoticePage(`handed-reconnected-again-${storage}`, storage, { connectionOf: failing });
+        setPageTime(reconnected.page, 3_250);
+        await runTabsUntil([reconnected.page], 6_000);
+
+        expect(failing.heard).toEqual([1, 2, 'delivery-unfinished 2-2']);
+    });
+});
+
+describe('a session whose room or state events, not its message listeners, took a copy no later claim may hand on', () => {
+    // The lane notes in the tab's record a copy it handed whose rows end unrecorded, whichever consumer took it.
+    it.each(STORAGES)('on %s, tells it unfinished when the consumer failed and the retry is due after the lifetime', async (storage) => {
+        const hold = createHold(2);
+        const notices = createHoldingPage(`handed-events-failed-${storage}`, storage, hold, { handsToMessageListeners: false });
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await runUntil(notices.page, 0);
+        setPageTime(notices.page, 3_750);
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: 1_250 });
+        await admit(notices.page, { seq: 3, priorSeq: 2 });
+        await runUntil(notices.page, 4_750);
+        hold.end(new Error('The consumer failed on this message'));
+        await runUntil(notices.page, 6_000);
+
+        expect(notices.heard).toEqual([1, 2, 'delivery-unfinished 2-2', 3]);
+    });
+
+    it.each(STORAGES)('on %s, tells it unfinished when the tab, connected again, claims it after the lifetime', async (storage) => {
+        const failing = createNoticePage(`handed-events-reconnected-${storage}`, storage, {
+            handsToMessageListeners: false,
+            receive: async (msg) => {
+                if (msg.ordering?.seq === 2) {
+                    throw new Error('The consumer failed on this message');
+                }
+            }
+        });
+        await admit(failing.page, { seq: 1, priorSeq: 0 });
+        await runUntil(failing.page, 0);
+        await admit(failing.page, { seq: 2, priorSeq: 1, ttlMs: 3_000 });
+        await runUntil(failing.page, 0);
+        const reconnected = createNoticePage(`handed-events-reconnected-again-${storage}`, storage, {
+            connectionOf: failing,
+            handsToMessageListeners: false
+        });
         setPageTime(reconnected.page, 3_250);
         await runTabsUntil([reconnected.page], 6_000);
 
