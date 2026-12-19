@@ -59,6 +59,7 @@ sent without a receipt stays a stated limit. Edge-order streams (`docs/rallar-al
 | 2026-12-18 | A page finds a stored conversation record it cannot read                                                                            | "Drop it and tell the app (Recommended)": the page deletes the record and the messages stored under it, tells the app once with a new reason, and the next message starts the conversation fresh. The other options were "Keep as today, state the limit" and "Drop it silently".                            |
 | 2026-12-18 | Claim renewal (#1203): an upper bound on renewal (asked by the orchestrator session, relayed)                                       | "Ceiling of N leases (Recommended)": renew only up to a ceiling, for example 6 leases, 60 s; then the claim lapses and the sweep recovers it.                                                                                                                                                                |
 | 2026-12-18 | Claim renewal with this plan: a renewed browser claim that outlives its message's rows (asked by the orchestrator session, relayed) | "Renewal stops at the rows' end (Recommended)": renewal never carries a lease past the rows' own end; the claim lapses with the rows and the live tab tells `delivery-unfinished`; no extra writes. The other options were "Rows follow the renewed lease" and "Keep as is, state the limit".                |
+| 2026-12-19 | "Do not hand out more than one RESERVED for each tab": one per conversation, or one per tab in total?                               | "One per conversation (Recommended)": as built. Each conversation keeps its own order; a slow handler in one does not hold up the others. The other option was "One per tab in total".                                                                                                                       |
 
 Everything else here is a proposal of this plan.
 
@@ -74,14 +75,13 @@ Everything else here is a proposal of this plan.
 - **What a claim that ends unfinished is told.** `delivery-unfinished`, in three places: a claim recovered by timeout
   after the lifetime, a holder whose own claim has ended (it does not complete), and a handler that fails after the
   lifetime.
-- **One reserved message per conversation** holds across tabs, not per tab: no tab reserves message 3 while 2 is
-  reserved. The code already enforces it while 2's rows exist.
+- **One reserved message per conversation** holds across tabs: no tab reserves message 3 while 2 is reserved. Ruled
+  on 2026-12-19 (table above).
 - **Left open, stated as a limit:** a holding tab that dies with no other tab open until the rows end is told
   `held-message-expired` by the next tab. A literal "never expire while reserved" would close it but changes two shared
   storage backends.
-- **Claim renewal (#1203) and the 10 s.** A renewed claim can run past the lifetime plus 10 s. Proposal: a renewal that
-  would pass the retention also extends it. A browser-store write is outside the AppInbox rule
-  (`docs/app-inbox-direct-write-registry.md:272`). To settle when this slice's build is in.
+- **Claim renewal (#1203) and the 10 s.** Ruled (table above): renewal stops at the rows' end and never moves them.
+  After #1203 merges, this slice judges the holder against its renewed claim.
 - **Two tabs.** Ordered receiving across two live tabs is not a claimed feature (`docs/rallar-alm-limits.md`: no order
   between two tabs of one login; a newer tab replaces an older tab's connection). Two tabs is a takeover.
 - **A test from `main` (#1184)** expected a receiver to hold message 3 for 30 s behind a stalled 2. Under the
@@ -184,7 +184,7 @@ committed test, the WS server's rows and answers are unchanged against `main`, a
 
 #### Where slice 2 stands (2026-12-18)
 
-Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was reviewed ready at `e901e93796`.
+Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was reviewed ready at `e901e93796`; its unreadable-record part at `853b09bc09`.
 
 - **A message the app still holds when its lifetime ends.** Built as AppInbox does it: in the browser, an ordered
   message's rows end at its lifetime plus one 10 s claim, set in the write that already stores it. The lifetime alone
@@ -229,6 +229,12 @@ Limits of task 3, stated and not ruled:
 - After #1203 (claim renewal) merges, the holder is judged against its renewed claim, not its first one. Until then
   a renewed handler that returns after its first claim's end is told `delivery-unfinished`.
 
+- A handler that outlives its claim: the app can hear the message handled and then `delivery-unfinished` for it.
+  This is the one exception to "never both delivered and reported skipped" in section 1.
+- From a bird's-eye review (2026-12-19): one function now picks between expired, lost and unfinished. The per-tab
+  memory of handed messages stays: deleting it would turn "handled, then unfinished" into "handled, then expired".
+  Task 4 folds it into the per-tab at-most-once set, so one per-tab record remains.
+
 Notes for slice 3, from this work and its neighbours:
 
 - Whether a NACK for a position before the conversation's entry (`before-entry`) is answered.
@@ -260,7 +266,7 @@ Slices 1 and 2 are built in the pull request that adds this plan. Each later sli
 ## 6. Still to be asked, each when its slice needs it
 
 0. Answered on 2026-12-18 (section 2): a page drops a conversation record it cannot read and tells the app. Built in
-   slice 2 and in review; "Where slice 2 stands" has the state.
+   slice 2 and reviewed ready; "Where slice 2 stands" has the state.
 1. Slice 3: how late may a sender learn of a normal delivery (proposal: up to 200 ms), and what does it see for a
    message the receiver skipped?
 2. Slice 4: while the sender answers, may a page wait longer than 10.5 s, up to the message's lifetime? This reopens
