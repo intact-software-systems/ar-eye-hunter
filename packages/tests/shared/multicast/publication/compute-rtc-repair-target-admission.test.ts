@@ -103,6 +103,14 @@ describe('computeRtcRepairTargetAdmission for an ordinary room send', () => {
         }
     );
 
+    it.each(['subtree', 'hop'] as const)(
+        'refuses a hop outside the frozen audience under a %s receipt whose copy names only peers outside that audience',
+        (receiptMode) => {
+            const input = { ...toOrdinaryInput('d'), receiptMode, servedRecipientPeerIds: ['d'] };
+            expect(computeRtcRepairTargetAdmission(input).left).toEqual({ kind: 'outside-frozen-audience' });
+        }
+    );
+
     it('admits any target of a message that carries no frozen audience: its repair planning checks room membership', () => {
         const input = { ...toOrdinaryInput('d'), frozenRecipientPeerIds: undefined, servedRecipientPeerIds: undefined };
         expect(computeRtcRepairTargetAdmission(input).right).toBe('admitted');
