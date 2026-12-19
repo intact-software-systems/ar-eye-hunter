@@ -3,8 +3,8 @@ import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-
 import { BrowserLocalMediaSourceRuntime } from '@shared-web/browser/media/browser-local-media-source-runtime.ts';
 import { BrowserRemoteMediaStreamRuntime } from '@shared-web/browser/media/browser-remote-media-stream-runtime.ts';
 import { BrowserChannelRecoveryOwners } from '@shared-web/browser/messages/browser-channel-recovery-owners.ts';
-import { BrowserMessageHandOvers } from '@shared-web/browser/messages/browser-message-hand-overs.ts';
 import type { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
+import { BrowserMessageHandOvers } from '@shared-web/browser/messages/browser-rallar-message-subscriptions.ts';
 import { BrowserRallarMessagesController } from '@shared-web/browser/messages/browser-rallar-messages-controller.ts';
 import { BrowserResyncRecovery } from '@shared-web/browser/messages/browser-resync-recovery.ts';
 import type { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';

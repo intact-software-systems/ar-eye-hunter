@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { AtMostOnceRuns } from '@shared/resilience/at-most-once-runs.ts';
+import { AtMostOnceRuns } from '@shared/cache/at-most-once-runs.ts';
 
 describe('at-most-once runs', () => {
     it('lets a key run once, and leaves it once that run is done', () => {

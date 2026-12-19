@@ -1,4 +1,4 @@
-import { LatestRepository } from '../cache/LatestRepository.ts';
+import { LatestRepository } from './LatestRepository.ts';
 
 export namespace AtMostOnceRuns {
     export interface Config {

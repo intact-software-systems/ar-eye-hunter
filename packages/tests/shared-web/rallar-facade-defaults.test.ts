@@ -9,7 +9,7 @@ import {
 
 import type * as MiddlewareModule from '@shared-web/browser/connection/initialise-browser-middleware.ts';
 import type { MiddlewareInitOptions } from '@shared-web/browser/connection/initialise-browser-middleware.ts';
-import { BrowserMessageHandOvers } from '@shared-web/browser/messages/browser-message-hand-overs.ts';
+import { BrowserMessageHandOvers } from '@shared-web/browser/messages/browser-rallar-message-subscriptions.ts';
 import type * as StateCacheLifecycleModule from '@shared-web/browser/state-cache/browser-state-cache-lifecycle.ts';
 import type * as RefreshStateSnapshotsModule from '@shared-web/browser/state-read/refresh-state-snapshots.ts';
 import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';

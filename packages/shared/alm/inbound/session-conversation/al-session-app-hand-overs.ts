@@ -13,3 +13,8 @@ export interface ALSessionAppHandOvers {
 
 /** Where no app is handed anything through such a record, as at the WS server, whose lanes never ask. */
 export const AL_SESSION_NO_APP_HAND_OVERS: ALSessionAppHandOvers = { isHanded: () => false };
+
+/** The record a runtime was given; a runtime given none reads every message as never handed. */
+export function resolveALSessionAppHandOvers(given: ALSessionAppHandOvers | undefined): ALSessionAppHandOvers {
+    return given ?? AL_SESSION_NO_APP_HAND_OVERS;
+}
