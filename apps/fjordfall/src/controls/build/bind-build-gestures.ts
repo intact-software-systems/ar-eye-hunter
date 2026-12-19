@@ -160,15 +160,21 @@ class BuildGestures {
         if (this.cameraOnly) {
             return;
         }
-        const { multi, target, pending, terrainTool, partTool } = studio.snapshot();
+        const { multi, target, pending, terrainTool, partTool, companions } = studio.snapshot();
         if (multi) {
             this.start = event;
             return;
         }
-        if (target || pending || terrainTool || event.shiftKey) {
+        if (target || terrainTool || event.shiftKey) {
             return;
         }
         const hit = scene.pick({ x: event.clientX, z: event.clientY });
+        if (pending) {
+            if (hit?.id === pending.id || companions?.some((item) => item.id === hit?.id)) {
+                this.pressedId = pending.id;
+            }
+            return;
+        }
         if (!hit) {
             return;
         }
@@ -223,10 +229,31 @@ class BuildGestures {
             scene.pinch(dx, dy, 1);
         }
         else if (pending && this.distance !== Infinity && !this.cameraOnly) {
+            if (this.pressedId !== pending.id) {
+                scene.pinch(dx, dy, 1);
+                return;
+            }
+            this.panAtEdge(event, dx, dy);
             previewPlacement(event, this.gestures, pending);
         }
         else {
             scene.orbit(-dx / 150, dy / 150, 1);
+        }
+    }
+
+    private panAtEdge(event: PointerEvent, dx: number, dy: number) {
+        const { canvas, scene } = this.gestures;
+        const { left, top, width, height } = canvas.getBoundingClientRect();
+        const x = event.clientX - left;
+        const y = event.clientY - top;
+        const horizontal = x < 24 && dx < 0 || x > width - 24 && dx > 0;
+        const vertical = y < 24 && dy < 0 || y > height - 24 && dy > 0;
+        if (horizontal || vertical) {
+            scene.pinch(
+                horizontal ? -Math.sign(dx) * Math.min(8, Math.abs(dx)) : 0,
+                vertical ? -Math.sign(dy) * Math.min(8, Math.abs(dy)) : 0,
+                1
+            );
         }
     }
 
@@ -264,6 +291,9 @@ class BuildGestures {
         }
         else if (this.distance <= 4) {
             const { lastTap, pressedId } = this;
+            if (pressedId && this.gestures.studio.snapshot().pending?.id === pressedId) {
+                return;
+            }
             this.lastTap = tapSelection({ event, lastTap, pressedId }, this.gestures);
         }
         this.stroke = undefined;

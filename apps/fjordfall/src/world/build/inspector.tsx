@@ -21,7 +21,7 @@ import { BehaviorEditor } from '../../play/behavior-editor.tsx';
 import { Reconnect } from '../../rules/reconnect.tsx';
 import { RuleEditor, type RuleFocus } from '../../rules/rule-editor.tsx';
 import { Thumbnail } from '../../rules/target-picker.tsx';
-import type { GroundPoint, WorldObject } from '../fjord-world.ts';
+import type { FjordWorld, GroundPoint, WorldObject } from '../fjord-world.ts';
 import { Placement } from '../placement/placement.tsx';
 import type { Studio } from '../studio.ts';
 import { BrushTools } from './brush-tools.tsx';
@@ -84,13 +84,21 @@ function ObjectPanel(focus: RuleFocus & { readonly audio: SoundBank; readonly in
             <div className="row selection-title">
                 <strong>{item.name}</strong>
                 {mode === 'Build' && !editing && tabName !== 'Rules' && (
-                    <button disabled={locked} onClick={() => studio.beginPlacement('move')}>Reposition</button>
+                    <button
+                        disabled={locked}
+                        onClick={() => studio.beginPlacement('move')}
+                    >
+                        Reposition
+                    </button>
                 )}
                 <button onClick={() => studio.select('')} disabled={locked}>
                     {tabName === 'Rules' ? 'Back to Rules' : 'Deselect'}
                 </button>
                 {tabName === 'Rules' && (
-                    <button aria-expanded={showObjectTools} onClick={() => setShowObjectTools(!showObjectTools)}>
+                    <button
+                        aria-expanded={showObjectTools}
+                        onClick={() => setShowObjectTools(!showObjectTools)}
+                    >
                         {showObjectTools ? 'Hide object tools' : 'Show object tools'}
                     </button>
                 )}
@@ -99,17 +107,7 @@ function ObjectPanel(focus: RuleFocus & { readonly audio: SoundBank; readonly in
                 )}
             </div>
             {showObjectTools && <Reconnect studio={studio} item={focus.item} />}
-            {showObjectTools && <div className="row object-tabs">
-                {['Shape', 'Abilities', 'Parts', 'Animate'].map((name) => (
-                    <button
-                        key={name}
-                        aria-pressed={tabName === name}
-                        onClick={() => tab(name)}
-                    >
-                        {name}
-                    </button>
-                ))}
-            </div>}
+            {showObjectTools && <ObjectTabs tabName={tabName} choose={tab} />}
             {tabName === 'Animate' ? <AnimateEditor {...focus} /> : tabName === 'Parts'
                 ? <PartEditor {...focus} />
                 : tabName === 'Shape'
@@ -120,6 +118,22 @@ function ObjectPanel(focus: RuleFocus & { readonly audio: SoundBank; readonly in
         </>
     );
 }
+function ObjectTabs({ tabName, choose }: { readonly tabName: string; readonly choose: (name: string) => void; }) {
+    return (
+        <div className="row object-tabs">
+            {['Shape', 'Abilities', 'Parts', 'Animate'].map((name) => (
+                <button
+                    key={name}
+                    aria-pressed={tabName === name}
+                    onClick={() => choose(name)}
+                >
+                    {name}
+                </button>
+            ))}
+        </div>
+    );
+}
+
 function Shape(focus: RuleFocus) {
     const { studio, item } = focus;
     const { tool, dragBrush } = studio.snapshot();
@@ -182,8 +196,20 @@ interface WorkspaceToolsProps extends InspectorProps {
 
 export function Inspector(props: InspectorProps) {
     const [list, chooseList] = useState<ObjectIntent>('Objects');
+    const [arrival, placed] = useState<{ world: FjordWorld; object: string; }>();
     const { studio } = props;
-    const { mode, testing, draft, pending } = studio.snapshot();
+    const { mode, testing, draft, pending, world, selected, target, multi } = studio.snapshot();
+    useLayoutEffect(() => {
+        if (!arrival) {
+            return;
+        }
+        if (world !== arrival.world || selected !== arrival.object || pending || multi || mode !== 'Build' || target) {
+            placed(undefined);
+            return;
+        }
+        const timer = window.setTimeout(() => placed(undefined), 7000);
+        return () => window.clearTimeout(timer);
+    }, [arrival, world, selected, pending, multi, mode, target]);
     const editorMode = testing?.libraryReturn?.mode ?? mode;
     if (draft && (editorMode === 'Create' || testing?.candidate)) {
         return (
@@ -194,10 +220,37 @@ export function Inspector(props: InspectorProps) {
     }
     return (
         <BuildTray key={pending ? 'placing' : 'editing'} studio={studio}>
+            {arrival?.world === world && !pending && selected && studio.canUndo &&
+                <Arrival studio={studio} />}
             {pending
-                ? <Placement studio={studio} item={pending} />
+                ? <Placement studio={studio} item={pending} placed={(world) => placed({ world, object: pending.id })} />
                 : <WorkspaceTools {...props} list={list} chooseList={chooseList} />}
         </BuildTray>
+    );
+}
+
+function Arrival({ studio }: { readonly studio: Studio; }) {
+    const { world } = studio.snapshot();
+    const item = studio.selection;
+    if (!item) {
+        return null;
+    }
+    return (
+        <div className="placement-arrival">
+            <small role="status">
+                {(item.height ?? 0) < 0 ? 'Submerged' : item.height ? 'In the air' : 'Placed'} ✓
+            </small>
+            <button onClick={() => studio.beginPlacement('move')}>Move again</button>
+            <button
+                onClick={() => {
+                    if (studio.snapshot().world === world && studio.canUndo) {
+                        studio.history(false);
+                    }
+                }}
+            >
+                Undo placement
+            </button>
+        </div>
     );
 }
 

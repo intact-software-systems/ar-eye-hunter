@@ -35,11 +35,13 @@ test('sink stationary treasure, reposition and cancel without changing its saved
     expect(world.objects[0].swim).toBeUndefined();
 });
 test('retry a blocked road after a turn and cycle available spots without committing', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/#studio');
     for (const label of ['Try the trout', 'Make 3D', 'Place in world', 'Air', 'Road', 'Rotate']) {
         await button(page, label).click();
     }
     await expect(button(page, 'Place')).toBeDisabled();
+    await expect(button(page, 'Try nearby road')).toBeInViewport({ ratio: .98 });
     await button(page, 'Try nearby road').click();
     await expect(button(page, 'Place')).toBeEnabled();
     const z = page.getByRole('spinbutton', { name: 'Z', exact: true });
@@ -49,4 +51,22 @@ test('retry a blocked road after a turn and cycle available spots without commit
     expect([await x.inputValue(), await z.inputValue()]).not.toEqual(['0', before]);
     await button(page, 'Cancel').click();
     expect((await worldFile(page)).world.objects).toHaveLength(0);
+});
+
+test('offers a single undo for the arrival, then retires it when the object moves', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/#studio');
+    for (const label of ['Try the trout', 'Make 3D', 'Place in world', 'Air', 'Place']) {
+        await button(page, label).click();
+    }
+    const undo = button(page, 'Undo placement');
+    await expect(undo).toBeInViewport({ ratio: .98 });
+    await button(page, 'Move again').click();
+    await expect(undo).toHaveCount(0);
+    await button(page, 'Land').click();
+    await button(page, 'Place').click();
+    await undo.click();
+    await expect(undo).toHaveCount(0);
+    const { world } = await worldFile(page);
+    expect(world.objects).toMatchObject([{ height: 4 }]);
 });

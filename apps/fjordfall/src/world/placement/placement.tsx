@@ -8,7 +8,7 @@ import {
 
 import { Depth } from '../../drawing/depth.tsx';
 import { ChallengeGoalContext } from '../../drawing/guide/challenge-hints.tsx';
-import type { GroundPoint, WorldObject } from '../fjord-world.ts';
+import type { FjordWorld, GroundPoint, WorldObject } from '../fjord-world.ts';
 import { computeFootprint } from '../geometry/footprint.ts';
 import { canLower, computeWaterDepth } from '../geometry/placement-bounds.ts';
 import {
@@ -21,7 +21,13 @@ import { placementSizes } from './placement-sizes.ts';
 import { SnapTools, type Attachment } from './snap-tools.tsx';
 import './placement.css';
 
-export function Placement({ studio, item }: { studio: Studio; item: WorldObject; }) {
+interface PlacementProps {
+    readonly studio: Studio;
+    readonly item: WorldObject;
+    readonly placed: (world: FjordWorld) => void;
+}
+export function Placement({ studio, item, placed }: PlacementProps) {
+    const spots = useSpotSearch(studio, item);
     const goal = useContext(ChallengeGoalContext);
     const { invalid, placement, world } = studio.snapshot();
     const [preview, attach] = useState<Attachment>();
@@ -34,12 +40,19 @@ export function Placement({ studio, item }: { studio: Studio; item: WorldObject;
             confirm.current?.scrollIntoView({ block: 'nearest' });
         }
     }, [aligned]);
+    async function place() {
+        await studio.confirmPlacement(attachment);
+        const next = studio.snapshot();
+        if (!studio.room && next.world !== world && !next.pending && next.selected === item.id) {
+            placed(next.world);
+        }
+    }
     const saving = studio.savingPlacement;
     return (
         <>
             <div className="placement-tools">
                 <h2>Place {item.name}</h2>
-                <SpotTools studio={studio} item={item} aligned={aligned} />
+                <SpotTools studio={studio} item={item} aligned={aligned} spots={spots} />
                 {!studio.room && placement === 'new' && <small>Placing saves an editable copy in My library.</small>}
 
                 <SnapTools studio={studio} item={item} onPreview={attach} />
@@ -47,7 +60,7 @@ export function Placement({ studio, item }: { studio: Studio; item: WorldObject;
                 <Depth studio={studio} item={item} />
             </div>
             <div className="placement-actions">
-                {invalid && <small role="status" className="warning">{invalid} Try another spot.</small>}
+                {invalid && <Recovery spots={spots} invalid={invalid} />}
                 <div className="row">
                     <button onClick={() => studio.cancelPlacement()}>Cancel</button>
                     <button
@@ -55,7 +68,7 @@ export function Placement({ studio, item }: { studio: Studio; item: WorldObject;
                         className="primary"
                         ref={confirm}
                         disabled={!!invalid || saving}
-                        onClick={() => void studio.confirmPlacement(attachment)}
+                        onClick={() => void place()}
                     >
                         {saving ? 'Saving…' : attachment ? 'Attach & place' : 'Place'}
                     </button>
@@ -182,6 +195,7 @@ interface SpotToolsProps {
     readonly studio: Studio;
     readonly item: WorldObject;
     readonly aligned: Attachment | undefined;
+    readonly spots: ReturnType<typeof useSpotSearch>;
 }
 
 interface SpotResult {
@@ -191,9 +205,8 @@ interface SpotResult {
     readonly visited: readonly GroundPoint[];
 }
 
-function SpotTools({ studio, item, aligned }: SpotToolsProps) {
-    const { world, companions, invalid } = studio.snapshot();
-    const saving = studio.savingPlacement;
+function useSpotSearch(studio: Studio, item: WorldObject) {
+    const { world, companions } = studio.snapshot();
     const [result, report] = useState<SpotResult>();
     const current = result?.item === item ? result : undefined;
     const preferred = item.swim ? 'Water' : result?.surface ?? 'Land';
@@ -213,6 +226,23 @@ function SpotTools({ studio, item, aligned }: SpotToolsProps) {
             report(undefined);
         }
     }
+    return { snap, preferred, current };
+}
+
+function Recovery({ spots, invalid }: Pick<SpotToolsProps, 'spots'> & { readonly invalid: string; }) {
+    const { snap, preferred, current } = spots;
+    return (
+        <div className="placement-recovery">
+            <small role="status" className="warning">{current?.message ?? invalid}</small>
+            <button onClick={() => snap(preferred)}>Try nearby {preferred.toLowerCase()}</button>
+        </div>
+    );
+}
+
+function SpotTools({ studio, item, aligned, spots }: SpotToolsProps) {
+    const { invalid } = studio.snapshot();
+    const { snap, preferred, current } = spots;
+    const saving = studio.savingPlacement;
     return (
         <div className="spot-tools">
             <strong>Find a spot</strong>
@@ -229,19 +259,21 @@ function SpotTools({ studio, item, aligned }: SpotToolsProps) {
                 ))}
             </div>
             <WaterDepth studio={studio} item={item} />
-            {(invalid || !!current?.visited.length) && (
+            {!!current?.visited.length && (
                 <button
                     disabled={saving}
                     onClick={() => snap(preferred, current?.visited)}
                 >
-                    {invalid ? 'Try nearby ' + preferred.toLowerCase() : 'Next ' + preferred.toLowerCase() + ' spot'}
+                    {'Next ' + preferred.toLowerCase() + ' spot'}
                 </button>
             )}
             <small role="status">
                 {aligned
                     ? 'Aligned with ' + aligned.snap.target.name + ' · ' + aligned.snap.face + '. ' +
                         (aligned.attach ? 'Adjusting clears the link.' : 'Place separately.')
-                    : current?.message ?? (!invalid && 'Tap or drag to move. Tap a creation to stack.')}
+                    : !invalid &&
+                        (current?.message ??
+                            'Tap a spot or drag your creation. Drag empty space to pan. Tap another creation to stack.')}
             </small>
         </div>
     );

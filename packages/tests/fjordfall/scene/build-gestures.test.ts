@@ -22,7 +22,8 @@ function workshopScene() {
         footprint: Array<number>(),
         showSculptFootprint(preview: FjordScene.SculptPreview | undefined) {
             if (preview?.stroke.shape === 'Wrap') {
-                this.footprint = sculptFootprint(preview.stroke, computeVolume(preview.item.sketch), preview.item.parts).map((hit) => hit.block);
+                this.footprint = sculptFootprint(preview.stroke, computeVolume(preview.item.sketch), preview.item.parts)
+                    .map((hit) => hit.block);
                 return;
             }
             this.footprint = preview?.stroke.hits.map((hit) => hit.block) ?? [];
@@ -55,7 +56,13 @@ function workshop(change: Partial<StudioView> = {}) {
             this.isConnected = false;
         }
     };
-    vi.stubGlobal('document', Object.assign(new EventTarget(), { createElement: () => rectangle, body: { append: () => rectangle.isConnected = true } }));
+    vi.stubGlobal(
+        'document',
+        Object.assign(new EventTarget(), {
+            createElement: () => rectangle,
+            body: { append: () => rectangle.isConnected = true }
+        })
+    );
     const canvas = Object.assign(new EventTarget(), {
         setPointerCapture: vi.fn(),
         getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 })
@@ -81,7 +88,14 @@ function workshop(change: Partial<StudioView> = {}) {
 }
 
 function workshopStudio(change: Partial<StudioView>) {
-    let view: StudioView = { ...openStudioView({ ...world, objects: [item] }), mode: 'Create', draft: item, selected: item.id, tool: 'Paint', ...change };
+    let view: StudioView = {
+        ...openStudioView({ ...world, objects: [item] }),
+        mode: 'Create',
+        draft: item,
+        selected: item.id,
+        tool: 'Paint',
+        ...change
+    };
     return {
         room: undefined,
         gridSnap: false,
@@ -415,4 +429,32 @@ it('casts the selected drawing by its actual identity when tapping a story card 
     pointer('pointerup');
     expect(studio.pickTarget).toHaveBeenCalledWith(action, item.id);
     stop();
+});
+
+it('pans across empty ground during placement while a tap parks the preview', () => {
+    const { pointer, scene, studio } = workshop({ mode: 'Build', tool: 'Move', pending: item });
+    const parked = { ...item, x: -12 };
+    scene.placement.mockReturnValue(parked);
+    pointer('pointerdown', -10);
+    pointer('pointermove', -25);
+    pointer('pointerup', -25);
+    expect(studio.preview).not.toHaveBeenCalled();
+    expect(scene.pinch).toHaveBeenCalledWith(-15, 0, 1);
+    pointer('pointerdown', -25);
+    pointer('pointerup', -25);
+    expect(studio.preview).toHaveBeenCalledWith(parked);
+});
+
+it('holds still on a preview tap and pans at the edge only when dragging the preview', () => {
+    const { pointer, scene, studio } = workshop({ mode: 'Build', tool: 'Move', pending: item });
+    const parked = { ...item, x: 12 };
+    scene.placement.mockReturnValue(parked);
+    pointer('pointerdown', 50);
+    pointer('pointerup', 50);
+    expect(studio.preview).not.toHaveBeenCalled();
+    pointer('pointerdown', 50);
+    pointer('pointermove', 98);
+    pointer('pointerup', 98);
+    expect(studio.preview).toHaveBeenCalledWith(parked);
+    expect(scene.pinch.mock.calls[0][0]).toBeLessThan(0);
 });

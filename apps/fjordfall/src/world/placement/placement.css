@@ -83,3 +83,18 @@
     .studio.build:has(.inspector.collapsed .placement-actions) > header nav > :not(.creation-back) {display:none;}
     .studio.build:has(.inspector.collapsed .placement-actions) .studio-bar .enter-world {visibility:hidden;}
 }
+
+.placement-recovery, .placement-arrival {
+    display:flex;
+    gap:5px;
+    align-items:center;
+    color:var(--mint);
+}
+.placement-recovery {margin-bottom:6px;}
+.placement-recovery small,.placement-arrival small {flex:1;line-height:1.25;}
+.placement-recovery button {width:40%;max-width:128px;}
+.placement-recovery button,.placement-arrival button {padding:2px 4px;font-size:13px;}
+.placement-arrival button {flex:1;line-height:1.15;}
+.build .inspector.collapsed .placement-recovery{flex-direction:column;}
+.build .inspector.collapsed .placement-recovery button {display:none;}
+.build .view-tools select[aria-label="Placement angle"] {appearance:none;height:44px;text-align:center;}

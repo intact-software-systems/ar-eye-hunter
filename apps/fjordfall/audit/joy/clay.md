@@ -19,3 +19,77 @@ in the first parallel run. Replayed serially with Metal and a longer wait.
 ![Back at the placement controls](old320-9return.jpg)
 ![Move opens the path tool](old320-12move.jpg)
 ![Trying Swim after wings and wheels](old320-13mix.jpg)
+
+## The one-eared creature · phase 4
+
+Use Shape → Shape by touch. Raise a cheek with Puff, then choose View.
+A labelled cube follows the model. Turn from anywhere with a drag or
+use the arrow keys. Front, Side, Top, Rear and Fit give repeatable views.
+Resume shaping takes you back to the same patch at its original angle.
+Turning cannot change the pending edit. Review caught a second input
+arriving during a drag. Changing modes now interrupts that drag.
+
+The first compact editor occupied only 61.6% of a 320 × 568 phone. With
+Hide the model canvas now covers about 74%. Tools brings back brush width,
+symmetry and edge protection. Use Pull or Push to change strength. In the
+main workshop, Shape → Sculpt offers Pull, Push, Puff, Smooth and Pinch.
+Shape by touch also has Bend for moving a tip.
+
+![Compact shape controls with a raised cheek](compact.png)
+
+In Paint → Try finishes choose a starting style. Each of the seven choices
+sets the surface finish and edge treatment together. Existing protected
+colours remain protected. Original restores the initial treatment. In
+Parts → Combine select a Wing, then Pair wings. The partner snaps to
+the opposite side. Drag the joint and choose Full, Half or Quarter.
+The paired choice is optional and limited to side-mounted kit wings.
+A blocked partner prevents attachment and explains which side failed.
+The existing attachment controls orient parts by face and pivot.
+They do not provide free rotation around every axis.
+
+The final replay started with a purple square, puffed the middle twice,
+applied Soft toy, fitted both wings and nudged a single ear right. We
+inspected all sides, placed the result and recovered all three attached
+parts offline. The complete sequence including captures took 8.4 seconds
+on 320, 7.1 on 390 and 7.7 on desktop. Only team artwork was used.
+
+![Front of the creature](moose320Front.jpg)
+![Side view of the cheek](moose320Side.jpg)
+![Back of the wings and ear](moose320Rear.jpg)
+![Fitted view](moose320Fit.jpg)
+
+### Checks and remaining questions
+
+The first browser tests failed for missing View, Puff, starting styles
+and paired wings. A later top view exposed an edge-on cube label that
+could disappear in WebKit. The revised cube projects each face separately.
+All seven focused shaping and fitting checks passed, including Original
+then Soft toy, Undo of both wings and cancelling an invalid pairing.
+
+The existing Paint → Wrap flow passed both the offline smooth trout stripe
+and untouched opposite face cases. Shape families and full body controls
+passed the open mug, bicycle rim, teapot handle and racing stripe examples.
+Keeping these tools in the same editor protects undo and precise block
+work. Two depth controls were clipped in an intermediate workshop build.
+Both viewport checks passed after the toolbar correction.
+
+These runs use known controls. Discovering the gestures unaided and
+judging the appearance on physical screens remain open.
+
+## Repeating the four starting probes
+
+Replayed all four paths on each of the same three displays. A known
+button sequence completed in all twelve attempts. The distinction between
+completion and reaching the goal matters here. Reopening placement from
+an unchanged drawing still works. After placing, Move again and Reposition
+are now visible next to the path ability. In the intermediate swimming
+build the trout still said “Remove other movement before swimming” after
+keeping wings and wheels. The swimming and movement checks must establish
+any later behaviour changes independently.
+
+A separate WebKit rotation test exposed a 48 px material picker in Draw
+on both the baseline and the new 390 px build. It now has 98 px of inner
+width with Pencil and 96 px with Brush. The first change caused a second
+row with Brush. Reserving a colour between the two scroll buttons kept the
+palette in one 56 px row in both modes at ten sampled widths from 320 to
+500 px. Smaller screens still use a compact picker.
