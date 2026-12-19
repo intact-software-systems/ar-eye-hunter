@@ -21,6 +21,8 @@ import {
     createDefaultOutboundTestRuntime,
     createDefaultOutboundTestStores,
     createOutboundMessage,
+    holdOutboundClaims,
+    loseOutboundCommitAttempts,
     runOutboundWorkTask
 } from '../../outbound-runtime-test-fixture.ts';
 
@@ -346,6 +348,54 @@ describe('a dequeued row whose claim its work loop renewed before the row commit
     });
 });
 
+describe('a retained pending admission whose claim its work loop renewed before its replay committed', () => {
+    it('commits the replay once against its renewed row', async () => {
+        const stores = createDefaultOutboundTestStores();
+        loseOutboundCommitAttempts(stores.admissionStore);
+        const claims = holdOutboundClaims(stores);
+        const authority = Promise.withResolvers<void>();
+        const settlements: ALDeliverySettlement[] = [];
+        const runtime = createDefaultOutboundTestRuntime({
+            stores,
+            settlements: (settlement) => settlements.push(settlement),
+            readPendingAdmissionAuthority: async () => {
+                await authority.promise;
+                return { status: 'authorized' };
+            },
+            planOutgoingMessage: (msg) => ({ msg, dropReasonCode: undefined, lane: 'durable', preparedMessages: [{ peer: 'receiver' }] }),
+            sendPreparedMessage: async () => ({ status: 'sent', submissionAttempted: true })
+        });
+        const admitted = await runWhileClockSteps(runtime.enqueueIfAbsent(createOutboundMessage('renewed-replay', { ttlMs: TTL_MS })));
+        const lostBeforeReplay = stores.admissionStore.getCommitConflictCounts();
+        await runWhileClockSteps(claims.release(runtime));
+        const replayed = runOutboundWorkTask(runtime);
+
+        await vi.advanceTimersByTimeAsync(AL_OUTBOUND_WORK_LEASE_MS / 2 + 1_000);
+        authority.resolve();
+        await runWhileClockSteps(replayed);
+
+        expect({
+            admitted: admitted.verdict.kind,
+            conflictsInReplay: stores.admissionStore.getCommitConflictCounts().filter((count) =>
+                !lostBeforeReplay.some((before) => before.fence === count.fence && before.count === count.count)
+            ),
+            replays: settlements.filter((settlement) => settlement.kind === 'admission').map((settlement) => settlement.verdict.kind)
+        }).toEqual({ admitted: 'pending', conflictsInReplay: [], replays: ['admitted'] });
+    });
+});
+
+/** Steps the clock 1 ms at a time until `pending` settles: commit conflict retries wait on timers. */
+async function runWhileClockSteps<T>(pending: Promise<T>): Promise<T> {
+    let settled = false;
+    void pending.finally(() => {
+        settled = true;
+    }).catch(() => undefined);
+    for (let step = 0; !settled && step < 1_000; step += 1) {
+        await vi.advanceTimersByTimeAsync(1);
+    }
+    return await pending;
+}
+
 /** A dequeued row claimed by one batch of its lane, whose authority holds it until the test authorizes it. */
 interface GatedDequeue {
     readonly outbox: InMemoryQueueBox;
@@ -406,16 +456,7 @@ async function startGatedDequeue(text: string): Promise<GatedDequeue> {
         entry,
         settlements,
         authorize: () => authority.resolve(),
-        settle: async () => {
-            let ended = false;
-            void drained.finally(() => {
-                ended = true;
-            });
-            for (let step = 0; !ended && step < 1_000; step += 1) {
-                await vi.advanceTimersByTimeAsync(1);
-            }
-            await drained;
-        },
+        settle: async () => await runWhileClockSteps(drained),
         readOutcome: async () => {
             const row = await outbox.getItem(entry.key);
             return {
