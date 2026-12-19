@@ -460,6 +460,31 @@ describe('a gap without repair that a copy sent with repair asks for', () => {
     });
 });
 
+describe('a gap without repair asked for by a copy whose lane stretches differently', () => {
+    // Each ask lands at opened + I * s_copy + G * (s_gap - s_copy), I the ask's interval sum and G the give-up's: the
+    // copy's schedule moved so its give-up meets the gap's own, the times at or before the copy's arrival dropped.
+    it.each([
+        { gapStretch: 1, copyStretch: 1.5, arrivalMs: 500, dueAtMs: [1_000, 7_000] },
+        { gapStretch: 1.5, copyStretch: 1, arrivalMs: 500, dueAtMs: [4_500, 6_500, 10_500] }
+    ])(
+        'opened at a stretch of $gapStretch, asked by a copy at $copyStretch arriving at $arrivalMs ms',
+        ({ gapStretch, copyStretch, arrivalMs, dueAtMs }) => {
+            const unasked = toALSessionGapTerms({ message: TERMS.message, carrier: 'ws', ask: null, nowMs: NOW_MS, stretch: gapStretch });
+            const gap: ALSessionGap = { from: 4, to: 4, ...unasked };
+            const copy = { senderId: 'origin', msgId: 'repairing' };
+            const terms = toALSessionGapTerms({
+                message: copy,
+                carrier: 'rtc',
+                ask: TERMS.ask,
+                nowMs: NOW_MS + arrivalMs,
+                stretch: copyStretch
+            });
+
+            expect(toALSessionAskedGap(gap, terms, NOW_MS + arrivalMs).dueAtMs).toEqual(dueAtMs.map((atMs) => NOW_MS + atMs));
+        }
+    );
+});
+
 interface DueCase {
     readonly name: string;
     readonly gaps: readonly ALSessionGap[];

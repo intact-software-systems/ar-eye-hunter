@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALPeerControlMessage } from '@shared/al-contracts/al-control.ts';
 
 import '../../../../setup-browser-indexeddb.ts';
 import {
+    createInboundTestRuntime,
     INBOUND_TEST_SENDER_PEER_ID,
     INBOUND_TEST_SOURCE,
+    runInboundWorkDueNow,
     type InboundTestRuntime
 } from '../../inbound-runtime-test-fixture.ts';
 import { session, withoutRepair, type SessionCopy } from '../session-copies.ts';
-import { admit, createNoticePage, runUntil, setPageTime, useNoticePageClock } from './notice-pages.ts';
+import { toToldSkipListener } from '../told-skip-port.ts';
+import { admit, createNoticePage, runUntil, setPageTime, useNoticePageClock, type NoticePage } from './notice-pages.ts';
 import { STORAGES, T0 } from './session-look-pages.ts';
 
 // Ruled 2026-12-19, "Yes, 6 asks for 4": a gap a copy without repair revealed takes the ask of the first copy sent with
@@ -54,6 +58,41 @@ async function runNoting(page: InboundTestRuntime, untilMs: number, note: () => 
     for (let atMs = Date.now() - T0; atMs <= untilMs; atMs += 250) {
         await runUntil(page, atMs);
         note();
+    }
+}
+
+/**
+ * The page's RTC lane over its stores, its stretch the longest a lane may draw (1.5) where the page's WS lane draws the
+ * shortest (1), so a copy it admits would ask on other terms than one the WS lane admits.
+ */
+function createRtcLane(notice: NoticePage, name: string): InboundTestRuntime {
+    return createInboundTestRuntime({
+        stores: notice.page.stores,
+        carrier: 'rtc',
+        effectWorkerId: name,
+        random: () => 1,
+        canDispatchMessage: () => true,
+        gateDispatch: async (msg: ALMessage) => {
+            notice.heard.push(msg.ordering!.seq!);
+        },
+        ...toToldSkipListener((skip) => {
+            notice.heard.push(`${skip.reason} ${skip.fromSeq}-${skip.throughSeq}`);
+        })
+    });
+}
+
+/** As `runNoting` over both lanes of the page, noting each lane's asks for 4. */
+async function runBothNoting(
+    lanes: Readonly<{ ws: InboundTestRuntime; rtc: InboundTestRuntime; }>,
+    untilMs: number,
+    notes: Readonly<{ ws: () => readonly AskForFourth[]; rtc: () => readonly AskForFourth[]; }>
+): Promise<void> {
+    for (let atMs = Date.now() - T0; atMs <= untilMs; atMs += 250) {
+        setPageTime(lanes.ws, atMs);
+        await runInboundWorkDueNow(lanes.rtc);
+        await runInboundWorkDueNow(lanes.ws);
+        notes.ws();
+        notes.rtc();
     }
 }
 
@@ -127,6 +166,50 @@ describe('a gap a copy without repair revealed, with a copy sent with repair hel
 
         expect(heard).toEqual([1, 2, 3, 'gave-up 4-4', 5, 6, 7]);
         expect(note().map((ask) => [ask.atMs, ask.number])).toEqual([[500, 1], [1_000, 2], [1_500, 1], [3_000, 3]]);
+    });
+
+    it.each(STORAGES)('on %s, keeps the first copy\'s carrier, peer and times when a later copy above comes over another lane', async (storage) => {
+        const notice = createNoticePage(`repair-above-other-lane-${storage}`, storage);
+        const { page, heard } = notice;
+        const rtc = createRtcLane(notice, `repair-above-other-lane-rtc-${storage}`);
+        const notes = { ws: createAsksForFourth(page), rtc: createAsksForFourth(rtc) };
+        await admitFirstThree(page);
+        await admitWithoutRepair(page, { seq: 5, priorSeq: 4 });
+        await runBothNoting({ ws: page, rtc }, 500, notes);
+        await admit(page, { seq: 6, priorSeq: 5 });
+        await runBothNoting({ ws: page, rtc }, 1_500, notes);
+        await admit(rtc, { seq: 7, priorSeq: 6 });
+        await runBothNoting({ ws: page, rtc }, 7_250, notes);
+
+        expect(heard).toEqual([1, 2, 3, 'gave-up 4-4', 5, 6, 7]);
+        expect(notes.ws()).toEqual([
+            { atMs: 500, number: 1, toPeerId: INBOUND_TEST_SENDER_PEER_ID },
+            { atMs: 1_000, number: 2, toPeerId: INBOUND_TEST_SENDER_PEER_ID },
+            { atMs: 1_500, number: 1, toPeerId: INBOUND_TEST_SENDER_PEER_ID },
+            { atMs: 3_000, number: 3, toPeerId: INBOUND_TEST_SENDER_PEER_ID }
+        ]);
+        expect(notes.rtc()).toEqual([]);
+    });
+
+    it.each(STORAGES)('on %s, keeps a gap opened with repair on its own terms when a later copy above comes over another lane', async (storage) => {
+        const notice = createNoticePage(`repair-opened-other-lane-${storage}`, storage);
+        const { page, heard } = notice;
+        const rtc = createRtcLane(notice, `repair-opened-other-lane-rtc-${storage}`);
+        const notes = { ws: createAsksForFourth(page), rtc: createAsksForFourth(rtc) };
+        await admitFirstThree(page);
+        await admit(page, { seq: 5, priorSeq: 4 });
+        await runBothNoting({ ws: page, rtc }, 1_500, notes);
+        await admit(rtc, { seq: 6, priorSeq: 5 });
+        await runBothNoting({ ws: page, rtc }, 7_250, notes);
+
+        expect(heard).toEqual([1, 2, 3, 'gave-up 4-4', 5, 6]);
+        expect(notes.ws()).toEqual([
+            { atMs: 0, number: 1, toPeerId: INBOUND_TEST_SENDER_PEER_ID },
+            { atMs: 1_000, number: 2, toPeerId: INBOUND_TEST_SENDER_PEER_ID },
+            { atMs: 1_500, number: 1, toPeerId: INBOUND_TEST_SENDER_PEER_ID },
+            { atMs: 3_000, number: 3, toPeerId: INBOUND_TEST_SENDER_PEER_ID }
+        ]);
+        expect(notes.rtc()).toEqual([]);
     });
 
     it.each(STORAGES)('on %s, asks nothing for a gap already given up when the copy arrives', async (storage) => {

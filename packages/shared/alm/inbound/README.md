@@ -1310,9 +1310,11 @@ revealed it, its carrier, the peer its gap NACK went to and whether it signs, an
 stretch as above, the last being the give-up (`toALSessionGapTerms` in
 [`al-session-conversation.ts`](./session-conversation/al-session-conversation.ts)); a copy that allows no repair stores
 the give-up alone. Such a gap takes the terms of the first copy that allows repair held above it, whose own gap NACK
-asks for it, in the record that copy's admission writes (`toALSessionAskedGap`): the ask times a gap opened with repair
-would hold from when this one opened, those still ahead, and its give-up unchanged. A later copy above it changes
-nothing; a gap already given up is not asked for. One pure rule says what is due at a look (`computeALSessionDue` in
+asks for it, in the record that copy's admission writes (`toALSessionAskedGap`): the copy's own ask times moved so its
+give-up meets the gap's, those still ahead, and its give-up unchanged. Each ask lands at opened + I·s_copy +
+G·(s_gap − s_copy), I its interval sum and G the give-up's, s the two lanes' stretches; on one stretch these are the
+times a gap opened with repair would hold, and since I < G every ask stays before the give-up. A later copy above it,
+on any lane, changes nothing; a gap already given up is not asked for. One pure rule says what is due at a look (`computeALSessionDue` in
 [`compute-al-session-conversation.ts`](./session-conversation/compute-al-session-conversation.ts)): each gap of the
 looking lane's carrier whose ask times passed asks once, however many passed, and the lowest gap past its give-up is
 given up, above the position too, and the position passes everything below the next open gap, releasing the live

@@ -69,8 +69,9 @@ export function toALInboundArmedSessionRead(
 
 /**
  * A gap a copy without repair revealed, asked for by a copy sent with repair held above it, under that copy's `terms`:
- * at the ask times of a gap opened under them when this one opened, those after `nowMs`, when the copy's own gap NACK
- * asks, and its give-up kept, so a later copy neither moves nor repeats its asks.
+ * the copy's ask times moved so its give-up meets the gap's (each at opened + I·s_copy + G·(s_gap − s_copy), so before
+ * the give-up), those after `nowMs`, when the copy's own gap NACK asks, and its give-up kept. A later copy neither moves
+ * nor repeats its asks.
  */
 export function toALSessionAskedGap(gap: ALSessionGap, terms: ALSessionGapTerms, nowMs: number): ALSessionGap {
     const giveUpAtMs = gap.dueAtMs[gap.dueAtMs.length - 1]!;
