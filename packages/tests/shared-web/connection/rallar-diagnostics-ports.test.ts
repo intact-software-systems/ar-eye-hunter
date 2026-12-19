@@ -10,9 +10,9 @@ describe('the page\'s IndexedDB transaction recorder', () => {
         vi.unstubAllGlobals();
     });
 
-    it('is absent when the page supplies no outbound diagnostics, so a connection built from it wraps nothing', async () => {
+    it('is absent unless the page asks to record transactions, so a connection built from it wraps nothing', async () => {
         vi.stubGlobal('indexedDB', new FakeIndexedDb.IDBFactory());
-        const ports = toRallarDiagnosticsPorts({});
+        const ports = toRallarDiagnosticsPorts({ outboundDiagnostics: () => {}, recordIndexedDbTransactions: false });
 
         expect(ports.transactionTimings).toBeUndefined();
         expect(toRallarDiagnosticsPorts(undefined).transactionTimings).toBeUndefined();
@@ -26,8 +26,8 @@ describe('the page\'s IndexedDB transaction recorder', () => {
         await connection.close();
     });
 
-    it('is one recorder exactly when the page supplies outbound diagnostics', () => {
-        const ports = toRallarDiagnosticsPorts({ outboundDiagnostics: () => {} });
+    it('is one recorder exactly when the page asks to record transactions', () => {
+        const ports = toRallarDiagnosticsPorts({ recordIndexedDbTransactions: true });
 
         expect(ports.transactionTimings).toBeInstanceOf(IndexedDbTransactionTimings);
     });
