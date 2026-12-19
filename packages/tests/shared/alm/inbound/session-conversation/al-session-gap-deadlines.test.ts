@@ -63,18 +63,25 @@ describe('a session with several gaps open', () => {
         expect(heard).toEqual([1, 'gave-up 2-2', 3, 'gave-up 4-6', 7, 'gave-up 8-9', 10]);
     });
 
-    // #1185 gap-timers: 15 of 60 sends lost, each arriving 600 ms after its own time, 500 ms after the next send opened
-    // its gap, open, split and fill gaps that overlap in time; every gap fills before its first renewal, so each asks only
-    // with the request 1 that each send arriving above it reports, never twice. Each 100 ms tick runs the due work once,
-    // before the tick's copies arrive, so a renewal due at the tick a copy fills its gap is still sent.
-    it.each(STORAGES)('on %s, asks for each lost copy once when every one arrives within a second', async (storage) => {
+    // #1185 gap-timers: lost sends, each arriving 600 ms after its own time, 500 ms after the next send opened its gap,
+    // open, split and fill gaps that overlap in time: adjacent losses, gaps open at once and a loss at the tail. Every gap
+    // fills before its first renewal, so each asks only with the request 1 that each send arriving above it reports, never
+    // twice. Each 100 ms tick runs the due work once, before the tick's copies arrive, so a renewal due at the tick a copy
+    // fills its gap is still sent. On IndexedDB, whose every run of the work costs about 15 ms, 20 sends carry each of
+    // those cases once; in memory, 60 sends carry them nine times over six seconds.
+    it.each(
+        [
+            { storage: 'memory', sends: 60, lost: [3, 4, 9, 15, 16, 17, 22, 30, 31, 38, 44, 45, 51, 57, 58] },
+            { storage: 'indexeddb', sends: 20, lost: [3, 4, 9, 14, 15, 16, 18] }
+        ] as const
+    )('on $storage, asks for each lost copy once when every one arrives within a second', async ({ storage, sends, lost: lostSeqs }) => {
         const { page, heard } = createNoticePage(`deadlines-late-within-second-${storage}`, storage);
-        const lost = new Set([3, 4, 9, 15, 16, 17, 22, 30, 31, 38, 44, 45, 51, 57, 58]);
+        const lost = new Set<number>(lostSeqs);
         const arrived = new Set<number>();
         const reports: number[] = [];
-        for (let seq = 1; seq <= 66; seq += 1) {
+        for (let seq = 1; seq <= sends + 6; seq += 1) {
             await runInboundWorkDueNow(page);
-            if (seq <= 60 && !lost.has(seq)) {
+            if (seq <= sends && !lost.has(seq)) {
                 await admit(page, { seq, priorSeq: seq - 1 });
                 arrived.add(seq);
                 if (Array.from({ length: seq - 1 }, (_, index) => index + 1).some((below) => !arrived.has(below))) {
@@ -87,9 +94,10 @@ describe('a session with several gaps open', () => {
             }
             setPageTime(page, seq * 100);
         }
-        await runUntil(page, 18_000, 1_000);
+        // Past the last gap's give-up, at most 10.5 s after it opened.
+        await runUntil(page, sends * 100 + 12_000, 1_000);
 
-        expect(heard).toEqual(Array.from({ length: 60 }, (_, index) => index + 1));
+        expect(heard).toEqual(Array.from({ length: sends }, (_, index) => index + 1));
         expect(toNewGapNacks(page, 0, 0).map((ask) => ask.number)).toEqual(reports);
     });
 
