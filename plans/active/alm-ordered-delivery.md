@@ -235,6 +235,10 @@ Limits of task 3, stated and not ruled:
   memory of handed messages stays: deleting it would turn "handled, then unfinished" into "handled, then expired".
   Task 4 folds it into the per-tab at-most-once set, so one per-tab record remains.
 
+- Another tab that claims, after the lifetime, a message this tab's handler failed tells `held-message-expired`.
+  Reading the stored attempt count to say `delivery-unfinished` was tried and taken back: the count also counts
+  claims that handed nothing, so a single tab would be told unfinished of a message it was never handed.
+
 Notes for slice 3, from this work and its neighbours:
 
 - Whether a NACK for a position before the conversation's entry (`before-entry`) is answered.
