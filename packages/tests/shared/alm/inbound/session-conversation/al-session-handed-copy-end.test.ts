@@ -7,7 +7,7 @@ import { STORAGES } from './session-look-pages.ts';
 
 useNoticePageClock();
 
-// A copy the app was handed is never told `held-message-expired`: that reason says the app never had it. Each case
+// In each case the lane that handed the copy decides, so it is told unfinished, not `held-message-expired`. Each case
 // hands 2 to the app at 3.75 s; its lifetime ends at 5 s, and its rows a claim later, at 15 s.
 describe('a session whose app was handed a copy that no later claim may hand on', () => {
     it.each(STORAGES)('on %s, tells it unfinished when its handler failed and the retry is due after the lifetime', async (storage) => {
