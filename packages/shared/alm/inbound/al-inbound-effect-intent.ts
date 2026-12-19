@@ -17,6 +17,7 @@ import { isALOutsideAudienceNackReason } from '../delivery/is-al-outside-audienc
 import { isALInboundDeliveryPassing } from './admission/al-inbound-delivery-progress.ts';
 import type { ALInboundDurableEffect, ALInboundMessageReadDto } from './al-inbound-admission-store.ts';
 import { toALInboundMessageReference } from './al-inbound-canonical-message.ts';
+import type { ALInboundResolvedDeliverySnapshot } from './al-inbound-ordering-validation.ts';
 import type { ALInboundDispatchDisposition } from './al-inbound-runtime-diagnostics.ts';
 import { toALDeliveryCarrier } from './al-inbound-source-validation.ts';
 import { toALInboundEffectId } from './al-inbound-work-entry.ts';
@@ -113,18 +114,45 @@ export function toALInboundBufferedReleaseEffects(read: ALInboundMessageReadDto)
         bufferedBySequence.has(seq) ||
         !read.bufferedSnapshots.some((snapshot) => isALInboundDeliveryPassing(snapshot, seq))
     );
-    return releasableSeqs.map((seq) => {
-        const buffered = bufferedBySequence.get(seq);
-        return {
-            effectId: toALInboundReleaseEffectId(trackKey, seq),
-            expireAtTimestamp: buffered === undefined
-                ? undefined
-                : resolveALMessageExpireAtMs(buffered.msg, buffered.plan.effective),
-            // A vanished slot names no carrier; its row only confirms completion and dispatches nothing.
-            carrier: buffered?.carrier ?? toALDeliveryCarrier(read.source),
-            payload: { kind: 'release-buffered', trackKey, seq }
-        };
-    });
+    return releasableSeqs.map((seq) =>
+        toALInboundBufferedReleaseEffect({
+            trackKey,
+            seq,
+            buffered: bufferedBySequence.get(seq),
+            fallbackCarrier: toALDeliveryCarrier(read.source)
+        })
+    );
+}
+
+export interface ToALInboundBufferedReleaseEffectInput {
+    readonly trackKey: string;
+    readonly seq: number;
+    /** The held copy's slot; `undefined` where it vanished. */
+    readonly buffered: Pick<ALInboundResolvedDeliverySnapshot, 'msg' | 'plan' | 'carrier'> | undefined;
+    readonly fallbackCarrier: ALDeliveryCarrier;
+}
+
+/**
+ * The row that releases `seq` of a track, live as long as its held copy. A vanished slot names no carrier: its row only
+ * confirms completion and dispatches nothing, over `fallbackCarrier`.
+ */
+export function toALInboundBufferedReleaseEffect(
+    input: ToALInboundBufferedReleaseEffectInput
+): ALInboundBufferedReleaseIntent {
+    const { trackKey, seq, buffered } = input;
+    return {
+        effectId: toALInboundReleaseEffectId(trackKey, seq),
+        expireAtTimestamp: buffered === undefined
+            ? undefined
+            : resolveALMessageExpireAtMs(buffered.msg, buffered.plan.effective),
+        carrier: buffered?.carrier ?? input.fallbackCarrier,
+        payload: { kind: 'release-buffered', trackKey, seq }
+    };
+}
+
+/** A buffered release's intent, whose payload names its track and sequence. */
+export interface ALInboundBufferedReleaseIntent extends ALInboundEffectIntent {
+    readonly payload: Extract<ALInboundDurableEffect, { readonly kind: 'release-buffered'; }>;
 }
 
 /** The one row that releases `seq` of a track; its slot names it, which is how a delivered predecessor finds it. */
@@ -191,11 +219,12 @@ function isAuthorityRefusalNackReason(reason: ALNackReason): boolean {
 function toRepairEffects(
     input: ALInboundControlEffectInput
 ): readonly ALInboundEffectIntent[] {
-    if (!input.plan.repair.enabled && input.plan.orderingRuntime.status !== 'gap') {
+    const asksForGap = input.plan.orderingRuntime.status === 'gap';
+    if (!input.plan.repair.enabled && !asksForGap) {
         return [];
     }
     const toPeerId = input.plan.nack.toPeerId ?? input.fromPeerId;
-    const reason: ALRepairReason = input.plan.orderingRuntime.status === 'gap' ? 'missing-seq' : 'retransmit';
+    const reason: ALRepairReason = asksForGap ? 'missing-seq' : 'retransmit';
     return [{
         effectId: toALInboundEffectId([
             'repair',

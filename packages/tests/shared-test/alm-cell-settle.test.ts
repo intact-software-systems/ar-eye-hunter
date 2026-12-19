@@ -52,6 +52,7 @@ const ORDERED_TRACK_RATE_PROLOGUES: Readonly<Record<string, Readonly<{ figure: '
     'buffered-track-drains': { figure: 'raised', roles: ['sender'] },
     'lost-stream-start': { figure: 'raised', roles: ['sender'] },
     'lost-stream-start-bounded': { figure: 'raised', roles: ['sender'] },
+    'ordering-skips-told': { figure: 'raised', roles: ['sender'] },
     'seeded-jitter-stream': { figure: 'raised', roles: ['sender'] },
     'seeded-loss-stream': { figure: 'raised', roles: ['sender'] },
     'seeded-loss-unreceipted-stream': { figure: 'raised', roles: ['sender'] },
@@ -251,7 +252,7 @@ describe('alm-conformance cell parts', () => {
             }
         }
         // Over rtc-with-ws-fallback the exhausted repair's sender waits for both recipients' cue before it holds send 2.
-        expect(Object.fromEntries(subscribedByCarrier)).toEqual({ ws: 21, rtc: 64, 'rtc-with-ws-fallback': 28 });
+        expect(Object.fromEntries(subscribedByCarrier)).toEqual({ ws: 21, rtc: 65, 'rtc-with-ws-fallback': 28 });
     });
 
     // A continuation carries no barrier and no arming run: it runs on the connection its role's first recipe opened,

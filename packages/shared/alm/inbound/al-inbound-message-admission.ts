@@ -190,6 +190,12 @@ export class ALInboundMessageAdmission {
         if (deadline <= this.dependencies.clock.nowMs()) {
             return Either.ofRight(ATTEMPT_EXPIRED);
         }
+        const ordering = read.observations.ordering;
+        if (ordering?.unreadable === true) {
+            // Like a lost write: the next attempt reads the broken record the drop left, and enters the copy fresh.
+            await this.dependencies.admissionStore.writeBrokenConversation(ordering.trackKey, nowMs);
+            return Either.ofRight({ kind: 'conflict', pending: toPendingAdmission(admitted, deadline, source) });
+        }
         return await this.writeAttempt({
             msg,
             source,
@@ -242,8 +248,12 @@ export class ALInboundMessageAdmission {
         decision: ALInboundAttemptDecision
     ): Promise<Either<ALMessageRejection, ALInboundMessageAdmission.Attempt>> {
         const { msg, source, preparation, read, plan } = decision;
-        const bundle = computeAttemptBundle(decision, this.getAttemptRouting(decision));
-        const validated = validateALInboundCommitBundle(bundle, read.namespace);
+        const bundle = computeAttemptBundle(
+            decision,
+            this.getAttemptRouting(decision),
+            this.dependencies.gapRenewalStretch
+        );
+        const validated = validateALInboundCommitBundle(bundle, read.namespace, 'witnessed');
         if (validated.left) {
             return Either.ofLeft(validated.left);
         }
@@ -481,7 +491,8 @@ function toAttemptReplay(
 /** The bundle the decision computes under its routing. */
 function computeAttemptBundle(
     decision: ALInboundAttemptDecision,
-    routing: ALInboundAttemptRouting
+    routing: ALInboundAttemptRouting,
+    gapRenewalStretch: number
 ): ALInboundCommitBundle {
     const { preparation, read, plan } = decision;
     return computeALInboundAdmission({
@@ -490,7 +501,8 @@ function computeAttemptBundle(
         canForward: routing.canForward,
         recordedParentPresent: routing.recordedParentPresent,
         retriedCopyNextHopPeerIds: routing.forwardsRetriedCopy ? preparation.prePlan.forwarding.nextHopPeerIds : [],
-        facts: preparation.facts
+        facts: preparation.facts,
+        gapRenewalStretch
     });
 }
 

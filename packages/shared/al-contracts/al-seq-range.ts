@@ -28,6 +28,43 @@ export function computeALSeqRangePage(ranges: readonly ALSeqRange[], pageSize: n
     return { page, remaining };
 }
 
+/** Sorted, disjoint `ranges` without the sequences of `range`; an empty `range` (`to` below `from`) removes none. */
+export function computeALSeqRangeDifference(ranges: readonly ALSeqRange[], range: ALSeqRange): readonly ALSeqRange[] {
+    return ranges.flatMap((kept) => {
+        if (range.to < range.from || kept.to < range.from || range.to < kept.from) {
+            return [kept];
+        }
+        return [
+            ...(kept.from < range.from ? [{ from: kept.from, to: range.from - 1 }] : []),
+            ...(range.to < kept.to ? [{ from: range.to + 1, to: kept.to }] : [])
+        ];
+    });
+}
+
+/** Sorted, disjoint `ranges` with the sequences of `range` added, touching ranges merged into one. */
+export function computeALSeqRangeUnion(ranges: readonly ALSeqRange[], range: ALSeqRange): readonly ALSeqRange[] {
+    if (range.to < range.from) {
+        return ranges;
+    }
+    const before = ranges.filter((kept) => kept.to < range.from - 1);
+    const after = ranges.filter((kept) => kept.from > range.to + 1);
+    const touching = ranges.filter((kept) => kept.to >= range.from - 1 && kept.from <= range.to + 1);
+    const merged = {
+        from: Math.min(range.from, ...touching.map((kept) => kept.from)),
+        to: Math.max(range.to, ...touching.map((kept) => kept.to))
+    };
+    return [...before, merged, ...after];
+}
+
+/** The parts of sorted, disjoint `ranges` that lie within `range`. */
+export function computeALSeqRangeIntersection(ranges: readonly ALSeqRange[], range: ALSeqRange): readonly ALSeqRange[] {
+    return ranges.flatMap((kept) =>
+        kept.to < range.from || range.to < kept.from
+            ? []
+            : [{ from: Math.max(kept.from, range.from), to: Math.min(kept.to, range.to) }]
+    );
+}
+
 /** Ranges joined as `from-to` with `,`, the bounded text an effect identity carries. */
 export function toALSeqRangesText(ranges: readonly ALSeqRange[]): string {
     return ranges.map((range) => `${range.from}-${range.to}`).join(',');

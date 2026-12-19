@@ -526,5 +526,5 @@ function toClaimedALInboundObservations(
 }
 
 function toUnleasedALWorkClaim(entry: ResourceEntry, nowMs: number): ALWorkClaim {
-    return { entry, attempts: entry.dequeueAudit.attempts, leaseUntilMs: nowMs };
+    return { entry, attempts: entry.dequeueAudit.attempts, leaseUntilMs: nowMs, recovered: false };
 }

@@ -25,6 +25,7 @@ import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { createGroupSnapshotFixture } from '../../shared-web/authoritative-group-fixtures.ts';
 
 interface ReplayObservedState {
@@ -39,6 +40,8 @@ interface ReplayFixture {
     readonly observed: ReplayObservedState;
     readonly planner: ALInboundPlanner;
     readonly delivered: string[];
+    /** What the app heard, in order: each delivery, and each skip the session told it. */
+    readonly heard: string[];
     readonly forwarded: string[];
     readonly controls: ALMessage[];
 }
@@ -259,7 +262,10 @@ describe('RTC admitted-message consumption', () => {
         }
     });
 
-    it('requests resynchronization when its predecessor retry work has expired', async () => {
+    // A session no longer answers resync-required for a sequence its position passed (#1195 slice 2). The predecessor has
+    // no lifetime of its own; its delivery work and slot ended with the page's retention, undelivered, so the page held
+    // it and lost it: it is told lost in its place, and its successor follows.
+    it('tells a predecessor whose delivery work the page no longer holds as lost, in its place, then delivers its successor', async () => {
         const fixture = createReplayFixture(
             false,
             createDefaultInMemoryALInboundRuntimeStores({
@@ -284,11 +290,14 @@ describe('RTC admitted-message consumption', () => {
             expect(fixture.delivered).toEqual([]);
             await expect.poll(async () => {
                 await fixture.engine.runOnce();
-                return fixture.controls.map(parseALControlMessage);
-            }).toContainEqual({
-                type: 'nack',
-                payload: expect.objectContaining({ msgId: second.id.msgId, reason: 'resync-required', missingRanges: [] })
+                return fixture.heard;
+            }).toEqual(['told held-message-lost 1-1', `delivered ${second.id.msgId}`]);
+            const controls = fixture.controls.map(parseALControlMessage);
+            expect(controls).toContainEqual({
+                type: 'ack',
+                payload: expect.objectContaining({ ackedMsgId: second.id.msgId, status: 'delivered' })
             });
+            expect(controls.filter((control) => control?.type === 'nack')).toEqual([]);
         }
         finally {
             await fixture.runtime.dispose();
@@ -360,11 +369,13 @@ describe('RTC admitted-message consumption', () => {
 function createReplayFixture(relay: boolean, stores = createDefaultInMemoryALInboundRuntimeStores()): ReplayFixture {
     const observed: ReplayObservedState = { snapshot: createCurrentSnapshot(), overloaded: false };
     const delivered: string[] = [];
+    const heard: string[] = [];
     const forwarded: string[] = [];
     const controls: ALMessage[] = [];
     const planner = createReplayPlanner(observed, relay);
     const engine = new InboxOutboxEngine();
     const runtime = new ALInboundMessageRuntime({
+        appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         ...createDefaultALInboundRuntimeResources({
             selfPeerId: 'receiver',
             stores,
@@ -380,7 +391,12 @@ function createReplayFixture(relay: boolean, stores = createDefaultInMemoryALInb
         carrier: 'rtc',
         planIncomingMessage: planner,
         dispatchInboxEntry: async (entry) => {
-            delivered.push(decodePersistedALMessage(entry.resource).id.msgId);
+            const msgId = decodePersistedALMessage(entry.resource).id.msgId;
+            delivered.push(msgId);
+            heard.push(`delivered ${msgId}`);
+        },
+        onOrderingSkip: (skip) => {
+            heard.push(`told ${skip.reason} ${skip.fromSeq}-${skip.throughSeq}`);
         },
         forwardMessage: async ({ msg }) => {
             forwarded.push(msg.id.msgId);
@@ -390,7 +406,7 @@ function createReplayFixture(relay: boolean, stores = createDefaultInMemoryALInb
         },
         diagnostics: undefined
     });
-    return { runtime, stores, engine, observed, planner, delivered, forwarded, controls };
+    return { runtime, stores, engine, observed, planner, delivered, heard, forwarded, controls };
 }
 
 function createReplayPlanner(observed: ReplayObservedState, relay: boolean): ALInboundPlanner {

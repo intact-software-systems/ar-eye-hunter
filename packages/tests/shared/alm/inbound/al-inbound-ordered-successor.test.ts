@@ -8,7 +8,7 @@ import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { toALInboundLocalDeliveryEffectId, toALInboundReleaseEffectId } from '@shared/alm/inbound/al-inbound-effect-intent.ts';
 import { AL_INBOUND_COMPLETED_OFF_TRACK } from '@shared/alm/inbound/al-inbound-ordered-delivery.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
-import { AL_INBOUND_HAND_ON_BATCH_AGE_MS, toALInboundWorkKey } from '@shared/alm/inbound/al-inbound-work-entry.ts';
+import { AL_INBOUND_HAND_ON_BATCH_AGE_MS, AL_INBOUND_WORK_LEASE_MS, toALInboundWorkKey } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import { toALInboundSuccessionResult } from '@shared/alm/inbound/lane/claim-al-inbound-ordered-successor.ts';
 import { AL_INBOUND_WORK_PAGE_SIZE } from '@shared/alm/inbound/read-al-inbound-work-selection.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
@@ -150,11 +150,10 @@ describe('the batch that completed an ordered delivery', () => {
         expect(drains[0]!.promoted).toBe(2);
     });
 
-    // Pins that an expired successor is not handed on, and that the copy after it is still answered by the rotation as
-    // it is without a hand-on. Here the queue no longer returns the expired row, so the hand-on finds none to reserve; the
-    // claim's own expiry check is pinned at the selector. A hand-on cannot skip to message 3 either: its readiness waits
-    // on message 2.
-    it('hands on no expired successor, and the copy after it is answered resync-required', async () => {
+    // Pins that a successor claimed past its lifetime is not handed to the app, and that the copy after it is still
+    // delivered. A session keeps message 2's row a claim's lease past its lifetime, so the hand-on may reserve it; the
+    // delivery reads the lifetime from the copy and tells it expired in its place, and 3 follows.
+    it('hands the app no expired successor, and the copy after it is delivered once the expired one is told', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         onTestFinished(() => {
             vi.useRealTimers();
@@ -169,18 +168,20 @@ describe('the batch that completed an ordered delivery', () => {
         await admit(fixture, second);
         await admit(fixture, third);
 
-        // Message 2's row expires before the hold goes.
+        // Message 2's row outlives its lifetime when the hold goes.
         const expiring = await readWorkRow(fixture, toDispatchId(second));
-        expect(expiring?.audit.expiryTs.epochMilliseconds).toBeLessThanOrEqual(admittedAtMs + 6_000);
+        expect(expiring?.audit.expiryTs.epochMilliseconds).toBe(admittedAtMs + 5_000 + AL_INBOUND_WORK_LEASE_MS);
         vi.setSystemTime(admittedAtMs + 6_000);
         hold.release();
         await runInboundWorkDueNow(fixture);
+        vi.setSystemTime(admittedAtMs + 6_500);
+        await runInboundWorkDueNow(fixture);
 
-        expect(readReceivedSeqs(fixture)).toEqual([1]);
-        const drain = readClaimingDrains(fixture).find((event) => event.claimedEffectIds.includes(toDispatchId(first)))!;
-        expect(drain.claimedEffectIds).not.toContain(toDispatchId(second));
-        expect(drain.promoted).toBe(0);
-        expect(readNackReasons(fixture, third.id.msgId)).toEqual(['resync-required']);
+        expect(readReceivedSeqs(fixture)).toEqual([1, 3]);
+        expect(fixture.diagnostics.filter((event) => event.kind === 'ordering-skip-dropped')).toEqual([
+            expect.objectContaining({ skip: expect.objectContaining({ fromSeq: 2, throughSeq: 2, reason: 'held-message-expired' }) })
+        ]);
+        expect(readNackReasons(fixture, third.id.msgId)).toEqual([]);
     });
 });
 

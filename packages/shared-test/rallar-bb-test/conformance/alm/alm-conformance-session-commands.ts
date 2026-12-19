@@ -16,7 +16,7 @@ import {
 } from './alm-conformance-budgets.ts';
 import type { AlmConformanceCarrier } from './alm-conformance-carriers.ts';
 import { toResultAssertion } from './alm-conformance-message-commands.ts';
-import type { AlmConformanceRole } from './alm-conformance-roles.ts';
+import { isAlmRecipientRole, type AlmConformanceRole } from './alm-conformance-roles.ts';
 import type { AlmConformanceStepInput } from './alm-conformance-scenario-definition.ts';
 import {
     toCommandId,
@@ -25,6 +25,7 @@ import {
     toScenarioTopicId,
     toScenarioTypeId
 } from './alm-conformance-step-identities.ts';
+import { isAlmTrackBreakListenerInstalled } from './cell/alm-cell-told-skip-waits.ts';
 import { toAlmCellRequestId } from './cell/to-alm-cell-request-id.ts';
 import { toWaitHistoryMetadata, type AlmWaitHistory } from './cell/to-cell-history-marked-commands.ts';
 
@@ -198,6 +199,7 @@ export function toConnectCommand(step: AlmConformanceStepInput): RallarBlackBoxT
                 : { messageSelector: { ...step.messages.messageSelector } }),
             ...(step.role === 'successor' ? RESTORED_SESSION_RALLAR : {}),
             ...(installsRecoveryOwner(step) ? { recoveryOwner: 'record' } : {}),
+            ...(isAlmTrackBreakListenerInstalled(step) ? { trackBreakListener: 'record' } : {}),
             ...(step.messages.order === undefined ? {} : { channelOrder: step.messages.order })
         },
         timeoutMs: CONNECT_TIMEOUT_MS,
@@ -213,7 +215,7 @@ export function toConnectCommand(step: AlmConformanceStepInput): RallarBlackBoxT
 
 /** Only a recipient's channel receives, so only its connect installs the lane's recording owner. */
 function installsRecoveryOwner(step: AlmConformanceStepInput): boolean {
-    return step.input.recoveryOwner === 'record' && (step.role === 'receiver' || step.role === 'recipient-b');
+    return step.input.recoveryOwner === 'record' && isAlmRecipientRole(step.role);
 }
 
 /**

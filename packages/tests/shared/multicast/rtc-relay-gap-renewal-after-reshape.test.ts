@@ -341,7 +341,7 @@ describe('a renewal of a gap below a relay after a reshape (6d)', () => {
         expect(gap.leaf.delivered.map((message) => message.ordering?.seq)).toEqual([1, 2, 3]);
     });
 
-    it('ends its bounded hold at the lowest copy it holds from a relay that then left the room, and delivers from there', async () => {
+    it('gives up the start it never receives below the copies it holds from a relay that then left the room, and delivers them', async () => {
         // The leaf holds 2 and 3 from `r` behind the start 1, which never reaches it: its gap requests go nowhere.
         const gap = await createReshapeOntoSecondRelay('none');
         await forwardTrack(gap, [1, 2, 3]);
@@ -349,10 +349,10 @@ describe('a renewal of a gap below a relay after a reshape (6d)', () => {
         await readLeafControls(gap);
 
         acceptRoomWithoutRelay(gap);
-        // The last renewal timer comes due 7 to 10.5 s after the gap was revealed.
+        // The gap's give-up comes 7 to 10.5 s after it was revealed. The skip states no entry: its notice is task 3's.
         await advanceChainBy(gap, 11_000);
 
-        expect(readOrderingPositions(gap.leaf)).toEqual([['entered', 2, 1]]);
+        expect(readOrderingPositions(gap.leaf)).toEqual([]);
         expect(gap.leaf.delivered.map((message) => message.ordering?.seq)).toEqual([2, 3]);
     });
 

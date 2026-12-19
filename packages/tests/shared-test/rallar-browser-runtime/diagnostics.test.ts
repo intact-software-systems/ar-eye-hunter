@@ -51,6 +51,7 @@ import {
 } from './browser-rallar-runtime-test-harness.ts';
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { toTestALAckPayload } from '../../al-control-test-payloads.ts';
 
 beforeEach(() => {
@@ -884,6 +885,7 @@ it.each([undefined, true, false])('preserves real terminal ACK acceptance with A
     expect(diagnostics?.acknowledgementCapture !== undefined).toBe(almDiagnostics !== false);
     const accepted: string[] = [];
     const inbound = new ALInboundMessageRuntime({
+        appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         ...createDefaultALInboundRuntimeResources({
             selfPeerId: 'origin',
             queueEngine: new InboxOutboxEngine(),

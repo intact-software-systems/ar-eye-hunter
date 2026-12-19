@@ -17,13 +17,14 @@ import { computeALInboundAdmission } from '@shared/alm/inbound/admission/compute
 import { createALInboundAdmissionStore, type ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import { ALInboundMessageRuntime, type ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { computeALInboundPlanningObservations } from '@shared/alm/inbound/al-inbound-planner-snapshot.ts';
-import { toALInboundWorkKey, toALInboundWorkType } from '@shared/alm/inbound/al-inbound-work-entry.ts';
+import { AL_INBOUND_WORK_LEASE_MS, toALInboundWorkKey, toALInboundWorkType } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import { readALInboundEffectFacts } from '@shared/alm/inbound/prepare-al-inbound-commit-bundle.ts';
 import { EntityStatus, NOT_COMPLETED_RETRYABLE_STATUSES } from '@shared/queuebox/ResourceEntry.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { createRuntimeStatePostgresSql, requirePostgresDatabaseUrl } from '../../runtime-state/postgres/postgres-runtime-state-client-fixtures.ts';
 
 const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.skip;
@@ -99,7 +100,8 @@ describe('Postgres inbound ordered work recovery', () => {
             readyThrough: observed.observations.deliveryProgress!.value!.completedThrough,
             observedSlot: observed.snapshot,
             observedProgress: observed.observations.deliveryProgress!.value!,
-            undeliveredOwner: null
+            undeliveredOwner: null,
+            dropped: null
         };
         expect(await first.commitDeliveryCompletion(completion)).toBe('committed');
         expect(await second.commitDeliveryCompletion(completion)).toBe('conflict');
@@ -124,7 +126,11 @@ describe('Postgres inbound ordered work recovery', () => {
         const refreshed = (await second.readBufferedRelease({ trackKey, seq: 1, nowMs: Date.now() }))!;
         expect(refreshed.observations).toEqual({
             ...observed.observations,
-            deliveryProgress: { trackKey, value: { completedThrough: 0, expireAtTimestamp: deadline } }
+            // A session keeps the progress as long as the delivery row it orders, one claim's lease past the deadline.
+            deliveryProgress: {
+                trackKey,
+                value: { completedThrough: 0, expireAtTimestamp: deadline + AL_INBOUND_WORK_LEASE_MS }
+            }
         });
         expect(
             await second.commitDeliveryCompletion({
@@ -133,18 +139,20 @@ describe('Postgres inbound ordered work recovery', () => {
                 readyThrough: original.completedThrough,
                 observedSlot: observed.snapshot,
                 observedProgress: original,
-                undeliveredOwner: null
+                undeliveredOwner: null,
+                dropped: null
             })
         ).toBe('committed');
         expect(await first.readBufferedRelease({ trackKey, seq: 1, nowMs: Date.now() })).toBeUndefined();
         const remaining = (await first.readBufferedRelease({ trackKey, seq: 2, nowMs: Date.now() }))!;
         expect(remaining.observations.deliveryProgress?.value).toEqual({
             completedThrough: 1,
-            expireAtTimestamp: deadline
+            expireAtTimestamp: deadline + AL_INBOUND_WORK_LEASE_MS
         });
     });
 
-    postgresIt('terminalizes a malformed predecessor, requests resynchronization and delivers unrelated work', async () => {
+    // A session cannot tell why a delivery ended for good, so it tells the copy in its place and goes on.
+    postgresIt('terminalizes a malformed predecessor, tells it unfinished and delivers the message after it and unrelated work', async () => {
         const [firstStores, secondStores] = await createStores();
         const first = firstStores.admissionStore;
         const second = secondStores.admissionStore;
@@ -164,7 +172,8 @@ describe('Postgres inbound ordered work recovery', () => {
             .not.toBeNull();
         const received: string[] = [];
         const controls: ALMessage[] = [];
-        const runtime = createRuntime(secondStores, received, controls);
+        const skips: string[] = [];
+        const runtime = createRuntime(secondStores, received, controls, skips);
         await runtime.ready();
         expect(await firstStores.workQueue.getItem(predecessor.key)).toMatchObject({
             status: EntityStatus.NON_RETRYABLE,
@@ -173,13 +182,12 @@ describe('Postgres inbound ordered work recovery', () => {
         const blocked = createMessage('blocked', 2);
         await runtime.admitIncomingMessage(blocked, SCOPED_WS_SOURCE);
         await runtime.admitIncomingMessage(createMessage('independent'), SCOPED_WS_SOURCE);
-        await expect.poll(() => received).toEqual(['independent']);
-        await expect.poll(() =>
-            controls.flatMap((message) => {
-                const parsed = parseALControlMessage(message);
-                return parsed?.type === 'nack' && parsed.payload.reason === 'resync-required' ? [parsed.payload.msgId] : [];
-            })
-        ).toContain(blocked.id.msgId);
+        await expect.poll(() => received.toSorted()).toEqual(['blocked', 'independent']);
+        expect(skips).toEqual(['delivery-unfinished 1-1']);
+        expect(controls.flatMap((message) => {
+            const parsed = parseALControlMessage(message);
+            return parsed?.type === 'nack' && parsed.payload.reason === 'resync-required' ? [parsed.payload.msgId] : [];
+        })).toEqual([]);
     });
 });
 
@@ -247,8 +255,9 @@ async function createStores(): Promise<readonly [ALInboundRuntimeStores, ALInbou
     ];
 }
 
-function createRuntime(stores: ALInboundRuntimeStores, received: string[], controls: ALMessage[] = []) {
+function createRuntime(stores: ALInboundRuntimeStores, received: string[], controls: ALMessage[] = [], skips: string[] = []) {
     const runtime = new ALInboundMessageRuntime({
+        appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         ...createDefaultALInboundRuntimeResources({
             selfPeerId: 'receiver',
             stores,
@@ -272,6 +281,9 @@ function createRuntime(stores: ALInboundRuntimeStores, received: string[], contr
         },
         sendControlMessages: async (messages) => {
             controls.push(...messages);
+        },
+        onOrderingSkip: (skip) => {
+            skips.push(`${skip.reason} ${skip.fromSeq}-${skip.throughSeq}`);
         },
         diagnostics: undefined
     });
@@ -318,6 +330,7 @@ async function admit(store: ALInboundAdmissionStore, message: ALMessage): Promis
                 facts,
                 canForward: false,
                 recordedParentPresent: true,
+                gapRenewalStretch: 1,
                 retriedCopyNextHopPeerIds: []
             })
         )

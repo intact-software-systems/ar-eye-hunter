@@ -7,10 +7,12 @@ import { NonRetryableException } from '../../../queuebox/resource-inbox/create-d
 import { EntityStatus, type ResourceEntry } from '../../../queuebox/ResourceEntry.ts';
 import { Either } from '../../../resilience/Either.ts';
 import { createDefaultBackgroundTimers } from '../../../resilience/timers.ts';
+import { toError } from '../../../resilience/to-error.ts';
 import { AL_VOLATILE_STORE_EVICTION_INTERVAL_MS } from '../../ALStoreRetention.ts';
 import { ALStorageReadiness } from '../../storage/al-storage-readiness.ts';
 import type { ALStorageRecoveryReporter } from '../../storage/al-storage-recovery-reporter.ts';
 import {
+    isALDurableWorkShared,
     toALDurableWorkLaneOwnership,
     type ALDurableWorkOwnership
 } from '../../work/al-durable-work-ownership.ts';
@@ -75,6 +77,10 @@ import {
     type ALInboundClaimedControlSend,
     type ALInboundWorkSelector
 } from '../read-al-inbound-work-selection.ts';
+import {
+    createALInboundConversationLook,
+    type ALInboundConversationLook
+} from '../session-conversation/al-session-conversation-look.ts';
 import type { ALInboundRotationPage } from './al-inbound-rotation-page.ts';
 import { toALInboundSuccessionResult } from './claim-al-inbound-ordered-successor.ts';
 import {
@@ -133,6 +139,8 @@ export class ALInboundStoreLane {
     private readonly controlAdmission: ALInboundControlAdmission;
     private readonly delivery: ALInboundAdmittedDelivery;
     private readonly gapRenewal: ALInboundGapRenewal;
+    /** A session's look at its conversations; none at the WS server, whose gaps keep their timers. */
+    private readonly conversationLook: ALInboundConversationLook;
     private readonly workSelector: ALInboundWorkSelector;
     private readonly work: ALWorkLoop<ALInboundOrderedDelivery.Position>;
     private readonly storageRecovery: ALStorageRecoveryReporter | undefined;
@@ -149,10 +157,21 @@ export class ALInboundStoreLane {
         this.dependencies = toALInboundLaneDependencies(input);
         const workPort = createALInboundLaneWorkPort(this.dependencies);
         const gapRenewalStretch = computeALGapRenewalStretch(input.runtime.random);
+        const { appHandOvers } = input.runtime;
+        this.conversationLook = createALInboundConversationLook({
+            ...this.dependencies,
+            appHandOvers,
+            listsEveryRound: () => isALDurableWorkShared(input.durableWorkOwnership)
+        });
         this.admission = new ALInboundMessageAdmission({ ...this.dependencies, workPort, gapRenewalStretch });
         this.gapRenewal = new ALInboundGapRenewal({ ...this.dependencies, workPort, stretch: gapRenewalStretch });
         this.controlAdmission = createALInboundLaneControlAdmission(this.dependencies, workPort);
-        this.delivery = new ALInboundAdmittedDelivery({ ...this.dependencies, lane: input.lane });
+        this.delivery = new ALInboundAdmittedDelivery({
+            ...this.dependencies,
+            lane: input.lane,
+            appHandOvers,
+            conversationLook: this.conversationLook
+        });
         const workType = toALInboundWorkType(input.stores.admissionStore.namespace, input.runtime.carrier);
         this.storageRecovery = input.stores.createStorageRecovery?.({
             name: input.runtime.carrier,
@@ -200,6 +219,7 @@ export class ALInboundStoreLane {
     async dispose(): Promise<void> {
         this.disposed = true;
         this.removeForeignCommitListener?.();
+        this.conversationLook.dispose();
         this.admission.dispose();
         const workDisposed = this.work.dispose();
         this.delivery.dispose();
@@ -212,6 +232,7 @@ export class ALInboundStoreLane {
 
     /** Another runtime of the session admitted to this lane's work type; inbound commits name no rows. */
     applyForeignCommit(): void {
+        this.conversationLook.forget();
         this.commitWork();
     }
 
@@ -356,17 +377,27 @@ export class ALInboundStoreLane {
      */
     private async selectInboundWork(port: ALWorkQueuePort, pageSize: number): Promise<ALWorkReadySelection> {
         this.evictWhenDue();
-        const selection = await this.workSelector.selectReady(port, pageSize);
+        const selection = await this.conversationLook.selectAfter(
+            () => this.workSelector.selectReady(port, pageSize),
+            () => this.commitWork()
+        );
         if (this.workSelector.isHeadReadPending()) {
             this.work.committed(AL_WORK_UNDESCRIBED_COMMIT);
         }
         return selection;
     }
 
-    /** Every engine pass probes, so an idle lane still sweeps its memory pair on its own round. */
+    /**
+     * Every engine pass probes, so an idle lane still sweeps its memory pair on its own round. A session's lane answers
+     * the earlier of its next work row and its next look.
+     */
     private async readNextReadyAtMs(port: ALWorkQueuePort, nowMs: number): Promise<number | undefined> {
         this.evictWhenDue();
-        return await this.readiness.readOpenedStore(() => this.workSelector.readNextReadyAtMs(port, nowMs), undefined);
+        return await this.readiness.readOpenedStore(
+            () =>
+                this.conversationLook.readNextReadyAtMs(() => this.workSelector.readNextReadyAtMs(port, nowMs), nowMs),
+            undefined
+        );
     }
 
     /** The memory pair has no eviction loop of its own: its round sweeps it, at most once per interval. */
@@ -482,7 +513,7 @@ export class ALInboundStoreLane {
         });
         let settled: ALWorkOutcome['status'] | undefined;
         try {
-            const result = await this.runInboundEffect(effect, evidence);
+            const result = await this.runInboundEffect(effect, claim, evidence);
             const outcome = toALWorkOutcome(result);
             this.recordClaimSettled({
                 claim,
@@ -556,6 +587,7 @@ export class ALInboundStoreLane {
      */
     private async runInboundEffect(
         effect: ALPersistedInboundEffect,
+        claim: ALWorkClaim,
         evidence: ALInboundAcknowledgementEvidence | undefined
     ): Promise<ALWorkClaimResult<ALInboundOrderedDelivery.Position>> {
         const payload = effect.payload;
@@ -577,7 +609,10 @@ export class ALInboundStoreLane {
             return await this.renewGap(effect, payload);
         }
         return toALInboundSuccessionResult(
-            await this.delivery.deliver(effect, this.workSelector.getDeliveryObservation(effect.effectId))
+            await this.delivery.deliver(effect, this.workSelector.getDeliveryObservation(effect.effectId), {
+                recovered: claim.recovered,
+                getLeaseUntilMs: () => Math.max(claim.leaseUntilMs, this.work.getClaimLeaseUntilMs(claim))
+            })
         );
     }
 
@@ -712,11 +747,18 @@ export class ALInboundStoreLane {
             readinessMemoryMs: AL_WORK_PROBE_EVERY_ROUND,
             selectReady: (port, pageSize) => this.selectInboundWork(port, pageSize),
             claimSuccessor: {
-                claim: (port, position) => this.workSelector.claimOrderedSuccessor(port, position),
+                claim: (port, position) => {
+                    this.conversationLook.noteDelivered(position);
+                    return this.workSelector.claimOrderedSuccessor(port, position);
+                },
                 untilBatchAgeMs: AL_INBOUND_HAND_ON_BATCH_AGE_MS
             },
             batchObservations: dependencies.diagnostics?.acknowledgementCapture?.batchObservations,
-            runClaim: (claim, batchStartedAtMs, defer) => this.runInboundClaim(claim, batchStartedAtMs, defer),
+            runClaim: (claim, batchStartedAtMs, defer) =>
+                this.runInboundClaim(claim, batchStartedAtMs, defer).catch((error) => {
+                    this.conversationLook.noteFailedRun(toError(error));
+                    throw error;
+                }),
             diagnostics: (event) => this.recordWorkDiagnostics(event),
             storageHealth: input.stores.storageHealth,
             durableOwnership: toALDurableWorkLaneOwnership(input.durableWorkOwnership, workType)

@@ -1,6 +1,5 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
-import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '../../../al-contracts/al-message-resource-limits.ts';
-import type { ALOrderingObservation, ALOrderingTrackSnapshot, ALSeqRange } from '../../../al-contracts/al-runtime.ts';
+import type { ALOrderingTrackSnapshot, ALSeqRange } from '../../../al-contracts/al-runtime.ts';
 import type { ALWorkOutcome, ALWorkQueuePort } from '../../work/al-work-queue-port.ts';
 import { recordALInboundOrderingPosition } from '../admission/record-al-inbound-ordering-position.ts';
 import type { ALOrderingObserver } from '../admission/resolve-al-ordering-observer-role.ts';
@@ -12,18 +11,16 @@ import type {
     ALInboundPlanner
 } from '../al-inbound-admission-store.ts';
 import { toALInboundMessageReference } from '../al-inbound-canonical-message.ts';
-import { shouldRetryALInboundDelivery, type ALInboundEffectIntent } from '../al-inbound-effect-intent.ts';
+import { shouldRetryALInboundDelivery } from '../al-inbound-effect-intent.ts';
 import type { ALInboundMessageRuntime } from '../al-inbound-message-runtime.ts';
 import { computeALInboundStoredPlanningObservations } from '../al-inbound-planner-snapshot.ts';
 import type { ALInboundRuntimeDiagnosticsSink } from '../al-inbound-runtime-diagnostics.ts';
 import {
     computeALInboundWorkEntry,
-    toALInboundEffectId,
     type ALInboundDurableEffectWrite,
     type ALPersistedInboundEffect
 } from '../al-inbound-work-entry.ts';
 import {
-    prepareALInboundDurableEffect,
     readALInboundEffectFacts,
     type ALInboundEffectFacts,
     type ALInboundEffectPreparationDependencies
@@ -33,6 +30,11 @@ import {
     signALInboundReceiptEffects,
     type ALInboundReceiptProofs
 } from '../receipt-proof/sign-al-inbound-receipt-controls.ts';
+import {
+    computeALInboundGapAskWrites,
+    readALInboundGapAskRelayHops,
+    resolveALInboundGapAskPeerId
+} from './al-inbound-gap-ask.ts';
 import {
     computeALGapRenewalDelayMs,
     computeALInboundStillMissingRanges,
@@ -115,6 +117,10 @@ export class ALInboundGapRenewal {
         payload: ALInboundGapRenewalEffect
     ): Promise<ALInboundGapRenewal.Result> {
         const { admissionStore, clock, effectPreparation, workPort, receiptProofs, diagnostics } = this.dependencies;
+        // A session's gaps carry their own times in its conversation's record: a timer the version before armed ends.
+        if (this.dependencies.orderingObserver === 'addressed') {
+            return NOTHING_RENEWED;
+        }
         const nowMs = clock.nowMs();
         const position = await admissionStore.readOrderingSnapshot(payload.trackKey, nowMs);
         const missingRanges = computeALInboundStillMissingRanges(payload.range, position);
@@ -122,7 +128,11 @@ export class ALInboundGapRenewal {
             return NOTHING_RENEWED;
         }
         const revealing = (await admissionStore.readDeliverySurface(payload.message, nowMs))?.msg;
-        const facts = readALInboundEffectFacts(nowMs, effectPreparation, () => this.readRelayHops(revealing));
+        const facts = readALInboundEffectFacts(
+            nowMs,
+            effectPreparation,
+            () => readALInboundGapAskRelayHops(revealing, this.dependencies.readGapNackRelayHops)
+        );
         const lastTimer =
             computeALGapRenewalDelayMs(payload.requestNumber + 1, this.dependencies.stretch) === undefined;
         if (lastTimer && payload.heldStart && position.lastContiguousSeq === 0) {
@@ -131,7 +141,12 @@ export class ALInboundGapRenewal {
                 return ended;
             }
         }
-        const toPeerId = this.resolveRenewalPeerId(payload, revealing);
+        const toPeerId = resolveALInboundGapAskPeerId({
+            recordedPeerId: payload.toPeerId,
+            revealing,
+            readUpstreamPeerId: this.dependencies.readUpstreamPeerId,
+            isRoutedPeerReady: this.dependencies.isRoutedPeerReady
+        });
         const rows = await signALInboundReceiptEffects(
             this.computeRenewalWrites({ effect, payload, position, missingRanges, facts, toPeerId }),
             {
@@ -148,30 +163,6 @@ export class ALInboundGapRenewal {
     }
 
     /**
-     * The origin itself once the accepted layout links this peer to it, since a direct link is always served; else the
-     * recorded peer while this lane still routes over it, so a reshape's overlap asks the relay that still forwards;
-     * once it is gone the track's upstream peer, and with none resolvable the recorded peer again.
-     */
-    private resolveRenewalPeerId(payload: ALInboundGapRenewalEffect, revealing: ALMessage | undefined): string {
-        const { isRoutedPeerReady, readUpstreamPeerId } = this.dependencies;
-        if (revealing === undefined) {
-            return payload.toPeerId;
-        }
-        const upstreamPeerId = readUpstreamPeerId(revealing);
-        if (upstreamPeerId !== revealing.id.senderId && isRoutedPeerReady(revealing, payload.toPeerId)) {
-            return payload.toPeerId;
-        }
-        return upstreamPeerId ?? payload.toPeerId;
-    }
-
-    /** Read again at every renewal, since the room's sessions change; with the revealing message gone, the wire limit. */
-    private readRelayHops(revealing: ALMessage | undefined): number {
-        return revealing === undefined
-            ? AL_GAP_NACK_RELAY_HOP_LIMIT
-            : this.dependencies.readGapNackRelayHops(revealing, []);
-    }
-
-    /**
      * Ends the bounded hold from the track alone, read by its key: with no live copy the track passes its buffered
      * sequences; otherwise the end reads the lowest live copy's admission surface and enters there. A commit refused as
      * a conflict or for an expired copy runs the timer again. `undefined` when the track keeps today's behaviour, so the
@@ -184,6 +175,7 @@ export class ALInboundGapRenewal {
         const { trackKey, message } = payload;
         const track = await this.dependencies.admissionStore.readOrderingTrack({
             trackKey,
+            orderingObserver: this.dependencies.orderingObserver,
             message,
             nowMs: facts.observedAtEpochMs
         });
@@ -263,7 +255,6 @@ export class ALInboundGapRenewal {
             trackKey: payload.trackKey,
             heldStart: payload.heldStart,
             selfPeerId: this.dependencies.effectPreparation.selfPeerId,
-            observer: this.dependencies.orderingObserver,
             snapshot: ordering?.snapshot,
             live: ordering?.buffered ?? [],
             nowMs: read.nowMs,
@@ -277,87 +268,41 @@ export class ALInboundGapRenewal {
         return status === 'committed' ? HELD_END_COMMITTED : HELD_ENTRY_RETRIED;
     }
 
-    /** The NACK and the repair request, built as an admission builds its own, and the next number's timer. */
+    /** The NACK and the repair request (`computeALInboundGapAskWrites`), and the next number's timer. */
     private computeRenewalWrites(run: ALInboundGapRenewalRun): readonly ALInboundDurableEffectWrite[] {
-        const { payload, facts } = run;
+        const { effect, payload, facts } = run;
         const nextDelayMs = computeALGapRenewalDelayMs(payload.requestNumber + 1, this.dependencies.stretch);
         const successor: ALInboundGapRenewalEffect = { ...payload, requestNumber: payload.requestNumber + 1 };
         return [
-            this.computeControlWrite(run, 'nack', 0),
-            this.computeControlWrite(run, 'repair', 1),
+            ...computeALInboundGapAskWrites({
+                namespace: this.dependencies.admissionStore.namespace,
+                trackKey: payload.trackKey,
+                range: payload.range,
+                missingRanges: run.missingRanges,
+                lastContiguousSeq: run.position.lastContiguousSeq,
+                requestNumber: payload.requestNumber,
+                message: payload.message,
+                traceId: payload.traceId,
+                toPeerId: run.toPeerId,
+                signsForRecipient: payload.signsForRecipient,
+                carrier: effect.carrier,
+                expireAtTimestamp: effect.expireAtTimestamp,
+                facts
+            }),
             ...(nextDelayMs === undefined ? [] : [
                 toALInboundWorkEntryDueAt(
-                    this.computeWrite(run, toALInboundGapRenewalEffectId(successor), successor, false),
+                    computeALInboundWorkEntry({
+                        namespace: this.dependencies.admissionStore.namespace,
+                        effectId: toALInboundGapRenewalEffectId(successor),
+                        payload: successor,
+                        observedAtMs: facts.observedAtEpochMs,
+                        expireAtTimestamp: effect.expireAtTimestamp,
+                        carrier: effect.carrier,
+                        signsForRecipient: false
+                    }),
                     facts.observedAtEpochMs + nextDelayMs
                 )
             ])
         ];
     }
-
-    private computeControlWrite(
-        run: ALInboundGapRenewalRun,
-        type: 'nack' | 'repair',
-        index: number
-    ): ALInboundDurableEffectWrite {
-        const { effect, payload, facts, toPeerId } = run;
-        const { message, range, requestNumber } = payload;
-        const control = prepareALInboundDurableEffect({
-            payload: toRenewalIntent(run, type),
-            facts,
-            traceId: payload.traceId,
-            originPeerId: message.senderId,
-            index,
-            carrier: effect.carrier
-        });
-        const effectId = toALInboundEffectId([
-            type,
-            message.senderId,
-            message.msgId,
-            toPeerId,
-            'renewal',
-            range.from,
-            range.to,
-            requestNumber
-        ]);
-        return this.computeWrite(run, effectId, control, type === 'nack' && payload.signsForRecipient);
-    }
-
-    private computeWrite(
-        run: ALInboundGapRenewalRun,
-        effectId: string,
-        payload: ALInboundDurableEffectWrite['payload'],
-        signsForRecipient: boolean
-    ): ALInboundDurableEffectWrite {
-        return computeALInboundWorkEntry({
-            namespace: this.dependencies.admissionStore.namespace,
-            effectId,
-            payload,
-            observedAtMs: run.facts.observedAtEpochMs,
-            expireAtTimestamp: run.effect.expireAtTimestamp,
-            carrier: run.effect.carrier,
-            signsForRecipient
-        });
-    }
-}
-
-/** A renewal names the arrival the timer records, the track's next expected sequence and only what is missing. */
-function toRenewalIntent(run: ALInboundGapRenewalRun, type: 'nack' | 'repair'): ALInboundEffectIntent['payload'] {
-    const { payload, position, missingRanges, toPeerId } = run;
-    const ordering: ALOrderingObservation = {
-        status: 'gap',
-        trackKey: payload.trackKey,
-        expectedSeq: position.lastContiguousSeq + 1,
-        lastContiguousSeq: position.lastContiguousSeq,
-        missingRanges,
-        releasableSeqs: []
-    };
-    const request = {
-        toPeerId,
-        msgId: payload.message.msgId,
-        ordering,
-        gapRequestNumber: payload.requestNumber
-    };
-    return type === 'nack'
-        ? { kind: 'send-nack', reason: 'gap', ...request }
-        : { kind: 'send-repair', reason: 'missing-seq', ...request };
 }

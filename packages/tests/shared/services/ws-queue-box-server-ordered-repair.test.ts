@@ -14,6 +14,7 @@ import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts'
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { computeALOrderingObservation } from '@shared/alm/compute-al-ordering-observation.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import type { ALSessionConversation } from '@shared/alm/inbound/session-conversation/al-session-conversation.ts';
 import { toALOutboundOrderingMessageKey } from '@shared/alm/outbound/admission/al-outbound-ordering-track-keys.ts';
 import type { ALOutboundRuntimeDiagnosticsEvent, ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { createInMemoryALReceiptRecordStores } from '@shared/alm/receipt-record/al-receipt-record-stores.ts';
@@ -872,8 +873,20 @@ function readCopy(socket: SimulatedWebSocket, msgId: string): ALMessage {
 /** What a WS client holding `lastContiguousSeq` on the copy's track observes, by the inbound ordering rule. */
 function observeAtMember(message: ALMessage, selfPeerId: string, lastContiguousSeq: number) {
     const nowMs = Date.now();
+    // A session's record with no gap open.
+    const snapshot: ALSessionConversation = {
+        lastContiguousSeq,
+        bufferedSeqs: [],
+        updatedAtMs: nowMs,
+        gaps: [],
+        orderingKey: 'conversation',
+        senderId: 'sender',
+        epoch: 0,
+        arrived: [],
+        notices: []
+    };
     return computeALOrderingObservation({
-        snapshot: { lastContiguousSeq, bufferedSeqs: [], updatedAtMs: nowMs },
+        snapshot,
         msg: message,
         nowMs,
         trackTtlMs: 60_000,
@@ -882,6 +895,8 @@ function observeAtMember(message: ALMessage, selfPeerId: string, lastContiguousS
         observer: 'addressed',
         selfPeerId,
         bufferedPriorSeqs: {},
+        liveHeldWaitedSeqs: {},
+        sessionCopy: { completedThrough: 0, broken: null, stored: false, expiresAtMs: Number.MAX_SAFE_INTEGER, carrier: 'ws' },
         evictedTrack: false,
         latestWins: false,
         repairsGaps: true

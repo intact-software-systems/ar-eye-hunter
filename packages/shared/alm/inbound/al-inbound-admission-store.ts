@@ -5,12 +5,10 @@ import type {
     ALMessagePlanningObservations,
     ALStoreDurability
 } from '../../al-contracts/al-policy.ts';
-import type {
-    ALOrderingTrackSnapshot,
-    ALReadyable,
-    ALSeqRange
-} from '../../al-contracts/al-runtime.ts';
-import { isALOrderingSnapshotLive, toALOrderingTrackKey } from '../../al-contracts/al-runtime.ts';
+import type { ALOrderingTrackSnapshot, ALReadyable, ALSeqRange } from '../../al-contracts/al-runtime.ts';
+import { toALOrderingTrackKey } from '../../al-contracts/al-runtime.ts';
+import type { Unsubscribe } from '../../cache/RepositoryInterfaces.ts';
+import { SynchronousNotifications } from '../../cache/synchronous-notifications.ts';
 import {
     PersistenceWriteExpiredError,
     requireLivePersistenceWrite
@@ -34,22 +32,15 @@ import {
     type ALReplacementSupersedenceValue,
     type ALSupersedenceAcceptance
 } from '../compute-al-supersedence-observation.ts';
-import { ALInboundDeliveredMarkerIndex } from './admission/al-inbound-delivered-marker-index.ts';
 import {
     computeALInboundDeliveryCompletionMutations,
-    toALInboundDeliveredMarkers,
     type ALInboundDeliveryCompletion
 } from './admission/al-inbound-delivery-progress.ts';
-import { readALInboundOrderingTrackEvicted } from './admission/al-inbound-evicted-ordering-tracks.ts';
-import {
-    evictALInboundDeliveredMarkersPastCap,
-    type ALInboundDeliveredMarkersReport
-} from './admission/evict-al-inbound-delivered-markers-past-cap.ts';
-import {
-    evictALInboundOrderingTracksPastCap,
-    type ALInboundOrderingTracksReport
-} from './admission/evict-al-inbound-ordering-tracks-past-cap.ts';
+import { ALInboundStoreCaps } from './admission/al-inbound-store-caps.ts';
+import type { ALInboundDeliveredMarkersReport } from './admission/evict-al-inbound-delivered-markers-past-cap.ts';
+import type { ALInboundOrderingTracksReport } from './admission/evict-al-inbound-ordering-tracks-past-cap.ts';
 import type { ALOrderingObserver } from './admission/resolve-al-ordering-observer-role.ts';
+import type { ALInboundProgressMoves } from './admission/validate-al-inbound-admission-mutation.ts';
 import { validateALInboundCommitBundle } from './admission/validate-al-inbound-commit-bundle.ts';
 import { writeALInboundMessageOwnerUndelivered } from './admission/write-al-inbound-message-owner-undelivered.ts';
 import {
@@ -102,6 +93,21 @@ import {
     type ALInboundLiveIdMarker,
     type ALInboundLiveIdMarkerRead
 } from './lane/al-inbound-live-id-marker.ts';
+import {
+    decodeALInboundOrderingRecord,
+    readALSessionConversationListings,
+    readALSessionNoticedRecord,
+    toALSessionWrittenConversations,
+    writeALSessionBrokenConversation,
+    type ALSessionConversationChange,
+    type ALSessionConversationList,
+    type ALSessionConversationStore
+} from './session-conversation/al-session-conversation-read.ts';
+import { isALSessionBrokenConversation } from './session-conversation/al-session-conversation.ts';
+import {
+    computeALOrderingRecordEndMs,
+    isALOrderingRecordLive
+} from './session-conversation/is-al-ordering-record-live.ts';
 
 export interface ALInboundMessageOwner {
     readonly msgId: string;
@@ -179,6 +185,10 @@ export interface ALInboundAdmissionObservations {
             snapshot: ALOrderingTrackSnapshot | undefined;
             buffered: readonly ALInboundResolvedDeliverySnapshot[];
             evicted: boolean;
+            /** Who reads the track: at the WS server (`every-track`) a record that does not decode throws. */
+            orderingObserver: ALOrderingObserver;
+            /** At a session: whether the track's record does not decode, and is to be dropped. */
+            unreadable: boolean;
         }>
         | undefined;
     readonly buffered: ALInboundResolvedDeliverySnapshot | undefined;
@@ -238,7 +248,6 @@ export interface ALInboundAdmissionRead extends ALInboundPlannerSnapshot {
     readonly namespace: string;
     readonly bufferedSnapshots: readonly ALInboundResolvedDeliverySnapshot[];
     readonly fromPeerId: string;
-    readonly source: ALInboundMessageRuntime.Source;
     readonly observations: ALInboundAdmissionObservations;
     readonly pendingAck?: ALPendingAckSnapshot;
     readonly acks: readonly ALAckPayload[];
@@ -256,6 +265,7 @@ export interface ReadALInboundBufferedReleaseInput {
 
 export interface ReadALInboundOrderingTrackInput {
     readonly trackKey: string;
+    readonly orderingObserver: ALOrderingObserver;
     /** The message a commit from this read concerns, whose rows its guard reads: it need not be held any more. */
     readonly message: ALInboundMessageReference;
     readonly nowMs: number;
@@ -481,7 +491,7 @@ export interface CreateALInboundAdmissionStoreInput {
     readonly reportDeliveredMarkers?: ALInboundDeliveredMarkersReport;
 }
 
-export interface ALInboundAdmissionStore extends ALReadyable {
+export interface ALInboundAdmissionStore extends ALReadyable, ALSessionConversationStore {
     readonly namespace: string;
     readonly retention: NormalizedALRuntimeStoreRetentionConfig;
     /** How long the store keeps an ordering track after its last message. */
@@ -579,7 +589,7 @@ export namespace ProviderBackedALInboundAdmissionStore {
         readonly dedup?: Readonly<{ key: string; }>;
         readonly claim?: Readonly<{ key: string; }>;
         readonly supersedence?: Readonly<{ key?: string; }>;
-        readonly ordering?: Readonly<{ trackKey: string; }>;
+        readonly ordering?: Readonly<{ trackKey: string; orderingObserver: ALOrderingObserver; }>;
         readonly buffered?: Readonly<{ trackKey: string; seq: number; }>;
         readonly deliveryProgress?: Readonly<{ trackKey: string; }>;
         readonly storedMessage?: ALInboundStoredMessageRetention;
@@ -599,6 +609,16 @@ export namespace ProviderBackedALInboundAdmissionStore {
         readonly buffered: readonly ALInboundResolvedDeliverySnapshot[];
         /** Whether the cap evicted the track's snapshot; read only for a track with no live snapshot. */
         readonly evicted: boolean;
+        readonly orderingObserver: ALOrderingObserver;
+        /** At a session: whether the track's record does not decode, its snapshot then none. */
+        readonly unreadable: boolean;
+    }
+
+    export interface OrderingStateInput {
+        readonly trackKey: string | undefined;
+        readonly nowMs: number;
+        /** A record that does not decode throws where the observer is `every-track`; a session observes it. */
+        readonly orderingObserver: ALOrderingObserver;
     }
 
     export interface Dependencies {
@@ -625,22 +645,18 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
     private readonly backend: ALAdmissionWorkBackend;
     private readonly effects: ALInboundDurableEffectStore;
     private readonly nowMs: () => number;
-    private readonly maxOrderingTracks: number | undefined;
-    private readonly reportOrderingTracks: ALInboundOrderingTracksReport | undefined;
-    private readonly maxDeliveredMarkers: number | undefined;
-    private readonly reportDeliveredMarkers: ALInboundDeliveredMarkersReport | undefined;
-    /** Absent for a store without a marker cap. */
-    private readonly deliveredMarkers: ALInboundDeliveredMarkerIndex | undefined;
+    private readonly caps: ALInboundStoreCaps;
+    private readonly conversationChanges = new SynchronousNotifications<ALSessionConversationChange>((error) =>
+        console.error('Conversation change listener failed', error)
+    );
 
     constructor(input: ProviderBackedALInboundAdmissionStore.Dependencies) {
         this.namespace = input.namespace;
-        this.maxOrderingTracks = input.maxOrderingTracks;
-        this.reportOrderingTracks = input.reportOrderingTracks;
-        this.maxDeliveredMarkers = input.maxDeliveredMarkers;
-        this.reportDeliveredMarkers = input.reportDeliveredMarkers;
-        this.deliveredMarkers = input.maxDeliveredMarkers === undefined
-            ? undefined
-            : new ALInboundDeliveredMarkerIndex();
+        this.caps = new ALInboundStoreCaps({
+            ...input,
+            orderingPrefix: this.toOrderingPrefix(),
+            deliveredPrefix: this.toDeliveredPrefix()
+        });
         this.orderingTrackTtlMs = input.orderingTrackTtlMs;
         this.supersedenceTrackTtlMs = input.supersedenceTrackTtlMs;
         this.retention = input.retention;
@@ -664,7 +680,11 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
             const messageOwner = await readALInboundMessageOwner(rows);
             const dedupExpiresAt = await session.read(this.toDedupKey(prePlan.dedupKey), decodeALAdmissionNumber);
             const claim = await this.readClaim(session, toALInboundClaimKey(input));
-            const ordering = await this.readOrderingState(session, toALOrderingTrackKey(msg), input.nowMs);
+            const ordering = await this.readOrderingState(session, {
+                trackKey: toALOrderingTrackKey(msg),
+                nowMs: input.nowMs,
+                orderingObserver: input.orderingObserver
+            });
             const supersedence = await this.readSupersedenceState(session, {
                 senderId: msg.id.senderId,
                 key: prePlan.supersedence.key,
@@ -705,7 +725,7 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         const rows = {
             msgId: message.msgId,
             senderId: message.senderId,
-            ordering: { trackKey },
+            ordering: { trackKey, orderingObserver: input.orderingObserver },
             deliveryProgress: { trackKey }
         };
         return await this.backend.readWithin(async (session) => ({
@@ -717,22 +737,20 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
 
     private async readOrderingState(
         database: Pick<ALAdmissionBackend, 'read' | 'list'>,
-        trackKey: string | undefined,
-        nowMs: number
+        input: ProviderBackedALInboundAdmissionStore.OrderingStateInput
     ): Promise<ProviderBackedALInboundAdmissionStore.OrderingRead> {
+        const { trackKey, nowMs, orderingObserver } = input;
         if (trackKey === undefined) {
-            return { trackKey, snapshot: undefined, buffered: [], evicted: false };
+            return { trackKey, orderingObserver, snapshot: undefined, buffered: [], evicted: false, unreadable: false };
         }
-        const snapshot = await database.read(this.toOrderingKey(trackKey), decodeALInboundOrderingSnapshot);
-        // A store without a cap evicts nothing, so it reads no row; a live snapshot was never evicted.
-        const evicted = !isALOrderingSnapshotLive(snapshot, this.orderingTrackTtlMs, nowMs) &&
-            this.maxOrderingTracks !== undefined &&
-            await readALInboundOrderingTrackEvicted({
-                database,
-                key: this.toEvictedOrderingTracksKey(),
-                trackKey,
-                nowMs
-            });
+        // The WS server keeps a record it cannot read and refuses each copy on its track; a session drops it.
+        const key = this.toOrderingKey(trackKey);
+        const throws = orderingObserver === 'every-track';
+        const record = throws ? undefined : await database.read(key, decodeALInboundOrderingRecord);
+        const snapshot = throws ? await database.read(key, decodeALInboundTrackedSnapshot) : record?.right;
+        // A live snapshot was never evicted.
+        const evicted = !isALOrderingRecordLive(snapshot, this.orderingTrackTtlMs, nowMs) &&
+            this.caps.hasOrderingTrackCap() && await this.caps.readTrackEvicted(database, trackKey, nowMs);
         const prefix = toALInboundBufferedTrackPrefix(this.namespace, trackKey);
         const stored = await database.list(
             prefix,
@@ -749,7 +767,14 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
             )
         );
         const buffered = resolved.filter((snapshot) => snapshot !== undefined);
-        return { trackKey, snapshot, buffered: buffered.sort((left, right) => left.seq - right.seq), evicted };
+        return {
+            trackKey,
+            orderingObserver,
+            snapshot,
+            buffered: buffered.sort((left, right) => left.seq - right.seq),
+            evicted,
+            unreadable: record?.left !== undefined
+        };
     }
 
     /** The session holding the exclusive claim on `claimKey`, read beside the dedup key and guarded at the commit. */
@@ -843,7 +868,7 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         const snapshot = await this.backend.readWithin((session) =>
             session.read(this.toOrderingKey(trackKey), decodeALInboundOrderingSnapshot)
         );
-        return isALOrderingSnapshotLive(snapshot, this.orderingTrackTtlMs, nowMs) ? snapshot : undefined;
+        return isALOrderingRecordLive(snapshot, this.orderingTrackTtlMs, nowMs) ? snapshot : undefined;
     }
 
     private async readDeliveryProgress(
@@ -900,86 +925,84 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         if (written === 'conflict') {
             return 'conflict';
         }
-        this.recordDeliveredMarkers(written);
+        this.caps.recordDeliveredMarkers(written);
+        this.publishConversationChange(written, []);
         return 'committed';
+    }
+
+    onConversationsChanged(listener: (change: ALSessionConversationChange) => void): Unsubscribe {
+        return this.conversationChanges.subscribe(listener);
+    }
+
+    private publishConversationChange(
+        mutations: readonly ALInboundAdmissionMutation[],
+        removedTrackKeys: readonly string[]
+    ): void {
+        const written = toALSessionWrittenConversations(mutations);
+        this.conversationChanges.capture([{ written, removedTrackKeys }]).publish();
     }
 
     private async writeDeliveryCompletion(
         transaction: ALAdmissionWorkWriteContext,
         completion: ALInboundDeliveryCompletion
     ): Promise<readonly ALInboundAdmissionMutation[]> {
-        const mutations = computeALInboundDeliveryCompletionMutations(
-            completion,
-            await this.readBufferedMessage(transaction, completion.trackKey, completion.seq),
-            (await this.readDeliveryProgress(transaction, completion.trackKey))?.value
-        ).fold(rejectALInboundDeliveryCompletion, (computed) => computed);
+        const mutations = computeALInboundDeliveryCompletionMutations(completion, {
+            slot: await this.readBufferedMessage(transaction, completion.trackKey, completion.seq),
+            progress: (await this.readDeliveryProgress(transaction, completion.trackKey))?.value,
+            record: await readALSessionNoticedRecord(transaction, this.toOrderingKey(completion.trackKey), completion)
+        }).fold(rejectALInboundDeliveryCompletion, (computed) => computed);
         for (const mutation of mutations) {
             await this.applyMutation(transaction, mutation);
         }
         return mutations;
     }
 
-    async commitBundle(
-        bundle: ALInboundCommitBundle
-    ): Promise<'committed' | 'conflict' | 'expired'> {
+    commitBundle(bundle: ALInboundCommitBundle): Promise<'committed' | 'conflict' | 'expired'> {
+        return this.commitValidated(bundle, 'witnessed');
+    }
+
+    commitConversationStep(step: ALInboundCommitBundle): Promise<'committed' | 'conflict' | 'expired'> {
+        return this.commitValidated(step, 'passed');
+    }
+
+    private async commitValidated(bundle: ALInboundCommitBundle, progressMoves: ALInboundProgressMoves) {
         if (bundle.mutations.length === 0 && bundle.durableEffects.length === 0) {
             return 'committed';
         }
-        const validated = validateALInboundCommitBundle(bundle, this.namespace);
+        const validated = validateALInboundCommitBundle(bundle, this.namespace, progressMoves);
         if (validated.left) {
             throw new TypeError(validated.left.message);
         }
-
         const status = await this.writeConditionally(
-            (transaction) => this.writeCommitBundle(transaction, validated.right!),
+            (transaction) => this.writeCommitBundle(transaction, bundle),
             bundle.admissionExpiresAtMs
         );
         if (status === 'committed') {
-            await this.evictPastCaps(bundle);
+            // Told after the caps' pass, as the bundle's own caller learns its commit.
+            this.publishConversationChange(bundle.mutations, await this.caps.evictPastCaps(bundle));
         }
         return status;
     }
 
-    /** Only a bundle that opens a track or writes its track's first marker can take the store past a cap. */
-    private async evictPastCaps(bundle: ALInboundCommitBundle): Promise<void> {
-        if (this.maxOrderingTracks !== undefined && opensALInboundOrderingTrack(bundle)) {
-            await evictALInboundOrderingTracksPastCap({
-                backend: this.backend,
-                orderingPrefix: this.toOrderingPrefix(),
-                evictedTracksKey: this.toEvictedOrderingTracksKey(),
-                maxTracks: this.maxOrderingTracks,
-                orderingTrackTtlMs: this.orderingTrackTtlMs,
-                nowMs: this.nowMs(),
-                report: this.reportOrderingTracks
-            });
-        }
-        if (this.deliveredMarkers !== undefined && this.maxDeliveredMarkers !== undefined) {
-            await this.evictDeliveredMarkersPastCap(bundle, this.deliveredMarkers, this.maxDeliveredMarkers);
-        }
+    async listConversations(nowMs: number): Promise<ALSessionConversationList> {
+        const input = { prefix: this.toOrderingPrefix(), orderingTrackTtlMs: this.orderingTrackTtlMs, nowMs };
+        return await readALSessionConversationListings(this.backend, input);
     }
 
-    /** Every committed marker write reaches the index; only a track's first marker runs the pass. */
-    private async evictDeliveredMarkersPastCap(
-        bundle: ALInboundCommitBundle,
-        index: ALInboundDeliveredMarkerIndex,
-        maxMarkers: number
-    ): Promise<void> {
-        this.recordDeliveredMarkers(bundle.mutations);
-        if (writesALInboundFirstDeliveredMarker(bundle)) {
-            await evictALInboundDeliveredMarkersPastCap({
-                backend: this.backend,
-                deliveredPrefix: this.toDeliveredPrefix(),
-                namespace: this.namespace,
-                index,
-                maxMarkers,
-                nowMs: this.nowMs(),
-                report: this.reportDeliveredMarkers
-            });
-        }
-    }
-
-    private recordDeliveredMarkers(mutations: readonly ALInboundAdmissionMutation[]): void {
-        toALInboundDeliveredMarkers(mutations).forEach((marker) => this.deliveredMarkers?.record(marker));
+    async writeBrokenConversation(trackKey: string, nowMs: number): Promise<'committed' | 'conflict'> {
+        const input = {
+            trackKey,
+            namespace: this.namespace,
+            recordKey: this.toOrderingKey(trackKey),
+            progressKey: `${this.toDeliveredPrefix()}${trackKey}`,
+            orderingTrackTtlMs: this.orderingTrackTtlMs,
+            nowMs
+        };
+        const written = await this.writeUnlessConflicted(
+            async (transaction) => await writeALSessionBrokenConversation(transaction, input),
+            null
+        );
+        return written === 'conflict' ? written : 'committed';
     }
 
     async readDeliveredMarkerCount(nowMs: number): Promise<number> {
@@ -1066,7 +1089,11 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
             },
             claim: await this.readClaim(database, rows.claim?.key),
             ordering: ordering && {
-                ...await this.readOrderingState(database, ordering.trackKey, nowMs),
+                ...await this.readOrderingState(database, {
+                    trackKey: ordering.trackKey,
+                    nowMs,
+                    orderingObserver: ordering.orderingObserver
+                }),
                 trackKey: ordering.trackKey
             },
             buffered: buffered && await this.readBufferedMessage(database, buffered.trackKey, buffered.seq),
@@ -1126,7 +1153,7 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
                 return await tx.set(
                     this.toOrderingKey(mutation.trackKey),
                     mutation.snapshot,
-                    mutation.snapshot.updatedAtMs + this.orderingTrackTtlMs
+                    computeALOrderingRecordEndMs(mutation.snapshot, this.orderingTrackTtlMs)
                 );
             case 'set-supersedence-latest':
                 return await tx.set(
@@ -1230,11 +1257,6 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         return `${this.toOrderingPrefix()}${trackKey}`;
     }
 
-    /** Beside the ordering prefix, not under it: the eviction pass lists that prefix as snapshots. */
-    private toEvictedOrderingTracksKey(): string {
-        return `${this.namespace}:ordering-evicted`;
-    }
-
     private toDeliveredPrefix(): string {
         return `${this.namespace}:delivered:`;
     }
@@ -1244,21 +1266,18 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
     }
 }
 
+/** The WS server's position: a broken record is a session's alone, so one here is corrupt. */
+function decodeALInboundTrackedSnapshot(value: unknown): ALOrderingTrackSnapshot {
+    const snapshot = decodeALInboundOrderingSnapshot(value);
+    if (isALSessionBrokenConversation(snapshot)) {
+        throw new TypeError('A broken conversation record is a session\'s, never the WS server\'s');
+    }
+    return snapshot;
+}
+
 /** A guard that lost aborts the completion's transaction, which then writes nothing. */
 function rejectALInboundDeliveryCompletion(conflict: 'conflict'): never {
     throw new ALAdmissionBackendConflictError(`Inbound delivery completion ${conflict}: its position or slot moved`);
-}
-
-/** A bundle that writes the first snapshot of its track: the only commit that can take the store past its cap. */
-function opensALInboundOrderingTrack(bundle: ALInboundCommitBundle): boolean {
-    return bundle.observations.ordering?.snapshot === undefined &&
-        bundle.mutations.some((mutation) => mutation.kind === 'set-ordering');
-}
-
-/** A bundle that writes a marker its track did not hold: the only commit that can take the markers past their cap. */
-function writesALInboundFirstDeliveredMarker(bundle: ALInboundCommitBundle): boolean {
-    return bundle.observations.deliveryProgress?.value === undefined &&
-        bundle.mutations.some((mutation) => mutation.kind === 'set-delivery-progress');
 }
 
 /**

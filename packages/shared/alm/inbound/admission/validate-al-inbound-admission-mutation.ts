@@ -5,18 +5,27 @@ import type {
 } from '../al-inbound-admission-store.ts';
 import { decodeALInboundDeliveryProgress } from '../al-inbound-ordering-validation.ts';
 import { decodeALInboundControlOwnerIndex, decodeALInboundSource } from '../al-inbound-source-validation.ts';
+import { isALSessionPassedProgressStep } from '../session-conversation/al-session-conversation.ts';
 import {
     computeALInboundWitnessedCompletedThrough,
     isALInboundDeliveryReaching
 } from './al-inbound-delivery-progress.ts';
 
+/**
+ * How a bundle may move its track's delivery progress. `witnessed`: as an admission or a delivery does, only past the
+ * copies it witnessed. `passed`: as a session's look does once it told its app it skipped sequences no copy of which is
+ * ever witnessed: to the last notice it removes, never back.
+ */
+export type ALInboundProgressMoves = 'witnessed' | 'passed';
+
 /** Every reason one mutation may not be committed, in the order the bundle rejects them. */
 export function validateALInboundAdmissionMutation(
     mutation: ALInboundAdmissionMutation,
-    bundle: ALInboundCommitBundle
+    bundle: ALInboundCommitBundle,
+    progressMoves: ALInboundProgressMoves
 ): readonly string[] {
     const issues: string[] = [];
-    if (!matchesOriginalObservation(mutation, bundle)) {
+    if (!matchesOriginalObservation(mutation, bundle, progressMoves)) {
         issues.push('Inbound admission candidate writes outside its original observations');
     }
     if ('expireAtTimestamp' in mutation && !Number.isSafeInteger(mutation.expireAtTimestamp)) {
@@ -70,7 +79,11 @@ export function validateALInboundAdmissionMutation(
     return issues;
 }
 
-function matchesOriginalObservation(mutation: ALInboundAdmissionMutation, bundle: ALInboundCommitBundle): boolean {
+function matchesOriginalObservation(
+    mutation: ALInboundAdmissionMutation,
+    bundle: ALInboundCommitBundle,
+    progressMoves: ALInboundProgressMoves
+): boolean {
     const observed = bundle.observations;
     switch (mutation.kind) {
         case 'set-msg-owner':
@@ -101,7 +114,7 @@ function matchesOriginalObservation(mutation: ALInboundAdmissionMutation, bundle
         case 'set-delivery-progress':
             return mutation.trackKey === observed.deliveryProgress?.trackKey &&
                 mutation.value.expireAtTimestamp >= (observed.deliveryProgress.value?.expireAtTimestamp ?? 0) &&
-                isObservedProgressStep(mutation.value.completedThrough, bundle);
+                isObservedProgressStep(mutation.value.completedThrough, bundle, progressMoves);
         case 'set-buffered':
         case 'delete-buffered': {
             const position = mutation.kind === 'set-buffered' ? mutation.snapshot : mutation;
@@ -122,20 +135,32 @@ function isObservedSlotDeleted(msgId: string, bundle: ALInboundCommitBundle): bo
     );
 }
 
-/** The progress an admission retains as it stands, or moves past the copies it witnessed. */
-function isObservedProgressStep(completedThrough: number, bundle: ALInboundCommitBundle): boolean {
+/** The progress a bundle retains as it stands, or moves as `progressMoves` lets it past the position it observed. */
+function isObservedProgressStep(
+    completedThrough: number,
+    bundle: ALInboundCommitBundle,
+    progressMoves: ALInboundProgressMoves
+): boolean {
     const observed = bundle.observations;
     const observedCompletedThrough = observed.deliveryProgress?.value?.completedThrough ?? 0;
     if (observed.ordering === undefined || observed.deliveryProgress?.trackKey !== observed.ordering.trackKey) {
         return false;
     }
-    const witnessedPosition = bundle.mutations.find((candidate) => candidate.kind === 'set-ordering')?.snapshot;
+    if (completedThrough === observedCompletedThrough) {
+        return true;
+    }
+    const movedPosition = bundle.mutations.find((candidate) => candidate.kind === 'set-ordering')?.snapshot;
+    if (movedPosition === undefined) {
+        return false;
+    }
+    if (progressMoves === 'passed') {
+        return isALSessionPassedProgressStep(completedThrough, observed, movedPosition);
+    }
     // Of the admissions that move a track, only a witness retains no slot for its copy.
     const witnessed = !bundle.mutations.some((candidate) => candidate.kind === 'set-buffered');
-    return completedThrough === observedCompletedThrough || (witnessedPosition !== undefined && witnessed &&
-        completedThrough === computeALInboundWitnessedCompletedThrough({
+    return witnessed && completedThrough === computeALInboundWitnessedCompletedThrough({
                 completedThrough: observedCompletedThrough,
                 previousPosition: observed.ordering.snapshot?.lastContiguousSeq ?? 0,
-                witnessedPosition: witnessedPosition.lastContiguousSeq
-            }));
+                witnessedPosition: movedPosition.lastContiguousSeq
+            });
 }

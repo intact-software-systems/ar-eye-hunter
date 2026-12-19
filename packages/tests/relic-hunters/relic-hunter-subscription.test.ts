@@ -102,7 +102,14 @@ function createFacadeDouble() {
     }
     const unusedLane = { send: unusedByTheChannel, onMessage: unusedByTheChannel };
     const facade: RelicHunterEventFacade = {
-        messages: { rtc: unusedLane, ws: unusedLane, channel: unusedByTheChannel, room, readUsage: unusedByTheChannel }
+        messages: {
+            rtc: unusedLane,
+            ws: unusedLane,
+            channel: unusedByTheChannel,
+            room,
+            onOrderingTrackBreak: unusedByTheChannel,
+            readUsage: unusedByTheChannel
+        }
     };
     const deliver = async (payload: RelicHunterEvent, message: RallarMessage<RelicHunterEvent>) => {
         for (const listener of listeners) {

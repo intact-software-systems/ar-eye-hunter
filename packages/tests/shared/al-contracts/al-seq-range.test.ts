@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
 import type { ALSeqRange } from '@shared/al-contracts/al-runtime.ts';
 import {
+    computeALSeqRangeDifference,
+    computeALSeqRangeIntersection,
     computeALSeqRangePage,
+    computeALSeqRangeUnion,
     decodeALSeqRanges,
     toALSeqRangesText
 } from '@shared/al-contracts/al-seq-range.ts';
@@ -114,5 +117,52 @@ describe('AL sequence ranges', () => {
             { from: 1, to: 2 },
             { from: 3, to: 3 }
         ]);
+    });
+});
+
+describe('AL sequence range arithmetic', () => {
+    const ranges = (...pairs: readonly (readonly [number, number])[]) => pairs.map(([from, to]) => ({ from, to }));
+
+    it.each([
+        { name: 'splits a range around what is removed', from: ranges([2, 9]), range: { from: 4, to: 6 }, result: ranges([2, 3], [7, 9]) },
+        { name: 'removes whole and partial ranges', from: ranges([2, 3], [5, 8], [10, 12]), range: { from: 3, to: 10 }, result: ranges([2, 2], [11, 12]) },
+        { name: 'keeps ranges outside', from: ranges([2, 3]), range: { from: 5, to: 2 ** 40 }, result: ranges([2, 3]) },
+        { name: 'removes nothing for an empty range', from: ranges([2, 3]), range: { from: 4, to: 3 }, result: ranges([2, 3]) }
+    ])('difference: $name', ({ from, range, result }) => {
+        expect(computeALSeqRangeDifference(from, range)).toEqual(result);
+    });
+
+    it.each([
+        { name: 'merges an overlapping and an adjacent range', from: ranges([2, 3], [8, 9]), range: { from: 4, to: 7 }, result: ranges([2, 9]) },
+        { name: 'inserts a range between others', from: ranges([2, 2], [9, 9]), range: { from: 5, to: 6 }, result: ranges([2, 2], [5, 6], [9, 9]) },
+        { name: 'adds a far range without listing it', from: ranges(), range: { from: 1, to: 2 ** 40 }, result: ranges([1, 2 ** 40]) },
+        { name: 'adds nothing for an empty range', from: ranges([2, 3]), range: { from: 9, to: 8 }, result: ranges([2, 3]) }
+    ])('union: $name', ({ from, range, result }) => {
+        expect(computeALSeqRangeUnion(from, range)).toEqual(result);
+    });
+
+    it.each([
+        { name: 'keeps the parts inside', from: ranges([2, 3], [5, 8], [10, 12]), range: { from: 3, to: 10 }, result: ranges([3, 3], [5, 8], [10, 10]) },
+        { name: 'keeps nothing outside', from: ranges([2, 3]), range: { from: 4, to: 9 }, result: ranges() }
+    ])('intersection: $name', ({ from, range, result }) => {
+        expect(computeALSeqRangeIntersection(from, range)).toEqual(result);
+    });
+
+    it('agrees with sequence-by-sequence arithmetic on random small ranges', () => {
+        let state = 7;
+        const random = (bound: number) => {
+            state = (state * 1_103_515_245 + 12_345) % 2 ** 31;
+            return state % bound;
+        };
+        for (let run = 0; run < 500; run += 1) {
+            const seqs = new Set(Array.from({ length: random(12) }, () => 1 + random(30)));
+            const from = 1 + random(30);
+            const range = { from, to: from + random(10) - 2 };
+            const inside = (seq: number) => range.from <= seq && seq <= range.to;
+            const all = Array.from({ length: 45 }, (_, offset) => offset);
+            expect(computeALSeqRangeDifference(toSeqRanges(seqs), range)).toEqual(toSeqRanges([...seqs].filter((seq) => !inside(seq))));
+            expect(computeALSeqRangeUnion(toSeqRanges(seqs), range)).toEqual(toSeqRanges([...seqs, ...all.filter(inside)]));
+            expect(computeALSeqRangeIntersection(toSeqRanges(seqs), range)).toEqual(toSeqRanges([...seqs].filter(inside)));
+        }
     });
 });

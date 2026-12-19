@@ -64,6 +64,7 @@ import { fencedRejection } from '@shared-test/rallar-bb-test/conformance/alm/sce
 import { leftSenderOwnRefusal } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/membership-fence/left-sender-own-refusal.ts';
 import { pacedIsolationLists } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/publication/paced-isolation-lists.ts';
 import { orderingGapRepair } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/range-repair/ordering-gap-repair.ts';
+import { orderingSkipsTold } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/range-repair/ordering-skips-told.ts';
 import { repairExhausted } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/range-repair/repair-exhausted.ts';
 import {
     forgedRecipientAck,
@@ -149,6 +150,7 @@ const HETZNER_WITHHELD_ALM_SCENARIOS: readonly HetznerWithheldAlmScenario[] = [
     { scenarioKey: 'seeded-loss-unreceipted-stream', carriers: seededLossUnreceiptedStream.carriers },
     { scenarioKey: 'lost-stream-start', carriers: lostStreamStart.carriers },
     { scenarioKey: 'lost-stream-start-bounded', carriers: lostStreamStartBounded.carriers },
+    { scenarioKey: 'ordering-skips-told', carriers: orderingSkipsTold.carriers },
     { scenarioKey: 'seeded-jitter-stream', carriers: seededJitterStream.carriers },
     // The hand-over cells' lane evidence is local, as the fault streams' is: no hosted manifest changes for them.
     { scenarioKey: 'hand-over-ws-leg-reorder', carriers: handOverWsLegReorder.carriers },

@@ -27,6 +27,7 @@ import {
     type RelicServerEvent
 } from '@relic-hunters/mod.ts';
 import type {
+    ALInboundOrderingSkip,
     RallarAuthState,
     RallarMessage,
     RallarRoomMessageChannelDefinition,
@@ -94,7 +95,8 @@ const mockRallar = vi.hoisted(() => ({
         rtc: {
             onMessage: vi.fn()
         },
-        room: vi.fn()
+        room: vi.fn(),
+        onOrderingTrackBreak: vi.fn()
     },
     channels: {
         room: vi.fn()
@@ -167,6 +169,7 @@ describe('useRelicHunters auth lifecycle', () => {
         mockRallar.messages.ws.onMessage.mockReturnValue(vi.fn());
         mockRallar.messages.rtc.onMessage.mockReturnValue(vi.fn());
         mockRallar.messages.room.mockImplementation(() => idleRoomChannel());
+        mockRallar.messages.onOrderingTrackBreak.mockReturnValue(vi.fn());
         mockRallar.rtc.onStatus.mockReturnValue(vi.fn());
         mockRallar.channels.room.mockReturnValue({
             onMessage: vi.fn(() => vi.fn()),
@@ -584,6 +587,36 @@ describe('useRelicHunters auth lifecycle', () => {
                 observedSeq: 300,
                 carrier: 'ws'
             });
+        });
+        await waitForState(() => current?.diagnostics.lastSnapshotSource === 'resync-recovery');
+
+        expect(fetchRelicSnapshot).toHaveBeenCalledWith('relic-room-1');
+        expect(current?.snapshot?.updatedAtEpochMs).toBe(21);
+    });
+
+    it('re-reads the game over REST when the tab skips a round transition of any of its incarnations', async () => {
+        const skipListeners: ((skip: ALInboundOrderingSkip) => void)[] = [];
+        mockRallar.messages.onOrderingTrackBreak.mockImplementation((listener: (skip: ALInboundOrderingSkip) => void) => {
+            skipListeners.push(listener);
+            return vi.fn();
+        });
+        vi.mocked(fetchRelicSnapshot).mockResolvedValue(relicSnapshot(20));
+
+        await renderHook();
+        await waitForState(() => current?.diagnostics.snapshotReady === true && skipListeners.length > 0);
+        vi.mocked(fetchRelicSnapshot).mockClear().mockResolvedValue(relicSnapshot(21));
+        await act(async () => {
+            for (const listener of skipListeners) {
+                listener({
+                    orderingKey: toRelicRoundTrackKey({ gameId: 'relic-room-1', createdAtEpochMs: 20 }),
+                    senderId: 'default-qbox-server',
+                    epoch: 1,
+                    fromSeq: 2,
+                    throughSeq: 2,
+                    reason: 'gave-up',
+                    carrier: 'ws'
+                });
+            }
         });
         await waitForState(() => current?.diagnostics.lastSnapshotSource === 'resync-recovery');
 

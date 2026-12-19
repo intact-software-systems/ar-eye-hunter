@@ -127,6 +127,7 @@ import { pacedIsolationResources } from './scenarios/publication/paced-isolation
 import { pacedLatest } from './scenarios/publication/paced-latest.ts';
 import { pacedNewestN } from './scenarios/publication/paced-newest-n.ts';
 import { orderingGapRepair } from './scenarios/range-repair/ordering-gap-repair.ts';
+import { orderingSkipsTold } from './scenarios/range-repair/ordering-skips-told.ts';
 import { repairExhausted } from './scenarios/range-repair/repair-exhausted.ts';
 import { receiptExhaustedFallback } from './scenarios/receipt-exhausted-fallback.ts';
 import { receiptedAudience } from './scenarios/receipted-audience.ts';
@@ -274,6 +275,7 @@ const ALM_CONFORMANCE_SCENARIOS: readonly AlmConformanceScenarioDefinition[] = [
     seededLossUnreceiptedStream,
     lostStreamStart,
     lostStreamStartBounded,
+    orderingSkipsTold,
     seededJitterStream,
     edgeOrderStream,
     edgeOrderJitterStream,

@@ -171,6 +171,6 @@ function toRecordedCopy(message: ALMessage, priorSeq: number): ALMessage {
 
 async function readProgress(store: ALInboundAdmissionStore, message: ALMessage) {
     const trackKey = toALOrderingTrackKey(message)!;
-    const track = await store.readOrderingTrack({ trackKey, message: message.id, nowMs: Date.now() });
+    const track = await store.readOrderingTrack({ trackKey, orderingObserver: 'addressed', message: message.id, nowMs: Date.now() });
     return track.observations.deliveryProgress?.value;
 }

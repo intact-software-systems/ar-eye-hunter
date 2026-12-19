@@ -34,6 +34,8 @@ export class BrowserALDurableWorkClaim implements ALDurableWorkOwnership {
     private readonly ownedValue = new ObservableLatestValue<boolean>();
     private readonly lifetime = new AbortController();
     private readonly foreignCommitListeners = new Set<ForeignCommitListener>();
+    /** Whether this connect owns the work under the granted owner lock, which no other tab then holds. */
+    private ownedUnderLock = false;
     private readonly input: BrowserALDurableWorkClaim.Input;
 
     constructor(input: BrowserALDurableWorkClaim.Input) {
@@ -68,6 +70,10 @@ export class BrowserALDurableWorkClaim implements ALDurableWorkOwnership {
         return this.ownedValue.peek() === true;
     }
 
+    ownsAlone(): boolean {
+        return this.ownedUnderLock;
+    }
+
     announceCommit(commit: ALDurableWorkCommit): void {
         this.input.sessionChannel.announceCommit(commit);
     }
@@ -94,6 +100,7 @@ export class BrowserALDurableWorkClaim implements ALDurableWorkOwnership {
     }
 
     private async holdUntilReleased(): Promise<void> {
+        this.ownedUnderLock = !this.lifetime.signal.aborted;
         this.takeOverUnlessReleased();
         const { signal } = this.lifetime;
         await new Promise<void>((resolve) => {

@@ -12,6 +12,7 @@ import type {
 } from '@shared-web/browser/rallar.ts';
 import { newALBroadcastMessage, newALRoute } from '@shared/al-contracts/al-contract.ts';
 import type { ALInboundResyncCursor } from '@shared/alm/inbound/al-inbound-resync-required.ts';
+import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
 import { DEFAULT_STATE_APPLICATION_ID, DEFAULT_STATE_WORKSPACE_ID } from '@shared/api/state-types.ts';
 import { describe, expect, it } from 'vitest';
 import { subscribeRelicRoundTransitions } from '../src/game/subscribe-relic-round-transitions.ts';
@@ -61,8 +62,10 @@ describe('the Relic round-transition channel', () => {
         double.roomDefinitions[0].recovery?.onResyncRequired(toResyncCursor('room-1:1000'));
         expect(resyncs).toBe(2);
         expect(double.subscribed()).toBe(true);
+        expect(double.hearingSkips()).toBe(true);
         unsubscribe();
         expect(double.subscribed()).toBe(false);
+        expect(double.hearingSkips()).toBe(false);
     });
 
     it('hands on a round transition the server published to the room', async () => {
@@ -96,6 +99,57 @@ describe('the Relic round-transition channel', () => {
     });
 });
 
+describe('a skipped Relic round transition', () => {
+    it('reads the game again once for each skip of a round track of any incarnation of the room\'s game', () => {
+        const double = createFacadeDouble();
+        let resyncs = 0;
+        subscribeRelicRoundTransitions(double.facade, 'room-1', {
+            onTransition: () => undefined,
+            onResyncRequired: () => {
+                resyncs += 1;
+            }
+        });
+
+        double.skip(toOrderingSkip('room-1:900'));
+        expect(resyncs).toBe(1);
+        double.skip(toOrderingSkip('room-1:1000'));
+        expect(resyncs).toBe(2);
+    });
+
+    it('reads nothing for a skip of another room\'s or another key\'s track', () => {
+        const double = createFacadeDouble();
+        let resyncs = 0;
+        subscribeRelicRoundTransitions(double.facade, 'room-1', {
+            onTransition: () => undefined,
+            onResyncRequired: () => {
+                resyncs += 1;
+            }
+        });
+
+        double.skip(toOrderingSkip('room-2:1000'));
+        double.skip(toOrderingSkip('room-10:1000'));
+        double.skip(toOrderingSkip('room-1:hunter'));
+        expect(resyncs).toBe(0);
+    });
+
+    it('stops hearing skips once unsubscribed', () => {
+        const double = createFacadeDouble();
+        let resyncs = 0;
+        const unsubscribe = subscribeRelicRoundTransitions(double.facade, 'room-1', {
+            onTransition: () => undefined,
+            onResyncRequired: () => {
+                resyncs += 1;
+            }
+        });
+
+        unsubscribe();
+        double.skip(toOrderingSkip('room-1:1000'));
+
+        expect(resyncs).toBe(0);
+        expect(double.hearingSkips()).toBe(false);
+    });
+});
+
 describe('the Relic round-transition payload', () => {
     it('drops a transition that names no game incarnation', async () => {
         const double = createFacadeDouble();
@@ -116,6 +170,7 @@ describe('the Relic round-transition payload', () => {
 function createFacadeDouble() {
     const roomDefinitions: RallarRoomMessageChannelDefinition[] = [];
     const listeners: RallarTypedPayloadListener<RelicRoundTransitionEvent>[] = [];
+    const skipListeners = new Set<(skip: ALInboundOrderingSkip) => void>();
     function room<T>(definition: RallarRoomMessageChannelDefinition): RallarTypedMessageChannel<T> {
         roomDefinitions.push(definition);
         const onWs = (listener: RallarTypedPayloadListener<T>) => {
@@ -126,16 +181,31 @@ function createFacadeDouble() {
         };
         return { send: unusedByTheChannel, sendRtc: unusedByTheChannel, sendWs: unusedByTheChannel, onRtc: unusedByTheChannel, onWs };
     }
-    const unusedLane = { send: unusedByTheChannel, onMessage: unusedByTheChannel };
-    const facade: RelicRoundTransitionFacade = {
-        messages: { rtc: unusedLane, ws: unusedLane, channel: unusedByTheChannel, room }
+    const onOrderingTrackBreak = (listener: (skip: ALInboundOrderingSkip) => void) => {
+        skipListeners.add(listener);
+        return () => {
+            skipListeners.delete(listener);
+        };
+    };
+    const facade: RelicRoundTransitionFacade = { messages: { room, onOrderingTrackBreak } };
+    const skip = (notice: ALInboundOrderingSkip) => {
+        for (const listener of skipListeners) {
+            listener(notice);
+        }
     };
     const deliver = async (payload: RelicRoundTransitionEvent, message: RallarMessage<RelicRoundTransitionEvent>) => {
         for (const listener of listeners) {
             await listener(payload, message);
         }
     };
-    return { facade, roomDefinitions, deliver, subscribed: () => listeners.length > 0 };
+    return {
+        facade,
+        roomDefinitions,
+        deliver,
+        skip,
+        subscribed: () => listeners.length > 0,
+        hearingSkips: () => skipListeners.size > 0
+    };
 }
 
 function toRoomMessage(event: RelicRoundTransitionEvent, roomId: string): RallarMessage<RelicRoundTransitionEvent> {
@@ -173,6 +243,18 @@ function toResyncCursor(orderingKey: string): ALInboundResyncCursor {
         lastContiguousSeq: 0,
         expectedSeq: 1,
         observedSeq: 300,
+        carrier: 'ws'
+    };
+}
+
+function toOrderingSkip(orderingKey: string): ALInboundOrderingSkip {
+    return {
+        orderingKey,
+        senderId: 'default-qbox-server',
+        epoch: 2,
+        fromSeq: 1,
+        throughSeq: 1,
+        reason: 'gave-up',
         carrier: 'ws'
     };
 }

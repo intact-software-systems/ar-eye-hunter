@@ -204,6 +204,7 @@ describe('ALM conformance hosted lane families', () => {
             'alm-ws-seeded-loss-unreceipted-stream',
             ...ALM_CONFORMANCE_SINGLE_HOP_CARRIERS.map((carrier) => `alm-${carrier}-lost-stream-start`),
             'alm-rtc-lost-stream-start-bounded',
+            'alm-rtc-ordering-skips-told',
             'alm-ws-seeded-jitter-stream',
             // The hand-over cells' evidence is the local lane's, as the fault streams' is.
             'alm-rtc-with-ws-fallback-hand-over-ws-leg-reorder',
@@ -335,6 +336,7 @@ describe('ALM conformance hosted lane families', () => {
             'paced-capacity',
             'buffered-track-drains',
             'lost-stream-start-bounded',
+            'ordering-skips-told',
             'churn-bounded-tracks',
             'relayed-gap-renewal',
             'relayed-unreceipted-gap-renewal',

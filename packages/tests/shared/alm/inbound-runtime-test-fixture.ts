@@ -19,11 +19,14 @@ import { computeALInboundAdmission } from '@shared/alm/inbound/admission/compute
 import type { ALOrderingObserver } from '@shared/alm/inbound/admission/resolve-al-ordering-observer-role.ts';
 import {
     createALInboundAdmissionStore,
+    createVolatileALInboundAdmissionStore,
     type ALInboundAdmissionRead,
     type ALInboundAdmissionStore,
     type ALInboundCommitBundle,
     type ALInboundPlanner
 } from '@shared/alm/inbound/al-inbound-admission-store.ts';
+import type { ALInboundHeldClaim } from '@shared/alm/inbound/al-inbound-admitted-delivery.ts';
+import type { ALInboundMessageReference } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
 import { ALInboundMessageAdmission } from '@shared/alm/inbound/al-inbound-message-admission.ts';
 import {
     ALInboundMessageRuntime,
@@ -43,20 +46,33 @@ import {
     type ALInboundEffectPreparationDependencies
 } from '@shared/alm/inbound/prepare-al-inbound-commit-bundle.ts';
 import type { ALInboundReceiptProofs } from '@shared/alm/inbound/receipt-proof/sign-al-inbound-receipt-controls.ts';
+import {
+    AL_SESSION_NO_APP_HAND_OVERS,
+    type ALSessionAppHandOvers
+} from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { IndexedDbAdmissionBackend } from '@shared/alm/indexed-db-admission-backend.ts';
 import { AL_ADMISSION_SCHEMA_ID } from '@shared/alm/open-indexed-db-admission-database.ts';
 import type { ALDurableWorkOwnership } from '@shared/alm/work/al-durable-work-ownership.ts';
 import type { IndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { IndexedDbStringPersistenceProvider } from '@shared/persistence/indexed-db-string-persistence-provider.ts';
 import { NonRetryableException } from '@shared/queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
+import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
-import { readInboundTestWorkDueAtMs } from '../wait-for-al-inbound-work.ts';
+import { readInboundTestDueLooks, readInboundTestWorkDueAtMs } from '../wait-for-al-inbound-work.ts';
 
 export const INBOUND_TEST_SELF_PEER_ID = 'receiver';
 export const INBOUND_TEST_SENDER_PEER_ID = 'sender';
 const INBOUND_TEST_ORDERING_KEY = 'chat';
+/** Event-loop turns a fake IndexedDB pass is given before a fake clock moves on. */
+const STORAGE_TURNS_PER_STEP = 100;
+/** The claim a delivery a case runs outside a lane holds: taken over from no one, its lease not ending in the case. */
+export const INBOUND_TEST_HELD_CLAIM: ALInboundHeldClaim = {
+    recovered: false,
+    getLeaseUntilMs: () => Number.MAX_SAFE_INTEGER
+};
+
 export const INBOUND_TEST_SOURCE: ALInboundMessageRuntime.Source = {
     kind: 'ws-client',
     peerId: INBOUND_TEST_SENDER_PEER_ID,
@@ -101,6 +117,8 @@ export interface CreateInboundTestStoresInput {
     readonly observer: IndexedDbOperationObserver;
     /** A database another pair shares, as a second tab would; absent, the pair opens one of its own. */
     readonly dbName?: string;
+    /** A backend another pair's store is over, as a second tab's store object is; absent, the pair opens its own. */
+    readonly backend?: ALAdmissionWorkBackend;
     /** The store's ordering-track cap; absent, the store keeps every track, as the server's stores do. */
     readonly maxOrderingTracks?: number;
     /** Hears each count a capped store states after a new track; absent, the store states nothing. */
@@ -111,6 +129,10 @@ export interface CreateInboundTestStoresInput {
     readonly reportDeliveredMarkers?: (markers: number) => void;
     /** Absent keeps the default retention. */
     readonly retention?: ALRuntimeStoreRetentionConfig;
+    /** How long a track lives from its last progress; absent, a minute. */
+    readonly orderingTrackTtlMs?: number;
+    /** Absent, a durable store, as the server's; `volatile`, the store a browser's volatile lane keeps. */
+    readonly durability?: 'volatile';
 }
 
 export interface InboundTestBackendStores {
@@ -119,7 +141,7 @@ export interface InboundTestBackendStores {
 }
 
 export function createInboundTestBackendStores(input: CreateInboundTestStoresInput): InboundTestBackendStores {
-    const backend = input.storage === 'memory'
+    const backend = input.backend ?? (input.storage === 'memory'
         ? new InMemoryAdmissionBackend(createInMemoryALAdmissionState(), Date.now)
         : new IndexedDbAdmissionBackend({
             schemaId: AL_ADMISSION_SCHEMA_ID,
@@ -130,22 +152,24 @@ export function createInboundTestBackendStores(input: CreateInboundTestStoresInp
             workNowMs: Date.now,
             newWriteToken: crypto.randomUUID.bind(crypto),
             observer: input.observer
-        });
+        }));
     return {
         backend,
         stores: {
-            admissionStore: createALInboundAdmissionStore({
-                nowMs: Date.now,
-                namespace: input.namespace,
-                backend,
-                orderingTrackTtlMs: 60_000,
-                supersedenceTrackTtlMs: 60_000,
-                retention: normalizeALRuntimeStoreRetention(input.retention),
-                maxOrderingTracks: input.maxOrderingTracks,
-                reportOrderingTracks: input.reportOrderingTracks,
-                maxDeliveredMarkers: input.maxDeliveredMarkers,
-                reportDeliveredMarkers: input.reportDeliveredMarkers
-            }),
+            admissionStore: (input.durability === 'volatile'
+                ? createVolatileALInboundAdmissionStore
+                : createALInboundAdmissionStore)({
+                    nowMs: Date.now,
+                    namespace: input.namespace,
+                    backend,
+                    orderingTrackTtlMs: input.orderingTrackTtlMs ?? 60_000,
+                    supersedenceTrackTtlMs: 60_000,
+                    retention: normalizeALRuntimeStoreRetention(input.retention),
+                    maxOrderingTracks: input.maxOrderingTracks,
+                    reportOrderingTracks: input.reportOrderingTracks,
+                    maxDeliveredMarkers: input.maxDeliveredMarkers,
+                    reportDeliveredMarkers: input.reportDeliveredMarkers
+                }),
             workQueue: backend.workQueue
         }
     };
@@ -157,8 +181,27 @@ export function createInboundTestStores(input: CreateInboundTestStoresInput): AL
 
 export type InboundTestEffectCall = 'dispatched' | 'control-sent';
 
+/** A tab's record of the messages its app was handed, as the layer above the runtime keeps it: each as it is handed. */
+export class InboundTestAppHandOvers implements ALSessionAppHandOvers {
+    private readonly handed = new Set<string>();
+
+    noteHanded(message: ALInboundMessageReference): void {
+        this.handed.add(JSON.stringify([message.senderId, message.msgId]));
+    }
+
+    isHanded(message: ALInboundMessageReference): boolean {
+        return this.handed.has(JSON.stringify([message.senderId, message.msgId]));
+    }
+}
+
 export interface InboundTestRuntime {
     readonly runtime: ALInboundMessageRuntime;
+    /** The tab's record of what its app was handed. */
+    readonly appHandOvers: InboundTestAppHandOvers;
+    /** The carrier whose rows the runtime claims. */
+    readonly carrier: ALDeliveryCarrier;
+    /** Only a session (`addressed`) looks at its conversations; the WS server keeps its gaps' timers as rows. */
+    readonly orderingObserver: ALOrderingObserver;
     readonly stores: ALInboundRuntimeStores;
     readonly queueEngine: InboxOutboxEngine;
     readonly diagnostics: readonly ALInboundRuntimeDiagnosticsEvent[];
@@ -193,12 +236,20 @@ export interface CreateInboundTestRuntimeInput {
     readonly onReplayAdmitted?: ALInboundMessageRuntime.Dependencies['onReplayAdmitted'];
     /** Absent settles every dispatch immediately; a message this awaits holds that claim's batch open until it resolves. */
     readonly gateDispatch?: (msg: ALMessage) => Promise<void>;
+    /** Absent, the runtime is a tab of its own; another runtime's record makes it the same tab, connected again. */
+    readonly appHandOvers?: InboundTestAppHandOvers;
+    /**
+     * Absent, each dispatch reaches the tab's message listeners, which note it handed as `rallar.messages` does; `false`
+     * hands it to a consumer that notes nothing, as the room and state events do.
+     */
+    readonly handsToMessageListeners?: false;
     /** Absent sends every control; a call carrying a message this names throws, the way a transport refusal does. */
     readonly failControlSend?: (msg: ALMessage) => boolean;
     /** Absent leaves the runtime owning its durable work, as every runtime without a session claim does. */
     readonly durableWorkOwnership?: ALDurableWorkOwnership;
     /** Absent composes the runtime as the server does: no recovery owner is told of a resynchronization. */
     readonly onResyncRequired?: (resync: ALInboundResyncRequired) => void;
+    readonly onOrderingSkip?: ALInboundMessageRuntime.Dependencies['onOrderingSkip'];
     /** Absent preserves uncaptured diagnostics; a measurement may observe the actual batch publication boundary. */
     readonly acknowledgementCapture?: ALInboundRuntimeDiagnosticsSink['acknowledgementCapture'];
     /** Absent captures every diagnostic event; `false` composes no sink, as a server composed without an observer. */
@@ -237,6 +288,7 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
     const deliveredMessages: ALMessage[] = [];
     const sequence: InboundTestEffectCall[] = [];
     const controlSends: (readonly ALMessage[])[] = [];
+    const appHandOvers = input.appHandOvers ?? new InboundTestAppHandOvers();
     // Another receiving peer is planned from whichever peer the source names.
     const planner = input.selfPeerId === undefined ? planInboundTestMessage : createInboundTestPlanner(
         input.selfPeerId,
@@ -272,6 +324,9 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
         onReplayAdmitted: input.onReplayAdmitted,
         dispatchInboxEntry: async (entry) => {
             const msg = decodePersistedALMessage(entry.resource);
+            if (input.handsToMessageListeners !== false) {
+                appHandOvers.noteHanded(msg.id);
+            }
             await input.gateDispatch?.(msg);
             delivered.push('dispatched');
             deliveredMessages.push(msg);
@@ -286,6 +341,8 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
             }
         },
         onResyncRequired: input.onResyncRequired,
+        onOrderingSkip: input.onOrderingSkip,
+        appHandOvers,
         receiptProofs: input.receiptProofs ?? CARRIER_AUTHENTICATED_RECEIPT_PROOFS,
         diagnostics: input.observesDiagnostics === false ? undefined : Object.assign((event: ALInboundRuntimeDiagnosticsEvent) => {
             diagnostics.push(event);
@@ -296,21 +353,55 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
         effectWorkerId: input.effectWorkerId
     });
     onTestFinished(() => runtime.dispose());
-    return { runtime, stores: input.stores, queueEngine, diagnostics, delivered, deliveredMessages, sequence, controlSends };
+    return {
+        runtime,
+        appHandOvers,
+        carrier: input.carrier,
+        orderingObserver: input.orderingObserver ?? 'addressed',
+        stores: input.stores,
+        queueEngine,
+        diagnostics,
+        delivered,
+        deliveredMessages,
+        sequence,
+        controlSends
+    };
 }
 
 /**
- * Runs the runtime's engine rounds until its work queue holds, two rounds in a row, no row that is claimed or due now:
- * what the engine's own wakes would leave once the lane advertises nothing due.
+ * Runs the runtime's engine rounds until, two rounds in a row, the engine claimed nothing or its work queue held no row
+ * due now, and its store no session record due a look but as the round before left it: what the engine's own wakes
+ * would leave once the lane advertises nothing it can claim. A row due now that the engine does not claim does not keep
+ * the run going. A batch a commit woke, such as the one a look's release rows wake, is not awaited by the run that woke
+ * it, so each round gives the store its turns before it reads. A session's look is no row: a record due a look that a
+ * round left as it was is blocked, and waits for its own next time.
  */
-export async function runInboundWorkDueNow(fixture: Pick<InboundTestRuntime, 'queueEngine' | 'stores'>): Promise<void> {
+export async function runInboundWorkDueNow(
+    fixture: Pick<InboundTestRuntime, 'queueEngine' | 'stores' | 'carrier' | 'orderingObserver'>
+): Promise<void> {
     let settledRounds = 0;
+    let dueLooks: string | undefined;
     for (let round = 0; round < 100 && settledRounds < 2; round += 1) {
-        await fixture.queueEngine.runOnce();
-        // A batch a commit scheduled for itself is not awaited by its caller: let it reach storage.
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        const claimed = await fixture.queueEngine.runOnce();
+        await yieldToStorage();
         const dueAtMs = await readInboundTestWorkDueAtMs(fixture.stores.workQueue);
-        settledRounds = dueAtMs !== undefined && dueAtMs <= Date.now() ? 0 : settledRounds + 1;
+        const looks = fixture.orderingObserver === 'addressed'
+            ? await readInboundTestDueLooks(fixture.stores.admissionStore, [fixture.carrier])
+            : undefined;
+        const waiting = !claimed || dueAtMs === undefined || dueAtMs > Date.now();
+        const quiet = waiting && (looks === undefined || looks === dueLooks);
+        dueLooks = looks;
+        settledRounds = quiet ? settledRounds + 1 : 0;
+    }
+}
+
+/**
+ * Lets an engine's pass finish its IndexedDB requests before a fake clock moves on: the store schedules each step on a
+ * real immediate, which the fake clock does not run. Counted in turns of the event loop, not in time.
+ */
+export async function yieldToStorage(): Promise<void> {
+    for (let turn = 0; turn < STORAGE_TURNS_PER_STEP; turn += 1) {
+        await new Promise((resolve) => setImmediate(resolve));
     }
 }
 
@@ -319,6 +410,19 @@ export async function readInboundTestWorkRows(stores: ALInboundRuntimeStores): P
     const { workQueue, admissionStore } = stores;
     const rows = await Promise.all((await workQueue.getAllKeys()).map(async (key) => await workQueue.getItem(key)));
     return rows.flatMap((row) => row === undefined || row === null ? [] : [decodeALInboundWorkEntry(row, admissionStore.namespace)]);
+}
+
+/**
+ * Marks every work row completed in place, so a slot that names one stands with no delivery left to complete it: a
+ * session can no longer order the track past it, and answers the delivery after it `resync-required`.
+ */
+export async function completeEveryWorkRow(workQueue: ALInboundRuntimeStores['workQueue']): Promise<void> {
+    for (const key of await workQueue.getAllKeys()) {
+        const row = await workQueue.getItem(key);
+        if (row !== undefined && row !== null) {
+            await workQueue.replaceIfObserved(row, { ...row, status: EntityStatus.COMPLETED });
+        }
+    }
 }
 
 export interface InboundTestMessageInput {
@@ -418,6 +522,7 @@ export async function readInboundTestAdmission(
         facts,
         canForward: false,
         recordedParentPresent: true,
+        gapRenewalStretch: 1,
         retriedCopyNextHopPeerIds: []
     });
 }
@@ -474,7 +579,9 @@ export function createInboundTestOrderedDelivery(
         receiptProofs: CARRIER_AUTHENTICATED_RECEIPT_PROOFS,
         diagnostics: undefined,
         orderingObserver: input.orderingObserver ?? 'addressed',
-        signal: input.signal ?? new AbortController().signal
+        signal: input.signal ?? new AbortController().signal,
+        conversationLook: { noteNotice: () => undefined },
+        appHandOvers: AL_SESSION_NO_APP_HAND_OVERS
     });
 }
 

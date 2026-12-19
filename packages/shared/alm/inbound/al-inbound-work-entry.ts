@@ -58,7 +58,13 @@ export interface ALInboundDurableEffectWrite {
     readonly entry: ResourceEntry;
     readonly effectId: string;
     readonly payload: ALInboundDurableEffect;
+    /** When the row ends. */
     readonly expireAtTimestamp: number;
+    /**
+     * Until when the row may hand its copy on: when it ends, but for a session's ordered delivery
+     * (`toALSessionDeliveryWork`).
+     */
+    readonly deliverableUntilMs: number;
     /** Whose runtime claims the row: the carrier the message the effect acts on arrived on. */
     readonly carrier: ALDeliveryCarrier;
     /**
@@ -76,6 +82,7 @@ export interface ALPersistedInboundEffect {
     readonly retryAtMs: number;
     readonly leaseUntilMs: number | undefined;
     readonly expireAtTimestamp: number;
+    readonly deliverableUntilMs: number;
     readonly carrier: ALDeliveryCarrier;
 }
 
@@ -85,6 +92,11 @@ export interface ALInboundWorkEntryInput {
     readonly payload: ALInboundDurableEffect;
     readonly observedAtMs: number;
     readonly expireAtTimestamp: number;
+    /**
+     * Absent: the row hands its copy on until it ends. A session's ordered delivery row outlives it
+     * (`toALSessionDeliveryWork`).
+     */
+    readonly deliverableUntilMs?: number;
     readonly carrier: ALDeliveryCarrier;
     /** True for a counted recipient's own ACK or NACK, which its committer signs first. */
     readonly signsForRecipient: boolean;
@@ -109,6 +121,7 @@ export function computeALInboundWorkEntry(input: ALInboundWorkEntryInput): ALInb
         effectId: input.effectId,
         payload: input.payload,
         expireAtTimestamp: input.expireAtTimestamp,
+        deliverableUntilMs: input.deliverableUntilMs ?? input.expireAtTimestamp,
         carrier: input.carrier,
         signsForRecipient: input.signsForRecipient,
         entry: computeALWorkEntry({
@@ -117,7 +130,8 @@ export function computeALInboundWorkEntry(input: ALInboundWorkEntryInput): ALInb
             resource: JSON.stringify({
                 namespace: input.namespace,
                 effectId: input.effectId,
-                payload: input.payload
+                payload: input.payload,
+                ...(input.deliverableUntilMs === undefined ? {} : { deliverableUntilMs: input.deliverableUntilMs })
             }),
             observedAtMs: input.observedAtMs,
             readyAtMs: input.observedAtMs,
@@ -138,16 +152,41 @@ export function toALInboundWorkEntryWithPayload(
         payload,
         observedAtMs: resolveALWorkEntryDueAtMs(write.entry),
         expireAtTimestamp: write.expireAtTimestamp,
+        ...(write.deliverableUntilMs === write.expireAtTimestamp
+            ? {}
+            : { deliverableUntilMs: write.deliverableUntilMs }),
         carrier: write.carrier,
         signsForRecipient: false
+    });
+}
+
+/**
+ * A session's ordered delivery row, kept one claim (`AL_INBOUND_WORK_LEASE_MS`) past the end it was computed with,
+ * which stays its deliverable end: a claim made before that end keeps the row as long as the claim lasts, as AppInbox
+ * rows outlive their reservation (ruled 2026-12-18: "exactly like in Appinbox", "Let's do keep rows 10 seconds
+ * longer").
+ */
+export function toALSessionDeliveryWork(
+    write: ALInboundDurableEffectWrite,
+    namespace: string
+): ALInboundDurableEffectWrite {
+    return computeALInboundWorkEntry({
+        namespace,
+        effectId: write.effectId,
+        payload: write.payload,
+        observedAtMs: resolveALWorkEntryDueAtMs(write.entry),
+        expireAtTimestamp: write.deliverableUntilMs + AL_INBOUND_WORK_LEASE_MS,
+        deliverableUntilMs: write.deliverableUntilMs,
+        carrier: write.carrier,
+        signsForRecipient: write.signsForRecipient
     });
 }
 
 export function decodeALInboundWorkEntry(entry: ResourceEntry, namespace: string): ALPersistedInboundEffect {
     try {
         const stored = decodePersistedALRecord(entry.resource, 'inbound work');
-        const fields = ['namespace', 'effectId', 'payload'];
-        requirePersistedALFields(stored, fields, fields);
+        const required = ['namespace', 'effectId', 'payload'];
+        requirePersistedALFields(stored, [...required, 'deliverableUntilMs'], required);
         const effectId = decodeALAdmissionString(stored.effectId);
         if (stored.namespace !== namespace || effectId.length === 0) {
             throw new TypeError('Inbound work identity differs from its admission scope');
@@ -178,6 +217,9 @@ export function decodeALInboundWorkEntry(entry: ResourceEntry, namespace: string
             attempts: entry.dequeueAudit.attempts,
             retryAtMs: resolveALWorkEntryDueAtMs(entry),
             expireAtTimestamp: Number(entry.audit.expiryTs.epochMilliseconds),
+            deliverableUntilMs: stored.deliverableUntilMs === undefined
+                ? Number(entry.audit.expiryTs.epochMilliseconds)
+                : decodeALAdmissionNumber(stored.deliverableUntilMs),
             leaseUntilMs: entry.status === EntityStatus.RESERVED
                 ? resolveALWorkEntryReadyAt(entry, AL_INBOUND_WORK_LEASE_MS)
                 : undefined,

@@ -9,6 +9,7 @@ import {
     describeQueueDueOrderExpiredReadBoundCases,
     describeQueueDueOrderInjectedClockAndSpentAttemptCases,
     describeQueueDueOrderStoreCases,
+    describeQueueReservedDueOrderCases,
     DUE_CREATED_AT,
     DUE_NOW,
     DUE_TYPE_ID
@@ -20,6 +21,7 @@ function createQueueAt(): InMemoryQueueBox {
 
 describeQueueDueOrderInjectedClockAndSpentAttemptCases('memory', async () => createQueueAt());
 describeQueueDueOrderStoreCases('memory', async () => createQueueAt());
+describeQueueReservedDueOrderCases('memory', async () => createQueueAt());
 describeQueueDueOrderExpiredReadBoundCases('memory', async (_name, now) => new InMemoryQueueBox(new Map(), now));
 
 it('places an undated row among dated rows by its creation instant, ties in arrival order', async () => {

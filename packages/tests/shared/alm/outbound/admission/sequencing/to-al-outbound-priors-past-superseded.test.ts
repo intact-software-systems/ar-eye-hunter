@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { newALMulticastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALOrderingTrackSnapshot } from '@shared/al-contracts/al-runtime.ts';
 import { computeALOrderingObservation, type ALOrderingAcceptance } from '@shared/alm/compute-al-ordering-observation.ts';
+import type { ALSessionConversation } from '@shared/alm/inbound/session-conversation/al-session-conversation.ts';
 import type { ALStoredOutboundMessage } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
 import {
     toALOutboundPriorsPastSuperseded,
@@ -188,14 +189,26 @@ function observeAt(snapshot: ALOrderingTrackSnapshot | undefined, msg: ALMessage
         observer: 'addressed',
         selfPeerId: 'b',
         bufferedPriorSeqs: {},
+        liveHeldWaitedSeqs: {},
+        sessionCopy: { completedThrough: 0, broken: null, stored: false, expiresAtMs: Number.MAX_SAFE_INTEGER, carrier: 'ws' },
         evictedTrack: false,
         latestWins: true,
         repairsGaps: true
     });
 }
 
-function positionAt(lastContiguousSeq: number): ALOrderingTrackSnapshot {
-    return { lastContiguousSeq, bufferedSeqs: [], updatedAtMs: NOW_MS };
+function positionAt(lastContiguousSeq: number): ALSessionConversation {
+    return {
+        lastContiguousSeq,
+        bufferedSeqs: [],
+        updatedAtMs: NOW_MS,
+        gaps: [],
+        orderingKey: 'conversation',
+        senderId: 'sender',
+        epoch: 0,
+        arrived: [],
+        notices: []
+    };
 }
 
 /** Origin `a`'s copy of `seq` on its latest-wins pose track, its record naming each member's prior. */

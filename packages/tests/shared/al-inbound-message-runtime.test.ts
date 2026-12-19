@@ -42,6 +42,7 @@ import { readInboundTestAcknowledgements } from './alm/read-inbound-test-acknowl
 import { waitForSettledALInboundWork } from './wait-for-al-inbound-work.ts';
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { toTestALAckPayload } from '../al-control-test-payloads.ts';
 
 afterEach(() => {
@@ -918,7 +919,8 @@ describe('ALInboundMessageRuntime durable effects', () => {
             peerId: 'peer-1',
             authenticatedScope: { applicationId: 'app-1', workspaceId: 'workspace-1' }
         });
-        await vi.advanceTimersByTimeAsync(30_000);
+        // 1 comes within the wait for it, after 2 expired.
+        await vi.advanceTimersByTimeAsync(5_000);
         await runtime.admitIncomingMessage(seq1, {
             kind: 'ws-client',
             peerId: 'peer-1',
@@ -1058,6 +1060,7 @@ function createInboundHarness(
     const controlAcceptances: ALControlAcceptance[] = [];
 
     const runtime = new ALInboundMessageRuntime({
+        appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         ...createDefaultALInboundRuntimeResources({
             selfPeerId: 'self',
             stores,

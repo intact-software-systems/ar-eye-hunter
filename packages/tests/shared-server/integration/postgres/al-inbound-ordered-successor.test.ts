@@ -274,6 +274,7 @@ describe('Postgres statements of an ordered completion', () => {
             // The page of new rows.
             { verb: 'select', transaction: null },
             ...toReadinessReads(second),
+            CONVERSATION_LISTING,
             // The read of rows out of attempts, then the reservation.
             { verb: 'select', transaction: 1 },
             ...toRowReservation(second, 2),
@@ -569,6 +570,9 @@ function toSlotKey(seq: number): string {
     return `buffered:${TRACK_KEY}:${seq}`;
 }
 
+/** A session's lane lists its conversations at its first round; after it, its store tells it each record it writes. */
+const CONVERSATION_LISTING = toAutocommitRead('ordering:');
+
 /** A delivery's readiness reads: the message, its owner row and the track's progress. */
 function toReadinessReads(msg: ALMessage): readonly NamedStatementShape[] {
     const { msgId, senderId } = msg.id;
@@ -623,7 +627,8 @@ function toProbeBehindPredecessor(msg: ALMessage, predecessor: ALMessage): reado
         toAutocommitRead(`message:${predecessor.id.senderId}:${predecessor.id.msgId}`),
         toAutocommitRead(toEncodedDispatchId(predecessor)),
         { verb: 'select', transaction: null },
-        { verb: 'select', transaction: null }
+        { verb: 'select', transaction: null },
+        CONVERSATION_LISTING
     ];
 }
 

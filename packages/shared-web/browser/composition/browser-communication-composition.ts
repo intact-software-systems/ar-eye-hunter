@@ -2,13 +2,14 @@ import type { BrowserTransportRuntimePort } from '@shared-web/browser/connection
 import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
 import { BrowserLocalMediaSourceRuntime } from '@shared-web/browser/media/browser-local-media-source-runtime.ts';
 import { BrowserRemoteMediaStreamRuntime } from '@shared-web/browser/media/browser-remote-media-stream-runtime.ts';
-import { BrowserChannelRecoveryOwners } from '@shared-web/browser/messages/browser-channel-recovery-owners.ts';
 import type { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
 import { BrowserRallarMessagesController } from '@shared-web/browser/messages/browser-rallar-messages-controller.ts';
 import { BrowserResyncRecovery } from '@shared-web/browser/messages/browser-resync-recovery.ts';
 import type { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
 import type { BrowserPublicationStages } from '@shared-web/browser/messages/publication/browser-publication-stages.ts';
 import type { RallarMessagesOperations } from '@shared-web/browser/messages/rallar-message-operations.ts';
+import { BrowserChannelRecoveryOwners } from '@shared-web/browser/messages/tab-inbound/browser-channel-recovery-owners.ts';
+import { BrowserMessageHandOvers } from '@shared-web/browser/messages/tab-inbound/browser-message-hand-overs.ts';
 import { createBrowserTopicSubscriptionHttpApi } from '@shared-web/browser/messages/topic-subscription/browser-topic-subscription-http-api.ts';
 import { BrowserTopicSubscriptions } from '@shared-web/browser/messages/topic-subscription/browser-topic-subscriptions.ts';
 import type { RallarMediaFacade } from '@shared-web/browser/rallar-media-facade.ts';
@@ -34,10 +35,12 @@ import {
     newALUnicastMessage
 } from '@shared/al-contracts/al-contract.ts';
 import type { ALInboundRuntimeDiagnosticsSink } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
+import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
 import { readSession } from '@shared/api/auth.ts';
 import { resolveGroupPublicationPermissions } from '@shared/api/group-publication/group-publication-grants.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES } from '@shared/api/rallar-validation.ts';
+import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { RtcPublicationProofVerifier } from '@shared/multicast/publication/rtc-publication-proof-verifier.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { toPublicationVerificationCrypto } from '@shared/signature/publication-crypto.ts';
@@ -58,10 +61,15 @@ export interface BrowserMessagingComposition {
     readonly readMessageMaxPayloadBytes: () => number;
 }
 
-/** Built before the session: each connect's inbound runtimes hand `resyncRecovery` their resynchronizations. */
-export interface BrowserResyncRecoveryComposition {
+/**
+ * Built before the session and kept across its connects: each connect's inbound runtimes hand `resyncRecovery` their
+ * resynchronizations and `orderingTrackBreaks` their skips, and read `handOvers` for what the app was handed.
+ */
+export interface BrowserTabInboundComposition {
     readonly recoveryOwners: BrowserChannelRecoveryOwners;
     readonly resyncRecovery: BrowserResyncRecovery;
+    readonly handOvers: BrowserMessageHandOvers;
+    readonly orderingTrackBreaks: SynchronousNotifications<ALInboundOrderingSkip>;
 }
 
 export interface BrowserRealtimeCoreComposition {
@@ -79,7 +87,7 @@ export interface BrowserMediaComposition {
     readonly media: RallarMediaFacade;
 }
 
-export interface CreateBrowserResyncRecoveryCompositionInput {
+export interface CreateBrowserTabInboundCompositionInput {
     readonly nowMs: () => number;
 }
 
@@ -89,7 +97,7 @@ export interface CreateBrowserMessagingCompositionInput {
     readonly publicationStages: BrowserPublicationStages;
     readonly nowMs: () => number;
     readonly wsInbox: BrowserWebSocketInbox;
-    readonly recoveryOwners: BrowserChannelRecoveryOwners;
+    readonly tabInbound: BrowserTabInboundComposition;
     readonly state: BrowserStateComposition;
     readonly session: RallarSessionController;
     readonly topicSubscriptions: BrowserTopicSubscriptions;
@@ -107,15 +115,18 @@ export interface CreateBrowserMediaCompositionInput {
     readonly session: RallarSessionController;
 }
 
-export function createBrowserResyncRecoveryComposition(
-    input: CreateBrowserResyncRecoveryCompositionInput
-): BrowserResyncRecoveryComposition {
+export function createBrowserTabInboundComposition(
+    input: CreateBrowserTabInboundCompositionInput
+): BrowserTabInboundComposition {
     const recoveryOwners = new BrowserChannelRecoveryOwners();
     const resyncRecovery = new BrowserResyncRecovery({
         owners: recoveryOwners,
         nowMs: input.nowMs
     });
-    return { recoveryOwners, resyncRecovery };
+    const orderingTrackBreaks = new SynchronousNotifications<ALInboundOrderingSkip>((error) => {
+        console.error('Error notifying Rallar ordering track break listener', error);
+    });
+    return { recoveryOwners, resyncRecovery, handOvers: new BrowserMessageHandOvers(), orderingTrackBreaks };
 }
 
 /** Built before the session: each connect's RTC overlay reads the held tokens, and the room channels hold them. */
@@ -162,7 +173,9 @@ export function createBrowserMessagingComposition(
         timers: createDefaultTimers(),
         nowMonotonicMs: () => globalThis.performance.now(),
         newEdgeOrderStreamId: crypto.randomUUID.bind(crypto),
-        recoveryOwners: input.recoveryOwners,
+        recoveryOwners: input.tabInbound.recoveryOwners,
+        handOvers: input.tabInbound.handOvers,
+        orderingTrackBreaks: input.tabInbound.orderingTrackBreaks,
         topicSubscriptions: input.topicSubscriptions,
         connect: input.session.acquireConnection,
         readMiddleware: input.session.readMiddleware,

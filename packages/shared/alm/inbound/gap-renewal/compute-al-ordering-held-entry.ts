@@ -1,6 +1,5 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type { ALOrderingObservation, ALOrderingTrackSnapshot, ALSeqRange } from '../../../al-contracts/al-runtime.ts';
-import { isALOrderingSnapshotLive } from '../../../al-contracts/al-runtime.ts';
 import { computeALOrderingEntry } from '../../compute-al-ordering-observation.ts';
 import { toALInboundBufferedPriorSeqs, type ALInboundBufferedCopy } from '../admission/al-inbound-delivery-progress.ts';
 import {
@@ -8,7 +7,7 @@ import {
     toALOrderingTrackStartSeq,
     type ALOrderingTrackStartInput
 } from '../admission/is-al-ordering-track-start-owed.ts';
-import type { ALOrderingObserver } from '../admission/resolve-al-ordering-observer-role.ts';
+import { isALOrderingRecordLive } from '../session-conversation/is-al-ordering-record-live.ts';
 
 /** A gap timer's range, and the copy that revealed it with what that copy's plan says. */
 export interface ALOrderingHeldStartRangeInput {
@@ -21,8 +20,6 @@ export interface ComputeALOrderingHeldEntryInput {
     /** Whether the timer holds the track's start, as the admission that armed it decided. */
     readonly heldStart: boolean;
     readonly selfPeerId: string;
-    /** Which tracks the runtime observes: the WS server reads each buffered WS-leg copy's carrier prior. */
-    readonly observer: ALOrderingObserver;
     /** The track as the store holds it. */
     readonly snapshot: ALOrderingTrackSnapshot | undefined;
     /** The track's buffered copies whose slots are still live, in sequence order. */
@@ -72,7 +69,7 @@ export function isALOrderingHeldStartRange(input: ALOrderingHeldStartRangeInput)
  */
 export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInput): ALOrderingHeldEntry | undefined {
     const { trackKey } = input;
-    const snapshot = isALOrderingSnapshotLive(input.snapshot, input.trackTtlMs, input.nowMs)
+    const snapshot = isALOrderingRecordLive(input.snapshot, input.trackTtlMs, input.nowMs)
         ? input.snapshot
         : undefined;
     const passedSeq = snapshot?.bufferedSeqs.at(-1);
@@ -93,20 +90,22 @@ export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInpu
         buffered: input.live,
         bufferedSeqs: snapshot.bufferedSeqs,
         selfPeerId: input.selfPeerId,
-        observer: input.observer,
         lastContiguousSeq: snapshot.lastContiguousSeq
     });
     // An owed start held only where the copy's plan repairs gaps, is not latest-wins and its track was not evicted.
     const { observation, nextSnapshot } = computeALOrderingEntry({
         msg: lowest.msg,
         selfPeerId: input.selfPeerId,
-        observer: input.observer,
+        observer: 'every-track',
         evictedTrack: false,
         latestWins: false,
         repairsGaps: true,
         snapshot: { ...snapshot, bufferedSeqs: successors.map((copy) => copy.seq) },
         nowMs: input.nowMs,
         trackTtlMs: input.trackTtlMs,
+        // An entry takes no arrival, so the session's arrival rule and its live copies are not read.
+        liveHeldWaitedSeqs: {},
+        sessionCopy: undefined,
         bufferedPriorSeqs: {
             ...priorSeqs,
             ...Object.fromEntries(Object.entries(passed).map(([seq, priorSeq]) => [seq, [priorSeq]]))

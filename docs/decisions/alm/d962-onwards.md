@@ -5085,11 +5085,11 @@ The question and its options, word for word as put to the maintainer:
     (`al-outbound-claim-renewal.test.ts`, red too). With #1195 a tab that stops running past the
     rows' end stays #1195's stated limit; no backstop is pending: #1195's owner will not build a
     stored "was claimed" mark.
-  - **The live lease end.** `ALWorkLoop.getClaimLeaseUntilMs(key)` (through
+  - **The live lease end.** `ALWorkLoop.getClaimLeaseUntilMs(claim)` (through
     `ALWorkClaimLeases.getLeaseUntilMs`) answers the held claim's lease end as last renewed, and 0
     once the claim is not held. #1203 has no caller of it: the seam was agreed with #1195's owner,
-    and its consumer, #1195's `resolve-al-session-delivery-end.ts:54`, reads it in place of the
-    first lease end and lands on #1195 after #1203 merges. A merge fact for whichever of the two
+    and its consumer is now the inbound lane (`al-inbound-store-lane.ts`), which hands it to
+    `ALSessionDeliveryEnds` as `ALInboundHeldClaim.getLeaseUntilMs`, never below the first lease end. A merge fact for whichever of the two
     lands second: #1195 (`4edd253861`) made `recovered` a required field of `ALWorkClaim`, which on
     #1203 extends `ALWorkLease`; `renewALWorkLeases` (`packages/shared/alm/work/al-work-queue-port.ts`)
     builds each renewed lease as `{ entry, leaseUntilMs }`, and a release keeps the claim's own
