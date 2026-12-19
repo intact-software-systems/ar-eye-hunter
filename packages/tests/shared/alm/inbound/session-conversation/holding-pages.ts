@@ -55,12 +55,12 @@ export function createHoldingPage(name: string, storage: InboundTestStorage, hol
 }
 
 /**
- * Moves the clock to `atMs` after `T0` in quarter-second steps, the last at `atMs`, running each tab's due work at
- * each.
+ * Moves the clock to `atMs` after `T0` in steps of `stepMs`, a quarter second unless named, the last at `atMs`, running
+ * each tab's due work at each.
  */
-export async function runTabsUntil(tabs: readonly InboundTestRuntime[], atMs: number): Promise<void> {
+export async function runTabsUntil(tabs: readonly InboundTestRuntime[], atMs: number, stepMs = 250): Promise<void> {
     const fromMs = Date.now() - T0;
-    for (let nowMs = fromMs; nowMs < atMs + 250; nowMs += 250) {
+    for (let nowMs = fromMs; nowMs < atMs + stepMs; nowMs += stepMs) {
         for (const tab of tabs) {
             setPageTime(tab, Math.min(nowMs, atMs));
             await runInboundWorkDueNow(tab);

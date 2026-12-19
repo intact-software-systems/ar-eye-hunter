@@ -15,7 +15,7 @@ import {
     runTabsUntil,
     type Hold
 } from './holding-pages.ts';
-import { admit, createNoticePage, runUntil, useNoticePageClock, type Heard, type NoticePage } from './notice-pages.ts';
+import { admit, createNoticePage, runUntil, setPageTime, useNoticePageClock, type Heard, type NoticePage } from './notice-pages.ts';
 import { STORAGES, T0 } from './session-look-pages.ts';
 
 // The work loop renews a held claim at half the lease, as long as the store accepts: the store refuses a renewal whose
@@ -121,8 +121,12 @@ async function runPastRows(ttlMs: number, storage: InboundTestStorage): Promise<
     const { hold, holding } = await startHolding(`past-rows-${ttlMs}`, storage, ttlMs);
     const other = createNoticePage(`past-rows-${ttlMs}-other-${storage}`, storage, { tabOf: holding });
     const firstLeaseEndMs = await readLeaseEndMs(holding.page);
-    let lastLeaseEndMs = firstLeaseEndMs;
-    for (let atMs = 250; holding.heard.length === 2 && atMs < rowsEndMs; atMs += 250) {
+    // No claim's last lease ends before its first lease or its lifetime does: the tabs run a second apart until then,
+    // a quarter second apart while the other may tell, and a second apart again once it has.
+    const tellsFromMs = Math.max(ttlMs, firstLeaseEndMs) - 1_000;
+    await runTabsUntil([other.page, holding.page], tellsFromMs, 1_000);
+    let lastLeaseEndMs = await readLeaseEndMs(holding.page);
+    for (let atMs = tellsFromMs + 250; holding.heard.length === 2 && atMs < rowsEndMs; atMs += 250) {
         await runTabsUntil([other.page, holding.page], atMs);
         if (holding.heard.length === 2) {
             lastLeaseEndMs = await readLeaseEndMs(holding.page);
@@ -130,16 +134,17 @@ async function runPastRows(ttlMs: number, storage: InboundTestStorage): Promise<
     }
     const toldAtMs = Date.now() - T0;
     hold.end();
-    await runTabsUntil([other.page, holding.page], rowsEndMs + 1_000);
+    await runTabsUntil([other.page, holding.page], rowsEndMs + 1_000, 1_000);
     expect(await readEndedForGood(holding.page)).toEqual([]);
     return { heard: holding.heard, firstLeaseEndMs, lastLeaseEndMs, toldAtMs };
 }
 
 describe('a session whose app holds a copy past its rows\' end, with two tabs', () => {
     // The claim lapses at the renewal the store refuses, and the other tab tells the copy unfinished once the claim's
-    // last lease ends, before its rows end; the handler's return after them is heard last. The lifetimes put the rows'
-    // end at every phase of the 5 s renewals, a quarter of the renewal apart.
-    const lifetimesMs = Array.from({ length: 15 }, (_, index) => 2_500 + index * 1_250);
+    // last lease ends, before its rows end; the handler's return after them is heard last. The store refuses the
+    // renewal at 5 s for a lifetime up to 10 s, so the lifetimes are two the claim is never renewed in, the two on each
+    // side of that bound, and two renewed for longer.
+    const lifetimesMs = [2_500, 5_000, 10_000, 10_250, 15_000, 20_000];
     const toCases = (ttlsMs: readonly number[]) => STORAGES.flatMap((storage) => ttlsMs.map((ttlMs) => [ttlMs, storage] as const));
 
     it.each(toCases(lifetimesMs.filter((ttlMs) => ttlMs > AL_INBOUND_WORK_LEASE_MS / 2)))(
@@ -183,7 +188,9 @@ describe('a session whose app holds a copy past its rows\' end, with one tab', (
 describe('a session whose lapsed claim waits behind a page of renewed claims', () => {
     // Reserved rows are read by their reservation start (D1110), which a renewal moves: two tabs whose apps hold every
     // copy they are handed keep more claims than one page of work renewed, and the one copy whose rows end 15 s after
-    // its claim is refused its renewal and lapses at its first lease end. A third tab reads it first and tells it then.
+    // its claim is refused its renewal and lapses at its first lease end. That copy is admitted last and its key sorts
+    // last, so only its reservation start, the oldest once the others are renewed, puts it in a third tab's first page:
+    // the third tab tells it then.
     const keys = Array.from({ length: AL_INBOUND_WORK_PAGE_SIZE }, (_, index) => `held-${index}`);
 
     it.each(STORAGES)('on %s, the third tab tells the lapsed copy at its lease end, before its rows end', async (storage) => {
@@ -192,16 +199,18 @@ describe('a session whose lapsed claim waits behind a page of renewed claims', (
             tabOf: holding,
             receive: holdUntilCaseEnds
         });
+        for (const orderingKey of keys) {
+            await holding.page.runtime.admitIncomingMessage(session({ orderingKey, seq: 1, priorSeq: 0 }), INBOUND_TEST_SOURCE);
+        }
+        setPageTime(holding.page, 1);
         await holding.page.runtime.admitIncomingMessage(
             session({ orderingKey: 'lapsing', seq: 1, priorSeq: 0, ttlMs: 5_000 }),
             INBOUND_TEST_SOURCE
         );
-        for (const orderingKey of keys) {
-            await holding.page.runtime.admitIncomingMessage(session({ orderingKey, seq: 1, priorSeq: 0 }), INBOUND_TEST_SOURCE);
-        }
-        await runTabsUntil([holding.page, second.page], 0);
+        await runTabsUntil([holding.page, second.page], 1);
         expect(await countClaimedDeliveries(holding.page)).toBe(keys.length + 1);
         const third = createNoticePage(`lapsed-behind-page-third-${storage}`, storage, { tabOf: holding });
+        await runTabsUntil([holding.page, second.page, third.page], AL_INBOUND_WORK_LEASE_MS - 1_000, 1_000);
         await runTabsUntil([holding.page, second.page, third.page], AL_INBOUND_WORK_LEASE_MS - 250);
         expect(holding.heard).not.toContain('delivery-unfinished 1-1');
         await runTabsUntil([holding.page, second.page, third.page], AL_INBOUND_WORK_LEASE_MS + 250);

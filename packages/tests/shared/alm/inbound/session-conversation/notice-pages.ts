@@ -53,14 +53,18 @@ export function useNoticePageClock(): void {
 }
 
 /**
- * Moves the clock to `atMs` after `T0` for the case that opened `page`, while that case runs, running each timer that
- * falls due on the way, as the renewal of a held claim.
+ * Moves the clock forward to `atMs` after `T0` for the case that opened `page`, while that case runs, running each timer
+ * that falls due on the way, as the renewal of a held claim. The clock never moves back.
  */
 export function setPageTime(page: InboundTestRuntime, atMs: number): void {
     if (pageCases.get(page) !== clockOwner.case) {
         throw new Error('The case that opened this page ended; its clock no longer moves');
     }
-    vi.advanceTimersByTime(Math.max(0, T0 + atMs - Date.now()));
+    const nowMs = Date.now() - T0;
+    if (atMs < nowMs) {
+        throw new Error(`The clock stands at ${nowMs} ms; it cannot move back to ${atMs} ms`);
+    }
+    vi.advanceTimersByTime(atMs - nowMs);
 }
 
 export interface NoticePageInput {
