@@ -454,7 +454,15 @@ it('states an outbound drain\'s start before its first claim, and hands only dra
     expect(drains.at(-2)).toMatchObject({ kind: 'effect-drain-started', lane: 'durable', claimedCount: 1 });
     const aborted = drains.at(-1)!;
     expect(aborted).toMatchObject({ kind: 'effect-drain', lane: 'durable', claimedCount: 1, end: 'aborted' });
-    expect(Object.keys(aborted).slice(-4)).toEqual(['claims', 'expeditedCount', 'end', 'commitConflicts']);
+    expect(Object.keys(aborted).slice(-7)).toEqual([
+        'claims',
+        'expeditedCount',
+        'end',
+        'commitConflicts',
+        'batchStartedAtMs',
+        'selectionDurationMs',
+        'queueWaitMs'
+    ]);
     const drainedCount = drains.filter((event) => event.kind === 'effect-drain' && event.end === 'drained').length;
     expect(drainedCount).toBeGreaterThan(0);
     expect(firstBatches).toHaveLength(drainedCount);
