@@ -1,5 +1,8 @@
 # Fjordfall • draw something, then step inside
 
+[The Magic Is Mine](fjordfall-the-magic-is-mine.md) follows twelve drawings
+from first shape to expressive movement, a return visit and a shared story.
+
 [The Wonder of Creation](fjordfall-the-wonder-of-creation.md) starts with
 turning a drawing sideways and shaping it by touch. It follows the same
 creation into friendships, inhabited buildings and open-ended adventures.

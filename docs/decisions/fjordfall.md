@@ -172,3 +172,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ168](fjordfall/fj168.md#fj168) Walk the supported crossing and share a separate challenge — In force
 - [FJ169](fjordfall/fj169.md#fj169) Carry one creation through a reversible placement preview — In force
 - [FJ170](fjordfall/fj170.md#fj170) Resume a private swim preview against the current lake — In force
+- [FJ171](fjordfall/fj171.md#fj171) Follow twelve original drawings from paper through play and revision — In force
