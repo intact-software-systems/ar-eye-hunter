@@ -8,6 +8,7 @@ import {
 import { floodPixels } from './outline-regions.ts';
 import { canAdjustOutlineDepth, computeRoundDepth } from './outline-volume.ts';
 import { roundSketch } from './round-sketch.ts';
+import { taperAccents } from './taper-accents.ts';
 
 // Judge the main body across paint colours so detached accents cannot flatten it.
 function largestBody(grid: readonly number[]) {
@@ -58,8 +59,12 @@ function hasSquareCorner(body: ReadonlySet<number>) {
 export function firstShape(drawing: Drawing, block: Sketch): Sketch {
     if (
         block.depth !== DEFAULT_DEPTH || block.faceInks || block.faceFinishes || Object.keys(block.overrides).length ||
-        !canAdjustOutlineDepth(drawing) || originalStarter(block.grid) || hasSquareCorner(largestBody(block.grid))
+        !canAdjustOutlineDepth(drawing) || originalStarter(block.grid)
     ) {
+        return block;
+    }
+    const body = largestBody(block.grid);
+    if (!body.size || hasSquareCorner(body)) {
         return block;
     }
     const depth = computeRoundDepth(block.grid);
@@ -69,5 +74,5 @@ export function firstShape(drawing: Drawing, block: Sketch): Sketch {
     if (depth <= block.depth) {
         return block;
     }
-    return roundSketch({ ...block, depth });
+    return taperAccents(roundSketch({ ...block, depth }), body);
 }
