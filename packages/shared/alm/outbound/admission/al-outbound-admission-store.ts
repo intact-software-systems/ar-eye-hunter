@@ -97,6 +97,7 @@ import {
     type ALOutboundCommitConflictCount
 } from './commit-fences/al-outbound-commit-conflicts.ts';
 import { readALOutboundCurrentCommitFences } from './commit-fences/read-al-outbound-current-commit-fences.ts';
+import type { ALOutboundOrderingHeadRow } from './decode-al-outbound-track-position-row.ts';
 import { readALOutboundSendGuards, type ALOutboundSendGuards } from './read-al-outbound-send-guards.ts';
 import type {
     ALOutboundRoomSentFloorChange,
@@ -268,12 +269,14 @@ export interface ALOutboundSupersedenceReadState {
 
 /**
  * The sequence one admission minted or guarded on its track: the head its commit writes, only over the head this read
- * saw (`observedSeq`, undefined for none), since another carrier pair of the session may move the same head.
+ * saw (`observed`, undefined for none), since another carrier pair of the session may move the same head.
  */
 export interface ALOutboundOrderingHead {
     readonly trackKey: string;
     readonly seq: number;
-    readonly observedSeq: number | undefined;
+    /** Whether the track's receivers store its messages, which its first mint fixed. */
+    readonly storedAtReceiver: boolean;
+    readonly observed: ALOutboundOrderingHeadRow | undefined;
     /**
      * The session's carriers share the head and this admission records none of its recipients but asks for the
      * ordering report: the commit also adds `seq` to the track's room-wide sent position, so a carrier that records

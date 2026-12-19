@@ -48,7 +48,8 @@ import {
     toALOutboundSentPositionKey
 } from './al-outbound-ordering-track-keys.ts';
 import {
-    decodeALOutboundTrackPositionRow,
+    decodeALOutboundOrderingHeadRow,
+    type ALOutboundOrderingHeadRow,
     type ALOutboundTrackPositionRow
 } from './decode-al-outbound-track-position-row.ts';
 import {
@@ -67,8 +68,9 @@ export type ALOutboundAdmissionMutation =
         kind: 'set-ordering-head';
         trackKey: string;
         seq: number;
+        storedAtReceiver: boolean;
         /** The head the admission read; the commit writes only while the row still holds it. */
-        observedSeq: number | undefined;
+        observed: ALOutboundOrderingHeadRow | undefined;
         expireAtTimestamp: number;
     }>
     | Readonly<{
@@ -178,6 +180,7 @@ export interface ALOutboundStateWrite {
         | ALOutboundFirstHopWaitSnapshot
         | ALOutboundRepairAttemptSnapshot
         | ALOutboundTrackPositionRow
+        | ALOutboundOrderingHeadRow
         | ALOutboundRoomSentFloorRow
         | ALLatestSupersedenceValue
         | ALReplacementSupersedenceValue
@@ -190,7 +193,7 @@ export interface ALOutboundStateWrite {
 /** What a shared row must still hold for a commit to write it: compare-and-set inside the fenced commit. */
 export type ALOutboundStateWriteGuard =
     | Readonly<{ kind: 'supersedence-latest'; expected: ALLatestSupersedenceValue | undefined; }>
-    | Readonly<{ kind: 'ordering-head'; expected: ALOutboundTrackPositionRow | undefined; }>
+    | Readonly<{ kind: 'ordering-head'; expected: ALOutboundOrderingHeadRow | undefined; }>
     | Readonly<{ kind: 'room-sent-floor'; expected: ALOutboundRoomSentFloorRow | undefined; }>;
 
 export interface CreateALOutboundAdmissionMutationsInput {
@@ -237,9 +240,9 @@ function toALOutboundOrderingHeadMutations(
     if (head === undefined) {
         return [];
     }
-    const { trackKey, seq } = head;
+    const { trackKey, seq, storedAtReceiver, observed } = head;
     return [
-        { kind: 'set-ordering-head', trackKey, seq, observedSeq: head.observedSeq, expireAtTimestamp },
+        { kind: 'set-ordering-head', trackKey, seq, storedAtReceiver, observed, expireAtTimestamp },
         ...(head.roomSentFloor === undefined
             ? []
             : [
@@ -478,13 +481,12 @@ export class ALOutboundAdmissionMutations {
                     guard: { kind: 'room-sent-floor', expected: mutation.observed }
                 };
             case 'set-ordering-head': {
-                const expected = mutation.observedSeq === undefined ? undefined : { seq: mutation.observedSeq };
                 const key = toALOutboundOrderingHeadKey(this.orderingHeadNamespace, mutation.trackKey);
                 return {
                     key,
-                    value: { seq: mutation.seq },
+                    value: { seq: mutation.seq, storedAtReceiver: mutation.storedAtReceiver },
                     expireAtTimestamp,
-                    guard: { kind: 'ordering-head', expected }
+                    guard: { kind: 'ordering-head', expected: mutation.observed }
                 };
             }
         }
@@ -725,10 +727,10 @@ async function readALOutboundGuardedValue(
     transaction: ALAdmissionWorkWriteContext,
     key: string,
     guard: ALOutboundStateWriteGuard
-): Promise<ALOutboundTrackPositionRow | ALOutboundRoomSentFloorRow | ALLatestSupersedenceValue | undefined> {
+): Promise<ALOutboundOrderingHeadRow | ALOutboundRoomSentFloorRow | ALLatestSupersedenceValue | undefined> {
     switch (guard.kind) {
         case 'ordering-head':
-            return await transaction.read(key, decodeALOutboundTrackPositionRow);
+            return await transaction.read(key, decodeALOutboundOrderingHeadRow);
         case 'room-sent-floor':
             return await transaction.read(key, decodeALOutboundRoomSentFloorRow);
         case 'supersedence-latest':

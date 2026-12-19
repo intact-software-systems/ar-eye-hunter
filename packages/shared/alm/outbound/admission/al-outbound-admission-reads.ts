@@ -107,6 +107,7 @@ import { resolveALOutboundScopeAuthority } from './al-outbound-scope-authority.t
 import { computeALOrderingPriorSeqRecord } from './compute-al-ordering-prior-seq-record.ts';
 import { computeALOutboundDispatchPlan, requireALOutboundPlan } from './compute-al-outbound-dispatch-plan.ts';
 import {
+    decodeALOutboundOrderingHeadRow,
     decodeALOutboundTrackPositionRow,
     type ALOutboundTrackPositionRow
 } from './decode-al-outbound-track-position-row.ts';
@@ -797,7 +798,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
             this.readValue(
                 session,
                 toALOutboundOrderingHeadKey(this.orderingHeadNamespace, trackKey),
-                decodeALOutboundTrackPositionRow
+                decodeALOutboundOrderingHeadRow
             ),
             this.sharesOrderingHead ? this.readRoomSentFloor(session, trackKey) : undefined
         ]);
