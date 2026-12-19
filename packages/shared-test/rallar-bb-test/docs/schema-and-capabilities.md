@@ -1026,10 +1026,15 @@ twice, by the repair and at the release; it proves no `before-entry` position wa
 handles `acknowledged`. `lost-stream-start-bounded` runs over `rtc` alone, since the WS server hop orders the track
 by another rule: it proves the bounded hold. The sender holds send 1 by its message id, sends 2 and 3 and waits for the
 gap NACK about its track, then keeps the hold until the receiver cues that it entered (a cue on the cell's own cue
-type, which the sender subscribes in its arming run). The receiver waits for the `entered` position its hold's end
-states, prior `1`, within the verdict budget, which covers the hold's end 7 to 10.5 s after the gap; it then reads 2
-and 3 in sequence order, cues, proves the absence of a third arrival while the sender releases send 1, and reads send
-1 refused `before-entry` (prior `0`). The sender reads handle 1 `failed`. `seeded-jitter-stream` runs over `ws` alone, since an RTC channel applies no
+type, which the sender subscribes in its arming run). The receiver, a browser session, gives the gap up 7 to 10.5 s
+after it opened and states no `entered` position for it; where the lane records track breaks it waits for its app to
+be told `started-here` for 1. It then reads 2 and 3 in sequence order within a budget that covers the give-up, cues,
+proves the absence of a third arrival while the sender releases send 1, and reads send 1 refused `before-entry` (prior
+`0`). The sender reads handle 1 `failed`. `ordering-skips-told` (in the range repair cells, over `rtc` alone) holds
+send 2 by its message id, sends 3 with a 4 s lifetime and 4 with the default once the receiver cued that it delivered
+1; the receiver gives 2 up, finds 3 past its lifetime, and reads 1 and 4 in order and nothing more; where the lane
+records track breaks it waits first for its app to be told `gave-up` for 2 and `held-message-expired` for 3. The sender
+releases 2 only once the receiver cued the fourth. `seeded-jitter-stream` runs over `ws` alone, since an RTC channel applies no
 delay: a seeded jitter of 0 to 80 ms is held on the cell's data frames while twenty sends are sent and each read
 acknowledged. Two facts prove the jitter disturbed the stream: its release must read at least twenty delayed frames
 (`acted.delay`, one per send), and the sender must have admitted a gap NACK about its track, which the server sends
@@ -1672,6 +1677,18 @@ states the same invocation as `recovery-owner-invoked` on `rallar.browser.alm.st
 `ordering-resync` receiver waits for. A connect with a `messageSelector` subscribes the lanes directly and
 opens no channel, so it declares no owner; absent, the channel declares none and a message the receiver can
 no longer order is dropped, as a product channel does by default.
+
+### The lane-only `rallar.trackBreakListener` connect field
+
+`rtc.connect.rallar.trackBreakListener` is `'record'` or absent; any other value fails the connect. Like
+`recoveryOwner` it is validated in the page only. `record` subscribes the page's
+`rallar.messages.onOrderingTrackBreak` listener once, whatever the connect subscribes, and states every skip the app
+is told of as a `rallar.browser.messages.ordering_track_break` diagnostic whose `data` is the skip itself:
+`orderingKey`, `senderId`, `epoch`, `fromSeq`, `throughSeq`, `reason` and `carrier`. The close releases it with the
+page's other subscriptions. The lane sets it on each recipient's connect when its input says `trackBreakListener:
+'record'`, and a cell waits for a told skip by `payloadFields` on those fields, never by key order. Absent, the page
+listens for none, and the browser states a skip it told no listener as `ordering-skip-dropped` on
+`rallar.browser.alm.inbound_diagnostics`.
 
 ### The `rallar.messageSelector.access` connect field
 

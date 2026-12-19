@@ -74,6 +74,9 @@ interface TypedChannelMessageEvent {
     readonly peerId: string | undefined;
 }
 
+/** The topic on which a page that records track breaks states each skip its app is told of (`trackBreakListener`). */
+export const BLACK_BOX_RALLAR_TRACK_BREAK_TOPIC = 'rallar.browser.messages.ordering_track_break';
+
 /** `messages.reply` names a request by its arrival among the last this many of its type the page received. */
 const RECEIVED_MESSAGES_RETAINED_PER_TYPE = 16;
 
@@ -183,9 +186,13 @@ export class BlackBoxRallarTypedChannels {
 
     /**
      * A receiver that only connects still needs the inbound topics a send would otherwise install. Only this channel
-     * carries the connect's recovery owner: a topic selector subscribes the lanes directly and opens no channel.
+     * carries the connect's recovery owner: a topic selector subscribes the lanes directly and opens no channel. A
+     * connect that records track breaks listens once for the page, whatever it subscribes.
      */
     subscribe(config: BlackBoxRallarConnectionConfig): void {
+        if (config.rallar.trackBreakListener === 'record') {
+            this.#listenForTrackBreaks(config);
+        }
         if (config.rallar.messageSelector) {
             this.#subscribeSelector(config, config.rallar.messageSelector);
             return;
@@ -203,6 +210,20 @@ export class BlackBoxRallarTypedChannels {
             recovery: config.rallar.recoveryOwner === 'record' ? this.#createRecordingRecoveryOwner(config) : undefined,
             order: config.rallar.channelOrder
         });
+    }
+
+    /**
+     * The harness's track break listener does what a recording application would: it states every skip it is told of,
+     * field by field, on its own topic. The close releases it with the page's other subscriptions.
+     */
+    #listenForTrackBreaks(config: BlackBoxRallarConnectionConfig): void {
+        this.#input.resources.ensureWsSubscription(
+            'ordering-track-breaks',
+            () =>
+                this.#input.messages.onOrderingTrackBreak((skip) => {
+                    this.#input.diagnostics.emitDiagnostic(config, BLACK_BOX_RALLAR_TRACK_BREAK_TOPIC, { ...skip });
+                })
+        );
     }
 
     /** The harness's owner does what a recording application would: it states the cursor it was handed. */

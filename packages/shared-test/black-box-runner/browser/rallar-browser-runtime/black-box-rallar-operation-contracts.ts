@@ -156,6 +156,11 @@ export interface BlackBoxRallarConfig extends Pick<RallarOperationOptions, 'rtcC
      */
     readonly recoveryOwner?: 'record';
     /**
+     * Harness-only: `record` subscribes the page's ordering track break listener when this connect subscribes, and
+     * records each skip it is told of as a diagnostic. Absent, the page listens for none, as a product page by default.
+     */
+    readonly trackBreakListener?: 'record';
+    /**
      * Harness-only: `edge` declares every typed channel this connect opens edge-ordered, the one it subscribes and
      * the ones its sends open. Absent, they declare no order, as a product channel by default.
      */

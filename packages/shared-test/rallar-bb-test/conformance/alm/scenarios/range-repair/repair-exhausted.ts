@@ -26,6 +26,7 @@ import {
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
+import { isAlmToldSkipRecorded, toToldSkipWait } from '../../alm-conformance-told-skip-waits.ts';
 import { ALM_CARRIER_MATRIX } from '../../carrier-matrix/alm-carrier-matrix.ts';
 import { resolveAlmCarrierMatrixCellCarriers } from '../../carrier-matrix/resolve-alm-carrier-matrix-cell-carriers.ts';
 import { toAlmCarrierOutcomeFacts } from '../../carrier-matrix/to-alm-carrier-outcome-facts.ts';
@@ -40,6 +41,9 @@ import {
 
 const ONE_REPAIR: AlmConformanceOrderedSendOptions = { maxRepairs: 1 };
 
+/** The carriers on which each receiver orders the track itself, as a browser session, and so gives the second up. */
+const GIVE_UP_CARRIERS: readonly AlmConformanceCarrier[] = ['rtc'];
+
 /** The strategy's sends: the same budget, receipted, so the handle states its hand-over on its receipt. */
 const HANDED_OVER_SEND: AlmConformanceOrderedSendOptions = { ...HAND_OVER_SEND_OPTIONS, ...ONE_REPAIR };
 
@@ -53,9 +57,11 @@ const EXHAUSTED_CELLS = ALM_CARRIER_MATRIX['repair-budget-exhausted'].cells;
  * server orders it and is the one requester. A requester's first report spends its one retransmit; the range stays
  * missing, so the requester renews it 1 to 1.5 s later, and that renewal, its request numbered 2, finds its budget
  * spent: the sender settles the second frame `skipped` with reason `repair-exhausted`, and the settlement ends the
- * message, so no repair of it commits in the window after its handle read `failed`. Both receivers delivered the
- * first send only: the third and fourth wait for a second that never arrives, in each receiver's own buffer over `rtc`
- * and in the server's over `ws`, which delivers no frame of a track past a sequence it still waits for.
+ * message, so no repair of it commits in the window after its handle read `failed`. Over `ws` both receivers deliver
+ * the first send only: the server, which delivers no frame of a track past a sequence it still waits for, holds the
+ * third and fourth behind it. Over `rtc` each receiver is a browser session, which gives the second up 7 to 10.5 s
+ * after the gap (ruled 2026-12-17: the wait stays 7 to 10.5 s), tells its app `gave-up` for it and delivers the third
+ * and fourth in order; the matrix still reads the second undelivered.
  *
  * Over `rtc-with-ws-fallback` the held frame never reaches the RTC repair: its run of `not-ready` attempts hands it to
  * WS (D56), and a frame held on WS as well reads `submitted` to its deadline, as a `ws` send does
@@ -146,14 +152,28 @@ function toNoRepairCommitAfterFailedWait(sender: AlmConformanceStepInput): Ralla
     return { ...wait, match: { ...wait.match, sinceCommandIdPrefix: wait.commandId } };
 }
 
-/** A receiver's first arrival is the first frame, since nothing later is sent before its cue; then only absence. */
+/**
+ * A receiver's first arrival is the first frame, since nothing later is sent before its cue. Over `ws` only absence
+ * follows. A receiver that gives the second up reads the third and fourth after the first, in order, and no fourth
+ * arrival: the held second is never released. Where the lane records track breaks, its app was told the skip.
+ */
 function toRepairExhaustedRecipientCommands(
     recipient: AlmConformanceStepInput
 ): readonly RallarBlackBoxTestCommand[] {
-    return [
+    const delivered = [
         toReceivedCommand({ ...recipient, index: 1, count: 1, absent: false }),
-        ...toCueSendCommands(toCueStep(recipient), toDeliveredCue(recipient.role)),
-        toReceivedCommand({ ...recipient, index: 2, count: 2, absent: true })
+        ...toCueSendCommands(toCueStep(recipient), toDeliveredCue(recipient.role))
+    ];
+    if (!GIVE_UP_CARRIERS.includes(recipient.input.carrier)) {
+        return [...delivered, toReceivedCommand({ ...recipient, index: 2, count: 2, absent: true })];
+    }
+    return [
+        ...delivered,
+        ...(isAlmToldSkipRecorded(recipient)
+            ? [toToldSkipWait(recipient, { fromSeq: 2, throughSeq: 2, reason: 'gave-up' })]
+            : []),
+        toReceivedCommand({ ...recipient, index: 3, count: 3, absent: false, ascendingBy: 'seq' }),
+        toReceivedCommand({ ...recipient, index: 4, count: 4, absent: true })
     ];
 }
 

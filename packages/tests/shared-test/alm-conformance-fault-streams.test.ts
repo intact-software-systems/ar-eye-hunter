@@ -502,28 +502,18 @@ describe('ALM fault stream cells', () => {
             .toEqual(['observe-failed-1']);
     });
 
-    it('lost-stream-start-bounded reads the hold\'s entry at 2 after prior 1, then 2 and 3 in order, cues, no third, and send 1 refused as before the entry', () => {
+    it('lost-stream-start-bounded reads 2 and 3 in order, cues, no third, and send 1 refused as before the entry', () => {
         const receiver = requireCell('lost-stream-start-bounded', 'rtc').receiver;
         const track = `"trackKey":"${toOrderingKey(toSenderStep('rtc', 'lost-stream-start-bounded'))}:`;
-        const entered = findCommand(receiver, 'entered-2');
         const cueSend = findCueCommand(receiver, 'cue-entered');
         const names = toNames(receiver);
-        const first = names.indexOf('entered-2');
+        const first = names.indexOf('received-2');
 
-        expect(first).toBeGreaterThanOrEqual(0);
-        expect([names.indexOf('received-2'), receiver.commands.indexOf(cueSend), names.indexOf('received-3'), names.indexOf('before-entry-1')])
-            .toEqual([first + 1, first + 2, first + 4, first + 5]);
-        expect(entered).toMatchObject({
-            kind: 'wait',
-            match: {
-                kind: 'diagnostic',
-                topic: 'rallar.browser.alm.inbound_diagnostics',
-                contains: track,
-                payloadFields: { 'data.kind': 'ordering-position', 'data.status': 'entered', 'data.priorSeq': 1 }
-            }
-        });
-        expect(entered).not.toHaveProperty('absent');
-        expect(entered.timeoutMs).toBeGreaterThan(HOLD_END_MS);
+        // A session's give-up states no `ordering-position`: the arrivals in order are the entry's evidence.
+        expect(names).not.toContain('entered-2');
+        expect([receiver.commands.indexOf(cueSend), names.indexOf('received-3'), names.indexOf('before-entry-1')])
+            .toEqual([first + 1, first + 3, first + 4]);
+        expect(findCommand(receiver, 'received-2').timeoutMs).toBeGreaterThan(HOLD_END_MS);
         expect(receiver.commands.filter((command) => command.kind === 'messages.received')).toMatchObject([
             { count: 2, absent: false, ascendingBy: 'seq' },
             { count: 3, absent: true }
@@ -543,5 +533,30 @@ describe('ALM fault stream cells', () => {
             }
         });
         expect(findCommand(receiver, 'before-entry-1')).not.toHaveProperty('absent');
+    });
+
+    it('lost-stream-start-bounded waits, where the lane records track breaks, for its app to be told the conversation started at 2', () => {
+        const receiver = createAlmConformanceRecipes({ ...toConformanceInput('rtc'), trackBreakListener: 'record' })
+            .find((scenario) => scenario.scenarioKey === 'lost-stream-start-bounded')?.receiver;
+        if (receiver === undefined) {
+            throw new Error('Missing lost-stream-start-bounded over rtc.');
+        }
+        const names = toNames(receiver);
+
+        expect(names.indexOf('told-started-here-1-1')).toEqual(names.indexOf('received-2') - 1);
+        expect(findCommand(receiver, 'told-started-here-1-1')).toMatchObject({
+            kind: 'wait',
+            match: {
+                kind: 'diagnostic',
+                topic: 'rallar.browser.messages.ordering_track_break',
+                payloadFields: {
+                    'data.orderingKey': toOrderingKey(toSenderStep('rtc', 'lost-stream-start-bounded')),
+                    'data.fromSeq': 1,
+                    'data.throughSeq': 1,
+                    'data.reason': 'started-here'
+                }
+            }
+        });
+        expect(findCommand(receiver, 'told-started-here-1-1').timeoutMs).toBeGreaterThan(HOLD_END_MS);
     });
 });
