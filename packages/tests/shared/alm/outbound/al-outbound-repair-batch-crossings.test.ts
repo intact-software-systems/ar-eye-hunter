@@ -183,11 +183,13 @@ async function measureRepairAfterMidBatchNack(input: MeasureInput): Promise<Obse
             .toMatchObject({ kind: 'admitted' });
     }
     gate.resolve({ status: 'sent', submissionAttempted: true });
-    // The NACK arrives during the batch's first send; on a stream, each of the batch's sends admits one more send.
+    // The NACK arrives during the batch's first send; on a stream, each of the batch's sends first admits one more send.
     for (let index = 0; index < (input.stream ? input.claimsInBatch : 1); index += 1) {
         const send = await heldSends.next();
         if (input.stream) {
-            void runtime.enqueueIfAbsent(createOutboundMessage(`stream-${send.label}`, { ttlMs: 600_000 }));
+            // Committed before the NACK arrives, so the stream send's row is always ahead of the hint's.
+            expect((await runtime.enqueueIfAbsent(createOutboundMessage(`stream-${send.label}`, { ttlMs: 600_000 }))).verdict)
+                .toMatchObject({ kind: 'admitted' });
         }
         if (index === 0) {
             nackArrival.atMs = Date.now();
@@ -247,15 +249,18 @@ describe('a gap NACK that arrives during a durable batch', () => {
 
         expect(observed).toEqual({
             admissionSettledMs: SEND_MS,
-            // Batch 2 runs one stream send before the hint, and two after it.
+            // Batch 2 runs the stream send admitted before the NACK ahead of the hint, and three after it.
             hintClaimedMs: 5 * SEND_MS,
-            // Batch 3 runs one stream send before the repair's send.
+            // Batch 3 runs the repair's send alone, after all four of batch 2's sends.
             repairSentMs: 8 * SEND_MS,
             ordinarySendsBeforeRepair: 7,
             batches: [
                 { startedAtMs: 0, claims: ['send-prepared', 'send-prepared', 'send-prepared', 'send-prepared'] },
-                { startedAtMs: 4 * SEND_MS, claims: ['send-prepared', 'repair-hint', 'send-prepared', 'send-prepared'] },
-                { startedAtMs: 7 * SEND_MS, claims: ['send-prepared', 'send-prepared'] }
+                {
+                    startedAtMs: 4 * SEND_MS,
+                    claims: ['send-prepared', 'repair-hint', 'send-prepared', 'send-prepared', 'send-prepared']
+                },
+                { startedAtMs: 8 * SEND_MS, claims: ['send-prepared'] }
             ]
         });
     });
