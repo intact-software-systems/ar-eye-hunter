@@ -27,9 +27,12 @@ import {
     readFormationPressure
 } from '../../../apps/rallar-black-box/scripts/postgres-observation/formation-pressure.ts';
 import { HEARTBEAT_DELAY_MS } from '../../../apps/rallar-black-box/scripts/postgres-observation/heartbeat/heartbeat-delay.ts';
-import { RTC_DISPATCH_GAPS_MS } from '../../../apps/rallar-black-box/scripts/postgres-observation/observe-rtc-dispatch.ts';
 import { readLivenessCapture } from '../../../apps/rallar-black-box/scripts/postgres-observation/read-liveness-capture.ts';
 import { measureClosingStalls } from '../../../apps/rallar-black-box/scripts/postgres-observation/replay-closing-stalls.ts';
+import {
+    readRtcDispatchFloors,
+    RTC_DISPATCH_GAPS_MS
+} from '../../../apps/rallar-black-box/scripts/postgres-observation/observe-rtc-dispatch.ts';
 import { readReservationMode } from '../../../apps/rallar-black-box/scripts/postgres-observation/rtc-pool-reservation.ts';
 import { startPostgresWaitSampling } from '../../../apps/rallar-black-box/scripts/postgres-observation/start-postgres-wait-sampling.ts';
 import { successfulEnqueueTime } from '../../../apps/rallar-black-box/scripts/postgres-observation/successful-enqueue-time.ts';
@@ -99,6 +102,7 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         readFullStackApiBaseUrl({ VITE_RALLAR_API_BASE_URL: process.env.VITE_RALLAR_API_BASE_URL_C })
     ];
     const variant = process.env.RALLAR_BLACK_BOX_SIGNALING_VARIANT ?? 'coordinated';
+    const dispatchFloors = apiUrls.map((url) => readRtcDispatchFloors(process.env, url));
     const reservation = readReservationMode(process.env);
     const reserve = reservation === 'generation';
     const restart = readRestartC(process.env);
@@ -492,9 +496,9 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
                 const queue = trace.observedQueue.find((row) => row.publisher === replica.publisher);
                 const rows = queue?.dispatches.toSorted((a, b) => a.ordinal - b.ordinal) ?? [];
                 expect(rows.length).toBe(replica.dispatches);
-                if (index === 0) {
-                    expect(rows.length).toBeGreaterThanOrEqual(RTC_DISPATCH_GAPS_MS.length);
-                }
+                const floors = dispatchFloors[index];
+                const minimum = index === 0 ? Math.max(RTC_DISPATCH_GAPS_MS.length, floors.length) : floors.length;
+                expect(rows.length).toBeGreaterThanOrEqual(minimum);
                 const { assignments } = pressure[index];
                 expect(assignments.length, 'Missing assignment boundaries on replica ' + index).toBeGreaterThan(0);
                 const waiting = assignments.filter((row) => row.waiting !== null);
@@ -517,7 +521,7 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
                     expect(replica.reservedReads).toBe(reserve ? replica.generationReads : 0);
                 }
                 for (const [position, row] of rows.entries()) {
-                    const target = delayMode === 'sustained' ? RTC_DISPATCH_GAPS_MS[position] ?? 0 : 0;
+                    const target = floors[position] ?? 0;
                     expect(row.ordinal).toBe(position + 1);
                     expect(row.requestedMs).toBe(target);
                     if (target === 0) {
