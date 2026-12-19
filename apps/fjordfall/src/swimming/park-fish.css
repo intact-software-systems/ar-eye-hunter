@@ -1,0 +1,23 @@
+.park-fish {
+    position: absolute;
+    inset: 0;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+}
+.park-fish:active { cursor: grabbing; }
+.park-fish:focus-visible { outline: 3px solid var(--mint); outline-offset: -3px; }
+.park-fish span {
+    position: absolute;
+    left: 8px;
+    top: 8px;
+    max-width: calc(100% - 16px);
+    padding: 4px 8px;
+    background: #091829eb;
+    border-radius: 8px;
+    color: #fff;
+    font-size: 14px;
+    pointer-events: none;
+}
+dialog.swim-workshop .swim-window:has(.park-fish) { min-height: clamp(200px, 45dvh, 440px); }
+.swim-window:has(.swim-size) .park-fish span { top: 48px; }

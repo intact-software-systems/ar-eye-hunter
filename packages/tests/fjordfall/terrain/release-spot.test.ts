@@ -45,3 +45,9 @@ it('keeps the camera channel clear of tall terrain and solid creations', () => {
     const edits = { ...terrain.edits, '29,0,6': 'Rock' as const, '29,1,6': 'Rock' as const };
     expect(releaseArea({ ...world, terrain: { ...terrain, edits } })(point).issue).toMatch(/shore/i);
 });
+
+it('accepts a turning circle in clear water four metres from the same Play bank', () => {
+    const point = releaseArea(world)({ x: 29.3, z: 6.3 });
+    expect(point.water).toEqual({ x: 29.5, z: 6.5 });
+    expect(swimShore({ ...world, objects: [{ ...fish, ...point.water }] })).toEqual({ x: 29.5, z: 10.5 });
+});

@@ -23,8 +23,8 @@ export function releaseArea(world: FjordWorld) {
             return { issue: 'Find deeper water with room to turn.' };
         }
         const shore = shoreFromWater(terrain, water);
-        if (!shore || shore.z - water.z < 10) {
-            return { issue: 'Choose water 10–14 blocks above a clear shore.' };
+        if (!shore) {
+            return { issue: 'Choose water 4–14 blocks above a clear shore.' };
         }
         for (const other of occupied) {
             const radius = other.radius;

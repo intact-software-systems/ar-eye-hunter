@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react';
+import { createRef, useCallback, useMemo, useRef, type RefObject } from 'react';
 import { PhotoAlbum } from '../controls/album/photo-album.tsx';
 import { sampleAnimation, type AnimationClip, type PartPose } from '../parts/animation.ts';
 import { focusTool } from '../parts/selection-draft.ts';
@@ -7,10 +7,12 @@ import type { SwimPoint } from '../play/swimming/swim.ts';
 import type { FjordScene } from '../scene/fjord-scene.ts';
 import type { Quality } from '../scene/graphics-quality.ts';
 import { PreviewCanvas } from '../scene/preview-canvas.tsx';
-import type { FjordWorld } from '../world/fjord-world.ts';
+import type { FjordWorld, GroundPoint } from '../world/fjord-world.ts';
 import { LoopOverlay, loopView } from './loop-view.tsx';
+import { ParkFish } from './park-fish.tsx';
 
 interface PreviewProps {
+    readonly moveFish?: (water: GroundPoint) => void;
     readonly sideView?: boolean;
     readonly wake?: (dt: number) => { pose: PartPose; wakeTime: number; };
     readonly rate?: number;
@@ -23,6 +25,7 @@ interface PreviewProps {
 }
 
 interface PreviewScene {
+    readonly parked?: RefObject<GroundPoint | null>;
     readonly sideView?: boolean;
     readonly wake?: PreviewProps['wake'];
     readonly world: FjordWorld;
@@ -31,7 +34,7 @@ interface PreviewScene {
     readonly editing: boolean;
 }
 
-function preview(scene: FjordScene, { world, clip, placement, editing, wake, sideView }: PreviewScene) {
+function preview(scene: FjordScene, { world, clip, placement, editing, wake, sideView, parked }: PreviewScene) {
     const model = world.objects.at(-1)!;
     if (clip) {
         const tool = focusTool(model.id, model.parts?.find((part) => part.whole));
@@ -51,11 +54,11 @@ function preview(scene: FjordScene, { world, clip, placement, editing, wake, sid
     scene.partTool = undefined;
     scene.show(world.objects, '', placement ? { ghosts: [model.id], invalid: false, isolated: false } : false);
     const session = new SoloPlay(world);
-    if (!editing && model.swimDesign?.fin) {
+    if (!editing && !parked && model.swimDesign?.fin) {
         const view = { id: model.id, mode: 'Follow' } as const;
         return (dt: number) => scene.play(session.advance(dt, { ...idleInput, aspect: scene.aspect }, view), dt);
     }
-    const overview = editing ? loopView(model) : undefined;
+    const overview = editing || parked ? loopView(model) : undefined;
     return (dt: number) => {
         const frame = session.advance(dt, idleInput);
         const fish = frame.poses.find((pose) => pose.id === model.id) ?? model;
@@ -72,24 +75,33 @@ function preview(scene: FjordScene, { world, clip, placement, editing, wake, sid
                     yaw
                 })
         };
-        scene.play({ ...frame, camera }, dt);
+        const point = parked?.current ?? model;
+        const poses = parked
+            ? frame.poses.map((pose) => pose.id === model.id ? { ...pose, x: point.x, z: point.z } : pose)
+            : frame.poses;
+        scene.play({ ...frame, camera, poses }, dt);
     };
 }
 
 export function SwimPreview(
-    { world, clip, wake, sideView, rate = 1, paused, editLoop, placement, quality }: PreviewProps
+    { world, clip, wake, sideView, rate = 1, paused, editLoop, placement, quality, moveFish }: PreviewProps
 ) {
     const editing = !!editLoop;
+
+    const parking = !!moveFish;
+    // Only the current preview can hold a drag. Replacing its world drops the transient position.
+    const parked = useMemo(() => parking ? createRef<GroundPoint>() : undefined, [world, parking]);
     const postcard = useRef<(() => HTMLCanvasElement | null) | null>(null);
     const start = useCallback(
-        (scene: FjordScene) => preview(scene, { world, clip, placement, editing, wake, sideView }),
+        (scene: FjordScene) => preview(scene, { world, clip, placement, editing, wake, sideView, parked }),
         [
             sideView,
             wake,
             world,
             clip,
             placement,
-            editing
+            editing,
+            parked
         ]
     );
     return (
@@ -102,6 +114,15 @@ export function SwimPreview(
             label={clip ? clip.name + ' preview' : placement ? 'Translucent placement preview' : 'Swimming preview'}
         >
             {wake && <PhotoAlbum postcard={postcard} />}
+            {moveFish && parked && (
+                <ParkFish
+                    world={world}
+                    move={moveFish}
+                    hold={(point) => {
+                        parked.current = point ?? null;
+                    }}
+                />
+            )}
             {editLoop && <LoopOverlay world={world} change={editLoop} />}
         </PreviewCanvas>
     );

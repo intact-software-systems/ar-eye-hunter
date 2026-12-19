@@ -33,3 +33,36 @@ also rejected deep open water four metres from shore even though Play
 can start on that bank. A focused test reproduced that rejection. Both
 are plausible sources of frustration. Neither proves the cause of the
 player's original attempt.
+
+## Place by touching the water
+
+![Park a swimmer in the 3D preview](moving.png)
+![Undo swim on shore](swim-undo.png)
+
+The release preview now uses the swim loop camera. Tap or drag in the
+water to park the fish. Arrows nudge one block. Escape during a drag
+restores the previous spot. The projected point uses the same fit check
+as the local chart. The chart and Next spot remain available. **Try a
+dive** previews a loop to 0.32 m. Use Dive, Rise, Undo point or Clear
+path to change it before confirming. **Let it swim!** saves and plays.
+The size-specific confirmation still shows the new scale when reduced.
+
+The shore check now accepts a clear bank 4–14 blocks south, matching
+Play. Initial automatic search still prefers a bank ten blocks south.
+Very small or obstructed ponds can still lack a suitable starting spot.
+The 3D view moves locally and recentres after each successful placement.
+Use Choose area to travel across a large world.
+
+A missing interaction and a rejected four-metre spot failed before the
+change. All four shore checks passed afterwards. WebKit also passed the
+old chart, two-depth route and private-drawing journeys. Final WebKit
+and Chromium runs each passed direct placement, drag cancellation, focus
+after arrow movement, and the dive with Undo swim and Redo. Undo swim
+checks the latest Build edit against the current world and excludes
+companion bonds. It returns to Build. A new world's empty landscape
+survives the undo. Testing used local browser profiles.
+
+Review moved the transient drag into a ref scoped to this preview so a
+pointer move no longer constructs a play session. Only release changes
+the proposed position in history. Confirming uses the existing guarded
+save. Actual touch comfort and first-time discovery remain unmeasured.

@@ -217,6 +217,26 @@ export class Studio {
     get canUndo() {
         return this.session.canUndo;
     }
+    canUndoSwimmer(id: string) {
+        const { world, mode, testing, busy, status } = this.snapshot();
+        if (
+            mode !== 'Play' || testing || busy || status !== 'Saved' || this.room || this.savingPlacement ||
+            world.game || !this.canUndo
+        ) {
+            return false;
+        }
+        const previous = this.session.tabs.building.peek(false);
+        const item = world.objects.at(-1);
+        if (
+            !previous || previous.expected !== world || previous.superseded || !item?.swim || item.id !== id ||
+            previous.world.objects.length + 1 !== world.objects.length ||
+            previous.world.objects.some((other) => other.id === id)
+        ) {
+            return false;
+        }
+        const { bond, friends } = this.companion.snapshot();
+        return ![bond, ...friends].some((friend) => friend?.world === world.id && friend.object === id);
+    }
     get canRedo() {
         return this.session.canRedo;
     }

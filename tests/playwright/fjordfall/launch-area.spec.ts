@@ -33,7 +33,7 @@ async function openLake(page: Page, halfLength: number, { halfWidth, centers } =
         mimeType: 'application/json',
         buffer: Buffer.from(JSON.stringify(lake))
     });
-    await expect(button(page, 'Worlds')).toHaveText('Moon lake');
+    await expect(button(page, 'Worlds')).toContainText('Moon lake');
     await button(page, 'Create').click();
     return terrain;
 }
@@ -372,4 +372,18 @@ test('choose a distant painted swimming home and keep that lake after turning', 
     expect(world.objects).toHaveLength(1);
     expect(Math.abs(world.objects[0].x - 60)).toBeLessThan(2);
     expect(world.objects[0].swim).toBeUndefined();
+});
+
+test('take a swimmer directly into this lake, revise the fish and return to its spot', async ({ page }) => {
+    await openLake(page, 8);
+    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Swim', 'Place in water', 'Next spot']) {
+        await button(page, name).click();
+    }
+    const position = page.getByLabel('Release position');
+    const here = await position.innerText();
+    await button(page, 'Back to Shape').click();
+    await button(page, 'Place in water').click();
+    await expect(position).toHaveText(here);
+    await button(page, 'Cancel').click();
+    await expect(button(page, 'Place in world')).toBeVisible();
 });

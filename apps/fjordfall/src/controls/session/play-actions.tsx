@@ -35,6 +35,18 @@ function SwimActions(
                 )}
                 {mode !== 'Become' && <button onClick={() => watch('Become')}>Become fish</button>}
                 {mode && <button onClick={() => watch()}>Return to shore</button>}
+                {!mode && !props.demo && studio.canUndoSwimmer(swimmer.id) && (
+                    <button
+                        onClick={() => {
+                            if (studio.canUndoSwimmer(swimmer.id)) {
+                                studio.mode('Build');
+                                studio.history(false);
+                            }
+                        }}
+                    >
+                        Undo swim
+                    </button>
+                )}
                 {!mode && !props.demo && (
                     <RepeatSwimmer input={input} studio={studio} item={swimmer} restart={restart} />
                 )}

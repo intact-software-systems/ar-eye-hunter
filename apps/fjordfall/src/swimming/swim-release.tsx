@@ -38,6 +38,16 @@ export function SwimRelease(
                 change={(positions) => routes.move(destination, positions)}
                 chooseArea={typeof destination === 'string' ? undefined : () => chooseArea(destination)}
             />
+            {!drawingLoop && !routes.route.length && (
+                <button
+                    onClick={() => {
+                        routes.change([{ x: fish.x, z: fish.z, depth: .32 }], history);
+                        setDrawingLoop(true);
+                    }}
+                >
+                    Try a dive
+                </button>
+            )}
             <SwimPath
                 editing={drawingLoop}
                 setEditing={setDrawingLoop}
@@ -54,8 +64,13 @@ export function SwimRelease(
             </small>
             {!!fish.disabledRules?.length && <small role="status">Reconnect missing rule targets in Build.</small>}
             <div className="release-actions">
-                <button className="primary" disabled={disabled} onClick={() => release(true)}>
-                    {size ? 'Release at ' + size : 'Release fish'}
+                <button
+                    className="primary"
+                    aria-label={size ? undefined : 'Release fish'}
+                    disabled={disabled}
+                    onClick={() => release(true)}
+                >
+                    {size ? 'Release at ' + size : 'Let it swim!'}
                 </button>
                 <button disabled={disabled} onClick={() => release(false)}>
                     {size ? 'Place at ' + size : 'Place in world'}

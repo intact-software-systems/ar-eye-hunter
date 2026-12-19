@@ -132,7 +132,22 @@ export function Awakening(
 }
 
 export function WorkshopPreview(
-    { quick, trial, previewWorld, issue, rate, paused, setPaused, studio, step, drawingLoop, routes, finEdit, replay }:
+    {
+        quick,
+        trial,
+        previewWorld,
+        issue,
+        rate,
+        paused,
+        setPaused,
+        studio,
+        step,
+        drawingLoop,
+        routes,
+        finEdit,
+        destination,
+        replay
+    }:
         & Workshop
         & { readonly replay?: () => void; }
 ) {
@@ -153,6 +168,12 @@ export function WorkshopPreview(
                 paused={paused}
                 quality={studio.graphics.choice}
                 placement={step === 3}
+                moveFish={step === 3 && !drawingLoop && trial
+                    ? (water) => {
+                        const history = trial.history;
+                        routes.move(destination, [...history.slice(-31), { ...history.at(-1)!, ...water, site: -1 }]);
+                    }
+                    : undefined}
                 editLoop={step === 3 && drawingLoop && trial
                     ? (points) => routes.change(points, trial.history)
                     : undefined}
@@ -166,7 +187,9 @@ export function WorkshopPreview(
     );
 }
 
-function SwimSettings({ source, editFin, design, setDesign, recipe, change, setStep }: Workshop) {
+function SwimSettings({ source, editFin, design, setDesign, recipe, change, setStep, studio, item, choose }: Workshop) {
+    const { world } = studio.snapshot();
+    const fits = useMemo(() => !world.game && !!resolveSwimFit(world, item), [world, item]);
     return (
         <div className="swim-settings">
             <SwimmerParts
@@ -189,8 +212,14 @@ function SwimSettings({ source, editFin, design, setDesign, recipe, change, setS
                     Stay nearby
                 </button>
             </div>
-            <small>Your copy needs water to swim. Pick a world with room for its path.</small>
-            <button className="primary" onClick={() => setStep(2)}>Choose world</button>
+            {fits
+                ? (
+                    <button className="primary" onClick={() => choose(world)}>
+                        Place in water<small aria-hidden="true">{world.name}</small>
+                    </button>
+                )
+                : <small>Your copy needs water. Choose a world with a clear swim spot.</small>}
+            <button className={fits ? undefined : 'primary'} onClick={() => setStep(2)}>Choose world</button>
         </div>
     );
 }

@@ -1,0 +1,77 @@
+import { expect, test } from '@playwright/test';
+import { button, picture, worldFile } from './studio-controls.ts';
+
+test('park the swimmer in the 3D lake, cancel a drag and confirm only the chosen spot', async ({ page }) => {
+    await page.goto('/');
+    for (
+        const name of [
+            'Start drawing',
+            'Try the trout',
+            'Make 3D',
+            'Bring to life',
+            'Swim',
+            'Choose world',
+            'Archipelago'
+        ]
+    ) {
+        await button(page, name).click();
+    }
+    const view = page.getByLabel('Move fish in water');
+    await expect(view).toBeVisible();
+    const position = page.getByLabel('Release position');
+    const original = await position.innerText();
+    const area = (await view.boundingBox())!;
+    const near = { x: area.width / 2 + area.height * .13, y: area.height / 2 };
+    await view.click({ position: near });
+    await expect(position).toContainText('14.5,');
+    await button(page, 'Undo placement').click();
+    await expect(position).toHaveText(original);
+    await page.mouse.move(area.x + area.width / 2, area.y + near.y);
+    await page.mouse.down();
+    await page.mouse.move(area.x + near.x, area.y + near.y, { steps: 4 });
+    await expect(position).toHaveText(original);
+    await picture(page, 'moving');
+    await view.press('Escape');
+    await page.mouse.up();
+    await expect(position).toHaveText(original);
+    await page.mouse.move(area.x + area.width / 2, area.y + near.y);
+    await page.mouse.down();
+    await page.mouse.move(area.x + near.x, area.y + near.y, { steps: 4 });
+    await page.mouse.up();
+    await expect(position).toContainText('14.5,');
+    await view.press('ArrowLeft');
+    await expect(view).toBeFocused();
+    await expect(position).toContainText('13.5,');
+    await button(page, 'Release fish').click();
+    await button(page, 'Edit world').click();
+    const { world } = await worldFile(page);
+    expect(world.objects).toHaveLength(1);
+    expect(world.objects[0].x).toBe(13.5);
+});
+
+test('try a dive before committing and undo just the newly released fish from shore', async ({ page }) => {
+    await page.goto('/');
+    for (
+        const name of [
+            'Start drawing',
+            'Try the trout',
+            'Make 3D',
+            'Bring to life',
+            'Swim',
+            'Choose world',
+            'Archipelago'
+        ]
+    ) {
+        await button(page, name).click();
+    }
+    await button(page, 'Try a dive').click();
+    await expect(page.getByText(/Depth 0.32 m/)).toBeVisible();
+    await button(page, 'Release fish').click();
+    await expect(button(page, 'Undo swim')).toBeEnabled();
+    await picture(page, 'undo');
+    await button(page, 'Undo swim').click();
+    expect((await worldFile(page)).world.objects).toEqual([]);
+    await button(page, 'Close').click();
+    await button(page, 'Redo').click();
+    expect((await worldFile(page)).world.objects[0].swim?.route[0].depth).toBe(.32);
+});
