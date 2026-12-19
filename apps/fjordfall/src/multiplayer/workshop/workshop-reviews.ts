@@ -5,6 +5,10 @@ import { unpackWorld } from '../publication/world-packet.ts';
 import type { Proposal, RoomDocument } from '../room-document.ts';
 import type { RoomLeases } from './room-leases.ts';
 
+function addsPart(original: WorldObject, item: WorldObject) {
+    return item.parts?.some((part) => !part.whole && !original.parts?.some((previous) => previous.id === part.id));
+}
+
 interface Submission {
     readonly sender: string;
     readonly proposal: Proposal;
@@ -15,7 +19,7 @@ interface Submission {
 
 interface Review {
     readonly submission: Submission;
-    readonly decision: PromiseWithResolvers<string | undefined>;
+    readonly decision: PromiseWithResolvers<string | true>;
 }
 
 export class WorkshopReviews {
@@ -36,13 +40,13 @@ export class WorkshopReviews {
     }
 
     requiresApproval(world: FjordWorld) {
-        if (!this.required) {
-            return false;
-        }
         const originals = new Map(this.document.head!.world.objects.map((item) => [item.id, item]));
         return world.objects.some((item) => {
             const original = originals.get(item.id);
-            return original && (!jsonEquals(original.sketch, item.sketch) || !jsonEquals(original.parts, item.parts));
+            return original &&
+                (addsPart(original, item) ||
+                    this.required &&
+                        (!jsonEquals(original.sketch, item.sketch) || !jsonEquals(original.parts, item.parts)));
         });
     }
 
@@ -73,7 +77,11 @@ export class WorkshopReviews {
             return 'Editing access changed. Reopen the workshop.';
         }
 
-        const decision = Promise.withResolvers<string | undefined>();
+        // Contributors can add a piece even when regular edits are live.
+        if (!this.required && !addsPart(original, item)) {
+            return false;
+        }
+        const decision = Promise.withResolvers<string | true>();
         const submission = { sender, proposal, item, original, expires: performance.now() + 60000 };
         this.waiting.set(sender, { submission, decision });
         this.changed();
@@ -90,7 +98,7 @@ export class WorkshopReviews {
             review.decision.resolve('Workshop review expired. Check access and try again.');
         }
         else {
-            review.decision.resolve(approve ? undefined : 'The owner returned your draft. Open Create to revise it.');
+            review.decision.resolve(approve ? true : 'The owner returned your draft. Open Create to revise it.');
         }
         this.changed();
     }

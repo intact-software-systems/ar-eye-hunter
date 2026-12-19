@@ -1423,3 +1423,38 @@ test('a guest brings the villager home and both players can leave the reunion in
     await leave(visitor);
     await leave(page);
 });
+
+test('a guest offers a saved copy while the host reviews the part', async ({ page, browser, baseURL }) => {
+    const host = await startPlayer(page);
+    const guest = await startPlayer(await browser.newPage({ baseURL }));
+    const visitor = guest.page;
+    for (const artist of [page, visitor]) {
+        await button(artist, 'Try the trout').click();
+        await place(artist);
+        await expect(button(artist, 'Saved')).toBeVisible();
+    }
+    const original = await exported(visitor);
+    await together(guest, await share(host));
+    await expect(button(visitor, 'Guest · 1')).toBeVisible();
+    await button(visitor, 'Build').click();
+    await button(visitor, 'Creation 1').click();
+    await button(visitor, 'Edit creation').click();
+    await expect(button(visitor, 'Apply changes')).toBeVisible();
+    await button(visitor, 'Parts').click();
+    await button(visitor, 'Offer a copy').click();
+    const source = visitor.getByLabel('Copy from');
+    await source.selectOption({ label: 'Creation 1 · My creations' });
+    await button(visitor, 'Quarter').click();
+    await button(visitor, 'Hinge').click();
+    await button(visitor, 'Attach part').click();
+    await button(visitor, 'Apply changes').click();
+    await button(page, 'Review 1').click();
+    await expect(page.getByText(/Parts 0 → 1/)).toBeVisible();
+    await button(page, 'Approve changes').click();
+    await page.keyboard.press('Escape');
+    await expect(button(visitor, 'Guest · 2')).toBeVisible();
+    expect((await exported(page)).objects[0].parts).toMatchObject([{ name: 'Gift', clip: { name: 'Hinge' } }]);
+    await leave(visitor);
+    expect(await exported(visitor)).toEqual(original);
+    await leave(page);
+});

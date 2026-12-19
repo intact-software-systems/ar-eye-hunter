@@ -25,8 +25,9 @@ export function ReviewDrafts({ room }: { room: RoomSession; }) {
                     </span>
                 </div>
                 <p>
-                    Depth {original.sketch.depth} → {item.sketch.depth} · Rules {original.rules.length} →{' '}
-                    {item.rules.length}
+                    Parts {original.parts?.length ?? 0} → {item.parts?.length ?? 0} · Depth {original.sketch.depth} →
+                    {' '}
+                    {item.sketch.depth} · Rules {original.rules.length} → {item.rules.length}
                 </p>
                 <button className="primary" onClick={() => room.reviews.decide(submission, true)}>
                     Approve changes
@@ -45,6 +46,10 @@ export function HostControls({ room }: { room: RoomSession; }) {
         <details>
             <summary>Host controls · {access.members.size}/{access.capacity}</summary>
             <p>You are the owner. New guests join with {invitationLabel(access.invitation)}.</p>
+            <small>
+                Invite a trusted builder to Edit creation → Parts → Offer a copy. You review each new part before it
+                joins the room.
+            </small>
             <label>
                 Review workshop changes<input
                     type="checkbox"

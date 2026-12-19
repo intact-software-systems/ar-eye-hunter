@@ -20,3 +20,27 @@ Redo are exercised separately with the trout and boot.
 a wheel preview with only 80% visible. The parts editor now uses the
 existing fixed preview layout with a scrolling controls column. Ten
 WebKit checks passed, including the 95% visibility threshold.
+
+## Make together
+
+Host a Build together room with a trusted builder. The visiting builder
+chooses **Edit creation → Parts → Offer a copy**. Picking a source or
+testing an attachment stays in the dialog. Attaching shows the standard
+room preview. Apply changes submits one edited creation to the host.
+The gift conversion includes visible blocks and excludes the source
+name, rules and hidden parts.
+
+The host reviews every new non-whole part, including hand selections.
+The existing review toggle covers other workshop changes. The host
+rechecks the lease and permissions on acceptance. A lost lease expires
+the offer. The guest can try again. There is no automatic resubmission.
+
+The first [room test](../../../../packages/tests/fjordfall/multiplayer/room-session.test.ts)
+found zero pending offers. The repeat covered return, resubmission,
+approval and duplicate delivery. Existing expiry and stale grant tests
+also passed. The browser test now waits for the editor to open before
+choosing Parts. Two [live room journeys](../../../../tests/playwright/fjordfall/multiplayer.spec.ts)
+passed with two Chromium pages and the local in-memory server. The host
+kept one hinge named Gift and the guest left with an equivalent
+world after parsing. 132 focused cases passed. Disconnection during the
+new dialog was not exercised in a browser.

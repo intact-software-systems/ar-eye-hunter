@@ -3,11 +3,13 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Either } from '@shared/resilience/Either.ts';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { drawingGift } from '../../../../apps/fjordfall/src/library/drawing-gift.ts';
 import { isCommand, isTransmission } from '../../../../apps/fjordfall/src/multiplayer/channels/room-protocol.ts';
 import type { RoomChange } from '../../../../apps/fjordfall/src/multiplayer/publication/room-edits.ts';
 import { revisionDigest } from '../../../../apps/fjordfall/src/multiplayer/publication/transfer.ts';
 import { packWorld } from '../../../../apps/fjordfall/src/multiplayer/publication/world-packet.ts';
 import { RoomSession } from '../../../../apps/fjordfall/src/multiplayer/room-session.ts';
+import { assemble } from '../../../../apps/fjordfall/src/parts/assembly/invention.ts';
 import { idleInput } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
@@ -929,6 +931,37 @@ it('drops a removed creation before an outstanding cursor relay can reach a view
         expect(host.pointers.faces()).toEqual([]);
         await vi.advanceTimersByTimeAsync(150);
         expect(room.send.mock.calls.some(([sent]) => sent.data.markers?.length)).toBe(false);
+    }
+    finally {
+        await host.close();
+    }
+});
+
+it('reviews a guest part even with general reviews off and accepts only one copy', async () => {
+    const host = await RoomSession.open(login, workshop);
+    try {
+        await host.command('guest', claim(fish.id));
+        const lease = host.leases.snapshot()[0].token;
+        const source = { ...dock, name: 'Private name' };
+        const donor = drawingGift(source).objects[0];
+        const experiment = assemble({ base: fish, donor, id: 'part', side: 'Top', divisor: 4, pivot: 'Hinge' });
+        expect.assert(typeof experiment !== 'string');
+        const data = await packWorld({ ...workshop, objects: [experiment, dock] });
+        const offer = (id: string) => host.command('guest', { kind: 'edit', round: 0, proposal: { id, base: 1, data, lease } });
+        const first = offer('one');
+        await expect.poll(() => host.reviews.pending.length).toBe(1);
+        const submission = host.reviews.pending[0];
+        expect(JSON.stringify(submission.item)).not.toContain('Private name');
+        host.reviews.decide(submission, false);
+        expect((await first)?.error).toMatch(/returned/);
+        expect(host.head.world).toEqual(workshop);
+        const second = offer('two');
+        await expect.poll(() => host.reviews.pending.length).toBe(1);
+        host.reviews.decide(host.reviews.pending[0], true);
+        expect((await second)?.error).toBe('');
+        await offer('two');
+        expect(host.head.world.objects[0].parts).toHaveLength(1);
+        expect(source.name).toBe('Private name');
     }
     finally {
         await host.close();

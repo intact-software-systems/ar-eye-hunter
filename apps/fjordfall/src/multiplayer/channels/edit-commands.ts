@@ -74,17 +74,19 @@ export class EditCommands {
             this.seen.delete(this.seen.values().next().value!);
         }
         let refusal = '';
-        const review = this.room.reviews.required && sender !== this.room.identity.own && !!command.proposal.lease;
-        if (review) {
-            const error = await this.room.reviews.request(sender, command.proposal);
-            if (error) {
-                return { id: command.proposal.id, revision: this.room.head.revision, error };
+        let approved = false;
+        const guest = sender !== this.room.identity.own;
+        if (guest && command.proposal.lease) {
+            const result = await this.room.reviews.request(sender, command.proposal);
+            if (typeof result === 'string') {
+                return { id: command.proposal.id, revision: this.room.head.revision, error: result };
             }
+            approved = result;
         }
         const error = await this.room.document.propose(command.proposal, (world) => {
             if (
-                !review && this.room.reviews.required && sender !== this.room.identity.own &&
-                (command.proposal.lease || this.room.reviews.requiresApproval(world))
+                !approved && guest &&
+                ((command.proposal.lease && this.room.reviews.required) || this.room.reviews.requiresApproval(world))
             ) {
                 refusal = 'Use Edit creation to submit shape changes for owner review.';
                 return false;

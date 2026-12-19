@@ -8,6 +8,7 @@ import {
 
 import { ModelPreview } from '../../controls/trick-stage.tsx';
 import { useAvailableDrawings, type DrawingChoice } from '../../library/available-drawings.ts';
+import { drawingGift } from '../../library/drawing-gift.ts';
 import type { RuleFocus } from '../../rules/rule-editor.tsx';
 import { Thumbnail } from '../../rules/target-picker.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
@@ -24,7 +25,8 @@ export function Combine({ studio, item }: RuleFocus) {
     return (
         <>
             <button onClick={() => show(true)}>
-                <Puzzle />Combine
+                <Puzzle />
+                {studio.room ? 'Offer a copy' : 'Combine'}
             </button>
             {open && <InventionWorkshop studio={studio} item={item} close={() => show(false)} />}
         </>
@@ -37,16 +39,23 @@ function InventionWorkshop({ studio, item, close }: RuleFocus & { readonly close
     const library = useAvailableDrawings(studio);
     const [kit] = useState(() => workshopKit(studio.snapshot().world, base));
     const [picked, pick] = useState<number>();
-    const choices = library && [...library.choices, ...kit];
+    const room = studio.room;
+    const choices = library && (room ? library.choices : [...library.choices, ...kit]);
     const index = picked ?? (library?.choices.length ? 0 : undefined);
     useLayoutEffect(() => dialog.current?.showModal(), []);
     return (
         <dialog ref={dialog} className="invention" aria-label="Combine drawings" onCancel={close}>
             <div className="row">
-                <strong>Combine drawings</strong>
+                <strong>{room ? 'Offer a copy' : 'Combine drawings'}</strong>
                 <button onClick={close}>Cancel</button>
             </div>
-            {!choices ? <p>Finding your drawings…</p> : (
+            {room && (
+                <small>
+                    Attach sends a preview of the visible blocks to the room. Apply changes asks the host to keep the
+                    part. Names and rules stay private.
+                </small>
+            )}
+            {!choices ? <p>Finding your drawings…</p> : !choices.length ? <p>Save a drawing to offer a part.</p> : (
                 <>
                     <label>
                         Copy from<select value={index ?? ''} onChange={(event) => pick(Number(event.target.value))}>
@@ -109,17 +118,21 @@ function useAssembly({ studio, base, choice, close }: AssemblyProps) {
     // Evaluate the same snap candidates the buttons select. Nudging the active
     // joint must not rescan the other faces on every pointer movement.
     const { divisor, pivot } = fit;
-    const snaps = useMemo(() => sides.map((side) => {
-        if (kit?.kind === 'Door' && side !== 'Front') {
-            return 'Doors fit the front.';
-        }
-        const donor = kit ? orientKitPart(kit, side) : choice.item;
-        return assemble({ base, donor, id, side, divisor, pivot, kit: kit?.kind });
-    }), [base, choice, divisor, id, kit, pivot]);
-    const donor = useMemo(() => kit ? orientKitPart(kit, fit.side) : choice.item, [choice, kit, fit.side]);
-    const model = useMemo(() => fit.offset.some(Boolean)
-        ? assemble({ base, donor, id, ...fit, kit: kit?.kind })
-        : snaps[sides.indexOf(fit.side)], [base, donor, id, fit, kit, snaps]);
+    const room = studio.room;
+    const source = useMemo(() => room ? drawingGift(choice.item).objects[0] : choice.item, [room, choice]);
+    const snaps = useMemo(() =>
+        sides.map((side) => {
+            if (kit?.kind === 'Door' && side !== 'Front') {
+                return 'Doors fit the front.';
+            }
+            const donor = kit ? orientKitPart(kit, side) : source;
+            return assemble({ base, donor, id, side, divisor, pivot, kit: kit?.kind });
+        }), [base, source, divisor, id, kit, pivot]);
+    const donor = useMemo(() => kit ? orientKitPart(kit, fit.side) : source, [source, kit, fit.side]);
+    const model = useMemo(() =>
+        fit.offset.some(Boolean)
+            ? assemble({ base, donor, id, ...fit, kit: kit?.kind })
+            : snaps[sides.indexOf(fit.side)], [base, donor, id, fit, kit, snaps]);
 
     function adjust(next: Partial<typeof fit>) {
         pose(false);
@@ -129,7 +142,8 @@ function useAssembly({ studio, base, choice, close }: AssemblyProps) {
     function keep() {
         const view = studio.snapshot();
         if (
-            studio.room || view.mode !== 'Create' || view.draft !== base || view.pending || view.revision ||
+            room !== studio.room || (room && (room.offline || !view.editing || !room.leases.token(view.editing.id))) ||
+            view.mode !== 'Create' || view.draft !== base || view.pending || view.revision ||
             view.busy || view.outline || view.testing || view.partTool?.gesture || typeof model === 'string'
         ) {
             report('Drawing changed. Reopen Combine.');
@@ -191,7 +205,7 @@ function AssemblyEditor(props: AssemblyProps) {
             {issue ? <small role="alert">{issue}</small> : (
                 <small role="status">
                     {attachmentHint(assembly.kit, fit)}{' '}
-                    {studio.snapshot().editing && 'Save as new to keep the original.'}
+                    {!studio.room && studio.snapshot().editing && 'Save as new to keep the original.'}
                 </small>
             )}
             <div className="invention-options">
@@ -212,7 +226,9 @@ function AttachmentOptions({ kit, fit, adjust, snaps }: ReturnType<typeof useAss
                 {sides.map((side, index) => (
                     <button
                         key={side}
-                        aria-description={typeof snaps[index] === 'string' ? 'Does not fit at this size and pivot' : 'Fits here'}
+                        aria-description={typeof snaps[index] === 'string'
+                            ? 'Does not fit at this size and pivot'
+                            : 'Fits here'}
                         disabled={kit?.kind === 'Door' && side !== 'Front'}
                         aria-pressed={side === fit.side}
                         onClick={() => adjust({ side })}

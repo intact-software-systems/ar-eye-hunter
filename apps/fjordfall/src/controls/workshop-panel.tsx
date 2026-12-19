@@ -253,6 +253,9 @@ function WorkshopTools({ studio, item, audio, active, children, choose }: ToolsP
                             <FindPairs {...focus} />
                         </div>
                     )}
+                    {editing && studio.room && !studio.room.host && studio.room.leases.token(editing.id) && (
+                        <Combine {...focus} />
+                    )}
                     {editing && !studio.room && <EditFace studio={studio} source={item} />}
                     <PartEditor {...focus} />
                 </>
