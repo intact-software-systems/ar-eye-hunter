@@ -3129,9 +3129,11 @@ The 24 rows with no id of their own, each with the entry that carries it and its
 - PL21, carried by [D519](d477-d681.md#d519). #777 lists it as: "one `computeRtcRepairAuthorization`
   (now `computeRtcRepairRefusal`) covers repair, re-plan and dequeue; a revoke settles `rejected`
   `no-publish-grant` (Q1: only that reason is terminal)."
-- PL22, carried by [D519](d477-d681.md#d519). #777 lists it as: "the responder re-checks a repair
-  target's `subscribe` and frozen membership (skipped under `hop`/`subtree`); a repair control from a
-  peer other than its channel is refused `unauthorized`."
+- PL22, carried by [D519](d477-d681.md#d519), amended by [D1112](#d1112): under `hop`/`subtree` a
+  target outside the frozen audience is admitted only when its subtree holds a frozen recipient.
+  #777 lists it as: "the responder re-checks a repair target's `subscribe` and frozen membership
+  (skipped under `hop`/`subtree`); a repair control from a peer other than its channel is refused
+  `unauthorized`."
 - PL23, carried by [D519](d477-d681.md#d519). #777 lists it as: "`ws-then-rtc` stays WS-only; fallback
   parity under churn proven on `rtc-with-ws-fallback`."
 - PL24, no entry states it (D521 describes the four-role family's cells, but not this row). #777 lists
@@ -4847,6 +4849,8 @@ The question and its options, word for word as put to the maintainer:
 - Question: an RTC responder repairs a gap NACK's missing sequences to the requester after the
   control admission judged the requester against the message that revealed the gap only. Should the
   repair target check that D519 applies to granted publications apply to every frozen room send?
+  And, found in review: should a `hop` or `subtree` receipt still admit any hop, when the hop's
+  subtree holds none of the repaired sequence's frozen audience?
 - Options: not recorded; none was put to the maintainer. The fix was set aside as its own pull
   request by `plans/active/alm-ordered-delivery.md` on #1195's branch ("On `main` the RTC sender
   re-sends a message meant for others to a neighbour that asks").
@@ -4854,21 +4858,48 @@ The question and its options, word for word as put to the maintainer:
   - **A repair never widens the audience its origin froze, on every room send.**
     `computeRtcRepairTargetAdmission` refuses `outside-frozen-audience` a target that the
     message's frozen audience leaves out, for an ordinary (ungranted) room send as for a granted
-    publication: a direct requester, and the logical recipient a relay asks a copy for. Under a
-    `hop` or `subtree` receipt a target is a hop and is admitted (R-S2c-ii-9), as before. A
+    publication: a direct requester, and the logical recipient a relay asks a copy for. A
     message that carries no frozen audience (a unicast, a non-room send) keeps only the room
     membership check of `planTargetedRepairDispatch`.
+  - **A hop is admitted only for a subtree that holds some of the audience.** Under a `hop` or
+    `subtree` receipt a target is a hop (R-S2c-ii-9): it is admitted when it is a frozen
+    recipient, or when the repair's copy toward it serves one, that is when its subtree, rooted
+    away from the responder over each layout in force, holds a frozen recipient of that message.
+    The served recipients are the ones the targeted repair plan already states for its one copy
+    (`toRtcServedRecipientPeerIds`, which `toRtcTargetedRepairDispatchPlan` calls); a layout that
+    cannot place every recipient makes the copy serve all of them, so such a hop stays admitted, as
+    before. A direct leaf outside a sequence's audience, and a relay whose subtree holds none of
+    it, now get no copy. This amends D519's (PL22's) `hop`/`subtree` exemption for granted
+    publications too: the exemption skips only the `subscribe` check now, not the frozen audience.
+    The origin's missing-recipient retry runs only under a logical receipt, where each failed peer
+    is a frozen recipient its retry serves, so it passes that peer as the served recipient.
+  - **The named message is read through the same check.** `readRepairAuthority`
+    (`packages/shared/alm/outbound/al-outbound-repair-admission.ts`) plans the repair of the message
+    a control names through `planRepairMessage`, which reads this check. A requester outside the
+    named message's audience (or, under a hop receipt, a hop whose subtree holds none of it) is
+    therefore `not-handled` on RTC before the control admission's validation runs, rather than
+    refused with the reason that validation states.
   - **The grant part stays for granted publications.** The snapshot `no-authority` gate, the
-    refusal of a granted publication without a frozen audience, and the `subscribe` check (S3-R8)
-    apply only to a message repaired as granted, as before.
+    refusal of a granted publication without a frozen audience under any receipt but a hop one,
+    and the `subscribe` check (S3-R8, skipped under a hop receipt) apply only to a message repaired
+    as granted, as before. The function reads the sequence once: the authority gate for a granted
+    publication, the frozen-audience rule for every message, the `subscribe` check for a granted
+    publication under any other receipt; each refusal keeps its kind.
   - **One check, where it lived.** The carrier's `isRepairTargetAdmitted` no longer passes an
     ordinary send unchecked; the requester-targeted repair (`toRequesterAdmittedPlan`) and the
-    origin's missing-recipient retry (`planRtcFailedPeerRepair`) read it as before.
+    origin's missing-recipient retry (`planRtcFailedPeerRepair`) read it as before, each passing
+    the recipients its copy serves (`RtcSignedPublicationCarrier.RepairTargetAdmission`).
+  - **A refused requester gets nothing back.** No copy and no refusal control: it holds its gap
+    to its own give-up, as D530's granted case does. Pinned by
+    `rtc-repair-frozen-audience.test.ts` (the relay case) and `rtc-relay-gap-repair.test.ts`
+    (D530). WS needs nothing: its server answers a ranged repair per sequence to that sequence's
+    audience (`ws-queue-box-server-ordered-repair.test.ts`).
 - Reason, as the plan states it: the copy carries the message's payload to a page outside its
   frozen audience; the receiver's own admission does not deliver it, but the bytes are on that
   page.
 - Code and tests: `packages/shared/multicast/publication/compute-rtc-repair-target-admission.ts`,
   `packages/shared/multicast/publication/rtc-signed-publication-carrier.ts`,
+  `packages/shared/multicast/web-rtc-overlay-missing-recipient-repair.ts`,
   `packages/tests/shared/multicast/rtc-repair-frozen-audience.test.ts`,
   `packages/tests/shared/multicast/publication/compute-rtc-repair-target-admission.test.ts`
 - Source: #1207.

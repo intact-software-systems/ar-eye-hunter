@@ -12,6 +12,11 @@ export interface RtcRepairTargetAdmissionInput {
     /** The audience the origin froze and signed; absent when the message carries none. */
     readonly frozenRecipientPeerIds: readonly string[] | undefined;
     readonly targetPeerId: string;
+    /**
+     * The frozen recipients the repair's copy toward the target serves: those its hop's subtree holds, rooted away from
+     * the responder over each layout in force (`toRtcServedRecipientPeerIds`); absent when the copy states none.
+     */
+    readonly servedRecipientPeerIds: readonly string[] | undefined;
     readonly topicId: string;
     /** The receipt the repair tracks; `none` when it tracks none. */
     readonly receiptMode: ALAckAlgo;
@@ -24,41 +29,44 @@ export interface RtcRepairTargetRefusal {
 }
 
 /**
- * A repair never widens the audience its origin froze and signed: under a `hop` or `subtree` receipt a target is a hop,
- * which may be a pure relay asking a copy for its subtree (R-S2c-ii-9); every other repair, one that tracks no receipt
- * included, targets a frozen recipient. A message that carries no frozen audience keeps the room-membership check its
- * repair planning makes. A granted publication is repaired toward a recipient only if its origin froze it and its live
- * session's principal still holds `subscribe` in the responder's own snapshot (S3-R8), so a revoked subscriber gets no
- * copy. The receiver's own admission stays the backstop for a stale responder.
+ * A repair never widens the audience its origin froze and signed: it targets a frozen recipient, or under a `hop` or
+ * `subtree` receipt a hop whose copy serves one, which may be a pure relay asking a copy for its subtree (R-S2c-ii-9).
+ * A message that carries no frozen audience keeps the room-membership check its repair planning makes, and a granted
+ * one is refused. A granted publication is repaired only while the responder's own snapshot holds its room's authority,
+ * and toward a recipient only while its live session's principal still holds `subscribe` there (S3-R8), so a revoked
+ * subscriber gets no copy. The receiver's own admission stays the backstop for a stale responder.
  */
 export function computeRtcRepairTargetAdmission(
     input: RtcRepairTargetAdmissionInput
 ): Either<RtcRepairTargetRefusal, 'admitted'> {
-    if (!input.granted) {
-        return isHopReceipt(input.receiptMode) || input.frozenRecipientPeerIds === undefined ||
-                isFrozenRecipient(input)
-            ? Either.ofRight('admitted')
-            : Either.ofLeft({ kind: 'outside-frozen-audience' });
-    }
-    const { snapshot } = input;
-    if (snapshot === null || resolveRoomObservationDenial(snapshot.group, snapshot, input.nowEpochMs) !== undefined) {
+    if (input.granted && !hasRoomAuthority(input)) {
         return Either.ofLeft({ kind: 'no-authority' });
     }
-    if (isHopReceipt(input.receiptMode)) {
-        return Either.ofRight('admitted');
-    }
-    if (!isFrozenRecipient(input)) {
+    if (!isInFrozenAudience(input)) {
         return Either.ofLeft({ kind: 'outside-frozen-audience' });
     }
-    return computeGrantedSubscribeHolders(snapshot, input.topicId, input.nowEpochMs).has(input.targetPeerId)
+    return !input.granted || isHopReceipt(input.receiptMode) || isSubscribeHolder(input)
         ? Either.ofRight('admitted')
         : Either.ofLeft({ kind: 'no-subscribe-grant' });
 }
 
-function isHopReceipt(receiptMode: ALAckAlgo): boolean {
-    return receiptMode === 'hop' || receiptMode === 'subtree';
+function hasRoomAuthority({ snapshot, nowEpochMs }: RtcRepairTargetAdmissionInput): boolean {
+    return snapshot !== null && resolveRoomObservationDenial(snapshot.group, snapshot, nowEpochMs) === undefined;
 }
 
-function isFrozenRecipient(input: RtcRepairTargetAdmissionInput): boolean {
-    return input.frozenRecipientPeerIds?.includes(input.targetPeerId) === true;
+function isInFrozenAudience(input: RtcRepairTargetAdmissionInput): boolean {
+    const { frozenRecipientPeerIds, servedRecipientPeerIds } = input;
+    if (frozenRecipientPeerIds === undefined) {
+        return !input.granted || isHopReceipt(input.receiptMode);
+    }
+    return frozenRecipientPeerIds.includes(input.targetPeerId) ||
+        (isHopReceipt(input.receiptMode) && servedRecipientPeerIds !== undefined && servedRecipientPeerIds.length > 0);
+}
+
+function isSubscribeHolder({ snapshot, topicId, targetPeerId, nowEpochMs }: RtcRepairTargetAdmissionInput): boolean {
+    return snapshot !== null && computeGrantedSubscribeHolders(snapshot, topicId, nowEpochMs).has(targetPeerId);
+}
+
+function isHopReceipt(receiptMode: ALAckAlgo): boolean {
+    return receiptMode === 'hop' || receiptMode === 'subtree';
 }
