@@ -253,6 +253,182 @@ describe('a prepared send in flight whose claim renewal stops before its deadlin
     });
 });
 
+describe('a dequeued row whose claim its work loop renewed before the row committed', () => {
+    it.each([
+        { case: 'once', authorizedAfterMs: AL_OUTBOUND_WORK_LEASE_MS / 2 + 1_000, renewals: 1 },
+        { case: 'twice', authorizedAfterMs: AL_OUTBOUND_WORK_LEASE_MS + 1_000, renewals: 2 }
+    ])('commits once against its renewed row when the claim was renewed $case', async ({ authorizedAfterMs, renewals }) => {
+        const gated = await startGatedDequeue('renewed-commit');
+
+        await vi.advanceTimersByTimeAsync(authorizedAfterMs);
+        gated.authorize();
+        await gated.settle();
+
+        expect(await gated.readOutcome()).toEqual({
+            renewals,
+            conflicts: [],
+            attemptsStarted: 1,
+            status: EntityStatus.COMPLETED,
+            attempts: 1
+        });
+    });
+
+    it('commits on its own conflict retry when a renewal lands between the dispatch read and its commit', async () => {
+        const gated = await startGatedDequeue('renewed-between-read-and-commit');
+        const commitReached = Promise.withResolvers<void>();
+        const renewed = Promise.withResolvers<void>();
+        const commitBundle = gated.stores.admissionStore.commitBundle.bind(gated.stores.admissionStore);
+        let commits = 0;
+        vi.spyOn(gated.stores.admissionStore, 'commitBundle').mockImplementation(async (bundle, observation) => {
+            commits += 1;
+            if (commits === 1) {
+                commitReached.resolve();
+                await renewed.promise;
+            }
+            return await commitBundle(bundle, observation);
+        });
+
+        gated.authorize();
+        await commitReached.promise;
+        await vi.advanceTimersByTimeAsync(AL_OUTBOUND_WORK_LEASE_MS / 2 + 10);
+        renewed.resolve();
+        await gated.settle();
+
+        expect({ commits, ...await gated.readOutcome() }).toEqual({
+            commits: 2,
+            renewals: 1,
+            conflicts: [{ write: 'bundle', fence: 'canonical-fact', count: 1 }],
+            attemptsStarted: 1,
+            status: EntityStatus.COMPLETED,
+            attempts: 1
+        });
+    });
+
+    it('keeps the attempt identity of its first reservation after a renewal', async () => {
+        const gated = await startGatedDequeue('renewed-identity');
+        const claimed = await gated.outbox.getItem(gated.entry.key);
+
+        await vi.advanceTimersByTimeAsync(AL_OUTBOUND_WORK_LEASE_MS / 2 + 1_000);
+        const renewedRow = await gated.outbox.getItem(gated.entry.key);
+        gated.authorize();
+        await gated.settle();
+
+        const [started] = gated.settlements.filter((settlement) => settlement.kind === 'attempt-started');
+        expect({
+            renewedStart: renewedRow?.dequeueAudit.startTs?.equals(claimed!.dequeueAudit.startTs!),
+            attemptId: started?.attemptId
+        }).toEqual({
+            renewedStart: false,
+            attemptId: expect.stringContaining(encodeURIComponent(claimed!.dequeueAudit.startTs!.toString()))
+        });
+    });
+
+    it('refuses the commit of a claim another owner re-claimed before its renewal found it lost', async () => {
+        const gated = await startGatedDequeue('reclaimed-before-renewal');
+        const claimed = await gated.outbox.getItem(gated.entry.key);
+        await gated.outbox.releaseEntries([{ entry: claimed!, disposition: { status: EntityStatus.RETRY, delayMs: 1 } }]);
+        await vi.advanceTimersByTimeAsync(1);
+        const [reclaimed] = [...(await gated.outbox.reserveEntries({
+            typeIds: new Set([DEQUEUE_TYPE]),
+            statusIds: new Set([EntityStatus.RETRY]),
+            reservationInput: { maxToReserve: 1, maxAttempts: 10 },
+            observedEntries: undefined
+        })).values()];
+
+        gated.authorize();
+        await gated.settle();
+        const outcome = await gated.readOutcome();
+
+        expect({ conflicts: outcome.conflicts, row: await gated.outbox.getItem(gated.entry.key) }).toEqual({
+            conflicts: [{ write: 'bundle', fence: 'canonical-fact', count: expect.any(Number) }],
+            row: reclaimed
+        });
+    });
+});
+
+/** A dequeued row claimed by one batch of its lane, whose authority holds it until the test authorizes it. */
+interface GatedDequeue {
+    readonly outbox: InMemoryQueueBox;
+    readonly stores: ReturnType<typeof createDefaultOutboundTestStores>;
+    readonly entry: ResourceEntry;
+    readonly settlements: ALDeliverySettlement[];
+    authorize(): void;
+    /** Runs the clock in small steps until the batch that claimed the row ends: a commit conflict's retry waits on it. */
+    settle(): Promise<void>;
+    readOutcome(): Promise<{
+        renewals: number;
+        conflicts: readonly unknown[];
+        attemptsStarted: number;
+        status: EntityStatus | undefined;
+        attempts: number | undefined;
+    }>;
+}
+
+async function startGatedDequeue(text: string): Promise<GatedDequeue> {
+    const outbox = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(Date.now()));
+    const stores = createDefaultOutboundTestStores(outbox);
+    const settlements: ALDeliverySettlement[] = [];
+    const authority = Promise.withResolvers<void>();
+    let renewals = 0;
+    const renewReservations = outbox.renewReservations.bind(outbox);
+    outbox.renewReservations = async (observed, outliveTs) => {
+        renewals += 1;
+        return await renewReservations(observed, outliveTs);
+    };
+    const runtime = createDefaultOutboundTestRuntime({
+        outbox,
+        stores,
+        settlements: (settlement) => settlements.push(settlement),
+        dequeue: { types: new Set([DEQUEUE_TYPE]), resilience: createDefaultALOutboundDequeueResilience() },
+        readDequeuedAdmissionAuthority: async () => {
+            await authority.promise;
+            return { status: 'authorized' };
+        },
+        planOutgoingMessage: (msg) => ({ msg, dropReasonCode: undefined, lane: 'durable', preparedMessages: [{ peer: 'receiver' }] }),
+        sendPreparedMessage: async () => ({ status: 'sent', submissionAttempted: true })
+    });
+    const message = newALUnicastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: 'server',
+        route: { topicId: 'chat', resourceId: text, contextId: 'conversation-1' },
+        toPeerId: 'peer-1',
+        typeId: 'chat.private-text.v1',
+        resource: { text },
+        options: { ttlMs: TTL_MS }
+    });
+    const entry = QueueBoxUtilities.toResourceEntryFromMsg(message, DEQUEUE_TYPE, Temporal.Now.instant());
+    await outbox.enqueueIfAbsent(entry);
+    const drained = runOutboundWorkTask(runtime);
+    await vi.waitFor(async () => expect((await outbox.getItem(entry.key))?.status).toBe(EntityStatus.RESERVED));
+    return {
+        outbox,
+        stores,
+        entry,
+        settlements,
+        authorize: () => authority.resolve(),
+        settle: async () => {
+            let ended = false;
+            void drained.finally(() => {
+                ended = true;
+            });
+            for (let step = 0; !ended && step < 1_000; step += 1) {
+                await vi.advanceTimersByTimeAsync(1);
+            }
+            await drained;
+        },
+        readOutcome: async () => {
+            const row = await outbox.getItem(entry.key);
+            return {
+                renewals,
+                conflicts: stores.admissionStore.getCommitConflictCounts(),
+                attemptsStarted: settlements.filter((settlement) => settlement.kind === 'attempt-started').length,
+                status: row?.status,
+                attempts: row?.dequeueAudit.attempts
+            };
+        }
+    };
+}
+
 async function startHeldDequeue(
     text: string,
     settlements: (settlement: ALDeliverySettlement) => void = () => undefined
