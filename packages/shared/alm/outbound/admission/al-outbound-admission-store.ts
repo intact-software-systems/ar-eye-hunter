@@ -98,6 +98,7 @@ import {
 } from './commit-fences/al-outbound-commit-conflicts.ts';
 import { readALOutboundCurrentCommitFences } from './commit-fences/read-al-outbound-current-commit-fences.ts';
 import { readALOutboundSendGuards, type ALOutboundSendGuards } from './read-al-outbound-send-guards.ts';
+import type { ALOutboundDroppedPositions } from './sequencing/al-outbound-dropped-positions.ts';
 import type {
     ALOutboundRoomSentFloorChange,
     ALOutboundRoomSentFloorRow
@@ -301,6 +302,18 @@ export type ALOutboundReceiptAdmissionReadInput = Pick<ALReceiptPayload, 'msgId'
 export interface ALOutboundReportTrackPositions {
     readonly positions: ALOutboundSentPositions;
     readonly roomFloor: ALOutboundRoomSentFloorRow | undefined;
+    readonly dropped: ALOutboundReportDroppedPositions;
+}
+
+/** What an ordering report reads to note the audience members it names dropped; empty for a report that names none. */
+export interface ALOutboundReportDroppedPositions {
+    /**
+     * The prior the reported message's record stated for each dropped audience member: a handed-over sequence the
+     * recording carrier recorded them at. A WS leg's own send states no record, so none.
+     */
+    readonly statedPriorSeqByRecipient: Readonly<Record<string, number>>;
+    /** The track's dropped positions as the report read them. */
+    readonly positions: ALOutboundDroppedPositions;
 }
 
 export interface ALOutboundMessageReadDto<TPrepared> {

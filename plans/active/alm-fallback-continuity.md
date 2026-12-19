@@ -900,6 +900,30 @@ Ruled on 2026-12-09 (ruling 17). Asked (header "T1 open item"): "T1 (RTC-to-WS h
 - Slice 5b builds it (section 8): a red test on `main` first, then the fix in `packages/shared/alm/outbound/admission/`,
   after R7 and #1124. T1 closes after it.
 
+Slice 5b's correction, ruled on 2026-12-19 (the red test reproduced the gap on the branch: expected `{ d: 1 }`, got
+`{}`). The sequence that led to it:
+
+- First ask. Answer: "I don't fully understand option 1. Explain it clearer".
+- Second ask, after a plain explanation. Answer: "I am torn between A and B. Why not B?".
+- Asked whether to decide now, or whether the builder should first check what depends on the forward-only rule.
+  Answer: "Check first".
+- The findings, summarized: `main` relies on forward-only sent positions; setting the entry back fails when two
+  handed-over messages both drop the recipient and needs a fence exemption; the note was correct in every order tested.
+- Asked: "RTC connection (#1204), dropped recipient after a WS hand-over, asked again with the evidence above: which
+  correction should be built?"
+  - "Separate 'dropped' note (Recommended)": the report writes a note per dropped message that the next send consults;
+    entries stay forward-only; the next RTC send after a hand-over waits up to 1 s for the report; ~170 lines in 6
+    files, one new stored row kind with the same expiry as the entry it corrects, two readers changed; an early-expired
+    note falls back to today's behaviour.
+  - "Set the entry back".
+  - "Record only when RTC really sends".
+- Answer: "Separate 'dropped' note (Recommended)".
+- Open with the maintainer, not built (risk 1): RTC may already have delivered sequence S to `d` before the hand-over;
+  `d` then drops S as stale if S+1 arrives first.
+- Open: the question named the new row kind but was not put in the AppInbox rule's words ("This writes outside
+  AppInbox ..."), as ruling 13 put the report's sent-position rows. The registry records the rows
+  (`docs/app-inbox-direct-write-registry.md`, store `alm-outbound-admission`) and says the confirmation is open.
+
 Second round (2026-12-03, on slice 2 merged with slice 1 `a06b15bc2` and `main` bd0b69b55):
 
 - **A WS-leg send that asks for no report leaves nothing on the floor.** A send that skips sequences states no word
@@ -1454,6 +1478,21 @@ A slice that crosses a budget raises it to the smallest whole KiB above its meas
    - Meets `packages/shared/alm/outbound/admission/`, after R7 and #1124.
    - Underway on branch `claude/alm-rtc-connection` (2026-12-19), after R7 (#1133) and #1124 merged. The same pull
      request repairs a failed local RTC offer, which no slice owned (readiness plan, G2's `hand-over-mid-stream` note).
+   - As built (the ruling's "separate 'dropped' note", section 7, under ruling 17):
+     - The note: `toALOutboundDroppedPositionKey` in the shared head's namespace, one row per (track, recipient,
+       handed-over sequence), holding the prior that sequence stated for the recipient (`{ priorSeq }`, 0 allowed;
+       `sequencing/al-outbound-dropped-positions.ts`). Only an ordering report writes it, for each audience member it
+       names dropped whose sequence stated a prior below it, in the same sender- or floor-fenced commit as its
+       sent-position rows, never moved once written, with the track's expiry (`set-dropped-position`).
+     - The reader: an RTC send on a shared head reads its own pair's row through the track's notes (one list read per
+       track, beside the head's position and floor reads), so a recipient recorded at a dropped sequence reads at what
+       that sequence stated, chain by chain. An expired or never-written note reads as before 5b.
+     - The wait: a WS leg's first admission of a handed-over sequence adds it to the room floor (the head is left where
+       the recording carrier put it), so the next RTC send waits up to `AL_ORDERING_REPORT_WAIT_MS` (1 s) for its
+       report. A report that never comes ends the wait at the timeout; that send then reads every recipient at least
+       at the pending sequence, as before 5b, recipients outside the frozen audience included.
+     - Not changed: the WS leg's word to the server already reads each WS copy's own origin record, so it names `d` at
+       its real prior without the note (pinned by a test).
 7. **Slice 5c: a `local-checkpoint` send resumed after a reload (ruling 18).**
    - A red test first: a `local-checkpoint` send with a WS fallback that a reload resumed is listed and hands over.
    - Met (as built; see "Slice 5c as built"): `outbound/fallback-carrier/` (the resumed listing reads every lane),
