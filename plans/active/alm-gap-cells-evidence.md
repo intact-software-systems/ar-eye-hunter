@@ -35,9 +35,10 @@ re-tested here, not inherited.
   read queued behind the page's other IndexedDB transactions (`alm-observation-artifact.md`, `pageRegime`), so it can
   be the hold's own admission load as much as a property of the page. Measured over the 15 s before `send-3` instead,
   the separation disappears: a green ranks second, above two reds.
-- Each red also has one aggravating event. Two of them were seen in no other green window, apart from the start of the same re-plan at the end of the same cell's owner window. The third, admissions
+- Each red also has one aggravating event. Two of them were seen in no green window (the re-plan's start also fell at the end of the same cell's owner window). The third, admissions
   started side by side, was seen in two slow greens, after their required commits.
-- No counterfactual was tested for any of the three.
+- No counterfactual was run in the lane. A local lane run was attempted, and RTC did not connect on this machine (see
+  "Experiments"). A unit-level counterfactual of the queue alone is under "Experiments".
 
 **Also not shown:**
 
@@ -175,7 +176,11 @@ origin's outbound lane: the `control-admission`'s time less `durationMs` less `t
 2. The relay forwards the owner's requests 1 to 4 at 3.41, 5.48, 9.26 and 16.61.
 3. At **13.0 to 14.0** the three pages plan and accept a new layout. This is the re-plan the exposure job exists to show
    (its API runs at a 15 s re-plan age).
-4. The origin's turn queue is serial and slow:
+4. The origin's turn queue is serial and slow. The first two turns ran from 3.72 to 6.58. The durable batch then
+   ended at 7.95, and the next one started at 10.08 after a 2,056 ms selection read. That it started at once, as an
+   owed batch, is inferred: with no owed batch, `close()` would have started the waiting turns at 7.95
+   (`al-work-loop.ts:565-568`). The waiting turns
+   then ran one after another:
    - the owner's request 1 started at 10.09 and settled at 19.70 (9.6 s);
    - then a repair, 5.7 s;
    - then `recipient-b`'s request 2, from 25.35 to 29.07.
@@ -269,6 +274,90 @@ Notes on the measures:
   - The identity assessment names no layout-held issue in any red job log. It cannot: a failed cell has no
     after-release layout read.
 
+## Experiments
+
+### (a) The real work loop on manual timers, fed red 3's numbers
+
+This is a scratch test, not committed: `experiments/zz-scratch-gap-cell-turn-wait.test.ts` in the session scratchpad.
+It was copied under `packages/tests/shared/alm/work/` for one run, then removed. Vitest reported 3 of 3 passed.
+
+**Setup.**
+
+- It drives the real `ALWorkLoop` and `BoundedTurnQueue` on manual timers.
+- The batch's claims are given fixed durations.
+- Each incoming control is a turn offered through `runInTurn` at its measured arrival time, holding the queue for its
+  measured admission time.
+- The outbound store lane and the admission itself are not in the test. It measures the queue, not the admission.
+
+**Inputs (red 3, ms from `send-3`).**
+
+- The first claim ends at 3,724, the observed first turn start.
+- The middle step lasts 2,900 ms, under the 3 s bound.
+- The owner's request 2 is given a committed admission of 3,718 ms, the length of the request before it. It was
+  observed answering `not-handled` in 15 ms.
+
+| Case                                             | Owner's request 2: started | settled | turn wait | Deadline 30,693 |
+| ------------------------------------------------ | -------------------------- | ------- | --------- | --------------- |
+| Measured durations                               | 28,471                     | 32,189  | 22,675    | missed          |
+| Same arrivals, admissions one tenth as long      | 8,809                      | 9,181   | 3,013     | met             |
+| Measured durations, middle step 3,500 ms (> 3 s) | 9,584, beside four others  | 13,302  | 3,788     | met             |
+
+**What the test shows.**
+
+- With every step under the bound, the queue runs the seven turns one after another, oldest first.
+- The turn wait reaches 22.7 s, against an observed 23.3 s.
+- The only lever that moves the renewal past the deadline is the admission time ahead of it. One tenth of it meets the
+  deadline with 21 s to spare.
+- A step past the bound starts the waiting turns side by side (red 2's pattern). In the real lane those turns
+  conflicted with each other (23 backend conflicts in red 2), and the test does not model that.
+
+**What it does not show.** It does not show why the admissions are slow.
+
+### Red 3's 3.5 s step
+
+Read from the artifact after (a). This is the one step past 3 s with no release.
+
+- Between the two turn runs (6.584 to 10.085), the durable batch ended at 7.946.
+- The next batch's `effect-drain-started` is at 10.079, and its selection read took 2,056 ms. That this was an owed
+  batch started at 7.946 is inferred: had none been owed, `close()` would have started the waiting turns then
+  (`al-work-loop.ts:565-568`).
+- The five waiting turns started serially 6 ms after that. They did not start side by side.
+
+**Why no release fired.** The waiting turns are carried into the owed batch. That batch's `open()` re-arms the 3 s
+bound from its own start (`al-work-loop.ts:537`, `:549-568`; `bounded-turn-queue.ts:37-50`). The wait across a batch
+boundary is therefore bounded by no single step.
+
+That batch then ran turns for its whole 22.8 s life. Its two claimed rows never ran (`end: aborted`).
+
+### (b) A local lane run under load: not produced
+
+On this machine RTC did not connect in any local ALM lane run, so no gap cell could be reached.
+
+**Setup.**
+
+- Before each run, `lsof` found no listener on the chosen ports (API 18380, SPA 5377, control 5380).
+- The worktree had its own `npm ci`. Without it, the API could not start: `Cannot find module 'hono/bun'`.
+- The runs used the in-memory API, `RALLAR_API_CONFIGURATION_PROFILE=prod-in-memory` and `RALLAR_ICE_MODE=local`.
+
+**Runs.**
+
+| Run                                                 | Result                                                                                                               |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `three-agent` over `rtc`, full scope, the two cells | Both failed at the origin's `connect`: `RALLAR_BB_RTC_READY_TIMEOUT`. The run was tried twice.                       |
+| `two-agent` over `rtc`, smoke scope                 | Every cell failed at `connect` with the same timeout (6.7 min). This rules out anything particular to the two cells. |
+
+The branch is docs-only on top of `c3bc711240`, so the code under test is `main`'s.
+
+**Load and burners.**
+
+- No CPU burners were started, so none had to be stopped.
+- The machine was already loaded by other sessions: load average 30 to 37 on 12 cores when the work began, 9.6 at the
+  second run.
+- A counterfactual needs a red to compare against, so a scratch patch was not tried either.
+
+**What a reproduction needs.** A machine where local Playwright RTC connects, or a hosted dispatch of the exposure job
+with a scratch branch. Neither was available to this slice.
+
 ## Cause, and what stays open
 
 **Shown: the mechanism of lateness.**
@@ -282,6 +371,11 @@ Notes on the measures:
   (`bounded-turn-queue.ts:75-89`). The path is `al-work-loop.ts:439-449` from `lane/al-outbound-store-lane.ts:347-353`.
   A step holds the waiting turns for at most 3 s. The wait behind turns, and behind a chain of steps, has no bound.
 - On a slow page each admission costs seconds.
+- The real work loop and turn queue, fed red 3's measured arrivals and admission times on manual timers, reproduce the
+  serial chain. The owner's request 2 waits 22.7 s against an observed 23.3 s. The same arrivals with admissions a
+  tenth as long meet the deadline ("Experiments", (a)).
+- The wait also carries across batches. In red 3 the waiting turns crossed a batch end and the owed batch's 2,056 ms
+  selection: the owed batch's `open()` re-arms the 3 s bound, so the 3.5 s step released nothing.
 
 **Not shown: what separates red from green.**
 
@@ -312,16 +406,16 @@ Notes on the measures:
 - What separates red from green beyond degree.
 - Whether the durable probe's queueing is a property of the page or the hold's own load. IndexedDB contention between
   the inbound and outbound lanes, and CPU starvation, are both plausible. Neither is shown.
-- Which path started red 2's seven turns together, and which step held them past the 3 s bound.
+- Which path started red 2's seven turns together, and which step held them past the 3 s bound. They started at
+  the next durable batch's start (13.889), as red 3's did, but side by side rather than one after another.
 - Which of the four `not-handled` branches answered red 3's request 2.
 
 **Not attempted:**
 
-- A local reproduction under CPU load. Three reds with full diagnostics, and thirteen slow greens beside them, showed
-  the mechanism, so a local run would have tested only the budget arithmetic.
-- A new unit test. The queue's serial order and its unbounded wait behind turns are its specified behaviour, and
-  existing tests pin them.
-- Any counterfactual run: the same cell without the late S3, without the side-by-side start, or without the re-plan.
+- A committed unit test. The queue's serial order and its unbounded wait behind turns are its specified behaviour, and
+  existing tests pin them. The scratch test in "Experiments" stays uncommitted.
+- A counterfactual lane run: the same cell without the late S3, without the side-by-side start, or without the
+  re-plan. No local lane reached RTC readiness ("Experiments", (b)).
 
 **Evidence that would decide what is left:**
 
@@ -358,14 +452,37 @@ which commits fence the sender, under D780's rule, whose "This writes outside Ap
 
 ## What a fix slice would touch
 
-These are candidate files, not a design. The fix's direction is for the maintainer to choose. The levers the evidence
-points at:
+These are candidate fixes, not a design, and none is chosen. The choice is the maintainer's. Each one's cost is what
+the evidence and the code show, not a measurement.
 
-- shorten each control admission on a slow page;
-- stop a renewal from waiting behind controls it supersedes (the queue in red 1 held requests 1 and 2 of both
-  receivers ahead of request 3, observed for the owner's request 3 and inferred for `recipient-b`'s);
-- stop the overdue release, or the queue's close, from running admissions side by side;
-- or change the cell's budget, which the maintainer has so far ruled against.
+1. **Shorten each control admission on a slow page.**
+   - Needs first: a per-phase timing of an admission (authority read, repair plan, commit), because which phase costs
+     the seconds is unknown.
+   - Cost: unknown until that is measured. A new diagnostic touches the diagnostic contract.
+   - Changes no queue semantics.
+2. **Let a newer renewal take the place of an older waiting one** (same message, same logical recipient).
+   - Effect: in red 3 the owner's request 2 would not have waited behind its own request 1's 9.6 s.
+   - Cost: the queue gets keyed turns, which it does not have today. The superseded NACK is never admitted, so its
+     history row and its count are gone, and whether any rule depends on every renewal being admitted is unchecked.
+   - Changes `bounded-turn-queue.ts`, `al-work-loop.ts` and `al-outbound-store-lane.ts`. The last two are also
+     changed by #1203.
+3. **Bound a turn's whole wait, not each step**: a turn that has waited past a limit starts directly.
+   - Cost: it reverses D947's ruling that time running turns counts toward no bound, so it needs a maintainer ruling,
+     and it changes the test that pins it (`bounded-turn-queue.test.ts:172`).
+   - Admissions started this way run beside the batch and each other. Red 2 shows what that cost: 23 backend
+     conflicts and four `pending-control` results.
+4. **Run waiting turns before an owed batch's selection.** Red 3's turns waited across a batch end and the next
+   selection's 2,056 ms read (`al-work-loop.ts:537`, `:549-568`).
+   - Cost: the owed batch starts later by the turns' run time.
+   - It removes one carry-over, not the serial wait.
+   - Its effect on reds 1 and 2 is not shown.
+5. **Stop starting waiting turns side by side**, on the overdue release or `close()`, for control admissions.
+   - Cost: those turns then wait longer, which lengthens the serial wait in (3)'s place.
+   - It trades conflicts for waiting. Red 2 lost on both.
+6. **Give the cell more time.** The 19.5 s allowance is sized on the slowest holds measured
+   (`relayed-gap-renewal.ts:76-80`).
+   - Cost: the cell proves less about how fast an origin answers a renewal.
+   - It fixes nothing in the product.
 
 The files:
 
