@@ -5,17 +5,21 @@ import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
 import { resolveALFrozenMulticastAudience } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import type { ALAckAlgo } from '@shared/al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
+import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
-import type { SessionNextHops } from './rtc-layout-mesh-fixture.ts';
+import { toAcceptedLayout, toPromotedLayout, type SessionNextHops } from './rtc-layout-mesh-fixture.ts';
 import {
+    createOriginOverlay,
     createOriginSnapshot,
     createRtcOriginOverlayFixture,
     ORIGIN_ROOM,
+    SERVED_REPLACED_LAYOUT_OVERLAP_MS,
     signRoomNackPayload,
     useFakeClock,
     type CapturedChannel,
     type RtcOriginOverlayFixture
 } from './rtc-origin-overlay-fixture.ts';
+import { createRtcRelayOverlayFixture, type RtcRelayOverlayFixture } from './rtc-relay-overlay-fixture.ts';
 
 import { toTestALNackPayload } from '../../al-control-test-payloads.ts';
 
@@ -29,6 +33,27 @@ const SEQ_2_TO_C_ALONE: ListedAudienceBySeq = { 1: ['b', 'c'], 2: ['c'], 3: ['b'
 
 /** The origin reaches `b` directly and `c` only through the relay `r`, which no sequence lists. */
 const C_BELOW_RELAY_R: SessionNextHops = { a: ['b', 'r'], b: ['a'], r: ['a', 'c'], c: ['r'] };
+
+/** The layout the track was sent on: `b` and `c` below the origin, the relay `r` a leaf of it. */
+const R_LEAF: SessionNextHops = { a: ['b', 'c', 'r'], b: ['a'], c: ['a'], r: ['a'] };
+
+/** `b` and `c` below the relay `r`, which no sequence lists. */
+const B_AND_C_BELOW_RELAY_R: SessionNextHops = { a: ['r'], r: ['a', 'b', 'c'], b: ['r'], c: ['r'] };
+
+/** `b` below the relay `r`, and no row for `c`: the layout cannot place the frozen recipient. */
+const B_BELOW_RELAY_R_C_UNPLACED: SessionNextHops = { a: ['r'], r: ['a', 'b'], b: ['r'] };
+
+/** `b` below the relay `r`, and `c` still below the origin. */
+const B_BELOW_RELAY_R: SessionNextHops = { a: ['c', 'r'], r: ['a', 'b'], b: ['r'], c: ['a'] };
+
+/** Whether the layout the track was sent on is still in force when the relay asks. */
+type ReplacedLayout = 'in force' | 'gone';
+
+/** The origin's first receipt retry after the send, which re-routes the track over the layout accepted meanwhile. */
+const FIRST_RECEIPT_RETRY_MS = 2_500;
+
+/** An overlap that outlasts the first receipt retry, and one that ends before it. */
+const OVERLAP_MS: Readonly<Record<ReplacedLayout, number>> = { 'in force': SERVED_REPLACED_LAYOUT_OVERLAP_MS, gone: 2_000 };
 
 describe('the RTC origin\'s repair of an ungranted ordered room send to a direct neighbour', () => {
     useFakeClock();
@@ -149,16 +174,102 @@ describe('the RTC origin\'s repair of an ungranted ordered room send under a hop
     });
 });
 
+describe('the RTC origin\'s repair of an ungranted ordered room send after a layout change between the send and the NACK', () => {
+    useFakeClock();
+
+    const cases = (['hop', 'subtree'] as const).flatMap((ack) =>
+        (['in force', 'gone'] as const satisfies readonly ReplacedLayout[]).map((replaced) => [ack, replaced] as const)
+    );
+
+    it.each(cases)(
+        'repairs a %s-receipted sequence to the relay asking for its own subtree once the new layout puts the sequence\'s frozen recipient below it, the replaced layout %s',
+        async (ack, replaced) => {
+            const origin = await createListedTrackOrigin({
+                ack,
+                audienceBySeq: SEQ_2_TO_C_ALONE,
+                nextHops: R_LEAF,
+                replacedLayoutOverlapMs: OVERLAP_MS[replaced]
+            });
+            const missing = origin.frames[1]!;
+            await acceptRelayedLayout(origin, B_AND_C_BELOW_RELAY_R);
+            const sentToRBefore = origin.fixture.channels.r!.sent.length;
+
+            await acceptGapNack(origin.fixture, { fromPeerId: 'r', logicalRecipientPeerId: 'r', revealing: origin.frames[2]! });
+
+            expect(readCopiesOf(origin.fixture.channels.r!.sent.slice(sentToRBefore), missing)).toHaveLength(1);
+        }
+    );
+
+    it.each(['hop', 'subtree'] as const)(
+        'repairs a %s-receipted sequence to the relay asking for its own subtree once the replaced layout is gone, and the relay carries it on to the frozen recipient below it',
+        async (ack) => {
+            const origin = await createListedTrackOrigin({ ack, audienceBySeq: SEQ_2_TO_C_ALONE, nextHops: R_LEAF, replacedLayoutOverlapMs: OVERLAP_MS.gone });
+            const missing = origin.frames[1]!;
+            await acceptRelayedLayout(origin, B_AND_C_BELOW_RELAY_R);
+            const sentToRBefore = origin.fixture.channels.r!.sent.length;
+            await acceptGapNack(origin.fixture, { fromPeerId: 'r', logicalRecipientPeerId: 'r', revealing: origin.frames[2]! });
+            const relay = createRelayOn(origin, B_AND_C_BELOW_RELAY_R);
+
+            await relay.receive(readCopiesOf(origin.fixture.channels.r!.sent.slice(sentToRBefore), missing)[0]!, 'a');
+
+            expect(readCopiesOf(await relay.readSent('c'), missing)).toHaveLength(1);
+            expect(readCopiesOf(await relay.readSent('b'), missing)).toEqual([]);
+        }
+    );
+
+    it.each(cases)(
+        'repairs a %s-receipted sequence to the relay asking for its own subtree when the new layout cannot place the sequence\'s frozen recipient, the replaced layout %s',
+        async (ack, replaced) => {
+            const origin = await createListedTrackOrigin({
+                ack,
+                audienceBySeq: SEQ_2_TO_C_ALONE,
+                nextHops: R_LEAF,
+                replacedLayoutOverlapMs: OVERLAP_MS[replaced]
+            });
+            const missing = origin.frames[1]!;
+            await acceptRelayedLayout(origin, B_BELOW_RELAY_R_C_UNPLACED);
+            const sentToRBefore = origin.fixture.channels.r!.sent.length;
+
+            await acceptGapNack(origin.fixture, { fromPeerId: 'r', logicalRecipientPeerId: 'r', revealing: origin.frames[2]! });
+
+            expect(readCopiesOf(origin.fixture.channels.r!.sent.slice(sentToRBefore), missing)).toHaveLength(1);
+        }
+    );
+
+    it.each(cases)(
+        'commits the relay\'s gap NACK for its own subtree and sends it no copy of a %s-receipted sequence when no layout in force puts the sequence\'s frozen recipient below it, the replaced layout %s',
+        async (ack, replaced) => {
+            const origin = await createListedTrackOrigin({
+                ack,
+                audienceBySeq: SEQ_2_TO_C_ALONE,
+                nextHops: R_LEAF,
+                replacedLayoutOverlapMs: OVERLAP_MS[replaced]
+            });
+            const missing = origin.frames[1]!;
+            await acceptRelayedLayout(origin, B_BELOW_RELAY_R);
+            const sentToRBefore = origin.fixture.channels.r!.sent.length;
+
+            await acceptGapNack(origin.fixture, { fromPeerId: 'r', logicalRecipientPeerId: 'r', revealing: origin.frames[2]! });
+
+            expect(readControlAdmissionOutcomes(origin.fixture, 'gap-from-r')).toEqual(['committed']);
+            expect(readCopiesOf(origin.fixture.channels.r!.sent.slice(sentToRBefore), missing)).toEqual([]);
+        }
+    );
+});
+
 interface ListedTrackInput {
     /** `receiver`, `hop` and `subtree` ask that receipt; `none` asks none, and the track is repaired all the same (6c). */
     readonly ack: 'receiver' | 'hop' | 'subtree' | 'none';
     readonly audienceBySeq: ListedAudienceBySeq;
     /** The accepted layout's adjacency; absent, a layout of the origin's direct edges to `b` and `c` alone. */
     readonly nextHops?: SessionNextHops;
+    /** How long a replaced layout stays in force; absent, the served default. */
+    readonly replacedLayoutOverlapMs?: number;
 }
 
 interface ListedTrackOrigin {
     readonly fixture: RtcOriginOverlayFixture;
+    readonly snapshot: GroupSnapshot;
     /** The first copy the origin sent of each sequence. */
     readonly frames: readonly ALMessage[];
 }
@@ -173,10 +284,12 @@ interface GapNackInput {
 /** The origin `a` has sent seq 1..3 of one ordered at-least-once room track, each listed to its own audience. */
 async function createListedTrackOrigin(input: ListedTrackInput): Promise<ListedTrackOrigin> {
     const nextHops = input.nextHops ?? { a: ['b', 'c'], b: ['a'], c: ['a'] };
+    const snapshot = createOriginSnapshot([...new Set(['a', 'b', 'c', ...Object.keys(nextHops)])], 4);
     const fixture = createRtcOriginOverlayFixture({
-        snapshot: createOriginSnapshot([...new Set(['a', 'b', 'c', ...Object.keys(nextHops)])], 4),
+        snapshot,
         nextHopPeerIds: nextHops.a!,
-        nextHopsBySessionId: nextHops
+        nextHopsBySessionId: nextHops,
+        replacedLayoutOverlapMs: input.replacedLayoutOverlapMs
     });
     const frames: ALMessage[] = [];
     for (const seq of [1, 2, 3]) {
@@ -185,7 +298,29 @@ async function createListedTrackOrigin(input: ListedTrackInput): Promise<ListedT
         expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
         frames.push(readFirstCopy(fixture, admitted.message));
     }
-    return { fixture, frames };
+    return { fixture, snapshot, frames };
+}
+
+/** The relay `r` holding `tree` accepted, with no layout replaced. */
+function createRelayOn(origin: ListedTrackOrigin, tree: SessionNextHops): RtcRelayOverlayFixture {
+    return createRtcRelayOverlayFixture({
+        selfPeerId: 'r',
+        snapshot: origin.snapshot,
+        neighbourPeerIds: tree.r!,
+        initialOverlay: createOriginOverlay(tree.r!, tree)
+    });
+}
+
+/**
+ * The origin accepts `tree`, which puts `b` below the relay `r`, and waits until its first receipt retry re-routes seq 3
+ * through `r` (2.5 s on), so the relay holds the obligation its gap NACK rests on.
+ */
+async function acceptRelayedLayout(origin: ListedTrackOrigin, tree: SessionNextHops): Promise<void> {
+    const accepted = toAcceptedLayout(origin.snapshot, toPromotedLayout(tree), 'a');
+    origin.fixture.groups.accept('room', accepted.snapshot);
+    origin.fixture.acceptOverlay(accepted.overlay);
+    await vi.advanceTimersByTimeAsync(FIRST_RECEIPT_RETRY_MS);
+    expect(readCopiesOf(origin.fixture.channels.r!.sent, origin.frames[2]!)).toHaveLength(1);
 }
 
 function createListedFrame(seq: number, input: ListedTrackInput): ALMessage {
