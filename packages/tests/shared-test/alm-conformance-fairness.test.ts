@@ -315,8 +315,8 @@ describe('buffered-track-drains', () => {
             });
             expect(findCommand(scenario.sender, `release-message-2-${carrier}`)).toMatchObject({ kind: 'fault.inject', remaining: 0 });
             const typeHold = findCommand(scenario.sender, `hold-${carrier}`);
-            if (typeHold.kind !== 'fault.inject') {
-                throw new Error('The hold of seq 2 is not a fault.');
+            if (typeHold.kind !== 'fault.inject' || typeHold.carrier !== carrier) {
+                throw new Error('The hold of seq 2 is not a transport fault of the cell\'s carrier.');
             }
             // The later sends' hold is the scenario's type hold that covered seq 2 until its message hold took over.
             expect(findCommand(scenario.sender, `hold-buffered-${carrier}`)).toMatchObject({
