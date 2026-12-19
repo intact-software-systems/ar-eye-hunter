@@ -150,14 +150,15 @@ export namespace ALOutboundDispatchAdmission {
         readonly intent: ALOutboundComputeIntent;
         readonly phase: ALOutboundDispatchPhase;
         readonly origin: ALOutboundCommitOrigin;
-        /** `observedOutboxEntry` and `claimedOutboxEntry` name the row as first claimed, as timing reports it. */
+        /** The options that name the claimed work row name it as first claimed, which is what timing reports. */
         readonly options: ALOutboundCommitDispatchOptions;
         /**
-         * A dequeue's claimed row as its claim holds it now, read at each commit attempt: the attempt observes and
-         * fences that row in place of the options' first-claimed one. A renewal moves the row's reservation stamp, so a
-         * row read once would fence a stamp the store no longer holds, and every attempt would conflict.
+         * The claimed work row this dispatch runs under, as its claim holds it now, read at each commit attempt: each
+         * option that names that row (a dequeue's outbox row, a replay's pending admission) names this one in the
+         * attempt. A renewal moves the row's reservation stamp, so a row read once would fence a stamp the store no
+         * longer holds, and every attempt would conflict.
          */
-        readonly readClaimedOutboxEntry?: () => ResourceEntry;
+        readonly readClaimedRow?: () => ResourceEntry;
     }
 
     export interface CommitResultInput<TPrepared> {
@@ -994,12 +995,22 @@ function toALOutboundLeftBehindPredecessorOutcome<TPrepared>(): PromiseSettledRe
     };
 }
 
-/** The dispatch one commit attempt reads and fences: a claimed row is read as its claim holds it at this attempt. */
+/** The dispatch one commit attempt reads and fences: its claimed row is read as its claim holds it at this attempt. */
 function toALOutboundAttemptDispatch<TPrepared>(
     dispatch: ALOutboundDispatchAdmission.Input<TPrepared>
 ): ALOutboundDispatchAdmission.Input<TPrepared> {
-    const claimed = dispatch.readClaimedOutboxEntry?.();
-    return claimed === undefined
-        ? dispatch
-        : { ...dispatch, options: { ...dispatch.options, observedOutboxEntry: claimed, claimedOutboxEntry: claimed } };
+    const claimed = dispatch.readClaimedRow?.();
+    if (claimed === undefined) {
+        return dispatch;
+    }
+    const { options } = dispatch;
+    return {
+        ...dispatch,
+        options: {
+            ...options,
+            pendingAdmission: options.pendingAdmission && claimed,
+            observedOutboxEntry: options.observedOutboxEntry && claimed,
+            claimedOutboxEntry: options.claimedOutboxEntry && claimed
+        }
+    };
 }

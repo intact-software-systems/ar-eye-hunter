@@ -196,7 +196,8 @@ export class ALOutboundStoreLane<TPrepared> {
             admissionStore: stores.admissionStore,
             dispatchAdmission: this.dispatchAdmission,
             sendSignal: input.sendControls.signal,
-            settlements
+            settlements,
+            readClaimedRow: (claim) => this.readClaimedRow(claim)
         });
         this.dequeuedAdmission = new ALOutboundDequeuedAdmission({
             runtime,
@@ -204,7 +205,7 @@ export class ALOutboundStoreLane<TPrepared> {
             commitDispatchPlans: (dispatches) => this.commitAllSettled(dispatches),
             sendSignal: input.sendControls.signal,
             getClaimSignal: (key) => this.work.getClaimSignal(key),
-            getClaimEntry: (claim) => this.work.getClaimEntry(claim),
+            readClaimedRow: (claim) => this.readClaimedRow(claim),
             settlements,
             timing: runtime.dequeueTiming
         });
@@ -603,6 +604,14 @@ export class ALOutboundStoreLane<TPrepared> {
         }
     }
 
+    /**
+     * The claimed row a commit of this claim fences: as last renewed while the claim is held, or as first claimed once
+     * it is not, which that fence then refuses.
+     */
+    private readClaimedRow(claim: ALWorkClaim): ResourceEntry {
+        return this.work.getClaimEntry(claim) ?? claim.entry;
+    }
+
     private hasReachedDeadline(entry: ResourceEntry): boolean {
         return entry.audit.expiryTs.epochMilliseconds <= this.readNowMs();
     }
@@ -634,7 +643,7 @@ export class ALOutboundStoreLane<TPrepared> {
             case 'admit-message':
                 return await this.messageEnd.runAdmissionUnlessEnding(
                     effect.payload.message.msgId,
-                    () => this.effects.admitPendingMessage(effect, evidence)
+                    () => this.effects.admitPendingMessage(effect, observed.claim, evidence)
                 );
             case 'dequeue-message':
                 return await this.dequeuedAdmission.admitDequeuedMessage(effect, evidence, observed);

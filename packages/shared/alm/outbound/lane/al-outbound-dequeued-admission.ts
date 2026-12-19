@@ -136,8 +136,8 @@ export namespace ALOutboundDequeuedAdmission {
         readonly sendSignal: AbortSignal;
         /** The signal that aborts once the work loop loses the claim of the row at `key` (`ALWorkLoop.getClaimSignal`). */
         readonly getClaimSignal: (key: Key) => AbortSignal;
-        /** The claim's row as last renewed, undefined once it is not held (`ALWorkLoop.getClaimEntry`). */
-        readonly getClaimEntry: (claim: ALWorkClaim) => ResourceEntry | undefined;
+        /** The claim's row as last renewed, or as first claimed once it is not held (`ALOutboundStoreLane`). */
+        readonly readClaimedRow: (claim: ALWorkClaim) => ResourceEntry;
         readonly settlements: ALOutboundSettlementEmitter;
         readonly timing: TimingSink | undefined;
     }
@@ -373,8 +373,7 @@ export class ALOutboundDequeuedAdmission<TPrepared> {
                 intent: 'dequeue',
                 phase: 'dequeue',
                 origin: 'drain',
-                // A claim no longer held answers its row as first claimed, which its commit's fence then refuses.
-                readClaimedOutboxEntry: () => this.dependencies.getClaimEntry(member.observation.claim) ?? effect.entry,
+                readClaimedRow: () => this.dependencies.readClaimedRow(member.observation.claim),
                 options: {
                     observedOutboxEntry: effect.entry,
                     claimedOutboxEntry: effect.entry,
