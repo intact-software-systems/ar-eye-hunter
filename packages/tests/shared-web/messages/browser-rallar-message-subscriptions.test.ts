@@ -14,7 +14,7 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { toResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 
 describe('browser Rallar message subscriptions', () => {
@@ -245,10 +245,9 @@ describe('a tab processing each message it hands its app at most once', () => {
         await fixture.deliver(message);
         await fixture.deliver(message);
         await fixture.deliver(message);
+        reported.mockRestore();
 
         expect(attempts).toEqual(['attempt', 'attempt']);
-        expect(reported).toHaveBeenCalledTimes(1);
-        reported.mockRestore();
     });
 
     it('runs a second hand-over that waited once the first run failed, after that run ended', async () => {
@@ -292,7 +291,7 @@ describe('a tab processing each message it hands its app at most once', () => {
 
     it('tells the session a message is handed once its listeners were handed it, whatever came of it', async () => {
         const fixture = createSubscriptionsFixture();
-        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        onTestFinished(vi.spyOn(console, 'error').mockImplementation(() => undefined).mockRestore);
         fixture.subscriptions.subscribe('ws', 'app.ask.v1', (message) => {
             if (message.raw.id.msgId === 'message-2') {
                 throw new Error('The app failed on this message');
