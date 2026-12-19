@@ -250,18 +250,20 @@ interface ToyProps extends OutlineProps {
 }
 
 function ToyChoices({ studio, preview, polish }: ToyProps) {
-    const { variants, shape, after } = polish;
-    const labels = polish.flatPaint ? { Sculpt: 'Tapered', Plush: 'Round', Blocky: 'My original' } : undefined;
+    const { choices, shape, after } = polish;
+    const labels = polish.flatPaint
+        ? { Sculpt: 'Tapered', Plush: 'Round', Blocky: 'My original', 'Fan out': 'Fan out', 'Deep band': 'Deep band' }
+        : undefined;
     const before = after.sketch !== preview.model.sketch;
     return (
         <aside className="inspector workshop-panel outline-tools" aria-label="Polish preview">
-            <div className="outline-profiles toy-choices">
-                {(['Sculpt', 'Plush', 'Blocky'] as const).map((name) => {
-                    const base = variants[name].sketch;
+            <div
+                className="outline-profiles toy-choices"
+                style={{ gridTemplateColumns: 'repeat(' + choices.length + ', minmax(0, 1fr))' }}
+            >
+                {choices.map(({ name, model }) => {
+                    const base = model.sketch;
                     const label = labels?.[name] ?? name;
-                    if (!polish.choices.includes(name)) {
-                        return null;
-                    }
                     return (
                         <button
                             key={name}

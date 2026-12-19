@@ -1,5 +1,6 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 
+import { depthVariants } from '../../drawing/depth-variants.ts';
 import type { Sketch } from '../../drawing/extrusion.ts';
 import { firstShape } from '../../drawing/first-shape.ts';
 import {
@@ -21,7 +22,7 @@ import { update } from './edit-blocks.ts';
 import { changeOutlineChoice, type OutlineEdit } from './outline-choice.ts';
 import type { StudioSession } from './studio-session.ts';
 
-export type ToyShape = 'Sculpt' | 'Plush' | 'Blocky';
+export type ToyShape = 'Sculpt' | 'Plush' | 'Blocky' | 'Fan out' | 'Deep band';
 interface ToyChoice {
     readonly flatPaint: boolean;
     readonly previous: OutlinePreview | undefined;
@@ -33,8 +34,7 @@ export interface OutlinePreview {
     readonly polish?: ToyChoice & {
         readonly after: WorldObject;
         readonly canProject: boolean;
-        readonly choices: readonly ToyShape[];
-        readonly variants: Readonly<Record<ToyShape, WorldObject>>;
+        readonly choices: readonly { readonly name: ToyShape; readonly model: WorldObject; }[];
     };
     readonly options: readonly OutlineOption[];
     readonly choice: OutlineChoice;
@@ -94,23 +94,31 @@ function polishPreview(draft: WorldObject, source: Drawing, choice: ToyChoice): 
     const base = previous?.model.sketch ?? bakedSketch(source);
     const { surface, ...block } = draft;
     const { sculpt, plush, canProject } = computeToyForms(base, front, choice.flatPaint);
-    const variants = {
-        Sculpt: toToy(draft, sculpt, 'Clay'),
-        Plush: toToy(draft, plush, 'Plush'),
-        Blocky: choice.flatPaint ? previous?.model ?? draft : { ...block, sketch: { ...base, overrides: {} } }
-    };
-    const choices: ToyShape[] = ['Blocky'];
-    for (const name of ['Sculpt', 'Plush'] as const) {
-        const candidate = variants[name].sketch;
-        if (!choice.flatPaint || !choices.some((key) => jsonEquals(candidate, variants[key].sketch))) {
-            choices.push(name);
+
+    const original = choice.flatPaint ? previous?.model ?? draft : { ...block, sketch: { ...base, overrides: {} } };
+    const choices: { name: ToyShape; model: WorldObject; }[] = [];
+    function offer(name: ToyShape, model: WorldObject) {
+        if (!choice.flatPaint || !choices.some((other) => jsonEquals(model.sketch, other.model.sketch))) {
+            choices.push({ name, model });
         }
     }
-    const shape = choices.includes(choice.shape) ? choice.shape : 'Blocky';
-    const after = variants[shape];
+    offer('Blocky', original);
+    offer('Sculpt', toToy(draft, sculpt, 'Clay'));
+    offer('Plush', toToy(draft, plush, 'Plush'));
+    if (choice.flatPaint) {
+        const { fan, band } = depthVariants(plush);
+        if (fan) {
+            offer('Fan out', toToy(draft, fan, 'Plush'));
+        }
+        if (band) {
+            offer('Deep band', toToy(draft, band, 'Plush'));
+        }
+    }
+    const { name: shape, model: after } = choices.find((c) => c.name === choice.shape) ?? choices[0];
+    choices.push(choices.shift()!);
     return {
         model: after,
-        polish: { choices, flatPaint: choice.flatPaint, after, previous, front, shape, variants, canProject },
+        polish: { choices, flatPaint: choice.flatPaint, after, previous, front, shape, canProject },
         choice: previous?.choice ?? { profile: 'Soft', open: [], ink: 1 },
         options: [],
         regions: [],
@@ -167,7 +175,8 @@ export function outline(session: StudioSession, action: PreviewAction) {
         return;
     }
     if (
-        action === 'front' || action === 'Sculpt' || action === 'Plush' || action === 'Blocky' || action === 'compare'
+        action === 'front' || action === 'Sculpt' || action === 'Plush' || action === 'Blocky' ||
+        action === 'Fan out' || action === 'Deep band' || action === 'compare'
     ) {
         selectToy(session, preview, action);
         return;
@@ -205,7 +214,10 @@ function selectToy(session: StudioSession, preview: OutlinePreview, action: ToyS
         return;
     }
     const shape = action === 'compare' ? polish.shape : action;
-    const after = polish.variants[shape];
+    const after = polish.choices.find((option) => option.name === shape)?.model;
+    if (!after) {
+        return;
+    }
     const original = action === 'compare' && preview.model.sketch === after.sketch;
     const model = original
         ? originalPreview(preview)?.model ?? draft

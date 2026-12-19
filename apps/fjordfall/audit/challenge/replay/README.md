@@ -95,7 +95,8 @@ drawings. The motion work below covers that choice separately.
 
 The landscape tap test hit sky at the old location. Tapping the visible
 trout passed in WebKit. A parallel Chromium pass timed out saving
-before the tap in some cases. Separate retries are pending.
+before the tap in some cases. All four affected Ground and Fly checks passed
+on desktop and touch Chromium with one worker and Metal rendering.
 
 ## 3 · Keep my signature
 
@@ -126,3 +127,25 @@ The five pairs above used Round and Magical in the full WebKit phone
 view. These captures precede the separate greeting adjustment.
 Independent reviews found the mixed-state and second-menu discrepancies.
 All 14 WebKit finish checks and 10 style tests passed after corrections.
+
+### Shape the side without repainting
+
+| Try shapes | Side | Kept |
+| --- | --- | --- |
+| Fan out | ![Arm tips in three planes](octopus-side.jpg) | ![Eight painted arms](octopus.jpg) |
+| Deep band | ![Thicker seat](chair-side.jpg) | ![Space below the seat](chair.jpg) |
+
+The first spread still projected as one block. A test counted one group
+of tips from the side. Fan out now bends separated ends gradually into
+three bands, leaving visible gaps. Deep band extends the widest horizontal
+strip independently of the legs. The [castle](castle-side.jpg) also has
+a horizontal strip, which is why the control describes a band instead
+of guessing what the drawing represents. Use Camera → Side and switch
+between My original and a shape before committing. Both alternatives are
+optional. Thin drawings can keep their original depth.
+
+The four [geometry tests](../../../../../packages/tests/fjordfall/drawing/depth-variants.test.ts)
+and three [phone journeys](../../../../../tests/playwright/fjordfall/try-shapes.spec.ts)
+passed. Checking the paper after placement was the wrong test because
+placing a draft clears the sheet. We now compare the paper before
+placement and the complete placed sketch after Undo and Redo.
