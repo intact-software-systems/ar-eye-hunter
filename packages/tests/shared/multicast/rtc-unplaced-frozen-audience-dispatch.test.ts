@@ -96,13 +96,18 @@ describe('the RTC origin\'s first send of a frozen room send its layout cannot r
         const origin = createOrigin(NOT_PLACING_D);
         const frame = await sendAdmitted(origin, { listed: ['d'], ack: 'receiver', durability: 'local-outbox' });
 
+        const newerLayoutAtMs = Date.now();
         acceptLayout(origin, NOT_PLACING_D, 2);
         await vi.advanceTimersByTimeAsync(AFTER_FIRST_RETRY_MS);
         const whileUnplaced = { b: readCopies(origin, 'b', frame), c: readCopies(origin, 'c', frame) };
+        const dequeues = readDequeueOutcomes(origin, newerLayoutAtMs);
         acceptLayout(origin, D_BELOW_B, 3);
         // The hold's own dequeue sends at about 50 ms; a receipt retry, which would also send, waits 2.5 s.
         await vi.advanceTimersByTimeAsync(HOLD_DEQUEUE_MS);
 
+        // Read from the lane's own statement of each dequeue: a dequeue that planned the send `no-route` reads `retry`.
+        expect(dequeues.length).toBeGreaterThan(0);
+        expect(new Set(dequeues)).toEqual(new Set(['not-ready: RTC accepted layout routes no ready neighbour toward a frozen recipient']));
         expect(whileUnplaced).toEqual({ b: 0, c: 0 });
         expect(readCopies(origin, 'b', frame)).toBeGreaterThan(0);
         expect(readCopies(origin, 'c', frame)).toBe(0);
@@ -302,6 +307,13 @@ function createRoomSend(input: FrozenSendInput): ALMessage {
         }
     });
     return input.ack === 'hop' ? { ...frame, qos: { ...frame.qos, ack: { algo: input.ack satisfies ALAckAlgo } } } : frame;
+}
+
+/** How each dequeue of the origin's durable lane since `sinceMs` ended, as its work drain states it. */
+function readDequeueOutcomes(origin: RtcOriginOverlayFixture, sinceMs: number): readonly string[] {
+    return origin.diagnostics.flatMap((event) => event.kind === 'effect-drain' ? event.claims : [])
+        .filter((claim) => claim.payloadKind === 'dequeue-message' && claim.startedAtMs >= sinceMs)
+        .map((claim) => `${claim.outcome}: ${claim.thrownMessage}`);
 }
 
 function readCopies(origin: RtcOriginOverlayFixture, peerId: string, message: ALMessage): number {
