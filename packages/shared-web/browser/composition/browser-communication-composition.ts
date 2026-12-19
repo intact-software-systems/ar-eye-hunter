@@ -160,6 +160,7 @@ export function createBrowserMessagingComposition(
         publicationStages: input.publicationStages,
         nowMs: input.nowMs,
         timers: createDefaultTimers(),
+        nowMonotonicMs: () => globalThis.performance.now(),
         newEdgeOrderStreamId: crypto.randomUUID.bind(crypto),
         recoveryOwners: input.recoveryOwners,
         topicSubscriptions: input.topicSubscriptions,
