@@ -1,0 +1,344 @@
+# Immediate live delivery in Rallar and ALM
+
+An application should be able to send a time-sensitive event once, learn immediately whether
+its local transport accepted it, and move on. A game may instead want to keep its newest pose
+until the next tick. Both use the same delivery code once a value is released. Neither should
+wait for a worker, a session lookup or a reconnect.
+
+This is a design for implementation. It changes no running service, API, schema or default.
+The binding decisions cover [delivery](../../docs/decisions/alm/d962-onwards.md#d1118),
+[ownership](../../docs/decisions/alm/d962-onwards.md#d1119),
+[replica transport](../../docs/decisions/alm/d962-onwards.md#d1120) and
+[qualification](../../docs/decisions/alm/d962-onwards.md#d1121).
+The PR records delivery progress. [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194)
+holds the investigation. [PR #1208](https://github.com/intact-software-systems/ar-eye-hunter/pull/1208)
+contains the diagnostic work. Reproduce measurements with those instruments present on both
+sides of a comparison. This plan does not depend on merging that PR to review the design.
+
+## Why change this path
+
+[The current volatile lane](../../docs/decisions/alm/d1-d476.md#d219) already admits small,
+best-effort RTC signals in memory. A worker still claims and processes them. The
+[relay](../../packages/shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts)
+writes to a local socket and then checks its generation through an uncached snapshot. A missed
+local recipient goes through PostgreSQL publication. A successful socket write can reach an
+obsolete connection. [D860](../../docs/decisions/alm/d852-d961.md#d860) explains why a cache
+with only a TTL cannot replace that check.
+
+```text
+Today
+Browser outbox → WS ingress → volatile inbox → worker → relay
+  local  → socket write → durable currentness read → publish if stale
+  remote → PostgreSQL NOTIFY → receiving replica → socket
+
+Target
+Event ─────────────────┐
+Latest value → pacing ─┴→ immediate ALM admission → chosen carrier
+  WS  → ingress → local route and permission checks → socket
+                  or one replica handoff → destination checks → socket
+  RTC → established data channel → receiving endpoint checks
+Both → receiver ALM validation → invoke callback in this turn
+```
+
+### Evidence and limits
+
+Two natural 75-agent local PostgreSQL 17 recordings used three API processes, 25 Chromium
+processes with three contexts each, staggered logins and concurrent formation. Values below are
+means from the retained API journals for the failed and passing repeat in
+[the investigation](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194#issuecomment-7865774100).
+These measurements cover signaling of all three kinds. They are neither ICE-only nor hosted.
+
+| Measurement | Failure | Passing repeat |
+| --- | ---: | ---: |
+| Queue age at dequeue, excluding unclaimed messages | 9,452 ms | 3,835 ms |
+| Local relay, including the post-write check | 311.1 ms | 84.6 ms |
+| Local generation check alone | 309.1 ms | 84.1 ms |
+| Cross-replica publisher relay | 178.3 ms | 75.0 ms |
+| Unclaimed expiries | 301 | 0 |
+| Mean excess timer interval on A / B / C | 162 / 151 / 75 ms | 7 / 7 / 10 ms |
+
+All 211 local and 569 remote relay records in the failure reported one query each. Local socket
+work averaged 2.1 ms. Remote publication averaged 177.4 ms. These are application durations,
+including driver and scheduling waits. They do not establish PostgreSQL execution time. Compute
+mean excess tick interval per process from complete windows between first and last relay,
+dividing total elapsed milliseconds by total samples and subtracting the 50 ms tick. Preserve
+individual lag distributions separately. Averages of window maxima cannot recover them.
+
+[Replay](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194#issuecomment-7867140822)
+reproduced 117 unclaimed expiries and 27 readiness timeouts by holding dispatches to observed
+duration floors. That establishes a sufficient mechanism, not the root cause of every slow
+handler. The control delivered 294 directed messages twice but changed layout. Keep delivery,
+layout stability and reciprocal connectivity distinct. The [hosted authentication experiment](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194#issuecomment-7867322014)
+lost ten logins at the browser deadline before RTC. Keep login capacity separate from relay results.
+
+## Application contract
+
+| Choice | What happens |
+| --- | --- |
+| Immediate event | Each event has independent meaning. Attempt it now or terminate locally. Never replace one ICE candidate with another. |
+| Paced latest value | Keep the [existing live channel](../../examples/room-live-channel/README.md) cadence, per-stream identity, retention, supersedence, cancellation, expiry and drain budgets. Only the sender stages values. At release, use the same one-attempt path. |
+
+Expose explicit mode selection through existing Rallar channel APIs. Preserve existing paced
+semantics and handles. Do not reinterpret every best-effort envelope as an immediate event.
+The application requests a mode and the effective topic policy must permit it. Enforce the
+same rules independently at ingress and receipt. Reject conflicting guarantees such as ACK,
+durable delivery, ordered tracks, outbox fan-out or authoritative mutations before attempting.
+Retain ordinary commands, notifications and durable ALM paths for their independent purposes.
+
+An immediate send returns synchronously. Suggested result names describe semantics, pending
+the fit check against existing ALM result types.
+
+| Local result | Meaning |
+| --- | --- |
+| `accepted` | Local carrier accepted this attempt. Neither server admission nor peer receipt is implied. |
+| `dropped` | No usable route, uncertain authority or exhausted capacity. |
+| `expired` | Original deadline already passed. |
+| `rejected` | Invalid envelope, denied scope or topic, incompatible policy or size violation. |
+
+A downstream drop is counted at its owner. Never send a delivery receipt, retry a failed
+attempt, wait for readiness, ask for retransmission or silently redirect to a queue.
+One attempt means at most one submission per selected hop and recipient. Preserve the message
+ID and original deadline across hops. No ordering guarantee. Deliver in arrival order without
+waiting for gaps. Use the existing [live ID rules](../../docs/decisions/alm/d852-d961.md#d902)
+where applicable. Scope bounded in-memory markers by authenticated sender and message identity
+within the correct tenant and recipient domain. Reject conflicting reuse. Suppress duplicates
+within the retained window. Do not promise exactly-once delivery across restarts.
+
+Invoke the registered callback directly after validation. Reserve capacity before invoking,
+handle synchronous throws and observe asynchronous rejection without awaiting completion.
+Release capacity once on return, throw or settlement. At the limit drop new work. A synchronous
+handler can still block its thread. Applications must keep that work short.
+
+### Boundaries and pressure
+
+Validate sender identity, application, workspace, topic, target, room scope where applicable,
+expiry, freshness and capacity without an asynchronous authority read. Derive identity from the
+authenticated endpoint. Enforce rate and byte budgets at the sender and per session at server
+ingress. Bound recipient count, fan-out work, per-link outstanding bytes, outbound socket
+buffers, duplicate memory and outstanding callbacks. Reuse existing ALM budgets and refusal
+reasons. Do not create a fresh unbounded map for each stream.
+
+Expose the effective maximum for a route. Apply the tightest topic and carrier limits to the
+complete encoded envelope, including relay overhead. Recheck at each hop. For PostgreSQL a
+notification must fit strictly below 8,000 UTF-8 bytes. Reject oversize before submission.
+No fragments, stored references, database spill or queued fallback. A route whose full limit
+cannot be known at the sender must enforce its own limit downstream.
+
+Immediate means no application-level inbox, outbox, scheduled worker, pending-send list or
+promise chain that serializes future events. Network I/O still runs through the runtime and OS.
+Bound native buffers and reserve headroom for the largest allowed frame. Observe each adapter's
+actual acceptance semantics. A buffered write already accepted by the runtime must never be
+sent twice. Refuse subsequent writes under pressure and discard expired frames on receipt.
+
+## Who owns what
+
+| Owner | Responsibility and reuse boundary |
+| --- | --- |
+| `packages/shared` ALM and contracts | One policy decision and outcome vocabulary. Reuse envelope validation, topic policy, limits, identity and expiry. No database or replica technology in this layer. |
+| Shared WS and RTC carriers | Implement immediate admission using existing transport primitives. Expose availability, capacity and size. Keep RTC negotiation separate from generic routing. |
+| `packages/shared-web` | Expose the modes in the existing facade, reuse the sender's publication machinery and endpoint authority, invoke application handlers. |
+| Rallar Server connection lifecycle in `packages/shared-server` | Own socket generations, handover, revocation of ownership and reconciliation. Reuse existing session and topology lifecycle owners. |
+| Rallar Server authorization | Project authoritative group membership, grants and revocations into scoped, versioned views. No transport selection. |
+| Rallar Server live routing | Validate in-memory eligibility, choose local targets or group by replica and submit once. No lease management or independent permission cache. |
+| Rallar Server replica transport | General capability for authenticated peers, discovery, link health, bounded send and receive. No ICE, application or membership logic. Live delivery is its first consumer. |
+| `apps/api-v1` | Decode configuration and compose existing Bun, database, lifecycle and transport adapters. Keep business policy in shared libraries. |
+| `packages/shared-test` | Own reusable fixtures, distributed observations and comparative reports. The black-box app runs and presents them. |
+
+Use existing libraries first. No new package, alternate protocol stack or second implementation
+of the same policy. Extract shared synchronous decisions from current admission owners where
+needed. Never call an asynchronous authorizer without awaiting it and treat that as approval.
+If safe local evidence is unavailable, decline delivery. No new incoming database mutation
+is authorized. Existing authoritative changes remain subject to AppInbox.
+
+## Connection ownership and authorization
+
+PostgreSQL owns durable truth. The connection lifecycle maintains an in-memory route from
+scoped session to owner instance, incarnation and generation. The separate authorization view
+answers whether the sender and recipient may participate. A route is never a permission.
+Move all fresh socket currentness reads outside live delivery, including paced release, remote
+receipt and fan-out. Keep a cheap final local generation and eligibility check at the write.
+
+1. **Startup.** Discover peers and build each view from authoritative snapshots. Subscribe and
+   reconcile across the snapshot boundary so concurrent changes cannot be lost. Keep affected
+   routes unavailable until coverage is known. Apply committed changes monotonically using the
+   existing generation comparator and authoritative revisions, never lexical ID or arrival order.
+2. **Handover.** Serialize competing claims at the existing authority boundary. Mark the affected
+   route uncertain. The predecessor stops accepting and delivering for the old generation before
+   acknowledging that specific handover. A late close or stale acknowledgement cannot retire a
+   newer connection. The new owner activates only after that acknowledgement or safe expiry.
+3. **Partition.** Safe expiry requires evidence that the old owner cannot still serve. Require a
+   local fail-closed deadline checked even on resume from a stalled process, and authoritative
+   expiry with the existing safety margin before takeover. If these cannot be established, keep
+   the successor inactive. A missed heartbeat, elapsed local guess or disconnected link is
+   insufficient. Address the potential 120-second reconnect delay separately.
+4. **Delivery.** Stamp the intended generation and scope before routing. A stale route can only
+   drop. The destination verifies active ownership, authorization and deadline again. Never
+   broadcast on a cache miss or redirect a frame to a replacement session.
+5. **Recovery.** Invalidate affected views on a detected gap, loss of freshness or reconnect.
+   Reconcile at startup, after interruption and periodically. Reconcile without holding the
+   live call open. Discard delayed updates and never replay dropped events.
+
+A missed invalidation can be invisible until reconciliation. Prove a bounded validity mechanism
+and a revocation barrier before relying on cached permission. Disable affected access at all
+relevant enforcement points before reporting revocation effective, or wait until earlier grants
+are provably unusable. A stale or partitioned participant cannot extend its own authority.
+Keep membership revocation separate from socket replacement.
+
+Both endpoints validate direct WebRTC traffic with fresh local grants. Topic policy must
+explicitly permit peer delivery. A server cannot enforce cooperation by hostile peers or recall
+bytes already sent. Keep sensitive topics on server-mediated routes. Select a ready RTC channel
+or permitted WS fallback before the first attempt. Never wait for ICE or switch carriers after
+attempting a send.
+
+## Replica transport
+
+Use a global default and a capability-specific override. Proposed configuration names follow
+the existing API configuration owner. This table specifies behavior, not working environment
+variables in the current release.
+
+| Configuration | Effect |
+| --- | --- |
+| `RALLAR_REPLICA_TRANSPORT=postgres-notify` | Example global choice for capabilities inheriting the cluster default. Existing unrelated services keep their independent contracts. |
+| `RALLAR_LIVE_TRANSPORT=bun-ws` or absent | Built-in live override. Immediate and released paced traffic use Bun links, even when the global default is PostgreSQL. |
+| `RALLAR_LIVE_TRANSPORT=postgres-notify` | Explicit exception allowing one remote notification publication. No local database work or ownership lookup. |
+
+Resolve once at startup. Reject unknown values, unusable identities, unsafe endpoints and
+inconsistent peer capabilities. Expose the effective choice without secrets. All participants
+must agree on the transport for a capability before carrying traffic. Changing an operator
+setting is a deliberate deployment, never automatic fallback. Future capabilities define
+their own failure policy independently.
+
+**Discovery and links.** Use PostgreSQL for automatic discovery outside delivery. Evaluate the
+existing lease owner for publishing an authenticated internal address and instance incarnation
+before adding any state. Reuse it if its identity, lifetime and scope fit. Do not widen a lease
+or add a direct write by assumption. One persistent, bidirectional native Bun WebSocket per
+unordered replica pair. Both ends derive the same dialer from stable identity order. Resolve
+simultaneous dials deterministically and reject superseded incarnations. Three replicas need
+three links. Browser count does not determine mesh size. Measure connection and fan-out costs as
+replica count grows.
+
+**Trust and health.** Use private endpoints isolated from public browser routes. Automate
+certificate issuance, renewal, overlapping trust rotation and retirement. Verify mutual TLS,
+trust chain and expected peer identity against discovery on both ends. Test wrong identities,
+expired credentials and live rotation against the deployed Bun version. No plaintext downgrade.
+Use configurable transport ping intervals, missed-heartbeat thresholds and bounded reconnect
+backoff with jitter. Measure RTT. Stop accepting live sends on unhealthy links. Restore service
+only after authentication and reconciliation. Link health cannot revoke a server lease or
+activate a replacement owner.
+
+**One handoff.** A remote delivery targets the owning replica. Validate the authenticated
+peer, capability, scope, sender, intended generation and frame bounds at receipt. No forwarding
+loops. For explicit multicast and room broadcast resolve an authorized audience in memory,
+group by destination replica and submit one envelope per replica where it fits. Bound the work
+and reject an oversized group envelope without fragmentation. Isolate slow recipients and
+report partial outcomes independently. Use scoped room identity throughout.
+
+**PostgreSQL alternative.** Reuse the existing [notification adapter](../../apps/api-v1/src/db/api-v1-database-lifecycle.ts).
+Route logically to the owner even if other listeners see the notice. Require immediately
+available, bounded publication capacity before submitting. Prove that driver pool acquisition
+cannot hide a pending queue. No waiting for a slot, retry or automatic carrier change. Local
+acceptance and later publication failure are different observations. If the adapter cannot
+meet this contract, block its qualification and resolve the discrepancy explicitly.
+
+## First two implementation slices
+
+### 1. Prove single ownership without a per-message read
+
+Start with the [stale-socket regression](../../packages/tests/shared-server/rallar-system/communication/rtc-signaling-cluster-delivery.test.ts),
+the [authorized socket registry](../../apps/api-v1/src/runtime/rtc-topology/authorised-ws-connection-registry.ts)
+and the [durable snapshot boundary](../../packages/shared-server/rallar-system/client-state/snapshot/cached-client-state-service.ts).
+Map every current live caller, including receiver callbacks and paced publication. Identify
+existing lifecycle signals, generation comparison, recovery and grant boundaries before adding
+anything. Prove the stale-cache counterexample first. Leave existing production checks intact
+until the replacement proves the same safety property.
+
+Build and test the lifecycle-owned view and local eligibility decision against three real API
+processes sharing isolated PostgreSQL. Force simultaneous reconnects, stale sockets, delayed
+close, lost or reordered notices, partition, process pause past expiry, restart and revocation.
+Prove no overlapping active owners, no send to an obsolete socket after fencing, no unauthorized
+receipt, no database lookup during resolution and eventual recovery after reconciliation.
+Count drops while uncertain. Stop if safe expiry or authority freshness cannot be established.
+
+### 2. Prove immediate WebSocket unicast with ICE
+
+Trace one candidate from the [browser signaling adapter](../../packages/shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts)
+through [WS ingress](../../packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts)
+and the server relay to the receiving callback. Record actual work before changing it. Prove
+that a blocked worker delays the old path, then prove the replacement submits before the
+originating callback yields at each hop. Guard against hidden enqueue, async authorizer waits,
+retry timers and SQL. Include one application-defined event to prevent an ICE-only shortcut.
+
+Prove local and cross-replica receipt using the shared transport contract, Bun links first
+and explicit PostgreSQL publication separately. Exercise unknown ownership, expiry, invalid
+scope, duplicate IDs, unauthorized topics, oversize envelopes, failed links, slow consumers,
+full buffers and thrown or rejected callbacks. A rejected send must produce zero later attempts.
+Test the composed browser and API, including the actual RTC state machine accepting a candidate.
+Keep protocol-required pending ICE handling for remote descriptions separate from ALM scheduling.
+Preserve offer and answer behavior until loss and renegotiation evidence supports changing it.
+
+For both slices use strict red/green tests for fixes, observed baselines for new behavior,
+independent review and focused package tests and type checks before broad gates. Run the
+unweakened API medium-scale PostgreSQL gate for server changes, topology replay for lifecycle
+changes and the repository state-write comparison if mutation concurrency changes. Distinguish
+controlled failure reproductions from passing qualification. Never use an in-memory database
+for these experiments.
+
+## Roadmap and qualification
+
+Beyond the first two slices the outcomes are shared paced release, bounded multicast and
+room fan-out, authorized direct RTC, independently proven offer and answer recovery, and
+operational qualification. Demonstrate the same contract in a non-RTC application. Preserve
+the existing one-time admission retry for offers and answers until recovery is proven.
+Do not let that retry apply to immediate ICE. Prioritize correctness over increasing reach.
+
+| Stage | Required evidence |
+| --- | --- |
+| 2 local PostgreSQL agents | Correct delivery, local outcome and zero queued work. |
+| 15 agents across three APIs | Directed handoff, restart, fencing, partition, pressure, reconciliation and revocation. |
+| 75 local PostgreSQL agents | Paired before/after runs, both transport selections, identical schedules, hardware and diagnostics. |
+| 75 GitHub agents against Hetzner | Verify deployment and compare staggered and synchronized authentication separately. |
+| 100 GitHub agents against Hetzner | Verify sustained convergence and delivery at scale. |
+| 50 GitHub plus 50 Cloudflare | Verify placement from observed regions, direct versus TURN routes, bidirectional receipts and RTT. Provider labels alone do not demonstrate geographic spread. |
+
+Require repeated passes before promotion. Declare repeat count, measurement window, traffic,
+timeout policy and budget before dispatch. Stop on a failed prerequisite. Hosted deployment
+and paid runs need separate authorization and a verified restoration procedure. No spend or
+deployment is authorized by this document.
+
+For each run retain the environment, revision, effective limits, agent placement, authentication
+schedule and phase timings. Verify each agent's results and close acknowledgement, including
+partial failures. At each checkpoint compare messages received by the intended peers against
+the independently expected edge set. Record selected direct or TURN routes and round-trip times.
+Missing evidence invalidates the comparison. Compare baseline and candidate in alternating
+order on the same hosts. Repeat without detailed traces to estimate their overhead.
+
+**Mandatory.** Require correct fencing and authorization, bounded work and memory, no delayed
+retry or worker scheduling on immediate delivery, zero per-message ownership reads and zero
+database operations for Bun live traffic. For PostgreSQL allow only explicit remote publication.
+In healthy qualification require all expected participants, reciprocal connected topology,
+verified directed receipts at both checkpoints, zero expired unclaimed immediate messages and
+complete results and teardown. Verify unchanged layout separately when the recipe requires it.
+Count attempted, admitted and received messages so dropping more traffic cannot masquerade as
+speed. Under injected faults require the specified drops, isolation and recovery.
+
+**Measurement.** Always maintain cheap bounded counters for acceptance, local delivery,
+forwarding, bytes, drop reasons, capacity, connections and reconnects. Opt in separately to
+latency distributions, event-loop lag and RTT, sampled per-message traces, ownership and
+permission changes, and pressure. Never log payloads, credentials or high-cardinality metric
+labels. Report missing evidence and instrumentation cost. Report mean, median, p95 and p99
+using actual observations. Separate queue residence, publisher submission, peer receipt,
+callback invocation and end-to-end receipt. Never equate a fast submission with delivery.
+
+**Objectives.** Require measured improvement against an equivalent prior revision. Initial
+targets are mean local server relay below 1 ms, mean same-host cross-replica Bun relay below
+5 ms and mean API timer lag below 20 ms. Define matching boundaries before comparison and
+measure both sides of asynchronous handoff. These numbers are objectives, not release gates.
+For 75 agents require 75 connected under the healthy qualification workload.
+
+**Cutover.** Compare separate Git revisions. Replace each superseded path directly once
+proven. Delete dead code, configuration, tests and documentation. Keep independent durable
+contracts and both operator-selectable replica transports. No migration, compatibility shim,
+temporary switch or parallel live implementation. Verify peer compatibility before activation.
+Use coordinated deployment and restore the previous revision as a unit if necessary. Keep
+the long lease reconnect-delay question separate. Delete this plan in the PR completing its
+outcomes, retaining the decisions in the permanent record.
