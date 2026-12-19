@@ -545,6 +545,14 @@ export class SoloPlay {
         }
     }
 
+    // Navigation follows the current feet. A saved return view resolves its floor again on arrival.
+    walkingPosition() {
+        const player = this.session.players.get('solo');
+        if (!player || player.driver || player.spectating) {
+            return;
+        }
+        return { x: player.pedestrian.x, y: player.floor + player.altitude, z: player.pedestrian.z };
+    }
     walkingView(): WalkingView | undefined {
         const player = this.session.players.get('solo');
         if (!player || player.driver || player.spectating) {

@@ -117,6 +117,19 @@ a second and tilt up a little. That brought all four back into view at
 both widths. [Eight recoveries](air.jpg) in the order listed, 390 on
 the left and 320 on the right, showing guidance, ascent, retreat and tilt.
 
-This is recoverable but hard to discover. When guiding to an airborne
-drawing, show the height difference and offer to frame it. The return
-camera still starts at ground level.
+The [eight matched repeats](guide.jpg) now show how far to climb.
+Guide me adds an up or down arrow and metres for drawings at least two
+metres above or below you. Standing directly underneath no longer says
+Arrived. The return camera still starts on the ground and framing still
+takes a manual retreat and tilt.
+
+Before the change the offline test read only “Ahead · 3 m”. During review
+the village bank camera also made the market seem three metres below the
+walker. Guidance now uses the local player's position on foot, the tracked
+pose when riding or swimming, and the lens in Free flight. Ground pins
+keep their original directions. A separate position query preserves the
+saved walking view after a regression surfaced in Rainbow Crossing.
+All 248 focused tests and 12 touch map checks passed, including the
+raised bank with a second player and clearing a 48-character waypoint
+at 320 pixels wide. These are scripted checks. Unaided recovery on a
+physical phone remains unverified.

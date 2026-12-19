@@ -280,3 +280,38 @@ for (const [width, height] of [[480, 320], [320, 480]]) {
         await expect(directions).toBeHidden();
     });
 }
+
+test('guide to a flying drawing above the offline return point', async ({ page, context }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/');
+    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Fly now']) {
+        await button(page, name).click();
+    }
+    await expect(button(page, 'Exit Creation 1')).toBeVisible();
+    await button(page, 'Edit world').click();
+    const name = 'W'.repeat(48);
+    await button(page, 'Shape').click();
+    await page.getByLabel('Object name').fill(name);
+    await page.getByLabel('Object name').press('Enter');
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+    });
+    await context.setOffline(true);
+    await page.reload();
+    await button(page, 'Enter world').click();
+    await button(page, 'Map').click();
+    await page.getByLabel('Landmark').selectOption({ label: name });
+    await button(page, 'Guide me').click();
+    const directions = page.getByLabel('Waypoint directions');
+    await expect(directions).toContainText(/↑ .* above/, { timeout: 2500 });
+    await expect(directions).toBeInViewport({ ratio: 1 });
+    await expect(button(page, 'Clear waypoint')).toBeInViewport({ ratio: 1 });
+    await expect(directions).toContainText(name);
+    await button(page, 'Free flight').click();
+    await page.keyboard.down('r');
+    await expect(directions).toContainText(/↓ .* below/);
+    await page.keyboard.up('r');
+    await button(page, 'Clear waypoint').click();
+    await expect(directions).toBeHidden();
+});

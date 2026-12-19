@@ -2,7 +2,7 @@ import type { TerrainMaterial } from '../terrain/landscapes.ts';
 import { groundLevel, terrainCell } from '../terrain/voxel-world.ts';
 import { COVE_GROUND, SPAWN } from '../world/cove.ts';
 import type { FjordWorld, GroundPoint } from '../world/fjord-world.ts';
-import { travelHeading, type PlayFrame, type WalkingView } from './solo-play.ts';
+import { travelHeading, type PlayFrame } from './solo-play.ts';
 import type { SwimmerView } from './swimming/swimmer-view.ts';
 
 export interface Waypoint extends GroundPoint {
@@ -10,10 +10,15 @@ export interface Waypoint extends GroundPoint {
     readonly object?: string;
     readonly pin?: string;
 }
+interface MapPosition extends GroundPoint {
+    readonly y: number;
+}
 interface Location extends GroundPoint {
+    readonly y?: number;
     readonly id: string;
 }
 export interface Bearing extends GroundPoint {
+    readonly y?: number;
     readonly yaw: number;
 }
 export interface MapArea extends GroundPoint {
@@ -22,14 +27,16 @@ export interface MapArea extends GroundPoint {
 
 export function observer(
     frame: PlayFrame,
-    walk: WalkingView | undefined,
+    walk: MapPosition | undefined,
     view: SwimmerView | 'Fly' | undefined
 ): Bearing {
     const { camera } = frame;
     const id = view && view !== 'Fly' ? view.id : frame.occupied;
     const tracked = id ? frame.poses.find((p) => p.id === id) : undefined;
     const { x, z } = tracked ?? (view ? camera : walk ?? camera);
-    return { x, z, yaw: travelHeading(camera) };
+    // A chase camera can be high above the walker. Free flight follows the lens itself.
+    const y = tracked?.y ?? (view ? camera.y : walk?.y);
+    return { x, z, y, yaw: travelHeading(camera) };
 }
 
 export function mapArea(world: FjordWorld, center: GroundPoint, near: boolean): MapArea {
@@ -93,19 +100,25 @@ export function landmarks(world: FjordWorld, poses: readonly Location[], spawn: 
 
 const directions = ['Ahead', 'Ahead right', 'Right', 'Behind right', 'Behind', 'Behind left', 'Left', 'Ahead left'];
 export function navigate(from: Bearing, target: Waypoint, poses: readonly Location[]) {
-    const current = target.object ? poses.find((p) => p.id === target.object) : target;
+    const pose = target.object ? poses.find((p) => p.id === target.object) : undefined;
+    const current = target.object ? pose : target;
     const label = target.name + ' · ';
     if (!current) {
         return label + 'Unavailable';
     }
     const dx = current.x - from.x, dz = current.z - from.z;
     const distance = Math.hypot(dx, dz);
+    // A ground pin has no altitude. For moving toys report height only outside reach.
+    const rise = pose?.y !== undefined && from.y !== undefined ? pose.y - from.y : 0;
+    const metres = Math.round(Math.abs(rise));
+    const vertical = Math.abs(rise) < 2 ? '' : rise > 0 ? '↑ ' + metres + ' m above' : '↓ ' + metres + ' m below';
     if (distance <= 1.5) {
-        return label + 'Arrived';
+        return label + (vertical || 'Arrived');
     }
     const angle = Math.atan2(dx, -dz) + from.yaw;
     const sector = Math.round(angle * 4 / Math.PI);
-    return label + directions[(sector % 8 + 8) % 8] + ' · ' + Math.round(distance) + ' m';
+    return label + directions[(sector % 8 + 8) % 8] + ' · ' + Math.round(distance) + ' m' +
+        (vertical ? ' · ' + vertical : '');
 }
 export interface MapSnapshot {
     readonly here: Bearing;
@@ -116,7 +129,7 @@ export class Navigation {
     target?: Waypoint;
     private here?: Bearing;
     private poses: PlayFrame['poses'] = [];
-    update(frame: PlayFrame, walk: WalkingView | undefined, view: SwimmerView | 'Fly' | undefined) {
+    update(frame: PlayFrame, walk: MapPosition | undefined, view: SwimmerView | 'Fly' | undefined) {
         this.here = observer(frame, walk, view);
         this.poses = frame.poses;
         if (this.target) {

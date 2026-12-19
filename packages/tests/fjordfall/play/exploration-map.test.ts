@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { littleFjordVillage } from '../../../../apps/fjordfall/src/games/little-fjord-village.ts';
 import {
     landmarks,
     mapArea,
@@ -47,8 +48,8 @@ it('uses the avatar in third person and the camera in free flight', () => {
     const play = new SoloPlay(home);
     const frame = play.advance(.05, { ...idleInput, camera: true });
     expect(frame.camera.z).toBeGreaterThan(10);
-    expect(observer(frame, play.walkingView(), undefined)).toEqual(origin);
-    expect(observer(frame, play.walkingView(), 'Fly').z).toBe(frame.camera.z);
+    expect(observer(frame, play.walkingPosition(), undefined)).toEqual({ ...origin, y: 0 });
+    expect(observer(frame, play.walkingPosition(), 'Fly').z).toBe(frame.camera.z);
 });
 it('measures distance and direction relative to the current heading and handles arrival', () => {
     const target = { name: 'Hill', x: 10, z: 10 };
@@ -107,7 +108,7 @@ it('uses the resolved swimmer shore for Spawn even when a solid creation blocks 
         map.spawn = play.resetPoint();
         const frame = play.advance(0, idleInput);
         expect(play.resetPoint()).toEqual(map.spawn);
-        const walk = play.walkingView()!;
+        const walk = play.walkingPosition()!;
         expect(walk.z).toBeGreaterThan(30);
         if (objects.length === 2) {
             expect(walk.x).not.toBe(17.5);
@@ -117,4 +118,33 @@ it('uses the resolved swimmer shore for Spawn even when a solid creation blocks 
         map.update(frame, { ...walk, x: 0, z: 10 }, undefined);
         expect(map.snapshot(world)?.places[0]).toEqual({ name: 'Spawn', x: walk.x, z: walk.z });
     }
+});
+
+it('looks up at a flyer, follows height changes and waits to announce arrival', () => {
+    const play = new SoloPlay(home);
+    const frame = play.advance(.05, idleInput);
+    const navigation = new Navigation();
+    navigation.target = { name: 'Kite', object: 'kite', x: 0, z: 0 };
+    const { x, y, z } = frame.camera;
+    const pose = { id: 'kite', x, y: y + 5, z: z - 6, rx: 0, rz: 0, yaw: 0, lit: false, animations: [] };
+    function guide(height: number, depth: number) {
+        return navigation.update({ ...frame, poses: [{ ...pose, y: height, z: depth }] }, undefined, 'Fly');
+    }
+    expect(guide(y + 5, z - 6)).toBe('Kite · Ahead · 6 m · ↑ 5 m above');
+    expect(guide(y + 4, z)).toBe('Kite · ↑ 4 m above');
+    expect(guide(y - 3, z)).toBe('Kite · ↓ 3 m below');
+    expect(guide(y + .2, z)).toBe('Kite · Arrived');
+    expect(navigation.update(frame, undefined, 'Fly')).toBe('Kite · Unavailable');
+});
+
+it('does not mistake the bank camera or another player for elevated feet', () => {
+    const village = littleFjordVillage('guest');
+    const play = new SoloPlay(village);
+    const frame = play.advance(1 / 30, { ...idleInput, aspect: 390 / 844 });
+    expect(frame.camera.y).toBeGreaterThan(3.6);
+    const map = new Navigation();
+    map.target = { name: 'Market', object: 'market', x: 0, z: 0 };
+    const direction = map.update({ ...frame, players: [{ id: 'other', x: 0, y: 20, z: 0, yaw: 0 }] }, play.walkingPosition(), undefined);
+    expect(direction).toContain('Ahead');
+    expect(direction).not.toMatch(/below|above/);
 });

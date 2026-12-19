@@ -179,7 +179,7 @@ export function createDisplayReader(playback: Playback) {
 function updateDirections(frame: PlayFrame, { session, sandbox, play }: Playback) {
     const { input } = session;
     if (sandbox) {
-        return input.navigation.update(frame, sandbox.walkingView(), input.view);
+        return input.navigation.update(frame, sandbox.walkingPosition(), input.view);
     }
     if (!play && input.navigation.target) {
         return input.navigation.update(frame, undefined, undefined);
