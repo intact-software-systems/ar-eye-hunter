@@ -782,6 +782,7 @@ describe('Browser AL runtime IndexedDB stores', () => {
             scope: SCOPE,
             diagnosticsPorts: {
                 transactionTimings: undefined,
+                mainThreadDelay: undefined,
                 groupStateDiagnostics: createPassThroughGroupStateSnapshotChangeSink(),
                 submissionReadinessFaultPort: diagnosticsPorts.submissionReadinessFaultPort,
                 transportFaultPort: createPassThroughTransportFaultPort(),

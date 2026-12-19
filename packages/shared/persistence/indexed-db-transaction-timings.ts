@@ -4,6 +4,13 @@ export namespace IndexedDbTransactionTimings {
         readonly nowMs: () => number;
         /** The most recent transactions kept; a window that began before the oldest of them is truncated. */
         readonly capacity: number;
+        /** The page's main-thread delay on the recorder's clock, stated beside each window's transactions. */
+        readonly mainThreadDelay: MainThreadDelay | undefined;
+    }
+
+    export interface MainThreadDelay {
+        /** How long the main thread was held inside `[startMs, endMs]`; undefined where it cannot say. */
+        summarizeDurationMs(startMs: number, endMs: number): number | undefined;
     }
 
     /** The members of a transaction the recorder reads: what it is over, and the events that answer and end it. */
@@ -75,6 +82,11 @@ export namespace IndexedDbTransactionTimings {
         readonly truncated: boolean;
         /** One entry a scope that created or held a transaction in the window, in order of first creation. */
         readonly scopes: readonly ScopeWindow[];
+        /**
+         * How long the main thread was held inside the window: a wait or a phase it covers waited for the main thread,
+         * not for IndexedDB. Undefined where no delay is sampled, or the samples do not reach back to the start.
+         */
+        readonly mainThreadDelayDurationMs: number | undefined;
     }
 }
 
@@ -161,7 +173,11 @@ export class IndexedDbTransactionTimings {
             }
             addCreatedInside(resolveScopeWindow(scopes, timing.scope), timing, nowMs);
         }
-        return { truncated: this.#isTruncated(bounds.startMs), scopes: [...scopes.values()] };
+        return {
+            truncated: this.#isTruncated(bounds.startMs),
+            scopes: [...scopes.values()],
+            mainThreadDelayDurationMs: this.#input.mainThreadDelay?.summarizeDurationMs(bounds.startMs, bounds.endMs)
+        };
     }
 
     /** Created before `startMs` and not ended by then: those ended since, and those still open, by creation. */

@@ -629,6 +629,7 @@ function initialiseBrowserRuntimeStores(
         nowMs: () => readBrowserServerExpiryEpochMs(serverClock),
         workNowMs: () => serverClock.readWorkEpochMs()
     });
+    diagnosticsPorts.mainThreadDelay?.start(serverClock.signal);
     initBrowserALRuntimeExpiryEviction({
         currentScope: scope,
         storage: diagnosticsPorts.storage,
