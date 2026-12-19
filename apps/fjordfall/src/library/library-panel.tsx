@@ -11,6 +11,7 @@ import type { Either } from '@shared/resilience/Either.ts';
 import { RecipeLibrary } from '../abilities/recipes/recipe-library.tsx';
 import { LibraryPostcards } from '../controls/album/photo-album.tsx';
 import { FinishLibrary, PatternLibrary } from '../materials/pattern-library.tsx';
+import { Thumbnail } from '../rules/target-picker.tsx';
 import type { Studio } from '../world/studio.ts';
 import { LibraryBackupPanel } from './backup/library-backup-panel.tsx';
 import { LibraryAccount } from './library-account.tsx';
@@ -189,6 +190,10 @@ function Collection({ versions, actions, ready }: CollectionProps) {
     const saveHeading = useRef<HTMLHeadingElement>(null);
     const { result, retry } = useWorkingDrafts(actions.studio, versions, ready);
     const heads = versionHeads(versions);
+    const { studio } = actions;
+    const { world, mode, editing, busy, pending } = studio.snapshot();
+    const families = Map.groupBy(studio.room ? [] : world.objects, (item) => item.variationFamily);
+    families.delete(undefined);
     const count = heads.length + (result?.drafts.length ?? 0);
     return (
         <>
@@ -205,7 +210,37 @@ function Collection({ versions, actions, ready }: CollectionProps) {
                     </button>
                 </div>
             )}
-            {result && !result.incomplete && !count && (
+            {families.size > 0 && (
+                <>
+                    <h3>Look how it grew · {world.name}</h3>
+                    <small>Pick a picture to open that drawing in Build.</small>
+                    {Array.from(families, ([id, items]) => (
+                        <fieldset key={id} className="variation-family">
+                            <legend>Variations of {items[0].name}</legend>
+                            {items.map((item) => (
+                                <button
+                                    key={item.id}
+                                    disabled={busy || !!editing || !!pending || mode === 'Play'}
+                                    onClick={() => {
+                                        studio.mode('Build');
+                                        if (studio.snapshot().mode === 'Build') {
+                                            studio.select(item.id);
+                                            actions.close();
+                                        }
+                                    }}
+                                >
+                                    <Thumbnail item={item} fit />
+                                    {item.name}
+                                    {item.abilities?.enabled.length
+                                        ? <small>{item.abilities.enabled.join(' · ')}</small>
+                                        : null}
+                                </button>
+                            ))}
+                        </fieldset>
+                    ))}
+                </>
+            )}
+            {result && !result.incomplete && !count && !families.size && (
                 <>
                     <button
                         className="primary"

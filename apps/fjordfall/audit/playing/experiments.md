@@ -44,3 +44,18 @@ passed with two Chromium pages and the local in-memory server. The host
 kept one hinge named Gift and the guest left with an equivalent
 world after parsing. 132 focused cases passed. Disconnection during the
 new dialog was not exercised in a browser.
+
+## Look how it grew
+
+My library shows the current world's kept experiments together. Tap a
+picture to select the drawing in Build. The group uses a shared family
+identifier, so it survives renaming and individual deletion. It follows
+the current drawings, while saved historical versions remain in their
+folders.
+
+The first [phone run](../../../../tests/playwright/fjordfall/variation-family.spec.ts)
+found no group after importing four related whales and deleting Red.
+After offline reload, First, Sky and Snow all remained accessible. The
+selected state belongs to the Build button. The corrected assertion
+checks it directly. Ten WebKit journeys passed, including real Keep both,
+branch deletion and ordinary copy flows.

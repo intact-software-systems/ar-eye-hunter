@@ -81,7 +81,7 @@ export class EditCommands {
             if (typeof result === 'string') {
                 return { id: command.proposal.id, revision: this.room.head.revision, error: result };
             }
-            approved = result;
+            approved = result === true;
         }
         const error = await this.room.document.propose(command.proposal, (world) => {
             if (

@@ -234,3 +234,22 @@ dialog:has(.worlds-heading) {
     height: auto;
     border-radius: 8px;
 }
+
+.variation-family {
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(min(100%,92px),1fr));
+    gap: 6px;
+    min-width: 0;
+}
+.variation-family legend { overflow-wrap: anywhere; }
+.variation-family button {
+    justify-content: flex-start;
+    flex-direction: column;
+    overflow-wrap: anywhere;
+}
+.variation-family svg {
+    width: 72px;
+    height: 62px;
+    border-radius: 8px;
+    background: #91b1c6;
+}
