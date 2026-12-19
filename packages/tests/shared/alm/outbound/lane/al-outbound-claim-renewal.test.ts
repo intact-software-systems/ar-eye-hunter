@@ -306,6 +306,34 @@ describe('a dequeued row whose claim its work loop renewed before the row commit
         });
     });
 
+    it('waits for a renewal the store applied but has not answered before its commit reads the row', async () => {
+        const gated = await startGatedDequeue('renewal-answer-in-flight');
+        const applied = Promise.withResolvers<void>();
+        const answer = Promise.withResolvers<void>();
+        const renewReservations = gated.outbox.renewReservations.bind(gated.outbox);
+        gated.outbox.renewReservations = async (observed, outliveTs) => {
+            const renewed = await renewReservations(observed, outliveTs);
+            applied.resolve();
+            await answer.promise;
+            return renewed;
+        };
+
+        await vi.advanceTimersByTimeAsync(AL_OUTBOUND_WORK_LEASE_MS / 2 + 10);
+        await applied.promise;
+        gated.authorize();
+        await vi.advanceTimersByTimeAsync(1_000);
+        answer.resolve();
+        await gated.settle();
+
+        expect(await gated.readOutcome()).toEqual({
+            renewals: 1,
+            conflicts: [],
+            attemptsStarted: 1,
+            status: EntityStatus.COMPLETED,
+            attempts: 1
+        });
+    });
+
     it('keeps the attempt identity of its first reservation after a renewal', async () => {
         const gated = await startGatedDequeue('renewed-identity');
         const claimed = await gated.outbox.getItem(gated.entry.key);
