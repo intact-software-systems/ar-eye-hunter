@@ -52,7 +52,7 @@ export async function evictALInboundOrderingTracksPastCap(
         const listed = await input.backend.readWithin((session) =>
             session.list(input.orderingPrefix, decodeALInboundOrderingRecord)
         );
-        // A session's record that does not decode is left to the look that drops it (`dropUnreadableConversation`).
+        // A session's record that does not decode is left to the look that drops it (`writeBrokenConversation`).
         const held = listed.flatMap((track) =>
             track.value.right === undefined ? [] : [{ key: track.key, value: track.value.right }]
         );

@@ -313,7 +313,7 @@ describe('the ordering-track eviction pass\'s record of what it evicted', () => 
         expect(await readEvictedTracks(backend)).toEqual([{ trackKey: 'b', untilMs: START_MS + ORDERING_TRACK_TTL_MS }]);
     });
 
-    // A record that does not decode is a session's to drop (`dropUnreadableConversation`): the pass neither counts nor
+    // A record that does not decode is a session's to drop (`writeBrokenConversation`): the pass neither counts nor
     // evicts it, and goes on past it.
     it.each<InboundTestStorage>(['memory', 'indexeddb'])(
         'on %s, evicts the snapshots past the cap that decode, and leaves one that does not',

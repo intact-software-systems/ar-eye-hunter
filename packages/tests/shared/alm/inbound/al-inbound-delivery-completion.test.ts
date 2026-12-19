@@ -61,7 +61,7 @@ async function commitCompletion(
 }
 
 async function readStoredProgress(admissionStore: ALInboundAdmissionStore): Promise<ALInboundDeliveryProgress | undefined> {
-    const track = await admissionStore.readOrderingTrack({ trackKey: TRACK_KEY, message: FIRST.id, nowMs: Date.now() });
+    const track = await admissionStore.readOrderingTrack({ trackKey: TRACK_KEY, orderingObserver: 'addressed', message: FIRST.id, nowMs: Date.now() });
     return track.observations.deliveryProgress?.value;
 }
 

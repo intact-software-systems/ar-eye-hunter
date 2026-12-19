@@ -527,7 +527,7 @@ function toSlotKey(stores: InboundTestBackendStores, trackKey: string, seq: numb
 
 async function readTrack(store: ALInboundAdmissionStore, trackKey: string) {
     const message = createOrderedMessage(5);
-    return (await store.readOrderingTrack({ trackKey, message: message.id, nowMs: Date.now() })).observations;
+    return (await store.readOrderingTrack({ trackKey, orderingObserver: 'addressed', message: message.id, nowMs: Date.now() })).observations;
 }
 
 async function readRelease(

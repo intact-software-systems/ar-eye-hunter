@@ -175,6 +175,7 @@ export class ALInboundGapRenewal {
         const { trackKey, message } = payload;
         const track = await this.dependencies.admissionStore.readOrderingTrack({
             trackKey,
+            orderingObserver: this.dependencies.orderingObserver,
             message,
             nowMs: facts.observedAtEpochMs
         });

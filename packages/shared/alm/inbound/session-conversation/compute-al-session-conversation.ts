@@ -11,6 +11,7 @@ import {
     toALSessionEnteredConversation,
     toALSessionNotice,
     type ALSessionArrived,
+    type ALSessionBrokenConversation,
     type ALSessionConversation,
     type ALSessionConversationName,
     type ALSessionGap,
@@ -45,8 +46,8 @@ export interface ComputeALSessionArrivalInput {
     readonly completedThrough: number;
     /** Whether the copy owes this session the conversation's start (`isALOrderingTrackStartOwed`); read without a record. */
     readonly startOwed: boolean;
-    /** The position of a broken record the copy found in place of one (`ALInboundPlannerSnapshot.orderingBrokenThrough`). */
-    readonly brokenThrough: number | null;
+    /** The broken record the copy found in place of one (`ALInboundPlannerSnapshot.orderingBroken`); else `null`. */
+    readonly broken: ALSessionBrokenConversation | null;
     /**
      * Each copy whose slot is still live, held or released, by its sequence, and the sequence its delivery waits on
      * (`computeALInboundWaitedSeq`). An arrived sequence absent here has no slot: it was delivered, it expired, or a

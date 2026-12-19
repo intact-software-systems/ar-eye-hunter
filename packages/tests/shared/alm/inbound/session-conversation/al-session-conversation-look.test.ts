@@ -406,6 +406,7 @@ async function readChatTrack(page: InboundTestRuntime): Promise<ALInboundOrderin
     const msg = session({ orderingKey: 'chat', seq: 3, priorSeq: 2 });
     return await page.stores.admissionStore.readOrderingTrack({
         trackKey: toALOrderingTrackKey(msg)!,
+        orderingObserver: 'addressed',
         message: { senderId: msg.id.senderId, msgId: msg.id.msgId },
         nowMs: Date.now()
     });

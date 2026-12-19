@@ -27,6 +27,7 @@ async function readCopyRowEnds(page: InboundTestRuntime, seq: number): Promise<C
     const msg = session({ orderingKey: 'chat', seq, priorSeq: seq - 1 });
     const read = await page.stores.admissionStore.readOrderingTrack({
         trackKey: toALOrderingTrackKey(msg)!,
+        orderingObserver: 'addressed',
         message: { senderId: msg.id.senderId, msgId: msg.id.msgId },
         nowMs: Date.now()
     });

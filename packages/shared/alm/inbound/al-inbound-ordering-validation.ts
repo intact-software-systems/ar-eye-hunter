@@ -124,7 +124,7 @@ export function decodeALInboundOrderingSnapshot(value: unknown): ALOrderingTrack
     const snapshot = decodeALAdmissionRecord(
         value,
         ['lastContiguousSeq', 'bufferedSeqs', 'updatedAtMs'],
-        [...AL_SESSION_CONVERSATION_FIELDS, 'broken']
+        [...AL_SESSION_CONVERSATION_FIELDS, 'broken', 'droppedThrough']
     );
     const lastContiguousSeq = decodeALAdmissionNumber(snapshot.lastContiguousSeq);
     const updatedAtMs = decodeALAdmissionNumber(snapshot.updatedAtMs);
@@ -139,12 +139,15 @@ export function decodeALInboundOrderingSnapshot(value: unknown): ALOrderingTrack
     if (isALSessionBrokenConversation(snapshot)) {
         return decodeBrokenConversation(snapshot, position);
     }
+    if ('droppedThrough' in snapshot) {
+        throw new TypeError('Persisted ordering record names dropped copies but is not broken');
+    }
     return isALSessionConversation(snapshot)
         ? { ...position, ...decodeALSessionConversationFields(snapshot, position) }
         : position;
 }
 
-/** A broken record is a bare position that says so, and holds nothing else. */
+/** A broken record is a bare position that says so and how far the copies it dropped reached, and nothing else. */
 function decodeBrokenConversation(
     snapshot: PersistedALRecord,
     position: ALOrderingTrackSnapshot
@@ -152,7 +155,11 @@ function decodeBrokenConversation(
     if (snapshot['broken'] !== true || isALSessionConversation(snapshot) || position.bufferedSeqs.length > 0) {
         throw new TypeError('Persisted broken conversation must be a bare position');
     }
-    return { ...position, broken: true };
+    const droppedThrough = decodeALAdmissionNumber(snapshot['droppedThrough']);
+    if (droppedThrough < position.lastContiguousSeq) {
+        throw new TypeError('Persisted broken conversation must drop nothing below its position');
+    }
+    return { ...position, broken: true, droppedThrough };
 }
 
 export function decodeALInboundDeliveryProgress(value: unknown): ALInboundDeliveryProgress {

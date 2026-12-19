@@ -28,7 +28,7 @@ describe('AL admission policy transitions', () => {
             selfPeerId: 'receiver',
             bufferedPriorSeqs: {},
             liveHeldWaitedSeqs: { 2: 1 },
-            sessionCopy: { completedThrough: 0, brokenThrough: null, stored: false, expiresAtMs: Number.MAX_SAFE_INTEGER, carrier: 'ws' },
+            sessionCopy: { completedThrough: 0, broken: null, stored: false, expiresAtMs: Number.MAX_SAFE_INTEGER, carrier: 'ws' },
             evictedTrack: false,
             latestWins: false,
             repairsGaps: true,

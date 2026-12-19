@@ -2,6 +2,7 @@ import type { ALOrderingTrackSnapshot } from '../../../al-contracts/al-runtime.t
 import type { ALOrderingAcceptance } from '../../compute-al-ordering-observation.ts';
 import {
     isALSessionConversation,
+    type ALSessionBrokenConversation,
     type ALSessionConversation,
     type ALSessionConversationName
 } from './al-session-conversation.ts';
@@ -17,6 +18,11 @@ export interface ALSessionOrderingTrack {
     readonly snapshot: ALOrderingTrackSnapshot | undefined;
     /** Whether the step is taken, not only peeked. */
     readonly apply: boolean;
+}
+
+/** A track a witness observes, and the broken record it holds in place of a conversation; `null` for none. */
+export interface ALSessionWitnessedTrack extends ALSessionOrderingTrack {
+    readonly broken: ALSessionBrokenConversation | null;
 }
 
 /** A session's arrival step as the ordering observation, and the record it leaves where the step is taken. */
@@ -58,7 +64,7 @@ export function toALSessionOrderingAcceptance(
 
 /** A witness delivers nothing: its position moves to the copy, and a held copy or a gap at or below it is let go. */
 export function toALSessionWitnessAcceptance(
-    track: ALSessionOrderingTrack,
+    track: ALSessionWitnessedTrack,
     name: ALSessionConversationName,
     nowMs: number
 ): ALOrderingAcceptance {
@@ -78,7 +84,8 @@ export function toALSessionWitnessAcceptance(
             releasableSeqs: [],
             ...(track.priorSeq === undefined ? {} : { priorSeq: track.priorSeq })
         },
-        nextSnapshot: track.apply
+        // A witnessed copy leaves a broken record as it is: the next copy entered tells what the drop owes.
+        nextSnapshot: track.apply && track.broken === null
             ? toALSessionConversationAt(conversation, { lastContiguousSeq, bufferedSeqs, updatedAtMs: nowMs })
             : track.snapshot
     };

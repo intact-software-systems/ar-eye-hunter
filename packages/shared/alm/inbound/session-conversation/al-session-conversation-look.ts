@@ -52,7 +52,7 @@ export namespace ALSessionConversationLook {
             | 'readOrderingTrack'
             | 'commitConversationStep'
             | 'readDeliverySurface'
-            | 'dropUnreadableConversation'
+            | 'writeBrokenConversation'
         >;
         /** The carrier of the lane that looks: only its own gaps ask, and either lane may skip. */
         readonly carrier: ALDeliveryCarrier;
@@ -213,9 +213,10 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
         }
         let wroteWork = false;
         const due = await this.memory.readDueLooks(nowMs);
-        for (const trackKey of this.memory.takeUnreadableTrackKeys()) {
-            await this.dropUnreadable(trackKey, nowMs);
+        for (const trackKey of this.memory.getUnreadableTrackKeys()) {
+            await this.writeBroken(trackKey, nowMs);
         }
+        this.memory.forgetUnreadableTrackKeys();
         for (const [trackKey, look] of due) {
             try {
                 wroteWork = await this.lookAt(trackKey, look, nowMs) || wroteWork;
@@ -234,7 +235,12 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
      */
     private async lookAt(trackKey: string, look: ALSessionLookMemory.Look, nowMs: number): Promise<boolean> {
         const { admissionStore } = this.dependencies;
-        const track = await admissionStore.readOrderingTrack({ trackKey, message: look.message, nowMs });
+        const track = await admissionStore.readOrderingTrack({
+            trackKey,
+            orderingObserver: 'addressed',
+            message: look.message,
+            nowMs
+        });
         const read = toALSessionConversationRead(trackKey, track);
         this.handedUnrecorded.deleteUnlisted(trackKey, read.conversation);
         if (read.conversation === undefined) {
@@ -262,9 +268,9 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
     }
 
     /** A record the list could not read is dropped; its next copy tells the app the conversation broke. */
-    private async dropUnreadable(trackKey: string, nowMs: number): Promise<void> {
+    private async writeBroken(trackKey: string, nowMs: number): Promise<void> {
         try {
-            await this.dependencies.admissionStore.dropUnreadableConversation(trackKey, nowMs);
+            await this.dependencies.admissionStore.writeBrokenConversation(trackKey, nowMs);
         }
         catch (error) {
             this.memory.reportFailure(trackKey, toError(error));
