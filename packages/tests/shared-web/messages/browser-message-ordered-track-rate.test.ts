@@ -7,11 +7,13 @@ import type { RallarRoomMessageChannelDefinition } from '@shared-web/browser/ral
 import { toALGroupTargetKey, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
 import { AL_DELIVERY_ADMITTED_STATES, type ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import { resolveALInboundStoreDurability } from '@shared/alm/inbound/lane/resolve-al-inbound-store-durability.ts';
 import {
     AL_ORDERED_TRACK_RATE_LIMITS,
     ALOrderedTrackRate
 } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { ALOutboundEnqueueResult } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import { ALStorageUnavailableError } from '@shared/alm/storage/al-storage-unavailable.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { createDefaultWsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
@@ -56,6 +58,8 @@ interface OrderedTrackFixture {
     readonly rtc: RtcOriginOverlayFixture;
     readonly socket: TestWebSocket;
     readonly admissions: readonly CarrierAdmission[];
+    /** The WS client's outbox: its message rows and its tracks' sequence heads. */
+    readonly outbox: InMemoryQueueBox;
     /** A send on the room's chat channel; absent options, it names the `chat` ordering key. */
     send(strategy: OrderedStrategy, text: string, options?: RallarTypedMessageSendOptions<ChatLine>): Promise<RallarMessageHandle>;
     /** A send on a second chat channel of the room, whose copies its receivers store (`local-inbox`). */
@@ -95,12 +99,13 @@ installFakeBroadcastChannelPerTest();
 async function openOrderedTrackWsClient(orderedTrackRate: ALOrderedTrackRate) {
     vi.stubGlobal('WebSocket', TestWebSocket);
     const socket = new JsonWebSocketClient(() => 'ws://ordered-track-rate-test', createPassThroughTransportFaultPort());
+    const outbox = new InMemoryQueueBox();
     const ws = createDefaultWsQueueBoxClientService({
         qosProvider: {},
         socket,
         sessionId: SESSION_ID,
         serverPeerId: 'server',
-        outbox: new InMemoryQueueBox(),
+        outbox,
         outboundOrderedTrackRate: orderedTrackRate
     });
     onTestFinished(() => {
@@ -113,7 +118,7 @@ async function openOrderedTrackWsClient(orderedTrackRate: ALOrderedTrackRate) {
     const native = TestWebSocket.instances[0]!;
     native.open();
     await connecting;
-    return { ws, socket: native };
+    return { ws, socket: native, outbox };
 }
 
 /** Both carriers charge the one ledger, as a connect's WS client and RTC overlay do, and log each admission. */
@@ -128,7 +133,7 @@ async function openOrderedTrackFixture(
     // The facade names the room's scoped overlay, so the origin's layout is accepted under that id too.
     const overlayId = toScopedOverlayId(ORIGIN_ROOM);
     rtc.overlays.accept(overlayId, { ...createOriginOverlay(['b', 'c']), overlayId });
-    const { ws, socket } = await openOrderedTrackWsClient(orderedTrackRate);
+    const { ws, socket, outbox } = await openOrderedTrackWsClient(orderedTrackRate);
     const admissions: CarrierAdmission[] = [];
     const record = (carrier: ALDeliveryCarrier, result: ALOutboundEnqueueResult): ALOutboundEnqueueResult => {
         admissions.push({ carrier, message: result.message, verdict: result.verdict });
@@ -158,6 +163,7 @@ async function openOrderedTrackFixture(
         rtc,
         socket,
         admissions,
+        outbox,
         send: async (strategy, text, options = { orderingKey: 'chat' }) => await channel.send({ text }, { ...options, strategy }),
         sendStored: async (strategy, text, options = { orderingKey: 'chat' }) => await storedChannel.send({ text }, { ...options, strategy }),
         sendWorld: async (text, seq) => await worldChannel.send({ text }, { strategy: 'ws', scope: 'world', orderingKey: 'chat', seq })
@@ -493,6 +499,96 @@ describe('two room channels of one room whose receivers store one and not the ot
             expect(
                 carriers.admissions.filter(({ verdict }) => verdict.kind === 'admitted').map(({ message }) => message.ordering?.seq)
             ).toEqual([1, 2]);
+        });
+
+        it('refuses a stored send whose storage fails after its offer on a track fixed as stored, with no sequence in the store', async () => {
+            const storage = createStorage();
+            const carriers = await openOrderedTrackFixture(true, storage);
+            await (await carriers.sendStored('ws', 'one')).wait({ until: AL_DELIVERY_ADMITTED_STATES });
+            const rowsBefore = carriers.outbox.peekKeys().map((key) => [key, carriers.outbox.peek(key)]);
+            // The offer reads storage present; the copy's own read, after the offer, finds it missing.
+            vi.spyOn(storage, 'getDurableLaneSkip').mockReturnValueOnce(undefined).mockReturnValueOnce(MISSING.reason);
+
+            const refused = await carriers.sendStored('ws', 'two');
+            const { lifecycle } = await refused.wait({ until: AL_DELIVERY_ADMITTED_STATES });
+
+            expect(lifecycle).toMatchObject({
+                state: 'rejected',
+                evidence: { failure: { kind: 'refused', reason: 'unsupported' } }
+            });
+            expect(lifecycle.evidence.reason).toContain(`Storage is unavailable (missing) on stored ordering track chat:${SESSION_ID}:0`);
+            expect(carriers.outbox.peekKeys().map((key) => [key, carriers.outbox.peek(key)])).toEqual(rowsBefore);
+            expect(readWrittenMsgIds(carriers)).not.toContain(refused.msgId);
+            // The refusal came after the offer, which charged the track's rate (2 a second, burst 2).
+            await vi.advanceTimersByTimeAsync(1_000);
+            const next = await carriers.sendStored('ws', 'three');
+            expect((await next.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle).toMatchObject({
+                state: 'queued',
+                evidence: { durabilityDowngrade: undefined }
+            });
+            expect(
+                carriers.admissions.filter(({ verdict }) => verdict.kind === 'admitted').map(({ message }) => message.ordering?.seq)
+            ).toEqual([1, 2]);
+        });
+
+        it('refuses a later stored send whose store write fails for storage, which committed nothing, and keeps the track stored', async () => {
+            const storage = createStorage();
+            const carriers = await openOrderedTrackFixture(true, storage);
+            await (await carriers.sendStored('ws', 'one')).wait({ until: AL_DELIVERY_ADMITTED_STATES });
+            vi.spyOn(carriers.outbox, 'writeObservedBatch').mockImplementationOnce(() => {
+                throw new ALStorageUnavailableError({ cause: 'quota', detail: 'Quota exceeded.' });
+            });
+
+            const refused = await carriers.sendStored('ws', 'two');
+            const { lifecycle } = await refused.wait({ until: AL_DELIVERY_ADMITTED_STATES });
+            await vi.advanceTimersByTimeAsync(1_000);
+            const next = await carriers.sendStored('ws', 'three');
+
+            expect(lifecycle).toMatchObject({ state: 'rejected', evidence: { failure: { kind: 'refused', reason: 'unsupported' } } });
+            expect(lifecycle.evidence.reason).toContain(`Storage is unavailable (quota) on stored ordering track chat:${SESSION_ID}:0`);
+            expect(carriers.outbox.peekKeys().filter((key) => key.includes(refused.msgId))).toEqual([]);
+            expect((await next.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle).toMatchObject({
+                state: 'queued',
+                evidence: { durabilityDowngrade: undefined }
+            });
+            expect(
+                carriers.admissions.filter(({ verdict }) => verdict.kind === 'admitted').map(({ message }) => message.ordering?.seq)
+            ).toEqual([1, 2]);
+        });
+
+        it('fixes a track two first sends were offered on together by the copy that went out first', async () => {
+            const carriers = await openOrderedTrackFixture(true, createStorage());
+
+            const [unstored, stored] = await Promise.all([carriers.send('ws', 'unstored'), carriers.sendStored('ws', 'stored')]);
+
+            expect((await unstored.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
+            expect((await stored.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle).toMatchObject({
+                state: 'rejected',
+                evidence: { failure: { kind: 'refused', reason: 'unsupported' } }
+            });
+            expect(readWrittenMsgIds(carriers)).not.toContain(stored.msgId);
+        });
+
+        it('fixes a first send\'s track as stored when storage returned between its offer and its copy, which went out stored', async () => {
+            const storage = createStorage();
+            const carriers = await openOrderedTrackFixture(true, storage);
+            // The offer reads storage missing; it is back by the copy's own read.
+            vi.spyOn(storage, 'getDurableLaneSkip').mockReturnValueOnce(MISSING.reason);
+
+            const first = await carriers.sendStored('ws', 'one');
+            expect((await first.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle).toMatchObject({
+                state: 'queued',
+                evidence: { durabilityDowngrade: undefined }
+            });
+            const unstored = await carriers.send('ws', 'unstored');
+            const stored = await carriers.sendStored('ws', 'stored');
+
+            expect(resolveALInboundStoreDurability(carriers.admissions[0]!.message)).toBe('durable');
+            expect((await unstored.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle).toMatchObject({
+                state: 'rejected',
+                evidence: { failure: { kind: 'refused', reason: 'unsupported' } }
+            });
+            expect((await stored.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
         });
 
         it('downgrades as today a stored send on a track fixed as unstored, which keeps its setting, and an unordered one', async () => {

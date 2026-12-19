@@ -364,13 +364,18 @@ Use edge order for a fast ordered stream. The ceiling and every ordering limit a
 
 A hop-ordered track is stored at its receivers (`local-inbox`) or not, never both: a receiver keeps
 the two apart, so a mixed track would be heard out of order. The maintainer ruled on 2026-12-19,
-"Refuse room sends (Recommended)": the page's first room send on a track fixes it, and a later room
-send of the page on the track whose `local-inbox` setting differs ends `rejected` with
-`{ kind: 'refused', reason: 'unsupported' }` before any carrier attempt, having taken no sequence.
+"Refuse room sends (Recommended)": the page's first room send on a track fixes it as its copy goes
+out, and a later room send of the page on the track whose `local-inbox` setting differs ends
+`rejected` with `{ kind: 'refused', reason: 'unsupported' }` before any carrier attempt, having taken
+no sequence. A mix the send's first offer already sees is refused before the track's rate is
+charged; one that arises after the offer (storage failing or returning before the copy, or two first
+sends offered together) is refused at the copy, still with no sequence, and the offer's charge
+stands.
 The page keeps this in memory for its whole life, since a receiver keeps its record of a track an
 hour past its last copy; past 256 tracks the setting of the track sent on least recently is
-forgotten. A reload or another tab of the session starts without it. A send counts as it is sent: a
-first send that missing storage downgrades to memory fixes its track as unstored, and on a track fixed
+forgotten. A reload or another tab of the session starts without it. A send counts as its copy is sent: a
+first send that missing storage downgrades to memory fixes its track as unstored, one whose storage
+returned after its offer fixes it as stored, and on a track fixed
 as stored a send that storage would downgrade is refused the same way, naming the storage (ruled
 2026-12-19, "Refuse that send"), so `onStorageUnavailable: 'volatile'` no longer covers ordered room
 conversations that already sent stored messages. Two room channels of one room that differ in durability share the

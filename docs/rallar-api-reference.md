@@ -1330,7 +1330,8 @@ message. On an ordered room conversation whose page already fixed it as
 stored, the option does not apply: a send that storage would downgrade there
 ends `rejected` with `{ kind: 'refused', reason: 'unsupported' }`, its detail
 naming the unavailable storage, before any carrier and with no sequence taken
-(ruled 2026-12-19, "Refuse that send"); the app sends it again once storage
+(ruled 2026-12-19, "Refuse that send"); when storage failed after the send's
+first offer, that offer charged the track's ordered rate, and the charge stands; the app sends it again once storage
 returns. It still applies to unordered sends, to a conversation fixed as
 unstored and to a conversation's first send. A lane send names no channel, so it always refuses. A `world` send
 and a `best-effort` send ask for no receipt unless the send states `ack`; a
@@ -2719,13 +2720,17 @@ it is refused before any carrier with
 `failure: { kind: 'refused', reason: 'unsupported' }`. The page also fixes
 whether a track is stored at its receivers: a receiver keeps `local-inbox`
 copies and every other durability's apart, so the page's first room send on a
-track decides, and a later room send of the page on the track whose
-`local-inbox` setting differs is refused the same way, before any carrier, with
-no sequence taken. The page holds this in memory for its whole life, since a
+track decides as its copy goes out, and a later room send of the page on the
+track whose `local-inbox` setting differs is refused the same way, before any
+carrier, with no sequence taken: before the track's rate is charged when the
+send's first offer sees the mix, and at the copy, the offer's charge standing,
+when it arises after the offer (storage that changed, or two first sends
+offered together). The page holds this in memory for its whole life, since a
 receiver keeps its record of a track an hour past its last copy; past 256
 tracks the setting of the track sent on least recently is forgotten. A send
-counts as it is sent: a first send that missing storage downgrades to memory
-fixes its track as unstored, and a send that storage would downgrade on a
+counts as its copy is sent: a first send that missing storage downgrades to
+memory fixes its track as unstored, one whose storage returned after its offer
+fixes it as stored, and a send that storage would downgrade on a
 track fixed as stored is refused (see `onStorageUnavailable`). A
 reload or another tab of the session starts without the page's settings. Two room
 channels of one room that differ in it share the room's default key when an

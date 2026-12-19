@@ -247,8 +247,8 @@ export class BrowserRallarMessageDispatch {
         const ledger = context.middleware.orderedTrackRate;
         const msgId = message.id.msgId;
         const nowMs = context.serverTime.readWorkEpochMs();
-        const downgrade = resolveStorageDowngrade(delivery);
-        const mixed = this.trackStorage.readRefusal(message, downgrade);
+        // A mix the offer already sees is refused before it spends the track's rate; the copy decides (`writeChannelAdmission`).
+        const mixed = this.trackStorage.readRefusal(message, resolveStorageDowngrade(delivery));
         if (mixed !== undefined) {
             const rejected = toUnadmittedAdmission(message, { kind: 'refused', reason: 'unsupported', detail: mixed });
             await this.writeOrderedLeg({ ...delivery, canFallback: false }, lifetime, rejected);
@@ -265,8 +265,6 @@ export class BrowserRallarMessageDispatch {
             await this.writeOrderedLeg({ ...delivery, canFallback: false }, lifetime, rejected);
             return;
         }
-        this.trackStorage.setTrack(message, downgrade);
-
         try {
             await this.writeOrderedLeg(delivery, lifetime, refusal);
         }
@@ -369,26 +367,48 @@ export class BrowserRallarMessageDispatch {
         }
     }
 
-    /** Storage-unavailable committed nothing; a volatile retry still needs this send's original live owner. */
+    /**
+     * Where a room send's copy takes its final durability, and so where its track's setting is checked and fixed: storage
+     * read missing sends it unstored or refuses it, and a store write that failed for storage committed nothing, the
+     * sequence its transaction took included, so it is sent unstored as well. Storage that changed after the offer is
+     * read here, past the track's rate the offer charged.
+     */
     private async writeChannelAdmission(
         delivery: BrowserRallarMessageDispatch.Delivery,
         lifetime: BrowserDeliverySettlements.Epoch
     ): Promise<CapturedMessageAdmission | undefined> {
-        const admitted = await writeStorageAdmission(delivery);
-        if (admitted.verdict.kind !== 'storage-unavailable' || delivery.onStorageUnavailable === 'refuse') {
-            return toCapturedAdmission(admitted, undefined);
+        const storage = delivery.context.middleware.storageAvailability;
+        const durability = toRequestedDurability(delivery.message);
+        const skipped = resolveStorageLaneSkip(storage, durability);
+        if (skipped !== undefined) {
+            return await this.writeDowngradedAdmission(delivery, lifetime, skipped);
         }
-        const downgrade: ALDeliveryDurabilityDowngrade = {
-            requested: toRequestedDurability(delivery.message),
-            cause: admitted.verdict.cause
-        };
-        // Storage failed after the offer passed the track's check: the same refusal, before any sequence is taken.
-        const mixed = this.trackStorage.readRefusal(delivery.message, admitted.verdict);
+        const mixed = this.trackStorage.readRefusal(delivery.message, undefined);
         if (mixed !== undefined) {
             return toUnadmittedAdmission(delivery.message, { kind: 'refused', reason: 'unsupported', detail: mixed });
         }
-        const volatile = toVolatileALMessage(delivery.message);
-        this.trackStorage.setDowngraded(delivery.message);
+        this.trackStorage.setTrack(delivery.message, undefined);
+        const admitted = await writeCarrierOutboxAdmission(delivery.context, delivery, delivery.message);
+        recordStorageVerdict(storage, admitted.verdict, durability);
+        return admitted.verdict.kind === 'storage-unavailable' && delivery.onStorageUnavailable !== 'refuse'
+            ? await this.writeDowngradedAdmission(delivery, lifetime, admitted.verdict)
+            : toCapturedAdmission(admitted, undefined);
+    }
+
+    /** A send storage cannot keep: refused when its channel says so or its track is stored, else sent unstored. */
+    private async writeDowngradedAdmission(
+        delivery: BrowserRallarMessageDispatch.Delivery,
+        lifetime: BrowserDeliverySettlements.Epoch,
+        unavailable: ALStorageUnavailable
+    ): Promise<CapturedMessageAdmission | undefined> {
+        if (delivery.onStorageUnavailable === 'refuse') {
+            return toUnadmittedAdmission(delivery.message, { kind: 'storage-unavailable', ...unavailable });
+        }
+        const mixed = this.trackStorage.readRefusal(delivery.message, unavailable);
+        if (mixed !== undefined) {
+            return toUnadmittedAdmission(delivery.message, { kind: 'refused', reason: 'unsupported', detail: mixed });
+        }
+        this.trackStorage.setTrack(delivery.message, unavailable);
         const failure = this.readCaptureFailure(delivery);
         if (!lifetime.isOpen()) {
             return undefined;
@@ -396,8 +416,12 @@ export class BrowserRallarMessageDispatch {
         if (failure !== undefined) {
             return toUnadmittedAdmission(delivery.message, { kind: 'failed', detail: failure });
         }
+        const downgrade: ALDeliveryDurabilityDowngrade = {
+            requested: toRequestedDurability(delivery.message),
+            cause: unavailable.cause
+        };
         return toCapturedAdmission(
-            await writeCarrierOutboxAdmission(delivery.context, delivery, volatile),
+            await writeCarrierOutboxAdmission(delivery.context, delivery, toVolatileALMessage(delivery.message)),
             downgrade
         );
     }
@@ -658,26 +682,6 @@ function isTrackOrderedLeg(delivery: BrowserRallarMessageDispatch.Delivery): boo
 
 function toUnadmittedAdmission(message: ALMessage, verdict: ALDeliveryAdmissionVerdict): CapturedMessageAdmission {
     return { message, verdict, trackedReceiptAlgo: 'none', durabilityDowngrade: undefined, hopAcceptance: undefined };
-}
-
-/**
- * A durable or checkpoint message skips the carrier while storage is missing for the document, and a
- * checkpoint message also while a checkpoint store lags beyond its bound; any durable admission that
- * reaches the carrier re-decides the connect's availability.
- */
-async function writeStorageAdmission(
-    delivery: BrowserRallarMessageDispatch.Delivery
-): Promise<ALOutboundEnqueueResult> {
-    const storage = delivery.context.middleware.storageAvailability;
-    const durability = toRequestedDurability(delivery.message);
-    const skipped = resolveStorageLaneSkip(storage, durability);
-    if (skipped !== undefined) {
-        const verdict: ALDeliveryAdmissionVerdict = { kind: 'storage-unavailable', ...skipped };
-        return { verdict, message: delivery.message, entries: [], trackedReceiptAlgo: 'none' };
-    }
-    const admitted = await writeCarrierOutboxAdmission(delivery.context, delivery, delivery.message);
-    recordStorageVerdict(storage, admitted.verdict, durability);
-    return admitted;
 }
 
 /** Why missing storage would send this send unstored; `undefined` for one sent as it asks, or refused instead. */
