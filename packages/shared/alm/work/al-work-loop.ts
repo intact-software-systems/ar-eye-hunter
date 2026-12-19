@@ -498,8 +498,8 @@ export class ALWorkLoop<TSuccession = never> {
      * The claim's row as last renewed, on which a write that fences the claim's own row compares: a renewal moves the
      * row's reservation stamp. Undefined once the claim is not held (lost, lapsed, replaced or released).
      */
-    getClaimEntry(claim: ALWorkClaim): ResourceEntry | undefined {
-        return this.leases.getEntry(claim);
+    async readClaimEntry(claim: ALWorkClaim): Promise<ResourceEntry | undefined> {
+        return await this.leases.readEntry(claim);
     }
 
     /**

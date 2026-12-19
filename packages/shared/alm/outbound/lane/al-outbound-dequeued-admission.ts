@@ -137,7 +137,7 @@ export namespace ALOutboundDequeuedAdmission {
         /** The signal that aborts once the work loop loses the claim of the row at `key` (`ALWorkLoop.getClaimSignal`). */
         readonly getClaimSignal: (key: Key) => AbortSignal;
         /** The claim's row as last renewed, or as first claimed once it is not held (`ALOutboundStoreLane`). */
-        readonly readClaimedRow: (claim: ALWorkClaim) => ResourceEntry;
+        readonly readClaimedRow: (claim: ALWorkClaim) => Promise<ResourceEntry>;
         readonly settlements: ALOutboundSettlementEmitter;
         readonly timing: TimingSink | undefined;
     }

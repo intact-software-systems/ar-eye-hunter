@@ -5221,9 +5221,11 @@ The question and its options, word for word as put to the maintainer:
   claimed; every commit attempt of a claim held past half the lease conflicted and released the row
   `RETRY` for a second run. This surfaced as the `rallar-middleware-queue-wake.test.ts` red on
   `main` (about half of the `Unit tests (2/2)` runs). Those commits now read the claim's row as last
-  renewed at each commit attempt (`ALWorkLoop.getClaimEntry(claim)`, by claim identity, through
-  `ALOutboundStoreLane.readClaimedRow`), and a claim no longer held falls back to the row as first
-  claimed, which the fence refuses. The attempt identity keeps the first reservation's stamp. It
+  renewed at each commit attempt, after any renewal still running has answered
+  (`ALWorkLoop.readClaimEntry(claim)`, by claim identity, through
+  `ALOutboundStoreLane.readClaimedRow`). A claim no longer held falls back to the row as first
+  claimed, which the fence refuses once the row has moved (a renewal, a release or another owner's
+  claim); a claim the loop dropped without the row moving still commits, as before #1203. The attempt identity keeps the first reservation's stamp. It
   restores what this decision ruled, so it took no new ruling. Inbound, the work-row release and the
   receipt record were checked and do not compare the first-claimed row (#1213's survey).
 

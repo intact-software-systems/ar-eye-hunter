@@ -608,8 +608,8 @@ export class ALOutboundStoreLane<TPrepared> {
      * The claimed row a commit of this claim fences: as last renewed while the claim is held, or as first claimed once
      * it is not, which that fence then refuses.
      */
-    private readClaimedRow(claim: ALWorkClaim): ResourceEntry {
-        return this.work.getClaimEntry(claim) ?? claim.entry;
+    private async readClaimedRow(claim: ALWorkClaim): Promise<ResourceEntry> {
+        return await this.work.readClaimEntry(claim) ?? claim.entry;
     }
 
     private hasReachedDeadline(entry: ResourceEntry): boolean {

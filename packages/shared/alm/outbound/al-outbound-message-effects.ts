@@ -43,7 +43,7 @@ export namespace ALOutboundMessageEffects {
         readonly sendSignal: AbortSignal;
         readonly settlements: ALOutboundSettlementEmitter;
         /** The claim's row as last renewed, or as first claimed once it is not held (`ALOutboundStoreLane`). */
-        readonly readClaimedRow: (claim: ALWorkClaim) => ResourceEntry;
+        readonly readClaimedRow: (claim: ALWorkClaim) => Promise<ResourceEntry>;
     }
 
     /** One claimed attempt on one prepared copy, with the identity its settlements carry. */

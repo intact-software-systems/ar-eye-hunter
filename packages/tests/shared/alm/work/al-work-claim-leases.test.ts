@@ -546,23 +546,33 @@ describe('the live claims of a work loop', () => {
         const leases = startClaimLeases({ answers: ['renew', 'renew'] });
         const claim = toTestClaim('a', LEASE_MS);
         leases.hold([claim]);
-        const claimed = leases.claims.getEntry(claim);
+        const claimed = await leases.claims.readEntry(claim);
 
         await leases.timers.advance(HALF_LEASE_MS);
-        const renewedOnce = leases.claims.getEntry(claim);
+        const renewedOnce = await leases.claims.readEntry(claim);
         await leases.timers.advance(HALF_LEASE_MS);
-        const renewedTwice = leases.claims.getEntry(claim);
+        const renewedTwice = await leases.claims.readEntry(claim);
         await leases.claims.takeReleases([{ claim, outcome: { status: 'completed' } }]);
 
         expect({
             claimed: claimed === claim.entry,
             renewedOnce: renewedOnce !== undefined && renewedOnce !== claim.entry,
             renewedTwice: renewedTwice !== undefined && renewedTwice !== renewedOnce,
-            released: leases.claims.getEntry(claim)
+            released: await leases.claims.readEntry(claim)
         }).toEqual({ claimed: true, renewedOnce: true, renewedTwice: true, released: undefined });
     });
 
-    it('answers an older claim of a row a newer claim replaced with no row, never the newer claim\'s row', () => {
+    it('answers a claim a renewal found lost with no row', async () => {
+        const leases = startClaimLeases({ answers: [] });
+        const claim = toTestClaim('a', LEASE_MS);
+        leases.hold([claim]);
+
+        await leases.timers.advance(HALF_LEASE_MS);
+
+        expect(await leases.claims.readEntry(claim)).toBeUndefined();
+    });
+
+    it('answers an older claim of a row a newer claim replaced with no row, never the newer claim\'s row', async () => {
         const leases = startClaimLeases({ answers: [] });
         const older = toTestClaim('a', LEASE_MS);
         const newer = toTestClaim('a', LEASE_MS);
@@ -570,7 +580,7 @@ describe('the live claims of a work loop', () => {
 
         leases.hold([newer]);
 
-        expect({ older: leases.claims.getEntry(older), newer: leases.claims.getEntry(newer) })
+        expect({ older: await leases.claims.readEntry(older), newer: await leases.claims.readEntry(newer) })
             .toEqual({ older: undefined, newer: newer.entry });
     });
 

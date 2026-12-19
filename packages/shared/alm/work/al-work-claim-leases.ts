@@ -126,10 +126,14 @@ export class ALWorkClaimLeases {
     }
 
     /**
-     * The claim's row as the store last renewed it, its reservation stamp included; undefined once this claim is not held.
-     * It answers by the claim, not its key: a newer claim of the same row holds a row the older one does not.
+     * The claim's row as the store last renewed it, its reservation stamp included, once any renewal running has
+     * answered (the store may already hold the stamp it moves); undefined once this claim is not held. It answers by
+     * the claim, not its key: a newer claim of the same row holds a row the older one does not.
      */
-    getEntry(claim: ALWorkClaim): ResourceEntry | undefined {
+    async readEntry(claim: ALWorkClaim): Promise<ResourceEntry | undefined> {
+        while (this.renewing !== undefined) {
+            await this.renewing;
+        }
         const live = this.live.get(toKeyAsString(claim.entry.key));
         return live?.claim === claim ? live.lease.entry : undefined;
     }
