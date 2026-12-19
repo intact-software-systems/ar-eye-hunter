@@ -667,7 +667,9 @@ keeps only the children whose subtree over the accepted layout's adjacency
 the origin, at every relay and at the origin's missing-recipient retry. The
 adjacency places a session that has a row with at least one edge; a recipient it
 does not place, with no row or a row without edges, keeps no child for itself, so
-a peer whose adjacency places none of the recipients keeps none (D1118). A layout
+a peer whose adjacency places none of the recipients keeps none (D1118). A
+validated server layout of two or more sessions has no edgeless row, so that
+check is defensive. A layout
 without an adjacency keeps every child. A peer that is the only recipient keeps no
 child. A relay that is no recipient, whose adjacency places a recipient and leads
 none of its children to one, reads its layout as disagreeing with its sender's (the

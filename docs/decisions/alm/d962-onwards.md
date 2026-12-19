@@ -5032,7 +5032,8 @@ The question and its options, word for word as put to the maintainer:
       holds replanning; 17 tests change; no current caller affected), "Same, plus WS for the whole
       send", "Hold the whole send", "New per-recipient hold". Answer: "Waiting recipient may miss
       best-effort (Recommended)".
-    - Built, narrowed to a layout that has an adjacency and no row for a recipient: the routing
+    - Built, narrowed to a layout that has an adjacency and no row, or a row without edges, for a
+      recipient: the routing
       decision in `resolve-al-owned-child-peer-ids.ts` sends a copy only to a neighbour that is a
       recipient or whose subtree holds one, and `toRtcServedRecipientPeerIds` no longer counts an
       unplaced recipient as served, so a repair copy is filtered the same way. Relays forward by the
@@ -5054,7 +5055,8 @@ The question and its options, word for word as put to the maintainer:
       refinement of the ruling's "held, or handed to WS", since the existing carrier-gap hold
       takes persisted sends only. A recipient whose row in the adjacency has no edges counts as
       unplaced, as one with no row does: no subtree can hold it, so it opens no disagreement fallback
-      (found in review; `isALSessionPlaced`).
+      (found in review; `isALSessionPlaced`). A validated server layout of two or more sessions has
+      no edgeless row, so this check is defensive.
     - The limit this leaves is stated in the [ALM limits page](../../rallar-alm-limits.md#delivery-and-repeats):
       a best-effort (`none`, `hop`, `subtree`) limited-audience send can miss a recipient the
       layout has no row for yet.
