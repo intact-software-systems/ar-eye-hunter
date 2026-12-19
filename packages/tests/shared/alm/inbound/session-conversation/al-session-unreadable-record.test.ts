@@ -491,6 +491,23 @@ describe('a session after it dropped a record it could not read', () => {
     });
 });
 
+describe('a session\'s broken record, as the store decodes it', () => {
+    const position = { lastContiguousSeq: 2, bufferedSeqs: [], updatedAtMs: 0 };
+
+    it('reads the position and how far the copies its drop deleted reached', () => {
+        expect(decodeALInboundOrderingSnapshot({ ...position, broken: true, droppedThrough: 4 }))
+            .toEqual({ ...position, broken: true, droppedThrough: 4 });
+    });
+
+    it.each([
+        ['names no dropped copies', { ...position, broken: true }],
+        ['dropped below its position', { ...position, broken: true, droppedThrough: 1 }],
+        ['is no broken record, yet names dropped copies', { ...position, droppedThrough: 4 }]
+    ])('refuses one that %s', (_name, value) => {
+        expect(() => decodeALInboundOrderingSnapshot(value)).toThrow(TypeError);
+    });
+});
+
 describe('the WS server\'s store, whose ordering row does not decode', () => {
     it.each(CASES)('on $storage, $kind: refuses each copy on that track past the row\'s end too', async ({ storage, kind }) => {
         const server = createUnreadablePage({ storage, orderingObserver: 'every-track' });
