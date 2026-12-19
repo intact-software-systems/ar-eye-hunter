@@ -41,9 +41,9 @@ import type {
     ALOutboundPreparedMessageDecoder
 } from './admission/al-outbound-admission-store.ts';
 import type { ALOutboundCapturedPolicy } from './admission/al-outbound-admission-validation.ts';
-import type { ALOutboundCommitConflictCount } from './admission/commit-fences/al-outbound-commit-conflicts.ts';
 import type { ALAccountViewAuthority } from './admission/al-outbound-scope-authority.ts';
 import type { ALSessionInvalidationAuthority } from './admission/al-session-invalidation-authority.ts';
+import type { ALOutboundCommitConflictCount } from './admission/commit-fences/al-outbound-commit-conflicts.ts';
 import { admitALOutboundOrderedTrackRate } from './admission/sequencing/admit-al-outbound-ordered-track-rate.ts';
 import type { ALOrderedTrackRate, ALOrderedTrackRateLimit } from './admission/sequencing/al-ordered-track-rate.ts';
 import type { ALOutboundDispatchAdmission } from './al-outbound-dispatch-admission.ts';
@@ -512,8 +512,8 @@ export type ALOutboundRuntimeDiagnosticsEvent =
         end: ALWorkBatchEndKind;
         /**
          * Every write of the lane's store that lost since the store was built, by write and fence: the conflicts its
-         * commits return as `conflict`, its control admissions retry in the call and its retry schedules throw, which no
-         * other event counts. Two drains' counts differ by the losses between them.
+         * commits return as `conflict` and its control admissions retry in the call, which no other event counts. Two
+         * drains' counts differ by the losses between them.
          */
         commitConflicts: readonly ALOutboundCommitConflictCount[];
     }>

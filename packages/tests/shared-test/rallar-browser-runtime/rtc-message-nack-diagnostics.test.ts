@@ -61,7 +61,8 @@ describe('RTC message diagnostic receipts', () => {
                             observedAtEpochMs: 1
                         })
                     ),
-                    'peer'
+                    'peer',
+                    undefined
                 );
                 const receipt = await readBlackBoxRtcMessageNacks(sessionId, 'attempted');
                 expect(receipt).toEqual([expect.objectContaining({

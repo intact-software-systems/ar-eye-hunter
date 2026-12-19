@@ -482,20 +482,6 @@ export interface ALOutboundCommitBundle<TPrepared> {
     readonly endedSends: readonly ALOutboundEndedSend[];
 }
 
-export interface ALOutboundNotYetInSyncRetrySchedule {
-    readonly senderId: string;
-    readonly expectedVersion: number | undefined;
-    readonly msgId: string;
-    readonly maxAttempts: number;
-    readonly expireAtTimestamp: number | undefined;
-    readonly retryAtMs: number;
-}
-
-export type ALOutboundNotYetInSyncRetryScheduleResult =
-    | Readonly<{ status: 'scheduled'; retryAtMs: number; }>
-    | Readonly<{ status: 'pending'; retryAtMs: number; }>
-    | Readonly<{ status: 'exhausted'; }>
-    | Readonly<{ status: 'conflict'; }>;
 /**
  * Every member is a function property rather than a method so `TPrepared` stays invariant: a store
  * built for one prepared contract must not satisfy a consumer that expects another.

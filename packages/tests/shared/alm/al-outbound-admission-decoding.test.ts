@@ -9,6 +9,7 @@ import {
 
 import { createTestALOutboundControlAdmission } from '@shared-test/shared/create-test-al-outbound-work-port.ts';
 import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import {
     createInMemoryALAdmissionState,
@@ -55,6 +56,8 @@ import {
     claimOutboundTestWork,
     peekOutboundWorkReadyAt
 } from './outbound-runtime-test-fixture.ts';
+
+import { toTestALNackPayload } from '../../al-control-test-payloads.ts';
 
 /** The key of an admitted canonical row, which is never a direct producer row. */
 const CANONICAL_ROW_KEY = { topicId: 'AL_OUTBOUND_MESSAGE', resourceId: 'message', contextId: 'server' };
@@ -540,7 +543,7 @@ describe('outbound admission persisted-record validation', () => {
             });
         });
 
-        await expect(scheduleNotYetInSyncRetry(admission, msgId))
+        await expect(admitNotYetInSyncNack(admission, msgId))
             .rejects.toBeInstanceOf(ALAdmissionCorruptionError);
     });
 
@@ -561,7 +564,7 @@ describe('outbound admission persisted-record validation', () => {
             });
         });
 
-        await expect(scheduleNotYetInSyncRetry(admission, msgId))
+        await expect(admitNotYetInSyncNack(admission, msgId))
             .rejects.toBeInstanceOf(ALAdmissionCorruptionError);
     });
 
@@ -648,19 +651,24 @@ async function runOutboundWorkBatch(
     }
 }
 
-async function scheduleNotYetInSyncRetry(
+/** A not-yet-in-sync NACK for `msgId` whose admission owes a retry, so it reads the message's retry record. */
+async function admitNotYetInSyncNack(
     admission: OutboundAdmissionFixture,
     msgId: string
 ) {
     const control = createTestALOutboundControlAdmission({ ...admission.stores, nowMs: Date.now, carrier: 'ws', recipientAuthentication: { kind: 'carrier' } });
-    return await control.scheduleNotYetInSyncRetry({
-        senderId: 'sender',
-        expectedVersion: undefined,
-        msgId,
-        maxAttempts: 3,
-        expireAtTimestamp: Date.now() + 60_000,
-        retryAtMs: Date.now()
-    });
+    const nack = newALNackControlMessage(
+        { v: 4, msgId: 'control-not-yet-in-sync', senderId: 'receiver', ts: 1, traceId: 'trace-al-outbound-admission-decoding' },
+        toTestALNackPayload({
+            fromPeerId: 'receiver',
+            logicalRecipientPeerId: 'receiver',
+            toPeerId: 'sender',
+            msgId,
+            reason: 'not-yet-in-sync',
+            observedAtEpochMs: 1
+        })
+    );
+    return await control.admit(nack, 'peer', { maxAttempts: 3, retryDelayMs: 0, expireAtTimestamp: Date.now() + 60_000 });
 }
 
 function createMessage() {
