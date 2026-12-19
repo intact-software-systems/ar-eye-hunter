@@ -1113,8 +1113,8 @@
           "x-client-id": "{aliceClientId}"
         },
         "poll": {
-          "maxAttempts": 120,
-          "maxDurationMs": 90000,
+          "maxAttempts": 127,
+          "maxDurationMs": 126000,
           "backoffMs": 1000,
           "backoffMultiplier": 1
         }

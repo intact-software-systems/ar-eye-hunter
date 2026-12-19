@@ -11,6 +11,7 @@ import {
     EntityStatus,
     isKeysEqual,
     NEW_AND_RETRY_STATUSES,
+    toKeyAsString,
     type Key,
     type ResourceEntry
 } from '../../queuebox/ResourceEntry.ts';
@@ -23,21 +24,34 @@ const AL_WORK_MAX_ATTEMPTS = DEFAULT_RESOURCE_INBOX_RETRY_POLICY.maxAttempts;
 /** The part of a claim the lease-timeout sweep reads for before pending work, as a divisor of the claim's rows. */
 const AL_WORK_TIMEOUT_SWEEP_SHARE_DIVISOR = 4;
 
+/**
+ * The margin a renewed claim's row must outlive its new lease end by, as a divisor of the lease: half a lease (ruling
+ * 10, D1117). A refused renewal then leaves another owner more than half a lease, and at most a lease, of the row to
+ * recover it in.
+ */
+const AL_WORK_RENEWAL_RECOVERY_MARGIN_DIVISOR = 2;
+
 export type ALWorkOutcome =
     | Readonly<{ status: 'completed'; }>
     | Readonly<{ status: 'non-retryable'; }>
     | Readonly<{ status: 'retry'; }>
     | Readonly<{ status: 'not-ready'; readyAtMs: number; }>;
 
-export interface ALWorkClaim {
+/** A reserved row as the store holds it, and when that reservation's lease ends. */
+export interface ALWorkLease {
     readonly entry: ResourceEntry;
-    readonly attempts: number;
     readonly leaseUntilMs: number;
     /** Reserved by the lease-timeout sweep: another claim held the row until its lease lapsed. */
     readonly recovered: boolean;
 }
 
+/** A row this owner reserved: its lease as the reservation stamped it, which a renewal never moves. */
+export interface ALWorkClaim extends ALWorkLease {
+    readonly attempts: number;
+}
+
 export interface ALWorkRelease {
+    /** The claim, naming its row and lease end as the store last renewed them: the release's guard compares the row. */
     readonly claim: ALWorkClaim;
     readonly outcome: ALWorkOutcome;
 }
@@ -97,6 +111,8 @@ export interface ClaimALWorkInput {
 export interface ALWorkQueuePort {
     /** The queue types of this owner's rows: an external write of any of them is a write to this owner. */
     readonly workTypes: ReadonlySet<string>;
+    /** How long a reservation of this owner's rows holds them, from its start. */
+    readonly leaseMs: number;
     retainIfAbsent(entry: ResourceEntry): Promise<ResourceEntry>;
     readPage(input: ReadALWorkPageInput): Promise<ALWorkPage>;
     /**
@@ -114,6 +130,13 @@ export interface ALWorkQueuePort {
     finalizeExhausted(maxCount: number): Promise<readonly ALWorkClaim[]>;
     /** Releases a whole batch in one queue write; a retained claim flushes a one-entry batch. */
     releaseAll(releases: readonly ALWorkRelease[]): Promise<void>;
+    /**
+     * Renews, in one queue write, every lease whose row is still reserved exactly as observed and outlives the renewed
+     * lease, from the store's own clock; answers each renewed lease by queue key (`toKeyAsString`). A lease left out of
+     * the answer is lost. It only moves a reserved row's lease end later, so a readiness answer read before it is early,
+     * never late: it owes no `ALWorkLoop.committed()`.
+     */
+    renewAll(leases: readonly ALWorkLease[]): Promise<ReadonlyMap<string, ALWorkLease>>;
     readEntry(key: Key): Promise<ResourceEntry | undefined>;
 }
 
@@ -134,9 +157,10 @@ interface ReserveALWorkInput {
 }
 
 export function createALWorkQueuePort(input: CreateALWorkQueuePortInput): ALWorkQueuePort {
-    const { queue, workTypes } = input;
+    const { queue, workTypes, leaseMs } = input;
     return {
         workTypes,
+        leaseMs,
         retainIfAbsent: (entry) => queue.enqueueIfAbsent(entry),
         readPage: (pageInput) => readMergedALWorkPage(queue, workTypes, pageInput),
         readPages: (scanInputs) => readMergedALWorkPageScans(queue, workTypes, scanInputs),
@@ -151,8 +175,33 @@ export function createALWorkQueuePort(input: CreateALWorkQueuePortInput): ALWork
                     disposition: toReleaseDisposition(release.outcome, release.claim, input)
                 }))
             ),
+        renewAll: (leases) => renewALWorkLeases(input, leases),
         readEntry: (key) => queue.getItem(key)
     };
+}
+
+async function renewALWorkLeases(
+    input: CreateALWorkQueuePortInput,
+    leases: readonly ALWorkLease[]
+): Promise<ReadonlyMap<string, ALWorkLease>> {
+    if (leases.length === 0) {
+        return new Map();
+    }
+    const renewed = await input.queue.renewReservations(
+        leases.map((lease) => lease.entry),
+        Temporal.Duration.from({ milliseconds: computeALWorkRenewalOutliveMs(input.leaseMs) })
+    );
+    return new Map(
+        [...renewed.values()].map((entry) => [
+            toKeyAsString(entry.key),
+            { entry, leaseUntilMs: computeALWorkLeaseUntilMs(entry, input.leaseMs) }
+        ])
+    );
+}
+
+/** How long past a renewal's start its row must live for the store to renew it: the lease and the recovery margin. */
+export function computeALWorkRenewalOutliveMs(leaseMs: number): number {
+    return leaseMs + Math.ceil(leaseMs / AL_WORK_RENEWAL_RECOVERY_MARGIN_DIVISOR);
 }
 
 async function claimALWork(

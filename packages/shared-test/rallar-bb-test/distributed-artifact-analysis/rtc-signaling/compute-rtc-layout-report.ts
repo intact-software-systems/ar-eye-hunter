@@ -1,36 +1,17 @@
-import { isApiJsonObject, type ApiJsonObject } from '../../../../shared/api/api-json-value.ts';
 import { isSameGroupRef } from '../../../../shared/api/api-type-utils.ts';
 import {
-    isGroupLayoutIdentity,
     isSameGroupLayoutIdentity,
     type GroupLayoutIdentity
 } from '../../../../shared/api/group-lifecycle/group-layout-identity.ts';
-import type { GroupRef } from '../../../../shared/api/group-types.ts';
-import { decodeExactGroupRef } from '../../../../shared/encoding/decode-exact-group-ref.ts';
-import { isIdentityList } from '../../browser/diagnostic-recording/routine-diagnostic-values.ts';
-import { decodeRtcPeerSendStatus } from '../../runtime/decode-rtc-peer-send-status.ts';
-import { isNonEmptyText } from '../artifact-json-value-guards.ts';
 import { computeSendLayouts } from '../mixed-rtc/qualification/compute-layout-agreement.ts';
+import { computeControlDelivery, type ControlDelivery } from './compute-control-delivery.ts';
 import {
     computePostPromotionConvergence,
     type PostPromotionConvergence
 } from './compute-post-promotion-convergence.ts';
+import { decodeSendPair, type SendPair } from './decode-send-pair.ts';
 import { readRtcLayoutPromotions, type RtcLayoutPromotion } from './read-rtc-layout-promotions.ts';
 import type { AgentObservations, RtcTeardownReportInput } from './read-rtc-teardown-observations.ts';
-
-interface LayoutSend {
-    readonly selection: ApiJsonObject;
-    readonly at: number;
-    readonly room: GroupRef;
-    readonly layout: GroupLayoutIdentity;
-    readonly desired: Set<string>;
-    readonly sent: Set<string> | undefined;
-}
-export interface SendPair {
-    readonly agent: AgentObservations;
-    readonly opening: LayoutSend;
-    readonly closing: LayoutSend;
-}
 
 interface EdgeChanges {
     readonly pairedAgents: number;
@@ -48,6 +29,8 @@ export interface RtcLayoutReport extends LayoutWindow {
 }
 
 interface LayoutWindow {
+    readonly openingControl: ControlDelivery | null;
+    readonly closingControl: ControlDelivery | null;
     readonly postPromotion: PostPromotionConvergence | null;
     readonly openingPromotion: RtcLayoutPromotion | null;
     readonly opening: GroupLayoutIdentity | null;
@@ -62,7 +45,7 @@ export function computeRtcLayoutReport(
     agents: readonly AgentObservations[],
     input: RtcTeardownReportInput
 ): RtcLayoutReport {
-    const pairs = agents.flatMap((agent) => readSendPair(agent) ?? []);
+    const pairs = agents.flatMap((agent) => decodeSendPair(agent) ?? []);
     const complete = pairs.length > 0 && pairs.length === input.expectedAgents && agents.length === pairs.length;
     return {
         pairedSendAgents: pairs.length,
@@ -98,77 +81,12 @@ function computeEdgeChanges(pairs: SendPair[], field: 'desired' | 'sent'): EdgeC
     return { pairedAgents, changedAgents, addedDirectedEdges, removedDirectedEdges };
 }
 
-function readSendPair(agent: AgentObservations): SendPair | undefined {
-    const { openingLayout, closingLayout, sends } = agent;
-    if (
-        openingLayout === undefined || closingLayout === undefined || openingLayout >= closingLayout ||
-        sends.length !== 2
-    ) {
-        return undefined;
-    }
-    const opening = readSend(sends.find(({ at }) => at >= openingLayout && at < closingLayout));
-    const closing = readSend(sends.find(({ at }) => at >= closingLayout));
-    if (!opening || !closing || !isSameGroupRef(opening.room, closing.room)) {
-        return undefined;
-    }
-    return { agent, opening, closing };
-}
-
-function readSend(send: { at: number; data: ApiJsonObject; } | undefined): LayoutSend | undefined {
-    if (!send || !isApiJsonObject(send.data.selection) || !isApiJsonObject(send.data.selection.room)) {
-        return undefined;
-    }
-    const { acceptedLayoutIdentity, desiredPeerIds } = send.data.selection.room;
-    if (
-        !isGroupLayoutIdentity(acceptedLayoutIdentity) || acceptedLayoutIdentity.state !== 'active' ||
-        !isIdentityList(desiredPeerIds)
-    ) {
-        return undefined;
-    }
-    try {
-        const room = decodeExactGroupRef(send.data.roomRef, 'send');
-        return {
-            at: send.at,
-            selection: send.data.selection.room,
-            room,
-            layout: acceptedLayoutIdentity,
-            desired: new Set(desiredPeerIds),
-            sent: readSentPeers(send.data)
-        };
-    }
-    catch {
-        return undefined;
-    }
-}
-
-function readSentPeers({ peerIds, results }: ApiJsonObject): Set<string> | undefined {
-    if (!isIdentityList(peerIds) || !Array.isArray(results) || results.length !== peerIds.length) {
-        return undefined;
-    }
-    const remaining = new Set(peerIds);
-    const sent = new Set<string>();
-    for (const row of results) {
-        if (
-            !isApiJsonObject(row) || !isNonEmptyText(row.peerId) || !remaining.delete(row.peerId) ||
-            !isApiJsonObject(row.result) || typeof row.result.status !== 'string'
-        ) {
-            return undefined;
-        }
-        const status = decodeRtcPeerSendStatus(row.result.status);
-        if (!status) {
-            return undefined;
-        }
-        if (status === 'sent') {
-            sent.add(row.peerId);
-        }
-    }
-    return sent;
-}
-
 // Local fleet only. Intersect all send windows so an early opener or late closer cannot widen the observation.
 function computeWindow(pairs: SendPair[], apiTimings: Iterable<string>): LayoutWindow {
     const first = pairs[0];
     const missing = {
+        openingControl: null,
+        closingControl: null,
         postPromotion: null,
         openingPromotion: null,
         opening: null,
@@ -197,9 +115,15 @@ function computeWindow(pairs: SendPair[], apiTimings: Iterable<string>): LayoutW
     const last = promotions?.at(-1) ?? openingPromotion;
     const consistent = opening && closing && last && isSameGroupLayoutIdentity(last.layout, closing);
     const unique = last && history?.filter(({ layout }) => isSameGroupLayoutIdentity(layout, last.layout)).length === 1;
+    const promotion = consistent && openingPromotion && unique ? last : null;
+    const result = closing
+        ? computeControlDelivery(pairs, 'closing', promotion ? start + promotion.afterOpeningMs : null)
+        : null;
     return {
-        postPromotion: consistent && openingPromotion && unique
-            ? computePostPromotionConvergence({ pairs, promotion: last, start, end })
+        openingControl: opening ? computeControlDelivery(pairs, 'opening', null).control : null,
+        closingControl: result?.control ?? null,
+        postPromotion: promotion && result
+            ? computePostPromotionConvergence({ pairs, promotion, start, end, delivery: result.delivery })
             : null,
         opening,
         closing,
@@ -225,4 +149,35 @@ function computeLongestGap(promotions: RtcLayoutPromotion[], duration: number): 
         prior = promotion.afterOpeningMs;
     }
     return Math.max(longest, duration - prior);
+}
+
+// Local observations establish two checkpoints, never continuous connectivity between them.
+export function computeCheckpointConvergence(
+    agents: readonly AgentObservations[],
+    layout: RtcLayoutReport
+): 'unchanged' | 'converged' | 'ready-at-send' | 'incomplete' {
+    const { openingControl, closingControl, postPromotion } = layout;
+    const rounds = new Set(agents.flatMap((agent) => [...agent.layoutReleases]));
+    if (
+        rounds.size !== 2 || agents.some((agent) =>
+            agent.closed !== 'after-release' || !agent.releasedBeforeCleanup ||
+            agent.sends.some(({ at }) => at > (agent.outcome ?? -Infinity))
+        )
+    ) {
+        return 'incomplete';
+    }
+    for (const control of [openingControl, closingControl]) {
+        if (
+            !control?.connected || control.readyAtSendAgents !== agents.length ||
+            control.allReceivedAfterFirstReleaseMs === null
+        ) {
+            return 'incomplete';
+        }
+    }
+    if (!layout.changedLayoutAgents) {
+        return layout.desired.changedAgents || layout.sent.changedAgents ? 'incomplete' : 'unchanged';
+    }
+    return postPromotion && postPromotion.allReadyMs !== null && postPromotion.allReceivedMs !== null
+        ? 'converged'
+        : 'ready-at-send';
 }

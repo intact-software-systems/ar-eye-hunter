@@ -1,10 +1,27 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import { readLivenessCapture } from './read-liveness-capture.ts';
+
+export type RtcReservationMode = 'shared' | 'generation' | 'renewal';
+
+interface RenewalRoute {
+    poolMax: number | null;
+    reserved: boolean | null;
+}
+
+export const renewalRoutes = new WeakMap<object, RenewalRoute>();
 export const rtcDelivery = new AsyncLocalStorage<boolean>();
 export const generationReads = new WeakSet<object>();
 export const reservedReads = new WeakSet<object>();
 
-export function readRtcReserve(environment: NodeJS.ProcessEnv): boolean {
+export function readReservationMode(env: NodeJS.ProcessEnv): RtcReservationMode {
+    if (readRenewalReserve(env)) {
+        return 'renewal';
+    }
+    return readRtcReserve(env) ? 'generation' : 'shared';
+}
+
+function readRtcReserve(environment: NodeJS.ProcessEnv): boolean {
     if (environment.RALLAR_BLACK_BOX_RTC_RESERVE === undefined) {
         return false;
     }
@@ -22,6 +39,23 @@ export function readRtcReserve(environment: NodeJS.ProcessEnv): boolean {
     return true;
 }
 
+function readRenewalReserve(env: NodeJS.ProcessEnv): boolean {
+    if (env.RALLAR_BLACK_BOX_RENEWAL_RESERVE === undefined) {
+        return false;
+    }
+    const pressure = env.RALLAR_BLACK_BOX_FORMATION_PRESSURE;
+    if (
+        env.RALLAR_BLACK_BOX_RENEWAL_RESERVE !== '1' || !readLivenessCapture(env) ||
+        (pressure !== undefined && pressure !== 'sustained' && pressure !== 'stalls') ||
+        env.RALLAR_BLACK_BOX_RESTART_C === 'true' ||
+        ['RTC_RESERVE', 'HEARTBEAT_DELAY', 'ANSWER_DELAY', 'GROUP_READ_REPLAY', 'RETRY_REPLAY', 'WRITE_PRESSURE']
+            .some((key) => env['RALLAR_BLACK_BOX_' + key] !== undefined)
+    ) {
+        throw new Error('Renewal reservation requires isolated liveness capture');
+    }
+    return true;
+}
+
 interface Query {
     readonly trace?: object;
     reject(error: Error): void;
@@ -32,41 +66,56 @@ interface Reservation {
 }
 
 // The driver supplies its own reserve lease. No second pool or change in connection limit.
-// This is the unleased readRuntimeStateBatch selector used by readCurrentSnapshot during relay.
 export class RtcPoolReservation {
     private pending?: Promise<Reservation>;
     private readonly acquire: () => Promise<Reservation>;
     private readonly max: number;
-    private readonly enabled: boolean;
+    private readonly mode: RtcReservationMode;
 
-    constructor(acquire: () => Promise<Reservation>, max: number, enabled: boolean) {
+    constructor(acquire: () => Promise<Reservation>, max: number, mode: RtcReservationMode) {
         this.acquire = acquire;
         this.max = max;
-        this.enabled = enabled;
+        this.mode = mode;
     }
     route(query: Query, text: string): boolean {
-        if (
-            !rtcDelivery.getStore() ||
-            !/^\s*select\s+selector\.selector_ordinal::int as selector_ordinal,/i.test(text) ||
-            !/\bfrom runtime_state_store\b/i.test(text)
-        ) {
-            return false;
+        const renewal = query.trace && renewalRoutes.get(query.trace);
+        if (renewal) {
+            if (!/^\s*update\s+rtc_topology_delivery_stream\s+set\s+lease_expires_at\s*=/i.test(text)) {
+                return false;
+            }
+            renewal.poolMax = this.max;
+            if (this.mode !== 'renewal') {
+                renewal.reserved = false;
+                return false;
+            }
         }
-        if (query.trace) {
-            generationReads.add(query.trace);
-        }
-        if (!this.enabled) {
-            return false;
+        else {
+            if (
+                !rtcDelivery.getStore() ||
+                !/^\s*select\s+selector\.selector_ordinal::int as selector_ordinal,/i.test(text) ||
+                !/\bfrom runtime_state_store\b/i.test(text)
+            ) {
+                return false;
+            }
+            if (query.trace) {
+                generationReads.add(query.trace);
+            }
+            if (this.mode !== 'generation') {
+                return false;
+            }
         }
         if (this.max < 2) {
             throw new Error('RTC reserve requires a shared pool with at least two slots');
         }
         this.pending ??= this.acquire();
         void this.pending.then((lease) => {
-            if (query.trace) {
+            lease.send(query);
+            if (renewal) {
+                renewal.reserved = true;
+            }
+            else if (query.trace) {
                 reservedReads.add(query.trace);
             }
-            lease.send(query);
         }).catch((error: Error) => query.reject(error));
         return true;
     }

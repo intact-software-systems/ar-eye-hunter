@@ -1105,8 +1105,8 @@
                   "x-client-id": "{aliceClientId}"
                 },
                 "poll": {
-                  "maxAttempts": 120,
-                  "maxDurationMs": 90000,
+                  "maxAttempts": 127,
+                  "maxDurationMs": 126000,
                   "backoffMs": 1000,
                   "backoffMultiplier": 1
                 },
@@ -1153,7 +1153,7 @@
           {
             "path": "outputs.lossStartedAtEpochMs"
           },
-          90000
+          126000
         ]
       }
     },
@@ -1174,7 +1174,7 @@
             "path": "bobClosePollElapsedMs",
             "between": [
               0,
-              90000
+              126000
             ]
           }
         ]

@@ -18,6 +18,11 @@ it('activates only from a live opening receipt in this convergence run', () => {
         }
     };
     expect(openingReceiptAt(JSON.stringify(event), 'run')).toBe(7);
+    const remaining = new Set(['agent', 'second']);
+    expect(openingReceiptAt(JSON.stringify(event), 'run', remaining)).toBeUndefined();
+    expect(openingReceiptAt(JSON.stringify(event), 'run', remaining)).toBeUndefined();
+    expect(openingReceiptAt(JSON.stringify({ ...event, agentId: 'foreign' }), 'run', remaining)).toBeUndefined();
+    expect(openingReceiptAt(JSON.stringify({ ...event, agentId: 'second', atEpochMs: 8 }), 'run', remaining)).toBe(8);
     expect(openingReceiptAt(JSON.stringify(event), 'other')).toBeUndefined();
     expect(openingReceiptAt(JSON.stringify({ ...event, replayed: true }), 'run')).toBeUndefined();
     expect(openingReceiptAt(JSON.stringify({ ...event, value: { ...event.value, connection: 'other' } }), 'run')).toBeUndefined();

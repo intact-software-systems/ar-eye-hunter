@@ -42,6 +42,13 @@ export async function stopApiOnRtcTopologyDeliveryHealthFailure(
         options.stopQueueWorkers,
         options.onShutdownStepFailure
     );
+    // Refuse new ticket requests before 1012 prompts reconnects. The HTTP
+    // drain also waits for open sockets, so join it only after closing them.
+    const drained = runShutdownStep(
+        'http',
+        options.shutdownHttp,
+        options.onShutdownStepFailure
+    );
     await runShutdownStep(
         'websockets',
         options.closeWebSockets,
@@ -52,11 +59,7 @@ export async function stopApiOnRtcTopologyDeliveryHealthFailure(
         options.stopBackgroundTasks,
         options.onShutdownStepFailure
     );
-    await runShutdownStep(
-        'http',
-        options.shutdownHttp,
-        options.onShutdownStepFailure
-    );
+    await drained;
 }
 
 async function runShutdownStep(

@@ -54,6 +54,7 @@ import { decodeApiV1WsCapacityLimits } from './decode-api-v1-ws-capacity-limits.
 import { validateApiV1ConfigurationInvariants } from './validate-api-v1-configuration-invariants.ts';
 
 const ALL_INTERFACES_HOSTNAME = '0.0.0.0';
+const MAX_TIMER_DELAY_MS = 2_147_483_647;
 
 export type { DecodeApiV1ConfigurationInput } from './decode-api-v1-configuration-source.ts';
 
@@ -210,7 +211,10 @@ function decodeDatabase(
         'database.pubSub',
         ['postgres', 'local', 'disabled'] as const
     );
-    const applicationPool = decodeDatabasePool(decoder, 'database.applicationPool');
+    const applicationPool = {
+        ...decodeDatabasePool(decoder, 'database.applicationPool'),
+        statementTimeoutMs: decoder.integer('database.applicationPool.statementTimeoutMs', 0, 2_147_483_647)
+    };
     const listenerPool = decodeDatabasePool(decoder, 'database.listenerPool');
 
     if (mode === 'postgres') {
@@ -227,7 +231,7 @@ function decodeDatabase(
 interface DatabaseConfigurationSources {
     readonly schemaInitialization: 'auto' | 'disabled';
     readonly pubSub: 'postgres' | 'local' | 'disabled';
-    readonly applicationPool: ApiV1DatabasePoolConfiguration;
+    readonly applicationPool: ApiV1DatabaseConfiguration['applicationPool'];
     readonly listenerPool: ApiV1DatabasePoolConfiguration;
 }
 
@@ -511,7 +515,7 @@ function decodeTopologyDelivery(decoder: ApiV1ConfigurationValueDecoder): ApiV1T
             'topology.delivery.heartbeatIntervalMs',
             1
         ),
-        leaseDurationMs: decoder.integer('topology.delivery.leaseDurationMs', 2),
+        leaseDurationMs: decoder.integer('topology.delivery.leaseDurationMs', 2, MAX_TIMER_DELAY_MS),
         antiEntropyIntervalMs: decoder.integer(
             'topology.delivery.antiEntropyIntervalMs',
             1

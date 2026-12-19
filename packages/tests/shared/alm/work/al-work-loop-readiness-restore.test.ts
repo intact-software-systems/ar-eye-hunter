@@ -4,6 +4,7 @@ import { createALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
 import type { ALWorkClaim, ALWorkOutcome } from '@shared/alm/work/al-work-queue-port.ts';
 import { AL_WORK_UNDESCRIBED_COMMIT, type ALWorkCommittedRows } from '@shared/alm/work/al-work-readiness-memory.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { toKeyAsString } from '@shared/queuebox/ResourceEntry.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createManualTimers } from '../../resilience/manual-timers.ts';
@@ -20,6 +21,8 @@ import {
 import { ALWorkBatchTestObserver } from './al-work-batch-test-observer.ts';
 
 const AL_TEST_TYPES: ReadonlySet<string> = new Set(['AL_TEST']);
+/** Half the lease `fakePort` answers: the loop renews its claims this long after it holds them. */
+const HALF_FAKE_LEASE_MS = 5_000;
 
 interface RestoreFixture {
     readonly workLoop: ALWorkLoop;
@@ -42,6 +45,8 @@ interface RestoreFixtureClaimScope {
     readonly commit: () => void;
     readonly claimCommitted: () => void;
     readonly retain: () => Promise<ALWorkOutcome>;
+    /** Runs the renewal of the loop's claims, due half a lease on, which finds every one of them lost. */
+    readonly loseClaims: () => Promise<void>;
 }
 
 interface RestoreFixtureInput {
@@ -101,6 +106,15 @@ const UNCLEAN_BATCHES: readonly UncleanBatchCase[] = [
         }
     },
     {
+        name: 'a claim its renewal found lost after it completed',
+        pageSize: 16,
+        exhaustedRows: [],
+        runClaim: async (_claim, scope) => {
+            await scope.loseClaims();
+            return { status: 'completed' };
+        }
+    },
+    {
         name: 'a commit behind it',
         pageSize: 16,
         exhaustedRows: [],
@@ -122,19 +136,22 @@ function createRestoreFixture(input: RestoreFixtureInput): RestoreFixture {
     const released: string[] = [];
     const probes: ALWorkReadinessProbeDiagnostics[] = [];
     const wakeAtCalls: (number | undefined)[] = [];
+    const timers = createManualTimers(0);
+    let renewalsLose = false;
     const wakeAt = engine.wakeAt.bind(engine);
     vi.spyOn(engine, 'wakeAt').mockImplementation((taskId, readyAtMs) => {
         wakeAtCalls.push(readyAtMs);
         wakeAt(taskId, readyAtMs);
     });
     const workLoop: ALWorkLoop = new ALWorkLoop({
-        timers: createManualTimers(0),
+        timers,
         workerId: 'restore-worker',
         batchObservations: batches.batchObservations,
         port: {
             ...fakePort({ claims: [], onRelease: (claim, outcome) => released.push(`${claim.entry.key.contextId}:${outcome.status}`) }),
             claim: async ({ maxCount }) => pending.splice(0, maxCount),
-            finalizeExhausted: async (maxCount) => exhausted.splice(0, maxCount)
+            finalizeExhausted: async (maxCount) => exhausted.splice(0, maxCount),
+            renewAll: async (leases) => new Map(renewalsLose ? [] : leases.map((lease) => [toKeyAsString(lease.entry.key), lease]))
         },
         queueEngine: engine,
         ownsQueueEngine: false,
@@ -149,7 +166,12 @@ function createRestoreFixture(input: RestoreFixtureInput): RestoreFixture {
                 engine,
                 commit: () => workLoop.committed({ dueByMs: clock.atMs, writtenKeys: [] }),
                 claimCommitted: () => workLoop.claimCommitted(),
-                retain: () => new Promise<ALWorkOutcome>((resolve) => retained.push(resolve))
+                retain: () => new Promise<ALWorkOutcome>((resolve) => retained.push(resolve)),
+                loseClaims: async () => {
+                    renewalsLose = true;
+                    clock.atMs += HALF_FAKE_LEASE_MS;
+                    await timers.advance(HALF_FAKE_LEASE_MS);
+                }
             }),
         diagnostics: (event) => collectProbe(probes, event)
     });

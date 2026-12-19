@@ -21,6 +21,7 @@ import {
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 
 const RETRY_PAGE_SIZE = 16;
+const FAKE_LEASE_MS = 10_000;
 
 export function newWorkEntry(typeId: string, effectId: string): ResourceEntry {
     return toResourceEntryWithKey(
@@ -97,6 +98,7 @@ export function fakePort(input: FakeALWorkPortInput): ALWorkQueuePort {
     let exhausted = (input.finalizeExhausted ?? []).map((effectId) => toFakeALWorkClaim(effectId));
     return {
         workTypes: new Set(['AL_TEST']),
+        leaseMs: FAKE_LEASE_MS,
         retainIfAbsent: async (entry) => entry,
         readPage: async () => ({ entries: [], nextCursor: null }),
         readPages: async (inputs) => inputs.map(() => ({ entries: [], hasMoreEntries: false, expiredBoundDueTsByType: new Map() })),
@@ -112,12 +114,14 @@ export function fakePort(input: FakeALWorkPortInput): ALWorkQueuePort {
                 input.onRelease(release.claim, release.outcome);
             }
         },
+        renewAll: async (leases) => new Map(leases.map((lease) => [toKeyAsString(lease.entry.key), lease])),
         readEntry: async () => undefined
     };
 }
 
+/** A fake claim; the fake port answers each renewal of it as renewed. */
 export function toFakeALWorkClaim(effectId: string): ALWorkClaim {
-    return { entry: newWorkEntry('AL_TEST', effectId), attempts: 0, leaseUntilMs: 0, recovered: false };
+    return { entry: newWorkEntry('AL_TEST', effectId), attempts: 0, leaseUntilMs: Number.MAX_SAFE_INTEGER, recovered: false };
 }
 
 /** The queue key of the fake claim for `effectId`, as a commit names the rows it wrote. */

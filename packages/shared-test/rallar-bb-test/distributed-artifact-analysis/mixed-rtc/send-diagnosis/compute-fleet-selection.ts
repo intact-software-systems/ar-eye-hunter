@@ -75,7 +75,7 @@ export function computeFleetSelection(input: FleetSend): FleetSelectionEvidence 
     ) {
         return { selectedResults, selection: { status: 'missing', room: undefined, omissions } };
     }
-    const snapshot = isJsonObject(selection) ? decodeSelectionRoom(selection, input) : undefined;
+    const snapshot = isJsonObject(selection) ? decodeSelectionRoom(selection, session, targets.peers) : undefined;
     if (!snapshot) {
         return { selectedResults, selection: { status: 'invalid', room: undefined, omissions } };
     }
@@ -136,7 +136,11 @@ function matchesSendObservation({ record, value }: MixedCommand, targets: SendTa
         isNonnegativeNumber(observation.durationMs) && observation.transport === value.transport);
 }
 
-function decodeSelectionRoom(selection: JsonComparisonObject, input: FleetSend): SelectionSnapshot | undefined {
+export function decodeSelectionRoom(
+    selection: JsonComparisonObject,
+    session: string,
+    declared: readonly string[]
+): SelectionSnapshot | undefined {
     const { source, room } = selection;
     if (
         !isClosedRecord(selection, ['source', 'room']) || source === undefined || source === null ||
@@ -145,11 +149,10 @@ function decodeSelectionRoom(selection: JsonComparisonObject, input: FleetSend):
     ) {
         return undefined;
     }
-    const peers = decodeFleetRoomPeers(room, input.session);
+    const peers = decodeFleetRoomPeers(room, session);
     if (!peers) {
         return undefined;
     }
-    const declared = input.targets.peers;
     const summary = toFleetSelectionRoom({
         source,
         state: room.state,

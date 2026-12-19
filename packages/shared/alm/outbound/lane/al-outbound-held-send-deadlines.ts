@@ -88,6 +88,16 @@ export namespace ALOutboundHeldSendDeadlines {
 
     /** `full`: the bound refused the hold, which is then not watched. */
     export type HoldResult = 'held' | 'full' | 'disposed';
+
+    /** One claim's attempt of a work row, from its start until it settles. */
+    export interface Attempt {
+        /**
+         * Ends the attempt, thrown or answered: message work it released `not-ready` or for a retry is watched to its
+         * deadline. A claim that decoded no work answers for the watched row it took. A retained attempt is followed
+         * to its answer; one that rejects is recovered by the work loop later, so its row is watched as a retry.
+         */
+        settle(heldSend: ALOutboundHeldSend | undefined, outcome: ALWorkAttemptResult): void;
+    }
 }
 
 /** A pass that found nothing due: the clock's reading and the delay armed after it. */
@@ -96,9 +106,19 @@ interface ALOutboundHeldSendIdlePass {
     readonly delayMs: number;
 }
 
-/** A watched row under an attempt; `stated` once its message's lapse was stated while the attempt ran. */
+/** The claim an attempt runs under; `replaced` once a newer claim of its row started, which then decides the row. */
+interface ALOutboundHeldSendClaim {
+    readonly workKey: string;
+    replaced: boolean;
+}
+
+/**
+ * A row under an attempt: the watched row it took, if any, and `stated` once that row's message lapse was stated while
+ * the attempt ran.
+ */
 interface ALOutboundHeldSendAttempt {
-    readonly heldSend: ALOutboundHeldSend;
+    readonly claim: ALOutboundHeldSendClaim;
+    readonly heldSend: ALOutboundHeldSend | undefined;
     stated: boolean;
 }
 
@@ -106,15 +126,21 @@ interface ALOutboundHeldSendAttempt {
  * The deadlines of the message work one lane released `not-ready` or for a retry, in memory. A held row whose release
  * lands at or near its deadline is never claimed again, and an expired row is never claimed, so without this watch no
  * owner states its lapse. A watched row stays watched through its next attempt: the watch does not state it while the
- * attempt runs, and an `expired` the attempt itself states gets the diagnostic. A message is stated once, whichever of
- * its copies lapses first, but for the exceptions the outbound README lists: a copy never watched, or one whose
- * attempt outlived its work lease, released after the statement is held anew and stated again. Only a lane whose rows no other process claims may use it: a row another process claimed
- * and sent would be stated expired here too.
+ * attempt runs, and an `expired` the attempt itself states gets the diagnostic. A row whose claim the work loop lost is
+ * watched as any released row is: its next claim takes it, and if none does by its deadline the watch states it. A
+ * message is stated once, whichever of its copies lapses first, but for the exceptions the outbound README lists: a
+ * copy never watched, or one whose attempt outlived its work lease, released after the statement is held anew and
+ * stated again. Only a lane whose rows no other process claims may use it: a row another process claimed and sent
+ * would be stated expired here too. A browser without the Locks API, or whose lock request fails, breaks that: every
+ * tab owns the work (the outbound README states it).
  */
 export class ALOutboundHeldSendDeadlines {
     private readonly input: ALOutboundHeldSendDeadlines.Input;
     private readonly heldSends: BoundedDueSchedule<ALOutboundHeldSend>;
-    /** Watched rows under an attempt, by work key; every claim's settle, thrown or answered, removes its own. */
+    /**
+     * Every row under an attempt, by work key: its latest claim's; every claim's settle, thrown or answered, removes its
+     * own only.
+     */
     private readonly attempts = new Map<string, ALOutboundHeldSendAttempt>();
     private cancelTimer: (() => void) | undefined;
     /** The last pass, when it found nothing due. */
@@ -143,23 +169,27 @@ export class ALOutboundHeldSendDeadlines {
         return scheduled === 'scheduled' ? 'held' : 'full';
     }
 
-    /** A claim took the work row again: while its attempt runs, the attempt decides the row's fate. */
-    startAttempt(workKey: string): void {
-        this.contain(() => {
-            const watched = this.heldSends.take(workKey);
-            if (watched !== undefined) {
-                this.attempts.set(workKey, { heldSend: watched.value, stated: false });
-            }
-        });
-    }
-
     /**
-     * Ends a claim's attempt, thrown or answered: message work it released `not-ready` or for a retry is watched to its
-     * deadline. A claim that decoded no work answers for the watched row it took. A retained attempt is followed to its
-     * answer; one that rejects is recovered by the work loop later, so its row is watched as a retry.
+     * A claim took the work row: while its attempt runs, the attempt decides the row's fate. A newer claim of the row,
+     * which the work loop makes only once it lost the older one, decides it in place of the older.
      */
-    settleAttempt(workKey: string, heldSend: ALOutboundHeldSend | undefined, outcome: ALWorkAttemptResult): void {
-        this.contain(() => this.endAttempt(workKey, heldSend, outcome));
+    startAttempt(workKey: string): ALOutboundHeldSendDeadlines.Attempt {
+        const claim: ALOutboundHeldSendClaim = { workKey, replaced: false };
+        this.contain(() => {
+            const watched = this.heldSends.take(workKey)?.value;
+            // The older claim of the row was lost: its newer claim answers for the watched row it took, and its statement.
+            const current = this.attempts.get(workKey);
+            if (current !== undefined) {
+                current.claim.replaced = true;
+            }
+            const older = watched === undefined ? current : undefined;
+            this.attempts.set(workKey, {
+                claim,
+                heldSend: watched ?? older?.heldSend,
+                stated: older?.stated ?? false
+            });
+        });
+        return { settle: (heldSend, outcome) => this.settleAttempt(claim, heldSend, outcome) };
     }
 
     /** An `expired` the lane states itself, on a claim of a watched row, gets the diagnostic its lapse is owed. */
@@ -181,20 +211,39 @@ export class ALOutboundHeldSendDeadlines {
         this.attempts.clear();
     }
 
-    private endAttempt(workKey: string, heldSend: ALOutboundHeldSend | undefined, outcome: ALWorkAttemptResult): void {
+    private settleAttempt(
+        claim: ALOutboundHeldSendClaim,
+        heldSend: ALOutboundHeldSend | undefined,
+        outcome: ALWorkAttemptResult
+    ): void {
+        this.contain(() => this.endAttempt(claim, heldSend, outcome));
+    }
+
+    private endAttempt(
+        claim: ALOutboundHeldSendClaim,
+        heldSend: ALOutboundHeldSend | undefined,
+        outcome: ALWorkAttemptResult
+    ): void {
         if (outcome.status === 'retained') {
             outcome.settled.then(
-                (settled) => this.settleAttempt(workKey, heldSend, settled),
-                () => this.settleAttempt(workKey, heldSend, { status: 'retry' })
+                (settled) => this.settleAttempt(claim, heldSend, settled),
+                () => this.settleAttempt(claim, heldSend, { status: 'retry' })
             );
             return;
         }
-        const attempt = this.attempts.get(workKey);
-        this.attempts.delete(workKey);
+        if (claim.replaced) {
+            // A newer claim of the row took it once this one was lost, and decides it, whether or not it ended.
+            return;
+        }
+        const attempt = this.attempts.get(claim.workKey);
+        this.attempts.delete(claim.workKey);
         const watched = heldSend ?? attempt?.heldSend;
         if (watched === undefined || attempt?.stated === true) {
             return;
         }
+        // A lost claim's row is watched as any released one is: where only this lane claims it, either its next claim
+        // takes it from the watch, or no claim does, and an expired row is never claimed again. Where the Locks API is
+        // missing or its request fails, every tab owns the work, and another tab's claim can send what this one states.
         if (outcome.status === 'not-ready' || outcome.status === 'retry') {
             this.hold(watched);
         }
@@ -258,7 +307,7 @@ export class ALOutboundHeldSendDeadlines {
     private forgetMessage(msgId: string): ALOutboundHeldSend | undefined {
         let owed = this.heldSends.takeOwned(msgId)[0]?.value;
         for (const attempt of this.attempts.values()) {
-            if (attempt.heldSend.msgId === msgId && !attempt.stated) {
+            if (attempt.heldSend?.msgId === msgId && !attempt.stated) {
                 attempt.stated = true;
                 owed ??= attempt.heldSend;
             }
