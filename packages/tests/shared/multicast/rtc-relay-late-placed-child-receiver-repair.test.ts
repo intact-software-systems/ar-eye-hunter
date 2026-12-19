@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import 'fake-indexeddb/auto';
+import { describe, expect, it, vi } from 'vitest';
 
 import { newALBroadcastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
+import { createDefaultIndexedDbALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 
 import {
     acceptMeshLayout,
@@ -48,20 +51,19 @@ describe('a logically receipted recipient a newer layout places below a relay th
     }, 60_000);
 
     it('gets the origin\'s ack-timeout retry through the relay, and the receipt completes with it confirmed', async () => {
-        const mesh = createLatePlacedUMesh(createOriginSnapshot(LATE_PLACED_U_SESSION_IDS, 4));
-        const sent: TransportCopy[] = [];
-        const message = await send(mesh, createReceiverSend(1, false), sent);
+        await expectAckTimeoutRetryReachesU(createLatePlacedUMesh(createOriginSnapshot(LATE_PLACED_U_SESSION_IDS, 4)));
+    }, 60_000);
 
-        expect(readCarryingEdges(sent, message, WHOLE_EXCHANGE)).toEqual(['a>b', 'b>c']);
-        await placeU(mesh, sent);
-        await exchangeUntilDelivered(mesh, 1, sent);
-
-        expect(mesh.peers.get('u')!.delivered.map((delivered) => delivered.id.msgId)).toEqual([message.id.msgId]);
-        expect(readCarryingEdges(sent, message, WHOLE_EXCHANGE)).toEqual(['a>b', 'b>c', 'b>u']);
-        expect(readCopyCountTo(sent, 'd', [message])).toBe(0);
-        expect(mesh.origin.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([]);
-        expect(mesh.origin.settlements.filter((settlement) => settlement.kind === 'acknowledgement').at(-1))
-            .toMatchObject({ complete: true, confirmedRecipientPeerIds: ['c', 'u'], unconfirmedRecipientPeerIds: [] });
+    it('gets the origin\'s ack-timeout retry through a relay that keeps its inbound rows in IndexedDB', async () => {
+        // fake-indexeddb schedules its requests on `setImmediate`: left real, they complete while the exchange awaits them.
+        const now = Date.now();
+        vi.useRealTimers();
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+        vi.setSystemTime(now);
+        const relayStores = createDefaultIndexedDbALInboundRuntimeStores({ dbName: `relay-b-${crypto.randomUUID()}` });
+        await expectAckTimeoutRetryReachesU(
+            createLatePlacedUMesh(createOriginSnapshot(LATE_PLACED_U_SESSION_IDS, 4), { b: relayStores })
+        );
     }, 60_000);
 
     it(
@@ -86,6 +88,29 @@ describe('a logically receipted recipient a newer layout places below a relay th
         60_000
     );
 });
+
+/**
+ * Sends one unordered receiver message while `u` is unplaced, places `u` below `b`, and expects the origin's one
+ * ack-timeout retry to reach `u` through `b` and the receipt to complete with both recipients confirmed.
+ */
+async function expectAckTimeoutRetryReachesU(mesh: LayoutMesh): Promise<void> {
+    const sent: TransportCopy[] = [];
+    const message = await send(mesh, createReceiverSend(1, false), sent);
+
+    expect(readCarryingEdges(sent, message, WHOLE_EXCHANGE)).toEqual(['a>b', 'b>c']);
+    await placeU(mesh, sent);
+    await exchangeUntilDelivered(mesh, 1, sent);
+
+    expect(mesh.peers.get('u')!.delivered.map((delivered) => delivered.id.msgId)).toEqual([message.id.msgId]);
+    expect(readCarryingEdges(sent, message, WHOLE_EXCHANGE)).toEqual(['a>b', 'b>c', 'b>u']);
+    expect(readCopyCountTo(sent, 'd', [message])).toBe(0);
+    expect(mesh.origin.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([]);
+    expect(mesh.origin.settlements.filter((settlement) => settlement.kind === 'acknowledgement').at(-1))
+        .toMatchObject({ complete: true, confirmedRecipientPeerIds: ['c', 'u'], unconfirmedRecipientPeerIds: [] });
+    // Pin: the relay's second terminal ACK reaches the origin after the receipt completed and changes nothing.
+    expect(readCopyCountTo(sent, 'b', [message])).toBe(2);
+    expect(readRelayTerminalAckOutcomes(mesh, sent, message)).toEqual(['committed', 'rejected']);
+}
 
 async function placeU(mesh: LayoutMesh, sent: TransportCopy[], sessionIds = LATE_PLACED_U_SESSION_IDS): Promise<void> {
     for (const sessionId of sessionIds) {
@@ -116,6 +141,20 @@ async function exchangeUntilDelivered(mesh: LayoutMesh, count: number, sent: Tra
         }
     }
     return deliveredAtMs;
+}
+
+/** The origin's admission outcome of each terminal ACK the relay `b` sent it for `message`, in the order carried. */
+function readRelayTerminalAckOutcomes(mesh: LayoutMesh, sent: readonly TransportCopy[], message: ALMessage): readonly string[] {
+    const terminalAckIds = sent.flatMap((copy) => {
+        const control = copy.fromPeerId === 'b' && copy.toPeerId === 'a' ? parseALControlMessage(copy.message) : undefined;
+        return control?.type === 'ack' && control.payload.ackedMsgId === message.id.msgId &&
+                control.payload.logicalRecipientPeerId === 'b' && control.payload.status === 'subtree-complete'
+            ? [copy.message.id.msgId]
+            : [];
+    });
+    return terminalAckIds.flatMap((controlMsgId) =>
+        mesh.origin.diagnostics.flatMap((event) => event.kind === 'control-admission' && event.msgId === controlMsgId ? [event.outcome] : [])
+    );
 }
 
 function createReceiverSend(seq: number, ordered: boolean): ALMessage {

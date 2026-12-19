@@ -86,19 +86,24 @@ interface ReceivingPeer {
 }
 
 const LEAF_PEER: ReceivingPeer = { planner: planInboundTestMessage, canForward: false, forwardsRetriedCopies: false };
-const RELAY_PEER: ReceivingPeer = {
-    planner: (msg, _source, observations) =>
-        planALMessageHandling(msg, {
-            ...observations,
-            selfPeerId: INBOUND_TEST_SELF_PEER_ID,
-            fromPeerId: INBOUND_TEST_SENDER_PEER_ID,
-            connectedPeerIds: [INBOUND_TEST_SENDER_PEER_ID, ...DOWNSTREAM_PEER_IDS],
-            groupMemberPeerIds: [INBOUND_TEST_SELF_PEER_ID, INBOUND_TEST_SENDER_PEER_ID, ...DOWNSTREAM_PEER_IDS],
-            overlayNeighborPeerIds: DOWNSTREAM_PEER_IDS
-        }),
-    canForward: true,
-    forwardsRetriedCopies: true
-};
+/** A relay over the RTC tree whose accepted layout puts `childPeerIds` below it. */
+function createRelayPeer(childPeerIds: readonly string[]): ReceivingPeer {
+    return {
+        planner: (msg, _source, observations) =>
+            planALMessageHandling(msg, {
+                ...observations,
+                selfPeerId: INBOUND_TEST_SELF_PEER_ID,
+                fromPeerId: INBOUND_TEST_SENDER_PEER_ID,
+                connectedPeerIds: [INBOUND_TEST_SENDER_PEER_ID, ...childPeerIds],
+                groupMemberPeerIds: [INBOUND_TEST_SELF_PEER_ID, INBOUND_TEST_SENDER_PEER_ID, ...childPeerIds],
+                overlayNeighborPeerIds: [...childPeerIds]
+            }),
+        canForward: true,
+        forwardsRetriedCopies: true
+    };
+}
+
+const RELAY_PEER = createRelayPeer(DOWNSTREAM_PEER_IDS);
 
 /** A frozen leaf of the sender's room, planning every copy as the room authorizes it. */
 const FROZEN_LEAF_PEER: ReceivingPeer = {
@@ -1442,5 +1447,84 @@ describe('a relay re-forwarding what its children signed on a retried copy', () 
         await commitChildControl(admissionStore, forgeries[limit - 1]!);
         const afterEviction = await commitRetriedCopy(admissionStore, msg);
         expect(toSentControlsNaming(afterEviction, victim)).toEqual(forgeries.slice(0, reforwardBudget).map(toReforwarded));
+    });
+});
+
+/** A recipient of the frozen audience that a layout accepted after the relay's first admission places below it. */
+const LATE_PLACED_PEER_ID = 'late-placed';
+
+describe('a receiver relay row complete before a newer layout placed a frozen recipient below the relay (D1126)', () => {
+    const msg: ALMessage = {
+        ...createRelayedMessage('late-placed'),
+        targets: { mode: 'multicast', groupRef: ROOM, recipientPeerIds: [...DOWNSTREAM_PEER_IDS, LATE_PLACED_PEER_ID], snapshotVersion: 1 }
+    };
+    const placed = createRelayPeer([...DOWNSTREAM_PEER_IDS, LATE_PLACED_PEER_ID]);
+    // The RTC lane plans a room copy without its sender's next-hop hints (`web-rtc-overlay-multicast-manager.ts`).
+    const PLACED_RELAY_PEER: ReceivingPeer = {
+        ...placed,
+        planner: (copy, source, observations) =>
+            placed.planner({ ...copy, forwarding: { ...copy.forwarding, nextHopPeerIds: undefined } }, source, observations)
+    };
+
+    function toChildAck(childPeerId: string, carrier: ALDeliveryCarrier) {
+        return {
+            type: 'ack',
+            payload: toTestALAckPayload({
+                ackedMsgId: msg.id.msgId,
+                fromPeerId: childPeerId,
+                toPeerId: INBOUND_TEST_SELF_PEER_ID,
+                originPeerId: INBOUND_TEST_SENDER_PEER_ID,
+                carrier
+            })
+        } as const;
+    }
+
+    /** The relay's first admission over its first layout's children, then each child's ACK, so the row is complete. */
+    async function createCompleteRelayRow(carrier: ALDeliveryCarrier): Promise<ALInboundAdmissionStore> {
+        const { admissionStore } = createDefaultInMemoryALInboundRuntimeStores();
+        const first = await computeArrival(admissionStore, msg, { peer: RELAY_PEER, carrier });
+        expect(await admissionStore.commitBundle(first)).toBe('committed');
+        for (const childPeerId of DOWNSTREAM_PEER_IDS) {
+            await commitChildControl(admissionStore, toChildAck(childPeerId, carrier));
+        }
+        return admissionStore;
+    }
+
+    function toWrittenKinds(bundle: ALInboundCommitBundle): readonly string[] {
+        return [...bundle.mutations.map((mutation) => mutation.kind), ...bundle.durableEffects.map((effect) => effect.payload.kind)];
+    }
+
+    // Pin, green before and after: the WS lane forwards no retried copy, so its read names no retried next hop.
+    it('pin: on a lane that forwards no retried copy, answers the parent from the complete row alone, writing no row and forwarding nothing', async () => {
+        const store = await createCompleteRelayRow('ws');
+        const lane = { ...PLACED_RELAY_PEER, forwardsRetriedCopies: false };
+
+        const bundle = await computeArrival(store, toRetriedHopCopy(msg), { peer: lane, carrier: 'ws' });
+
+        expect(toWrittenKinds(bundle)).not.toEqual(expect.arrayContaining(['set-control-pending']));
+        expect(toWrittenKinds(bundle)).not.toEqual(expect.arrayContaining(['set-control-owners']));
+        expect(toWrittenKinds(bundle)).not.toEqual(expect.arrayContaining(['forward-message']));
+        // Each child's stored ACK again, then the relay's terminal ACK.
+        expect(toRepeatedAcks(bundle).map((ack) => ack.status)).toEqual(['delivered', 'delivered', 'subtree-complete']);
+    });
+
+    it('widens the row to the hop the newer layout names on the parent\'s retried copy, forwards the copy to it, and admits its ACK', async () => {
+        const store = await createCompleteRelayRow('rtc');
+
+        const retried = await computeArrival(store, toRetriedHopCopy(msg), { peer: PLACED_RELAY_PEER, carrier: 'rtc' });
+
+        const widened = retried.mutations.flatMap((mutation) =>
+            mutation.kind === 'set-control-pending' && mutation.value.kind === 'pending' ? [mutation.value.value.expectedFromPeerIds] : []
+        );
+        expect(widened).toEqual([[...DOWNSTREAM_PEER_IDS, LATE_PLACED_PEER_ID]]);
+        expect(retried.durableEffects.flatMap((effect) => effect.payload.kind === 'forward-message' ? [effect.payload.retryPeerIds] : []))
+            .toEqual([[LATE_PLACED_PEER_ID]]);
+        // Each child's stored ACK again, and no terminal ACK while the row waits on the late-placed hop.
+        expect(toRepeatedAcks(retried).map((ack) => ack.status)).toEqual(['delivered', 'delivered']);
+        expect(validateALInboundCommitBundle(retried, store.namespace).left).toBeUndefined();
+        expect(await store.commitBundle(retried)).toBe('committed');
+        const answered = await commitChildControl(store, toChildAck(LATE_PLACED_PEER_ID, 'rtc'));
+        // The late-placed child's ACK forwarded up, then the relay's terminal ACK.
+        expect(toRepeatedAcks(answered).map((ack) => ack.status)).toEqual(['delivered', 'subtree-complete']);
     });
 });

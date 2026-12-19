@@ -2,6 +2,7 @@ import { expect, vi } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
+import type { ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
@@ -36,6 +37,8 @@ export interface LayoutMeshInput {
     openEdgePeerIds(sessionId: string): readonly string[];
     /** Every copy one exchange may carry before the test fails: a loop that does not stop exceeds it. */
     readonly copyBudget: number;
+    /** The durable inbound pair of each relay session it names; absent, every relay keeps an in-memory pair. */
+    readonly inboundStoresBySessionId?: Readonly<Record<string, ALInboundRuntimeStores>>;
 }
 
 export interface LayoutMesh {
@@ -101,7 +104,8 @@ export function createLayoutMesh(input: LayoutMeshInput): LayoutMesh {
     for (const sessionId of input.sessionIds.filter((peerId) => peerId !== 'a')) {
         const neighbourPeerIds = input.openEdgePeerIds(sessionId);
         const initialOverlay = createOriginOverlay(initialTree[sessionId] ?? [], initialTree);
-        peers.set(sessionId, createRtcRelayOverlayFixture({ selfPeerId: sessionId, snapshot, neighbourPeerIds, initialOverlay }));
+        const inboundStores = input.inboundStoresBySessionId?.[sessionId];
+        peers.set(sessionId, createRtcRelayOverlayFixture({ selfPeerId: sessionId, snapshot, neighbourPeerIds, initialOverlay, inboundStores }));
         edges.set(sessionId, neighbourPeerIds);
     }
     return { snapshot, origin, peers, edges, carriedCounts: new Map(), copyBudget: input.copyBudget };
@@ -205,13 +209,17 @@ export const U_BELOW_B: SessionNextHops = { a: ['b'], b: ['a', 'c', 'd', 'u'], c
 export const LATE_PLACED_U_SESSION_IDS = ['a', 'b', 'c', 'd', 'u'];
 
 /** The mesh of `snapshot` on `UNPLACED_U`, with every edge of `U_BELOW_B` open too. */
-export function createLatePlacedUMesh(snapshot: GroupSnapshot): LayoutMesh {
+export function createLatePlacedUMesh(
+    snapshot: GroupSnapshot,
+    inboundStoresBySessionId?: LayoutMeshInput['inboundStoresBySessionId']
+): LayoutMesh {
     return createLayoutMesh({
         snapshot,
         initialTree: UNPLACED_U,
         sessionIds: LATE_PLACED_U_SESSION_IDS,
         openEdgePeerIds: (sessionId) => toOpenEdgePeerIds(sessionId, [UNPLACED_U, U_BELOW_B]),
-        copyBudget: 400
+        copyBudget: 400,
+        inboundStoresBySessionId
     });
 }
 
