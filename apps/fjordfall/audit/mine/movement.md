@@ -45,3 +45,26 @@ clipped text on Watch demo. Buttons now wrap at their natural widths.
 Both WebKit checks passed, including the 320 px controls and a released
 Rippling swimmer after an offline restart. Older builds may reject the
 new personality in a saved world.
+
+## Same route, different weight · 3B, 3D and 4A
+
+Open Animate → Walk, Crawl, Drive or Fly. Use Ride feel to compare Gentle,
+Bouncy, Heavy, Sneaky, Silly and Graceful. The practice run starts again
+when its model changes. Steady removes the setting. Keep for later writes
+the chosen feel to the original. A launch uses it on the new copy.
+
+Each pose takes the accepted travel speed and a fraction of the body's
+acceleration. The body lifts, settles or sways above the existing support
+frame. Leg contact remains in the distance-based foot solver. A wheel kit
+has zero extra clearance, so lowering the whole chassis would sink it into
+the road. A loaded crane compresses the body vertically by 6% with wheels
+and hoist in place. Releasing restores the original height. This is a
+visual cue for a suspended load, independent of the payload's mass.
+
+On one identical route the six requested styles initially gave one trace
+and the loaded chassis had the same height as the empty one. The revised
+27 travel checks distinguish all six in flight and on the ground. They
+also check or retain coverage of quiet poses, landing, contact and banking.
+Sixteen WebKit journeys passed including a new flight comparison that
+exports Graceful and leaves physics unset. The five new values require a
+reader that recognises them. No feedback from unaided makers is available.

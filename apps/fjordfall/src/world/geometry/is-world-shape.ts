@@ -1,7 +1,7 @@
 import Ajv from 'ajv';
 
 import { abilities } from '../../abilities/ability.ts';
-import { gaits } from '../../abilities/travel-design.ts';
+import { gaits, rideFeels } from '../../abilities/travel-design.ts';
 import { worldEffects } from '../../abilities/world-effect.ts';
 import { AREA, MAX_DEPTH } from '../../drawing/extrusion.ts';
 import { eyeSettings, eyeStyles, faceDetails, faceStepLimit } from '../../drawing/face-details.ts';
@@ -195,7 +195,7 @@ export const worldObject = record({
     scale: { type: 'number', minimum: .5, maximum: 2 },
     height: { type: 'number', minimum: -32, maximum: 64 },
     pilotFit: record({ side: { enum: ['Auto', 'Left', 'Centre', 'Right'] }, grip: { enum: ['Auto', 'Low', 'High'] } }),
-    rideFeel: { enum: ['Light', 'Heavy'] },
+    rideFeel: { enum: rideFeels },
     travelDesign: {
         anyOf: [
             record({

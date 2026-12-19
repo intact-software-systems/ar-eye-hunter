@@ -67,7 +67,7 @@ export class CreationMesh {
         tool?: PartTool
     ) {
         this.item = item;
-        if (item.rideFeel && item.abilities?.enabled.includes('Drive')) {
+        if (item.rideFeel && item.abilities?.enabled.some((ability) => ability === 'Drive' || ability === 'Fly')) {
             this.balance = new RideBalance(item.rideFeel);
         }
         this.root.scale.setScalar(item.scale ?? 1);
@@ -108,8 +108,15 @@ export class CreationMesh {
             this.growth = CompanionGrowth.attach(item.growth, volume, this.pieces);
         }
         this.face = mounts.face;
+        this.travel = this.mountTravel(model, volume);
+        if (item.abilities?.rideable) {
+            this.deckHeight = this.bodyHeight + (this.travel?.clearance ?? 0) * this.root.scale.y;
+        }
+    }
+    private mountTravel(model: THREE.Group, volume: ReturnType<typeof computeVolume>) {
+        const { item, tool } = this;
         if (item.travelDesign && this.pieces.length && !tool?.isolate) {
-            this.travel = new MountedTravelParts(
+            const travel = new MountedTravelParts(
                 {
                     forward: item.forward,
                     scale: this.root.scale.x,
@@ -118,11 +125,9 @@ export class CreationMesh {
                 volume,
                 this.pieces
             );
-            model.position.y += this.travel.clearance;
-            model.add(this.travel.root);
-        }
-        if (item.abilities?.rideable) {
-            this.deckHeight = (computeSize(volume).height + (this.travel?.clearance ?? 0)) * this.root.scale.y;
+            model.position.y += travel.clearance;
+            model.add(travel.root);
+            return travel;
         }
     }
     private showRange(visible: boolean) {
@@ -190,10 +195,14 @@ export class CreationMesh {
         const motion = pieceMotion({ pose, tick, reduced, wave: this.wave, light: this.item.light });
         const live = motion.whole(this.whole);
         transform(this.motion, this.pivot, this.arrival.sample(live, tick, reduced));
-        if (reduced || pose.travel?.flying) {
+        if (reduced) {
             this.balance?.reset();
         }
-        const lean = reduced || pose.travel?.flying ? undefined : this.balance?.sample(pose, tick);
+        const lean = reduced ? undefined : this.balance?.sample(pose, tick);
+        // Wheels sit directly on the floor. Compress the sprung body towards the
+        // axle while a load is hanging, never lower the vehicle through the road.
+        const loaded = pose.hoist && this.item.travelDesign?.wheels && !pose.travel?.flying;
+        const suspension = Math.max(-.2 * (this.travel?.clearance ?? 0), this.balance?.rise ?? 0);
         for (const piece of this.pieces) {
             motion.apply(piece);
             if (piece.wheelRadius && pose.travel) {
@@ -201,9 +210,16 @@ export class CreationMesh {
                     ? 0
                     : pose.travel.metres / piece.wheelRadius * (piece.part?.clip?.reverse ? -1 : 1);
             }
-            else if (lean) {
-                piece.surface.mesh.position.applyQuaternion(lean);
-                piece.surface.mesh.quaternion.premultiply(lean);
+            else {
+                if (lean) {
+                    piece.surface.mesh.position.applyQuaternion(lean);
+                    piece.surface.mesh.quaternion.premultiply(lean);
+                }
+                if (loaded) {
+                    piece.surface.mesh.position.y *= .94;
+                    piece.surface.mesh.scale.y *= .94;
+                }
+                piece.surface.mesh.position.y += suspension;
             }
         }
         this.face?.pose();
@@ -212,17 +228,23 @@ export class CreationMesh {
         const depth = reduced || pose.swimTicks === undefined ? 0 : Math.max(0, -pose.y - this.bodyHeight);
         this.fin?.pose(reduced ? 0 : pose.swimTicks ?? 0, turn, depth);
         this.travel?.pose({ travel: pose.travel, tick, reduced, turn, terrain });
-        if (pose.travel?.cart) {
+        this.showTrailer(pose.travel?.cart, reduced);
+        this.showParcel(pose.parcel);
+    }
+    private showTrailer(cart: NonNullable<SoloFrame['poses'][number]['travel']>['cart'], reduced: boolean) {
+        if (cart) {
             const trailer = this.trailer ??= new CartTrailer(this.item);
             if (!trailer.root.parent) {
                 this.root.add(trailer.root);
             }
-            trailer.pose(pose.travel.cart, reduced);
+            trailer.pose(cart, reduced);
         }
         else {
             this.trailer?.root.removeFromParent();
         }
-        if (pose.parcel) {
+    }
+    private showParcel(state: SoloFrame['poses'][number]['parcel']) {
+        if (state) {
             const { bounds, base } = creationFit(this.root);
             const parcel = this.parcel ??= createPostParcel();
             if (!parcel.parent) {
@@ -230,7 +252,7 @@ export class CreationMesh {
             }
             const unit = 1 / (this.item.scale ?? 1);
             parcel.scale.setScalar(unit);
-            if (pose.parcel === 'Carrying') {
+            if (state === 'Carrying') {
                 parcel.position.set(base.x, bounds.max.y + .04 * unit, base.z);
             }
             else {

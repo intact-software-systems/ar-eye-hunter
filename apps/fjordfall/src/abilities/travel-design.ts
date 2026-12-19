@@ -8,6 +8,7 @@ import { defaults, setAbility } from './ability.ts';
 import { applyRecipe } from './recipes/motion-recipe.ts';
 import { travelParts } from './travel-parts.ts';
 
+export const rideFeels = ['Light', 'Gentle', 'Bouncy', 'Heavy', 'Sneaky', 'Silly', 'Graceful'] as const;
 export const gaits = ['Walk', 'Crawl'] as const;
 export type Gait = typeof gaits[number];
 

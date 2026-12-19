@@ -23,6 +23,7 @@ import {
     faceVehicle,
     proposeGait,
     proposeTravel,
+    rideFeels,
     travelPairs,
     wingsAndWheels,
     withGait,
@@ -110,11 +111,7 @@ function useTravelDraft({ studio, source, name, back, cancel }: TravelWorkshopPr
     return { view, original, model, change, keep, error, stale, busy, locked };
 }
 
-export function TravelWorkshop(props: TravelWorkshopProps) {
-    const { studio, name, back, cancel } = props;
-    const { view, original, model, change, keep, error, stale, busy, locked } = useTravelDraft(props);
-    const [launching, launch] = useState(false);
-    const [marking, mark] = useState(false);
+function usePaintedKit({ studio, name }: TravelWorkshopProps, { model, original }: ReturnType<typeof useTravelDraft>) {
     const [painting, recordPainting] = useState<PaintedMotion>();
     const kit = painting?.item;
     const [extra, showExtra] = useState(false);
@@ -141,19 +138,39 @@ export function TravelWorkshop(props: TravelWorkshopProps) {
             return { proposal, painted };
         }
     }, [name, fitted, painting, suggestion]);
+    return { painting, recordPainting, kit, extra, showExtra, comparison };
+}
+
+function reviseRide(item: WorldObject, changes: Pick<WorldObject, 'pilotFit'> | Pick<WorldObject, 'rideFeel'>) {
+    const updated = { ...item, ...changes };
+    if ('rideFeel' in changes && !changes.rideFeel) {
+        const { rideFeel, ...steady } = updated;
+        return steady;
+    }
+    return updated;
+}
+function useTravelEditor(props: TravelWorkshopProps) {
+    const { studio, cancel } = props;
+    const draft = useTravelDraft(props);
+    const { model, change } = draft;
+    const kitState = usePaintedKit(props, draft);
+    const { painting, recordPainting } = kitState;
+    const [launching, launch] = useState(false);
+    const [marking, mark] = useState(false);
     function changeKit(next: WorldObject) {
         change(next);
         if (painting) {
             recordPainting({ ...painting, item: next, forward: next.forward });
         }
     }
-    function fit(pilotFit: NonNullable<WorldObject['pilotFit']>) {
+    function revise(changes: Pick<WorldObject, 'pilotFit'> | Pick<WorldObject, 'rideFeel'>) {
         if (typeof model === 'string') {
             return;
         }
-        change({ ...model, pilotFit });
+
+        change(reviseRide(model, changes));
         if (painting) {
-            recordPainting({ ...painting, item: { ...painting.item, pilotFit } });
+            recordPainting({ ...painting, item: reviseRide(painting.item, changes) });
         }
     }
     function face(forward: number) {
@@ -178,6 +195,34 @@ export function TravelWorkshop(props: TravelWorkshopProps) {
         remember();
         launch(true);
     }
+    return {
+        ...draft,
+        ...kitState,
+        changeKit,
+        revise,
+        face,
+        launching,
+        launch,
+        marking,
+        mark,
+        button,
+        testCart,
+        chooseWorld
+    };
+}
+interface PreviewProps {
+    readonly editor: ReturnType<typeof useTravelEditor>;
+    readonly model: WorldObject;
+    readonly name: TravelWorkshopProps['name'];
+    readonly physics: boolean;
+}
+
+export function TravelWorkshop(props: TravelWorkshopProps) {
+    const { studio, name, back, cancel } = props;
+    const editor = useTravelEditor(props);
+    const { view, original, launch, launching, model } = editor;
+    const { kit, mark, marking, painting } = editor;
+    const { recordPainting, showExtra, change } = editor;
     if (marking && typeof model !== 'string') {
         return (
             <PaintedJoints
@@ -220,127 +265,164 @@ export function TravelWorkshop(props: TravelWorkshopProps) {
                 )}
             {typeof model === 'string'
                 ? <p role="alert">{model}</p>
-                : (
-                    <div className="recipe-editor" data-compare={!!comparison || !back}>
-                        <MotionPreview
-                            key={name}
-                            steerable
-                            studio={studio}
-                            item={model}
-                            choice={name === 'Fly' ? 'Fly' : 'Drive'}
-                            label={name + ' preview'}
-                        />
-                        <div className="recipe-fields">
-                            {name === 'Drive' && (
-                                <>
-                                    <div className="drive-heading">
-                                        <Thumbnail item={original} fit />
-                                        <Nose forward={model.forward} face={face} />
-                                    </div>
-                                    {comparison && (
-                                        <div className="row" role="group" aria-label="Compare wheels">
-                                            <button
-                                                aria-pressed={!!kit && !extra}
-                                                onClick={() => {
-                                                    recordPainting(comparison.proposal);
-                                                    showExtra(false);
-                                                    change(comparison.painted);
-                                                }}
-                                            >
-                                                Painted wheels
-                                            </button>
-                                            <button
-                                                aria-pressed={!kit || extra}
-                                                onClick={() => {
-                                                    showExtra(true);
-                                                    change(comparison.proposal.item);
-                                                }}
-                                            >
-                                                Extra wheels
-                                            </button>
-                                        </div>
-                                    )}
-                                </>
-                            )}
-                            <button onClick={() => mark(true)}>
-                                {kit && !extra ? 'Move joints' : comparison
-                                    ? 'Mark wheel centres'
-                                    : 'Use painted ' +
-                                        (name === 'Fly' ? 'wings' : name === 'Drive' ? 'wheels' : 'legs')}
-                            </button>
-                            {kit && !extra
-                                ? (
-                                    <>
-                                        <small>Your painted parts loop as editable animations.</small>
-                                        {!comparison && (
-                                            <button
-                                                onClick={() => {
-                                                    change(kit);
-                                                    recordPainting(undefined);
-                                                }}
-                                            >
-                                                Use kit instead
-                                            </button>
-                                        )}
-                                    </>
-                                )
-                                : <TravelTools {...{ original, name, model }} change={changeKit} physics={!!back} />}
-                            {back && (
-                                <details className="travel-physics">
-                                    <summary>Rider</summary>
-                                    <label>
-                                        Seat
-                                        <select
-                                            value={model.pilotFit?.side ?? 'Auto'}
-                                            onChange={(event) => {
-                                                const side = event.target.value;
-                                                if (
-                                                    side === 'Auto' || side === 'Left' || side === 'Centre' ||
-                                                    side === 'Right'
-                                                ) {
-                                                    fit({ side, grip: model.pilotFit?.grip ?? 'Auto' });
-                                                }
-                                            }}
-                                        >
-                                            <option>Auto</option>
-                                            <option>Left</option>
-                                            <option>Centre</option>
-                                            <option>Right</option>
-                                        </select>
-                                    </label>
-                                    <label>
-                                        Grip height
-                                        <select
-                                            value={model.pilotFit?.grip ?? 'Auto'}
-                                            onChange={(event) => {
-                                                const grip = event.target.value;
-                                                if (grip === 'Auto' || grip === 'Low' || grip === 'High') {
-                                                    fit({ side: model.pilotFit?.side ?? 'Auto', grip });
-                                                }
-                                            }}
-                                        >
-                                            <option>Auto</option>
-                                            <option>Low</option>
-                                            <option>High</option>
-                                        </select>
-                                    </label>
-                                </details>
-                            )}
-                            {(stale || error) && (
-                                <small role="alert">{stale ? 'Drawing changed. Reopen the preview.' : error}</small>
-                            )}
-                            <TravelActions
-                                {...{ name, busy, locked, keep }}
-                                testCart={name === 'Drive' && model.travelDesign?.wheels?.springs
-                                    ? testCart
-                                    : undefined}
-                                worldButton={button}
-                                chooseWorld={back ? chooseWorld : undefined}
-                            />
-                        </div>
-                    </div>
-                )}
+                : <RidePreview editor={editor} model={model} name={name} physics={!!back} studio={studio} />}
         </>
+    );
+}
+function RidePreview(props: PreviewProps & { readonly studio: Studio; }) {
+    const { name, model, studio, editor, physics } = props;
+    const { comparison, busy, locked, keep, button, chooseWorld, testCart, error, stale, revise } = editor;
+    return (
+        <div className="recipe-editor" data-compare={!!comparison || !physics}>
+            <MotionPreview
+                key={name}
+                steerable
+                studio={studio}
+                item={model}
+                choice={name === 'Fly' ? 'Fly' : 'Drive'}
+                label={name + ' preview'}
+            />
+            <div className="recipe-fields">
+                {physics && (
+                    <label>
+                        Ride feel
+                        <select
+                            value={model.rideFeel ?? 'Steady'}
+                            onChange={(event) =>
+                                revise({ rideFeel: rideFeels.find((feel) => feel === event.target.value) })}
+                        >
+                            <option>Steady</option>
+                            {rideFeels.map((feel) => <option key={feel}>{feel}</option>)}
+                        </select>
+                    </label>
+                )}
+                {name === 'Drive' && <WheelChoice {...props} />}
+                <JointChoice {...props} />
+                {physics && <Rider model={model} fit={(pilotFit) => revise({ pilotFit })} />}
+                {(stale || error) && (
+                    <small role="alert">{stale ? 'Drawing changed. Reopen the preview.' : error}</small>
+                )}
+                <TravelActions
+                    {...{ name, busy, locked, keep }}
+                    testCart={name === 'Drive' && model.travelDesign?.wheels?.springs
+                        ? testCart
+                        : undefined}
+                    worldButton={button}
+                    chooseWorld={physics ? chooseWorld : undefined}
+                />
+            </div>
+        </div>
+    );
+}
+function WheelChoice({ model, editor }: PreviewProps) {
+    const { original, face, comparison, kit, extra, showExtra, change, recordPainting } = editor;
+    return (
+        <>
+            <div className="drive-heading">
+                <Thumbnail item={original} fit />
+                <Nose forward={model.forward} face={face} />
+            </div>
+            {comparison && (
+                <div className="row" role="group" aria-label="Compare wheels">
+                    <button
+                        aria-pressed={!!kit && !extra}
+                        onClick={() => {
+                            recordPainting(comparison.proposal);
+                            showExtra(false);
+                            change(comparison.painted);
+                        }}
+                    >
+                        Painted wheels
+                    </button>
+                    <button
+                        aria-pressed={!kit || extra}
+                        onClick={() => {
+                            showExtra(true);
+                            change(comparison.proposal.item);
+                        }}
+                    >
+                        Extra wheels
+                    </button>
+                </div>
+            )}
+        </>
+    );
+}
+function JointChoice({ name, model, editor, physics }: PreviewProps) {
+    const { original, kit, extra, comparison, mark, change, recordPainting, changeKit } = editor;
+    return (
+        <>
+            <button onClick={() => mark(true)}>
+                {kit && !extra ? 'Move joints' : comparison
+                    ? 'Mark wheel centres'
+                    : 'Use painted ' +
+                        (name === 'Fly' ? 'wings' : name === 'Drive' ? 'wheels' : 'legs')}
+            </button>
+            {kit && !extra
+                ? (
+                    <>
+                        <small>Your painted parts loop as editable animations.</small>
+                        {!comparison && (
+                            <button
+                                onClick={() => {
+                                    change(kit);
+                                    recordPainting(undefined);
+                                }}
+                            >
+                                Use kit instead
+                            </button>
+                        )}
+                    </>
+                )
+                : <TravelTools {...{ original, name, model }} change={changeKit} physics={physics} />}
+        </>
+    );
+}
+interface RiderProps {
+    readonly model: WorldObject;
+    readonly fit: (fit: NonNullable<WorldObject['pilotFit']>) => void;
+}
+function Rider({ model, fit }: RiderProps) {
+    return (
+        <details className="travel-physics">
+            <summary>Rider</summary>
+            <label>
+                Seat
+                <select
+                    value={model.pilotFit?.side ?? 'Auto'}
+                    onChange={(event) => {
+                        const side = event.target.value;
+                        if (
+                            side === 'Auto' || side === 'Left' || side === 'Centre' ||
+                            side === 'Right'
+                        ) {
+                            fit({ side, grip: model.pilotFit?.grip ?? 'Auto' });
+                        }
+                    }}
+                >
+                    <option>Auto</option>
+                    <option>Left</option>
+                    <option>Centre</option>
+                    <option>Right</option>
+                </select>
+            </label>
+            <label>
+                Grip height
+                <select
+                    value={model.pilotFit?.grip ?? 'Auto'}
+                    onChange={(event) => {
+                        const grip = event.target.value;
+                        if (grip === 'Auto' || grip === 'Low' || grip === 'High') {
+                            fit({ side: model.pilotFit?.side ?? 'Auto', grip });
+                        }
+                    }}
+                >
+                    <option>Auto</option>
+                    <option>Low</option>
+                    <option>High</option>
+                </select>
+            </label>
+        </details>
     );
 }
 
@@ -403,25 +485,6 @@ function TravelTools({ original, name, model, change, physics }: TravelToolsProp
             {physics && (
                 <details className="travel-physics">
                     <summary>Physics</summary>
-                    {name !== 'Fly' && (
-                        <label>
-                            Ride feel
-                            <select
-                                value={model.rideFeel ?? 'Steady'}
-                                onChange={(event) => {
-                                    const feel = event.target.value;
-                                    const { rideFeel, ...steady } = model;
-                                    change(
-                                        feel === 'Light' || feel === 'Heavy' ? { ...steady, rideFeel: feel } : steady
-                                    );
-                                }}
-                            >
-                                <option>Steady</option>
-                                <option>Light</option>
-                                <option>Heavy</option>
-                            </select>
-                        </label>
-                    )}
                     <PhysicsSliders item={model} change={change} />
                 </details>
             )}

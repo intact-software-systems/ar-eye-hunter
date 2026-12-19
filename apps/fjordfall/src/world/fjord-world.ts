@@ -1,5 +1,5 @@
 import { setAbility, type AbilitySettings } from '../abilities/ability.ts';
-import type { Gait } from '../abilities/travel-design.ts';
+import type { Gait, rideFeels } from '../abilities/travel-design.ts';
 import type { WorldEffect } from '../abilities/world-effect.ts';
 import { createSketch, type Sketch } from '../drawing/extrusion.ts';
 import type { eyeSettings, eyeStyles, faceDetails, FacialFeature, FeaturePosition } from '../drawing/face-details.ts';
@@ -99,7 +99,7 @@ export interface WorldObject extends GroundPoint {
         readonly side: 'Auto' | 'Left' | 'Centre' | 'Right';
         readonly grip: 'Auto' | 'Low' | 'High';
     };
-    readonly rideFeel?: 'Light' | 'Heavy';
+    readonly rideFeel?: typeof rideFeels[number];
     readonly travelDesign?: TravelDesign;
     readonly behavior?: Behavior;
     readonly parts?: readonly ObjectPart[];
