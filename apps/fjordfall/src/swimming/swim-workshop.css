@@ -350,3 +350,10 @@ dialog.swim-workshop[open]:has(.fin-editor) { padding:12px; gap:8px; scroll-padd
     padding: 2px;
     line-height: 1.1;
 }
+
+.swim-workshop .workshop-session > .row:first-child {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    background: var(--ui-panel, #101f2e);
+}

@@ -1102,3 +1102,21 @@ dialog input {
 
 .ability-shortcuts { display: grid; gap: 4px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ability-shortcuts button { padding: 2px; font-size: var(--editor-detail); line-height: 1.15; }
+
+.studio > header > nav:has(.creation-back) {
+    gap: 0;
+    flex-wrap: nowrap;
+}
+.studio > header > nav > .creation-back {
+    color: var(--mint);
+    padding: 0 4px;
+    min-width: 44px;
+}
+@media (max-width: 420px) {
+    .studio > header > nav:has(.creation-back) > button {
+        flex: 1 1 0;
+        padding: 0 2px;
+        font-size: 12px;
+        min-width: 44px;
+    }
+}

@@ -7,6 +7,7 @@ import {
     Undo2
 } from 'lucide-react';
 import { useRef } from 'react';
+import { useCreationBack } from './creation-back.ts';
 
 import { FieldGuide } from '../../drawing/guide/field-guide.tsx';
 import type { useChallenge } from '../../drawing/guide/use-challenge.ts';
@@ -26,6 +27,7 @@ interface StudioHeaderProps {
 }
 
 export function StudioHeader({ studio, audio, challengeState, home, resume }: StudioHeaderProps) {
+    const back = useCreationBack(studio, home);
     const menu = useRef<HTMLDialogElement>(null);
     const { mode, draft } = studio.snapshot();
     const workshop = mode === 'Create' && draft;
@@ -64,6 +66,9 @@ export function StudioHeader({ studio, audio, challengeState, home, resume }: St
                 <EnterWorld studio={studio} audio={audio} resume={resume} />
             </div>
             <nav>
+                {!studio.room && mode !== 'Draw' && (
+                    <button className="creation-back" aria-label="Back one stage" onClick={back}>Back</button>
+                )}
                 <button aria-pressed={mode === 'Draw'} onClick={() => studio.mode('Draw')}>
                     <Pencil />Draw
                 </button>
@@ -74,6 +79,15 @@ export function StudioHeader({ studio, audio, challengeState, home, resume }: St
                 <button aria-pressed={mode === 'Build'} onClick={() => studio.mode('Build')}>
                     <Box />Build
                 </button>
+                {mode === 'Draw' && !studio.room && !studio.snapshot().editing && (
+                    <button
+                        className="paper-place"
+                        aria-label="Place drawing"
+                        onClick={() => studio.beginPlacement('new')}
+                    >
+                        Place
+                    </button>
+                )}
                 <FieldGuide studio={studio} challengeState={challengeState} />
                 {workshop && <button className="try-draft" onClick={tryDraft}>Try it</button>}
                 {studio.room && !studio.room.offline && <QuickMessages room={studio.room} drawing={mode === 'Draw'} />}

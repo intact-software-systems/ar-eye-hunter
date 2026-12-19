@@ -27,3 +27,20 @@ fresh profile. The wide viewport still used touch emulation.
 All six scripts finished in 24.1 seconds combined with two workers.
 Completion includes the failed intent above. No unaided player observations
 or physical device measurements are inferred from these scripts.
+
+## Other starting points
+
+- [Fish and companion journeys](fish.md) compare a hand-drawn fish and the starter.
+- [Shaping, redraw and changing movement](clay.md) include the misleading Move command.
+- [Building](build.md) records the road, underwater chest, bird, house and machine attempts.
+
+## First recovery checks
+
+The 320 × 568 WebKit assertion for a fully visible Back failed on the
+unchanged dialog. Keeping the exit row in view and routing browser Back
+through it restored the movement choices. A second failing journey exposed
+the missing shortcut from paper. Both now pass. Place drawing uses the
+existing volume and placement checks. Back returns to Draw, Build reopens
+the parked preview, and Continue restores it offline. Cancel still discards
+placement. The existing workspace stores the draft and preview. Browser
+history only handles navigation.

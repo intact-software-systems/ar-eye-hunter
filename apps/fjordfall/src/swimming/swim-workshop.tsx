@@ -47,6 +47,8 @@ export interface WorkshopProps {
 }
 
 interface SessionProps extends WorkshopProps {
+    readonly parked: boolean;
+    readonly shape: () => void;
     readonly dialog: React.RefObject<HTMLDialogElement | null>;
     readonly close: () => void;
     readonly recipe: SwimRecipe;
@@ -67,11 +69,13 @@ export function SwimWorkshop(props: WorkshopProps) {
     const dialog = useRef<HTMLDialogElement>(null);
     const editing = !!props.studio.snapshot().editing;
     const [open, setOpen] = useState(false);
+    const [parked, park] = useState(false);
     const [recipe, change] = useState<SwimRecipe>(firstSwim);
     function show() {
         if (!editing) {
             props.audio.cue('Release');
         }
+        park(false);
         setOpen(true);
         dialog.current?.showModal();
     }
@@ -82,7 +86,7 @@ export function SwimWorkshop(props: WorkshopProps) {
                 : (
                     <button
                         className="primary"
-                        aria-label="Bring to life"
+                        aria-label={parked ? 'Place in water' : 'Bring to life'}
                         onClick={(event) => {
                             event.currentTarget.focus();
                             show();
@@ -90,7 +94,8 @@ export function SwimWorkshop(props: WorkshopProps) {
                     >
                         <Waves />
                         <span>
-                            Bring to life<small className="change-move">Change move</small>
+                            {parked ? 'Place in water' : 'Bring to life'}
+                            <small className="change-move">{parked ? 'Resume' : 'Animate'}</small>
                         </span>
                     </button>
                 )}
@@ -103,11 +108,20 @@ export function SwimWorkshop(props: WorkshopProps) {
                         event.preventDefault();
                     }
                 }}
-                onClose={() => setOpen(false)}
+                onClose={() => {
+                    if (!dialog.current?.open) {
+                        setOpen(false);
+                    }
+                }}
             >
-                {open && (
+                {(open || parked) && (
                     <WorkshopSession
                         {...props}
+                        parked={parked}
+                        shape={() => {
+                            park(true);
+                            dialog.current?.close();
+                        }}
                         dialog={dialog}
                         recipe={recipe}
                         change={change}
@@ -200,6 +214,9 @@ function WorkshopSession(props: SessionProps) {
     const { greeting, welcome, finish, replay } = useGreeting(workshop);
     const { studio, source, close, launching, launch, back, recipes, step, area } = workshop;
     useMotionFocus(props.dialog, launching ?? workshop.travel);
+    if (props.parked) {
+        return null;
+    }
     if (workshop.face) {
         return <FaceWorkshop studio={studio} source={source} close={close} back={() => workshop.showFace(false)} />;
     }
@@ -233,13 +250,15 @@ function WorkshopSession(props: SessionProps) {
     return (
         <WorkshopFeedback studio={studio} localAlert={!!workshop.finEdit}>
             <div className="row">
-                <button onClick={back}>Back</button>
+                <button data-creation-back onClick={back}>Back</button>
                 {step === 0 && !recipes && !area && !workshop.finEdit
                     ? (
                         <button className="friend-start" data-motion="Companion" onClick={() => launch('Companion')}>
                             Make a friend
                         </button>
                     )
+                    : step === 3 && !area
+                    ? <button onClick={props.shape}>Back to Shape</button>
                     : <strong>{title}</strong>}
                 <button onClick={close}>Cancel</button>
             </div>
