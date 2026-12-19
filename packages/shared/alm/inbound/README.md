@@ -412,24 +412,25 @@ down).
 The lifetime is read from the row wherever a decision needs it (`resolve-al-session-delivery-end.ts`), and one function
 chooses the reason (`resolveALSessionUndeliveredReason`). A claim made at or after it hands the copy to no one. A copy
 the app may already have is told `delivery-unfinished` where the lane deciding knows it was handed: one whose claim took
-the row over from an ended claim, and one this lane handed before with no delivery recorded, its handler having failed
-or asked for it again, or its completion's writes lost. No row records that a copy was handed (the attempt count also
-counts claims that handed nothing), so the lane remembers it (`ALSessionHandedCopies`): a later claim or look on that
-lane reads it. The memory drops a copy once the track's progress passes it or its record no longer lists it, and keeps
-at most 256 tracks: a copy whose track the cap evicted is told as if this lane had not handed it,
-`held-message-expired` (or `held-message-lost`) where its claim did not take over a lapsed one. Any other claim tells
-`held-message-expired`, or `held-message-lost` with no lifetime, each in the completion it would have written. While a
-claim lasts nothing is told of the copy, another tab hands nothing after it, and the handler's return commits as usual,
-late or not. A handler that returns after its claim ended, or that fails after the lifetime or with its retry due after
-it, has the copy told `delivery-unfinished`; one that fails with its retry due before the lifetime has the copy handed
-again. Told unfinished, the copy after it is delivered; nothing is handed to anyone again and no row ends `FAILED`. A
-tab alone whose handler returned after the copy's rows ended finds nothing to complete: it tells the copy
-`delivery-unfinished` from the same memory, so an app can hear `handled 2` and then `delivery-unfinished 2-2`. That is
-true: the delivery was not recorded in time. A tab that dies holding a copy is told `delivery-unfinished` by another tab
-when its claim ends. The memory is the lane's own: another tab, or this tab after its connection ended (a hidden page
-ends it, and its runtime with it), that claims a copy handed before and not taken over from a claim tells it
-`held-message-expired`: so does another tab that claims, after the lifetime, a copy this tab's handler failed with its
-retry due before the lifetime (`al-session-handed-copy-end.test.ts`). The claim does not read the row's attempt count
+the row over from an ended claim, and one this tab handed its app before, whatever came of it: its handler failed or
+asked for it again, or its completion's writes were lost. No row records that a copy was handed (the attempt count also
+counts claims that handed nothing), so the lanes read the tab's own record of what its app was handed
+(`ALSessionAppHandOvers`, kept in shared-web by `BrowserMessageHandOvers` right before the app's listeners, which also
+runs each message there at most once). It spans the tab's carriers, lanes and connects, and holds the last 4,096
+messages handed: a copy it no longer holds is told as if never handed, `held-message-expired` (or `held-message-lost`)
+where its claim did not take over a lapsed one. Any other claim tells `held-message-expired`, or `held-message-lost`
+with no lifetime, each in the completion it would have written. While a claim lasts nothing is told of the copy,
+another tab hands nothing after it, and the handler's return commits as usual, late or not. A handler that returns
+after its claim ended, or that fails after the lifetime or with its retry due after it, has the copy told
+`delivery-unfinished`; one that fails with its retry due before the lifetime has the copy handed again. Told
+unfinished, the copy after it is delivered; nothing is handed to anyone again and no row ends `FAILED`. A tab alone
+whose handler returned after the copy's rows ended finds nothing to complete: it tells the copy `delivery-unfinished`
+from the same record, so an app can hear `handled 2` and then `delivery-unfinished 2-2`. That is true: the delivery
+was not recorded in time. A tab that dies holding a copy is told `delivery-unfinished` by another tab when its claim
+ends. The record is the tab's own: the same tab connected again tells a copy it handed before unfinished, while another
+tab, or a reload, that claims a copy handed before and not taken over from a claim tells it `held-message-expired`: so
+does another tab that claims, after the lifetime, a copy this tab's handler failed with its retry due before the
+lifetime (`al-session-handed-copy-end.test.ts`). The claim does not read the row's attempt count
 instead, since that count also counts claims that handed nothing (a claim that found the app gone, or a plan or the
 order asking it to wait, retries without handing). Where no tab runs until the copy's rows end, the next one finds the copy gone and tells it
 `held-message-expired` (`held-message-lost` with no lifetime), as a copy no claim held ([limits page](../../../../docs/rallar-alm-limits.md#delivery-and-repeats)). A copy no claim holds when its lifetime ends is told
