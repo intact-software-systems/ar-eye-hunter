@@ -195,6 +195,14 @@ function toSafeTopologyPromotionRecord(record: ApiTimingEnvelope): ApiTimingEnve
     };
 }
 
+function toLoginTimingContext(record: ApiTimingEnvelope): ApiJsonObject {
+    const traceId = decodeALTraceId(record.traceId).right;
+    return {
+        ...(traceId === undefined ? {} : { traceId }),
+        ...(isApiJsonObject(record.details) ? { details: toNumericDetails(record.details, LOGIN_PHASES) } : {})
+    };
+}
+
 function toSafeTimingContext(record: ApiTimingEnvelope): ApiJsonObject {
     const safe: Record<string, ApiJsonValue> = {};
     if (
@@ -204,14 +212,7 @@ function toSafeTimingContext(record: ApiTimingEnvelope): ApiJsonObject {
         safe.httpStatus = record.httpStatus;
     }
     if (record.component === 'auth') {
-        const traceId = decodeALTraceId(record.traceId).right;
-        if (traceId !== undefined) {
-            safe.traceId = traceId;
-        }
-        if (isApiJsonObject(record.details)) {
-            safe.details = toNumericDetails(record.details, LOGIN_PHASES);
-        }
-        return safe;
+        return { ...safe, ...toLoginTimingContext(record) };
     }
     for (const field of IDENTITY_FIELDS) {
         if (isSafeApiTimingIdentity(record[field])) {
