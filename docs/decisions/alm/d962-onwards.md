@@ -5033,11 +5033,17 @@ The question and its options, word for word as put to the maintainer:
     - Built, narrowed to a layout that has an adjacency and no row for a recipient: the routing
       decision in `resolve-al-owned-child-peer-ids.ts` sends a copy only to a neighbour that is a
       recipient or whose subtree holds one, and `toRtcServedRecipientPeerIds` no longer counts an
-      unplaced recipient as served, so a repair copy is filtered the same way. A layout without an
+      unplaced recipient as served, so a repair copy is filtered the same way. Relays forward by the
+      same decision: a relay keeps only the children toward a recipient its adjacency places, and
+      none when it places none; a placed recipient behind it in every layout in force still keeps
+      every neighbour, as before. The origin's missing-recipient retry
+      (`computeMissingRecipientRepair`) no longer copies every completed hop for a recipient the
+      layout does not place: no hop gets a copy for it until a layout places it. A layout without an
       adjacency (test fixtures only; an accepted server layout always carries one) keeps its
       fan-out. A persisted send routed to no neighbour is held by the carrier-gap hold
-      (`to-rtc-unplaced-audience-hold.ts`) and re-planned at dequeue until a layout places a
-      recipient; on a leg with a WS fallback it is handed over, since the origin owns no ready
+      (`resolve-rtc-unplaced-audience-hold.ts`), re-checked at each dequeue, and released once a
+      plan routes it toward some recipient: a layout that places one, or a lane toward a placed
+      one turning ready. On a leg with a WS fallback it is handed over, since the origin owns no ready
       child (`isRtcOriginRouteUnavailable`); a volatile one on a plain `rtc` leg ends
       `unroutable` (`no-route`), as a volatile send at a carrier gap does today.
     - The limit this leaves is stated in the [ALM limits page](../../rallar-alm-limits.md#delivery-and-repeats):
@@ -5051,7 +5057,7 @@ The question and its options, word for word as put to the maintainer:
   `packages/shared/multicast/web-rtc-overlay-missing-recipient-repair.ts`,
   `packages/shared/al-contracts/resolve-al-owned-child-peer-ids.ts`,
   `packages/shared/multicast/dispatch-plan/to-rtc-served-recipient-peer-ids.ts`,
-  `packages/shared/multicast/dispatch-plan/to-rtc-unplaced-audience-hold.ts`,
+  `packages/shared/multicast/dispatch-plan/resolve-rtc-unplaced-audience-hold.ts`,
   `packages/shared/multicast/compute-rtc-origin-hop-acceptance.ts`,
   `packages/tests/shared/multicast/rtc-unplaced-frozen-audience-dispatch.test.ts`,
   `packages/tests/shared/multicast/rtc-repair-frozen-audience.test.ts`,

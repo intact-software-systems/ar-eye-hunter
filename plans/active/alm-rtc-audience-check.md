@@ -149,9 +149,11 @@ replanning; 17 tests change; no current caller affected), "Same, plus WS for the
 "New per-recipient hold". Answer: "Waiting recipient may miss best-effort (Recommended)".
 
 Built in 979f7eb026 (red) and 3313e10910 (fix), narrowed to a layout with an adjacency that has no row for a recipient:
-copies and repairs go only to in-audience neighbours; a layout without an adjacency keeps its fan-out; a persisted send
-routed to none is held at the carrier gap until a layout places a recipient; on `rtc-with-ws-fallback` it is handed to
-WS; a volatile one on a plain `rtc` leg ends `unroutable` (`no-route`). The limit is stated in
+copies and repairs go only to in-audience neighbours, and a relay keeps only the children toward a recipient its
+adjacency places (none when it places none); the origin's missing-recipient retry copies no hop for a recipient the
+layout does not place; a layout without an adjacency keeps its fan-out; a persisted send routed to none is held at the
+carrier gap and re-checked at each dequeue, released once a plan routes it toward some recipient (a layout that places
+one, or a lane toward a placed one turning ready); on `rtc-with-ws-fallback` it is handed to WS; a volatile one on a plain `rtc` leg ends `unroutable` (`no-route`). The limit is stated in
 `docs/rallar-alm-limits.md` ("Open: added by #1207").
 
 ## Likely separate faults, out of this pull request
