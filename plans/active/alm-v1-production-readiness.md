@@ -1983,6 +1983,14 @@ Notes on the rows that need them:
   `checkpoint-recovery`'s refused answer, is proposed.
   Underway on 2026-12-19 on branch `claude/alm-rtc-connection`, beside T1 slice 5b: a red test at the peer-connection
   seam first, then the repair where negotiation is owned.
+  Ruled on 2026-12-19. Asked: a failed local offer (Chromium refused the page's own `setLocalDescription`, or the
+  signal send failed before admission) leaves the peer stranded until the 30 s establishment timeout, which falls
+  after the 30 s readiness wait; who restarts it, and how bounded? Options: "Release the peer at once, under the
+  existing attempt budget (Recommended)"; "Release the peer after one short backoff (e.g. 1 s)"; "Retry
+  setLocalDescription on the same connection (bounded, e.g. 2 tries)"; "Keep the 30 s timeout as the only recovery, or
+  shorten it". Answer, word for word: "I lean towards Option A, but ensure to build evidence for that case." Option A
+  is the first: built test first, with evidence that a fresh connection recovers in Chromium, that the release is
+  safe, and what the attempt budget does for a refusal that always happens.
 - **G3.** #797 says the Postgres integration suite had eight failures on ALM receipt and
   presence-lease paths; #799 covers `native-receiver-receipts`, which the backlog still records
   timing out at 5 s. Both predate the last three weeks of work. Triage them first: close, or fix.
