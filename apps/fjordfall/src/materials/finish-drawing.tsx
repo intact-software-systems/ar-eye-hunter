@@ -14,12 +14,13 @@ const materials = {
     'Painted wood': 'Painted wood',
     Enamel: 'Polished',
     Glass: 'Glass',
-    Metal: 'Metal'
+    Metal: 'Metal',
+    Jelly: 'Jelly'
 } as const;
+const materialOptions = { ...materials, Wild: 'Feathers' } as const;
 const finishes = {
-    ...materials,
+    ...materialOptions,
     Soft: 'Plush',
-    Wild: 'Feathers',
     Wooden: 'Carved wood',
     ...sparkleStyles,
     Mechanical: 'Plates',
@@ -103,7 +104,7 @@ function FinishDialog(props: ShapeDialogProps & FinishProps) {
     const unlocked = useMemo(() => colours.filter((t) => !t.protectedBy && (!ink || ink === t.ink)), [ink, colours]);
     const targets = useMemo(() => {
         // Broad reflections hide small marks. Start on the largest unlocked colour.
-        if (!ink && (choice === 'Glass' || choice === 'Metal')) {
+        if (!ink && (choice === 'Glass' || choice === 'Metal' || choice === 'Jelly')) {
             return unlocked.slice(0, 1);
         }
         if (ink || choice !== 'Magical') {
@@ -221,10 +222,11 @@ function FinishDialog(props: ShapeDialogProps & FinishProps) {
                 <select
                     aria-label="Material finish"
                     disabled={!targets.length}
-                    value={selected && selected in materials ? selected : ''}
-                    onChange={(e) => pick(e.target.value as keyof typeof materials)}
+                    value={selected && selected in materialOptions ? selected : ''}
+                    onChange={(e) => pick(e.target.value as keyof typeof materialOptions)}
                 >
                     <option value="" disabled>Material</option>
+                    <option value="Wild">Feathers</option>
                     {Object.keys(materials).map((name) => <option key={name}>{name}</option>)}
                 </select>
             </div>

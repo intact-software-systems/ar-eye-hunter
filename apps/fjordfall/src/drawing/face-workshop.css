@@ -25,3 +25,4 @@ dialog.swim-workshop:has(.face-workshop) { padding: 12px; width: min(96vw, 850px
         gap: 4px;
     }
 }
+.face-workshop .guide-hint { position:absolute; left:6px; bottom:4px; font-size:12px; padding:3px 6px; background:#102a37d9; color:white; border-radius:8px; pointer-events:none; }

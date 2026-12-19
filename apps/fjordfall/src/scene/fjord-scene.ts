@@ -42,7 +42,7 @@ import {
     snap,
     survey
 } from './editing/stage-editor.ts';
-import { FacePreview } from './face/face-preview.ts';
+import { FacePreview, type ButterflyTarget } from './face/face-preview.ts';
 import { type GraphicsQuality } from './graphics-quality.ts';
 import { hitsVisibleActor } from './hits-visible-actor.ts';
 import { neighbourToy, type Neighbours } from './neighbour-toy.ts';
@@ -175,7 +175,7 @@ export class FjordScene {
     focus(item: WorldObject | undefined) {
         return focus(this.stage, item);
     }
-    startFacePreview(item: WorldObject) {
+    startFacePreview(item: WorldObject, target?: ButterflyTarget) {
         this.stage.facePreview?.dispose();
         this.environment();
         this.stage.playing = true;
@@ -191,7 +191,7 @@ export class FjordScene {
         this.stage.facePreview = preview;
         this.stage.scene.add(preview.visitor);
         return (seconds: number) => {
-            this.stage.playTime = preview.advance(seconds, this.stage.reducedMotion.matches);
+            this.stage.playTime = preview.advance(seconds, this.stage.reducedMotion.matches, target);
             this.stage.draw();
         };
     }

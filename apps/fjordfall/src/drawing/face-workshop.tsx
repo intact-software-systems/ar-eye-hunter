@@ -9,6 +9,7 @@ import {
 
 import { PartColours } from '../abilities/part-colours.tsx';
 import { pipEyes } from '../scene/face/face-expression.ts';
+import type { ButterflyTarget } from '../scene/face/face-preview.ts';
 import type { FjordScene } from '../scene/fjord-scene.ts';
 import { PreviewCanvas } from '../scene/preview-canvas.tsx';
 import type { FaceDesign, WorldObject } from '../world/fjord-world.ts';
@@ -63,7 +64,7 @@ function useFaceSession({ studio, source, close, borrow }: SessionProps) {
     const [picking, pick] = useState(!design);
     const [error, report] = useState('');
     const item = useMemo(() => ({ ...original, faceDesign: design }), [original, design]);
-    const start = useCallback((scene: FjordScene) => scene.startFacePreview(item), [item]);
+
     const view = studio.snapshot();
     const stale = studio.room || view.pending || view.revision ||
         (borrow ? view.mode !== 'Play' : view.mode !== 'Create' || view.draft !== original);
@@ -96,7 +97,7 @@ function useFaceSession({ studio, source, close, borrow }: SessionProps) {
         change,
         picking,
         pick,
-        start,
+        item,
         view,
         stale,
         disabled,
@@ -119,10 +120,47 @@ function useReducedMotion() {
     return reduced;
 }
 
+function useButterflyGuide(item: WorldObject) {
+    const [target, guide] = useState<ButterflyTarget>();
+    const start = useCallback((scene: FjordScene) => scene.startFacePreview(item, target), [item, target]);
+    const instruction = !target
+        ? 'Tap to guide the butterfly'
+        : target.x < -.2
+        ? 'Butterfly left'
+        : target.x > .2
+        ? 'Butterfly right'
+        : 'Butterfly centre';
+    function point(event: React.MouseEvent) {
+        if (!(event.target instanceof HTMLCanvasElement)) {
+            return;
+        }
+        const rect = event.currentTarget.getBoundingClientRect();
+        const axis = (offset: number, extent: number) => Math.min(.89, Math.max(-.89, offset * 2 / extent - 1));
+        const x = axis(event.clientX - rect.left, rect.width);
+        const y = -axis(event.clientY - rect.top, rect.height);
+        guide(target && Math.hypot(target.x - x, target.y - y) < .14 ? undefined : { x, y });
+    }
+    function move(event: React.KeyboardEvent) {
+        if (event.target !== event.currentTarget) {
+            return;
+        }
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+            event.preventDefault();
+            guide({ x: event.key === 'ArrowLeft' ? -.7 : .7, y: .2 });
+        }
+        else if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            guide(undefined);
+        }
+    }
+    return { start, point, move, instruction };
+}
+
 export function FaceWorkshop(props: SessionProps) {
     const { studio, back, close } = props;
     const session = useFaceSession(props);
-    const { design, picking, start, view, stale, error } = session;
+    const { design, picking, item, view, stale, error } = session;
+    const butterfly = useButterflyGuide(item);
     const reduced = useReducedMotion();
     const [paused, pause] = useState(false);
     return (
@@ -132,14 +170,23 @@ export function FaceWorkshop(props: SessionProps) {
                 <strong>Face</strong>
                 <button onClick={close}>Cancel</button>
             </div>
-            <div className="swim-window">
+            <div
+                className="swim-window"
+                role="group"
+                aria-label="Guide butterfly with arrows, Enter to reset"
+                tabIndex={design ? 0 : undefined}
+                onClick={design ? butterfly.point : undefined}
+                onKeyDown={design ? butterfly.move : undefined}
+            >
                 <PreviewCanvas
                     world={view.world}
                     quality={studio.graphics.choice}
                     rate={reduced || paused ? 0 : 1}
-                    start={start}
+                    start={butterfly.start}
                     label="Face preview"
-                />
+                >
+                    {design && <small className="guide-hint" role="status">{butterfly.instruction}</small>}
+                </PreviewCanvas>
             </div>
             <div className="face-options">
                 {picking || !design

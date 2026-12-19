@@ -6,6 +6,11 @@ import { computePreviewBounds, tangent } from '../camera/camera-fit.ts';
 import type { CreationMesh } from '../creations/creation-mesh.ts';
 import { Butterfly } from './butterfly.ts';
 
+export interface ButterflyTarget {
+    readonly x: number;
+    readonly y: number;
+}
+
 export class FacePreview {
     readonly visitor = new Butterfly();
     private readonly entry: CreationMesh;
@@ -47,7 +52,7 @@ export class FacePreview {
         this.visitor.visible = !!face;
     }
 
-    advance(seconds: number, reduced: boolean) {
+    advance(seconds: number, reduced: boolean, target?: ButterflyTarget) {
         if (!reduced) {
             this.seconds += seconds;
         }
@@ -66,6 +71,11 @@ export class FacePreview {
         visitor.position.x += side * Math.min(1.3, halfHeight * camera.aspect * .72);
         visitor.position.y += halfHeight * (.38 + .18 * Math.cos(phase));
         visitor.position.z += size.z * .5 + radius * 4;
+        if (target) {
+            const span = (camera.position.z - visitor.position.z) * tangent;
+            visitor.position.x = center.x + span * camera.aspect * target.x;
+            visitor.position.y = center.y + span * target.y;
+        }
         visitor.scale.setScalar(radius);
         entry.face?.look(visitor.position, tick, reduced);
         return this.seconds;
