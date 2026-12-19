@@ -1425,7 +1425,7 @@ A recipient RTC may already have reached gets no note (late-copy ruling of 2026-
 hand-over stamps `mayHoldPeerIds` on the ended sent row
 ([`computeALOutboundHandOverHolders`](./message-end/compute-al-outbound-hand-over-holders.ts)), every recorded
 recipient served by a send a carrier claimed or sent, or that answered the receipt. A send the page completed unsent
-after its in-memory hand-over mark (`ALOutboundSendControls.recordUnsentHandedOverSend`) or that no carrier claimed
+after its in-memory hand-over mark (`ALOutboundSendControls.recordEndedBeforeEffect`) or that no carrier claimed
 counts for none, and the end commit completes each unclaimed one. The report skips the note for a stamped recipient
 and writes none when the row holds no stamp, so a late RTC copy of the sequence is admitted in order. Left over: a
 recipient RTC reached whose copy is then lost for good stalls as on `main`, until D713's bound or resync.

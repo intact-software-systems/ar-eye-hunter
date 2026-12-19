@@ -1,8 +1,11 @@
 import { decodePersistedALMessageRow } from '../../../al-contracts/al-message-persistence-validation.ts';
-import { NEW_AND_RETRY_STATUSES } from '../../../queuebox/ResourceEntry.ts';
+import { NEW_AND_RETRY_STATUSES, type ResourceEntry } from '../../../queuebox/ResourceEntry.ts';
 import type { ALOutboundPendingAckSnapshot } from '../../al-runtime-state-snapshots.ts';
 import type { ALStoredOutboundMessage } from '../admission/al-outbound-admission-validation.ts';
-import type { ALOutboundStoredSend, ALOutboundStoredSends } from '../admission/read-al-outbound-stored-sends.ts';
+import type {
+    ALOutboundStoredSend,
+    ALOutboundStoredSends
+} from '../admission/sequencing/read-al-outbound-stored-sends.ts';
 import type { ALOutboundEndedSend } from '../admission/sequencing/to-al-outbound-priors-past-superseded.ts';
 
 /** What a hand-over's end of one recorded row read: the row, its sends, and its open receipt. */
@@ -68,7 +71,7 @@ function isServing(send: ALOutboundStoredSend, recipientPeerId: string): boolean
  */
 function isUnclaimedSend(
     send: ALOutboundStoredSend
-): send is Extract<ALOutboundStoredSend, { observed: NonNullable<unknown>; }> {
+): send is Extract<ALOutboundStoredSend, { observed: ResourceEntry; }> {
     return send.observed !== undefined && NEW_AND_RETRY_STATUSES.has(send.observed.status) &&
         send.observed.dequeueAudit.attempts === 0;
 }

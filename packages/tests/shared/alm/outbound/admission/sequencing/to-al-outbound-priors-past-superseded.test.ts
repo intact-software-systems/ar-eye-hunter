@@ -4,7 +4,7 @@ import { newALMulticastMessage, newALRoute, type ALMessage } from '@shared/al-co
 import type { ALOrderingTrackSnapshot } from '@shared/al-contracts/al-runtime.ts';
 import { computeALOrderingObservation, type ALOrderingAcceptance } from '@shared/alm/compute-al-ordering-observation.ts';
 import type { ALStoredOutboundMessage } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
-import type { ALOutboundStoredSend } from '@shared/alm/outbound/admission/read-al-outbound-stored-sends.ts';
+import type { ALOutboundStoredSend } from '@shared/alm/outbound/admission/sequencing/read-al-outbound-stored-sends.ts';
 import {
     toALOutboundPriorsPastSuperseded,
     type ALOutboundEndedSend,

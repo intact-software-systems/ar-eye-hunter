@@ -111,7 +111,6 @@ import {
     decodeALOutboundTrackPositionRow,
     type ALOutboundTrackPositionRow
 } from './decode-al-outbound-track-position-row.ts';
-import { readALOutboundStoredSends } from './read-al-outbound-stored-sends.ts';
 import {
     decodeALOutboundDroppedPositionRow,
     toALOutboundDroppedPositions,
@@ -132,6 +131,7 @@ import {
     toALOutboundSentPositionRecording,
     type ALOutboundSentPositionRecording
 } from './sequencing/read-al-outbound-sent-position-record.ts';
+import { readALOutboundStoredSends } from './sequencing/read-al-outbound-stored-sends.ts';
 import { isALOutboundSequencedRoomSend } from './sequencing/to-al-outbound-minting-plan.ts';
 import {
     AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT,

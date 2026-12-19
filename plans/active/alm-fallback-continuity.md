@@ -1530,7 +1530,7 @@ A slice that crosses a budget raises it to the smallest whole KiB above its meas
      - The late RTC copy (risk 1, ruled 2026-12-19): the RTC end of the hand-over stamps `mayHoldPeerIds` on the ended
        sent row (`computeALOutboundHandOverHolders`): each recorded recipient a claimed or sent send serves, or that
        answered the receipt. A send the page completed unsent after its in-memory hand-over mark
-       (`ALOutboundSendControls.recordUnsentHandedOverSend`) or that no carrier claimed counts for none; the end
+       (`ALOutboundSendControls.recordEndedBeforeEffect`) or that no carrier claimed counts for none; the end
        commit completes each unclaimed send under its read's guard. The report notes no stamped recipient, and none at
        all when the row holds no stamp. A field on the existing sent row, no new row kind, under the AppInbox approval
        of the same day.

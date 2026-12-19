@@ -1,8 +1,11 @@
 import type { ALAdmissionReadSession } from '../../al-admission-work-backend.ts';
 import type { ALOutboundAdmissionReads } from '../admission/al-outbound-admission-reads.ts';
 import type { ALStoredOutboundMessage } from '../admission/al-outbound-admission-validation.ts';
-import { readALOutboundStoredSends, type ALOutboundStoredSends } from '../admission/read-al-outbound-stored-sends.ts';
 import type { ALOutboundHandOverRoomFloor } from '../admission/sequencing/al-outbound-room-sent-floor.ts';
+import {
+    readALOutboundStoredSends,
+    type ALOutboundStoredSends
+} from '../admission/sequencing/read-al-outbound-stored-sends.ts';
 import type { ALOutboundMessageEndRead } from './to-al-outbound-message-end-bundle.ts';
 
 /** The message an end reads, whether the end hands it over, and whether it puts its sequence on the room floor. */

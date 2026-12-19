@@ -1,11 +1,11 @@
-import type { ALMessage } from '../../../al-contracts/al-contract.ts';
-import { decodePersistedALMessageRow } from '../../../al-contracts/al-message-persistence-validation.ts';
-import type { ResourceEntry } from '../../../queuebox/ResourceEntry.ts';
-import { ALAdmissionCorruptionError } from '../../al-admission-decoder.ts';
-import type { ALAdmissionReadSession } from '../../al-admission-work-backend.ts';
-import { decodeALOutboundWorkEntry, toALOutboundWorkKey } from '../al-outbound-work-entry.ts';
-import type { ALOutboundAdmissionReads } from './al-outbound-admission-reads.ts';
-import type { ALStoredOutboundMessage } from './al-outbound-admission-validation.ts';
+import type { ALMessage } from '../../../../al-contracts/al-contract.ts';
+import { decodePersistedALMessageRow } from '../../../../al-contracts/al-message-persistence-validation.ts';
+import type { ResourceEntry } from '../../../../queuebox/ResourceEntry.ts';
+import { ALAdmissionCorruptionError } from '../../../al-admission-decoder.ts';
+import type { ALAdmissionReadSession } from '../../../al-admission-work-backend.ts';
+import { decodeALOutboundWorkEntry, toALOutboundWorkKey } from '../../al-outbound-work-entry.ts';
+import type { ALOutboundAdmissionReads } from '../al-outbound-admission-reads.ts';
+import type { ALStoredOutboundMessage } from '../al-outbound-admission-validation.ts';
 
 /**
  * A send row a stored message's dispatches wrote, as a read found it: with the recipients it serves (`null`: every

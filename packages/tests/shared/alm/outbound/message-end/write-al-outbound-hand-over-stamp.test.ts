@@ -6,7 +6,7 @@ import type {
     ALOutboundCommitBundle
 } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
 import type { ALStoredOutboundMessage } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
-import type { ALOutboundStoredSend } from '@shared/alm/outbound/admission/read-al-outbound-stored-sends.ts';
+import type { ALOutboundStoredSend } from '@shared/alm/outbound/admission/sequencing/read-al-outbound-stored-sends.ts';
 import type { ALOutboundStoredMessageEndRead } from '@shared/alm/outbound/message-end/read-al-outbound-message-end.ts';
 import { writeALOutboundMessageEnd } from '@shared/alm/outbound/message-end/write-al-outbound-message-end.ts';
 import { EntityStatus, toResourceEntryWithKey, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';

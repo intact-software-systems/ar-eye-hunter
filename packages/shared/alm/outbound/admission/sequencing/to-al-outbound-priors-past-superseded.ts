@@ -3,7 +3,7 @@ import { decodePersistedALMessageRow } from '../../../../al-contracts/al-message
 import { resolveALOrderingPriorSeq } from '../../../../al-contracts/al-runtime.ts';
 import { NOT_COMPLETED_RETRYABLE_STATUSES, type ResourceEntry } from '../../../../queuebox/ResourceEntry.ts';
 import type { ALStoredOutboundMessage } from '../al-outbound-admission-validation.ts';
-import type { ALOutboundStoredSend } from '../read-al-outbound-stored-sends.ts';
+import type { ALOutboundStoredSend } from './read-al-outbound-stored-sends.ts';
 
 /** A send of a superseded row no carrier has finished, as the admission read it: that admission's commit ends it. */
 export interface ALOutboundEndedSend {

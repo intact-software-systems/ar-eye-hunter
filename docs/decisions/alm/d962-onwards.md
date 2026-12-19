@@ -5295,7 +5295,7 @@ The question and its options, word for word as put to the maintainer:
     carrier claimed or sent (RESERVED, COMPLETED, or a counted attempt), or that answered the
     receipt (acknowledged, outside the audience or refused). A send row gone, or one that serves
     every recipient, counts for all. A send this page completed without sending after its
-    in-memory hand-over mark (`ALOutboundSendControls.recordUnsentHandedOverSend`, from the lane's
+    in-memory hand-over mark (`ALOutboundSendControls.recordEndedBeforeEffect`, from the lane's
     settle-before-effect read) and a send no carrier claimed (NEW, or RETRY with no counted attempt:
     a not-ready carrier submitted nothing) count for none; the end commit completes each unclaimed
     one under its read's guard, as an admission past a superseded sequence does. The decoder
@@ -5325,7 +5325,7 @@ The question and its options, word for word as put to the maintainer:
   `packages/shared/alm/outbound/server-control/read-al-outbound-report-track-positions.ts`,
   `packages/shared/alm/outbound/message-end/write-al-outbound-message-end.ts`,
   `packages/shared/alm/outbound/message-end/compute-al-outbound-hand-over-holders.ts`,
-  `packages/shared/alm/outbound/admission/read-al-outbound-stored-sends.ts`,
+  `packages/shared/alm/outbound/admission/sequencing/read-al-outbound-stored-sends.ts`,
   `packages/shared/alm/outbound/lane/al-outbound-send-controls.ts`,
   `packages/tests/shared/alm/outbound/al-outbound-ws-leg-origin-record.test.ts`,
   `packages/tests/shared/alm/outbound/al-outbound-hand-over-late-rtc-copy.test.ts`,

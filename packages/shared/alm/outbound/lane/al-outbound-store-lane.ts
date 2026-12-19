@@ -684,10 +684,8 @@ export class ALOutboundStoreLane<TPrepared> {
     ): ALWorkAttemptResult | undefined {
         const msgId = resolveALOutboundEffectMsgId(effect);
         const endedReason = msgId === undefined ? undefined : this.input.sendControls.readEndedReason(msgId);
-        if (endedReason === 'handed-over' && effect.payload.kind === 'send-prepared' && effect.attempts === 1) {
-            this.input.sendControls.recordUnsentHandedOverSend(effect.payload.message.msgId, effect.effectId);
-        }
         if (endedReason !== undefined) {
+            this.input.sendControls.recordEndedBeforeEffect(effect);
             recordALOutboundClaimTerminalReason(observed, endedReason);
             observed.evidence?.recordStage('ended');
             return { status: 'completed' };

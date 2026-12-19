@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { newALMulticastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-snapshots.ts';
 import { decodeALOutboundSentMessage, type ALStoredOutboundMessage } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
-import type { ALOutboundStoredSend } from '@shared/alm/outbound/admission/read-al-outbound-stored-sends.ts';
+import type { ALOutboundStoredSend } from '@shared/alm/outbound/admission/sequencing/read-al-outbound-stored-sends.ts';
 import {
     computeALOutboundHandOverHolders,
     type ALOutboundHandOverHolders

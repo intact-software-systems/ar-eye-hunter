@@ -3,7 +3,7 @@ import type { ALOutboundDispatchPlan } from '../../al-outbound-message-runtime.t
 import type { ALOutboundMessageReadDto, ALOutboundOutgoingReadInput } from '../al-outbound-admission-store.ts';
 import type { ALStoredOutboundMessage } from '../al-outbound-admission-validation.ts';
 import { computeALOrderingPriorSeqRecord } from '../compute-al-ordering-prior-seq-record.ts';
-import type { ALOutboundStoredSends } from '../read-al-outbound-stored-sends.ts';
+import type { ALOutboundStoredSends } from './read-al-outbound-stored-sends.ts';
 import {
     toALOutboundPriorsPastSuperseded,
     type ALOutboundSupersededRow
