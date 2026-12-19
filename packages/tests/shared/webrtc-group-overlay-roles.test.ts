@@ -4,6 +4,7 @@ import type { OverlayInfo } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { LatestRepository } from '@shared/cache/LatestRepository.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { WebRtcGroupManager } from '@shared/services/web-rtc-group-manager.ts';
 import { createTestGroup } from '../create-test-group.ts';
 import { createSimulatedRtcConnections } from './simulated-rtc-connection-service.ts';
@@ -24,7 +25,7 @@ describe('WebRtcGroupManager overlay roles', () => {
                 plannedOverlayCache,
                 acceptedOverlayCache
             }, { maxPeerConnections: 10, overlayTransitionGraceMs: 0 }),
-            { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {} }
+            { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
         );
         plannedOverlayCache.set(
             overlayId,

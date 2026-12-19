@@ -842,7 +842,7 @@ async function joinStartupRoom(
     const manager = new WebRtcGroupManager(
         startup.initialized.webRtcConnectionService,
         startup.groupPeerLedger,
-        heldOfferReleases
+        { ...heldOfferReleases, timers: createDefaultTimers() }
     );
     await startup.groupPeerLedger.getOrCreate(startup.room.group).acceptGroupUpdate(startup.room);
     return manager;

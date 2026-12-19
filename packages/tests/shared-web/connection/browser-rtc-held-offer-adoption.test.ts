@@ -153,7 +153,8 @@ async function createHeldOfferRuntime(pair: HeldOfferPair): Promise<HeldOfferRun
         groupPeerLedger,
         {
             onOverlayAdopted: () => connectionService.writeHeldInboundSignalsDueNow(BROWSER_RTC_STAGE_LAYOUT_MISMATCH_REASON),
-            onReconcilePassEnded: () => {}
+            onReconcilePassEnded: () => {},
+            timers: createDefaultTimers()
         }
     );
     onTestFinished(async () => {

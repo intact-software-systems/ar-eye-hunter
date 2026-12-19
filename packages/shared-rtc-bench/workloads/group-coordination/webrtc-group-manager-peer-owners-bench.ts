@@ -123,7 +123,7 @@ async function seedPeerOwnerGroups(
     const manager = new WebRtcGroupManager(
         connectionService,
         groupPeerLedger,
-        { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {} }
+        { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
     );
 
     for (let groupIndex = 0; groupIndex < input.groups; groupIndex += 1) {

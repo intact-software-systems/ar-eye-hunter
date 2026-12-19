@@ -54,7 +54,7 @@ export class WebRtcGroupManager {
     private reconcilePassRunning = false;
     private reconcileWakesActive = false;
     private scheduledWake: Promise<void> | undefined;
-    private deadlineWake: ReturnType<typeof setTimeout> | undefined;
+    private cancelDeadlineWake: (() => void) | undefined;
     private readonly diagnostics = emptyGroupReconcileDiagnostics();
 
     public readonly rtcQBox: WebRtcConnectionService;
@@ -366,8 +366,8 @@ export class WebRtcGroupManager {
             return;
         }
 
-        this.deadlineWake = setTimeout(() => {
-            this.deadlineWake = undefined;
+        this.cancelDeadlineWake = this.options.timers.schedule(() => {
+            this.cancelDeadlineWake = undefined;
             void this.reconcileAllGroups().catch((caught) => {
                 console.error('Failed to reconcile groups at a retention expiry or cooldown end', toError(caught));
             });
@@ -387,10 +387,8 @@ export class WebRtcGroupManager {
     }
 
     private stopDeadlineWake(): void {
-        if (this.deadlineWake !== undefined) {
-            clearTimeout(this.deadlineWake);
-            this.deadlineWake = undefined;
-        }
+        this.cancelDeadlineWake?.();
+        this.cancelDeadlineWake = undefined;
     }
 
     async notifyOverlayTopologyChanged(): Promise<void> {

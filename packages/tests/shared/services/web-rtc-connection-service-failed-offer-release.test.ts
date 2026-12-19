@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi, type MockInstance 
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { LatestRepository } from '@shared/cache/LatestRepository.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {
     DEFAULT_WEB_RTC_PEER_CONNECTION_ATTEMPT_BUDGET_POLICY,
     DEFAULT_WEB_RTC_PEER_ESTABLISHMENT_TIMEOUT_POLICY,
@@ -90,7 +91,7 @@ async function createRefusedOfferRoom(room: { readonly selfId: string; readonly 
     const manager = new WebRtcGroupManager(
         fixture.service,
         createTestGroupPeerLedger(room.selfId, { groupCache, acceptedOverlayCache }, { overlayTransitionGraceMs: 0 }),
-        { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {} }
+        { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
     );
     manager.startReconcileWakes();
     // Wakes stop before the native runtime is torn down, so teardown cannot redial.
