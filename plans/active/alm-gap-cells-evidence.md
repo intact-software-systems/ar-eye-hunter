@@ -176,10 +176,9 @@ origin's outbound lane: the `control-admission`'s time less `durationMs` less `t
 2. The relay forwards the owner's requests 1 to 4 at 3.41, 5.48, 9.26 and 16.61.
 3. At **13.0 to 14.0** the three pages plan and accept a new layout. This is the re-plan the exposure job exists to show
    (its API runs at a 15 s re-plan age).
-4. The origin's turn queue is serial and slow. The first two turns ran from 3.72 to 6.58. The durable batch then
-   ended at 7.95, and the next one started at 10.08 after a 2,056 ms selection read. That it started at once, as an
-   owed batch, is inferred: with no owed batch, `close()` would have started the waiting turns at 7.95
-   (`al-work-loop.ts:565-568`). The waiting turns
+4. The origin's turn queue is serial and slow. The first two turns ran from 3.72 to 6.58. The durable batch's record
+   was written at 7.95. The owed batch opened at about 8.02, and its turns started at 10.08 after a 2,056 ms
+   reservation of rows ("Red 3's batch boundary"). The waiting turns
    then ran one after another:
    - the owner's request 1 started at 10.09 and settled at 19.70 (9.6 s);
    - then a repair, 5.7 s;
@@ -278,56 +277,87 @@ Notes on the measures:
 
 ### (a) The real work loop on manual timers, fed red 3's numbers
 
-This is a scratch test, not committed: `experiments/zz-scratch-gap-cell-turn-wait.test.ts` in the session scratchpad.
-It was copied under `packages/tests/shared/alm/work/` for one run, then removed. Vitest reported 3 of 3 passed.
+This scratch test was not committed. It is `experiments/zz-scratch-gap-cell-turn-wait.test.ts` in the session
+scratchpad, and it was copied under `packages/tests/shared/alm/work/` for one run, then removed. Vitest reported 3 of
+3 passed, and the reviewer's re-run gave the same output.
 
 **Setup.**
 
 - It drives the real `ALWorkLoop` and `BoundedTurnQueue` on manual timers.
 - The batch's claims are given fixed durations.
-- Each incoming control is a turn offered through `runInTurn` at its measured arrival time, holding the queue for its
-  measured admission time.
-- The outbound store lane and the admission itself are not in the test. It measures the queue, not the admission.
+- Each incoming control is a turn offered through `runInTurn` at its measured arrival time. The turn holds the queue
+  for its measured admission time.
+- The outbound store lane and the admission itself are not in the test.
+- Turn durations do not change when turns run side by side. In red 2, admissions run that way took 6.8 to 16.1 s
+  each.
 
 **Inputs (red 3, ms from `send-3`).**
 
 - The first claim ends at 3,724, the observed first turn start.
-- The middle step lasts 2,900 ms, under the 3 s bound.
-- The owner's request 2 is given a committed admission of 3,718 ms, the length of the request before it. It was
-  observed answering `not-handled` in 15 ms.
+- One middle step of 2,900 ms stands in for the observed 3.5 s batch boundary (6,584 to 10,085). The boundary's real
+  shape is described under "Red 3's batch boundary".
+- The owner's request 2 is given an assumed committed admission of 3,718 ms, the length of the request before it. It
+  was observed answering `not-handled` in 15 ms.
 
-| Case                                             | Owner's request 2: started | settled | turn wait | Deadline 30,693 |
-| ------------------------------------------------ | -------------------------- | ------- | --------- | --------------- |
-| Measured durations                               | 28,471                     | 32,189  | 22,675    | missed          |
-| Same arrivals, admissions one tenth as long      | 8,809                      | 9,181   | 3,013     | met             |
-| Measured durations, middle step 3,500 ms (> 3 s) | 9,584, beside four others  | 13,302  | 3,788     | met             |
+| Case                                                                    | Owner's request 2: started | settled | turn wait | Deadline 30,693 |
+| ----------------------------------------------------------------------- | -------------------------- | ------- | --------- | --------------- |
+| Measured admissions, a 2.9 s single step in place of the 3.5 s boundary | 28,471                     | 32,189  | 22,675    | missed          |
+| Same arrivals, admissions one tenth as long                             | 8,809                      | 9,181   | 3,013     | met             |
+| Measured admissions, middle step 3,500 ms (> 3 s)                       | 9,584, beside four others  | 13,302  | 3,788     | met (a)         |
+
+(a) This assumes that side-by-side admissions keep their serial durations. Red 2 shows they need not.
 
 **What the test shows.**
 
-- With every step under the bound, the queue runs the seven turns one after another, oldest first.
-- The turn wait reaches 22.7 s, against an observed 23.3 s.
-- The only lever that moves the renewal past the deadline is the admission time ahead of it. One tenth of it meets the
-  deadline with 21 s to spare.
-- A step past the bound starts the waiting turns side by side (red 2's pattern). In the real lane those turns
-  conflicted with each other (23 backend conflicts in red 2), and the test does not model that.
+- With every step under the bound, the queue runs the seven turns one after another, oldest first. The turn wait is
+  the sum of its inputs, so it matches red 3 by construction. The 0.6 s gap to the observed 23.3 s is the one input
+  that was not measured, the middle step.
+- What the test confirms is that the queue serializes these inputs. It does not reproduce the lane.
+- Of the two inputs varied, both move the renewal inside the deadline:
+  - Shorter admissions do so serially.
+  - A step past the bound does so only by starting the turns side by side. The test does not model the cost of that:
+    in red 2, 23 backend conflicts coincided with it.
 
-**What it does not show.** It does not show why the admissions are slow.
+**What it does not show.** Why the admissions are slow.
 
-### Red 3's 3.5 s step
+### Red 3's batch boundary
 
-Read from the artifact after (a). This is the one step past 3 s with no release.
+This was read from the artifact after (a). Red 3 has one 3.5 s interval between turn runs with no release.
 
-- Between the two turn runs (6.584 to 10.085), the durable batch ended at 7.946.
-- The next batch's `effect-drain-started` is at 10.079, and its selection read took 2,056 ms. That this was an owed
-  batch started at 7.946 is inferred: had none been owed, `close()` would have started the waiting turns then
-  (`al-work-loop.ts:565-568`).
-- The five waiting turns started serially 6 ms after that. They did not start side by side.
+- Between the two turn runs (6.584 to 10.085), the durable batch's record was written at 7.946.
+- The next batch's `effect-drain-started` is at 10.079. Its `claimDurationMs`, 2,056 ms, is the port's reservation of
+  rows, not a selection read.
+- A drain's start is its `effect-drain-started` time less its `claimDurationMs`. This holds to within 11 ms on the
+  earlier batches (−0.050 against −0.049; 2.677 against 2.666).
+- That puts the next batch's open at about 8.02, 75 ms after the previous record. The owed batch started at once.
+- The boundary is two steps, each under 3 s: 1.36 s to the end of the previous batch, then 2.06 s of reservation.
+- The five waiting turns then started one after another, from 10.085, 6 ms after `effect-drain-started`, inside
+  `runWaiting`. They did not start side by side.
 
-**Why no release fired.** The waiting turns are carried into the owed batch. That batch's `open()` re-arms the 3 s
-bound from its own start (`al-work-loop.ts:537`, `:549-568`; `bounded-turn-queue.ts:37-50`). The wait across a batch
-boundary is therefore bounded by no single step.
+**Why no release fired.**
 
-That batch then ran turns for its whole 22.8 s life. Its two claimed rows never ran (`end: aborted`).
+- The waiting turns are carried into the owed batch, and that batch's `open()` re-arms the 3 s bound from its own
+  start (`al-work-loop.ts:537`, `:549-568`; `bounded-turn-queue.ts:37-50`).
+- A wait across a batch boundary is therefore bounded by no single step.
+- This differs from D947's record. Under "The batch's end" it reads "Those waiting when reached (Recommended)", as
+  built, and under "A batch's end with turns waiting" it reads "Run them directly (Recommended)", as built. The code
+  runs them directly only when no batch is owed (`al-work-loop.ts:565-568`). Otherwise it carries them into the owed
+  batch.
+
+**What that batch did next.**
+
+- It ran turns from 10.085 to 29.886, about 19.8 s.
+- Its two claimed rows never ran. Its record (`end: aborted`) was published at teardown, about 1.75 s later.
+
+**Red 2, the same arithmetic.**
+
+- The next batch's `effect-drain-started` is at 13.889, with a `claimDurationMs` of 2,759 ms. That puts its open at
+  about 11.13. The previous record was written at 10.231.
+- From an open at 11.13, the bound would fire at 14.13, after the observed starts (13.884 to 13.905).
+- From 10.23, the boundary step is 3.66 s, over the bound. A release would then fire at 13.23, 0.65 s before the
+  observed starts.
+- Red 2's turns started side by side around its `effect-drain-started`. Red 3's started one after another inside
+  `runWaiting`. Neither prediction matches red 2's starts, so the path that started them stays unnamed.
 
 ### (b) A local lane run under load: not produced
 
@@ -335,28 +365,43 @@ On this machine RTC did not connect in any local ALM lane run, so no gap cell co
 
 **Setup.**
 
-- Before each run, `lsof` found no listener on the chosen ports (API 18380, SPA 5377, control 5380).
-- The worktree had its own `npm ci`. Without it, the API could not start: `Cannot find module 'hono/bun'`.
-- The runs used the in-memory API, `RALLAR_API_CONFIGURATION_PROFILE=prod-in-memory` and `RALLAR_ICE_MODE=local`.
+- The lane commands ran outside the sandbox, as did the `lsof` port checks.
+- Before runs 2 to 4, `lsof` found no listener on the chosen ports (API 18380, SPA 5377, control 5380). No `lsof` ran
+  before runs 5 and 6.
+- The environment values below are those of the launching command lines. The logs do not record them.
+- Every run used the in-memory API.
+  - Runs 4 to 6 also set `RALLAR_API_CONFIGURATION_PROFILE=prod-in-memory` and `RALLAR_ICE_MODE=local`.
+  - Runs 1 to 3 set neither.
 
-**Runs.**
+**Runs.** Logs are in `experiments/local-run-<n>/log.txt`.
 
-| Run                                                 | Result                                                                                                               |
-| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `three-agent` over `rtc`, full scope, the two cells | Both failed at the origin's `connect`: `RALLAR_BB_RTC_READY_TIMEOUT`. The run was tried twice.                       |
-| `two-agent` over `rtc`, smoke scope                 | Every cell failed at `connect` with the same timeout (6.7 min). This rules out anything particular to the two cells. |
+| Run | Selection                                                   | Result                                                                                                                          |
+| --- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `three-agent` over `rtc`, full scope, the two cells         | The API did not start: `Cannot find module 'hono/bun'`. The worktree had no install of its own.                                 |
+| 2   | the same, with `node_modules` linked to the main checkout's | The same failure. The main checkout's install has no `hono` 4.11.9 under `apps/api-v1`. The worktree then had its own `npm ci`. |
+| 3   | the same, after `npm ci`                                    | Both cells failed at the origin's `connect`: `RALLAR_BB_RTC_READY_TIMEOUT`.                                                     |
+| 4   | the same, with the profile and ICE mode set                 | The same failure.                                                                                                               |
+| 5   | family `baseline`                                           | "No tests found": `baseline` is not a family name.                                                                              |
+| 6   | `two-agent` over `rtc`, smoke scope                         | Every cell failed at `connect` with the same timeout (6.7 min).                                                                 |
+
+**A second observation.** Another session (#1203's) independently reports that today, on `main`, the local
+three-agent lane fails at `connect` with `RALLAR_BB_RTC_READY_TIMEOUT` over `rtc`, while the same lane over `ws`
+passes 2 of 2.
+
+**What the runs do not tell apart.** RTC on this machine failing, and a restriction on local or UDP binding in the
+environment the browsers ran in, explain the timeout equally. Which one it is was not tested.
 
 The branch is docs-only on top of `c3bc711240`, so the code under test is `main`'s.
 
 **Load and burners.**
 
 - No CPU burners were started, so none had to be stopped.
-- The machine was already loaded by other sessions: load average 30 to 37 on 12 cores when the work began, 9.6 at the
-  second run.
-- A counterfactual needs a red to compare against, so a scratch patch was not tried either.
+- `uptime`, run in the launching shells, showed load averages of 30.5 / 36.9 / 32.3 at 10:49 and 9.6 / 19.0 / 25.5
+  before run 4.
+- A counterfactual needs a red to compare against, so no scratch patch was tried.
 
 **What a reproduction needs.** A machine where local Playwright RTC connects, or a hosted dispatch of the exposure job
-with a scratch branch. Neither was available to this slice.
+from a scratch branch. Neither was available to this slice.
 
 ## Cause, and what stays open
 
@@ -371,11 +416,14 @@ with a scratch branch. Neither was available to this slice.
   (`bounded-turn-queue.ts:75-89`). The path is `al-work-loop.ts:439-449` from `lane/al-outbound-store-lane.ts:347-353`.
   A step holds the waiting turns for at most 3 s. The wait behind turns, and behind a chain of steps, has no bound.
 - On a slow page each admission costs seconds.
-- The real work loop and turn queue, fed red 3's measured arrivals and admission times on manual timers, reproduce the
-  serial chain. The owner's request 2 waits 22.7 s against an observed 23.3 s. The same arrivals with admissions a
-  tenth as long meet the deadline ("Experiments", (a)).
-- The wait also carries across batches. In red 3 the waiting turns crossed a batch end and the owed batch's 2,056 ms
-  selection: the owed batch's `open()` re-arms the 3 s bound, so the 3.5 s step released nothing.
+- Fed red 3's arrivals and admission times on manual timers, the real work loop and turn queue run them one after
+  another. The test confirms that the queue serializes these inputs; it does not reproduce the lane ("Experiments",
+  (a)). With the same arrivals and admissions a tenth as long, the renewal meets the deadline.
+- The wait also carries across batches.
+  - In red 3 the waiting turns crossed a batch end and the owed batch's 2,056 ms row reservation.
+  - The owed batch's `open()` re-arms the 3 s bound, so the 3.5 s interval released nothing.
+  - D947's record says a batch's end runs waiting turns directly. The code does so only when no batch is owed
+    ("Red 3's batch boundary").
 
 **Not shown: what separates red from green.**
 
@@ -406,8 +454,8 @@ with a scratch branch. Neither was available to this slice.
 - What separates red from green beyond degree.
 - Whether the durable probe's queueing is a property of the page or the hold's own load. IndexedDB contention between
   the inbound and outbound lanes, and CPU starvation, are both plausible. Neither is shown.
-- Which path started red 2's seven turns together, and which step held them past the 3 s bound. They started at
-  the next durable batch's start (13.889), as red 3's did, but side by side rather than one after another.
+- Which path started red 2's seven turns together, and which step held them past the 3 s bound. Neither timing
+  prediction matches their starts ("Red 3's batch boundary", "Red 2, the same arithmetic").
 - Which of the four `not-handled` branches answered red 3's request 2.
 
 **Not attempted:**
@@ -461,24 +509,31 @@ the evidence and the code show, not a measurement.
    - Cost: unknown until that is measured. A new diagnostic touches the diagnostic contract.
    - Changes no queue semantics.
 2. **Let a newer renewal take the place of an older waiting one** (same message, same logical recipient).
-   - Effect: in red 3 the owner's request 2 would not have waited behind its own request 1's 9.6 s.
+   - Effect: in red 3 the owner's request 2 would not have waited behind its own request 1's 9.6 s. Whether it would
+     then have committed in time is not known: the 3,718 ms used for its committed admission in (a) is assumed, not
+     measured.
    - Cost: the queue gets keyed turns, which it does not have today. The superseded NACK is never admitted, so its
      history row and its count are gone, and whether any rule depends on every renewal being admitted is unchecked.
    - Changes `bounded-turn-queue.ts`, `al-work-loop.ts` and `al-outbound-store-lane.ts`. The last two are also
      changed by #1203.
 3. **Bound a turn's whole wait, not each step**: a turn that has waited past a limit starts directly.
-   - Cost: it reverses D947's ruling that time running turns counts toward no bound, so it needs a maintainer ruling,
-     and it changes the test that pins it (`bounded-turn-queue.test.ts:172`).
-   - Admissions started this way run beside the batch and each other. Red 2 shows what that cost: 23 backend
-     conflicts and four `pending-control` results.
-4. **Run waiting turns before an owed batch's selection.** Red 3's turns waited across a batch end and the next
-   selection's 2,056 ms read (`al-work-loop.ts:537`, `:549-568`).
+   - Cost: D947 rules "3 s per step, then direct (Recommended)" for a turn's wait behind the claim in flight. The
+     wait behind other turns has no bound. That is the as-built design the maintainer accepted under "Accept the
+     design (Recommended)", so changing it needs a new ruling. It also changes the test that pins it
+     (`bounded-turn-queue.test.ts:172`).
+   - Admissions started this way run beside the batch and beside each other. In red 2, admissions started side by
+     side coincided with 23 backend conflicts and four `pending-control` results. That they caused them is not
+     tested, and `pending-control` also appears in 8 green windows.
+4. **Run waiting turns at a batch's end even when a batch is owed**, as D947's record words it: "A batch's end
+   with turns waiting: 'Run them directly (Recommended)', as built".
+   - The code carries the turns into the owed batch instead (`al-work-loop.ts:537`, `:549-568`).
+   - In red 3 they waited across a batch end and a 2,056 ms reservation of rows.
    - Cost: the owed batch starts later by the turns' run time.
    - It removes one carry-over, not the serial wait.
    - Its effect on reds 1 and 2 is not shown.
 5. **Stop starting waiting turns side by side**, on the overdue release or `close()`, for control admissions.
    - Cost: those turns then wait longer, which lengthens the serial wait in (3)'s place.
-   - It trades conflicts for waiting. Red 2 lost on both.
+   - It trades the conflicts that coincided with side-by-side starts in red 2 for longer waits.
 6. **Give the cell more time.** The 19.5 s allowance is sized on the slowest holds measured
    (`relayed-gap-renewal.ts:76-80`).
    - Cost: the cell proves less about how fast an origin answers a renewal.
