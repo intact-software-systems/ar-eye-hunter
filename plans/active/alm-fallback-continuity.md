@@ -4,8 +4,8 @@ This is queue item 2 of `plans/active/alm-v1-production-readiness.md`, finding T
 questions in section 7 were ruled on 2026-11-29, each as recommended. Slices 1 to 4 are on `main` (#1006, #1030, #1114,
 #1122) and slice 5 closes the matrix's four proofs and the documents. Rulings 17 and 18 of 2026-12-09 added two slices:
 5b, a dequeue drop of a handed-over send, and 5c, a `local-checkpoint` send resumed after a reload. Slice 5c is built
-(#1142). Slice 5b is built in #1204; T1 closes once the maintainer answers the two questions it left open (the AppInbox
-confirmation of the report's dropped-position rows, and risk 1; section 7, ruling 17).
+(#1142). Slice 5b is built in #1204, and the maintainer answered both questions it left open on 2026-12-19 (the AppInbox
+confirmation of the report's dropped-position rows, and risk 1; section 7, ruling 17). T1 stays open until #1204 lands.
 
 The design was read on `main` at `ba2b97dad`. It was also checked against #993 (branch `claude/alm-plan-records-evening`),
 which changes no line of T1, R5, T4 or T6.
@@ -919,11 +919,34 @@ Slice 5b's correction, ruled on 2026-12-19 (the red test reproduced the gap on t
   - "Set the entry back".
   - "Record only when RTC really sends".
 - Answer: "Separate 'dropped' note (Recommended)".
-- Open with the maintainer, not built (risk 1): RTC may already have delivered sequence S to `d` before the hand-over;
-  `d` then drops S as stale if S+1 arrives first.
-- Open: the question named the new row kind but was not put in the AppInbox rule's words ("This writes outside
-  AppInbox ..."), as ruling 13 put the report's sent-position rows. The registry records the rows
-  (`docs/app-inbox-direct-write-registry.md`, store `alm-outbound-admission`) and says the confirmation is open.
+- The AppInbox confirmation of the new row, ruled on 2026-12-19. Question: "RTC connection (#1204): This writes outside
+  AppInbox. It departs from the rule 'AppInbox is mandatory for every incoming database mutation'. Rows written: one
+  'dropped-position' row per dropped recipient of a handed-over message, in the page's own ALM outbound store (browser
+  IndexedDB or memory; no server database). Path: an incoming ordering report from the server,
+  ALOutboundOrderingReportAdmission to toALOutboundOrderingReportCommit, in the same fenced commit as the existing
+  sent-position rows. What AppInbox would cost instead: not measured (AppInbox is a server pipeline; this row is
+  browser-local, as its registered sibling rows are). Do you approve the write?"
+  - "Approve as built (Recommended)".
+  - "Refuse".
+- Answer: "Approve as built (Recommended)". The registry records it (`docs/app-inbox-direct-write-registry.md`, store
+  `alm-outbound-admission`).
+- Risk 1: RTC may already have delivered sequence S to `d` before the hand-over; `d` then drops S as stale if S+1
+  arrives first. Earlier answer: "Get evidence first (Recommended)". Then, on 2026-12-19: "RTC connection (#1204), the
+  late-RTC-copy risk, with the evidence you asked for. Shown in tests against the real receiver: with the 'dropped'
+  note, if RTC had already put message 2 on the wire to d, then the send is handed over and the WS server drops d,
+  arrival order 1, 3, 2 delivers [1, 3] and throws 2 away; main delivers [1, 2, 3]. But if 2 never arrives, the note
+  delivers [1, 3] while main delivers [1] and d's track stalls for good (400 s simulated, nothing more delivered). The
+  bad case needs four things at once: a receipt-tracked hand-over, d's WS down while its RTC link is alive, d still in
+  the room, and 2 arriving after 3 (a relay retry or layout change). Which should be built?"
+  - "Note only recipients RTC cannot have reached (Recommended)": at hand-over, read which recipients RTC already
+    served or confirmed and mark them 'may hold this message'; the report writes no note for them; keeps R7; one read
+    per send row at each hand-over and one per report that names drops; no new row kind; cost not measured; left over:
+    if RTC reached d but the message is lost for good, d stalls as on main.
+  - "Keep as built, state a limit".
+  - "Receiver gives up on a gap after a bound".
+  - "Record every RTC send per recipient".
+- Answer: "Note only recipients RTC cannot have reached (Recommended)". Built in #1204; see slice 5b as built (section
+  8) and D1118.
 
 Second round (2026-12-03, on slice 2 merged with slice 1 `a06b15bc2` and `main` bd0b69b55):
 
@@ -1504,15 +1527,28 @@ A slice that crosses a budget raises it to the smallest whole KiB above its meas
        send's admission took p50 about 3 to 4 ms with 0 or 10 notes on its track, 7 ms with 100 and 55 ms with 500, at 22
        to 24 store reads a send whatever the count. The chain walk steps only down, so it ends whatever the notes
        hold.
-     - Open with the maintainer, so T1 stays open: the AppInbox confirmation of the new row, and risk 1 (section 7,
-       ruling 17).
+     - The late RTC copy (risk 1, ruled 2026-12-19): the RTC end of the hand-over stamps `mayHoldPeerIds` on the ended
+       sent row (`computeALOutboundHandOverHolders`): each recorded recipient a claimed or sent send serves, or that
+       answered the receipt. A send the page completed unsent after its in-memory hand-over mark
+       (`ALOutboundSendControls.recordUnsentHandedOverSend`) or that no carrier claimed counts for none; the end
+       commit completes each unclaimed send under its read's guard. The report notes no stamped recipient, and none at
+       all when the row holds no stamp. A field on the existing sent row, no new row kind, under the AppInbox approval
+       of the same day.
+     - Proven against the real receiver (`al-outbound-hand-over-late-rtc-copy.test.ts`): RTC sent 2 toward `d`, the
+       WS server drops `d`, arrival 1, 3, 2 delivers [1, 2, 3]; RTC never sent 2, `d` gets [1, 3]. The 5b tests'
+       handed-over sends are now ones RTC never sent (the channel answers `closed`): before, RTC really sent them, so
+       those tests asserted the late-copy case the ruling removes.
+     - Measured on fake-indexeddb: a hand-over's end read with one send row takes 2 more store operations (9.1 against
+       7.15), about 0.05 to 0.3 ms; a report naming drops takes 1 more (11 against 10), within noise.
+     - Left over: a recipient RTC reached whose copy is then lost for good stalls as on `main` until D713's bound or
+       resync; an end that read a claim in flight, or another tab's claim, counts it as reached.
      - Recorded as D1118.
 7. **Slice 5c: a `local-checkpoint` send resumed after a reload (ruling 18).**
    - A red test first: a `local-checkpoint` send with a WS fallback that a reload resumed is listed and hands over.
    - Met (as built; see "Slice 5c as built"): `outbound/fallback-carrier/` (the resumed listing reads every lane),
      `outbound/lane/` (each lane reads its own pair) and `work/al-work-loop.ts` (the hold); measured both bundle
      budgets.
-   - The pull request that closes T1 deletes this file: 5b is built (#1204), and T1 waits on the two open questions.
+   - The pull request that closes T1 deletes this file: 5b is built (#1204), and both of its questions are ruled.
 
 Slices 1 and 2 both meet `packages/shared/alm/outbound/admission/`, so they run one after the other. Slices 3 and 4 touch
 disjoint files and can run beside 2 once their conflicting pull requests have merged.

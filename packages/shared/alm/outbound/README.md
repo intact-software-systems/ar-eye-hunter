@@ -1421,6 +1421,14 @@ sequence, and its hold ends at D713's bound; past the wait every recipient reads
 joiner outside the handed-over send's audience holds behind it too. The notes are never pruned, and every RTC send of
 the track lists them all: on fake-indexeddb an admission took about 3 to 4 ms with 0 or 10 notes on its track, 7 ms
 with 100 and 55 ms with 500 (p50).
+A recipient RTC may already have reached gets no note (late-copy ruling of 2026-12-19, D1118): the RTC end of the
+hand-over stamps `mayHoldPeerIds` on the ended sent row
+([`computeALOutboundHandOverHolders`](./message-end/compute-al-outbound-hand-over-holders.ts)), every recorded
+recipient served by a send a carrier claimed or sent, or that answered the receipt. A send the page completed unsent
+after its in-memory hand-over mark (`ALOutboundSendControls.recordUnsentHandedOverSend`) or that no carrier claimed
+counts for none, and the end commit completes each unclaimed one. The report skips the note for a stamped recipient
+and writes none when the row holds no stamp, so a late RTC copy of the sequence is admitted in order. Left over: a
+recipient RTC reached whose copy is then lost for good stalls as on `main`, until D713's bound or resync.
 The WS server's receipt admission has no shared head and writes none. A pair whose head is its own (the WS server)
 has no room-wide floor.
 A send whose latest-wins supersedence only the sender's QoS provider defaults applied carries it in its own signed `qos`:

@@ -5259,12 +5259,62 @@ The question and its options, word for word as put to the maintainer:
   handed-over send's audience holds behind it too, which before 5b it did not. The notes are never
   pruned and every RTC send of the track lists them; on fake-indexeddb an admission took about 3
   to 4 ms with 0 or 10 notes on its track, 7 ms with 100 and 55 ms with 500 (p50).
-- Not decided by this ruling: the confirmation, in the AppInbox rule's words, of the report's
-  dropped-position rows (the question named the new row kind but was not put in those words; the
-  registry entry `alm-outbound-admission` in
-  [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md) records the
-  rows); and risk 1, in the plan's words: "RTC may already have delivered sequence S to `d` before
-  the hand-over; `d` then drops S as stale if S+1 arrives first."
+- The AppInbox confirmation of the report's dropped-position rows, ruled on 2026-12-19. Question:
+  "RTC connection (#1204): This writes outside AppInbox. It departs from the rule 'AppInbox is
+  mandatory for every incoming database mutation'. Rows written: one 'dropped-position' row per
+  dropped recipient of a handed-over message, in the page's own ALM outbound store (browser
+  IndexedDB or memory; no server database). Path: an incoming ordering report from the server,
+  ALOutboundOrderingReportAdmission to toALOutboundOrderingReportCommit, in the same fenced commit
+  as the existing sent-position rows. What AppInbox would cost instead: not measured (AppInbox is a
+  server pipeline; this row is browser-local, as its registered sibling rows are). Do you approve
+  the write?" Options: "Approve as built (Recommended)", "Refuse". Answer: "Approve as built
+  (Recommended)". The registry entry `alm-outbound-admission` in
+  [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md) records it.
+- Risk 1, in the plan's words: "RTC may already have delivered sequence S to `d` before the
+  hand-over; `d` then drops S as stale if S+1 arrives first." Earlier answer: "Get evidence first
+  (Recommended)". Then, on 2026-12-19, the question: "RTC connection (#1204), the late-RTC-copy
+  risk, with the evidence you asked for. Shown in tests against the real receiver: with the
+  'dropped' note, if RTC had already put message 2 on the wire to d, then the send is handed over
+  and the WS server drops d, arrival order 1, 3, 2 delivers [1, 3] and throws 2 away; main delivers
+  [1, 2, 3]. But if 2 never arrives, the note delivers [1, 3] while main delivers [1] and d's track
+  stalls for good (400 s simulated, nothing more delivered). The bad case needs four things at
+  once: a receipt-tracked hand-over, d's WS down while its RTC link is alive, d still in the room,
+  and 2 arriving after 3 (a relay retry or layout change). Which should be built?" Options:
+  - "Note only recipients RTC cannot have reached (Recommended)": at hand-over, read which
+    recipients RTC already served or confirmed and mark them 'may hold this message'; the report
+    writes no note for them; keeps R7; one read per send row at each hand-over and one per report
+    that names drops; no new row kind; cost not measured; left over: if RTC reached d but the
+    message is lost for good, d stalls as on main.
+  - "Keep as built, state a limit".
+  - "Receiver gives up on a gap after a bound".
+  - "Record every RTC send per recipient".
+- Answer to risk 1: "Note only recipients RTC cannot have reached (Recommended)". As built in #1204:
+  - The stamp: the recording carrier's own end of a hand-over (`writeALOutboundMessageEnd`) reads
+    the RTC row's canonical row and each send row it names, and writes `mayHoldPeerIds` on the
+    ended sent row in the end's commit: every recipient the row records that a send serves which a
+    carrier claimed or sent (RESERVED, COMPLETED, or a counted attempt), or that answered the
+    receipt (acknowledged, outside the audience or refused). A send row gone, or one that serves
+    every recipient, counts for all. A send this page completed without sending after its
+    in-memory hand-over mark (`ALOutboundSendControls.recordUnsentHandedOverSend`, from the lane's
+    settle-before-effect read) and a send no carrier claimed (NEW, or RETRY with no counted attempt:
+    a not-ready carrier submitted nothing) count for none; the end commit completes each unclaimed
+    one under its read's guard, as an admission past a superseded sequence does. The decoder
+    refuses a stamp naming a recipient the row does not record.
+  - The report: the WS leg reads the RTC row (one more read, only for a report that names drops)
+    and writes no dropped-position row for a stamped recipient; with no stamp (the row ended
+    another way, or an end retained as work after a conflict) it writes none, which is `main`'s
+    behaviour.
+  - Proven against `ALInboundMessageRuntime` at `d` (rtc-peer source `b`): RTC sent 2 toward `d`
+    before the hand-over, the WS server drops `d`, arrival 1, 3, 2 delivers [1, 2, 3] and 3 states
+    `d` at 2; RTC never sent 2, the WS server drops `d`, 3 states `d` at 1 and [1, 3] is
+    delivered.
+  - Measured on fake-indexeddb (scratch benchmark, not committed): the end read of a hand-over
+    with one send row takes 2 more store operations (9.1 against 7.15) and about 0.05 to 0.3 ms
+    more; a report naming drops takes 1 more (11 against 10), within the run's noise in time.
+  - Left over, stated in `docs/rallar-alm-limits.md`: if RTC reached `d` (a claimed or sent
+    send, or a receipt answer) but the message is then lost for good, `d` stalls as on `main`
+    until its bounded hold ends (D713) or resync. An end that read a claim in flight, or another
+    tab's claim, counts it as reached.
 - Code and tests:
   `packages/shared/alm/outbound/admission/sequencing/al-outbound-dropped-positions.ts`,
   `packages/shared/alm/outbound/admission/al-outbound-ordering-track-keys.ts`,
@@ -5274,7 +5324,14 @@ The question and its options, word for word as put to the maintainer:
   `packages/shared/alm/outbound/server-control/compute-al-outbound-ordering-report-admission.ts`,
   `packages/shared/alm/outbound/server-control/read-al-outbound-report-track-positions.ts`,
   `packages/shared/alm/outbound/message-end/write-al-outbound-message-end.ts`,
+  `packages/shared/alm/outbound/message-end/compute-al-outbound-hand-over-holders.ts`,
+  `packages/shared/alm/outbound/admission/read-al-outbound-stored-sends.ts`,
+  `packages/shared/alm/outbound/lane/al-outbound-send-controls.ts`,
   `packages/tests/shared/alm/outbound/al-outbound-ws-leg-origin-record.test.ts`,
+  `packages/tests/shared/alm/outbound/al-outbound-hand-over-late-rtc-copy.test.ts`,
+  `packages/tests/shared/alm/outbound/message-end/compute-al-outbound-hand-over-holders.test.ts`,
+  `packages/tests/shared/alm/outbound/message-end/write-al-outbound-hand-over-stamp.test.ts`,
+  `packages/tests/shared/alm/outbound/server-control/to-al-outbound-ordering-report-commit.test.ts`,
   `packages/tests/shared/alm/outbound/admission/sequencing/al-outbound-dropped-positions.test.ts`,
   `packages/tests/shared/alm/outbound/admission/sequencing/al-outbound-room-sent-floor.test.ts`
 - Source: `plans/active/alm-fallback-continuity.md`, section 7 under ruling 17 and section 8's

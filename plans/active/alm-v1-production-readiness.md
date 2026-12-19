@@ -104,8 +104,8 @@ it:
    `unproven`, of the 16 it merged with (7 after #973 and #1010; T1 slice 5 closed four). Most
    differences between WS and RTC follow from what each carrier is and should stay. The ones that do
    not sit on the hand-over of `rtc-with-ws-fallback`, the default strategy (section 5.7): T1's
-   slices 1 to 5 and 5c are built, 5b is built in #1204, and T1 stays open on two questions to the
-   maintainer (5.7).
+   slices 1 to 5 and 5c are built, 5b is built in #1204, both of its questions are ruled
+   (2026-12-19), and T1 stays open until #1204 lands (5.7).
 7. **The product contract is not adopted.** Each of the ten completion criteria carries a mark since
    #950, one met and nine partial, criterion 5 is ruled met since 2026-11-28 and criterion 10 is
    met since #1197 closed C2; dozens of rulings
@@ -2557,9 +2557,12 @@ These should be closed:
     "Reproduce, fix first (Recommended)", and 2026-12-19, "Separate 'dropped' note (Recommended)",
     D1118).
 
-  T1 stays open on two questions to the maintainer, both recorded in the plan's slice 5b: the
-  AppInbox confirmation of the report's dropped-position rows, and risk 1 (RTC may already have
-  delivered the handed-over sequence to the dropped recipient). The limits page states what 5b
+  T1 stays open until #1204 lands. The maintainer ruled both of slice 5b's questions on 2026-12-19,
+  as the plan's slice 5b records them: the AppInbox confirmation of the report's dropped-position
+  rows ("Approve as built (Recommended)"), and risk 1, RTC may already have delivered the
+  handed-over sequence to the dropped recipient ("Note only recipients RTC cannot have reached
+  (Recommended)": a recipient RTC may have reached gets no note; one whose copy is then lost for
+  good stalls as on `main`). The limits page states what 5b
   leaves: a report later than 1 s, lost or absent leaves the gap, every RTC send after a hand-over
   waits up to 1 s, and a late joiner then holds too.
 
@@ -2931,7 +2934,7 @@ measured P12 and the maintainer ruled it on 2026-12-03, and R13 was closed by ru
 G3 is the eighth: #745 and #896 were closed as fixed on 2026-12-09.
 P13, a Decide that #1031 added after the triage, was read and run by #1037 (item 36) and ruled on
 2026-12-05; it is a Should, queued as items 37 and 38. The Blockers of 5.1 and 5.7 still open are R1 (item 21) and T1 (item 2,
-its last slice 5b built in #1204 and waiting on two questions to the maintainer); T4 (item 3) is closed (#1173); R5 goes
+its last slice 5b built in #1204, both of its questions ruled on 2026-12-19); T4 (item 3) is closed (#1173); R5 goes
 with T1 and R18 with R1.
 
 ## 6. What 1.0 means
@@ -2986,8 +2989,8 @@ on `main`. Criterion 4 is met (#1004), and no other is met in full.
    unicast; each was ruled on 2026-11-29 a Blocker, to be fixed in its own slice, and both fixes
    are on `main`. R1 is not read closed: decision 18 makes its close a stated ceiling and a typed
    refusal of a faster ordered track, built in #1002; R1 closes when it merges (section 7). T1's slices 1 to 5 and 5c
-   are built, and 5b is built in #1204 (ruled 2026-12-09 and 2026-12-19); T1 waits on two questions to the
-   maintainer (5.7). Since the triage of 2026-12-02 every Decide and Should of
+   are built, and 5b is built in #1204 (ruled 2026-12-09 and 2026-12-19); both of its questions are ruled,
+   and T1 waits on #1204 landing (5.7). Since the triage of 2026-12-02 every Decide and Should of
    section 5 has a queue item, a limits-page entry or a closure, item by item in 5.9; R11, R16,
    S4, P9 and G9 are closed. Still open under this criterion: the Blockers R1 and T1, and the
    Decide and Should items whose queue items are not built.
@@ -3400,8 +3403,8 @@ and added one row to the matrix.
    - 5c, "Reproduce, build first (Recommended)": a `local-checkpoint` send with a WS fallback that a
      reload resumed hands over; built in #1142.
 
-   T1 closes once the maintainer answers the two questions slice 5b left open: the AppInbox
-   confirmation of the report's dropped-position rows, and risk 1.
+   T1 closes when #1204 lands: the maintainer ruled the two questions slice 5b left open on
+   2026-12-19, the AppInbox confirmation of the report's dropped-position rows and risk 1.
 
    The cancel race joined here on 2026-12-02 is item 40 since 2026-12-09 (a controller ruling, not put to
    the maintainer).
