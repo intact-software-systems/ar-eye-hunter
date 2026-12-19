@@ -41,3 +41,18 @@ for (const carry of [false, true]) {
         expect(tideGate(saved)!.changeHeight(false)).toEqual({ ...world, id: 'copy' });
     });
 }
+
+it('opens the shortcut with hands still full on the walk from spawn', () => {
+    const world = valleyTrail('trail', undefined, true);
+    const play = new SoloPlay(world);
+    let frame = play.advance(0, idleInput);
+    for (let n = 0; n < 230; n++) {
+        const forward = play.walkingView()!.z > 3;
+        frame = play.advance(1 / 60, { ...idleInput, move: forward ? 1 : 0, strafe: forward ? 0 : 1 });
+        if (tideGate(world)!.action(play, frame) === 'Keep open') {
+            break;
+        }
+    }
+    expect(frame.prompt).toBe('Drop Valley key');
+    expect(tideGate(world)!.action(play, frame)).toBe('Keep open');
+});

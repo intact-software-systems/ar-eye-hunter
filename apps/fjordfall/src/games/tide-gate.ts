@@ -25,6 +25,15 @@ function signal(raised: boolean): ObjectRule {
     };
 }
 
+export function keySignal(raised: boolean): ObjectRule {
+    return {
+        ...signal(raised),
+        trigger: 'Proximity',
+        radius: 3,
+        condition: { kind: 'Has item', name: 'Key' }
+    };
+}
+
 export function tideGate(world: FjordWorld) {
     const door = world.objects.find((item) => item.id === gate.id);
     const raised = door?.height === gateLift;
@@ -73,8 +82,7 @@ export function tideGate(world: FjordWorld) {
                 if (jsonEquals(rule, original)) {
                     return signal(keep);
                 }
-                const condition = { kind: 'Has item', name: 'Key' } as const;
-                return jsonEquals(rule, { ...original, condition }) ? { ...signal(keep), condition } : rule;
+                return jsonEquals(rule, keySignal(raised)) ? keySignal(keep) : rule;
             });
             return replaceObject(changed, { ...device, rules });
         }

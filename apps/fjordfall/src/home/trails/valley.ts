@@ -1,5 +1,5 @@
 import type { Sketch } from '../../drawing/extrusion.ts';
-import { tideGate, withTideGate } from '../../games/tide-gate.ts';
+import { keySignal, tideGate, withTideGate } from '../../games/tide-gate.ts';
 import { extrude } from '../../library/village/village-drawing.ts';
 import { wholeCreation } from '../../parts/animation-track.ts';
 import { mechanismClip } from '../../parts/mechanism-clip.ts';
@@ -84,15 +84,14 @@ export function valleyTrail(id: string, sketch: Sketch | undefined, carry: boole
             ]
         }]
     };
-    const lock = carry ? { condition: { kind: 'Has item', name: 'Key' } as const } : {};
+    const lock = carry ? keySignal(false) : device.rules[0];
     const wired = replaceObject(connected, {
         ...device,
         rules: [
-            { ...device.rules[0], ...lock },
+            lock,
             {
-                id: 'turn',
-                trigger: 'Interact',
                 ...lock,
+                id: 'turn',
                 actions: [{ kind: 'Switch on', target: wheel.id, name: 'teeth' }]
             }
         ]
