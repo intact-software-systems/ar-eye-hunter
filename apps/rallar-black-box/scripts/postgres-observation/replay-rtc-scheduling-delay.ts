@@ -50,8 +50,9 @@ export async function replayRtcSchedulingDelay(
         const { ALInboundAdmittedDelivery } = await import(
             '../../../../packages/shared/alm/inbound/al-inbound-admitted-delivery.ts'
         );
-        const { observeRtcDispatch } = await import('./observe-rtc-dispatch.ts');
-        observeRtcDispatch(ALInboundAdmittedDelivery.prototype, mode, console.info);
+        const { observeRtcDispatch, readRtcDispatchFloors } = await import('./observe-rtc-dispatch.ts');
+        const floors = readRtcDispatchFloors(process.env, process.env.RALLAR_API_BASE_URL);
+        observeRtcDispatch(ALInboundAdmittedDelivery.prototype, floors, console.info);
         if (!isPrimary) {
             return;
         }

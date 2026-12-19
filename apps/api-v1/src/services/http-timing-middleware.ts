@@ -1,11 +1,19 @@
 import type { Context, Next } from 'hono';
 
+import type { AuthLoginTiming } from '@shared-server/rallar-system/auth/login/auth-login-timing.ts';
 import { nowMs, recordRallarTiming, type RallarTimingSink } from '@shared-server/rallar-system/observability/timing.ts';
 import { AL_TRACE_ID_HTTP_HEADER, decodeALTraceId, newALTraceId } from '@shared/al-contracts/trace/al-trace-id.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
+declare module 'hono' {
+    interface ContextVariableMap {
+        timingStartedAt: number | undefined;
+        authLoginTiming: AuthLoginTiming | undefined;
+    }
+}
+
 export interface HttpTimingMiddlewareOptions {
-    readonly timing: RallarTimingSink;
+    readonly timing: RallarTimingSink | undefined;
 }
 
 /** Snapshotted before `next` runs: a handler may close the request before the timing is recorded. */
@@ -24,6 +32,7 @@ interface HttpTimingRequest {
 interface HttpTimingOutcome {
     readonly request: HttpTimingRequest;
     readonly durationMs: number;
+    readonly endedAt: number;
     readonly thrown: Error | undefined;
 }
 
@@ -36,6 +45,9 @@ export function createHttpTimingMiddleware(
         let thrown: Error | undefined;
 
         c.set('traceId', request.traceId);
+        if (options.timing) {
+            c.set('timingStartedAt', startedAt);
+        }
         try {
             await next();
         }
@@ -44,7 +56,8 @@ export function createHttpTimingMiddleware(
             throw error;
         }
         finally {
-            writeHttpRequestTiming(c, options.timing, { request, durationMs: nowMs() - startedAt, thrown });
+            const endedAt = nowMs();
+            writeHttpRequestTiming(c, options.timing, { request, durationMs: endedAt - startedAt, endedAt, thrown });
         }
     };
 }
@@ -63,7 +76,7 @@ function readHttpTimingRequest(c: Context): HttpTimingRequest {
     };
 }
 
-function writeHttpRequestTiming(c: Context, timing: RallarTimingSink, outcome: HttpTimingOutcome): void {
+function writeHttpRequestTiming(c: Context, timing: RallarTimingSink | undefined, outcome: HttpTimingOutcome): void {
     const { request, durationMs, thrown } = outcome;
     const httpStatus = thrown === undefined ? c.res.status : 500;
     const failed = thrown !== undefined || httpStatus >= 400;
@@ -72,6 +85,21 @@ function writeHttpRequestTiming(c: Context, timing: RallarTimingSink, outcome: H
     }
     if (!request.isWebSocketUpgrade) {
         c.header(AL_TRACE_ID_HTTP_HEADER, request.traceId);
+    }
+    const login = c.get('authLoginTiming');
+    if (login) {
+        recordRallarTiming({
+            sink: timing,
+            event: {
+                component: 'auth',
+                operation: 'login',
+                traceId: request.traceId,
+                httpStatus,
+                details: login.finish(outcome.endedAt)
+            },
+            status: failed ? 'error' : 'ok',
+            durationMs
+        });
     }
     recordRallarTiming({
         sink: timing,

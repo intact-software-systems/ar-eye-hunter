@@ -2,7 +2,6 @@ import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import { resolveALFrozenMulticastAudience } from '../../al-contracts/al-frozen-multicast-audience.ts';
 import type { ALMessagePlanningContext } from '../../al-contracts/al-policy.ts';
 import {
-    isEveryALRecipientPlaced,
     toALOverlayAdjacency,
     toALSubtreePeerIds,
     type ALOverlayAdjacency
@@ -19,7 +18,7 @@ export interface ToRtcServedRecipientPeerIdsInput {
 /**
  * The recipients each first-hop copy of a frozen multicast serves: those the hop's subtree holds, rooted away from this
  * peer, over each layout in force, since a relay routes the copy over the layout it replaced too while that one is in
- * force. A layout that cannot place every recipient makes the copy serve all of them. Absent without a frozen audience.
+ * force. A layout without an adjacency makes the copy serve all of them. Absent without a frozen audience.
  */
 export function toRtcServedRecipientPeerIds(
     input: ToRtcServedRecipientPeerIdsInput
@@ -47,15 +46,15 @@ export function toRtcServedRecipientPeerIds(
 
 /**
  * The recipients a copy to `childPeerId` reaches: those its subtree, rooted away from this peer over the adjacency the
- * caller passes, holds. Without an adjacency, or with a recipient the adjacency does not place, every recipient: the
- * layout cannot prove that the subtree holds none of them.
+ * caller passes, holds, so a recipient the adjacency does not place is served by no copy (F1). Without an adjacency,
+ * every recipient: the layout cannot prove that the subtree holds none of them.
  */
 function resolveALRecipientPeerIdsBelowChild(
     childPeerId: string,
     adjacency: ALOverlayAdjacency | undefined,
     recipientPeerIds: readonly string[]
 ): readonly string[] {
-    if (adjacency === undefined || !isEveryALRecipientPlaced(adjacency, recipientPeerIds)) {
+    if (adjacency === undefined) {
         return recipientPeerIds;
     }
     const subtree = toALSubtreePeerIds(childPeerId, adjacency);

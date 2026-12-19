@@ -1,6 +1,8 @@
-import { createDefaultRallarBlackBoxTestRuntime } from '@shared-test/rallar-bb-test/runtime/create-rallar-black-box-test-runtime.ts';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { createDefaultRallarBlackBoxTestRuntime } from '@shared-test/rallar-bb-test/runtime/create-rallar-black-box-test-runtime.ts';
+
+import { createAuthenticationEntry } from '../../../apps/rallar-black-box/src/hetzner/create-authentication-entry.ts';
 import { createRtcConvergenceEntry } from '../../../apps/rallar-black-box/src/hetzner/create-rtc-convergence-entry.ts';
 
 async function exercise(count: 75 | 100, change: 'none' | 'stale' | 'layout' | 'peer' | 'queued') {
@@ -52,13 +54,32 @@ async function exercise(count: 75 | 100, change: 'none' | 'stale' | 'layout' | '
             }
         }
     });
-    const recipe = createRtcConvergenceEntry(count).manifest.recipes[0].recipe;
+    const entry = count === 75 ? createAuthenticationEntry('synchronized', 'convergence') : createRtcConvergenceEntry();
+    const recipe = entry.manifest.recipes[0].recipe;
     const pending = runtime.run({ kind: 'recipe.run', recipe });
     await vi.runAllTimersAsync();
     return { result: await pending, sentAt, cache: runtime.state().resultCache };
 }
 
 describe.each([75, 100] as const)('%i agent convergence', (count) => {
+    it('stops before RTC and attempts coordinated teardown when the membership barrier fails', async () => {
+        const entry = count === 75 ? createAuthenticationEntry('staggered', 'convergence') : createRtcConvergenceEntry();
+        const runtime = createDefaultRallarBlackBoxTestRuntime({
+            commandRunner(command) {
+                if (command.kind === 'barrier' && command.barrierId === 'members-ready') {
+                    return { status: 'failed', error: { code: 'missing-member', message: 'A participant failed' } };
+                }
+                return { status: 'ok' };
+            }
+        });
+        const result = await runtime.run({ kind: 'recipe.run', recipe: entry.manifest.recipes[0].recipe });
+        const cache = runtime.state().resultCache;
+        expect(result.ok).toBe(false);
+        expect(cache['members-ready']).toMatchObject({ ok: false });
+        expect(cache['convergence-connect']).toBeUndefined();
+        expect(cache['outcomes-collected']).toMatchObject({ ok: true });
+    });
+
     it('accepts fresh reciprocal controls across 30 seconds despite reordered neighbours', async () => {
         const { result, sentAt, cache } = await exercise(count, 'none');
         expect(result).toMatchObject({ ok: true });

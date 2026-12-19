@@ -102,6 +102,10 @@ describe('whether a peer is this relay\'s child in the accepted layout of the me
         expect(isRtcLayoutChildPeer(undefined, 'a', 'c')).toBe(false);
     });
 
+    it('not under an origin whose row in the layout has no edges', () => {
+        expect(isRtcLayoutChildPeer(toALOverlayAdjacency('b', { ...BELOW_B, g: [] }), 'g', 'c')).toBe(false);
+    });
+
     it('reads only the message\'s room: a child in another room\'s layout is none here', () => {
         const relayRoutes = toRelayRoutes([['room', BELOW_R], ['room-2', BELOW_X]], ['a', 'c', 'x']);
         const routes = createRtcInboundRoutes(

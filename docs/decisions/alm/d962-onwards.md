@@ -3129,9 +3129,11 @@ The 24 rows with no id of their own, each with the entry that carries it and its
 - PL21, carried by [D519](d477-d681.md#d519). #777 lists it as: "one `computeRtcRepairAuthorization`
   (now `computeRtcRepairRefusal`) covers repair, re-plan and dequeue; a revoke settles `rejected`
   `no-publish-grant` (Q1: only that reason is terminal)."
-- PL22, carried by [D519](d477-d681.md#d519). #777 lists it as: "the responder re-checks a repair
-  target's `subscribe` and frozen membership (skipped under `hop`/`subtree`); a repair control from a
-  peer other than its channel is refused `unauthorized`."
+- PL22, carried by [D519](d477-d681.md#d519), amended by [D1118](#d1118): under `hop`/`subtree` a
+  target outside the frozen audience is admitted only when its subtree holds a frozen recipient.
+  #777 lists it as: "the responder re-checks a repair target's `subscribe` and frozen membership
+  (skipped under `hop`/`subtree`); a repair control from a peer other than its channel is refused
+  `unauthorized`."
 - PL23, carried by [D519](d477-d681.md#d519). #777 lists it as: "`ws-then-rtc` stays WS-only; fallback
   parity under churn proven on `rtc-with-ws-fallback`."
 - PL24, no entry states it (D521 describes the four-role family's cells, but not this row). #777 lists
@@ -5212,6 +5214,159 @@ The question and its options, word for word as put to the maintainer:
   `packages/tests/shared-server/integration/postgres/queuebox-reservation-renewal.test.ts`
 - Source: #1203 (its body records the design, the evidence and rulings 1 to 10, quoted here); the
   design was written under #1197 and retired by #1203; readiness plan, item 41 (R28).
+
+### D1118
+
+- Date: 2026-12-19
+- Status: In force
+- Other entries: amends D519, D25, D590.
+- Question: an RTC responder repairs a gap NACK's missing sequences to the requester after the
+  control admission judged the requester against the message that revealed the gap only. Should the
+  repair target check that D519 applies to granted publications apply to every frozen room send?
+  And, found in review: should a `hop` or `subtree` receipt still admit any hop, when the hop's
+  subtree holds none of the repaired sequence's frozen audience?
+- Options: not recorded; none was put to the maintainer. The fix was set aside as its own pull
+  request by `plans/active/alm-ordered-delivery.md` on #1195's branch ("On `main` the RTC sender
+  re-sends a message meant for others to a neighbour that asks"). The first send over a layout
+  that cannot place a recipient (F1) was put to the maintainer; its questions, options and answers
+  are quoted under the decision.
+- Decision: decided by the implementer, except F1, which the maintainer ruled.
+  - **A repair never widens the audience its origin froze, on every room send.**
+    `computeRtcRepairTargetAdmission` refuses `outside-frozen-audience` a target that the
+    message's frozen audience leaves out, for an ordinary (ungranted) room send as for a granted
+    publication: a direct requester, and the logical recipient a relay asks a copy for. A
+    message that carries no frozen audience (a unicast, a non-room send) keeps only the room
+    membership check of `planTargetedRepairDispatch`.
+  - **A hop is admitted only for a subtree that holds some of the audience.** Under a `hop` or
+    `subtree` receipt a target is a hop (R-S2c-ii-9): it is admitted when it is a frozen
+    recipient, or when the repair's copy toward it serves one, that is when its subtree, rooted
+    away from the responder over each layout in force, holds a frozen recipient of that message.
+    The check asks that a recipient the copy serves is a frozen one, not only that the copy names
+    some; a copy that states no served recipients serves none.
+    The served recipients are the ones the targeted repair plan already states for its one copy
+    (`toRtcServedRecipientPeerIds`, which `toRtcTargetedRepairDispatchPlan` calls). Since F1 (below)
+    no copy serves a recipient a layout in force does not place, so over a layout that cannot place
+    every recipient a hop is admitted only when it is a frozen recipient or its subtree holds a
+    placed one; a layout without an adjacency still makes the copy serve all of them. A direct leaf
+    outside a sequence's audience, and a relay whose subtree holds none of it, now get no copy.
+    This amends D519's (PL22's) `hop`/`subtree` exemption for granted publications too: the
+    exemption skips only the `subscribe` check now, not the frozen audience.
+    The origin's missing-recipient retry runs only under a logical receipt, where each failed peer
+    is judged as a target of its own, so it passes no served recipients, which only a hop receipt
+    reads.
+  - **A re-routed receipt retry is held to the same check.** Found after review: the origin's
+    receipt retry under a hop receipt re-plans around the un-ACKed hops
+    (`planRtcAlternateParentRepair`), which marks them visited. When the only layout in force
+    routes a frozen recipient through such a hop alone, the dispatch planner finds no route toward
+    it and its fallback addresses every remaining neighbour, so a sequence frozen to `c` went to a
+    relay `r` whose subtree held only `b`. The re-planned copies now go only to the hops this check
+    admits, each with the recipients the plan states its copy serves; the dispatch planner's
+    fallback is unchanged. A retry whose copies are all refused sends nothing. Its receipt is
+    narrowed with its copies (`toRtcReceiptCopiesAddressedToAny`): the hops it sends through
+    (`ackTracking.nextHopPeerIds`, `receiptNextHopPeerIds`) and, under `hop` and `subtree`, the
+    hops it expects are those of the copies kept, so the receipt never waits on a hop the retry
+    sends no copy. Found in the second review: a fallback that kept `b`'s copy and dropped `r`'s
+    still expected `r`, so a `hop` receipt completed only after one more retry and a `subtree`
+    receipt not at all. Under `receiver` and `leader` the expected peers are the frozen
+    recipients, which no copy narrows. The missing-recipient retry keeps its re-plan's hop view:
+    there a hop the original send reached and the retry skips still owes its subtree, and the
+    receipt reports it unconfirmed.
+  - **The named message is read through the same check.** `readRepairAuthority`
+    (`packages/shared/alm/outbound/al-outbound-repair-admission.ts`) plans the repair of the message
+    a control names through `planRepairMessage`, which reads this check. A requester outside the
+    named message's audience (or, under a hop receipt, a hop whose subtree holds none of it) is
+    therefore `not-handled` on RTC before the control admission's validation runs, rather than
+    refused with the reason that validation states. Pinned by `rtc-repair-frozen-audience.test.ts`
+    (a gap NACK naming a sequence whose audience leaves the requester out).
+  - **The grant part stays for granted publications.** The snapshot `no-authority` gate, the
+    refusal of a granted publication without a frozen audience under any receipt but a hop one,
+    and the `subscribe` check (S3-R8, skipped under a hop receipt) apply only to a message repaired
+    as granted, as before. The function reads the sequence once: the authority gate for a granted
+    publication, the frozen-audience rule for every message, the `subscribe` check for a granted
+    publication under any other receipt; each refusal keeps its kind.
+  - **One check, where it lived.** The carrier's `isRepairTargetAdmitted` no longer passes an
+    ordinary send unchecked; the requester-targeted repair (`toRequesterAdmittedPlan`), the
+    origin's missing-recipient retry and its re-routed retry (`planRtcFailedPeerRepair`) read it,
+    each passing the recipients its copy serves where a hop receipt reads them
+    (`RtcSignedPublicationCarrier.RepairTargetAdmission`).
+  - **A refused requester gets nothing back.** No copy and no refusal control: it holds its gap
+    to its own give-up, as D530's granted case does. Pinned by
+    `rtc-repair-frozen-audience.test.ts` (the relay case) and `rtc-relay-gap-repair.test.ts`
+    (D530). WS needs nothing: its server answers a ranged repair per sequence to that sequence's
+    audience (`ws-queue-box-server-ordered-repair.test.ts`).
+  - **A first send or repair over a layout that cannot place a recipient goes only to the
+    audience (F1).** Ruled by the maintainer, 2026-12-19, in two questions, word for word:
+    - First question: "RTC audience check (#1207), a finding from its tests: what should a sender
+      do with a message for a limited audience when it has no accepted room layout yet? Today,
+      with no layout, the first send of a message frozen to recipient b goes to every direct
+      neighbour, so neighbour c, who is not in the audience, receives the bytes too (shown red on
+      main; the code comments document it as intended fan-out). The same happens on a repair when
+      the layout cannot place every recipient." Options: "Send to in-audience neighbours, hold the
+      rest (Recommended)", "Hold the whole send", "Keep the fan-out, state the limit". Answer:
+      "Send to in-audience neighbours, hold the rest (Recommended)".
+    - On the follow-up question about the held copy, which put three options (in-audience
+      neighbours with the held recipient served only where a resend exists, hold the whole send,
+      a new per-recipient hold), the maintainer answered first: "It is hard to rule on these three
+      options until I see some evidence. Your recommendation, is it really the best one? And why?"
+    - Second question, asked with the evidence (no production caller affected; 843 joins p50
+      0.86 s max 2.3 s, draining up to 5 s, held replanning unbounded; same recovery as today in
+      every joiner case; whole-send hold ended unroutable 22 of 22 and still leaked in the
+      overlap; per-recipient hold 400–700 lines; an unmodified out-of-audience page forwards but
+      never delivers): "RTC audience check (#1207), held copy, asked again with the evidence
+      above: what should happen to a recipient the layout has no place for yet, when the message
+      is best-effort and nothing resends it?" Options: "Waiting recipient may miss best-effort
+      (Recommended)" (send only to in-audience neighbours; the unplaced recipient is served later
+      only where a resend exists (receiver/leader receipts, ordered gap repair); a message whose
+      whole audience is unplaced is held, or handed to WS on a fallback connection; a future
+      caller's best-effort message can miss a late joiner for about 1 s, unbounded if the app
+      holds replanning; 17 tests change; no current caller affected), "Same, plus WS for the whole
+      send", "Hold the whole send", "New per-recipient hold". Answer: "Waiting recipient may miss
+      best-effort (Recommended)".
+    - Built, narrowed to a layout that has an adjacency and no row, or a row without edges, for a
+      recipient: the routing
+      decision in `resolve-al-owned-child-peer-ids.ts` sends a copy only to a neighbour that is a
+      recipient or whose subtree holds one, and `toRtcServedRecipientPeerIds` no longer counts an
+      unplaced recipient as served, so a repair copy is filtered the same way. Relays forward by the
+      same decision: a relay keeps only the children toward a recipient its adjacency places, and
+      none when it places none; a placed recipient behind it in every layout in force still keeps
+      every neighbour, as before. The relay behaviour is part of the same ruling, not ruled
+      separately: the rule is "send only to in-audience neighbours", and it lives in the one shared
+      routing function, which has no origin-only parameter; review found that it reaches relays too
+      (pinned by `rtc-relay-unplaced-ordered-gap-repair.test.ts`). The origin's missing-recipient retry
+      (`computeMissingRecipientRepair`) no longer copies every completed hop for a recipient the
+      layout does not place: no hop gets a copy for it until a layout places it. A layout without an
+      adjacency (test fixtures only; an accepted server layout always carries one) keeps its
+      fan-out. A persisted send routed to no neighbour is held by the carrier-gap hold
+      (`resolve-rtc-unplaced-audience-hold.ts`), re-checked at each dequeue, and released once a
+      plan routes it toward some recipient: a layout that places one, or a lane toward a placed
+      one turning ready. On a leg with a WS fallback it is handed over, since the origin owns no ready
+      child (`isRtcOriginRouteUnavailable`). A volatile one on a plain `rtc` leg ends
+      `unroutable` (`no-route`), as a volatile send at a carrier gap does today: the implementer's
+      refinement of the ruling's "held, or handed to WS", since the existing carrier-gap hold
+      takes persisted sends only. A recipient whose row in the adjacency has no edges counts as
+      unplaced, as one with no row does: no subtree can hold it, so it opens no disagreement fallback
+      (found in review; `isALSessionPlaced`). A validated server layout of two or more sessions has
+      no edgeless row, so this check is defensive.
+    - The limit this leaves is stated in the [ALM limits page](../../rallar-alm-limits.md#delivery-and-repeats):
+      a best-effort (`none`, `hop`, `subtree`) limited-audience send can miss a recipient the
+      layout has no row for yet.
+- Reason, as the plan states it: the copy carries the message's payload to a page outside its
+  frozen audience; the receiver's own admission does not deliver it, but the bytes are on that
+  page.
+- Code and tests: `packages/shared/multicast/publication/compute-rtc-repair-target-admission.ts`,
+  `packages/shared/multicast/publication/rtc-signed-publication-carrier.ts`,
+  `packages/shared/multicast/web-rtc-overlay-missing-recipient-repair.ts`,
+  `packages/shared/al-contracts/resolve-al-owned-child-peer-ids.ts`,
+  `packages/shared/multicast/dispatch-plan/to-rtc-served-recipient-peer-ids.ts`,
+  `packages/shared/multicast/dispatch-plan/resolve-rtc-unplaced-audience-hold.ts`,
+  `packages/shared/multicast/compute-rtc-origin-hop-acceptance.ts`,
+  `packages/tests/shared/multicast/rtc-unplaced-frozen-audience-dispatch.test.ts`,
+  `packages/tests/shared/multicast/rtc-relay-unplaced-ordered-gap-repair.test.ts`,
+  `packages/tests/shared/multicast/rtc-repair-frozen-audience.test.ts`,
+  `packages/tests/shared/multicast/publication/compute-rtc-repair-target-admission.test.ts`,
+  `packages/tests/shared/multicast/rtc-relay-gap-repair.test.ts`,
+  `packages/tests/shared/services/ws-queue-box-server-ordered-repair.test.ts`
+- Source: #1207.
 
 ### D1119
 

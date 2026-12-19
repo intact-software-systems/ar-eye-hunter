@@ -43,8 +43,41 @@ describe('the children a peer owns for a multicast frozen to its recipients', ()
         expect(resolveRelayChildren(['a1'])).toEqual(['b', 'c']);
     });
 
-    it('keeps every child when the layout does not place one of the recipients', () => {
-        expect(resolveRelayChildren(['b1', 'unplaced'])).toEqual(['b', 'c']);
+    it('keeps only the child toward a recipient the layout places when it does not place another (F1)', () => {
+        expect(resolveRelayChildren(['b1', 'unplaced'])).toEqual(['b']);
+    });
+
+    it('keeps a direct child that is a recipient, and no other, when its layout does not place another (F1)', () => {
+        expect(resolveRelayChildren(['b', 'unplaced'])).toEqual(['b']);
+    });
+
+    it('keeps none when its layout places none of the recipients (F1)', () => {
+        expect(resolveRelayChildren(['unplaced'])).toEqual([]);
+    });
+
+    // A row with no edges places its session nowhere: no subtree holds it, so it opens no disagreement fallback.
+    it('keeps none at the origin for a recipient whose row in its layout has no edges (F1)', () => {
+        const edgeless = { a: ['b', 'c'], b: ['a'], c: ['a'], d: [] };
+
+        expect(resolveALOwnedChildPeerIds(createFrozenMulticast(['d']), {
+            nowMs: 0,
+            selfPeerId: 'a',
+            overlayNeighborPeerIds: edgeless.a,
+            overlayNextHopsBySessionId: edgeless
+        })).toEqual([]);
+    });
+
+    it('keeps every child when a recipient the layout places sits behind its sender, though it does not place another', () => {
+        expect(resolveRelayChildren(['a1', 'unplaced'])).toEqual(['b', 'c']);
+    });
+
+    it('keeps every child for a recipient a layout without an adjacency cannot place', () => {
+        expect(resolveALOwnedChildPeerIds(createFrozenMulticast(['unplaced']), {
+            nowMs: 0,
+            selfPeerId: 'r',
+            fromPeerId: 'a',
+            overlayNeighborPeerIds: TREE.r
+        })).toEqual(['b', 'c']);
     });
 
     it('keeps every child when its room lags the path child, and the relay below it then keeps every child too', () => {
@@ -155,6 +188,51 @@ describe('the children a peer owns while a replaced layout is in force', () => {
                 fromPeerId: 'a',
                 overlayNeighborPeerIds: ACCEPTED.b,
                 overlayNextHopsBySessionId: ACCEPTED,
+                previousOverlayLayout: { neighborPeerIds: REPLACED.b, nextHopsBySessionId: REPLACED }
+            })).toEqual([]);
+        });
+
+        // F1: a recipient no layout in force places has no path child, and holds no fallback open by itself.
+        it('owns nothing over either layout beside a recipient neither layout places', () => {
+            const copy = { ...createFrozenMulticast(['c', 'unplaced']), diagnostics: { visitedPeerIds: ['a', 'c', 'b'] } };
+
+            expect(resolveALOwnedChildPeerIds(copy, {
+                nowMs: 0,
+                selfPeerId: 'b',
+                fromPeerId: 'a',
+                overlayNeighborPeerIds: ACCEPTED.b,
+                overlayNextHopsBySessionId: ACCEPTED,
+                previousOverlayLayout: { neighborPeerIds: REPLACED.b, nextHopsBySessionId: REPLACED }
+            })).toEqual([]);
+        });
+
+        // `x` is placed by the replaced layout alone, behind the sender: it needs a path child, finds none, and so
+        // keeps the fallback that floods every ownable neighbour; only a recipient no layout in force places is waived.
+        it('keeps every ownable neighbour for a recipient only the replaced layout places, behind its sender', () => {
+            const replaced = { ...REPLACED, a: ['b', 'x'], x: ['a'] };
+            const copy = { ...createFrozenMulticast(['c', 'x']), diagnostics: { visitedPeerIds: ['a', 'c', 'b'] } };
+
+            expect(resolveALOwnedChildPeerIds(copy, {
+                nowMs: 0,
+                selfPeerId: 'b',
+                fromPeerId: 'a',
+                overlayNeighborPeerIds: ACCEPTED.b,
+                overlayNextHopsBySessionId: ACCEPTED,
+                previousOverlayLayout: { neighborPeerIds: replaced.b, nextHopsBySessionId: replaced }
+            })).toEqual(['e']);
+        });
+
+        // `d` has a row in the accepted layout but no edges, so neither layout places it and its waiver holds (F1).
+        it('owns nothing over either layout beside a recipient whose accepted row has no edges', () => {
+            const accepted = { ...ACCEPTED, d: [] };
+            const copy = { ...createFrozenMulticast(['c', 'd']), diagnostics: { visitedPeerIds: ['a', 'c', 'b'] } };
+
+            expect(resolveALOwnedChildPeerIds(copy, {
+                nowMs: 0,
+                selfPeerId: 'b',
+                fromPeerId: 'a',
+                overlayNeighborPeerIds: accepted.b,
+                overlayNextHopsBySessionId: accepted,
                 previousOverlayLayout: { neighborPeerIds: REPLACED.b, nextHopsBySessionId: REPLACED }
             })).toEqual([]);
         });

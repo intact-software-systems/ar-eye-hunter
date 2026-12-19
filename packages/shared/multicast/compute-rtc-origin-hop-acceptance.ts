@@ -40,9 +40,12 @@ export function computeRtcOriginHopAcceptance(
     };
 }
 
-/** The send owns children and none of them is ready. */
+/**
+ * The send owns no ready child: those it owns are refused, or its layout leaves it none, as one that places none of
+ * its frozen recipients does (F1).
+ */
 export function isRtcOriginRouteUnavailable(acceptance: ALDeliveryHopAcceptance | undefined): boolean {
-    return acceptance !== undefined && acceptance.refusedPeerIds.length > 0 && acceptance.acceptedPeerIds.length === 0;
+    return acceptance !== undefined && acceptance.acceptedPeerIds.length === 0;
 }
 
 /** The planned next hops among the ready owned children: a fan-out selection may address fewer than are ready. */

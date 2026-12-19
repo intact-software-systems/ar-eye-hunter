@@ -1,6 +1,7 @@
 import type { ALMessage } from '../al-contracts/al-contract.ts';
 import { AL_GAP_NACK_RELAY_HOP_LIMIT, computeALGapNackRelayHops } from '../al-contracts/al-message-resource-limits.ts';
 import {
+    isALSessionPlaced,
     resolveALChildPeerIdsTowardRecipients,
     resolveALUpstreamPeerId,
     toALOverlayAdjacency,
@@ -66,14 +67,15 @@ export function resolveRtcUpstreamPeerId(
 
 /**
  * Whether `peerId` is this session's child in the layout: a neighbour on no route toward `originPeerId`, connected or
- * not. No peer is one without a layout, or in a layout that does not place the origin.
+ * not. No peer is one without a layout, or in a layout that does not place the origin; a row with no edges places
+ * nothing.
  */
 export function isRtcLayoutChildPeer(
     adjacency: ALOverlayAdjacency | undefined,
     originPeerId: string,
     peerId: string
 ): boolean {
-    if (adjacency === undefined || !Object.hasOwn(adjacency.nextHopsBySessionId, originPeerId)) {
+    if (adjacency === undefined || !isALSessionPlaced(adjacency.nextHopsBySessionId, originPeerId)) {
         return false;
     }
     const neighborPeerIds = adjacency.nextHopsBySessionId[adjacency.selfPeerId] ?? [];

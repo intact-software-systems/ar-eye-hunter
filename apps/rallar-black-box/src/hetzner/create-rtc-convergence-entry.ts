@@ -1,6 +1,9 @@
 import { createStableRtcLayoutWait } from '@shared-test/rallar-bb-test/fixtures/create-stable-rtc-layout-wait.ts';
 import { RALLAR_BLACK_BOX_RTC_READINESS_TIMEOUT_MS } from '@shared-test/rallar-bb-test/fixtures/live-rtc-setup.ts';
-import type { RallarBlackBoxTestCommand } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
+import type {
+    RallarBlackBoxTestBarrierCommand,
+    RallarBlackBoxTestCommand
+} from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 
 import {
     createBudgetedManifestEntry,
@@ -12,8 +15,9 @@ import { toRoomControl, toRoomSetup } from './hetzner-room-proof-commands.ts';
 const group = HETZNER_DISTRIBUTED_MANIFEST_GROUP;
 const connection = 'convergenceRtc';
 
-export function createRtcConvergenceEntry(agentCount: 75 | 100): HetznerDistributedManifestEntry {
-    const name = 'rtc-convergence-' + agentCount + '-agent';
+export function createRtcConvergenceEntry(): HetznerDistributedManifestEntry {
+    const agentCount = 100;
+    const name = 'rtc-convergence-100-agent';
     return createBudgetedManifestEntry({
         filePath: 'apps/rallar-black-box/manifests/hetzner/diagnostic/' + name + '.json',
         title: 'RTC convergence ' + agentCount + ' agents',
@@ -45,13 +49,17 @@ export function createRtcConvergenceEntry(agentCount: 75 | 100): HetznerDistribu
 
 export function createRtcConvergenceCommands(): readonly RallarBlackBoxTestCommand[] {
     return [
-        ...toRoomSetup({
-            group,
-            connection,
-            prefix: 'convergence',
-            groupRequestId: 'convergence-group-{runtimeIdentity}',
-            memberRequestId: 'convergence-member-{runtimeIdentity}'
-        }, RALLAR_BLACK_BOX_RTC_READINESS_TIMEOUT_MS),
+        ...toRoomSetup(
+            {
+                group,
+                connection,
+                prefix: 'convergence',
+                groupRequestId: 'convergence-group-{runtimeIdentity}',
+                memberRequestId: 'convergence-member-{runtimeIdentity}'
+            },
+            RALLAR_BLACK_BOX_RTC_READINESS_TIMEOUT_MS,
+            barrier('members-ready')
+        ),
         barrier('connected'),
         ...checkpoint('opening'),
         {
@@ -86,7 +94,7 @@ export function createRtcConvergenceCommands(): readonly RallarBlackBoxTestComma
     ];
 }
 
-function barrier(barrierId: string): RallarBlackBoxTestCommand {
+function barrier(barrierId: string): RallarBlackBoxTestBarrierCommand {
     return { kind: 'barrier', commandId: barrierId, barrierId, timeoutMs: 180_000 };
 }
 

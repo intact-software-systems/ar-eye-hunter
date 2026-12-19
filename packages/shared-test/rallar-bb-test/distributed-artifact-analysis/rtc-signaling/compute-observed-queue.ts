@@ -83,7 +83,7 @@ function recordTransitions(transitions: Map<number, QueueTransition[]>, message:
         if (
             source !== 'rtc-signaling-queue' || queueSequence === undefined || publisher === undefined ||
             expiresAtMs === undefined ||
-            status !== 'ok' || (stage !== 'queued' && stage !== 'dequeued' && stage !== 'expired-unclaimed')
+            status !== 'ok' || !['queued', 'dequeued', 'expired-unclaimed'].includes(stage)
         ) {
             continue;
         }
@@ -114,13 +114,34 @@ function matchDispatch(message: Message, dequeue: Message['server'][number], del
 
 /** Drains are ordered by estimated start. Probes and failed batches are unobserved.
  * Elapsed busy time counts the union. Phase totals sum recorded work across batches. */
-function summarizeWorker(drains: readonly VolatileDrain[]) {
+function summarizeWorker(drains: readonly VolatileDrain[], dispatches: readonly Dispatch[]) {
     if (!drains.length) {
         return null;
     }
-    const result = {
+    // Keep the earliest estimated start on ties. Only uniquely contained dispatches
+    // from this run have measured occupancy. The worker counts cover all its work.
+    const longest = drains.reduce((a, b) => a.durationMs >= b.durationMs ? a : b);
+    const start = longest.atEpochMs - longest.durationMs;
+    const matched = dispatches.filter((row) =>
+        row.drainEndedAtEpochMs === longest.atEpochMs && row.startedAtEpochMs >= start
+    );
+    return {
         batches: drains.length,
         busyMs: measureBusy(drains, -Infinity, Infinity),
+        ...summarizeWork(drains),
+        maxBatchMs: longest.durationMs,
+        longestBatch: {
+            endedAtEpochMs: longest.atEpochMs,
+            durationMs: longest.durationMs,
+            ...summarizeWork([longest]),
+            matchedDispatches: matched.length,
+            ...measureDispatchOccupancy(matched, start, longest.atEpochMs)
+        }
+    };
+}
+
+function summarizeWork(drains: readonly VolatileDrain[]) {
+    const result = {
         selectionMs: 0,
         claimMs: 0,
         runMs: 0,
@@ -132,10 +153,9 @@ function summarizeWorker(drains: readonly VolatileDrain[]) {
         signalDispatches: 0,
         otherDispatches: 0,
         peakDeferred: 0,
-        peakQueueWaitMs: 0,
-        maxBatchMs: 0
+        peakQueueWaitMs: 0
     };
-    for (const { details, durationMs } of drains) {
+    for (const { details } of drains) {
         result.selectionMs += details.selectionDurationMs;
         result.claimMs += details.claimDurationMs;
         result.runMs += details.runDurationMs;
@@ -148,7 +168,6 @@ function summarizeWorker(drains: readonly VolatileDrain[]) {
         result.otherDispatches += details.otherDispatches;
         result.peakDeferred = Math.max(result.peakDeferred, details.deferredCount);
         result.peakQueueWaitMs = Math.max(result.peakQueueWaitMs, details.queueWaitMs);
-        result.maxBatchMs = Math.max(result.maxBatchMs, durationMs);
     }
     return result;
 }
@@ -189,24 +208,31 @@ function summarizePublisher(
         if (!expiry) {
             continue;
         }
-        const enqueue = events[0];
-        const end = expiry.expiresAtMs;
-        if (
-            enqueue.stage !== 'queued' || enqueue.atEpochMs >= end ||
-            !events.every((event) =>
-                event.expiresAtMs === end &&
-                (event.stage === 'queued'
-                    ? event.atEpochMs === enqueue.atEpochMs
-                    : event.stage === 'expired-unclaimed' && event.atEpochMs >= end)
-            )
-        ) {
+        if (!isUnambiguousExpiry(events, expiry.expiresAtMs)) {
             unmeasuredExpirations++;
             continue;
         }
-        expiredUnclaimed.push(measureResidence(enqueue, batches, backlog.dispatches));
+        expiredUnclaimed.push(measureResidence(events[0], batches, backlog.dispatches));
     }
 
-    return { publisher, ...backlog, worker: summarizeWorker(batches), expiredUnclaimed, unmeasuredExpirations };
+    return {
+        publisher,
+        ...backlog,
+        worker: summarizeWorker(batches, backlog.dispatches),
+        expiredUnclaimed,
+        unmeasuredExpirations
+    };
+}
+
+function isUnambiguousExpiry(events: readonly QueueTransition[], end: number): boolean {
+    const enqueue = events[0];
+    return enqueue.stage === 'queued' && enqueue.atEpochMs < end &&
+        events.every((event) =>
+            event.expiresAtMs === end &&
+            (event.stage === 'queued'
+                ? event.atEpochMs === enqueue.atEpochMs
+                : event.stage === 'expired-unclaimed' && event.atEpochMs >= end)
+        );
 }
 
 function computeBacklog(
@@ -278,23 +304,26 @@ function measureResidence(
     const complete = batches.filter(({ atEpochMs, durationMs }) =>
         atEpochMs - durationMs >= queuedAtMs && atEpochMs <= expiresAtMs
     );
-    function occupied(end: 'resumedAtEpochMs' | 'returnedAtEpochMs'): number {
-        const intervals = dispatches.map((row) => ({
-            atEpochMs: row[end],
-            durationMs: row[end] - row.startedAtEpochMs
-        }));
-        return measureBusy(intervals, queuedAtMs, expiresAtMs);
-    }
     const residenceMs = expiresAtMs - queuedAtMs;
     return {
         signal,
         queuedAtMs,
         expiresAtMs,
         residenceMs,
-        dispatchBusyMs: occupied('resumedAtEpochMs'),
-        handlerBusyMs: occupied('returnedAtEpochMs'),
+        ...measureDispatchOccupancy(dispatches, queuedAtMs, expiresAtMs),
         busyMs,
         uncoveredMs: residenceMs - busyMs,
-        completeBatches: summarizeWorker(complete)
+        completeBatches: summarizeWorker(complete, dispatches)
     };
+}
+
+function measureDispatchOccupancy(dispatches: readonly Dispatch[], from: number, until: number) {
+    function occupied(end: 'resumedAtEpochMs' | 'returnedAtEpochMs'): number {
+        const intervals = dispatches.map((row) => ({
+            atEpochMs: row[end],
+            durationMs: row[end] - row.startedAtEpochMs
+        }));
+        return measureBusy(intervals, from, until);
+    }
+    return { dispatchBusyMs: occupied('resumedAtEpochMs'), handlerBusyMs: occupied('returnedAtEpochMs') };
 }

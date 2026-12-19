@@ -41,7 +41,7 @@ export function decodeBrowserSample(
     const value = event.payload;
     if (
         (event.kind !== 'event' && event.kind !== 'diagnostic') || !isApiJsonObject(value) ||
-        value.kind !== 'diagnostic' ||
+        (value.kind !== 'diagnostic' && !(value.kind === 'event' && value.topic === 'rallar.browser.closed')) ||
         !isNonEmptyText(value.topic) ||
         !isApiJsonObject(value.payload) || !isApiJsonObject(value.payload.data)
     ) {
@@ -127,7 +127,7 @@ export function isAnswerDescription(data: ApiJsonObject): boolean {
 
 type InboundObservation = { readonly route: string; readonly kind: 'returned'; } | {
     readonly route: string;
-    readonly kind: 'admitted';
+    readonly kind: 'admitted' | 'expired';
     readonly message: string | undefined;
 };
 
@@ -143,7 +143,14 @@ export function decodeInboundObservation(agentId: string, data: ApiJsonObject): 
     if (data.kind === 'consumer-invocation' && data.outcome === 'returned') {
         return { route, kind: 'returned' };
     }
-    if (data.kind === 'admission-outcome' && data.outcome === 'committed' && data.reason === 'admitted') {
-        return { route, kind: 'admitted', message: toMessageKey({ senderId: fromPeerId, msgId, traceId }) };
+    if (data.kind !== 'admission-outcome') {
+        return;
+    }
+    const message = toMessageKey({ senderId: fromPeerId, msgId, traceId });
+    if (data.outcome === 'committed' && data.reason === 'admitted') {
+        return { route, kind: 'admitted', message };
+    }
+    if (data.outcome === 'rejected' && data.reason === 'expired') {
+        return { route, kind: 'expired', message };
     }
 }

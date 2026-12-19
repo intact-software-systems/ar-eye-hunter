@@ -2,6 +2,8 @@ import { Hono, type Context } from 'hono';
 
 import { readRateLimiter, readRequestClientKey } from '@shared-server/http/rate-limit-service.ts';
 import type { AppAuthInboxService } from '@shared-server/rallar-system/auth/inbox/app-auth-inbox-service.ts';
+import { AuthLoginTiming } from '@shared-server/rallar-system/auth/login/auth-login-timing.ts';
+import { nowMs } from '@shared-server/rallar-system/observability/timing.ts';
 import type { LoginRequest, RegisterRequest, RegisterResponse } from '@shared/api/api-config.ts';
 import type { ApiMutationFailureJsonObject } from '@shared/api/mutation/api-mutation-failure.ts';
 import { RateLimiter, RateLimiterPolicy } from '@shared/resilience/rate-limiter.ts';
@@ -22,6 +24,13 @@ interface AuthUserRouteRateLimitPolicies {
 interface AuthUserRouteRuntime {
     readonly dependencies: ConfigRouteDependencies;
     readonly rateLimits: AuthUserRouteRateLimitPolicies;
+}
+
+interface LoginSessionInput {
+    readonly identity: AppAuthInboxService.RequestIdentity;
+    readonly request: LoginRequest;
+    readonly dependencies: ConfigRouteDependencies;
+    readonly timing: AuthLoginTiming | undefined;
 }
 
 interface RegisterUserThroughAppInboxInput {
@@ -54,27 +63,15 @@ async function issueLoginResponse(
     context: Context,
     runtime: AuthUserRouteRuntime
 ): Promise<Response> {
+    const startedAt = context.get('timingStartedAt');
+    if (startedAt !== undefined) {
+        context.set('authLoginTiming', new AuthLoginTiming(startedAt, nowMs));
+    }
     try {
         const clientKey = readRequestClientKey(context.req);
         return await RateLimiter.tryToRunOrDefault<Response>(
             readRateLimiter('auth-login-ip', clientKey, runtime.rateLimits.loginIp),
-            async () => {
-                const { requestId, traceId, body } = await readAuthMutationRequest(context);
-                const loginRequest = readLoginRequest(body);
-                return await RateLimiter.tryToRunOrDefault<Response>(
-                    readRateLimiter(
-                        'auth-login-user',
-                        `${clientKey}:${loginRequest.username ?? ''}`,
-                        runtime.rateLimits.loginUsername
-                    ),
-                    () => issueLoginSession({ requestId, traceId }, loginRequest, runtime.dependencies),
-                    toApiMutationRateLimitResponse(
-                        context,
-                        'Too many login attempts for this user',
-                        runtime.dependencies.authentication.rateLimits.windowMs
-                    )
-                );
-            },
+            () => loginWithinUserLimit(context, runtime, clientKey),
             toApiMutationRateLimitResponse(
                 context,
                 'Too many login attempts',
@@ -83,6 +80,7 @@ async function issueLoginResponse(
         );
     }
     catch (error) {
+        context.get('authLoginTiming')?.enter('responseMs');
         return toApiMutationFailureResponse(
             context,
             error instanceof Error ? error : new Error(String(error))
@@ -90,34 +88,57 @@ async function issueLoginResponse(
     }
 }
 
-async function issueLoginSession(
-    identity: AppAuthInboxService.RequestIdentity,
-    request: LoginRequest,
-    dependencies: ConfigRouteDependencies
+async function loginWithinUserLimit(
+    context: Context,
+    runtime: AuthUserRouteRuntime,
+    clientKey: string
 ): Promise<Response> {
+    const { requestId, traceId, body } = await readAuthMutationRequest(context);
+    const request = readLoginRequest(body);
+    return await RateLimiter.tryToRunOrDefault<Response>(
+        readRateLimiter('auth-login-user', `${clientKey}:${request.username}`, runtime.rateLimits.loginUsername),
+        () =>
+            issueLoginSession({
+                identity: { requestId, traceId },
+                request,
+                dependencies: runtime.dependencies,
+                timing: context.get('authLoginTiming')
+            }),
+        toApiMutationRateLimitResponse(
+            context,
+            'Too many login attempts for this user',
+            runtime.dependencies.authentication.rateLimits.windowMs
+        )
+    );
+}
+
+async function issueLoginSession({ identity, request, dependencies, timing }: LoginSessionInput): Promise<Response> {
     const authenticated = await apiLoginService.login({
         identity,
         request,
+        timing,
         userRepository: dependencies.authUserRepository,
         staticClients: dependencies.authentication.staticClients,
         passwordDerivationAdmission: dependencies.passwordDerivationAdmission,
         appAuthInbox: dependencies.appAuthInbox
     });
     if (!authenticated) {
+        timing?.enter('responseMs');
         return toApiMutationFailureResponse(
             { json: (value, status) => toJsonResponse(value, status) },
             authenticationRequired('Unauthorized: Invalid username or password')
         );
     }
-    return toJsonResponse(requireAuthMutationResult(
-        await dependencies.appAuthInbox.issueSession({
-            ...identity,
-            clientId: authenticated.clientId,
-            username: authenticated.username,
-            authority: authenticated.authority,
-            ttlMs: dependencies.authentication.sessionTtlMs
-        })
-    ));
+    timing?.enter('sessionIssueMs');
+    const session = await dependencies.appAuthInbox.issueSession({
+        ...identity,
+        clientId: authenticated.clientId,
+        username: authenticated.username,
+        authority: authenticated.authority,
+        ttlMs: dependencies.authentication.sessionTtlMs
+    });
+    timing?.enter('responseMs');
+    return toJsonResponse(requireAuthMutationResult(session));
 }
 
 async function registerUserResponse(

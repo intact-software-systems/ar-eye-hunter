@@ -56,7 +56,7 @@ export class RtcInboundTimeline {
             }
         }
         const observation = decodeInboundObservation(this.agentId, data);
-        if (!observation) {
+        if (!observation || observation.kind === 'expired') {
             return;
         }
         const { route } = observation;
