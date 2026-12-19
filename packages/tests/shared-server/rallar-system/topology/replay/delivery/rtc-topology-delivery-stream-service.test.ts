@@ -239,7 +239,7 @@ describe('RTC topology delivery stream service', () => {
         });
 
         it('keeps the confirmed deadline on statement timeout and renews on the next heartbeat', async () => {
-            const warn = captureWarnings();
+            const warnings = captureWarnings();
             const timers = createTimers();
             const scheduler = createScheduler([]);
             const blocked = Promise.withResolvers<RtcTopologyDeliveryStreamLeaseRenewalResult>();
@@ -256,7 +256,7 @@ describe('RTC topology delivery stream service', () => {
             await renewal;
             expect(healthFailures).toEqual([]);
             expect(timers.pendingDueTimes()).toEqual([LEASE]);
-            expect(warn.mock.calls).toEqual([[expect.stringMatching(/heartbeat timed out/i)]]);
+            expect(warnings.join('\n')).toMatch(/heartbeat timed out.*confirmed lease/i);
 
             timers.advanceTo(cancelledAt + HEARTBEAT);
             await scheduler.run(HEARTBEAT);
@@ -473,10 +473,13 @@ function createService(
     });
 }
 
-function captureWarnings() {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+function captureWarnings(): readonly string[] {
+    const warnings: string[] = [];
+    const warn = vi.spyOn(console, 'warn').mockImplementation((...parts) => {
+        warnings.push(parts.join(' '));
+    });
     onTestFinished(() => warn.mockRestore());
-    return warn;
+    return warnings;
 }
 
 function statementTimeout(): Error {
