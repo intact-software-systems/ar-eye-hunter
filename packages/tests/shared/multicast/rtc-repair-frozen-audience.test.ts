@@ -36,6 +36,9 @@ const SEQ_2_WITHOUT_C: ListedAudienceBySeq = { 1: ['b', 'c'], 2: ['b'], 3: ['b',
 /** Seq 2 is listed to `c` alone; seq 1 and seq 3 to `b` and `c`. */
 const SEQ_2_TO_C_ALONE: ListedAudienceBySeq = { 1: ['b', 'c'], 2: ['c'], 3: ['b', 'c'] };
 
+/** Seq 2 is listed to `b` and to `d`, which the layout does not place; seq 1 and seq 3 to `b` and `c`. */
+const SEQ_2_WITHOUT_C_WITH_UNPLACED_D: ListedAudienceBySeq = { 1: ['b', 'c'], 2: ['b', 'd'], 3: ['b', 'c'] };
+
 /** Seq 3 is listed to `b` alone; seq 1 and seq 2 to `b` and `c`. */
 const SEQ_3_WITHOUT_C: ListedAudienceBySeq = { 1: ['b', 'c'], 2: ['b', 'c'], 3: ['b'] };
 
@@ -214,6 +217,26 @@ describe('the RTC origin\'s repair of an ungranted ordered room send under a hop
     });
 });
 
+describe('the RTC origin\'s repair of an ungranted ordered room send whose layout cannot place every frozen recipient', () => {
+    useFakeClock();
+
+    // F1, ruled 2026-12-19: a layout that cannot place a recipient serves only the in-audience direct neighbours; the copy
+    // for the recipient it cannot place waits for a layout that does.
+    it.each(['hop', 'subtree'] as const)(
+        'sends no copy of a %s-receipted sequence to a direct leaf its frozen audience leaves out when that leaf asks for it',
+        async (ack) => {
+            const origin = await createListedTrackOrigin({ ack, audienceBySeq: SEQ_2_WITHOUT_C_WITH_UNPLACED_D, unplacedSessionIds: ['d'] });
+            const missing = origin.frames[1]!;
+            const sentToCBefore = origin.fixture.channels.c!.sent.length;
+
+            await acceptGapNack(origin.fixture, { fromPeerId: 'c', logicalRecipientPeerId: 'c', revealing: origin.frames[2]! });
+
+            expect(resolveALFrozenMulticastAudience(missing.targets)?.recipientPeerIds).toEqual(['b', 'd']);
+            expect(readCopiesOf(origin.fixture.channels.c!.sent.slice(sentToCBefore), missing)).toEqual([]);
+        }
+    );
+});
+
 describe('the RTC origin\'s repair of an ungranted ordered room send after a layout change between the send and the NACK', () => {
     useFakeClock();
 
@@ -258,7 +281,7 @@ describe('the RTC origin\'s repair of an ungranted ordered room send after a lay
     );
 
     it.each(cases)(
-        'repairs a %s-receipted sequence to the relay asking for its own subtree when the new layout cannot place the sequence\'s frozen recipient, the replaced layout %s',
+        'sends no copy of a %s-receipted sequence to the relay asking for its own subtree when the new layout cannot place the sequence\'s frozen recipient, the replaced layout %s',
         async (ack, replaced) => {
             const origin = await createListedTrackOrigin({
                 ack,
@@ -272,7 +295,7 @@ describe('the RTC origin\'s repair of an ungranted ordered room send after a lay
 
             await acceptGapNack(origin.fixture, { fromPeerId: 'r', logicalRecipientPeerId: 'r', revealing: origin.frames[2]! });
 
-            expect(readCopiesOf(origin.fixture.channels.r!.sent.slice(sentToRBefore), missing)).toHaveLength(1);
+            expect(readCopiesOf(origin.fixture.channels.r!.sent.slice(sentToRBefore), missing)).toEqual([]);
         }
     );
 
@@ -399,6 +422,8 @@ interface ListedTrackInput {
     readonly nextHops?: SessionNextHops;
     /** How long a replaced layout stays in force; absent, the served default. */
     readonly replacedLayoutOverlapMs?: number;
+    /** Room sessions the accepted layout does not place; absent, none. */
+    readonly unplacedSessionIds?: readonly string[];
 }
 
 interface ListedTrackOrigin {
@@ -418,7 +443,7 @@ interface GapNackInput {
 /** The origin `a` has sent seq 1..3 of one ordered at-least-once room track, each listed to its own audience. */
 async function createListedTrackOrigin(input: ListedTrackInput): Promise<ListedTrackOrigin> {
     const nextHops = input.nextHops ?? { a: ['b', 'c'], b: ['a'], c: ['a'] };
-    const snapshot = createOriginSnapshot([...new Set(['a', 'b', 'c', ...Object.keys(nextHops)])], 4);
+    const snapshot = createOriginSnapshot([...new Set(['a', 'b', 'c', ...Object.keys(nextHops), ...input.unplacedSessionIds ?? []])], 4);
     const fixture = createRtcOriginOverlayFixture({
         snapshot,
         nextHopPeerIds: nextHops.a!,
