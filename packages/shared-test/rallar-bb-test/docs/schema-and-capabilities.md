@@ -892,7 +892,11 @@ each receiver, matched by the receiver's peer id and the request number as a flo
 later request can commit first. Both request waits share one hold budget of 30 s,
 counted from the end of the origin's third send (`timeoutFrom`): the 10.5 s the
 receivers' renewal schedule takes at its most stretched, and 19.5 s for the relay and
-the origin's commit, a remainder the cell asserts nothing about. Every receiver enters
+the origin's commit, a remainder the cell asserts nothing about. Its margin in the
+receivers' own clock is narrower: request 3 leaves 3 to 4.5 s after the gap opened and
+a receiver gives the gap up from 7 s, so between the latest request 3 and the earliest
+give-up about 2.5 s remain for the relay, the origin's commit and release, and the
+repair's way back. Every receiver enters
 each origin's track at the first, releases the third from its buffer and hands it to
 its application (the release's `dispatch-decision` reads `port-returned`), and omits
 nothing; that wait counts the track budget from the page's entry into the track: the

@@ -102,7 +102,9 @@ const SEQS = [1, 2, 3] as const;
  * its handle, so the hold, the release, the repair it lets out and that repair's receipt all fit in the held send's
  * life. Request 3 is the proof: it lands after the origin's 2 s receipt retry of the third send, the message that
  * revealed the gap, so the relay must still forward a renewal once that retry passed it; any later request lands later
- * still. After the run the identity assessment fails the cell unless at least one origin admitted a request 3 or later
+ * still. Its margin is narrow: request 3 leaves 3 to 4.5 s after the gap opened and a receiver gives the gap up from
+ * 7 s, so about 2.5 s lie between the latest request 3 and the earliest give-up for the relay, the origin's release and
+ * the repair's way back. After the run the identity assessment fails the cell unless at least one origin admitted a request 3 or later
  * that a relay sent for its receiver; the cell asserts neither which page relays nor whose track: each admitted request
  * names the peer that sent it, which the assessment compares with the receiver it speaks for. No step reads which page
  * is the middle. The cell needs that middle to stand for as long as an origin holds: a copy prepared before a re-plan
