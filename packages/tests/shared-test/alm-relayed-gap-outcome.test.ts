@@ -41,6 +41,7 @@ const HOLDINGS = {
     told: { delivered: false, told: [GAVE_UP_2] },
     silence: { delivered: false, told: [] },
     both: { delivered: true, told: [GAVE_UP_2] },
+    'told-twice': { delivered: false, told: [GAVE_UP_2, GAVE_UP_2] },
     'told-2-and-3': { delivered: false, told: [GAVE_UP_2, { fromSeq: 3, throughSeq: 3, reason: 'gave-up' }] },
     'told-expired': { delivered: false, told: [{ fromSeq: 2, throughSeq: 2, reason: 'held-message-expired' }] }
 } as const satisfies Readonly<Record<string, TrackHolding>>;
@@ -196,7 +197,7 @@ describe('the relayed unreceipted gap renewal cell: each held send delivered or 
     );
 
     it.each(
-        pages.flatMap((page) => (['told-2-and-3', 'told-expired'] as const).map((outcome) => [page.recipe.recipeId, outcome, page] as const))
+        pages.flatMap((page) => (['told-twice', 'told-2-and-3', 'told-expired'] as const).map((outcome) => [page.recipe.recipeId, outcome, page] as const))
     )('%s fails on %s: a told skip of a heard track beside its one gave-up skip of the held send', async (_, outcome, page) => {
         expect(await runOutcome(page, page.heard.map(() => outcome))).toBe(false);
     });
