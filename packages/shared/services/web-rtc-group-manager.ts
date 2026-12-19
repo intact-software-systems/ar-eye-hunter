@@ -54,7 +54,7 @@ export class WebRtcGroupManager {
     private reconcilePassRunning = false;
     private reconcileWakesActive = false;
     private scheduledWake: Promise<void> | undefined;
-    private retainedExpiryWake: ReturnType<typeof setTimeout> | undefined;
+    private deadlineWake: ReturnType<typeof setTimeout> | undefined;
     private readonly diagnostics = emptyGroupReconcileDiagnostics();
 
     public readonly rtcQBox: WebRtcConnectionService;
@@ -94,12 +94,12 @@ export class WebRtcGroupManager {
                 this.observePeerLanes(peer);
             }
         }
-        this.startRetainedExpiryWake();
+        this.startDeadlineWake();
     }
 
     stopReconcileWakes(): void {
         this.reconcileWakesActive = false;
-        this.stopRetainedExpiryWake();
+        this.stopDeadlineWake();
         this.rtcQBox.removeRtcPeerLifecycleById(WebRtcGroupManager.PEER_RECOVERY_CALLBACK_ID);
         for (const peerId of this.rtcQBox.knownPeerIds()) {
             const peer = this.rtcQBox.readPeer(peerId);
@@ -336,7 +336,7 @@ export class WebRtcGroupManager {
         this.ledger.retainedPeers.retainUndesiredKnownPeers(desiredPeerIds, reconciledKnownPeerIds);
         this.ledger.retainedPeers.disconnectExpiredRetainedPeers(reconciledKnownPeerIds, this.rtcQBox);
         this.ledger.evictPeersOverCap(new Set(this.rtcQBox.knownPeerIds()), this.rtcQBox);
-        this.startRetainedExpiryWake();
+        this.startDeadlineWake();
     }
 
     private recordDialsStarted(started: OutboundDialsStarted): void {
@@ -347,29 +347,49 @@ export class WebRtcGroupManager {
         this.ledger.setWaitingDialCount(started.deferredCount + started.pacedCount);
     }
 
-    private startRetainedExpiryWake(): void {
-        this.stopRetainedExpiryWake();
+    /**
+     * One timer for the earliest time a pass would act on its own: a retained peer expires, or a desired peer's
+     * attempt budget ends its cooldown (RTC2). Nothing else re-dials an exhausted peer, whose refusal releases no
+     * slot.
+     */
+    private startDeadlineWake(): void {
+        this.stopDeadlineWake();
         if (!this.reconcileWakesActive) {
             return;
         }
 
-        const expiresAtEpochMs = this.ledger.retainedPeers.resolveEarliestRetainedExpiryAtEpochMs();
-        if (expiresAtEpochMs === undefined) {
+        const deadlineAtEpochMs = resolveEarliestEpochMs([
+            this.ledger.retainedPeers.resolveEarliestRetainedExpiryAtEpochMs(),
+            this.resolveEarliestCooldownEndAtEpochMs()
+        ]);
+        if (deadlineAtEpochMs === undefined) {
             return;
         }
 
-        this.retainedExpiryWake = setTimeout(() => {
-            this.retainedExpiryWake = undefined;
+        this.deadlineWake = setTimeout(() => {
+            this.deadlineWake = undefined;
             void this.reconcileAllGroups().catch((caught) => {
-                console.error('Failed to reconcile groups after a retention expired', toError(caught));
+                console.error('Failed to reconcile groups at a retention expiry or cooldown end', toError(caught));
             });
-        }, Math.max(0, expiresAtEpochMs - this.ledger.nowEpochMs()));
+        }, Math.max(0, deadlineAtEpochMs - this.ledger.nowEpochMs()));
     }
 
-    private stopRetainedExpiryWake(): void {
-        if (this.retainedExpiryWake !== undefined) {
-            clearTimeout(this.retainedExpiryWake);
-            this.retainedExpiryWake = undefined;
+    private resolveEarliestCooldownEndAtEpochMs(): number | undefined {
+        const nowEpochMs = this.ledger.nowEpochMs();
+        return resolveEarliestEpochMs(
+            Array.from(this.ledger.readPeerOwnership().groupsByPeerId.keys(), (peerId) => {
+                const retryAfterEpochMs = this.rtcQBox.peerConnectionAttemptDiagnostics(peerId)?.retryAfterEpochMs;
+                return retryAfterEpochMs !== undefined && retryAfterEpochMs > nowEpochMs
+                    ? retryAfterEpochMs
+                    : undefined;
+            })
+        );
+    }
+
+    private stopDeadlineWake(): void {
+        if (this.deadlineWake !== undefined) {
+            clearTimeout(this.deadlineWake);
+            this.deadlineWake = undefined;
         }
     }
 
@@ -499,4 +519,9 @@ export class WebRtcGroupManager {
         });
         this.ledger.retainedPeers.removeRetainedDesiredPeers(desiredPeerIds, earlyDialPeerIds);
     }
+}
+
+function resolveEarliestEpochMs(candidates: readonly (number | undefined)[]): number | undefined {
+    const known = candidates.filter((candidate) => candidate !== undefined);
+    return known.length === 0 ? undefined : Math.min(...known);
 }

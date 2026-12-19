@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi, type MockInstance } from 'vitest';
 
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
@@ -57,6 +57,7 @@ interface RefusedOfferRoom {
     readonly fixture: NativeRtcConnectionFixture;
     readonly nativeRuntime: NativeRtcRuntime;
     readonly manager: WebRtcGroupManager;
+    readonly acceptedOverlayCache: LatestRepository<string, OverlayInfo>;
     readonly failures: readonly QRtcPeerConnection.SignalingFailure[];
     readonly lifecycle: readonly PeerLifecycleRecord[];
     /** The signaling state of the failing hop's native connection when its failure was reported. */
@@ -124,7 +125,7 @@ async function createRefusedOfferRoom(room: { readonly selfId: string; readonly 
         acceptedOverlayCache,
         createGroupSnapshot({ groupId: 'group-1', membershipVersion: 1, memberSessionIds: [room.selfId, room.peerId] })
     );
-    return { fixture, nativeRuntime, manager, failures, lifecycle, failedSignalingStates };
+    return { fixture, nativeRuntime, manager, acceptedOverlayCache, failures, lifecycle, failedSignalingStates };
 }
 
 async function fireNegotiationNeeded(native: SimulatedNativeRtcPeerConnection): Promise<void> {
@@ -347,36 +348,161 @@ function fireNegotiationNeededOnChannelCreation(): void {
     });
 }
 
-describe('a local offer the browser always refuses', () => {
-    it('spends the whole attempt budget at once, then dials no more while the budget cools down', async () => {
+function refuseLocalOffers(): MockInstance<SimulatedNativeRtcPeerConnection['setLocalDescription']> {
+    return vi.spyOn(SimulatedNativeRtcPeerConnection.prototype, 'setLocalDescription');
+}
+
+function silenceConsole(): readonly MockInstance<(...data: unknown[]) => void>[] {
+    return [
+        vi.spyOn(console, 'error').mockImplementation(() => {}),
+        vi.spyOn(console, 'warn').mockImplementation(() => {})
+    ];
+}
+
+function createdAtMs(lifecycle: readonly PeerLifecycleRecord[], startedAtEpochMs: number): readonly number[] {
+    return lifecycle.filter(({ kind }) => kind === 'created').map(({ atEpochMs }) => atEpochMs - startedAtEpochMs);
+}
+
+const CHROMIUM_REFUSAL = new DOMException(CHROMIUM_NO_IDENTITY_REFUSAL, 'OperationError');
+
+describe('consecutive local offers the browser refuses', () => {
+    it('release the first setup at once and each later one after a growing delay', async () => {
         vi.useFakeTimers();
         const startedAtEpochMs = Date.now();
         fireNegotiationNeededOnChannelCreation();
-        vi.spyOn(SimulatedNativeRtcPeerConnection.prototype, 'setLocalDescription').mockRejectedValue(
-            new DOMException(CHROMIUM_NO_IDENTITY_REFUSAL, 'OperationError')
-        );
-        const consoleLines = [
-            vi.spyOn(console, 'error').mockImplementation(() => {}),
-            vi.spyOn(console, 'warn').mockImplementation(() => {})
-        ];
-        const policy = DEFAULT_WEB_RTC_PEER_CONNECTION_ATTEMPT_BUDGET_POLICY;
+        refuseLocalOffers().mockRejectedValueOnce(CHROMIUM_REFUSAL).mockRejectedValueOnce(CHROMIUM_REFUSAL)
+            .mockRejectedValueOnce(CHROMIUM_REFUSAL);
+        silenceConsole();
 
-        const { fixture, nativeRuntime, failures, lifecycle } = await createRefusedOfferRoom(IMPOLITE_ROOM);
+        const { nativeRuntime, lifecycle } = await createRefusedOfferRoom(IMPOLITE_ROOM);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(createdAtMs(lifecycle, startedAtEpochMs)).toEqual([0, 0]);
+        await vi.advanceTimersByTimeAsync(999);
+        expect(nativeRuntime.createdConnections).toHaveLength(2);
+        await vi.advanceTimersByTimeAsync(1);
+        await vi.advanceTimersByTimeAsync(1_999);
+        expect(createdAtMs(lifecycle, startedAtEpochMs)).toEqual([0, 0, 1_000]);
+        await vi.advanceTimersByTimeAsync(1);
+
+        // The fourth offer is taken; its setup stays.
+        expect(createdAtMs(lifecycle, startedAtEpochMs)).toEqual([0, 0, 1_000, 3_000]);
+        expect(nativeRuntime.createdConnections.at(-1)?.localDescription).toMatchObject({ type: 'offer' });
+    });
+
+    it('start over at once after the peer is established', async () => {
+        vi.useFakeTimers();
+        const startedAtEpochMs = Date.now();
+        fireNegotiationNeededOnChannelCreation();
+        refuseLocalOffers().mockRejectedValueOnce(CHROMIUM_REFUSAL).mockRejectedValueOnce(CHROMIUM_REFUSAL);
+        silenceConsole();
+        const { fixture, lifecycle, manager } = await createRefusedOfferRoom(IMPOLITE_ROOM);
+        await vi.advanceTimersByTimeAsync(1_000);
+        fixture.nativePeer('0-peer').setConnected();
+        await vi.advanceTimersByTimeAsync(10_000);
+
+        refuseLocalOffers().mockRejectedValueOnce(CHROMIUM_REFUSAL);
+        fixture.service.disconnectPeer('0-peer', { resetAttemptBudget: false });
+        await manager.whenReconciled();
+        await vi.advanceTimersByTimeAsync(0);
+
+        // The refused offer of the setup after the established one is released at once, as the first one was.
+        expect(createdAtMs(lifecycle, startedAtEpochMs)).toEqual([0, 0, 1_000, 11_000, 11_000]);
+    });
+
+    it('cancel a waiting release when its setup is removed first', async () => {
+        vi.useFakeTimers();
+        fireNegotiationNeededOnChannelCreation();
+        refuseLocalOffers().mockRejectedValueOnce(CHROMIUM_REFUSAL).mockRejectedValueOnce(CHROMIUM_REFUSAL);
+        silenceConsole();
+        const { fixture, nativeRuntime, lifecycle, manager } = await createRefusedOfferRoom(IMPOLITE_ROOM);
+        await vi.advanceTimersByTimeAsync(500);
+
+        fixture.service.disconnectPeer('0-peer', { resetAttemptBudget: false });
+        await manager.whenReconciled();
+        const replacement = fixture.nativePeer('0-peer');
+        await vi.advanceTimersByTimeAsync(5_000);
+
+        // The waiting release never fires on the setup that replaced its own.
+        expect(lifecycle.map(({ kind }) => kind)).toEqual(['created', 'deleted', 'created', 'deleted', 'created']);
+        expect(fixture.nativePeer('0-peer')).toBe(replacement);
+        expect(nativeRuntime.createdConnections).toHaveLength(3);
+    });
+});
+
+describe('a local offer the browser always refuses', () => {
+    async function createExhaustedRoom(): Promise<RefusedOfferRoom & { readonly startedAtEpochMs: number; }> {
+        vi.useFakeTimers();
+        const startedAtEpochMs = Date.now();
+        fireNegotiationNeededOnChannelCreation();
+        refuseLocalOffers().mockRejectedValue(CHROMIUM_REFUSAL);
+        silenceConsole();
+        const room = await createRefusedOfferRoom(IMPOLITE_ROOM);
+        await vi.advanceTimersByTimeAsync(EXHAUSTED_AT_MS);
+        return { ...room, startedAtEpochMs };
+    }
+
+    const policy = DEFAULT_WEB_RTC_PEER_CONNECTION_ATTEMPT_BUDGET_POLICY;
+    // At once, then 1, 2, 4 and 4 s; the sixth setup's release, 4 s later, finds the budget spent.
+    const BACKED_OFF_CREATIONS_MS = [0, 0, 1_000, 3_000, 7_000, 11_000];
+    const EXHAUSTED_AT_MS = 15_000;
+
+    it('spreads the attempt budget over the backoff, then dials no more while the budget cools down', async () => {
+        const { fixture, failures, lifecycle, startedAtEpochMs } = await createExhaustedRoom();
         await vi.advanceTimersByTimeAsync(policy.cooldownMs - 1);
 
-        // Every attempt the budget allows is created and released in the same instant.
-        expect(nativeRuntime.createdConnections).toHaveLength(policy.maxAttempts);
-        expect(lifecycle.filter(({ kind }) => kind === 'created').map(({ atEpochMs }) => atEpochMs - startedAtEpochMs))
-            .toEqual(Array.from({ length: policy.maxAttempts }, () => 0));
-        expect(lifecycle.filter(({ kind }) => kind === 'exhausted')).toHaveLength(1);
+        expect(createdAtMs(lifecycle, startedAtEpochMs)).toEqual(BACKED_OFF_CREATIONS_MS);
+        expect(lifecycle.filter(({ kind }) => kind === 'exhausted').map(({ atEpochMs }) => atEpochMs - startedAtEpochMs))
+            .toEqual([EXHAUSTED_AT_MS]);
         expect(failures).toHaveLength(policy.maxAttempts);
-        expect(consoleLines.flatMap((line) => line.mock.calls.map(([text]) => String(text)))).toEqual([
-            'Failed to connect peer 0-peer. Owners=["group-1"]. Cause=connect-exhausted'
-        ]);
         expect(fixture.service.peerConnectionAttemptDiagnostics('0-peer')).toMatchObject({
             attempts: policy.maxAttempts,
-            exhaustedAtEpochMs: startedAtEpochMs,
-            retryAfterEpochMs: startedAtEpochMs + policy.cooldownMs
+            exhaustedAtEpochMs: startedAtEpochMs + EXHAUSTED_AT_MS,
+            retryAfterEpochMs: startedAtEpochMs + EXHAUSTED_AT_MS + policy.cooldownMs
         });
+    });
+
+    it('dials the peer again with one reconcile when the cooldown ends', async () => {
+        const { manager, nativeRuntime, lifecycle, startedAtEpochMs } = await createExhaustedRoom();
+        refuseLocalOffers().mockRestore();
+        await vi.advanceTimersByTimeAsync(policy.cooldownMs - 1);
+        const reconcilesBefore = manager.readDiagnostics().reconcileRunCount;
+
+        await vi.advanceTimersByTimeAsync(1);
+        await manager.whenReconciled();
+
+        expect(createdAtMs(lifecycle, startedAtEpochMs).slice(policy.maxAttempts)).toEqual([
+            EXHAUSTED_AT_MS + policy.cooldownMs
+        ]);
+        expect(manager.readDiagnostics().reconcileRunCount - reconcilesBefore).toBe(1);
+        expect(nativeRuntime.createdConnections.at(-1)?.localDescription).toMatchObject({ type: 'offer' });
+        // The wake fired once; the new setup waits for its answer until its establishment timeout.
+        await vi.advanceTimersByTimeAsync(DEFAULT_WEB_RTC_PEER_ESTABLISHMENT_TIMEOUT_POLICY.timeoutMs - 1);
+        expect(manager.readDiagnostics().reconcileRunCount - reconcilesBefore).toBe(1);
+    });
+
+    it('wakes no reconcile at the cooldown end once the peer is no longer desired', async () => {
+        const { manager, acceptedOverlayCache, nativeRuntime } = await createExhaustedRoom();
+        await acceptActiveLayoutGroup(
+            manager,
+            acceptedOverlayCache,
+            createGroupSnapshot({ groupId: 'group-1', membershipVersion: 2, memberSessionIds: [IMPOLITE_ROOM.selfId] })
+        );
+        const reconcilesBefore = manager.readDiagnostics().reconcileRunCount;
+
+        await vi.advanceTimersByTimeAsync(10 * policy.cooldownMs);
+
+        expect(manager.readDiagnostics().reconcileRunCount).toBe(reconcilesBefore);
+        expect(nativeRuntime.createdConnections).toHaveLength(policy.maxAttempts);
+    });
+
+    it('wakes no reconcile at the cooldown end once the reconcile wakes stop', async () => {
+        const { manager, nativeRuntime } = await createExhaustedRoom();
+        manager.stopReconcileWakes();
+        const reconcilesBefore = manager.readDiagnostics().reconcileRunCount;
+
+        await vi.advanceTimersByTimeAsync(10 * policy.cooldownMs);
+
+        expect(manager.readDiagnostics().reconcileRunCount).toBe(reconcilesBefore);
+        expect(nativeRuntime.createdConnections).toHaveLength(policy.maxAttempts);
     });
 });
