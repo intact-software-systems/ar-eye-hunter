@@ -96,6 +96,7 @@ function createTimerRepairAdmission(input: TimerRepairAdmissionInput): ALOutboun
     const { stores, facts, relayPeerId } = input;
     const clock = { nowMs: Date.now };
     return new ALOutboundRepairAdmission({
+        transactionTimings: undefined,
         admissionStore: stores.admissionStore,
         controlAdmission: stores.admissionStore.createControlAdmission({
             port: createTestALOutboundWorkPort({ ...stores, nowMs: Date.now }),

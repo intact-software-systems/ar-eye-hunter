@@ -306,6 +306,7 @@ function createMemoryArbitrationFixture(namespace: string): ArbitrationFixture {
 function createIndexedDbArbitrationFixture(namespace: string): ArbitrationFixture {
     onTestFinished(() => deleteIndexedDbDatabase(namespace));
     const backend = new IndexedDbAdmissionBackend({
+        transactionTimings: undefined,
         schemaId: AL_ADMISSION_SCHEMA_ID,
         onStorageReset: () => {},
         dbName: namespace,

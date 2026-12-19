@@ -68,6 +68,7 @@ describe('ALOutboundMessageRuntime', () => {
             storageResets: undefined,
             storageHealth: undefined,
             storageRecovery: undefined,
+            transactionTimings: undefined,
             volatileStores: undefined,
             checkpointStores: undefined,
             orderedTrackRate: undefined,

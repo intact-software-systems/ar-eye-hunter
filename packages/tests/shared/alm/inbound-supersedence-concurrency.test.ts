@@ -206,6 +206,7 @@ async function createStore(storage: 'memory' | 'indexeddb' | 'pglite'): Promise<
         ? new InMemoryAdmissionBackend(createInMemoryALAdmissionState(), Date.now)
         : storage === 'indexeddb'
         ? new IndexedDbAdmissionBackend({
+            transactionTimings: undefined,
             schemaId: AL_ADMISSION_SCHEMA_ID,
             onStorageReset: () => {},
             dbName: namespace,

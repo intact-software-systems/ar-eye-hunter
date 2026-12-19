@@ -41,6 +41,7 @@ describe('outbound admission observation order', () => {
         });
         const admission = () =>
             new ALOutboundDispatchAdmission<OutboundTestPayload>({
+                transactionTimings: undefined,
                 lane: 'durable',
                 admissionStore: store,
                 toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),
@@ -138,6 +139,7 @@ describe('outbound admission observation order', () => {
         // A message on a track: its admission gives the sender the version 1 the competing commit below fences on.
         const message: ALMessage = { ...createOutboundMessage('repair-read-race'), ordering: { orderingKey: 'conversation', epoch: 1, seq: 1 } };
         const admission = new ALOutboundDispatchAdmission<OutboundTestPayload>({
+            transactionTimings: undefined,
             lane: 'durable',
             admissionStore: store,
             toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),
@@ -213,6 +215,7 @@ describe('outbound admission observation order', () => {
         // A message on a track: its admission gives the sender the version 1 the competing commit below fences on.
         const message: ALMessage = { ...createOutboundMessage('repair-read-race-psql'), ordering: { orderingKey: 'conversation', epoch: 1, seq: 1 } };
         const admission = new ALOutboundDispatchAdmission<OutboundTestPayload>({
+            transactionTimings: undefined,
             lane: 'durable',
             admissionStore: store,
             toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),

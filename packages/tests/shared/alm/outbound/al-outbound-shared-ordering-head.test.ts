@@ -495,6 +495,7 @@ function createMemoryBackend(): ALAdmissionWorkBackend {
 /** The session's one IndexedDB store, as the browser opens it for both carriers' pairs. */
 function createIndexedDbBackend(): ALAdmissionWorkBackend {
     return new IndexedDbAdmissionBackend({
+        transactionTimings: undefined,
         schemaId: AL_ADMISSION_SCHEMA_ID,
         onStorageReset: () => {},
         dbName: `shared-ordering-head-${crypto.randomUUID()}`,

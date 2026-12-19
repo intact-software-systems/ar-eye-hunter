@@ -15,6 +15,7 @@ export function createIndexedDbOriginStores(
     namespace: string
 ): ALOutboundRuntimeStores<ALOutboundTransportMessage> {
     const backend = new IndexedDbAdmissionBackend({
+        transactionTimings: undefined,
         schemaId: AL_ADMISSION_SCHEMA_ID,
         onStorageReset: () => {},
         dbName: `${namespace}-${crypto.randomUUID()}`,

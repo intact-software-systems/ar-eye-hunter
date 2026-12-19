@@ -75,8 +75,8 @@ export namespace ALOutboundRepairAdmission {
         /** This owner's own peer when it relays others' copies; undefined when it never relays. */
         readonly relayPeerId: string | undefined;
         readonly diagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;
-        /** Present exactly when the page records IndexedDB transactions: a peer control's admission states its window. */
-        readonly transactionTimings?: IndexedDbTransactionTimings;
+        /** The pair's recorder; undefined unless the page records IndexedDB transactions. A peer control's admission states its window. */
+        readonly transactionTimings: IndexedDbTransactionTimings | undefined;
         /**
          * The lane's guarded emitter: where a receipt and a not-yet-in-sync budget state that they ran out, and a
          * receipt whose message a revoked publisher may no longer re-send states that refusal.

@@ -323,6 +323,7 @@ function createWorkBackend(storage: 'memory' | 'indexeddb'): ALAdmissionWorkBack
     return storage === 'memory'
         ? new InMemoryAdmissionBackend(createInMemoryALAdmissionState(), Date.now)
         : new IndexedDbAdmissionBackend({
+            transactionTimings: undefined,
             schemaId: AL_ADMISSION_SCHEMA_ID,
             onStorageReset: () => {},
             dbName: `backend-work-${crypto.randomUUID()}`,

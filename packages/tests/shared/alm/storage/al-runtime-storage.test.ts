@@ -13,6 +13,7 @@ describe('AL runtime storage ownership', () => {
     it('keeps injected backends with their supplier while retiring factory-owned stores', async () => {
         const runtimeStorage = new ALRuntimeStorage();
         const supplied = new IndexedDbAdmissionBackend({
+            transactionTimings: undefined,
             dbName: `supplied-${crypto.randomUUID()}`,
             storeName: 'entries',
             nowMs: Date.now,

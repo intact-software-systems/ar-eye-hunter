@@ -786,6 +786,7 @@ function createInMemoryFenceBackend(): Omit<FenceFixture, 'store'> {
 function createIndexedDbFenceBackend(dbName: string): Omit<FenceFixture, 'store'> {
     return {
         backend: new IndexedDbAdmissionBackend({
+            transactionTimings: undefined,
             schemaId: AL_ADMISSION_SCHEMA_ID,
             onStorageReset: () => {},
             dbName,
@@ -948,6 +949,7 @@ async function commitSiblingOf(
 /** The dispatch admission alone: the reads, fences and fallback of a group, without the work engine of an owner. */
 function createFenceDispatchAdmission(fixture: FenceFixture): ALOutboundDispatchAdmission<OutboundTestPayload> {
     const admission = new ALOutboundDispatchAdmission<OutboundTestPayload>({
+        transactionTimings: undefined,
         lane: 'durable',
         admissionStore: fixture.store,
         toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),

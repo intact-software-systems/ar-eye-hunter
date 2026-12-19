@@ -4,6 +4,7 @@ import {
     type IndexedDbOperationObserver
 } from '../persistence/indexed-db-operation-observer.ts';
 import { IndexedDbStringPersistenceProvider } from '../persistence/indexed-db-string-persistence-provider.ts';
+import type { IndexedDbTransactionTimings } from '../persistence/indexed-db-transaction-timings.ts';
 import { InMemoryQueueBox } from '../queuebox/in-memory-queue-box.ts';
 import type { Timers } from '../resilience/timers.ts';
 import {
@@ -103,6 +104,8 @@ export interface CreateIndexedDbALRuntimeStoresInput extends CreateInMemoryALRun
     readonly storageHealth: ALStorageHealth | undefined;
     /** The openings of the connect whose stores share the database; `undefined` for a pair of no connect. */
     readonly connectOpenings: ALStorageConnectOpenings | undefined;
+    /** The page's recorder of the database's transactions; `undefined` when the page's diagnostics are off. */
+    readonly transactionTimings: IndexedDbTransactionTimings | undefined;
 }
 
 export interface CreateIndexedDbALOutboundRuntimeStoresInput<TPrepared> extends CreateIndexedDbALRuntimeStoresInput {
@@ -139,6 +142,8 @@ export interface CreateDefaultALRuntimeStoresInput {
     readonly onStorageReset?: (event: ALStorageResetEvent) => void;
     readonly storageHealth?: ALStorageHealth;
     readonly connectOpenings?: ALStorageConnectOpenings;
+    /** Absent, nothing records the transactions of the pair's database: the page's diagnostics are off. */
+    readonly transactionTimings?: IndexedDbTransactionTimings;
     /** Absent, an inbound pair keeps every track until its TTL; only the browser's pairs pass a cap (D191). */
     readonly maxOrderingTracks?: number;
     readonly reportOrderingTracks?: ALInboundOrderingTracksReport;
@@ -200,7 +205,8 @@ function createIndexedDbALOutboundRuntimeStores<TPrepared>(
     if (input.outboundBackend !== undefined) {
         return toIndexedDbALOutboundRuntimeStores(input, input.outboundBackend, {
             storageResets: undefined,
-            storageRecovery: undefined
+            storageRecovery: undefined,
+            transactionTimings: undefined
         });
     }
     const storageResets = new ALStorageResetListeners();
@@ -215,7 +221,11 @@ function createIndexedDbALOutboundRuntimeStores<TPrepared>(
         storageHealth,
         lane: undefined
     });
-    return toIndexedDbALOutboundRuntimeStores(input, backend, { storageResets, storageRecovery });
+    return toIndexedDbALOutboundRuntimeStores(input, backend, {
+        storageResets,
+        storageRecovery,
+        transactionTimings: input.transactionTimings
+    });
 }
 
 function createIndexedDbAdmissionBackend(
@@ -230,6 +240,7 @@ function createIndexedDbAdmissionBackend(
         workNowMs: input.workNowMs,
         newWriteToken: crypto.randomUUID.bind(crypto),
         observer: input.observer,
+        transactionTimings: input.transactionTimings,
         schemaId: input.schemaId,
         onStorageReset,
         connectOpening: input.connectOpenings === undefined
@@ -264,10 +275,12 @@ function toIndexedDbALInboundRuntimeStores(
     };
 }
 
-/** The relays a factory-opened pair carries; both absent for a backend its caller opened. */
+/** The relays a factory-opened pair carries; all absent for a backend its caller opened. */
 interface IndexedDbALOutboundRelays {
     readonly storageResets: ALStorageResetListeners | undefined;
     readonly storageRecovery: ALStorageRecoveryReporter | undefined;
+    /** The recorder the pair's own backend was opened with, which observes no backend its caller opened. */
+    readonly transactionTimings: IndexedDbTransactionTimings | undefined;
 }
 
 function toIndexedDbALOutboundRuntimeStores<TPrepared>(
@@ -533,6 +546,7 @@ function toDefaultIndexedDbInput(
         schemaId: options.schemaId ?? AL_ADMISSION_SCHEMA_ID,
         onStorageReset: options.onStorageReset ?? createPassThroughALStorageResetSink(),
         storageHealth: options.storageHealth,
-        connectOpenings: options.connectOpenings
+        connectOpenings: options.connectOpenings,
+        transactionTimings: options.transactionTimings
     };
 }

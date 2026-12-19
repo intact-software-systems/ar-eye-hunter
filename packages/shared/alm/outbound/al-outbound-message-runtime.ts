@@ -294,6 +294,12 @@ export interface ALOutboundRuntimeStores<TPrepared> {
     readonly storageHealth?: ALStorageHealth;
     /** Reports the pair's recovery after its first work batch; absent for a pair that recovers nothing (memory, PostgreSQL). */
     readonly storageRecovery?: ALStorageRecoveryReporter;
+    /**
+     * The page's recorder of the transactions on this pair's database, present exactly when an IndexedDB pair was
+     * opened for a page whose diagnostics are on: the lane's control admissions and repair commits then state the
+     * window of transactions they ran in. Absent for a memory or PostgreSQL pair, or a backend its caller opened.
+     */
+    readonly transactionTimings?: IndexedDbTransactionTimings;
 }
 
 /** The memory pair of a carrier runtime: nothing in it survives the document, and its lane sweeps it. */
@@ -650,6 +656,8 @@ export namespace ALOutboundMessageRuntime {
         readonly storageHealth: ALStorageHealth | undefined;
         /** The durable pair's recovery; `undefined` for a pair that recovers nothing (memory, PostgreSQL). */
         readonly storageRecovery: ALStorageRecoveryReporter | undefined;
+        /** The durable pair's recorder of its database's transactions; `undefined` unless the page records them. */
+        readonly transactionTimings: IndexedDbTransactionTimings | undefined;
         /** The memory pair a volatile admission goes to; `undefined` keeps one backend for every admission. */
         readonly volatileStores: ALVolatileOutboundRuntimeStores<TPrepared> | undefined;
         /** The memory pair a checkpointed admission goes to; `undefined` sends it to the volatile pair. */
@@ -751,11 +759,6 @@ export namespace ALOutboundMessageRuntime {
         /** How this owner knows who spoke a recipient's control: its carrier, or the recipient's own signature. */
         readonly recipientAuthentication: ALOutboundRecipientAuthentication;
         readonly diagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;
-        /**
-         * The page's recorder of IndexedDB transactions, present exactly when its diagnostics are on: a control
-         * admission and a repair commit then state the window of transactions they ran in.
-         */
-        readonly transactionTimings?: IndexedDbTransactionTimings;
         readonly settlements: ALDeliverySettlementSink | undefined;
     }
 }

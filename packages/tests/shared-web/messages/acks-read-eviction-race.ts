@@ -21,6 +21,7 @@ import { IndexedDbStringPersistenceProvider } from '@shared/persistence/indexed-
  */
 export async function setNextAcksReadEvictionRaced(namespace: string, msgId: string): Promise<void> {
     const competitor = new IndexedDbAdmissionBackend({
+        transactionTimings: undefined,
         dbName: toBrowserALRuntimeDbName(defaultStateScope()),
         storeName: IndexedDbStringPersistenceProvider.DEFAULT_STORE_NAME,
         nowMs: Date.now,

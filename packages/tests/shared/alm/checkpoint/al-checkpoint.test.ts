@@ -378,6 +378,7 @@ function openCheckpoint(input: OpenCheckpointInput): OpenedCheckpoint {
     const queue = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(nowMs()));
     const memory = new InMemoryAdmissionBackend(createInMemoryALAdmissionState(queue), nowMs);
     const saved = new IndexedDbAdmissionBackend({
+        transactionTimings: undefined,
         dbName: input.dbName,
         storeName: IndexedDbStringPersistenceProvider.DEFAULT_STORE_NAME,
         nowMs,

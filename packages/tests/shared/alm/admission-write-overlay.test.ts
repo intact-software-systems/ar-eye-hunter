@@ -72,6 +72,7 @@ function createBackend(kind: 'memory' | 'IndexedDB') {
     return kind === 'memory'
         ? new InMemoryAdmissionBackend(createInMemoryALAdmissionState(), () => 10)
         : new IndexedDbAdmissionBackend({
+            transactionTimings: undefined,
             schemaId: AL_ADMISSION_SCHEMA_ID,
             onStorageReset: () => {},
             dbName: `write-overlay-${crypto.randomUUID()}`,

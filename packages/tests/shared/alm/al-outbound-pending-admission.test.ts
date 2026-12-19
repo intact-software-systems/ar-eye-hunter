@@ -37,6 +37,7 @@ it.each(['memory', 'indexeddb'] as const)('owns a real first-admission conflict 
     const backend = kind === 'memory'
         ? new InMemoryAdmissionBackend(createInMemoryALAdmissionState(), Date.now)
         : new IndexedDbAdmissionBackend({
+            transactionTimings: undefined,
             schemaId: AL_ADMISSION_SCHEMA_ID,
             onStorageReset: () => {},
             dbName: dbName,
@@ -90,6 +91,7 @@ it.each(['memory', 'indexeddb'] as const)('owns a real first-admission conflict 
     const restartedBackend = kind === 'memory'
         ? backend
         : new IndexedDbAdmissionBackend({
+            transactionTimings: undefined,
             schemaId: AL_ADMISSION_SCHEMA_ID,
             onStorageReset: () => {},
             dbName: dbName,

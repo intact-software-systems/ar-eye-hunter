@@ -58,6 +58,7 @@ function createStores(
             nowMs
         )
         : new IndexedDbAdmissionBackend({
+            transactionTimings: undefined,
             schemaId: AL_ADMISSION_SCHEMA_ID,
             onStorageReset: () => {},
             dbName: `outbound-readiness-probe-${crypto.randomUUID()}`,

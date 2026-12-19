@@ -48,6 +48,7 @@ function createStores(kind: 'memory' | 'indexeddb'): ALOutboundRuntimeStores<Out
     const backend = kind === 'memory'
         ? new InMemoryAdmissionBackend(createInMemoryALAdmissionState(), Date.now)
         : new IndexedDbAdmissionBackend({
+            transactionTimings: undefined,
             schemaId: AL_ADMISSION_SCHEMA_ID,
             onStorageReset: () => {},
             dbName: `outbound-commit-phases-${crypto.randomUUID()}`,

@@ -45,6 +45,7 @@ afterEach(() => vi.restoreAllMocks());
 function createDispatchFixture(stores = createDefaultOutboundTestStores()): DispatchFixture {
     const diagnostics: ALOutboundRuntimeDiagnosticsEvent[] = [];
     const admission = new ALOutboundDispatchAdmission({
+        transactionTimings: undefined,
         lane: 'durable',
         admissionStore: stores.admissionStore,
         toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),

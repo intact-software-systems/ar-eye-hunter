@@ -36,6 +36,7 @@ it.each(['get', 'put'] as const)('rolls back admission when native %s completion
             vi.spyOn(Date, 'now').mockImplementation(() => nowMs);
             const dbName = `native-deadline-${crypto.randomUUID()}`;
             const backend = new IndexedDbAdmissionBackend({
+                transactionTimings: undefined,
                 schemaId: AL_ADMISSION_SCHEMA_ID,
                 onStorageReset: () => {},
                 dbName: dbName,

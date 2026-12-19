@@ -400,6 +400,7 @@ it('observes a retained pending admission without storage reads and wakes on the
     const fixture = createBrowserMessageSenderFixture(64, facade.deliveries);
     const observer = createCountingIndexedDbOperationObserver();
     const backend = new IndexedDbAdmissionBackend({
+        transactionTimings: undefined,
         schemaId: AL_ADMISSION_SCHEMA_ID,
         onStorageReset: () => {},
         dbName: `pending-observation-${crypto.randomUUID()}`,

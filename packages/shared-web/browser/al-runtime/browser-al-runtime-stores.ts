@@ -77,6 +77,7 @@ export interface ConfigureBrowserALRuntimeStoresInput extends
         | 'connectOpenings'
         | 'maxOrderingTracks'
         | 'maxDeliveredMarkers'
+        | 'transactionTimings'
     >,
     BrowserALCheckpointSettingsInput {
     readonly scope: StateScope;
@@ -284,6 +285,7 @@ export function configureBrowserALRuntimeStores(
         ...options,
         dbName: toBrowserALRuntimeDbName(scope),
         observer: diagnosticsPorts.indexedDbOperationObserver,
+        transactionTimings: diagnosticsPorts.transactionTimings,
         canonicalScope: `browser-session:${sessionId}`,
         connectOpenings: new ALStorageConnectOpenings()
     };

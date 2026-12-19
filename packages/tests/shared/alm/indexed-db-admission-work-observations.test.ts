@@ -11,6 +11,7 @@ import '../../setup-browser-indexeddb.ts';
 
 it('commits queue-only ownership despite an unrelated metadata commit', async () => {
     const backend = new IndexedDbAdmissionBackend({
+        transactionTimings: undefined,
         schemaId: AL_ADMISSION_SCHEMA_ID,
         onStorageReset: () => {},
         dbName: `work-observation-${crypto.randomUUID()}`,
@@ -33,6 +34,7 @@ it('commits queue-only ownership despite an unrelated metadata commit', async ()
 
 it.each(['read', 'list'] as const)('guards a metadata %s even when only queue rows are written', async (operation) => {
     const backend = new IndexedDbAdmissionBackend({
+        transactionTimings: undefined,
         schemaId: AL_ADMISSION_SCHEMA_ID,
         onStorageReset: () => {},
         dbName: `metadata-observation-${crypto.randomUUID()}`,
@@ -59,6 +61,7 @@ it.each(['read', 'list'] as const)('guards a metadata %s even when only queue ro
 
 it('guards every queue observation and atomically aborts sibling ownership on replacement', async () => {
     const backend = new IndexedDbAdmissionBackend({
+        transactionTimings: undefined,
         schemaId: AL_ADMISSION_SCHEMA_ID,
         onStorageReset: () => {},
         dbName: `queue-race-${crypto.randomUUID()}`,
@@ -99,6 +102,7 @@ function workEntry() {
 it('permits post-deadline bookkeeping when no execution admission deadline applies', async () => {
     const nowMs = 1_800_000_001_000;
     const backend = new IndexedDbAdmissionBackend({
+        transactionTimings: undefined,
         schemaId: AL_ADMISSION_SCHEMA_ID,
         onStorageReset: () => {},
         dbName: `late-control-${crypto.randomUUID()}`,
@@ -122,6 +126,7 @@ it('permits post-deadline bookkeeping when no execution admission deadline appli
 it('runs its work queue on the work clock, so a work page reads while the expiry clock has ended', async () => {
     const workNowMs = 1_800_000_000_000;
     const backend = new IndexedDbAdmissionBackend({
+        transactionTimings: undefined,
         schemaId: AL_ADMISSION_SCHEMA_ID,
         onStorageReset: () => {},
         dbName: `work-clock-${crypto.randomUUID()}`,

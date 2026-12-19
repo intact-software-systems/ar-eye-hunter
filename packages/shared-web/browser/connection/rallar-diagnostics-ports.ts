@@ -8,6 +8,7 @@ import {
     createPassThroughIndexedDbOperationObserver,
     type IndexedDbOperationObserver
 } from '@shared/persistence/indexed-db-operation-observer.ts';
+import { IndexedDbTransactionTimings } from '@shared/persistence/indexed-db-transaction-timings.ts';
 import {
     createPassThroughGroupStateSnapshotChangeSink,
     type GroupStateSnapshotChangeSink
@@ -40,12 +41,21 @@ export interface RallarDiagnosticsPorts {
     readonly transportFaultPort: TransportFaultPort;
     readonly indexedDbOperationObserver: IndexedDbOperationObserver;
     readonly outboundDiagnostics: ALOutboundRuntimeDiagnosticsSink;
+    /**
+     * The connect's one recorder of its AL databases' transactions, exactly when the page supplied outbound
+     * diagnostics, whose control admissions and repair commits state their window; undefined otherwise, so a page
+     * without diagnostics wraps no database and listens to no transaction.
+     */
+    readonly transactionTimings: IndexedDbTransactionTimings | undefined;
     readonly inboundDiagnostics: ALInboundRuntimeDiagnosticsSink;
     readonly storage: ALStorageEventSink;
     readonly signalingDiagnostics?: RtcSignalingDiagnostics['record'];
     readonly groupStateDiagnostics: GroupStateSnapshotChangeSink;
     readonly serverClockDiagnostics: BrowserServerClockSession.RenewalFailureSink;
 }
+
+/** The transactions a recorder keeps: enough for a step's window while four receive lanes list every 3 s. */
+const INDEXED_DB_TRANSACTION_TIMING_CAPACITY = 4_096;
 
 export function createPassThroughALOutboundRuntimeDiagnosticsSink(): ALOutboundRuntimeDiagnosticsSink {
     return () => {};
@@ -65,6 +75,12 @@ export function toRallarDiagnosticsPorts(
         indexedDbOperationObserver: input?.indexedDbOperationObserver ??
             createPassThroughIndexedDbOperationObserver(),
         outboundDiagnostics: input?.outboundDiagnostics ?? createPassThroughALOutboundRuntimeDiagnosticsSink(),
+        transactionTimings: input?.outboundDiagnostics === undefined
+            ? undefined
+            : new IndexedDbTransactionTimings({
+                nowMs: () => performance.now(),
+                capacity: INDEXED_DB_TRANSACTION_TIMING_CAPACITY
+            }),
         inboundDiagnostics: input?.inboundDiagnostics ?? createPassThroughALInboundRuntimeDiagnosticsSink(),
         storage: input?.storage ?? createPassThroughALStorageEventSink(),
         signalingDiagnostics: input?.signalingDiagnostics,

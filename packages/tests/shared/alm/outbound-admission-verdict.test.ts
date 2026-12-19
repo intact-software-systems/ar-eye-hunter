@@ -519,6 +519,7 @@ function createTestOutboundDispatchAdmission(
     settlements: ALOutboundSettlementEmitter = () => {}
 ): ALOutboundDispatchAdmission<OutboundTestPayload> {
     return new ALOutboundDispatchAdmission<OutboundTestPayload>({
+        transactionTimings: undefined,
         lane: 'durable',
         admissionStore: stores.admissionStore,
         toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),
