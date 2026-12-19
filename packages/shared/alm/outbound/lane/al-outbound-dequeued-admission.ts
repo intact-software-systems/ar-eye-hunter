@@ -136,6 +136,8 @@ export namespace ALOutboundDequeuedAdmission {
         readonly sendSignal: AbortSignal;
         /** The signal that aborts once the work loop loses the claim of the row at `key` (`ALWorkLoop.getClaimSignal`). */
         readonly getClaimSignal: (key: Key) => AbortSignal;
+        /** The claim's row as last renewed, undefined once it is not held (`ALWorkLoop.getClaimEntry`). */
+        readonly getClaimEntry: (claim: ALWorkClaim) => ResourceEntry | undefined;
         readonly settlements: ALOutboundSettlementEmitter;
         readonly timing: TimingSink | undefined;
     }
@@ -371,9 +373,12 @@ export class ALOutboundDequeuedAdmission<TPrepared> {
                 intent: 'dequeue',
                 phase: 'dequeue',
                 origin: 'drain',
+                // A claim no longer held answers its row as first claimed, which its commit's fence then refuses.
+                readClaimedOutboxEntry: () => this.dependencies.getClaimEntry(member.observation.claim) ?? effect.entry,
                 options: {
                     observedOutboxEntry: effect.entry,
                     claimedOutboxEntry: effect.entry,
+                    // The first reservation names the attempt: a renewal moves its stamp, never its sends' identity.
                     attemptIdentity: JSON.stringify([
                         'queue',
                         effect.attempts,

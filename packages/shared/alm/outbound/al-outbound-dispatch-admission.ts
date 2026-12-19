@@ -150,7 +150,14 @@ export namespace ALOutboundDispatchAdmission {
         readonly intent: ALOutboundComputeIntent;
         readonly phase: ALOutboundDispatchPhase;
         readonly origin: ALOutboundCommitOrigin;
+        /** `observedOutboxEntry` and `claimedOutboxEntry` name the row as first claimed, as timing reports it. */
         readonly options: ALOutboundCommitDispatchOptions;
+        /**
+         * A dequeue's claimed row as its claim holds it now, read at each commit attempt: the attempt observes and
+         * fences that row in place of the options' first-claimed one. A renewal moves the row's reservation stamp, so a
+         * row read once would fence a stamp the store no longer holds, and every attempt would conflict.
+         */
+        readonly readClaimedOutboxEntry?: () => ResourceEntry;
     }
 
     export interface CommitResultInput<TPrepared> {
@@ -448,9 +455,10 @@ export class ALOutboundDispatchAdmission<TPrepared> {
     private async readGroupDecisions(
         members: readonly ALOutboundGroupMember<TPrepared>[]
     ): Promise<readonly ALOutboundCommitDecision<TPrepared>[] | undefined> {
+        const attempted = members.map(({ dispatch }) => toALOutboundAttemptDispatch(dispatch));
         const reads = toALOutboundGroupSettledValues(
             await Promise.allSettled(
-                members.map(({ dispatch, phases }) => this.readMemberDispatchRead(dispatch, phases))
+                members.map(({ phases }, index) => this.readMemberDispatchRead(attempted[index]!, phases))
             )
         );
         const read = reads.filter((member): member is ALOutboundMessageReadDto<TPrepared> => member !== undefined);
@@ -460,11 +468,11 @@ export class ALOutboundDispatchAdmission<TPrepared> {
         }
         const decided = toALOutboundGroupSettledValues(
             await Promise.allSettled(
-                members.map(({ dispatch, phases }, index) =>
+                members.map(({ phases }, index) =>
                     phases.withReadPhase(() =>
                         this.readDispatchDecision(
-                            dispatch,
-                            this.toDispatchInput(dispatch, chained[index]!, this.readNowMs())
+                            attempted[index]!,
+                            this.toDispatchInput(attempted[index]!, chained[index]!, this.readNowMs())
                         )
                     )
                 )
@@ -528,7 +536,10 @@ export class ALOutboundDispatchAdmission<TPrepared> {
         dispatch: ALOutboundDispatchAdmission.Input<TPrepared>,
         phases: ALOutboundCommitPhases
     ): Promise<ALOutboundDispatchAttempt<TPrepared>> {
-        const { decision, observation } = await this.readObservedDispatchDecision(dispatch, phases);
+        const { decision, observation } = await this.readObservedDispatchDecision(
+            toALOutboundAttemptDispatch(dispatch),
+            phases
+        );
         if (decision.kind === 'settled') {
             return { kind: 'settled', result: await this.toStoredDuplicateResult(decision.result) };
         }
@@ -981,4 +992,14 @@ function toALOutboundLeftBehindPredecessorOutcome<TPrepared>(): PromiseSettledRe
             'Outbound row follows its batch predecessor, which did not commit ahead of it'
         )
     };
+}
+
+/** The dispatch one commit attempt reads and fences: a claimed row is read as its claim holds it at this attempt. */
+function toALOutboundAttemptDispatch<TPrepared>(
+    dispatch: ALOutboundDispatchAdmission.Input<TPrepared>
+): ALOutboundDispatchAdmission.Input<TPrepared> {
+    const claimed = dispatch.readClaimedOutboxEntry?.();
+    return claimed === undefined
+        ? dispatch
+        : { ...dispatch, options: { ...dispatch.options, observedOutboxEntry: claimed, claimedOutboxEntry: claimed } };
 }
