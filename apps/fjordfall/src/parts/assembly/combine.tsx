@@ -112,6 +112,8 @@ function startFit(choice: DrawingChoice | KitChoice): Fit {
 
 function useAssembly({ studio, base, choice, close }: AssemblyProps) {
     const [id] = useState(() => studio.nextId());
+    const [partner] = useState(() => studio.nextId());
+    const [paired, pair] = useState(false);
     const [fit, change] = useState(() => startFit(choice));
     const [test, pose] = useState(false);
     const [error, report] = useState('');
@@ -130,10 +132,25 @@ function useAssembly({ studio, base, choice, close }: AssemblyProps) {
             return assemble({ base, donor, id, side, divisor, pivot, kit: kit?.kind });
         }), [base, source, divisor, id, kit, pivot]);
     const donor = useMemo(() => kit ? orientKitPart(kit, fit.side) : source, [source, kit, fit.side]);
-    const model = useMemo(() =>
+    const single = useMemo(() =>
         fit.offset.some(Boolean)
             ? assemble({ base, donor, id, ...fit, kit: kit?.kind })
             : snaps[sides.indexOf(fit.side)], [base, donor, id, fit, kit, snaps]);
+
+    const canPair = kit?.kind === 'Wing' && (fit.side === 'Left' || fit.side === 'Right');
+    const model = useMemo(() => {
+        if (!canPair || !paired || typeof single === 'string') {
+            return single;
+        }
+        const side = fit.side === 'Left' ? 'Right' : 'Left';
+        const wing = orientKitPart(kit, side);
+        // Attach the partner first to keep the active joint under the pointer.
+        const other = assemble({ base, donor: wing, id: partner, ...fit, side, kit: 'Wing' });
+        if (typeof other === 'string') {
+            return 'Other wing · ' + other;
+        }
+        return assemble({ base: other, donor, id, ...fit, kit: 'Wing' });
+    }, [canPair, paired, single, kit, fit, base, donor, id, partner]);
 
     const suggestion = useMemo(() => {
         if (kit?.kind === 'Lamp') {
@@ -156,6 +173,9 @@ function useAssembly({ studio, base, choice, close }: AssemblyProps) {
         }
     }, [base, donor, id, fit, kit, model]);
     function adjust(next: Partial<typeof fit>) {
+        if (next.side && next.side !== 'Left' && next.side !== 'Right') {
+            pair(false);
+        }
         pose(false);
         report('');
         change({ ...fit, offset: [0, 0], ...next });
@@ -181,7 +201,7 @@ function useAssembly({ studio, base, choice, close }: AssemblyProps) {
             report(studio.snapshot().notice || 'Could not attach this part.');
         }
     }
-    return { suggestion, snaps, kit, model, donor, error, keep, fit, adjust, test, pose };
+    return { canPair, paired, pair, suggestion, snaps, kit, model, donor, error, keep, fit, adjust, test, pose };
 }
 
 function usePivotPreview({ model, test }: ReturnType<typeof useAssembly>) {
@@ -230,6 +250,17 @@ function AssemblyEditor(props: AssemblyProps) {
                 </small>
             )}
             <div className="invention-options">
+                {assembly.canPair && (
+                    <button
+                        aria-pressed={assembly.paired}
+                        onClick={() => {
+                            pose(false);
+                            assembly.pair(!assembly.paired);
+                        }}
+                    >
+                        Pair wings
+                    </button>
+                )}
                 <button onClick={() => turn(yaw + Math.PI / 4)}>Turn view</button>
                 <button disabled={invalid || fit.pivot === 'Fixed'} aria-pressed={test} onClick={() => pose(!test)}>
                     Test pivot

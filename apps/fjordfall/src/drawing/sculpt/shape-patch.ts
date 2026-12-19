@@ -24,6 +24,7 @@ export const gestures = [
     'Scarf'
 ] as const;
 export interface ShapeSettings {
+    readonly width?: number;
     readonly gesture: typeof gestures[number];
     readonly scarfInk: number;
     readonly mirror: boolean;
@@ -120,7 +121,7 @@ export function computeShapePatch(item: WorldObject, source: Drawing | undefined
         tool: !recess && amount > 0 ? 'Add' : 'Remove',
         hits: [hit],
         strength: Math.abs(amount),
-        size: recess && item.sketch.depth >= 9 ? 9 : gesture === 'Inflate' ? 7 : 5,
+        size: edit.width ?? (recess && item.sketch.depth >= 9 ? 9 : gesture === 'Inflate' ? 7 : 5),
         mirror: mirror ? 'Width' : 'Off',
         ink: cells[hit.block],
         keepWall: recess,

@@ -84,3 +84,37 @@ test('fit a wing on a crooked boot, drag the joint and keep the chosen position'
     expect(parts).toMatchObject([{ name: 'Wing', locked: false }]);
     expect(parts[0].blocks).toContain(parts[0].pivot);
 });
+
+test('offer a second wing and undo both as one attachment', async ({ page }) => {
+    await drawSquare(page);
+    for (const name of ['Make 3D', 'Parts', 'Combine']) {
+        await button(page, name).click();
+    }
+    await page.getByLabel('Copy from').selectOption({ label: 'Wing · Kit' });
+    await button(page, 'Pair wings').click({ timeout: 3000 });
+    await picture(page, 'pair');
+    await button(page, 'Attach part').click();
+    const parts = page.getByLabel('Edit part').getByRole('option');
+    await expect(parts).toHaveCount(3);
+    await button(page, 'Undo').click();
+    await expect(parts).toHaveCount(1);
+});
+
+test('a blocked opposite wing leaves the first wing untouched', async ({ page }) => {
+    await drawSquare(page);
+    for (const name of ['Make 3D', 'Parts', 'Combine']) {
+        await button(page, name).click();
+    }
+    const source = page.getByLabel('Copy from');
+    await source.selectOption({ label: 'Wing · Kit' });
+    await button(page, 'Attach part').click();
+    await button(page, 'Combine').click();
+    await source.selectOption({ label: 'Wing · Kit' });
+    const attach = button(page, 'Attach part');
+    await expect(attach).toBeEnabled();
+    await button(page, 'Pair wings').click();
+    await expect(attach).toBeDisabled();
+    await expect(page.getByRole('alert')).toContainText('Other wing');
+    await button(page, 'Cancel').click();
+    await expect(page.getByLabel('Edit part').getByRole('option')).toHaveCount(2);
+});

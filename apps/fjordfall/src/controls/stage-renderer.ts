@@ -12,6 +12,7 @@ import type { WorldObject } from '../world/fjord-world.ts';
 
 export interface TrickPose {
     readonly lift: number;
+    readonly pitch?: number;
     readonly yaw: number;
     readonly roll: number;
 }
@@ -135,18 +136,22 @@ function startStage(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, { 
             scene.add(house, pivot);
             resize();
         },
-        draw({ lift, yaw, roll }: TrickPose, light?: 'Day' | 'Dusk' | 'Night') {
+        draw({ lift, yaw, pitch, roll }: TrickPose, light?: 'Day' | 'Dusk' | 'Night') {
             if (light) {
                 setFixedSun(sun);
                 setSunlight({ sun, ambient }, light === 'Day' ? 1 : light === 'Dusk' ? .35 : 0, level);
                 if (!paint && pivots.length === 1) {
                     paint = paintFrame(pivot);
+                    if (pitch !== undefined) {
+                        const span = Math.hypot(paint.width, paint.height);
+                        paint = { width: span, height: span };
+                    }
                     frameStage(camera, pivots, { aspect: camera.right / camera.top, house: false, paint });
                 }
             }
             for (const drawing of pivots) {
                 drawing.position.y = lift - .32;
-                drawing.rotation.set(.15, yaw + .24, roll, 'ZXY');
+                drawing.rotation.set(pitch ?? .15, yaw + .24, roll, 'ZXY');
             }
             renderer.render(scene, camera);
         },

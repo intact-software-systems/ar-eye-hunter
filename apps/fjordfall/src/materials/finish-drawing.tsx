@@ -28,6 +28,16 @@ const finishes = {
     Plain: undefined
 } as const;
 
+const startingStyles = [
+    { name: 'Soft toy', finish: 'Soft', smooth: true },
+    { name: 'Clay', finish: 'Clay', smooth: true },
+    { name: 'Wooden toy', finish: 'Wooden', smooth: true },
+    { name: 'Cartoon', finish: 'Enamel', smooth: false },
+    { name: 'Inflatable', finish: 'Enamel', smooth: true },
+    { name: 'Blocky', finish: 'Plain', smooth: false },
+    { name: 'Natural', finish: 'Fur', smooth: true }
+] as const;
+
 interface FinishProps extends RuleFocus {
     readonly kept: () => void;
 }
@@ -195,6 +205,19 @@ function FinishDialog(props: ShapeDialogProps & FinishProps) {
                     Original
                 </button>
                 <button onClick={() => soften(!smooth)}>{smooth ? 'Crisp edges' : 'Smooth edges'}</button>
+                <select
+                    aria-label="Starting style"
+                    value={startingStyles.find((s) => s.finish === selected && s.smooth === smooth)?.name ?? ''}
+                    disabled={!targets.length}
+                    onChange={(event) => {
+                        const style = startingStyles[event.target.selectedIndex - 1];
+                        pick(style.finish);
+                        soften(style.smooth);
+                    }}
+                >
+                    <option value="" disabled>Style</option>
+                    {startingStyles.map((s) => <option key={s.name}>{s.name}</option>)}
+                </select>
                 <select
                     aria-label="Material finish"
                     disabled={!targets.length}

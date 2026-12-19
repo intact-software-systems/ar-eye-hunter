@@ -122,13 +122,14 @@ interface ModelPreviewProps {
     readonly tool?: PartTool;
     readonly light?: 'Day' | 'Dusk' | 'Night';
     readonly label: string;
+    readonly pitch?: number;
     readonly yaw?: number;
     readonly drawing: PreviewDrawing;
     readonly level: number;
     readonly paused: boolean;
 }
 
-export function ModelPreview({ drawing, level, paused, label, yaw = 0, light, tool, joint }: ModelPreviewProps) {
+export function ModelPreview({ drawing, level, paused, label, yaw = 0, pitch, light, tool, joint }: ModelPreviewProps) {
     const { canvas, stage, failed } = useStage(drawing, level, tool);
     const marker = useRef<HTMLSpanElement>(null);
     useEffect(() => {
@@ -138,14 +139,14 @@ export function ModelPreview({ drawing, level, paused, label, yaw = 0, light, to
         }
         const render = () => {
             preview.atlas.animate(performance.now() / 1000, paused);
-            preview.draw({ lift: .32, yaw, roll: 0 }, light);
+            preview.draw({ lift: .32, yaw, pitch, roll: 0 }, light);
         };
         render();
         if (!paused && preview.animated) {
             const timer = window.setInterval(render, 125);
             return () => window.clearInterval(timer);
         }
-    }, [stage, drawing, paused, level, yaw, light, tool]);
+    }, [stage, drawing, paused, level, yaw, pitch, light, tool]);
     useEffect(() => {
         const view = stage.current?.life;
         const pin = marker.current;
@@ -172,7 +173,7 @@ export function ModelPreview({ drawing, level, paused, label, yaw = 0, light, to
             joint.frame.current = undefined;
             observer.disconnect();
         };
-    }, [stage, canvas, drawing, level, yaw, tool, joint]);
+    }, [stage, canvas, drawing, level, yaw, pitch, tool, joint]);
     return failed ? <p>Preview unavailable</p> : (
         <>
             <canvas ref={canvas} aria-label={label} />

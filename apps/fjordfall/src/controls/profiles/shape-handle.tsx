@@ -12,7 +12,7 @@ import {
 import type { RuleFocus } from '../../rules/rule-editor.tsx';
 import { pickSurface } from '../../scene/editing/scene-picking.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
-import { ProfileThumbnail } from '../profile-thumbnail.tsx';
+
 import { usePlayDialog } from '../session/use-play-dialog.ts';
 import { ModelPreview, useStage } from '../trick-stage.tsx';
 import { useShapePreview, type ShapeDialogProps } from './use-shape-preview.ts';
@@ -20,6 +20,8 @@ import './shape-handle.css';
 
 interface Patch {
     readonly hit: SceneHit;
+    readonly left: number;
+    readonly top: number;
     readonly x: number;
     readonly y: number;
     readonly amount: number;
@@ -30,6 +32,7 @@ interface Drag {
     readonly x: number;
     readonly y: number;
     readonly angle: number;
+    readonly pitch: number;
     readonly patch: Patch | undefined;
     readonly previous: Patch | undefined;
 }
@@ -47,6 +50,8 @@ function usePatch({ studio, item }: ShapeDialogProps, minimum: number, direction
     const [patch, select] = useState<Patch>();
     const drag = useRef<Drag | undefined>(undefined);
     const angle = useRef(0);
+    const [view, inspect] = useState(false);
+    const [orientation, turn] = useState({ yaw: 0, pitch: .15 });
     const [cursor, aim] = useState<{ x: number; y: number; }>();
     function rotate(yaw: number) {
         angle.current = yaw;
@@ -62,6 +67,13 @@ function usePatch({ studio, item }: ShapeDialogProps, minimum: number, direction
         }
         e.preventDefault();
         const horizontal = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
+        if (view) {
+            turn({
+                yaw: orientation.yaw + (horizontal ? e.key === 'ArrowLeft' ? -.25 : .25 : 0),
+                pitch: orientation.pitch + (horizontal ? 0 : e.key === 'ArrowUp' ? .25 : -.25)
+            });
+            return;
+        }
         const rect = e.currentTarget.getBoundingClientRect();
         if (directional && e.shiftKey) {
             const step = Math.min(rect.width, rect.height) / 36;
@@ -103,17 +115,41 @@ function usePatch({ studio, item }: ShapeDialogProps, minimum: number, direction
         const ray = new Raycaster();
         ray.setFromCamera(new Vector2(2 * x / rect.width - 1, 1 - 2 * y / rect.height), life.camera);
         const hit = pickSurface(ray, [[item.id, life.model]]);
-        return hit ? { hit, x, y, amount: 0, sideways: 0 } : undefined;
+        return hit
+            ? { hit, x, y, left: 100 * x / rect.width, top: 100 * y / rect.height, amount: 0, sideways: 0 }
+            : undefined;
     }
 
-    return { canvas, failed, cursor, aim, directional, patch, select, drag, keyboard, angle, rotate, pick };
+    return {
+        view,
+        inspect,
+        orientation,
+        turn,
+        canvas,
+        failed,
+        cursor,
+        aim,
+        directional,
+        patch,
+        select,
+        drag,
+        keyboard,
+        angle,
+        rotate,
+        pick
+    };
 }
 function useDrag(props: ShapeDialogProps, minimum: number, directional: boolean) {
     const editor = usePatch(props, minimum, directional);
     const { patch, select, drag, angle, rotate, pick } = editor;
     function interrupt() {
         if (drag.current) {
-            rotate(drag.current.angle);
+            if (editor.view) {
+                editor.turn({ yaw: drag.current.angle, pitch: drag.current.pitch });
+            }
+            else {
+                rotate(drag.current.angle);
+            }
             select(drag.current.previous);
             drag.current = undefined;
         }
@@ -127,20 +163,30 @@ function useDrag(props: ShapeDialogProps, minimum: number, directional: boolean)
         const rect = e.currentTarget.getBoundingClientRect();
         const x = e.clientX - rect.left, y = e.clientY - rect.top;
         editor.aim(undefined);
-        const next = pick(x, y, rect);
+        const next = editor.view ? undefined : pick(x, y, rect);
         drag.current = {
             pointer: e.pointerId,
             x: e.clientX,
             y: e.clientY,
-            angle: angle.current,
+            angle: editor.view ? editor.orientation.yaw : angle.current,
+            pitch: editor.orientation.pitch,
             patch: next,
             previous: patch
         };
-        select(next);
+        if (!editor.view) {
+            select(next);
+        }
     }
     function move(e: PointerEvent<HTMLCanvasElement>) {
         const start = drag.current;
         if (!start || start.pointer !== e.pointerId) {
+            return;
+        }
+        if (editor.view) {
+            editor.turn({
+                yaw: start.angle + (e.clientX - start.x) / 90,
+                pitch: start.pitch + (e.clientY - start.y) / 90
+            });
             return;
         }
         if (!start.patch) {
@@ -175,6 +221,9 @@ function PatchOptions(
     const outline = gesture === 'Join';
     return (
         <div className="patch-options">
+            <button aria-pressed={gesture === 'Inflate'} onClick={() => change({ ...settings, gesture: 'Inflate' })}>
+                Puff
+            </button>
             <select
                 aria-label="Shape gesture"
                 value={gesture}
@@ -217,6 +266,39 @@ function PatchOptions(
         </div>
     );
 }
+function ShapeCube({ yaw, pitch }: { readonly yaw: number; readonly pitch: number; }) {
+    // Match the stage's initial three-quarter view and the downward CSS Y axis.
+    const heading = yaw + .24;
+    const x = -Math.sin(heading) * Math.cos(pitch), y = Math.sin(pitch), z = Math.cos(heading) * Math.cos(pitch);
+    const directions = [z, x, -z, -x, y, -y];
+    const labels = ['Front', 'Right', 'Rear', 'Left', 'Top', 'Base'];
+    const nearest = labels[directions.indexOf(Math.max(...directions))];
+    return (
+        <div
+            className="shape-cube"
+            role="img"
+            aria-label={'Viewing from ' + nearest}
+        >
+            {labels.map((name, index) => (
+                <span
+                    key={name}
+                    hidden={directions[index] <= 0}
+                    style={{
+                        transform: 'rotateX(' + (-pitch) + 'rad) rotateY(' + heading + 'rad) ' + (index < 4
+                            ? 'rotateY(' + index * 90 + 'deg)'
+                            : index === 4
+                            ? 'rotateX(90deg)'
+                            : 'rotateX(-90deg)') +
+                            ' translateZ(20px)'
+                    }}
+                >
+                    {name}
+                </span>
+            ))}
+        </div>
+    );
+}
+
 interface ViewProps {
     readonly gesture: ShapeSettings['gesture'];
     readonly mirror: boolean;
@@ -240,7 +322,7 @@ function TouchView({ editor, preview, level, gesture, mirror }: ViewProps) {
                 onPointerCancel={interrupt}
                 onLostPointerCapture={interrupt}
             />
-            {cursor && directional && !patch && (
+            {!editor.view && cursor && directional && !patch && (
                 <i style={{ left: cursor.x, top: cursor.y, transform: 'translate(-50%,-50%)' }} />
             )}
             {preview && (
@@ -249,17 +331,22 @@ function TouchView({ editor, preview, level, gesture, mirror }: ViewProps) {
                     level={level}
                     paused
                     label="Edited model"
-                    yaw={angle.current}
+                    key={editor.view ? 'inspect' : 'edit'}
+                    yaw={editor.view ? editor.orientation.yaw : angle.current}
+                    pitch={editor.view ? editor.orientation.pitch : undefined}
                     light="Day"
                 />
             )}
-            {mirror && directional && <span role="img" aria-label="Mirror axis" className="mirror-axis" />}
-            {patch && (
+            {editor.view && <ShapeCube {...editor.orientation} />}
+            {!editor.view && mirror && directional && (
+                <span role="img" aria-label="Mirror axis" className="mirror-axis" />
+            )}
+            {!editor.view && patch && (
                 <output
                     aria-hidden="true"
                     style={{
-                        left: patch.x + (patch.x < 80 ? 54 : -54),
-                        top: 'clamp(18px,' + patch.y + 'px,100% - 18px)'
+                        left: 'calc(' + patch.left + '% + ' + (patch.left < 28 ? 54 : -54) + 'px)',
+                        top: 'clamp(18px,' + patch.top + '%,100% - 18px)'
                     }}
                 >
                     {directional
@@ -271,11 +358,11 @@ function TouchView({ editor, preview, level, gesture, mirror }: ViewProps) {
                         : amount}
                 </output>
             )}
-            {patch && (gesture !== 'Recess' || !preview) && (
+            {!editor.view && patch && (gesture !== 'Recess' || !preview) && (
                 <i
                     style={{
-                        left: patch.x,
-                        top: patch.y,
+                        left: patch.left + '%',
+                        top: patch.top + '%',
                         transform: 'translate(-50%,-50%) translateY(' + (-amount * 3) + 'px)'
                     }}
                 />
@@ -313,9 +400,13 @@ function useTouchShape(props: ShapeDialogProps) {
         : settings.gesture === 'Scarf'
         ? 'Tap the neck · Pull to widen'
         : amount > 0
-        ? 'Pull ' + amount
+        ? (settings.gesture === 'Inflate' ? 'Puff ' : settings.gesture === 'Smooth' ? 'Smooth ' : 'Pull ') + amount
         : amount < 0
         ? 'Push ' + Math.abs(amount)
+        : settings.gesture === 'Inflate'
+        ? 'Drag up to puff'
+        : settings.gesture === 'Smooth'
+        ? 'Drag up to smooth'
         : 'Drag up or down';
     function setOptions(next: ShapeSettings) {
         if (next.gesture !== settings.gesture) {
@@ -335,7 +426,7 @@ function useTouchShape(props: ShapeDialogProps) {
                 ? result
                 : directional
                 ? label + ' · Shift + arrows to aim'
-                : label + ' · Turn from empty space');
+                : label);
     return { close, item, apply, editor, settings, next, base, message, setOptions, right, minimum, amount, recess };
 }
 export function ShapeDialog(props: ShapeDialogProps) {
@@ -343,48 +434,110 @@ export function ShapeDialog(props: ShapeDialogProps) {
     const { close, item, apply, editor, settings, next, base, message, setOptions, right, minimum, amount, recess } =
         useTouchShape(props);
     const { patch, select } = editor;
+    const [compact, collapse] = useState(false);
     return (
-        <dialog className="shape-handle" ref={ref} aria-label="Shape by touch" onCancel={close}>
+        <dialog
+            className="shape-handle"
+            data-compact={compact && !editor.view}
+            ref={ref}
+            aria-label="Shape by touch"
+            onCancel={close}
+        >
             <div className="row">
                 <button onClick={close}>Cancel</button>
-                <button
-                    disabled={!patch || amount <= minimum}
-                    onClick={() => patch && select({ ...patch, amount: amount - 1 })}
-                >
-                    {recess ? 'Less' : settings.gesture === 'Scarf' ? 'Narrow' : 'Push'}
-                </button>
-                <button
-                    disabled={!patch || amount >= 4}
-                    onClick={() =>
-                        patch &&
-                        select({
-                            ...patch,
-                            amount: Math.max(minimum, amount) + 1
-                        })}
-                >
-                    {recess ? 'Deeper' : settings.gesture === 'Scarf' ? 'Widen' : 'Pull'}
-                </button>
+                {editor.view
+                    ? (
+                        <button
+                            onClick={() => {
+                                editor.interrupt();
+                                editor.inspect(false);
+                            }}
+                        >
+                            Resume shaping
+                        </button>
+                    )
+                    : (
+                        <>
+                            <button
+                                disabled={!patch || amount <= minimum}
+                                onClick={() => patch && select({ ...patch, amount: amount - 1 })}
+                            >
+                                {recess ? 'Less' : settings.gesture === 'Scarf' ? 'Narrow' : 'Push'}
+                            </button>
+                            <button
+                                disabled={!patch || amount >= 4}
+                                onClick={() =>
+                                    patch &&
+                                    select({
+                                        ...patch,
+                                        amount: Math.max(minimum, amount) + 1
+                                    })}
+                            >
+                                {recess ? 'Deeper' : settings.gesture === 'Scarf' ? 'Widen' : 'Pull'}
+                            </button>
+                        </>
+                    )}
                 <button className="primary" disabled={next === item} onClick={() => apply(next)}>Keep edit</button>
             </div>
             <TouchView
                 gesture={settings.gesture}
                 mirror={settings.mirror}
                 editor={editor}
-                preview={next === item ? undefined : next}
+                preview={editor.view || next !== item ? next : undefined}
                 level={props.studio.graphics.level}
             />
-            <PatchOptions settings={settings} change={setOptions} />
+            {editor.view
+                ? (
+                    <div className="row">
+                        <button onClick={() => editor.turn({ yaw: -.24, pitch: 0 })}>Front</button>
+                        <button onClick={() => editor.turn({ yaw: -Math.PI / 2 - .24, pitch: 0 })}>Side</button>
+                        <button onClick={() => editor.turn({ yaw: -.24, pitch: Math.PI / 2 })}>Top</button>
+                        <button onClick={() => editor.turn({ yaw: Math.PI - .24, pitch: 0 })}>Rear</button>
+                        <button onClick={() => editor.turn({ yaw: 0, pitch: .15 })}>Fit</button>
+                    </div>
+                )
+                : !compact && <PatchOptions settings={settings} change={setOptions} />}
             <footer>
-                {editor.directional && patch
-                    ? <TipDetail base={base} patch={patch} />
-                    : recess
-                    ? <button onClick={right}>Right side</button>
-                    : (
-                        <ProfileThumbnail
-                            option={{ base, volume: computeVolume(base), profile: 'Soft', cutawayRow: undefined }}
-                        />
-                    )}
-                <span role="status">{message}</span>
+                {!editor.view && (
+                    <>
+                        <button
+                            className="view-toggle"
+                            onClick={() => {
+                                editor.interrupt();
+                                editor.turn({ yaw: editor.angle.current, pitch: .15 });
+                                editor.inspect(true);
+                            }}
+                        >
+                            View
+                        </button>
+                        <button
+                            className="view-toggle"
+                            aria-expanded={!compact}
+                            onClick={() => {
+                                editor.interrupt();
+                                collapse(!compact);
+                            }}
+                        >
+                            {compact ? 'Tools' : 'Hide'}
+                        </button>
+                        {!compact && (editor.directional && patch
+                            ? <TipDetail base={base} patch={patch} />
+                            : recess
+                            ? <button onClick={right}>Right side</button>
+                            : !editor.directional && settings.gesture !== 'Scarf' && settings.gesture !== 'Join' && (
+                                <select
+                                    aria-label="Brush width"
+                                    value={settings.width ?? 0}
+                                    onChange={(e) =>
+                                        setOptions({ ...settings, width: Number(e.target.value) || undefined })}
+                                >
+                                    <option value={0}>Width</option>
+                                    {[3, 5, 7, 9].map((width) => <option key={width} value={width}>{width}</option>)}
+                                </select>
+                            ))}
+                    </>
+                )}
+                <span role="status">{editor.view ? 'Drag or use arrows to turn' : message}</span>
             </footer>
         </dialog>
     );
