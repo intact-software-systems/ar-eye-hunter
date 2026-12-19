@@ -27,12 +27,12 @@ import {
     readFormationPressure
 } from '../../../apps/rallar-black-box/scripts/postgres-observation/formation-pressure.ts';
 import { HEARTBEAT_DELAY_MS } from '../../../apps/rallar-black-box/scripts/postgres-observation/heartbeat/heartbeat-delay.ts';
-import { readLivenessCapture } from '../../../apps/rallar-black-box/scripts/postgres-observation/read-liveness-capture.ts';
-import { measureClosingStalls } from '../../../apps/rallar-black-box/scripts/postgres-observation/replay-closing-stalls.ts';
 import {
     readRtcDispatchFloors,
-    RTC_DISPATCH_GAPS_MS
+    resolveMinimumRtcDispatches
 } from '../../../apps/rallar-black-box/scripts/postgres-observation/observe-rtc-dispatch.ts';
+import { readLivenessCapture } from '../../../apps/rallar-black-box/scripts/postgres-observation/read-liveness-capture.ts';
+import { measureClosingStalls } from '../../../apps/rallar-black-box/scripts/postgres-observation/replay-closing-stalls.ts';
 import { readReservationMode } from '../../../apps/rallar-black-box/scripts/postgres-observation/rtc-pool-reservation.ts';
 import { startPostgresWaitSampling } from '../../../apps/rallar-black-box/scripts/postgres-observation/start-postgres-wait-sampling.ts';
 import { successfulEnqueueTime } from '../../../apps/rallar-black-box/scripts/postgres-observation/successful-enqueue-time.ts';
@@ -497,8 +497,7 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
                 const rows = queue?.dispatches.toSorted((a, b) => a.ordinal - b.ordinal) ?? [];
                 expect(rows.length).toBe(replica.dispatches);
                 const floors = dispatchFloors[index];
-                const minimum = index === 0 ? Math.max(RTC_DISPATCH_GAPS_MS.length, floors.length) : floors.length;
-                expect(rows.length).toBeGreaterThanOrEqual(minimum);
+                expect(rows.length).toBeGreaterThanOrEqual(resolveMinimumRtcDispatches(index, floors));
                 const { assignments } = pressure[index];
                 expect(assignments.length, 'Missing assignment boundaries on replica ' + index).toBeGreaterThan(0);
                 const waiting = assignments.filter((row) => row.waiting !== null);

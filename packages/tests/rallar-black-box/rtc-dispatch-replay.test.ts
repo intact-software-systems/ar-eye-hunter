@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest';
 
-import { readRtcDispatchFloors } from '../../../apps/rallar-black-box/scripts/postgres-observation/observe-rtc-dispatch.ts';
+import {
+    readRtcDispatchFloors,
+    resolveMinimumRtcDispatches
+} from '../../../apps/rallar-black-box/scripts/postgres-observation/observe-rtc-dispatch.ts';
 
 const primary = 'http://127.0.0.1:18160';
 const secondary = 'http://127.0.0.1:18161';
@@ -15,19 +18,27 @@ const replay = {
     RALLAR_BLACK_BOX_DISPATCH_REPLAY: 'login75'
 };
 
-it.each([
-    [primary, 367, 51067],
-    [secondary, 345, 41563],
-    [tertiary, 541, 15018]
-] as const)('replays the first hundred local handler durations on %s in dispatch order', (url, first, total) => {
+it.each(
+    [
+        [primary, 367, 51067],
+        [secondary, 345, 41563],
+        [tertiary, 541, 15018]
+    ] as const
+)('replays the first hundred local handler durations on %s in dispatch order', (url, first, total) => {
     const floors = readRtcDispatchFloors(replay, url);
     expect(floors).toHaveLength(100);
     expect(floors[0]).toBe(first);
     expect(floors.reduce((sum, ms) => sum + ms, 0)).toBe(total);
 });
 
-it('leaves dispatch-control unpaced without replay', () => {
-    expect(readRtcDispatchFloors({ ...replay, RALLAR_BLACK_BOX_DISPATCH_REPLAY: undefined }, primary)).toEqual([]);
+it('accepts exactly 100 observations on A for the complete login75 replay', () => {
+    expect(resolveMinimumRtcDispatches(0, readRtcDispatchFloors(replay, primary))).toBe(100);
+});
+
+it('keeps the sustained comparison sample on A even for an unpaced control', () => {
+    const control = readRtcDispatchFloors({ ...replay, RALLAR_BLACK_BOX_DISPATCH_REPLAY: undefined }, primary);
+    expect(control).toEqual([]);
+    expect(resolveMinimumRtcDispatches(0, control)).toBe(129);
 });
 
 it.each([

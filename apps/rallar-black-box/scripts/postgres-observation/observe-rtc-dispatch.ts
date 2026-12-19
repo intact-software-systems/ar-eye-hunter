@@ -9,7 +9,7 @@ import { rtcDelivery } from './rtc-pool-reservation.ts';
 
 // #1194, first 129 successive RTC dequeue gaps on replica A in the natural 45/15/15 incident.
 // These include inter-batch gaps. They approximate occupancy rather than measuring handler time.
-export const RTC_DISPATCH_GAPS_MS: readonly number[] = [
+const RTC_DISPATCH_GAPS_MS: readonly number[] = [
     49,
     43,
     187,
@@ -144,6 +144,7 @@ export const RTC_DISPATCH_GAPS_MS: readonly number[] = [
 // #1194, concurrent/coordinated PostgreSQL run login75-concurrent.GEG89bko.
 // In API A/B/C order, rtc-signaling-dispatch ordinals 1..100, returnedAtEpochMs - startedAtEpochMs.
 // Replay occupancy floors only. These intervals exclude inter-dispatch gaps and do not identify the cause.
+// dprint-ignore
 const LOGIN75_HANDLER_MS: readonly (readonly number[])[] = [
     [
         367, 929, 495, 120, 486, 60, 37, 572, 406, 87,
@@ -193,8 +194,15 @@ export function readRtcDispatchFloors(env: NodeJS.ProcessEnv, apiUrl: string): r
     const replicas = [env.VITE_RALLAR_API_BASE_URL, env.VITE_RALLAR_API_BASE_URL_B, env.VITE_RALLAR_API_BASE_URL_C];
     const index = replicas.indexOf(apiUrl);
     const incompatible = [
-        'ANSWER_DELAY', 'RETRY_REPLAY', 'RTC_RESERVE', 'RENEWAL_RESERVE', 'FORMATION_PRESSURE',
-        'GROUP_READ_REPLAY', 'WRITE_PRESSURE', 'HEARTBEAT_DELAY', 'INJECT_CLOSING_FAILURE'
+        'ANSWER_DELAY',
+        'RETRY_REPLAY',
+        'RTC_RESERVE',
+        'RENEWAL_RESERVE',
+        'FORMATION_PRESSURE',
+        'GROUP_READ_REPLAY',
+        'WRITE_PRESSURE',
+        'HEARTBEAT_DELAY',
+        'INJECT_CLOSING_FAILURE'
     ];
     if (
         replay !== 'login75' || mode !== 'dispatch-control' || env.RALLAR_BLACK_BOX_CAPTURE_LIVENESS !== 'true' ||
@@ -207,6 +215,10 @@ export function readRtcDispatchFloors(env: NodeJS.ProcessEnv, apiUrl: string): r
         throw new Error('Dispatch replay requires an isolated login75 concurrent liveness experiment');
     }
     return LOGIN75_HANDLER_MS[index];
+}
+
+export function resolveMinimumRtcDispatches(index: number, floors: readonly number[]): number {
+    return index === 0 && floors.length === 0 ? RTC_DISPATCH_GAPS_MS.length : floors.length;
 }
 
 export function isRtcDispatch(
