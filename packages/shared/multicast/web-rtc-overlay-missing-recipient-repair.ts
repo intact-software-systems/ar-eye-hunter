@@ -47,7 +47,10 @@ export interface PlanRtcFailedPeerRepairInput {
     /** Absent when the origin holds no accepted layout to route by. */
     readonly adjacency: ALOverlayAdjacency | undefined;
     readonly planOutgoingMessage: (msg: ALMessage) => ALOutboundDispatchPlan<ALOutboundTransportMessage>;
-    /** Whether a missing recipient may still get a copy: a recipient refused here is skipped, never replaced. */
+    /**
+     * Whether a missing recipient, or the hop a re-routed retry addresses, may still get a copy: a target refused here is
+     * skipped, never replaced.
+     */
     readonly isRepairTargetAdmitted: RtcSignedPublicationCarrier.RepairTargetAdmission;
 }
 
@@ -110,7 +113,7 @@ function isReachedThroughAny(
 /**
  * The retry for the peers a receipt failed. The origin of a frozen `receiver` multicast retries only the
  * missing recipients it still admits as repair targets, through the tree over the current room; every other
- * retry re-plans around the failed hops through an alternate parent.
+ * retry re-plans around the failed hops through an alternate parent, and sends only to the hops it admits.
  */
 export function planRtcFailedPeerRepair(
     input: PlanRtcFailedPeerRepairInput
@@ -273,11 +276,16 @@ function planRtcAlternateParentRepair(
         ...msg,
         diagnostics: { ...msg.diagnostics, visitedPeerIds: [...excludedPeerIds] }
     });
-    if (dispatchPlan.preparedMessages.length === 0) {
+    const copies = toRtcCopiesAddressedToAny(
+        dispatchPlan,
+        toAdmittedHopPeerIds(dispatchPlan, input.isRepairTargetAdmitted)
+    );
+    if (copies.preparedMessages.length === 0) {
         return undefined;
     }
     return {
         ...dispatchPlan,
+        ...copies,
         msg,
         ackTracking: dispatchPlan.ackTracking === undefined
             ? undefined
@@ -287,6 +295,25 @@ function planRtcAlternateParentRepair(
             },
         repairTracking: request.repair
     };
+}
+
+/**
+ * The hops of a re-routed retry the repair admits, each with the frozen recipients the plan states its copy serves: a
+ * re-route that excludes the failed hops can leave the planner no route toward a recipient, and its fallback then
+ * addresses every neighbour, a hop whose subtree holds none of the audience included.
+ */
+function toAdmittedHopPeerIds(
+    plan: ALOutboundDispatchPlan<ALOutboundTransportMessage>,
+    isRepairTargetAdmitted: RtcSignedPublicationCarrier.RepairTargetAdmission
+): ReadonlySet<string> {
+    const receiptMode = plan.ackTracking?.mode ?? 'none';
+    return new Set(plan.preparedMessages.flatMap((prepared, index) => {
+        const hopPeerId = prepared.forwarding?.nextHopPeerIds?.[0];
+        return hopPeerId !== undefined &&
+                isRepairTargetAdmitted(hopPeerId, receiptMode, plan.servedRecipientPeerIds?.[index])
+            ? [hopPeerId]
+            : [];
+    }));
 }
 
 /**
