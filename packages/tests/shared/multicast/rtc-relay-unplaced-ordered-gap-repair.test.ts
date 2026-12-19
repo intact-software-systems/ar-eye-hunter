@@ -48,7 +48,7 @@ describe('an ordered recipient a relay did not forward to while its layout left 
         expect(readEdges(sent, second, startedAtMs, thirdSentAtMs)).toEqual(['a>b', 'b>c']);
         expect(readEdges(sent, third, thirdSentAtMs, Number.POSITIVE_INFINITY)).toEqual(['a>b', 'b>c', 'b>u']);
         expect(delivered.map((message) => message.ordering?.seq)).toEqual([1, 2, 3]);
-        expect(mesh.peers.get('d')!.delivered).toEqual([]);
+        expect(readCopiesTo(sent, 'd', [first, second, third])).toBe(0);
         // Measured on this fixture: 600 ms from seq 3's send to the delivery of seq 1 to 3, through one NACK.
         expect(Date.now() - thirdSentAtMs).toBeLessThanOrEqual(1_000);
     }, 60_000);
@@ -99,6 +99,11 @@ function readEdges(
         .filter((copy) => copy.message.id.msgId === message.id.msgId && copy.carriedAtMs >= fromMs && copy.carriedAtMs < untilMs)
         .map((copy) => `${copy.fromPeerId}>${copy.toPeerId}`);
     return [...new Set(edges)];
+}
+
+function readCopiesTo(sent: readonly TransportCopy[], peerId: string, messages: readonly ALMessage[]): number {
+    const msgIds = new Set(messages.map((message) => message.id.msgId));
+    return sent.filter((copy) => copy.toPeerId === peerId && msgIds.has(copy.message.id.msgId)).length;
 }
 
 function createOrderedSend(seq: number): ALMessage {
