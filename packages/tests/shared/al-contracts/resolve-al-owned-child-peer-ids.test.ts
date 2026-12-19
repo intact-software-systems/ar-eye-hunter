@@ -222,6 +222,21 @@ describe('the children a peer owns while a replaced layout is in force', () => {
             })).toEqual(['e']);
         });
 
+        // `d` has a row in the accepted layout but no edges, so neither layout places it and its waiver holds (F1).
+        it('owns nothing over either layout beside a recipient whose accepted row has no edges', () => {
+            const accepted = { ...ACCEPTED, d: [] };
+            const copy = { ...createFrozenMulticast(['c', 'd']), diagnostics: { visitedPeerIds: ['a', 'c', 'b'] } };
+
+            expect(resolveALOwnedChildPeerIds(copy, {
+                nowMs: 0,
+                selfPeerId: 'b',
+                fromPeerId: 'a',
+                overlayNeighborPeerIds: accepted.b,
+                overlayNextHopsBySessionId: accepted,
+                previousOverlayLayout: { neighborPeerIds: REPLACED.b, nextHopsBySessionId: REPLACED }
+            })).toEqual([]);
+        });
+
         it('owns nothing when one layout has the recipient visited and the other puts it behind the sender', () => {
             // The promotion kept `a-b` and moved `c` from under `b` to under `a`.
             const accepted = { a: ['b', 'c'], b: ['a', 'e'], c: ['a'], e: ['b', 'f'], f: ['e'] };
