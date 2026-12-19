@@ -6,7 +6,6 @@ import { toALMessageTraceOrNull } from '../../al-contracts/trace/to-al-message-t
 import { NonRetryableException } from '../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
 import { ALAdmissionCorruptionError } from '../al-admission-decoder.ts';
-import type { ALWorkClaim } from '../work/al-work-queue-port.ts';
 import type { ALInboundAdmissionStore } from './al-inbound-admission-store.ts';
 import type { ALInboundMessageReference } from './al-inbound-canonical-message.ts';
 import { resolveALInboundUndeliveredDisposition, shouldRetryALInboundDelivery } from './al-inbound-effect-intent.ts';
@@ -49,10 +48,19 @@ export interface ALInboundDeliveryObservation {
     readonly plan: ALMessageHandlingPlan;
 }
 
-/** The claim a delivery runs under: when it was read, and whether it took over a lapsed claim. */
-interface ALInboundAdmittedClaim {
-    readonly nowMs: number;
+/** The claim the work loop holds for a delivery: whether it took over a lapsed claim, and when its lease ends. */
+export interface ALInboundHeldClaim {
     readonly recovered: boolean;
+    /**
+     * When the claim's lease ends: as the work loop last renewed it while it holds the claim, and never before its first
+     * lease ends. A claim the store refused to renew keeps that first lease (D1117, ruling 10).
+     */
+    getLeaseUntilMs(): number;
+}
+
+/** The claim a delivery runs under, and when it was read. */
+interface ALInboundAdmittedClaim extends ALInboundHeldClaim {
+    readonly nowMs: number;
 }
 
 /** One local delivery as its dispatch runs: the stored surface, its row, the app's entry, and the claim. */
@@ -262,7 +270,7 @@ export class ALInboundAdmittedDelivery {
     async deliver(
         effect: ALPersistedInboundEffect,
         observed: ALInboundDeliveryObservation | undefined,
-        claim: Pick<ALWorkClaim, 'recovered'>
+        claim: ALInboundHeldClaim
     ): Promise<ALInboundOrderedDelivery.Completion> {
         if (this.shutdown.signal.aborted) {
             this.recordDispatchDecision(effect, observed?.msg, 'shutdown');
@@ -280,7 +288,7 @@ export class ALInboundAdmittedDelivery {
             this.recordDispatchDecision(effect, observed?.msg, 'expired');
             throw new NonRetryableException('Inbound work expired before delivery');
         }
-        return await this.deliverClaimed(effect, observed, { nowMs, recovered: claim.recovered });
+        return await this.deliverClaimed(effect, observed, { ...claim, nowMs });
     }
 
     private async deliverClaimed(
@@ -470,7 +478,12 @@ export class ALInboundAdmittedDelivery {
         { observed, effect, claim }: Pick<ALInboundAdmittedDispatch, 'observed' | 'effect' | 'claim'>,
         stage: ALSessionDeliveryStage
     ): ALSessionDeliveryEnd | undefined {
-        return this.sessionEnds.resolveEnd({ ...observed, effect, recovered: claim.recovered }, stage);
+        return this.sessionEnds.resolveEnd({
+            ...observed,
+            effect,
+            recovered: claim.recovered,
+            leaseUntilMs: claim.getLeaseUntilMs()
+        }, stage);
     }
 
     private async completeEnded(

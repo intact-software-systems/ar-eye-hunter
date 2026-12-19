@@ -320,11 +320,12 @@ describe('a session whose tab dies holding a copy that names no lifetime', () =>
 });
 
 describe('a session whose app holds a copy for longer than the page\'s lease on it', () => {
-    // The stated limit of that ruling, as on main: a claim is never renewed, so a handler slower than the lease is not
-    // waited for past it, and its return, 15 s after the claim, changes nothing. The copy's lifetime ended inside the
-    // lease. A second tab tells the copy unfinished and delivers 3 at the lease's end, while the handler still runs. A
-    // tab alone runs no work while its handler runs: once it returns, after the copy's rows ended, the tab that handed
-    // it tells it unfinished, then 3 is delivered.
+    // The stated limit of that ruling: the copy is claimed 1.25 s before its lifetime ends, so its rows end within one
+    // and a half leases of the claim, the store refuses the claim's renewal and the claim keeps its first lease (D1117,
+    // ruling 10). A handler slower than that lease is not waited for past it, and its return, 15 s after the claim,
+    // changes nothing. A second tab tells the copy unfinished and delivers 3 at the lease's end, while the handler still
+    // runs. A tab alone runs no work while its handler runs: once it returns, after the copy's rows ended, the tab that
+    // handed it tells it unfinished, then 3 is delivered.
     const handlerMs = 15_000;
 
     it.each(STORAGES)('on %s, with one tab, tells it unfinished and delivers 3 once the handler returns', async (storage) => {

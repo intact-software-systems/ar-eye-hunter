@@ -34,7 +34,7 @@ function createDelivery(typeId: string, resource = 'private'): Parameters<ALInbo
         msg,
         source: { kind: 'trusted-server' },
         plan: planALMessageHandling(msg, { selfPeerId: 'receiver', nowMs: 100 })
-    }, { recovered: false }];
+    }, { recovered: false, getLeaseUntilMs: () => Number.MAX_SAFE_INTEGER }];
 }
 
 it.each(['dispatch-control', 'sustained'] as const)('records %s occupancy without blocking, changing results, or tracing unrelated traffic', async (mode) => {

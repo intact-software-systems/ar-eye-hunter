@@ -19,6 +19,7 @@ import {
     createNoticePage,
     runEachDue,
     runUntil,
+    runUntilTimersStopped,
     setPageTime,
     useNoticePageClock,
     type NoticePage
@@ -293,8 +294,8 @@ describe('a session whose page cannot finish delivering a copy', () => {
         expect(notices.heard).toEqual([1, ...Array.from({ length: attempts }, () => 2), 'delivery-unfinished 2-2', 3]);
     });
 
-    // The tab that holds 2's last attempt dies in its handler: no code of its runs again, and its lease runs out. A
-    // second tab of the page finds the row ended for good by that lease alone.
+    // The tab that holds 2's last attempt dies in its handler: no code of its runs again, its claim is not renewed, and
+    // its lease runs out. A second tab of the page finds the row ended for good by that lease alone.
     it.each(STORAGES)('on %s, tells a copy whose last holder died unfinished, then delivers 3', async (storage) => {
         const handed: { attempts: number; tabClosed: (error: Error) => void; } = { attempts: 0, tabClosed: () => undefined };
         const dying = createNoticePage(`notices-unfinished-died-${storage}`, storage, {
@@ -320,7 +321,7 @@ describe('a session whose page cannot finish delivering a copy', () => {
         const living = createNoticePage(`notices-unfinished-living-${storage}`, storage, { tabOf: dying });
         onTestFinished(() => handed.tabClosed(new Error('The tab is gone')));
         try {
-            await runUntil(living.page, Date.now() - T0 + AL_INBOUND_WORK_LEASE_MS + 2_000, 1_000);
+            await runUntilTimersStopped(living.page, Date.now() - T0 + AL_INBOUND_WORK_LEASE_MS + 2_000, 1_000);
 
             expect(dying.heard).toEqual([1, ...Array.from({ length: attempts }, () => 2), 'delivery-unfinished 2-2', 3]);
         }

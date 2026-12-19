@@ -607,7 +607,10 @@ export class ALInboundStoreLane {
             return await this.renewGap(effect, payload);
         }
         return toALInboundSuccessionResult(
-            await this.delivery.deliver(effect, this.workSelector.getDeliveryObservation(effect.effectId), claim)
+            await this.delivery.deliver(effect, this.workSelector.getDeliveryObservation(effect.effectId), {
+                recovered: claim.recovered,
+                getLeaseUntilMs: () => Math.max(claim.leaseUntilMs, this.work.getClaimLeaseUntilMs(claim.entry.key))
+            })
         );
     }
 

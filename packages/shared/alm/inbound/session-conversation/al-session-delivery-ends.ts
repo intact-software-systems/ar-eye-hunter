@@ -23,12 +23,16 @@ export namespace ALSessionDeliveryEnds {
         readonly appHandOvers: ALSessionAppHandOvers;
     }
 
-    /** A local delivery's copy under its claim: the message and its plan, its row, and whether the claim took over. */
+    /**
+     * A local delivery's copy under its claim: the message and its plan, its row, whether the claim took over, and when
+     * its lease ends (`ALInboundHeldClaim.getLeaseUntilMs`).
+     */
     export interface Claimed {
         readonly msg: ALMessage;
         readonly plan: ALMessageHandlingPlan;
-        readonly effect: Pick<ALPersistedInboundEffect, 'deliverableUntilMs' | 'leaseUntilMs'>;
+        readonly effect: Pick<ALPersistedInboundEffect, 'deliverableUntilMs'>;
         readonly recovered: boolean;
+        readonly leaseUntilMs: number;
     }
 }
 
@@ -54,7 +58,7 @@ export class ALSessionDeliveryEnds {
             deliverableUntilMs: copy.effect.deliverableUntilMs,
             expiresAtMs: toALSessionCopyExpiresAtMs(copy.msg, copy.plan.effective),
             handedBefore: copy.recovered || handedHere,
-            leaseUntilMs: copy.effect.leaseUntilMs
+            leaseUntilMs: copy.leaseUntilMs
         }, stage);
     }
 

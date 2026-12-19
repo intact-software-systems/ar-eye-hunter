@@ -404,10 +404,14 @@ newer copy of its key replaces it (`toALInboundReplacedHeldSlots`), so it is tol
 slot ended at the lifetime. It still counts against the buffer's 256 copies and its bytes for those 10 s, unlike then:
 the copy that closes its gap releases every live slot in one commit, which holds at most 256 effects, so the cap guards
 that commit. A full buffer of such copies refuses that copy `resync-required` up to 10 s longer than before
-(`al-session-expired-held-copy.test.ts`). No row is kept past that end, so no claim outlives the rows it holds. Claim
-renewal (#1203) is to stop at the rows' end, which it never moves: the claim lapses with the rows and the live tab tells
-`delivery-unfinished` (ruled 2026-12-18: "Renewal stops at the rows' end"; "Rows follow the renewed lease" was turned
-down).
+(`al-session-expired-held-copy.test.ts`). No row is kept past that end, so no claim outlives the rows it holds. The
+work loop renews a held claim every half lease (D1117), never to within half a lease of the rows' end, which renewal
+never moves: the claim lapses at the renewal the store refuses, its last lease ends 5 to 10 s before the rows do, and the
+live tab tells `delivery-unfinished` (ruled 2026-12-18: "Renewal stops at the rows' end"; "Rows follow the renewed
+lease" was turned down; ruled 2026-12-19: "Stop half a lease earlier"). A claim whose first lease already ends within
+half a lease of the rows' end is never renewed and keeps that lease. A handler's return is judged against the claim's
+lease as last renewed, and never before its first lease ends (`ALInboundHeldClaim.getLeaseUntilMs`,
+`al-session-renewed-claim.test.ts`).
 
 The lifetime is read from the row wherever a decision needs it (`resolve-al-session-delivery-end.ts`), and one function
 chooses the reason (`resolveALSessionUndeliveredReason`). A claim made at or after it hands the copy to no one. A copy

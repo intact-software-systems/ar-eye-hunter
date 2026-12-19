@@ -488,7 +488,7 @@ export class ALWorkLoop<TSuccession = never> {
 
     /**
      * The held claim's lease end as last renewed, on the store's clock; 0 once the claim is not held (lost, lapsed,
-     * replaced or released). Its consumer is #1195's `resolve-al-session-delivery-end.ts`, in place of the first lease end.
+     * replaced or released). The inbound lane reads it for a session's delivery end (`ALInboundHeldClaim.getLeaseUntilMs`).
      */
     getClaimLeaseUntilMs(key: Key): number {
         return this.leases.getLeaseUntilMs(key);

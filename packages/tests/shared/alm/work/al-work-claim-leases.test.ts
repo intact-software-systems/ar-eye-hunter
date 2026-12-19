@@ -618,12 +618,12 @@ function startClaimLeases(input: ClaimLeasesInput): ClaimLeasesRun {
 }
 
 function toRenewedLeases(leases: readonly ALWorkLease[], storeNowMs: number): ReadonlyMap<string, ALWorkLease> {
-    return new Map(leases.map((lease) => [toKeyAsString(lease.entry.key), { entry: { ...lease.entry }, leaseUntilMs: storeNowMs + LEASE_MS }]));
+    return new Map(leases.map((lease) => [toKeyAsString(lease.entry.key), { ...lease, entry: { ...lease.entry }, leaseUntilMs: storeNowMs + LEASE_MS }]));
 }
 
 /** A claim of the row `effectId` whose lease the store stamped to end at `leaseUntilMs`. */
 function toTestClaim(effectId: string, leaseUntilMs: number): ALWorkClaim {
-    return { entry: newWorkEntry('AL_TEST', effectId), attempts: 1, leaseUntilMs };
+    return { entry: newWorkEntry('AL_TEST', effectId), attempts: 1, leaseUntilMs, recovered: false };
 }
 
 async function startRenewalHarness(input: RenewalHarnessInput): Promise<RenewalHarness> {
