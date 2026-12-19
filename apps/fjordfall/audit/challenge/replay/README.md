@@ -200,3 +200,34 @@ swimmer entering a saved island. Both now use the same naming rule.
 All 65 focused tests passed. Explicit companion names bypass numbering.
 An older drawing carries only a name. A deliberate name identical to
 an inferred default can still be ambiguous. No save migration was added.
+
+## 5 · See what I made happen
+
+### Bring the villager home
+
+| Solo at 320 px | Guest who helped | Host |
+| --- | --- | --- |
+| ![Rabbit on the doorstep](reunion320.jpg) | ![You brought Villager home](guest.jpg) | ![Helper credited](host.jpg) |
+
+The old [guest](../day/31-peerwin.jpg) and [host](../day/32-team.jpg)
+saw reeds and the underside of the village. The first camera fix showed
+a house with no rabbit. It had landed inside a six-metre-wide building.
+The lift, dragon and stairs tests now check a clear spot on the doorstep.
+The game credits the escort using the rescue's player order and tells
+the helper “You”. Untimed open adventures omit the timer and ranking.
+The result is a still shot in both motion settings.
+
+[Portrait](reunion390.jpg) · [Landscape](reunion760.jpg) ·
+[Guest returns](guest-back.jpg) · [Host returns](host-back.jpg)
+
+Back to play works independently for each player. Review caught an
+automatic light label covering the rabbit and a held Forward input
+moving the player another 16 metres behind the shot. The light remains
+on. Its label waits until the shot ends. Held controls send idle input
+while ticks continue. A fresh direction or look resumes control.
+The [unit checks](../../../../../packages/tests/fjordfall/controls/reunion-view.test.ts)
+and outcome tests passed (19 total), as did three solo layouts and
+three adventure journeys. A [real local room](../../../../../tests/playwright/fjordfall/multiplayer.spec.ts)
+passed with two phone viewports and with a desktop host and phone guest.
+The first visit measured 1,977,322 gzip response bytes in WebKit at
+this stage, including offline installation.

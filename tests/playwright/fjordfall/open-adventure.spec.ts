@@ -15,6 +15,11 @@ test('ride the lift to deliver a villager then keep a clean course', async ({ pa
     await page.keyboard.down('w');
     await expect(page.getByText('Together won')).toBeVisible({ timeout: 16000 });
     await page.keyboard.up('w');
+    await expect(page.getByText('You brought Villager home')).toBeVisible({ timeout: 2000 });
+    await expect(page.getByText('Home 1 / 1', { exact: true })).toBeVisible();
+    const resume = button(page, 'Back to play');
+    await resume.click();
+    await expect(resume).toBeHidden();
     await button(page, 'Edit world').click();
     await button(page, 'Keep adventure').click();
     expect((await worldFile(page)).world.game?.outcome).toBe('The Floating Village');

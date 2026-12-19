@@ -22,7 +22,7 @@ function start(theme: Parameters<typeof openAdventure>[1]) {
         game.advance({ tick: ++tick, players, objects, space: computePlaySpace(bodies, players) });
         return game.status(player, tick);
     }
-    return { player, bodies, advance };
+    return { player, bodies, advance, game };
 }
 
 it.each(['stairs', 'dragon', 'lift'])('takes a villager home via %s and ignores an empty vehicle', (method) => {
@@ -54,6 +54,12 @@ it.each(['stairs', 'dragon', 'lift'])('takes a villager home via %s and ignores 
     }
     expect(advance().result).toBe('Together won');
     expect(villager.lit).toBe(true);
+    expect(villager.box.x).toBe(home.box.x - 1);
+    const back = villager.box.z - villager.box.depth / 2;
+    expect(back).toBeGreaterThan(home.box.z + home.box.depth / 2);
+    if (method === 'lift') {
+        expect(back).toBeGreaterThan(lift.box.z + lift.box.depth / 2);
+    }
 });
 
 it('counts two distinct animals and lets the walker retry', () => {
@@ -173,4 +179,17 @@ it('walks upstairs alongside the passenger without triggering the lift', () => {
         frame = play.advance(1 / 60, { ...idleInput, strafe: -1 });
     }
     expect(frame.game?.result).toBe('Together won');
+});
+
+it('credits the escort in both views after the lift arrives', () => {
+    const { player, bodies: [rabbit, lift], advance, game } = start('The Floating Village');
+    const guest = new Participant('private-key', { point: walkingFootprint(rabbit.box), floor: 0 });
+    const players = [player, guest];
+    advance(players);
+    guest.pedestrian = walkingFootprint(lift.box);
+    for (let i = 0; i < 145; i++) {
+        advance(players);
+    }
+    expect(advance(players).instruction).toBe('Player 2 brought Villager home');
+    expect(game.status(guest, 148).instruction).toBe('You brought Villager home');
 });

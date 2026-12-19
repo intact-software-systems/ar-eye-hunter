@@ -8,6 +8,7 @@ import type { Display, Playback } from '../use-play-session.ts';
 import { createAdventureMemory } from './adventure-memory.ts';
 import { createDisplayReader } from './create-display-reader.ts';
 import { createSoundscape } from './create-soundscape.ts';
+import { createReunionView } from './reunion-view.ts';
 import { createShellMemory } from './shell-memory.ts';
 
 export const idleDisplay: Display = { prompt: '', message: '', driving: false, lit: false, glow: undefined, speed: 0 };
@@ -19,12 +20,18 @@ interface FrameStep {
     readonly manual: boolean;
 }
 
-function advanceFrame(playback: Playback, seconds: number, driving: boolean): FrameStep {
+function advanceFrame(
+    playback: Playback,
+    seconds: number,
+    driving: boolean,
+    reunion: ReturnType<typeof createReunionView>
+): FrameStep {
     const { session, play, sandbox, motion } = playback;
     const { studio, input, scene, demo } = session;
     const travel = input.takeTravel();
-    const sample = input.sample(driving, scene.aspect);
+    const raw = input.sample(driving, scene.aspect);
     const cancel = input.takeControl() || travel;
+    const sample = reunion ? reunion.sample(raw, cancel) : raw;
     if (sandbox?.watchingRelease && (cancel || motion?.matches)) {
         sandbox.stopWatchingRelease();
     }
@@ -82,6 +89,7 @@ export function startRendering(playback: Playback, launch: ReturnType<Studio['ta
     let lastFrame: PlayFrame | undefined;
     let atEntry = !!sandbox && view.portals.length > 0;
     const publishChanges = createPublisher(publish);
+    const reunion = createReunionView(playback.world);
     function render(now: number) {
         const seconds = Math.max(0, (now - then) / 1000);
         const elapsed = localPlay && !studio.room ? input.soloElapsed(seconds) : seconds;
@@ -93,7 +101,7 @@ export function startRendering(playback: Playback, launch: ReturnType<Studio['ta
         }
 
         pollPlayerInput(input, seconds, !play && !!studio.room?.access.paused);
-        const { frame, presented, travel, manual } = advanceFrame(playback, elapsed, driving);
+        const { frame, presented, travel, manual } = advanceFrame(playback, elapsed, driving, reunion);
         handle = requestAnimationFrame(render);
         if (!frame || !presented) {
             publishChanges({ ...idleDisplay, message: 'Waiting for host…' });
@@ -105,7 +113,8 @@ export function startRendering(playback: Playback, launch: ReturnType<Studio['ta
             showRelease(scene, launch);
         }
         const focus = input.view ? undefined : sandbox?.focus();
-        if (play || studio.room?.host || lastFrame?.tick !== frame.tick) {
+        const shot = reunion?.present(presented, scene.aspect);
+        if (play || studio.room?.host || lastFrame?.tick !== frame.tick || shot?.changed) {
             const options = sceneOptions(playback, focus);
             atEntry &&= !manual && !!options.focus && view.portals.some((link) => link.object === options.focus);
             const wings = sandbox && input.winged && input.view === 'Fly' && !playback.world.game &&
@@ -119,7 +128,7 @@ export function startRendering(playback: Playback, launch: ReturnType<Studio['ta
                 });
             }
             else {
-                scene.play(presented, elapsed, atEntry ? { ...options, framePortal: true } : options);
+                scene.play(shot?.frame ?? presented, elapsed, atEntry ? { ...options, framePortal: true } : options);
             }
             lastFrame = frame;
         }
@@ -132,6 +141,9 @@ export function startRendering(playback: Playback, launch: ReturnType<Studio['ta
             nextDrop = frame.tick + 172;
         }
         const display = displayFor({ frame, presented, now, focus });
+        if (shot?.dismiss) {
+            display.reunion = { dismiss: shot.dismiss };
+        }
         const recall = visit?.(frame, studio.snapshot().worlds);
         if (shore && !input.view && 'shellBank' in frame) {
             const found = shore(frame, studio.snapshot().worlds);

@@ -18,6 +18,15 @@ function move(actor: PlayObject, point: { x: number; z: number; }, height: numbe
 export class AdventureRun {
     private readonly arrived = new Set<string>();
     private escort?: Participant;
+    private reunion?: { readonly helper: string; readonly number: number; readonly name: string; };
+    messageFor(player: Participant) {
+        if (!this.reunion) {
+            return this.instruction;
+        }
+        const { helper, number, name } = this.reunion;
+        const who = player.id === helper ? 'You' : 'Player ' + number;
+        return who + ' brought ' + name + ' home';
+    }
     private passenger?: PlayObject;
     private liftAt?: number;
     private readonly game: GameDefinition;
@@ -183,8 +192,16 @@ export class AdventureRun {
                 return;
             }
         }
-        move(actor, { x: home.box.x + (this.arrived.size ? 1 : -1), z: home.box.z }, home.elevation);
+        const village = this.game.outcome === 'The Floating Village';
+        const x = home.box.x + (this.arrived.size ? 1 : -1);
+        // Leave a gap in front of both the house and the docked lift.
+        const front = Math.max(home.box.depth, lift?.box.depth ?? 0) / 2;
+        const z = village ? home.box.z + front + actor.box.depth / 2 + .2 : home.box.z;
+        move(actor, { x, z }, home.elevation);
         actor.lit = true;
+        if (village) {
+            this.reunion = { helper: player.id, number: frame.players.indexOf(player) + 1, name: actor.item.name };
+        }
         this.arrived.add(actor.item.id);
         this.passenger = undefined;
         this.escort = undefined;

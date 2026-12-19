@@ -239,9 +239,11 @@ function GameScore({ controls, game, adventure }: {
                     theme={world.game.outcome}
                 />
             )}
-            <div>{standingLabel(game)}</div>
+            {world.game?.outcome === 'The Floating Village' && game.result && <div>{game.instruction}</div>}
+            <div>{world.game?.outcome ? game.progress : standingLabel(game)}</div>
+            {hud.reunion && <button onClick={hud.reunion.dismiss}>Back to play</button>}
             {hud.canReplay && <button className="primary" onClick={replay}>Play again</button>}
-            <Leaderboard game={game} />
+            {!world.game?.outcome && <Leaderboard game={game} />}
             {game.inventory.join(' · ')}
         </section>
     );
@@ -272,7 +274,7 @@ function PlayReadouts(controls: PlayControls) {
             <span className="reticle" />
             <PortalActions {...controls} />
             <div className={hud.glow ? 'play-status lit' : 'play-status'} style={{ color: hud.glow }} role="status">
-                {testing?.label !== 'Cart' && (hud.message || (hud.lit && !adventure)) && (
+                {testing?.label !== 'Cart' && (hud.message || (hud.lit && !adventure && !hud.reunion)) && (
                     <span>{hud.message || 'Lights on'}</span>
                 )}
             </div>

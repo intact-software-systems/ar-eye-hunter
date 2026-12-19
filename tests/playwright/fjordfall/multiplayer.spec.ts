@@ -1382,3 +1382,44 @@ test('a returning guest sees the railway delivery and can remix a private copy',
     await leave(page);
     expect(await exported(page)).toEqual(authored);
 });
+
+test('a guest brings the villager home and both players can leave the reunion independently', async ({ page, peer, baseURL }) => {
+    const host = await startPlayer(page);
+    const visitor = await peer.newPage({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true });
+    const guest = await startPlayer(visitor);
+    for (const name of ['Build', 'Games', 'Open adventures']) {
+        await button(page, name).click();
+    }
+    await page.getByLabel('Adventure idea').selectOption('The Floating Village');
+    await button(page, 'Keep adventure').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await together(guest, await share(host, 'Play together'));
+    await button(page, 'Enter world').click();
+    await expect(visitor.getByText('Home 0 / 1')).toBeVisible();
+    await visitor.keyboard.down('w');
+    try {
+        await expect(visitor.getByText('Together won')).toBeVisible({ timeout: 25000 });
+    }
+    finally {
+        await visitor.keyboard.up('w');
+    }
+    await expect(page.getByText('Together won')).toBeVisible();
+    await expect(page.getByText(/^Player [12] brought Villager home$/)).toBeVisible();
+    await expect(visitor.getByText('You brought Villager home')).toBeVisible();
+    for (const player of [page, visitor]) {
+        await expect(player.getByText('Home 1 / 1')).toBeVisible();
+        await expect(button(player, 'Back to play')).toBeVisible();
+        await expect(player.getByText('Lights on', { exact: true })).toBeHidden({ timeout: 4000 });
+    }
+    await button(visitor, 'Back to play').click();
+    await expect(button(visitor, 'Back to play')).toBeHidden();
+    await expect(button(page, 'Back to play')).toBeVisible();
+    await button(page, 'Back to play').click();
+    await expect(button(page, 'Back to play')).toBeHidden();
+    await expect(visitor.getByText('Lights on', { exact: true })).toBeVisible();
+    await expect(page.getByText('Lights on', { exact: true })).toBeVisible();
+    await button(page, 'Edit world').click();
+    await expect(button(visitor, 'Guest · 1')).toBeVisible();
+    await leave(visitor);
+    await leave(page);
+});

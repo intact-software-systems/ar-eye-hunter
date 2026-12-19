@@ -175,7 +175,7 @@ export class GameSession {
             scores,
             seconds: Math.max(0, this.definition.seconds - Math.floor((this.endTick || tick) / 60)),
             result: this.series?.result(this.winner, tick) ?? this.winner,
-            instruction: this.adventure?.instruction ?? next?.instruction ?? this.definition.instructions,
+            instruction: this.adventure?.messageFor(player) ?? next?.instruction ?? this.definition.instructions,
             place: scores.findIndex((score) => score.name === run.team) + 1,
             progress: this.adventure?.progress ?? this.series?.progress(progress) ?? progress,
             inventory: [...player.inventory].slice(0, 64)

@@ -43,6 +43,7 @@ export interface SessionProps {
 }
 
 export interface Display {
+    reunion?: { readonly dismiss: () => void; };
     canReplay?: boolean;
     tide?: GateAction;
     pulley?: PulleyControl;
