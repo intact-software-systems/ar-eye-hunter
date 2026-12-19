@@ -1948,15 +1948,15 @@ Notes on the rows that need them:
   cells since #1199 merged were read from their lane artifacts. 3 were red, every one on a slow job (50.75 to 63
   ms/op), and every one at the origin's wait for a committed gap NACK; 5 slow and 12 normal runs were green. In every
   red, the renewal the cell waits for was sent toward the origin 14 to 26 s before the deadline and had no committed
-  verdict by it. The origin admits incoming controls one at a time in its durable batch's turn queue (D947), each
-  admission costing seconds on a slow page, and time spent running turns counts toward no bound, so the renewal waits
-  behind every control ahead of it (turn waits up to 23.3 s, single admissions up to 16 s). The slow greens show the
-  same mechanism at smaller sums (their latest required commit at 22.9 s). The three red origins have the three
-  highest median durable readiness-probe times of 40 origin windows (771 to 1,006 ms, against at most 733 ms). Each
-  red adds one event the others lack: the third send leaving 11.2 s late behind a 27.5 s batch, an overdue release
-  that ran seven admissions side by side (23 backend conflicts), or a re-plan during the hold followed by a
-  `not-handled` verdict. The sender's version fence lost a commit in 2 of 40 windows and decided none, and no
-  not-yet-in-sync NACK was admitted (D1111 is not on the path). Open: why one admission costs seconds on these pages.
+  verdict by it. While a durable batch runs, the origin admits incoming controls one after another in that batch's
+  turn queue (D947), each admission costing seconds on a slow page, and the wait behind other turns has no bound
+  (turn waits up to 23.3 s, single admissions up to 16 s). The slow greens show the same mechanism at smaller sums
+  (their latest required commit at 22.9 s), so what separates red from green is not shown. Each red has one
+  aggravating event, none tested by a counterfactual: the third send leaving 11.2 s late, seven admissions started
+  together and run side by side (23 backend conflicts), or a re-plan during the hold followed by a `not-handled`
+  verdict. The sender's version fence lost a commit in 2 of 40 windows; in one red it put 1.5 s on the path ahead of
+  the missing request, and whether that decided the cell is not shown. No not-yet-in-sync NACK was admitted (D1111 is
+  not on the path). Open: why one admission costs seconds on these pages.
 
   Decision 8 is ruled: recipes wait on the product signal `rallar.browser.group_state.applied`, not
   on a harness pre-start phase. It is built: the cell-start settle of #822 waits on it, and #998
@@ -3642,8 +3642,8 @@ and added one row to the matrix.
     runner (70.06 ms/op) both relayed gap cells still failed at their gap-request waits, with a
     27.1 s durable batch: the cells stay open in the flake ledger. Read again on 2026-12-19 with #1199's
     diagnostics (`plans/active/alm-gap-cells-evidence.md`): the gap requests now wait in the batch's turn queue, one
-    admission after another, each costing seconds on a slow page; losses on the message's version fence are 0 to 6
-    per window in red and green alike, and the sender's fence decides none of the 3 reds. The fix is its own slice, not yet designed.
+    admission after another while a durable batch runs, each costing seconds on a slow page; losses on the message's version fence are 0 to 6
+    per window in red and green alike, and the sender's fence is not the mechanism. The fix is its own slice, not yet designed.
 19. **A review of the row lock on claimed queue rows (A10, question 5).** Done (#981). As the
     maintainer asked: "review that it is actually the right choice and not just an agent that did
     something without checking around". The review found the lock correct and kept it, recorded it
@@ -3760,8 +3760,9 @@ and added one row to the matrix.
     `packages/shared/alm/outbound/control/al-outbound-control-admission.ts` and the first-hop wait. Since #1200 (D1111) the
     not-yet-in-sync retry commits in the NACK's own admission, so the separate retry-schedule commit and its sender
     fence are gone. Read on 2026-12-19 against the relayed gap cells (`plans/active/alm-gap-cells-evidence.md`): the
-    sender fence lost a commit in 2 of 40 hold windows, once each, and decided no red cell. Item 24 is not their
-    cause; it stays a narrowing of which commits fence the sender.
+    sender fence lost a commit in 2 of 40 hold windows, once each; in one red it put 1.5 s on the path ahead of the
+    missing request, and whether that decided the cell is not shown. Item 24 is not their mechanism; it stays a
+    narrowing of which commits fence the sender.
 25. **Granted-topic hardening. Done: #1045.** Ruled on 2026-12-02: "Harden now, state two
     (Recommended)". The five fixes, each with a test that was red before it: a token that joins a
     topic the page already holds asks the server again, so a grant given back resumes at that
