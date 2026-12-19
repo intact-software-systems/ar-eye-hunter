@@ -84,7 +84,7 @@ Everything else here is a proposal of this plan.
   `held-message-expired` by the next tab. A literal "never expire while reserved" would close it but changes two shared
   storage backends.
 - **Claim renewal (#1203) and the 10 s.** Ruled (table above): renewal stops at the rows' end and never moves them.
-  After #1203 merges, this slice judges the holder against its renewed claim.
+  #1203 is merged, and this slice judges the holder against its renewed claim.
 - **Two tabs.** Ordered receiving across two live tabs is not a claimed feature (`docs/rallar-alm-limits.md`: no order
   between two tabs of one login; a newer tab replaces an older tab's connection). Two tabs is a takeover.
 - **A test from `main` (#1184)** expected a receiver to hold message 3 for 30 s behind a stalled 2. Under the
