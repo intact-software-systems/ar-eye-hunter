@@ -5,6 +5,7 @@ import type { ALInboundUnfinishedPredecessor } from '../al-inbound-durable-effec
 import type { ALInboundMessageRuntime } from '../al-inbound-message-runtime.ts';
 import { toALDeliveryCarrier } from '../al-inbound-source-validation.ts';
 import type { ALInboundConversationLook } from './al-session-conversation-look.ts';
+import { resolveALSessionUndeliveredReason } from './resolve-al-session-delivery-end.ts';
 
 export interface TellALInboundUnfinishedPredecessorDependencies {
     readonly admissionStore: Pick<ALInboundAdmissionStore, 'readBufferedRelease' | 'commitDeliveryCompletion'>;
@@ -16,9 +17,9 @@ export interface TellALInboundUnfinishedPredecessorDependencies {
 
 /**
  * Tells a session's predecessor whose delivery ended for good in its place: the completion that deletes its slot
- * stores its notice, `delivery-unfinished`, as a refusal's does (`computeALInboundDeliveryCompletionMutations`). The
- * row's status alone decides it, read by the delivery after it, so a tab that died in the last attempt's handler is
- * told of as one whose handler threw. Hands the work back (`retry`): the delivery goes on once the notice is told. A
+ * stores its notice, a handed copy's (`resolveALSessionUndeliveredReason`), as a refusal's does
+ * (`computeALInboundDeliveryCompletionMutations`). The row's status alone decides it, read by the delivery after it,
+ * so a tab that died in the last attempt's handler is told of as one whose handler threw. Hands the work back (`retry`): the delivery goes on once the notice is told. A
  * slot that names another row or none now was told or moved on meanwhile; the next read decides again.
  */
 export async function tellALInboundUnfinishedPredecessor(
@@ -52,7 +53,7 @@ async function tellOnce(
     const message = { senderId: read.snapshot.msg.id.senderId, msgId: read.snapshot.msg.id.msgId };
     const dropped: ALInboundDeliveryCompletion['dropped'] = {
         dropped: [{ seq, message }],
-        reason: 'delivery-unfinished',
+        reason: resolveALSessionUndeliveredReason({ handed: true }),
         carrier: toALDeliveryCarrier(read.source)
     };
     const status = await dependencies.admissionStore.commitDeliveryCompletion({

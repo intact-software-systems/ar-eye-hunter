@@ -543,6 +543,42 @@ describe('a session whose refused copy completes after its record\'s last write 
     });
 });
 
+describe('a session whose page keeps its deliveries for less time than a copy\'s lifetime', () => {
+    // A copy's lifetime, not the page's retention, ends a copy that names one: its rows run 10 s past it however short
+    // the retention. Its claim tells it while its rows run, and the look once they ended; each tells it expired.
+    const retention = { durableEffectTtlMs: 500, bufferedMessageTtlMs: 500 };
+
+    it.each(STORAGES.flatMap((storage) => [[storage, 6_000, 'claim'], [storage, 17_000, 'look']] as const))(
+        'on %s, with the app listening again at %i ms, tells it expired from its %s',
+        async (storage, listensAtMs, teller) => {
+            const tellers: string[] = [];
+            const notices = createNoticePage(`notices-retention-short-${storage}-${listensAtMs}`, storage, {
+                retention,
+                overrides: {
+                    commitDeliveryCompletion: async (commit, completion) => {
+                        tellers.push(...(completion.dropped === null ? [] : ['claim']));
+                        return await commit(completion);
+                    },
+                    commitConversationStep: async (commit, step) => {
+                        tellers.push(...(JSON.stringify(step).includes('held-message-') ? ['look'] : []));
+                        return await commit(step);
+                    }
+                }
+            });
+            notices.listening = false;
+            await admit(notices.page, { seq: 1, priorSeq: 0, ttlMs: 5_000 });
+            await admit(notices.page, { seq: 2, priorSeq: 1 });
+            await runUntil(notices.page, 1_000);
+            setPageTime(notices.page, listensAtMs);
+            notices.listening = true;
+            await runUntil(notices.page, listensAtMs + 3_000);
+
+            expect(notices.heard).toEqual(['held-message-expired 1-1', 2]);
+            expect(tellers[0]).toBe(teller);
+        }
+    );
+});
+
 describe('a session whose page keeps a copy that names no lifetime for less time than the app takes to listen', () => {
     // Its rows end at the page's retention while its lifetime never does; nothing arrives after it.
     const retention = { durableEffectTtlMs: 500, bufferedMessageTtlMs: 20_000 };

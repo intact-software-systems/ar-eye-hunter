@@ -3,7 +3,6 @@ import type { ALAckPayload, ALNackPayload, ALPendingAckSnapshot } from '../../al
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../al-contracts/al-message-resource-limits.ts';
 import type { ALMessageHandlingPlan, ALStoreDurability } from '../../al-contracts/al-policy.ts';
 import type { ALOrderingObservationStatus, ALOrderingTrackSnapshot } from '../../al-contracts/al-runtime.ts';
-import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { computeUtf8ByteLength } from '../../encoding/compute-utf8-byte-length.ts';
 import type { ALBufferedOrderedMessageSnapshot } from '../al-runtime-state-snapshots.ts';
 import type { NormalizedALRuntimeStoreRetentionConfig } from '../ALStoreRetention.ts';
@@ -49,6 +48,7 @@ import {
     toALObservedOrderingSnapshot,
     type ALSessionBrokenConversation
 } from './session-conversation/al-session-conversation.ts';
+import { toALSessionCopyExpiresAtMs } from './session-conversation/resolve-al-session-delivery-end.ts';
 
 export interface ALInboundPlannerSnapshot {
     readonly msg: ALMessage;
@@ -238,7 +238,7 @@ export function computeALInboundOrderingAcceptance(
                 completedThrough: read.orderingCompletedThrough,
                 broken: read.orderingBroken,
                 stored: read.prePlan.localDelivery.enabled,
-                expiresAtMs: resolveALMessageExpireAtMs(read.msg, read.prePlan.effective) ?? Number.MAX_SAFE_INTEGER,
+                expiresAtMs: toALSessionCopyExpiresAtMs(read.msg, read.prePlan.effective),
                 carrier: toALDeliveryCarrier(read.source)
             }
             : undefined,

@@ -4,6 +4,7 @@ import type { ALInboundResolvedDeliverySnapshot } from '../al-inbound-ordering-v
 import type { ALInboundOrderingSkipReason } from './al-inbound-ordering-skip.ts';
 import { toALSessionNotice, type ALSessionConversation, type ALSessionNotice } from './al-session-conversation.ts';
 import { toALSessionNoticesAdded } from './al-session-notices.ts';
+import { resolveALSessionUndeliveredReason, type ALSessionDeliveryEnd } from './resolve-al-session-delivery-end.ts';
 
 /** How long a lane that claimed notices tells them alone: past it, another lane or tab tells them. */
 export const AL_SESSION_TELLING_LEASE_MS = 5_000;
@@ -89,19 +90,20 @@ export function toALSessionToldConversation(
 }
 
 /**
- * Why a stored copy whose slot is gone was not delivered, by what ended the slot rather than by the clock the look
- * started at, which the store's own read may have passed: unfinished where this lane handed it to its app and its rows
- * ended before the delivery was recorded, lost where the page's retention was to end it before its lifetime, else it
- * expired. One whose slot ended with nobody left to tell it is told expired (a stated limit).
+ * Why a stored copy whose slot is gone was not delivered (`resolveALSessionUndeliveredReason`), by what ended the slot
+ * rather than by the clock the look started at, which the store's own read may have passed: handed where this lane
+ * handed it to its app and its rows ended before the delivery was recorded. One whose slot ended with nobody left to
+ * tell it is told expired (a stated limit).
  */
 export function resolveALSessionGoneReason(
     stored: Readonly<{ expiresAtMs: number; deliverableUntilMs: number; message: ALInboundMessageReference; }>,
     handedUnrecorded: readonly ALInboundMessageReference[]
-): Extract<ALInboundOrderingSkipReason, 'delivery-unfinished' | 'held-message-expired' | 'held-message-lost'> {
-    if (handedUnrecorded.some((message) => isSameALInboundMessage(message, stored.message))) {
-        return 'delivery-unfinished';
-    }
-    return stored.deliverableUntilMs < stored.expiresAtMs ? 'held-message-lost' : 'held-message-expired';
+): ALSessionDeliveryEnd {
+    return resolveALSessionUndeliveredReason({
+        handed: handedUnrecorded.some((message) => isSameALInboundMessage(message, stored.message)),
+        expiresAtMs: stored.expiresAtMs,
+        deliverableUntilMs: stored.deliverableUntilMs
+    });
 }
 
 /**

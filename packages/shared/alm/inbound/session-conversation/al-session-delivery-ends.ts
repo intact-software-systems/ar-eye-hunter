@@ -1,7 +1,6 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type { ALMessageHandlingPlan } from '../../../al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '../../../al-contracts/al-runtime.ts';
-import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import type { ALOrderingObserver } from '../admission/resolve-al-ordering-observer-role.ts';
 import { toALInboundMessageReference } from '../al-inbound-canonical-message.ts';
 import type { ALInboundMessageRuntime } from '../al-inbound-message-runtime.ts';
@@ -10,6 +9,7 @@ import type { ALPersistedInboundEffect } from '../al-inbound-work-entry.ts';
 import type { ALInboundConversationLook } from './al-session-conversation-look.ts';
 import {
     resolveALSessionDeliveryEnd,
+    toALSessionCopyExpiresAtMs,
     type ALSessionDeliveryEnd,
     type ALSessionDeliveryStage
 } from './resolve-al-session-delivery-end.ts';
@@ -56,7 +56,7 @@ export class ALSessionDeliveryEnds {
         return resolveALSessionDeliveryEnd({
             nowMs: this.dependencies.clock.nowMs(),
             deliverableUntilMs: copy.effect.deliverableUntilMs,
-            hasLifetime: resolveALMessageExpireAtMs(copy.msg, copy.plan.effective) !== undefined,
+            expiresAtMs: toALSessionCopyExpiresAtMs(copy.msg, copy.plan.effective),
             handedBefore: copy.recovered || handedHere,
             leaseUntilMs: copy.effect.leaseUntilMs
         }, stage);
