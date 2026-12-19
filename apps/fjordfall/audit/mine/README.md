@@ -54,3 +54,31 @@ the retried robot. This establishes a recovery route for general placement.
 It does not establish that a swim chosen in a cancelled trial carries into
 Play or that an edited creation retains all its abilities. Those need
 separate tests. No hand-built neighbours or physical devices in this run.
+
+## View sheets and repeat runs
+
+The first camera sweep caught an in-between angle. The repeat used reduced
+motion and a 510 ms pause after each camera change. All 24 view sets
+completed at desktop and phone sizes. Each WebKit sheet shows paper and
+the initial Front, Right and Back above the opening preview and the same
+three angles after trying another shape. Front in the camera menu can
+show a horizontally reversed drawing. Compare both sides.
+
+| | | |
+| --- | --- | --- |
+| ![Dragon](dragon.jpg) | ![Octopus](octopus.jpg) | ![Butterfly](butterfly.jpg) |
+| ![Dinosaur](dinosaur.jpg) | ![Fish](fish.jpg) | ![Cat](cat.jpg) |
+| ![Truck](truck.jpg) | ![Castle](castle.jpg) | ![Spaceship](spaceship.jpg) |
+| ![Jellyfish](jellyfish.jpg) | ![Robot](robot.jpg) | ![Whale](whale.jpg) |
+
+The fish fin swells to the depth of the belly. The butterfly looks like
+a single solid lozenge from the side. Preserve the narrow centre and
+thin the two lobes. The castle arch survives. The cat's hollow head is
+already visible on paper, so keep the outline instead of filling every
+opening. The truck's fine lettering crosses an older white stripe.
+
+All twelve WebKit recovery runs then reached an offline export with one
+creation after choosing nearby land where required. At 320 × 568 on Low
+with reduced motion, rotate to 568 × 320 in the movement trial. Dragon,
+fish, robot and jellyfish completed in both engines, including the Round
+retry for the robot. These scripts used pointer input on emulated layouts.
