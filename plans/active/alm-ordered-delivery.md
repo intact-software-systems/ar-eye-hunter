@@ -61,6 +61,8 @@ sent without a receipt stays a stated limit. Edge-order streams (`docs/rallar-al
 | 2026-12-18 | Claim renewal with this plan: a renewed browser claim that outlives its message's rows (asked by the orchestrator session, relayed) | "Renewal stops at the rows' end (Recommended)": renewal never carries a lease past the rows' own end; the claim lapses with the rows and the live tab tells `delivery-unfinished`; no extra writes. The other options were "Rows follow the renewed lease" and "Keep as is, state the limit".                |
 | 2026-12-19 | "Do not hand out more than one RESERVED for each tab": one per conversation, or one per tab in total?                               | "One per conversation (Recommended)": as built. Each conversation keeps its own order; a slow handler in one does not hold up the others. The other option was "One per tab in total".                                                                                                                       |
 | 2026-12-19 | Claim renewal (#1203): should renewal stop a margin before the rows' end? (asked by the orchestrator session, relayed)              | "Stop half a lease earlier (Recommended)": the last renewed lease ends at least half a lease before the rows do, so another tab has time to recover the claim and tell `delivery-unfinished`. The other options were "Keep as built, state the limit" and "Leave it to #1195 only".                          |
+| 2026-12-19 | An app's message listener throws while handling a message: what happens to the message?                                             | "Count as delivered (Recommended)": the error is logged, the message counts as delivered and is not handed over again. The other option was "Deliver it again".                                                                                                                                              |
+| 2026-12-19 | At most once per tab: once per message, or once per listener?                                                                       | "The way I think about notifier/listener pattern is one-to-many, and I believe this is what most of the world thinks too. We can say that the application listener callback must handle exceptions, and the notifier in Rallar will only promise to try once for each listener."                             |
 
 Everything else here is a proposal of this plan.
 
@@ -191,11 +193,17 @@ Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was r
   message's rows end at its lifetime plus one 10 s claim, set in the write that already stores it. The lifetime alone
   decides claim and hand-out. A claim that ends without a recorded delivery is told `delivery-unfinished`. No write,
   turn or timer is added; the lease timer of the earlier rounds is deleted; the WS server is unchanged.
-- **Left in slice 2.** Task 4: `rallar.messages.onOrderingTrackBreak`, `onOrderingSkip` wired on every carrier, and
-  at-most-once processing per tab in shared-web. ALM delivers at least once; the layer is a per-tab memory of message
-  ids checked right before the app's handler, which tracks "in progress" apart from "done" and frees the id when the
-  handler asks for a retry. Effects outside the tab stay the app's concern. Task 5: #1185's tests and breaks, the lane
-  scenarios, the documents and the hosted full scope.
+- **Task 4, built (2026-12-19; reviewed ready after one fix round, a second small round not re-reviewed).**
+  `rallar.messages.onOrderingTrackBreak(listener)` tells every skip on every carrier, in its place among the
+  deliveries. A skip does not name its room: the conversation's key is sender, key and epoch, and finding the room
+  would cost a read. At most once per tab, as ruled: a tab notifies each message once, to every listener subscribed at
+  that moment, and tries each listener once; a listener handles its own errors, and no later copy runs any listener
+  again. The record is in memory, the last 4,096 messages, keyed by the login session, with no timer and no added
+  write, read or turn per message. A second hand-over of a message whose listeners still run waits for them, so the
+  next ordered message never reaches the app beside them (proven by a test on the real gate). The lanes read the same
+  record to tell `delivery-unfinished`, so one per-tab record remains; the WS server passes "never handed".
+- **Left in slice 2.** The claim renewal of #1203, merged on 2026-12-19: the holder is judged against its renewed
+  claim. Task 5: #1185's tests and breaks, the lane scenarios, the documents and the hosted full scope.
 
 - **A conversation record the page cannot read.** As ruled: the page deletes the record and the copies held under
   it, tells the app `conversation-broken` once, and the next message enters as a fresh start. Decided while building,
@@ -211,8 +219,18 @@ Limits of task 3, stated and not ruled:
 
 - A holding tab that dies with no other tab open until its rows end has the message told `held-message-expired` by
   the next tab.
-- The memory of handed messages is per tab and capped at 256 conversations. Another tab, or the same tab after its
-  connection ended, tells `held-message-expired` unless it took over a lapsed claim.
+- The memory of handed messages is per tab and login session, the last 4,096 messages. Another tab, a reloaded tab
+  or a new login tells `held-message-expired` unless it took over a lapsed claim, and can run a listener for a message
+  again.
+- A listener on another carrier, or added after the tab notified a message, does not hear that message. An app that
+  wants a retry does it inside its listener.
+- A listener that never returns keeps its message and its claim for the life of the tab, and holds later messages of
+  that conversation.
+- A message no consumer received can be told `delivery-unfinished` where `held-message-expired` is right: the carrier
+  answers "retry" both when a consumer failed and when none was there. Telling them apart needs a new value on the
+  carrier's answer in both services. Decided while building, not asked; pinned by a test.
+- A skip can be told again by a new connection after a lost removal, and a listener added after a skip was told never
+  hears it.
 - A message no claim holds when its lifetime ends is told when its rows end, up to 10 s later, and only when nothing
   follows it. Telling it at the lifetime would need an added write per message.
 - A message that failed with nothing after it is told only at its lifetime or when its rows end.
@@ -234,7 +252,7 @@ Limits of task 3, stated and not ruled:
   This is the one exception to "never both delivered and reported skipped" in section 1.
 - From a bird's-eye review (2026-12-19): one function now picks between expired, lost and unfinished. The per-tab
   memory of handed messages stays: deleting it would turn "handled, then unfinished" into "handled, then expired".
-  Task 4 folds it into the per-tab at-most-once set, so one per-tab record remains.
+  Task 4 folded it into the per-tab at-most-once record.
 
 - Another tab that claims, after the lifetime, a message this tab's handler failed tells `held-message-expired`.
   Reading the stored attempt count to say `delivery-unfinished` was tried and taken back: the count also counts
