@@ -63,26 +63,34 @@ describe('a session with several gaps open', () => {
         expect(heard).toEqual([1, 'gave-up 2-2', 3, 'gave-up 4-6', 7, 'gave-up 8-9', 10]);
     });
 
-    // #1185 gap-timers: 15 of 60 sends lost, each arriving 600 ms late, open, split and fill gaps that overlap in time;
-    // every gap fills before its first renewal, so each asks only with its request 1. Each 100 ms tick runs the due
-    // work once, after the tick's copies arrive: a second run before them doubled the store's work.
+    // #1185 gap-timers: 15 of 60 sends lost, each arriving 600 ms after its own time, 500 ms after the next send opened
+    // its gap, open, split and fill gaps that overlap in time; every gap fills before its first renewal, so each asks only
+    // with the request 1 that each send arriving above it reports, never twice. Each 100 ms tick runs the due work once,
+    // before the tick's copies arrive, so a renewal due at the tick a copy fills its gap is still sent.
     it.each(STORAGES)('on %s, asks for each lost copy once when every one arrives within a second', async (storage) => {
         const { page, heard } = createNoticePage(`deadlines-late-within-second-${storage}`, storage);
         const lost = new Set([3, 4, 9, 15, 16, 17, 22, 30, 31, 38, 44, 45, 51, 57, 58]);
+        const arrived = new Set<number>();
+        const reports: number[] = [];
         for (let seq = 1; seq <= 66; seq += 1) {
+            await runInboundWorkDueNow(page);
             if (seq <= 60 && !lost.has(seq)) {
                 await admit(page, { seq, priorSeq: seq - 1 });
+                arrived.add(seq);
+                if (Array.from({ length: seq - 1 }, (_, index) => index + 1).some((below) => !arrived.has(below))) {
+                    reports.push(1);
+                }
             }
             if (lost.has(seq - 6)) {
                 await admit(page, { seq: seq - 6, priorSeq: seq - 7 });
+                arrived.add(seq - 6);
             }
-            await runInboundWorkDueNow(page);
             setPageTime(page, seq * 100);
         }
         await runUntil(page, 18_000, 1_000);
 
         expect(heard).toEqual(Array.from({ length: 60 }, (_, index) => index + 1));
-        expect(new Set(toNewGapNacks(page, 0, 0).map((ask) => ask.number))).toEqual(new Set([1]));
+        expect(toNewGapNacks(page, 0, 0).map((ask) => ask.number)).toEqual(reports);
     });
 
     // #1185 skip-rule: the look at 2's give-up read the record before 2 was admitted; it must not end 4's gap, which
