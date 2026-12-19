@@ -1,23 +1,26 @@
 import { ArrowRight, Save } from 'lucide-react';
 import {
     useLayoutEffect,
+    useMemo,
     useRef,
     useState
 } from 'react';
 
 import { WorkshopFeedback } from '../controls/actions/studio-notice.tsx';
 import type { RuleFocus } from '../rules/rule-editor.tsx';
+import { Thumbnail } from '../rules/target-picker.tsx';
 import { PhysicsSliders } from '../world/build/physical-properties.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { LaunchHeader, useLaunchReturn } from '../world/launch/launch-header.tsx';
 import { LaunchStudio } from '../world/launch/launch-studio.tsx';
 import type { Studio } from '../world/studio.ts';
 import { MotionPreview } from './motion-preview.tsx';
-import { PaintedJoints } from './painted-joints.tsx';
-import type { PaintedMotion } from './painted-motion.ts';
+import { Nose, PaintedJoints } from './painted-joints.tsx';
+import { paintMotion, wheelCentres, type PaintedMotion } from './painted-motion.ts';
 import { TravelAppearance } from './travel-appearance.tsx';
 import {
     canTransform,
+    faceVehicle,
     proposeGait,
     proposeTravel,
     travelPairs,
@@ -114,6 +117,45 @@ export function TravelWorkshop(props: TravelWorkshopProps) {
     const [marking, mark] = useState(false);
     const [painting, recordPainting] = useState<PaintedMotion>();
     const kit = painting?.item;
+    const [extra, showExtra] = useState(false);
+    const [suggestion] = useState(() => {
+        if (name !== 'Drive') {
+            return;
+        }
+        const joints = wheelCentres(original);
+        if (joints) {
+            return { ids: [studio.nextId(), studio.nextId()], joints };
+        }
+    });
+    const fitted = kit ?? model;
+    const comparison = useMemo(() => {
+        if (name !== 'Drive' || typeof fitted === 'string' || !fitted.travelDesign?.wheels) {
+            return;
+        }
+        const proposal = painting ?? (suggestion && { ...suggestion, item: fitted, name, forward: fitted.forward });
+        if (!proposal) {
+            return;
+        }
+        const painted = paintMotion(proposal);
+        if (typeof painted !== 'string') {
+            return { proposal, painted };
+        }
+    }, [name, fitted, painting, suggestion]);
+    function changeKit(next: WorldObject) {
+        change(next);
+        if (painting) {
+            recordPainting({ ...painting, item: next, forward: next.forward });
+        }
+    }
+    function face(forward: number) {
+        if (typeof model === 'string') {
+            return;
+        }
+        change(faceVehicle(model, forward));
+        if (painting) {
+            recordPainting({ ...painting, item: faceVehicle(painting.item, forward), forward });
+        }
+    }
     const { button, remember } = useLaunchReturn(launching, 'dialog');
     function testCart() {
         if (typeof model !== 'string') {
@@ -137,6 +179,7 @@ export function TravelWorkshop(props: TravelWorkshopProps) {
                 back={() => mark(false)}
                 preview={(next, applied) => {
                     recordPainting(applied);
+                    showExtra(false);
                     change(next);
                     mark(false);
                 }}
@@ -169,7 +212,7 @@ export function TravelWorkshop(props: TravelWorkshopProps) {
             {typeof model === 'string'
                 ? <p role="alert">{model}</p>
                 : (
-                    <div className="recipe-editor">
+                    <div className="recipe-editor" data-compare={!!comparison}>
                         <MotionPreview
                             studio={studio}
                             item={model}
@@ -177,30 +220,60 @@ export function TravelWorkshop(props: TravelWorkshopProps) {
                             label={name + ' preview'}
                         />
                         <div className="recipe-fields">
-                            {kit
+                            {name === 'Drive' && (
+                                <>
+                                    <div className="drive-heading">
+                                        <Thumbnail item={original} fit />
+                                        <Nose forward={model.forward} face={face} />
+                                    </div>
+                                    {comparison && (
+                                        <div className="row" role="group" aria-label="Compare wheels">
+                                            <button
+                                                aria-pressed={!!kit && !extra}
+                                                onClick={() => {
+                                                    recordPainting(comparison.proposal);
+                                                    showExtra(false);
+                                                    change(comparison.painted);
+                                                }}
+                                            >
+                                                Painted wheels
+                                            </button>
+                                            <button
+                                                aria-pressed={!kit || extra}
+                                                onClick={() => {
+                                                    showExtra(true);
+                                                    change(comparison.proposal.item);
+                                                }}
+                                            >
+                                                Extra wheels
+                                            </button>
+                                        </div>
+                                    )}
+                                </>
+                            )}
+                            <button onClick={() => mark(true)}>
+                                {kit && !extra ? 'Move joints' : comparison
+                                    ? 'Mark wheel centres'
+                                    : 'Use painted ' +
+                                        (name === 'Fly' ? 'wings' : name === 'Drive' ? 'wheels' : 'legs')}
+                            </button>
+                            {kit && !extra
                                 ? (
                                     <>
                                         <small>Your painted parts loop as editable animations.</small>
-                                        <button onClick={() => mark(true)}>Move joints</button>
-                                        <button
-                                            onClick={() => {
-                                                change(kit);
-                                                recordPainting(undefined);
-                                            }}
-                                        >
-                                            Use kit instead
-                                        </button>
+                                        {!comparison && (
+                                            <button
+                                                onClick={() => {
+                                                    change(kit);
+                                                    recordPainting(undefined);
+                                                }}
+                                            >
+                                                Use kit instead
+                                            </button>
+                                        )}
                                     </>
                                 )
-                                : (
-                                    <>
-                                        <button onClick={() => mark(true)}>
-                                            Use painted{' '}
-                                            {name === 'Fly' ? 'wings' : name === 'Drive' ? 'wheels' : 'legs'}
-                                        </button>
-                                        <TravelTools {...{ original, name, model, change }} physics={!!back} />
-                                    </>
-                                )}
+                                : <TravelTools {...{ original, name, model }} change={changeKit} physics={!!back} />}
                             {(stale || error) && (
                                 <small role="alert">{stale ? 'Drawing changed. Reopen the preview.' : error}</small>
                             )}

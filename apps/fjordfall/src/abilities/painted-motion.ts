@@ -25,8 +25,36 @@ export function paintedSurface(item: WorldObject) {
     return { cells, grid };
 }
 
+function wheelBounds(pixels: Set<number>) {
+    let left = GRID_SIZE, right = 0, top = GRID_SIZE, bottom = 0;
+    for (const pixel of pixels) {
+        left = Math.min(left, pixel % GRID_SIZE);
+        right = Math.max(right, pixel % GRID_SIZE);
+        top = Math.min(top, Math.floor(pixel / GRID_SIZE));
+        bottom = Math.max(bottom, Math.floor(pixel / GRID_SIZE));
+    }
+    const width = right - left + 1;
+    const height = bottom - top + 1;
+    const centre = Math.floor((top + bottom) / 2) * GRID_SIZE + Math.floor((left + right) / 2);
+    return { pixels, centre, width, round: Math.abs(width - height) <= width * .25 };
+}
+
+// A diagonal can complete a thin rim but can also lead into a bumper.
+// Only expand a selection that still looks like a wheel around the marked hub.
+function wheelPatch(start: number, includes: (pixel: number) => boolean, marked = false) {
+    const edge = wheelBounds(floodPixels([start], includes));
+    if (edge.width >= 4 && edge.round) {
+        return edge;
+    }
+    const corners = wheelBounds(floodPixels([start], includes, 'corner'));
+    const { centre, round } = corners;
+    const centred = Math.abs(centre % GRID_SIZE - start % GRID_SIZE) <= 1 &&
+        Math.abs(Math.floor(centre / GRID_SIZE) - Math.floor(start / GRID_SIZE)) <= 1;
+    return round && (!marked || centred) ? corners : edge;
+}
+
 function wheelPixels(grid: readonly number[], joint: number) {
-    const hub = floodPixels([joint], (pixel) => !!grid[pixel] && grid[pixel] === grid[joint]);
+    const hub = wheelPatch(joint, (pixel) => !!grid[pixel] && grid[pixel] === grid[joint], true).pixels;
     const rim = new Set<number>();
     for (const pixel of hub) {
         for (const neighbour of neighbours(pixel)) {
@@ -43,7 +71,7 @@ function wheelPixels(grid: readonly number[], joint: number) {
     if (start === undefined || [...rim].some((pixel) => grid[pixel] !== grid[start])) {
         return hub;
     }
-    return floodPixels([joint], (pixel) => hub.has(pixel) || grid[pixel] === grid[start]);
+    return wheelPatch(joint, (pixel) => hub.has(pixel) || grid[pixel] === grid[start], true).pixels;
 }
 
 // Wings reach outwards, walking legs downwards and crawling legs out below the shell.
@@ -137,4 +165,38 @@ export function paintMotion({ item, name, ids, forward, joints }: PaintedMotion)
         : withGait(item, { kind: name, painted: true });
     const next = { ...bare, forward, parts };
     return validateParts(next)[0] ?? next;
+}
+
+// Suggest a pair only when the bottom of the drawing rests on two
+// similarly sized patches. The maker can always mark different hubs.
+export function wheelCentres(item: WorldObject) {
+    if (item.parts?.length) {
+        return;
+    }
+    const { grid } = paintedSurface(item);
+    const bottom = Math.floor(grid.findLastIndex(Boolean) / GRID_SIZE);
+    if (bottom < 3) {
+        return;
+    }
+    const seen = new Set<number>();
+    const hubs: number[] = [];
+    let diameter = 0;
+    for (let pixel = bottom * GRID_SIZE; pixel < (bottom + 1) * GRID_SIZE; pixel++) {
+        if (!grid[pixel] || seen.has(pixel)) {
+            continue;
+        }
+        const { pixels, centre: hub, width, round } = wheelPatch(pixel, (i) => grid[i] === grid[pixel]);
+        for (const i of pixels) {
+            seen.add(i);
+        }
+        if (width < 4 || !round || (diameter && Math.abs(width - diameter) > diameter * .25)) {
+            return;
+        }
+        if (!grid[hub]) {
+            return;
+        }
+        diameter = width;
+        hubs.push(hub);
+    }
+    return hubs.length === 2 ? hubs : undefined;
 }

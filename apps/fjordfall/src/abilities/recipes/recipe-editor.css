@@ -32,3 +32,52 @@
 .painted-joints svg:not(:focus-visible) .aim { display: none; }
 .painted-joints .row { flex-wrap: wrap; justify-content: center; }
 .painted-joints button { padding-inline: 8px; }
+
+/* Keep the same stage while switching between fitted and painted wheels. */
+dialog.swim-workshop:has(.recipe-editor[data-compare=true]) {
+    height: min(94dvh, 820px);
+    align-content: start;
+}
+.drive-heading {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr);
+    align-items: center;
+    gap: 4px;
+}
+.drive-heading svg {
+    width: 44px;
+    height: 44px;
+    border-radius: 6px;
+    background: #92b6c9;
+}
+.drive-heading button {
+    padding-inline: 3px;
+    font-size: 14px;
+}
+.drive-heading .row { gap: 4px; }
+
+dialog.swim-workshop[open]:has(.recipe-editor[data-compare=true]) {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+}
+.recipe-editor[data-compare=true] {
+    grid-template-rows: auto minmax(0, 1fr);
+    min-height: 0;
+}
+.recipe-editor[data-compare=true] .recipe-fields {
+    overflow-y: auto;
+    scroll-padding-bottom: 74px;
+    padding: 3px;
+}
+@media (min-width: 760px), (orientation: landscape) and (min-width: 560px) {
+    .recipe-editor[data-compare=true] { grid-template-rows: minmax(0, 1fr); }
+}
+@media (orientation: portrait) and (max-height: 640px) {
+    .recipe-editor[data-compare=true] .swim-window { min-height: 23dvh; }
+    .recipe-editor[data-compare=true] .recipe-fields { gap: 6px; }
+}
+@media (max-width: 559px) and (orientation: landscape) {
+    .recipe-editor[data-compare=true] { grid-template-rows: auto auto; }
+    .recipe-editor[data-compare=true] .recipe-fields { overflow-y: visible; }
+}

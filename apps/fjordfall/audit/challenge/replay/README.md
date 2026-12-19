@@ -247,3 +247,23 @@ friend. Reading now drops just that setting. Swim shows a side view
 and Try Archipelago opens placement in water. Both widths reached the
 water preview. The five movement checks, 32 focused unit tests and six
 recipe replays passed.
+
+### Drive on the wheels I drew
+
+| Nose | Painted wheels | Extra wheels | Moving |
+| --- | --- | --- | --- |
+| Left | ![Painted](leftPainted.jpg) | ![Fitted](leftExtra.jpg) | ![Driving](left-drive.jpg) |
+| Right | ![Painted](rightPainted.jpg) | ![Fitted](rightExtra.jpg) | ![Driving](right-drive.jpg) |
+
+The car's rims touch diagonally. The first pass missed them. Expanding
+the selection too far picked up a bumper. Offer Painted wheels for a
+matching pair low on the drawing, with manual marking for other shapes.
+The thumbnail and arrows set which end leads. Players can still fit a
+kit. A renamed or extensively reworked pair may need manual selection.
+
+Review reproduced a lost heading after switching kits, a 124 px jump
+at 320 px and a second set of wheels after reopening and adding wings.
+The [mirrored drives](../../../../../tests/playwright/fjordfall/painted-travel.spec.ts)
+now hold Forward until the speed rises, preserve opposite spins and
+keep the comparison in place. Four WebKit checks and both 390 px
+replays passed. All 64 focused unit checks passed after the reopen fix.

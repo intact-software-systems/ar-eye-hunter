@@ -20,7 +20,7 @@ export function PaintedJoints({ item, name, nextId, prior, preview, back }: Join
     const [cursor, aim] = useState(AREA / 2 + GRID_SIZE / 2);
     const [forward, face] = useState(prior?.forward ?? item.forward);
     const noun = name === 'Drive' ? 'wheel centres' : name === 'Fly' ? 'wing hinges' : 'leg joints';
-    const painting = { item, name, ids, forward, joints };
+    const painting = { item: { ...item, forward }, name, ids, forward, joints };
     const proposal = joints.length === 2 ? paintMotion(painting) : undefined;
     function pick(pixel: number) {
         aim(pixel);
@@ -92,13 +92,7 @@ export function PaintedJoints({ item, name, nextId, prior, preview, back }: Join
             <small role="status">
                 {typeof proposal === 'string' ? proposal : joints.length + ' of 2 · Arrows to move, Space to mark'}
             </small>
-            <div className="row">
-                <button aria-pressed={forward === 1} onClick={() => face(1)}>← Nose left</button>
-                <button aria-pressed={forward === 0} onClick={() => face(0)}>Front</button>
-                <button aria-label="Nose right" aria-pressed={forward === 3} onClick={() => face(3)}>
-                    Nose right →
-                </button>
-            </div>
+            <Nose forward={forward} face={face} />
             <div className="row">
                 <button onClick={back}>{prior ? 'Back to preview' : 'Back to kit'}</button>
                 <button disabled={!joints.length} onClick={() => mark(joints.slice(0, -1))}>Undo</button>
@@ -110,6 +104,18 @@ export function PaintedJoints({ item, name, nextId, prior, preview, back }: Join
                     Preview motion
                 </button>
             </div>
+        </div>
+    );
+}
+
+export function Nose({ forward, face }: { readonly forward: number; readonly face: (value: number) => void; }) {
+    return (
+        <div className="row" role="group" aria-label="Direction of travel">
+            <button aria-label="Nose left" aria-pressed={forward === 1} onClick={() => face(1)}>← Left</button>
+            <button aria-pressed={forward === 0} onClick={() => face(0)}>Front</button>
+            <button aria-label="Nose right" aria-pressed={forward === 3} onClick={() => face(3)}>
+                Right →
+            </button>
         </div>
     );
 }

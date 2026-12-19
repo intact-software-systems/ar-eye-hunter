@@ -71,7 +71,11 @@ function borderPixels() {
     return border;
 }
 
-export function floodPixels(seeds: readonly number[], includes: (pixel: number) => boolean) {
+export function floodPixels(
+    seeds: readonly number[],
+    includes: (pixel: number) => boolean,
+    connection: 'edge' | 'corner' = 'edge'
+) {
     const visited = new Set<number>();
     function visit(pixel: number) {
         if (pixel >= 0 && pixel < AREA && !visited.has(pixel) && includes(pixel)) {
@@ -81,6 +85,14 @@ export function floodPixels(seeds: readonly number[], includes: (pixel: number) 
     seeds.forEach(visit);
     for (const pixel of visited) {
         neighbours(pixel).forEach(visit);
+        if (connection === 'corner') {
+            for (const side of [adjacentCell(pixel, 0), adjacentCell(pixel, 1)]) {
+                if (side >= 0) {
+                    visit(side - GRID_SIZE);
+                    visit(side + GRID_SIZE);
+                }
+            }
+        }
     }
     return visited;
 }
