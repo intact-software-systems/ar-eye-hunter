@@ -1,46 +1,66 @@
 import type { ArenaMatchState } from '@ar-eye-hunter/arena-contracts.ts';
-import { useState } from 'react';
+import type { PageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 import type { ArenaConnection } from '../game/arena-runtime/arena-connection-contracts.ts';
 import { ArenaRematchControls } from './arena-rematch-controls.tsx';
+
+/** The last match's result, or its cancellation, that the page shows. */
+export interface ArenaShownOutcome {
+    readonly id: string;
+    readonly cancelled: boolean;
+}
 
 interface MatchWinnerOverlayProps {
     readonly match: ArenaMatchState;
     readonly arena: ArenaConnection;
+    /** The page's reload, which a player's step into the next match may take first (D1116 Q8). */
+    readonly pageReload: PageReloadAtSafePoint;
     readonly onReturnToBracket: () => void;
 }
 interface ArenaMatchOutcomeProps extends Omit<MatchWinnerOverlayProps, 'match'> {
+    readonly outcome: ArenaShownOutcome | undefined;
     readonly match: ArenaMatchState | undefined;
 }
 
-export function ArenaMatchOutcome({ match, arena, onReturnToBracket }: ArenaMatchOutcomeProps) {
-    const [dismissed, setDismissed] = useState<string | null>(null);
+/** The outcome the page shows: a completed match or a cancelled tournament one, until its player returns from it. */
+export function resolveShownArenaOutcome(
+    match: ArenaMatchState | undefined,
+    arena: Pick<ArenaConnection, 'tournament'>,
+    returnedFrom: string | undefined
+): ArenaShownOutcome | undefined {
     const native = arena.tournament.snapshot;
     const cancelled = native?.status === 'cancelled';
-    const matchId = cancelled ? native.binding.gameId : match?.matchId;
-    if (matchId === undefined || matchId === dismissed) {
-        return null;
-    }
-    const returnToBracket = () => {
-        setDismissed(matchId);
-        onReturnToBracket();
-    };
-    if (cancelled) {
+    const id = cancelled ? native.binding.gameId : match?.matchId;
+    return id === undefined || id === returnedFrom ? undefined : { id, cancelled };
+}
+
+export function ArenaMatchOutcome({ outcome, match, arena, pageReload, onReturnToBracket }: ArenaMatchOutcomeProps) {
+    if (outcome?.cancelled) {
         return (
             <section className="match-winner" role="dialog" aria-modal="false" aria-label="Tournament match cancelled">
                 <div className="match-winner__panel">
                     <h2>Tournament match cancelled</h2>
                     <p>This attempt has stopped. No further score or result will be accepted.</p>
-                    <button type="button" onClick={returnToBracket}>Return to tournament bracket</button>
+                    <button type="button" onClick={onReturnToBracket}>Return to tournament bracket</button>
                 </div>
             </section>
         );
     }
-    return match ? <MatchWinnerOverlay match={match} arena={arena} onReturnToBracket={returnToBracket} /> : null;
+    return outcome && match
+        ? (
+            <MatchWinnerOverlay
+                match={match}
+                arena={arena}
+                pageReload={pageReload}
+                onReturnToBracket={onReturnToBracket}
+            />
+        )
+        : null;
 }
 
 export function MatchWinnerOverlay({
     match,
     arena,
+    pageReload,
     onReturnToBracket
 }: MatchWinnerOverlayProps) {
     const winner = match.results?.[0];
@@ -78,6 +98,7 @@ export function MatchWinnerOverlay({
                     key={`${arena.session?.sessionId}:${match.matchId}`}
                     match={match}
                     arena={arena}
+                    pageReload={pageReload}
                 />
                 {arena.tournament.mode === 'tournament'
                     ? <button type="button" onClick={onReturnToBracket}>Return to tournament bracket</button>

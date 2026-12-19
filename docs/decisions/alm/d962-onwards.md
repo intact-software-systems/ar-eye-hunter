@@ -4969,6 +4969,31 @@ The question and its options, word for word as put to the maintainer:
     themselves: they record the signal in their run evidence and are restarted between runs; one safe-point check
     and one test per app; agents stay on the old build until a run ends), "Show a notice, reload on click", "Reload
     at once everywhere". Answer: "Reload at the next safe point; agents never (Recommended)".
+  - Q7, asked after Q6's review, the question put, word for word: "Tab signal (#1205), AR Eye safe point: should the
+    director's page also reload when no match is running? The mapped rule was 'no match active and this page is not
+    the director'. Review found that every AR Eye room appoints a director automatically within 750 ms, so one page
+    per room, and every player alone in a room, would never reload while it stays in the room. When no match is
+    running the director holds nothing a reload loses: the room appoints another director within about a second and
+    the reloaded page rejoins." Options: "Director reloads too between matches (Recommended)", "Director never reloads
+    in the room". Answer: "Director reloads too between matches (Recommended)".
+  - Q8, asked after Q6's review, the question put, word for word: "Tab signal (#1205), the result screen: when a
+    match ends, should a page that holds a reload signal reload at once? The mapped rule counted 'finished' as a safe
+    point in Relic, Grumpy Town and Dropworks, and 'no match active' in AR Eye. Review found that this reloads the
+    page at the moment the match ends, taking the winner overlay and the rematch controls away before the player has
+    seen the result." Options: "Reload once the player leaves the result (Recommended)" (safe once the player
+    dismisses the result, starts a rematch or returns to the lobby; each app's check reads one more state it already
+    has; a player who leaves the result open stays on the old build until they act), "Reload when the match ends".
+    Answer: "Reload once the player leaves the result (Recommended)".
+- Builder's calls inside Q8, not maintainer rulings (2026-12-19, by agreement with the coordinating session): a
+  rematch must not reload its page into a match that is starting, so each app reloads before its rematch begins or
+  waits for its next break, as its code allows. AR Eye's next match starts from the result with no break, so a
+  signalled page reloads at its player's "Play again", before the confirmation is sent, and returns to the same
+  result on the new build; its result also ends when its player returns to the tournament bracket or leaves the
+  arena. Relic's rematch starts its first round at once, so a page waits for its next break, this hunter's submitted
+  plan (Q6). Grumpy Town's rematch opens a lobby, a break before the next round, where a director also waits until
+  the ended round's guest clock is closed. Dropworks has no lobby: a seat leaves the result when its host opens the
+  next attempt, and a signalled seat reloads at that attempt's first showing, before it holds a stroke or a ready
+  vote of the seat's. A page that holds the signal only after that moment waits for the next one.
 - Builder's calls inside the rulings, not maintainer rulings (2026-12-19, by agreement with the coordinating
   session): "once per server build" holds per tab across reloads, remembered in the tab's `sessionStorage`, because a
   page whose web host still serves an older bundle than the API would otherwise reload into the same bundle and be
@@ -5010,19 +5035,26 @@ The question and its options, word for word as put to the maintainer:
     `packages/shared-react/page-reload/use-page-reload-at-safe-point.ts`; the checks
     `apps/ar-eye-hunter-v1/src/game/arena-runtime/is-arena-reload-safe-point.ts`,
     `apps/relic-hunters-v1/src/is-relic-reload-safe-point.ts`, `apps/grumpy-town/src/match/is-town-match-reload-safe-point.ts`,
-    `apps/dropworks/src/multiplayer/is-workshop-reload-safe-point.ts`,
     `apps/rallar-black-box/src/app/is-operator-reload-safe-point.ts`, wired by each app's `app.tsx` or `main.tsx`,
     `apps/dropworks/src/multiplayer/workshop-page-reload.ts` and `workshop-view.ts`,
     `apps/grumpy-town/src/town-page-reload.ts` and `online/online-match.ts`, and
     `apps/rallar-black-box/src/app/use-operator-page-reload.ts`; the agents' record in
     `packages/shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-diagnostics.ts`
     (`startBlackBoxRallarPageReloadRecording`). Tests: `packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts`,
-    `packages/tests/dropworks/multiplayer/is-workshop-reload-safe-point.test.ts`, `workshop-view.test.ts`,
+    `packages/tests/dropworks/multiplayer/workshop-view.test.ts`,
     `packages/tests/grumpy-town/is-town-match-reload-safe-point.test.ts`, `online-match-page-reload.test.ts`,
     `packages/tests/rallar-black-box/is-operator-reload-safe-point.test.ts`, `use-operator-page-reload.test.ts`,
     `packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts`,
     `packages/tests/relic-hunters/relic-web-app.browser.test.ts`,
     `packages/tests/shared-test/rallar-browser-runtime/diagnostics.test.ts`.
+  - The director between matches and the result screen (Q7, Q8): the same checks; `reloadIfSignalled` in
+    `page-reload-at-safe-point.ts`; AR Eye's shown outcome in `apps/ar-eye-hunter-v1/src/arena-ui/match-winner-overlay.tsx`
+    (`resolveShownArenaOutcome`) and its "Play again" in `arena-rematch-controls.tsx`; Dropworks' next attempt in
+    `apps/dropworks/src/multiplayer/workshop-view.ts`. Tests: `page-reload-at-safe-point.test.ts`,
+    `app-diagnostics-lifecycle.test.ts`, `packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts`,
+    `relic-web-app.browser.test.ts`, `is-town-match-reload-safe-point.test.ts`, `workshop-view.test.ts`. The
+    reloaded page's own appointment back in its room: `packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts`
+    ("auto-appoints regular room members when the owner is offline").
   - The rehearsal (Q5) is not built in #1205; its follow-up is `plans/active/alm-tab-signal-upgrade.md`.
 - Source: the maintainer's answers in the session of 2026-12-19, relayed by the coordinating session; #1205.
 

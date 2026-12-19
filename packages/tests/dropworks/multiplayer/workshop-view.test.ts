@@ -80,7 +80,7 @@ function openSignalledView() {
 }
 
 describe('a workshop seat\'s page reload', () => {
-    it('reloads a signalled page once the round it shows finished, not while the seat waits, draws or drops', () => {
+    it('keeps a signalled seat on the result of its finished round, and reloads it when its host opens the next attempt', () => {
         const { view, reload } = openSignalledView();
 
         view.showEntered();
@@ -88,9 +88,11 @@ describe('a workshop seat\'s page reload', () => {
         view.showRound(toRound('drawing'), true);
         view.showRound(toRound('running'), true);
         view.showWaitingForHost();
+        view.showRound(toRound('finished'), true);
+        view.showRound(toRound('finished'), true);
         expect(reload).not.toHaveBeenCalled();
 
-        view.showRound(toRound('finished'), true);
+        view.showRound(toRound('drawing', 2), true);
         expect(reload).toHaveBeenCalledTimes(1);
     });
 

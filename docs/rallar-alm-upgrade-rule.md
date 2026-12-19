@@ -60,7 +60,8 @@ compatibility window"; "no legacy is retained").
 - **Handle the reload signal.** Start `startDefaultPageReloadAtSafePoint(rallar.pageReload)`
   before `rallar.connect()`, and state the app's safe point with `reloadIfSafe(safe)` at each
   change of the state it reads: the page reloads once, at the first safe point after a signal of
-  either reason. Messaging keeps running until then. Reload on the signal, not on `state()`, which
+  either reason. A moment the check does not hold, such as a player's step from a result into the
+  next match, reloads a signalled page with `reloadIfSignalled()`. Messaging keeps running until then. Reload on the signal, not on `state()`, which
   stays set after a reload onto the same bundle
   ([API reference, Page Reload](./rallar-api-reference.md#page-reload)).
 - **Make every handler idempotent.** A reload, a reconnect to a new API build, or a resend after
@@ -150,7 +151,10 @@ Today a page is told when the platform changed under it, and the app decides whe
 - The platform's own apps reload on the signal at their next safe point, through the one shared
   owner ([`page-reload-at-safe-point.ts`](../packages/shared-web/browser/page-reload/page-reload-at-safe-point.ts))
   and one safe-point check each (D1116 Q6, ruled 2026-12-19: "Reload at the next safe point; agents
-  never (Recommended)"); the API reference lists each app's check. Black-box agent pages and
+  never (Recommended)"); the API reference lists each app's check. A room's director reloads too
+  between matches (D1116 Q7: "Director reloads too between matches (Recommended)"), and a match's
+  result stays on screen until its player leaves it (D1116 Q8: "Reload once the player leaves the
+  result (Recommended)"). Black-box agent pages and
   headless agents never reload by themselves: each records the signal in its run's evidence as
   `rallar.browser.page_reload.signal`
   ([runtime diagnostic contract](../packages/shared-test/rallar-bb-test/docs/runtime-diagnostic-contract.md#page-reload-diagnostics))

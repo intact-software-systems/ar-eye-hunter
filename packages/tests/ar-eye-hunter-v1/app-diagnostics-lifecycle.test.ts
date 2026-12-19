@@ -288,35 +288,54 @@ describe('AR Eye Hunter page reload', () => {
         vi.unstubAllGlobals();
     });
 
-    it('reloads a signalled page once no match is active and it is not the director', async () => {
+    /** The app on a page the test signals out of date, rendered with each arena it is given. */
+    function openSignalledApp() {
         const facade = createSignallingPageReload();
         const reload = vi.fn<() => void>();
         const pageReload = startPageReloadAtSafePoint({ pageReload: facade, reload });
-        const render = async (arena: ArenaConnection) => {
-            mockArena.current = arena;
-            await act(async () => root?.render(createElement(App, { pageReload })));
-        };
         root = createRoot(container);
-        await render(createArenaConnection({ arenaSnapshot: toArenaSnapshotWithMatch('active') }));
+        return {
+            reload,
+            signal: () => facade.signal(),
+            render: async (arena: ArenaConnection) => {
+                mockArena.current = arena;
+                await act(async () => root?.render(createElement(App, { pageReload })));
+            }
+        };
+    }
+    const director = { ...arenaConnectionDefaults.directorStatus, isDirector: true };
 
-        facade.signal();
-        await render(createArenaConnection({
-            arenaSnapshot: toArenaSnapshotWithMatch('complete'),
-            directorStatus: { ...arenaConnectionDefaults.directorStatus, isDirector: true }
-        }));
-        expect(reload).not.toHaveBeenCalled();
+    it('reloads a signalled director between matches, never during one', async () => {
+        const app = openSignalledApp();
+        await app.render(createArenaConnection({ arenaSnapshot: toArenaSnapshotWithMatch('active'), directorStatus: director }));
 
-        await render(createArenaConnection({ arenaSnapshot: toArenaSnapshotWithMatch('complete') }));
-        expect(reload).toHaveBeenCalledTimes(1);
+        app.signal();
+        expect(app.reload).not.toHaveBeenCalled();
+
+        await app.render(createArenaConnection({ arenaSnapshot: toArenaSnapshotWithMatch(undefined), directorStatus: director }));
+        expect(app.reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps a signalled page on its match result until its player returns to the tournament bracket', async () => {
+        const app = openSignalledApp();
+        const tournament = { ...arenaConnectionDefaults.tournament, mode: 'tournament' as const };
+        await app.render(createArenaConnection({ arenaSnapshot: toArenaSnapshotWithMatch('complete'), tournament }));
+
+        app.signal();
+        expect(app.reload).not.toHaveBeenCalled();
+
+        const bracket = [...container.querySelectorAll('button')].find((button) => button.textContent === 'Return to tournament bracket');
+        await act(async () => bracket?.click());
+        expect(app.reload).toHaveBeenCalledTimes(1);
     });
 });
 
-function toArenaSnapshotWithMatch(status: 'active' | 'complete'): ArenaConnection['arenaSnapshot'] {
+function toArenaSnapshotWithMatch(status: 'active' | 'complete' | undefined): ArenaConnection['arenaSnapshot'] {
     const state = createInitialArenaState(7, 1_000);
     return toArenaSnapshot(
         {
             ...state,
-            match: {
+            match: status && {
                 matchId: 'match-1',
                 status,
                 enrollment: 'confirmed',

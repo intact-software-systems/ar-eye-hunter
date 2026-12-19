@@ -38,6 +38,19 @@ export class PageReloadAtSafePoint {
         this.#reloadWhenDue();
     }
 
+    /**
+     * A moment the app knows is safe but its check does not hold, such as its player's step out of a match result into
+     * the next match (D1116 Q8): reloads when the page holds a signal and answers whether it did. The check is unchanged.
+     */
+    reloadIfSignalled(): boolean {
+        if (this.#done || !this.#signalled) {
+            return false;
+        }
+        this.stop();
+        this.#input.reload();
+        return true;
+    }
+
     /** Ends the subscription; a signal already held never reloads. */
     stop(): void {
         this.#done = true;
@@ -45,11 +58,9 @@ export class PageReloadAtSafePoint {
     }
 
     #reloadWhenDue(): void {
-        if (this.#done || !this.#signalled || !this.#safe) {
-            return;
+        if (this.#safe) {
+            this.reloadIfSignalled();
         }
-        this.stop();
-        this.#input.reload();
     }
 }
 

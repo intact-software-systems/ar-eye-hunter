@@ -1,7 +1,7 @@
 # ALM upgrade rehearsal (G5)
 
 Status: not started; its own pull request after #1205 merges. #1205 built the signal that tells an open tab to reload
-(C1, D1116 Q1 to Q4 and Q6); Git history holds this plan's slices for it.
+(C1, D1116 Q1 to Q4 and Q6 to Q8); Git history holds this plan's slices for it.
 
 ## What the readiness plan asks
 

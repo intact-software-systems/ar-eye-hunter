@@ -169,13 +169,12 @@ export class TownMatchSession {
         await this.exchange.act(action);
     }
 
-    /** Whether the page may reload now without dropping its player out of a round (D1116 Q6). */
+    /** Whether the page may reload now without dropping its player out of a round or its result (D1116 Q6, Q8). */
     isAtReloadSafePoint(): boolean {
         const checkpoint = this.round.checkpoints?.getState();
         const match = checkpoint?.committed?.state;
         const { isDirector } = this.connection.getView();
         return isTownMatchReloadSafePoint({
-            match,
             settledLobby: checkpoint !== undefined && this.isSettledLobby(match, checkpoint, isDirector),
             isDirector,
             roundClockOpen: this.clockWrite !== undefined || (match !== undefined && this.isRoundClockOpen(match))

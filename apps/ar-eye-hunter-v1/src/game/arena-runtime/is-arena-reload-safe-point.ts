@@ -1,9 +1,16 @@
 import type { ArenaConnection } from './arena-connection-contracts.ts';
 
+export interface ArenaReloadSafePointInput {
+    readonly arena: Pick<ArenaConnection, 'arenaSnapshot'>;
+    /** The page shows its last match's result or cancellation, which its player has not left. */
+    readonly showsOutcome: boolean;
+}
+
 /**
- * A page may reload while no match is active, since a reload drops this player out of a live match, and while it is
- * not the room's director, which holds the arena's authoritative state (D1116 Q6).
+ * A page may reload while no match is active, since a reload drops its player out of a live match (D1116 Q6), the
+ * room's director included: between matches it holds nothing a reload loses, and the room appoints a director again
+ * (D1116 Q7). A match's outcome stays on screen until its player leaves it (D1116 Q8).
  */
-export function isArenaReloadSafePoint(arena: Pick<ArenaConnection, 'arenaSnapshot' | 'directorStatus'>): boolean {
-    return arena.arenaSnapshot?.match?.status !== 'active' && !arena.directorStatus.isDirector;
+export function isArenaReloadSafePoint(input: ArenaReloadSafePointInput): boolean {
+    return input.arena.arenaSnapshot?.match?.status !== 'active' && !input.showsOutcome;
 }

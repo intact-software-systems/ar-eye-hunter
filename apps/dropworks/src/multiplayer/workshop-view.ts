@@ -7,7 +7,6 @@ import type { DropworksBoard } from '../board/dropworks-board.ts';
 import type { WorldMotion } from '../challenges/challenge-world.ts';
 import { toBoardStroke } from '../drawing/ink.ts';
 import type { DrawingInk } from '../drawing/ink.ts';
-import { isWorkshopReloadSafePoint } from './is-workshop-reload-safe-point.ts';
 import type { WorkshopConnection } from './workshop-connection.ts';
 import type { WorkshopRole } from './workshop-role.ts';
 import type { WorkshopRound } from './workshop-round.ts';
@@ -50,7 +49,10 @@ export namespace WorkshopView {
         readonly board: Board;
         /** The room serves only this computer's loopback address. */
         readonly localOnly: boolean;
-        /** Told at each round shown, at each wait for one, and at a version the seat cannot join, whether it may reload. */
+        /**
+         * Told at each round shown, at each wait for one, and at a version the seat cannot join, whether it may reload;
+         * reloads a signalled seat at the attempt that follows a finished round.
+         */
         readonly pageReload: PageReloadAtSafePoint;
     }
 }
@@ -119,11 +121,17 @@ export class WorkshopView implements WorkshopConnection.Events {
         if (state.mode === 'running' && this.isHost && (world === undefined || (recovered && world.result !== ''))) {
             this.board.startDrop();
         }
+        const leftResult = this.shownMode === 'finished' && this.shownEpoch !== state.epoch;
         this.shownMode = state.mode;
         this.shownEpoch = state.epoch;
         this.showPhase(round);
         this.board.refresh(changedInk);
-        this.pageReload.reloadIfSafe(isWorkshopReloadSafePoint(state));
+        // A round holds the seat's unconfirmed strokes and ready vote, and its result stays until the seat leaves it
+        // (D1116 Q6, Q8). The seat leaves it when its host opens the next attempt, which holds neither yet.
+        this.pageReload.reloadIfSafe(false);
+        if (leftResult) {
+            this.pageReload.reloadIfSignalled();
+        }
     }
 
     /** A confirmed stroke leaves the overlay; the round is shown again once it holds the stroke. */
