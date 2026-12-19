@@ -127,7 +127,7 @@ function toOtherLaneScope(
  */
 async function measureWindows(timings: IndexedDbTransactionTimings | undefined, clock: ManualClock): Promise<MeasuredWindows> {
     const events: ALOutboundRuntimeDiagnosticsEvent[] = [];
-    let hintPlanTransaction: (() => void) | undefined;
+    const db = timings === undefined ? undefined : createObservedDatabase(timings, clock);
     const stores = createDefaultOutboundTestStores();
     const runtime = createDefaultOutboundTestRuntime({
         // The durable pair carries the page's recorder, as an IndexedDB pair of a page with diagnostics on does.
@@ -137,7 +137,10 @@ async function measureWindows(timings: IndexedDbTransactionTimings | undefined, 
         planOutgoingMessage: toPlan,
         planRepairMessage: async (msg) => {
             // The hint's repair plan opens a read before its dispatch starts: the hint's window holds it.
-            hintPlanTransaction?.();
+            if (db !== undefined) {
+                db.transaction('repair-plan', 'readonly');
+                clock.nowMs += 1;
+            }
             return toPlan(msg);
         },
         diagnostics: (event) => events.push(event),
@@ -148,8 +151,7 @@ async function measureWindows(timings: IndexedDbTransactionTimings | undefined, 
         await enqueueOutboundOrThrow(runtime, message);
     }
     await waitForOutboundWorkDrained(stores);
-    if (timings !== undefined) {
-        const db = createObservedDatabase(timings, clock);
+    if (db !== undefined) {
         db.transaction('entries', 'readonly');
         const readWithin = stores.backend.readWithin.bind(stores.backend);
         vi.spyOn(stores.backend, 'readWithin').mockImplementationOnce(async (read) => {
@@ -157,10 +159,6 @@ async function measureWindows(timings: IndexedDbTransactionTimings | undefined, 
             clock.nowMs += 1;
             return await readWithin(read);
         });
-        hintPlanTransaction = () => {
-            db.transaction('repair-plan', 'readonly');
-            clock.nowMs += 1;
-        };
     }
     // The admission starts ADMISSION_STARTS_AFTER_MS after the other lane's read opened.
     clock.nowMs += ADMISSION_STARTS_AFTER_MS;
