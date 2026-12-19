@@ -13,7 +13,7 @@ import {
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
-import { isAlmToldSkipRecorded, toToldSkipWait } from '../../alm-conformance-told-skip-waits.ts';
+import { isAlmToldSkipRecorded, toToldSkipWait } from '../../cell/alm-cell-told-skip-waits.ts';
 import { RAISED_SENDER_ORDERED_TRACK_RATE } from '../../to-ordered-track-rate-commands.ts';
 import { toCueStep } from '../receipted-audience.ts';
 import {

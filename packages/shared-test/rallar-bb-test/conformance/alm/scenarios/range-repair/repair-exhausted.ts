@@ -26,7 +26,7 @@ import {
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
-import { isAlmToldSkipRecorded, toToldSkipWait } from '../../alm-conformance-told-skip-waits.ts';
+import { isAlmToldSkipRecorded, toToldSkipWait } from '../../cell/alm-cell-told-skip-waits.ts';
 import { ALM_CARRIER_MATRIX } from '../../carrier-matrix/alm-carrier-matrix.ts';
 import { resolveAlmCarrierMatrixCellCarriers } from '../../carrier-matrix/resolve-alm-carrier-matrix-cell-carriers.ts';
 import { toAlmCarrierOutcomeFacts } from '../../carrier-matrix/to-alm-carrier-outcome-facts.ts';

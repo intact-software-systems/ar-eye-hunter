@@ -1,10 +1,10 @@
 import type { ALInboundOrderingSkipReason } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
 
-import type { RallarBlackBoxTestWaitCommand } from '../../rallar-black-box-test-contracts.ts';
+import type { RallarBlackBoxTestWaitCommand } from '../../../rallar-black-box-test-contracts.ts';
 
-import { ALM_TOLD_SKIP_TOPIC, toDiagnosticWait } from './alm-conformance-diagnostic-waits.ts';
-import { toOrderingKey } from './alm-conformance-ordering-commands.ts';
-import type { AlmConformanceStepInput } from './alm-conformance-scenario-definition.ts';
+import { ALM_TOLD_SKIP_TOPIC, toDiagnosticWait } from '../alm-conformance-diagnostic-waits.ts';
+import { toOrderingKey } from '../alm-conformance-ordering-commands.ts';
+import type { AlmConformanceStepInput } from '../alm-conformance-scenario-definition.ts';
 
 /** One range of the cell's track its recipient's app is told it skips, and why. */
 export interface AlmConformanceToldSkip {
