@@ -15,6 +15,19 @@ at me. Now I want to make its tail bigger.
 The last sentence matters. I should be able to change that tail and come
 straight back to this fish, in this lake, beside this tree.
 
+## Implementation and evidence · 20 December 2026
+
+[Creation Experience Challenge](../../apps/fjordfall/audit/joy/README.md) ·
+[Watch the swim round trip](../../apps/fjordfall/audit/joy/fish.webm) ·
+[Decision FJ170](../../docs/decisions/fjordfall/fj170.md#fj170)
+
+The sections below preserve the starting problem and acceptance goals.
+For the shipped controls and remaining limits, see the [fish and companion](../../apps/fjordfall/audit/joy/fish.md),
+[sculpting](../../apps/fjordfall/audit/joy/clay.md) and
+[placement](../../apps/fjordfall/audit/joy/build.md) replays.
+The scripted challenge covers all fifteen intentions with selected stand-ins.
+The physical phone and unaided discovery targets still require observation.
+
 ## What we are solving
 
 A player reports that drawing in 2D works, shaping feels awkward, placement
