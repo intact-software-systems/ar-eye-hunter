@@ -164,8 +164,12 @@ there leave only when read. **Shown** in the measurement.
   sends an hour, about 10.8 MB.
   - A track cap bounds the track rows only.
   - Message rows are bounded by the per-track rate times the number of tracks.
-  - On `rtc` there is no session-wide send rate in front of them. The 20-a-second RTC hand-on bucket is the nearest
-    thing; see the limits page.
+  - On `rtc` a session-wide rate already stands in front of them. The RTC carrier refuses `rate-limited` past 20 own
+    sends a second (`web-rtc-overlay-multicast-manager.ts:531`, `toRateLimiter()` given at
+    `initialise-browser-rtc-runtime.ts:142`). That puts own RTC message rows at about 20 × 3,600 × 1.5 kB ≈ 108 MB an
+    hour at most. **Shown** for the bucket; the figure is **inferred**.
+  - On `ws` the browser has no session rate in front of its own durable rows. The server's send rate refuses only
+    after the page has written them. **Inferred.**
 
 ### 2.3 A sender with more keys than a receiver keeps
 
@@ -286,27 +290,59 @@ its last send. The rate's buckets live about 1 s.
 - A page's own first admissions of sequenced room sends (`isALOutboundSequencedRoomSend`) count against 256 tracks
   per page. The count is keyed on the track key (`toALSequenceTrackKey`).
 - A track is held until its rows' hold after its last send: `max(repositoryTtlMs, controlHistoryTtlMs)`, or the
-  send's deadline when that is later. That is 1 h by default, the hold of the sender's head rows and of the WS
-  server's gate.
+  send's deadline when that is later. That is 1 h by default: the hold of the sender's head rows. The WS server's gate
+  holds for the inbound `orderingTrackTtlMs`, which is also 1 h by default.
 - A send that opens the 257th held track is refused before any attempt, on every carrier, as
   `{ kind: 'refused', reason: 'capacity', limit: 'room-tracks' }`. Nothing is written and no sequence is taken.
 - A send on a held track always passes.
 
-**Where it runs.** In `ALOrderedTrackRate.charge`, the one function both callers use:
+**Where it runs.** In `ALOrderedTrackRate.charge`, which both first-charge points call:
 
 - the facade's `beginOffer` in dispatch, which is the first charge;
 - `planAdmission`, the first charge for a carrier composed from the package.
 
 So `ws`, `rtc` and `rtc-with-ws-fallback` share one count and one judgement.
 
+The cap judgement sits after `charge`'s `already-charged` short-circuits (`al-ordered-track-rate.ts:90-96`). So the
+outbound's charge of a send the facade already offered, and the WS fallback leg of the same msgId, are never judged
+again.
+
+Inside `charge` the order is:
+
+1. judge the cap;
+2. judge the rate;
+3. take the hold and spend the token together.
+
+So a send the rate refuses takes no hold.
+
+**The input `charge` needs.** Today `ALOrderedTrackRate.Charge` is `{ msgId, trackKey, nowMs }`
+(`al-ordered-track-rate.ts:37-41`), and its `trackKey` is the rate id. That id has no epoch and does not tell a room
+send from a world broadcast, so `charge` cannot judge the cap from it.
+
+- `Charge` gains `roomTrack: { trackKey: string; holdUntilMs: number } | undefined`, for a sequenced room send only.
+- The facade's dispatch sets it from `isALOutboundSequencedRoomSend(message)`, `toALSequenceTrackKey(message)` and
+  the message's expiry. `beginOffer` is called for every send with an ordering key, world broadcasts included
+  (`browser-rallar-message-dispatch.ts:241-246`).
+- `admitALOutboundOrderedTrackRate` sets it from the plan's message the same way (`admit-al-outbound-ordered-track-rate.ts:24-28`).
+- Both derive it through one function, so they cannot differ. A test pins that both give the same value for one
+  message.
+- `Refusal` gains a `room-tracks` variant, carrying the held count and the bound in place of `waitMs`.
+  `describeOrderedTrackRateRefusal` gains the matching text.
+
 **What it does not judge.**
 
-- Hand-overs and legs resumed after a reload are never charged (`toALOutboundMintingPlan` marks only stage
-  `admission`, `to-al-outbound-minting-plan.ts:39-43`). So the cap never refuses a sequence that was already minted.
-- A world broadcast is not counted. The volatile 64 stays its bound when it is volatile.
+- **Hand-overs and legs resumed after a reload.** The facade re-admits them through `writeTurnLeg`, not
+  `admitOfferedLeg`, so `beginOffer` is never called for them: `browser-rallar-message-dispatch.ts:179` for resumed
+  legs, `:427` for live hand-overs, the same on #1195. Their `admittedCopy` routes them to `enqueueHandedOverIfAbsent`,
+  which plans at stage `hand-over` (`ws-queue-box-client-service.ts:329-330`, `:570-577`). That stage is never marked
+  `chargesOrderedTrackRate` (`to-al-outbound-minting-plan.ts:37-43`). So the cap never refuses a sequence that was
+  already minted. **Shown.**
+- **Controls on a room track.** They are minted but never charged (`to-al-outbound-minting-plan.ts:40-42`), so they
+  are never counted.
+- **World broadcasts.** They are not counted; the volatile 64 stays their bound when they are volatile.
 
-**Why 256.** The figure, key and hold are those the WS server already uses. The receiver's cap and #1195's table are
-256 too.
+**Why 256.** The figure and the key are those the WS server already uses, and its hold matches by default. The
+receiver's cap and #1195's table are 256 too.
 
 **Evidence for it.**
 
@@ -319,10 +355,13 @@ So `ws`, `rtc` and `rtc-with-ws-fallback` share one count and one judgement.
 **For the `KeyedRateLimiter` follow-up.** Its key bound can take the cap's figure. The follow-up should key room sends
 on the track key, not on `[sender, room, key]`.
 
-- With the cap judged first in the same `charge`, the bound is then reached only by ordered world broadcasts. Those
-  are bounded at 64 live by the volatile budget, which runs after the facade's charge.
-- So a bound of 256 + 64 cannot refuse. A bound of 256 can, but only for a page that holds 256 room tracks and also
-  sends world broadcasts within one second. That figure is the follow-up's to set; this design supplies the 256.
+- With the cap judged first in the same `charge`, room sends hold at most 256 rate keys.
+- Ordered world broadcasts are not bounded at the rate's charge:
+  - the volatile budget runs after the facade's charge;
+  - it counts only sends that state a `seq`;
+  - it never sees a durable world broadcast.
+- So any key figure the follow-up picks can still be reached by world broadcasts within one rate window (about 1 s).
+  The follow-up sets its own figure; this design supplies 256 for room sends.
 
 **What it does to #1195's table: aligned, no conflict.**
 
@@ -414,10 +453,11 @@ the app.
 > Options:
 >
 > - **A: cap at 256, held an hour, like the server (Recommended).** The 257th conversation a page opens within an
->   hour is refused `capacity` / `room-tracks` on every carrier, before anything is sent. It uses the same figure, key
->   and hold as the server's gate, judged in the page's ordered-track rate ledger. #1195's table keeps its rule and can
->   then never forget a live conversation. The `KeyedRateLimiter` follow-up takes 256 as its key figure. Built after
->   #1195 lands.
+>   hour is refused `capacity` / `room-tracks` on every carrier, before anything is sent. It uses the same figure and key
+>   as the server's gate, with the same hour by default, judged in the page's ordered-track rate ledger. #1195's
+>   256-conversation table keeps its own rule, and then forgets only a conversation the cap has released, about an
+>   hour after its last send. Room sends give the `KeyedRateLimiter` follow-up 256 keys at most; that follow-up still
+>   sets its own figure, because world broadcasts are not counted. Built after #1195 lands.
 > - **B: the same, at 64.** As A with the session's figure, so four senders fit one receiver. It is the first figure
 >   a plausible app would meet.
 > - **C: count them in the volatile bound (64).** That bound releases a conversation at its message's 30 s deadline
@@ -455,8 +495,11 @@ ledger's `charge` covers both points without a second check.
 
 1. **The count (TDD).** `ALOrderedTrackRate` gains a second `LatestRepository` of held room tracks, keyed on
    `toALSequenceTrackKey`, each expiring at its hold after the track's last charge.
-   - `charge` refuses `room-tracks` for a sequenced room send that opens a track past the bound, before it spends a
-     token.
+   - `Charge` gains `roomTrack` and `Refusal` gains its `room-tracks` variant, both as section 4 (Option A, "The
+     input `charge` needs") describes.
+   - Inside `charge`, after the `already-charged` short-circuits: judge the cap, then the rate, then take the hold and
+     spend the token together.
+   - `charge` refuses `room-tracks` for a sequenced room send that opens a track past the bound.
    - The plan's refusal reuses `toOrderedTrackRateRefusedPlan`'s shape: a `capacity` drop on the memory lane, no
      prepared copy.
    - The figure is decoded at the existing limits seam (`readOrderedTrackRateLimits` /
@@ -467,8 +510,10 @@ ledger's `charge` covers both points without a second check.
      - a held key passes at the bound;
      - a key can be reused one hold after its last send;
      - one count across both carriers;
-     - a hand-over and a resumed leg are never judged;
-     - a world broadcast is not counted;
+     - a hand-over and a resumed leg are never judged, checked in dispatch;
+     - a send the rate refuses takes no hold;
+     - a world broadcast and a control are not counted;
+     - the facade and the outbound derive the same `roomTrack` for one message;
      - the facade's `beginOffer` refuses it with no carrier attempt.
 2. **Optional, same slice: one held-key mechanism.** Re-base `WsQueueBoxServerSenderTracks` onto `LatestRepository`,
    so the server and the browser hold tracks one way. The gate's tests (`send-admission.test.ts:435-534`) must stay
@@ -494,6 +539,9 @@ ledger's `charge` covers both points without a second check.
 5. **Docs.**
    - The limits page's "Decision deferred" entry becomes stated limits: the figure, the per-page-life count, the
      server's remaining `overloaded` refusal, the receiver's shared 256, and message-row growth.
+   - The limits page's RTC rate entry (20 own sends a second) reads "Change ruled; not started", but the bucket is in
+     the code (`web-rtc-overlay-multicast-manager.ts:531`). Tell the owner of item 38 slice B; this slice does not
+     edit that entry.
    - The API reference gets the refusal.
    - The outbound README gets the bound.
    - A decision entry records the ruling word for word.
