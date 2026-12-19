@@ -26,6 +26,8 @@ import type { SessionPublicationCrypto } from '@shared-web/browser/session/sessi
 import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
 import type { ALPublicationStageLimits } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
+import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
+import type { ALSessionAppHandOvers } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import type { ALOrderedTrackRateLimits } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { ALStorageEventSink } from '@shared/alm/storage/al-storage-event.ts';
 import type { ALVolatileSessionLimits } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
@@ -77,6 +79,8 @@ export namespace BrowserSessionConnectionLifecycle {
         readonly readOrderedTrackRateLimits: () => ALOrderedTrackRateLimits;
         readonly sessionDeliveries: BrowserSessionDeliveries;
         readonly onResyncRequired: (resync: ALInboundResyncRequired, storage: ALStorageEventSink) => void;
+        readonly onOrderingSkip: (skip: ALInboundOrderingSkip) => void;
+        readonly appHandOvers: ALSessionAppHandOvers;
         readonly connectionRuntime: RallarConnectionRuntimePort;
         readonly transportRuntime: BrowserTransportRuntimePort;
         readonly lifecycle: RallarLifecycleCoordinator;
@@ -176,7 +180,9 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
             publicationCrypto: this.input.publicationCrypto.read(input.session.sessionId),
             publicationVerifier: this.input.publicationVerifier,
             topicSubscriptions: this.input.topicSubscriptions,
-            onResyncRequired: (resync: ALInboundResyncRequired) => this.input.onResyncRequired(resync, storage)
+            onResyncRequired: (resync: ALInboundResyncRequired) => this.input.onResyncRequired(resync, storage),
+            onOrderingSkip: this.input.onOrderingSkip,
+            appHandOvers: this.input.appHandOvers
         };
         const generation = this.connectionGeneration;
         this.lifecycleIsDisconnected = false;
@@ -385,6 +391,8 @@ function toMiddlewareOptions(
     | 'readPublicationStageLimits'
     | 'readOrderedTrackRateLimits'
     | 'onResyncRequired'
+    | 'onOrderingSkip'
+    | 'appHandOvers'
     | 'publicationCrypto'
     | 'publicationVerifier'
     | 'topicSubscriptions'

@@ -8,6 +8,7 @@ import {
 import type { BrowserConnectedMiddleware } from '@shared-web/browser/connection/initialise-browser-middleware.ts';
 import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 
 import { NO_DECLARATIONS } from '../../shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
@@ -86,6 +87,8 @@ function toInitOptions(): BrowserTransportInitOptions {
         deliverySettlements: { ws: () => {}, rtc: () => {}, holds: () => false },
         diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
         onResyncRequired: () => {},
+        onOrderingSkip: () => {},
+        appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
         publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
         topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS

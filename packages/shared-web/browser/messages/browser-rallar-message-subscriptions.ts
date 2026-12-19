@@ -1,3 +1,4 @@
+import type { BrowserMessageHandOvers } from '@shared-web/browser/messages/browser-message-hand-overs.ts';
 import { EdgeOrderArrivals } from '@shared-web/browser/messages/edge-order/edge-order-arrivals.ts';
 import type { EdgeOrderReceiverLimits } from '@shared-web/browser/messages/edge-order/edge-order-receiver-limits.ts';
 import type { EdgeOrderStreamWaits } from '@shared-web/browser/messages/edge-order/edge-order-stream-waits.ts';
@@ -33,6 +34,8 @@ import { readBrowserServerExpiryEpochMs } from '../connection/server-clock/brows
 
 interface BrowserRallarMessageSubscriptionsInput {
     readonly wsInbox: BrowserWebSocketInbox;
+    /** The tab's record of what it handed its app, which runs the app's listeners once per message. */
+    readonly handOvers: BrowserMessageHandOvers;
     readonly sendReply: RallarMessageReplySender;
     readMiddleware(): ApiMiddleware | undefined;
     readInboundDiagnostics(): ALInboundRuntimeDiagnosticsSink;
@@ -262,10 +265,25 @@ export class BrowserRallarMessageSubscriptions {
         }
     }
 
+    /**
+     * A message the listeners handled is not handed to them again, over either carrier, and its hand-over completes as
+     * delivered. A hand-over while they still handle it waits for them, so they never run it twice at once, and runs it
+     * again only if one of them failed.
+     */
     private async notifyListeners(listeners: Set<RallarMessageListener>, message: RallarMessage): Promise<void> {
+        const { handOvers } = this.input;
+        for (let turn = handOvers.begin(message.raw.id); turn.kind !== 'run'; turn = handOvers.begin(message.raw.id)) {
+            if (turn.kind === 'done') {
+                return;
+            }
+            await turn.settled;
+        }
+        let failed = false;
         await notifyConcurrentListeners(listeners, message, (error) => {
+            failed = true;
             console.error('Error notifying Rallar message listener', error);
         });
+        handOvers.finish(message.raw.id, failed ? 'failed' : 'done');
     }
 
     /** The clock the inbound runtime judges a hand-over deadline by; it throws once the connect is gone. */

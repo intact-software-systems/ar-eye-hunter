@@ -381,7 +381,7 @@ describe('cross-carrier receipts', () => {
         expect(c.delivered).toEqual(['{"beforeStart":1}']);
 
         await exhaustRtcAndAdmitWsFallback(loop);
-        expect(c.skips).toEqual(['ws dropped gave-up 2-2']);
+        expect(c.skips).toEqual(['ws told gave-up 2-2']);
         await deliverWsDuplicates(loop);
         const releaseAck = readSubmittedAck(c, 'c');
         expect(readSubmittedAcks(c)).toHaveLength(1);
@@ -396,7 +396,7 @@ describe('cross-carrier receipts', () => {
         expect(
             c.rtcControls.slice(controlsBefore).map((message) => [message.payload.typeId, JSON.parse(message.payload.resource).reason])
         ).toEqual([[AL_CONTROL_NACK_TYPE_ID, 'before-entry']]);
-        expect(c.skips).toEqual(['ws dropped gave-up 2-2']);
+        expect(c.skips).toEqual(['ws told gave-up 2-2']);
 
         await returnAckToServer(loop, 'c', releaseAck);
         await loop.clock.advanceBy(100);
@@ -609,11 +609,8 @@ async function createReceiptLoopPeer(
         outboundStores,
         queueEngine: engine,
         readSubmissionIneligibility,
-        // As the browser's WS carrier, which passes its lane no app port for a skip.
-        inboundDiagnostics: (diagnostic) => {
-            if (diagnostic.kind === 'ordering-skip-dropped') {
-                skips.push(`ws dropped ${diagnostic.skip.reason} ${diagnostic.skip.fromSeq}-${diagnostic.skip.throughSeq}`);
-            }
+        onOrderingSkip: (skip) => {
+            skips.push(`ws told ${skip.reason} ${skip.fromSeq}-${skip.throughSeq}`);
         },
         outboundSettlements: (settlement) => {
             settlements.push(settlement);

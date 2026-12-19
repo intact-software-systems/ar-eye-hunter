@@ -24,6 +24,7 @@ import {
     type ALPersistedInboundEffect
 } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
@@ -95,10 +96,9 @@ function createDispatchFixture(input: DispatchFixtureInput): DispatchFixture {
         lane: 'durable',
         effectWorkerId: 'worker',
         orderingObserver: 'addressed',
+        appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         conversationLook: {
             noteNotice: () => undefined,
-            noteHandedUnrecorded: () => undefined,
-            isHandedUnrecorded: () => false,
             noteDelivered: () => undefined
         },
         planIncomingMessage: input.planIncomingMessage ??

@@ -10,6 +10,7 @@ import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-
 import type { BrowserServerClockSession } from '@shared-web/browser/connection/server-clock/browser-server-clock-session.ts';
 import { startDefaultBrowserServerClockSession } from '@shared-web/browser/connection/server-clock/start-default-browser-server-clock-session.ts';
 import type { ALCheckpointPort } from '@shared/alm/checkpoint/al-checkpoint.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import type { ALBrowserLocks } from '@shared/alm/storage/al-browser-locks.ts';
 
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
@@ -336,6 +337,8 @@ function toInitOptions(): BrowserTransportInitOptions {
         deliverySettlements: { ws: () => {}, rtc: () => {}, holds: () => false },
         diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
         onResyncRequired: () => {},
+        onOrderingSkip: () => {},
+        appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
         publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
         topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS

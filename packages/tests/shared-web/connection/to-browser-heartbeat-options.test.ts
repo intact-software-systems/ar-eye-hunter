@@ -12,6 +12,7 @@ import {
 } from '@shared-web/browser/connection/initialise-browser-middleware.ts';
 import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
 import { toBrowserHeartbeatOptions } from '@shared-web/browser/connection/to-browser-heartbeat-options.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupPresencePublicationKey } from '@shared/api/group-types.ts';
 import type { PublicationCrypto } from '@shared/signature/publication-crypto.ts';
@@ -49,6 +50,8 @@ const OPTIONS: BrowserConnectOptions = {
     deliverySettlements: { ws: () => {}, rtc: () => {} },
     diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
     onResyncRequired: () => {},
+    onOrderingSkip: () => {},
+    appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
     publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
     publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
     topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,

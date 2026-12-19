@@ -2,6 +2,7 @@ import { vi } from 'vitest';
 
 import { BrowserDeliverySettlements } from '@shared-web/browser/connection/browser-delivery-settlements.ts';
 import { BrowserChannelRecoveryOwners } from '@shared-web/browser/messages/browser-channel-recovery-owners.ts';
+import { BrowserMessageHandOvers } from '@shared-web/browser/messages/browser-message-hand-overs.ts';
 import { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
 import { BrowserRallarMessagesController } from '@shared-web/browser/messages/browser-rallar-messages-controller.ts';
 import { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
@@ -19,7 +20,9 @@ import {
 } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
+import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { toResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
@@ -137,6 +140,8 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
     const defaultRoom: EdgeOrderPage['defaultRoom'] = { ref: undefined };
     const unresolvedRoomIds = new Set<string>();
     const controller = new BrowserRallarMessagesController({
+        handOvers: new BrowserMessageHandOvers(),
+        orderingTrackBreaks: new SynchronousNotifications<ALInboundOrderingSkip>(() => undefined),
         creation: {
             createUnicast: newALUnicastMessage,
             createMulticast: newALMulticastMessage,

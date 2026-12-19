@@ -14,6 +14,7 @@ import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade
 import { createBrowserRtcCapture } from '@shared-web/browser/rtc/create-browser-rtc-capture.ts';
 import type { RallarSessionConnectionInput } from '@shared-web/browser/session/session-connection-lifecycle.ts';
 
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
@@ -174,6 +175,8 @@ describe('immutable RTC capture on browser connections', () => {
             diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
             ...createDefaultBrowserSessionQosInputs(),
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
             publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             grantedTopics: NO_RTC_GRANTED_TOPICS,
@@ -240,6 +243,8 @@ describe('immutable RTC capture on browser connections', () => {
             diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
             ...createDefaultBrowserSessionQosInputs(),
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
             publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             grantedTopics: NO_RTC_GRANTED_TOPICS,
@@ -270,6 +275,8 @@ describe('immutable RTC capture on browser connections', () => {
             diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
             ...createDefaultBrowserSessionQosInputs(),
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
             publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             grantedTopics: NO_RTC_GRANTED_TOPICS,
@@ -317,6 +324,8 @@ describe('immutable RTC capture on browser connections', () => {
             diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
             ...createDefaultBrowserSessionQosInputs(),
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
             publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             grantedTopics: NO_RTC_GRANTED_TOPICS,
@@ -382,6 +391,8 @@ describe('immutable RTC capture on browser connections', () => {
         const connection = new BrowserSessionConnectionLifecycle({
             ...createDefaultBrowserSessionQosInputs(),
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
@@ -432,6 +443,8 @@ describe('immutable RTC capture on browser connections', () => {
             diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
             ...createDefaultBrowserSessionQosInputs(),
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
             publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             grantedTopics: NO_RTC_GRANTED_TOPICS,
@@ -475,6 +488,8 @@ describe('immutable RTC capture on browser connections', () => {
             diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
             ...createDefaultBrowserSessionQosInputs(),
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
             publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             grantedTopics: NO_RTC_GRANTED_TOPICS,
@@ -529,6 +544,8 @@ describe('immutable RTC capture on browser connections', () => {
         const connection = new BrowserSessionConnectionLifecycle({
             ...createDefaultBrowserSessionQosInputs(),
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,

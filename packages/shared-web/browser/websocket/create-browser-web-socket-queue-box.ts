@@ -9,6 +9,8 @@ import type {
 } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
 import type { ALInboundRuntimeDiagnosticsSink } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
+import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
+import type { ALSessionAppHandOvers } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import type { ALOrderedTrackRate } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type {
     ALCheckpointOutboundRuntimeStores,
@@ -65,6 +67,10 @@ export namespace CreateBrowserWebSocketQueueBox {
         readonly inboundDiagnostics?: ALInboundRuntimeDiagnosticsSink;
         /** Absent, no recovery owner is told of a track this client can no longer order: a transport built without the messaging composition. */
         readonly onResyncRequired?: (resync: ALInboundResyncRequired) => void;
+        /** Absent, no app hears a range of a conversation this receiver skips: each is dropped and counted. */
+        readonly onOrderingSkip?: (skip: ALInboundOrderingSkip) => void;
+        /** Absent, this receiver's app was handed nothing, as far as its lanes can tell. */
+        readonly appHandOvers?: ALSessionAppHandOvers;
     }
 }
 
@@ -131,6 +137,8 @@ function createBrowserWebSocketQueueBoxService(
         outboundSettlements: input.outboundSettlements,
         inboundDiagnostics: input.inboundDiagnostics,
         onResyncRequired: input.onResyncRequired,
+        onOrderingSkip: input.onOrderingSkip,
+        appHandOvers: input.appHandOvers,
         durableWorkOwnership: input.durableWorkOwnership,
         newConnectionRequestId: input.newConnectionRequestId,
         reconnect: {

@@ -22,6 +22,8 @@ import {
     type ALPublicationStageLimits
 } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
+import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
+import type { ALSessionAppHandOvers } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import {
     AL_ORDERED_TRACK_RATE_LIMITS,
     type ALOrderedTrackRateLimits
@@ -71,6 +73,8 @@ export interface CreateBrowserSessionCoreCompositionInput extends BrowserSession
     readonly sessionDeliveries: BrowserSessionDeliveries;
     /** Each connect's inbound runtimes hand their resynchronizations here. */
     readonly onResyncRequired: (resync: ALInboundResyncRequired, storage: ALStorageEventSink) => void;
+    readonly onOrderingSkip: (skip: ALInboundOrderingSkip) => void;
+    readonly appHandOvers: ALSessionAppHandOvers;
     readonly foundation: BrowserRuntimeFoundation;
     readonly state: BrowserStateComposition;
     readonly topicSubscriptions: RtcTopicSubscriptionReader;
@@ -114,6 +118,8 @@ export function createBrowserSessionCoreComposition(
         readOrderedTrackRateLimits: input.readOrderedTrackRateLimits,
         sessionDeliveries: input.sessionDeliveries,
         onResyncRequired: input.onResyncRequired,
+        onOrderingSkip: input.onOrderingSkip,
+        appHandOvers: input.appHandOvers,
         connectionRuntime: input.foundation.connectionRuntime,
         transportRuntime: input.foundation.transportRuntime,
         authRuntime: input.foundation.authRuntime,

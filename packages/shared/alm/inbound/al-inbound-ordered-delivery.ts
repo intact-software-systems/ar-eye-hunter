@@ -13,7 +13,7 @@ import {
 import { retryALInboundLostWrite } from './admission/retry-al-inbound-lost-write.ts';
 import { validateALInboundCommitBundle } from './admission/validate-al-inbound-commit-bundle.ts';
 import type { ALInboundBufferedReleaseReadDto, ALInboundCommitBundle } from './al-inbound-admission-store.ts';
-import { toALInboundMessageReference } from './al-inbound-canonical-message.ts';
+import { toALInboundMessageReference, type ALInboundMessageReference } from './al-inbound-canonical-message.ts';
 import type { ALInboundUnfinishedPredecessor } from './al-inbound-durable-effect-store.ts';
 import { resolveALInboundUndeliveredDisposition, shouldRetryALInboundDelivery } from './al-inbound-effect-intent.ts';
 import type { ALInboundMessageRuntime } from './al-inbound-message-runtime.ts';
@@ -28,8 +28,8 @@ import { readALInboundEffectFacts } from './prepare-al-inbound-commit-bundle.ts'
 import { resolveALInboundSignFailurePolicy } from './receipt-proof/is-al-inbound-recipient-receipt.ts';
 import { signALInboundReceiptControls } from './receipt-proof/sign-al-inbound-receipt-controls.ts';
 import { toALInboundDroppedSkipReason } from './session-conversation/al-inbound-ordering-skip.ts';
+import type { ALSessionAppHandOvers } from './session-conversation/al-session-app-hand-overs.ts';
 import type { ALInboundConversationLook } from './session-conversation/al-session-conversation-look.ts';
-import type { ALSessionHandedCopy } from './session-conversation/al-session-handed-copies.ts';
 import type { ALSessionDropped } from './session-conversation/compute-al-session-telling.ts';
 import {
     resolveALSessionReleaseEnd,
@@ -109,11 +109,9 @@ export namespace ALInboundOrderedDelivery {
             | 'orderingObserver'
         > {
         readonly signal: AbortSignal;
-        /** Told of a notice a completion stored, so the session's look tells it, and of a copy handed unrecorded. */
-        readonly conversationLook: Pick<
-            ALInboundConversationLook,
-            'noteNotice' | 'noteHandedUnrecorded' | 'isHandedUnrecorded'
-        >;
+        /** Told of a notice a completion stored, and of a handed copy whose rows ended unrecorded, so the look tells each. */
+        readonly conversationLook: Pick<ALInboundConversationLook, 'noteNotice'>;
+        readonly appHandOvers: ALSessionAppHandOvers;
     }
 
     export interface ReleaseInput {
@@ -252,8 +250,8 @@ export class ALInboundOrderedDelivery {
 
     /**
      * How a session's release ends its copy before handing it on (`resolveALSessionReleaseEnd`), or else its plan. An
-     * earlier claim may have handed the copy where this claim took over a lapsed one, or where this lane handed it and
-     * no delivery was recorded.
+     * earlier claim may have handed the copy where this claim took over a lapsed one, or where this tab handed it to its
+     * app (`ALSessionAppHandOvers`).
      */
     private async decideRelease(
         input: ALInboundOrderedDelivery.ReleaseInput,
@@ -264,8 +262,7 @@ export class ALInboundOrderedDelivery {
             ...input,
             claim: {
                 deliverableUntilMs: input.claim.deliverableUntilMs,
-                handedBefore: input.claim.recovered ||
-                    this.dependencies.conversationLook.isHandedUnrecorded(input.trackKey, message)
+                handedBefore: input.claim.recovered || this.dependencies.appHandOvers.isHanded(message)
             },
             orderingObserver: this.dependencies.orderingObserver,
             read
@@ -420,7 +417,7 @@ export class ALInboundOrderedDelivery {
             nowMs: this.dependencies.clock.nowMs()
         });
         if (!read) {
-            const handed = isALInboundHanded(outcome) ? { seq, message: toALInboundMessageReference(msg) } : undefined;
+            const handed = isALInboundHanded(outcome) ? toALInboundMessageReference(msg) : undefined;
             return await this.confirmCompletion(trackKey, seq, handed);
         }
         if (read.snapshot.msg.id.msgId !== msg.id.msgId || read.snapshot.msg.id.senderId !== msg.id.senderId) {
@@ -487,12 +484,12 @@ export class ALInboundOrderedDelivery {
     /**
      * A copy whose slot is gone completed if the progress passed it. A session's copy the app was handed whose rows
      * ended before the delivery could be recorded, as a handler slower than the copy's lifetime and its claim leaves
-     * it, is told unfinished by this lane's look, as only this lane knows it handed it.
+     * it, is told unfinished by the look, as only this tab knows it handed it.
      */
     private async confirmCompletion(
         trackKey: string,
         seq: number,
-        handed?: ALSessionHandedCopy
+        handed?: ALInboundMessageReference
     ): Promise<ALInboundOrderedDelivery.Completed> {
         const progress = await this.dependencies.admissionStore.readOrderedDelivery(
             trackKey,
@@ -503,7 +500,7 @@ export class ALInboundOrderedDelivery {
             return toALInboundCompleted(trackKey, progress.completedThrough);
         }
         if (handed !== undefined) {
-            this.dependencies.conversationLook.noteHandedUnrecorded(trackKey, handed);
+            this.dependencies.conversationLook.noteNotice(trackKey, handed);
         }
         throw new NonRetryableException('Inbound buffered message is missing without durable completion evidence');
     }

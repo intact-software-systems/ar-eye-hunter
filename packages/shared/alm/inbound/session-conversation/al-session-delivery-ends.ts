@@ -6,6 +6,7 @@ import { toALInboundMessageReference } from '../al-inbound-canonical-message.ts'
 import type { ALInboundMessageRuntime } from '../al-inbound-message-runtime.ts';
 import type { ALInboundOrderedDelivery } from '../al-inbound-ordered-delivery.ts';
 import type { ALPersistedInboundEffect } from '../al-inbound-work-entry.ts';
+import type { ALSessionAppHandOvers } from './al-session-app-hand-overs.ts';
 import type { ALInboundConversationLook } from './al-session-conversation-look.ts';
 import {
     resolveALSessionDeliveryEnd,
@@ -18,10 +19,8 @@ export namespace ALSessionDeliveryEnds {
     export interface Dependencies {
         readonly orderingObserver: ALOrderingObserver;
         readonly clock: ALInboundMessageRuntime.Clock;
-        readonly conversationLook: Pick<
-            ALInboundConversationLook,
-            'noteHandedUnrecorded' | 'isHandedUnrecorded' | 'noteDelivered'
-        >;
+        readonly conversationLook: Pick<ALInboundConversationLook, 'noteNotice' | 'noteDelivered'>;
+        readonly appHandOvers: ALSessionAppHandOvers;
     }
 
     /** A local delivery's copy under its claim: the message and its plan, its row, and whether the claim took over. */
@@ -34,8 +33,8 @@ export namespace ALSessionDeliveryEnds {
 }
 
 /**
- * At a session, how an ordered copy's local delivery ends in its place (`resolveALSessionDeliveryEnd`), and the copies
- * its lane handed to the app with no delivery recorded; elsewhere every copy is handed on as planned.
+ * At a session, how an ordered copy's local delivery ends in its place (`resolveALSessionDeliveryEnd`), judged by
+ * whether this tab handed it to its app (`ALSessionAppHandOvers`); elsewhere every copy is handed on as planned.
  */
 export class ALSessionDeliveryEnds {
     private readonly dependencies: ALSessionDeliveryEnds.Dependencies;
@@ -49,10 +48,7 @@ export class ALSessionDeliveryEnds {
         if (this.dependencies.orderingObserver !== 'addressed' || trackKey === undefined) {
             return undefined;
         }
-        const handedHere = this.dependencies.conversationLook.isHandedUnrecorded(
-            trackKey,
-            toALInboundMessageReference(copy.msg)
-        );
+        const handedHere = this.dependencies.appHandOvers.isHanded(toALInboundMessageReference(copy.msg));
         return resolveALSessionDeliveryEnd({
             nowMs: this.dependencies.clock.nowMs(),
             deliverableUntilMs: copy.effect.deliverableUntilMs,
@@ -64,25 +60,20 @@ export class ALSessionDeliveryEnds {
 
     /**
      * How the claim of a copy the app was handed ended. With no delivery recorded -- the handler failed or asked for it
-     * again, or every completion write was lost -- no row can say it was handed, so the lane notes it
-     * (`ALSessionHandedCopies`); a completion at a position drops every copy it passed.
+     * again, or every completion write was lost -- the look is told of it, so it tells the copy once its rows are gone.
      */
     noteAnswered(
         msg: ALMessage,
         completion: ALInboundOrderedDelivery.Completion
     ): ALInboundOrderedDelivery.Completion {
         const trackKey = toALOrderingTrackKey(msg);
-        const seq = msg.ordering?.seq;
         if (completion !== 'retry') {
             if (completion.position !== undefined) {
                 this.dependencies.conversationLook.noteDelivered(completion.position);
             }
         }
-        else if (trackKey !== undefined && seq !== undefined) {
-            this.dependencies.conversationLook.noteHandedUnrecorded(trackKey, {
-                seq,
-                message: toALInboundMessageReference(msg)
-            });
+        else if (trackKey !== undefined) {
+            this.dependencies.conversationLook.noteNotice(trackKey, toALInboundMessageReference(msg));
         }
         return completion;
     }
