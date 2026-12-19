@@ -51,3 +51,28 @@ works immediately after release. Chromium also exposed a test that
 pressed Clear after the first stroke enabled that button. The test
 now directs the second arrow key to the canvas. All 18 paper checks
 passed on WebKit and touch and desktop Chromium.
+
+## 2 · A way past the car
+
+The parked car covered 55.5% of the first frame in the repeat flight
+test. The new entry view shows the bridge, both wings and the ground
+beside the car. The same red-pixel measure fell to 4.7% on both entries.
+The player can still Drive. The camera changes, the world stays put.
+
+| After landing and entering Play | Home and back | At the water |
+| --- | --- | --- |
+| ![Both wings and bridge](after-flight.jpg) | ![Path past the car](return.jpg) | ![Whale and player](whale.jpg) |
+
+The first fix worked for a centred car. Independent review found that
+parking two metres to one side put a corner beyond the screen, and the
+avatar hid the whale. A second test caught a clipped wing. The entry
+camera now checks all eight corners including fitted parts, looks down
+past the player and yields to walls even if that crops the view.
+Walking out of reach, boarding or changing camera ends this framing.
+Small vehicles that fit already keep their usual view.
+
+[Projection tests](../../../../../packages/tests/fjordfall/play/arrival-view.test.ts)
+and the other play tests passed (478 total), as did the two WebKit
+journeys. Compare the original [return](../day/35-returned.jpg) and
+[whale](../day/18-whale.jpg). The full shared rescue return and
+separate cabin controls are still to come.

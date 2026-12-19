@@ -4,6 +4,7 @@ import { Participant, step } from '../participant.ts';
 import { moveTransports } from '../physics/move-transports.ts';
 import { type PlayFrame, type PlayInput, type TickInput } from '../solo-play.ts';
 import type { Steering } from '../swimming/swimmer-view.ts';
+import { frameParkedRide } from '../travel/participant-camera.ts';
 import { watchRelease } from './creation-release.ts';
 import { frames } from './frames.ts';
 import { moveCompanion } from './move-companion.ts';
@@ -18,7 +19,12 @@ export function simulate(session: SimulationState, { elapsedSeconds, inputs, sol
     session.cues = [];
     const soloSandbox = !!solo && !session.access && !session.game;
     const soloFreePlay = soloSandbox && !session.previewId && !session.previewMode && !session.challenge;
+    const arriving = soloFreePlay && !session.players.size;
     let { everyone, players } = roster(session, inputs);
+    if (arriving && players.length && !session.machineTrial) {
+        const player = players[0];
+        frameParkedRide(player, session.space(player));
+    }
     if (!session.tick) {
         watchRelease(session);
     }

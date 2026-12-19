@@ -75,6 +75,7 @@ export class Participant {
     impulse = 0;
     gravity = 9.81;
     teleportUntil = 0;
+    arrivalRide?: PlayObject;
     thirdPerson = false;
     mounted = false;
     driver: PlayObject | undefined;
@@ -107,6 +108,7 @@ export class Participant {
             this.aspect = input.aspect;
         }
         if (input.camera) {
+            this.arrivalRide = undefined;
             if (this.driver?.mount && this.thirdPerson) {
                 this.thirdPerson = false;
                 this.mounted = true;
@@ -284,6 +286,7 @@ export class Participant {
         }
         this.vehicle.cancelTransform();
         this.driver = target;
+        this.arrivalRide = undefined;
         this.thirdPerson = !!target.item.abilities;
         this.yaw = target.driveYaw(target.box.yaw);
         this.pitch = 0;
@@ -298,6 +301,10 @@ export class Participant {
         this.promptTarget = this.spectating || this.held || this.driver
             ? undefined
             : nearestInteraction(this.eyes, this, space);
+        if (this.arrivalRide && this.promptTarget !== this.arrivalRide) {
+            this.arrivalRide = undefined;
+            this.thirdPerson = false;
+        }
         return {
             camera: participantCamera(this, space, tick),
             occupied: this.driver?.item.id,

@@ -3,18 +3,84 @@ import {
     Quaternion,
     Vector3
 } from 'three';
-import { gardenPath } from './garden-path.ts';
 
 import { BLOCK_SIZE } from '../../drawing/extrusion.ts';
 import { samplePartPose } from '../../parts/follow-turns.ts';
+import { nearestInteraction } from '../nearest-interaction.ts';
 import { step, type Participant } from '../participant.ts';
 import type { PlaySpace } from '../physics/play-space.ts';
 import type { PlayObject } from '../play-object.ts';
 import type { PlayFrame } from '../solo-play.ts';
-import { eyeHeight, verticalFovDegrees } from '../visibility.ts';
+import {
+    axes,
+    corners,
+    eyeHeight,
+    frustum,
+    verticalFovDegrees
+} from '../visibility.ts';
 import { computeChaseOffset } from './compute-chase-offset.ts';
 
+import { gardenPath } from './garden-path.ts';
+
 export const walkingDistance = 4;
+
+function rideCorners(player: Participant, ride: PlayObject) {
+    const size = ride.travelSize;
+    const bounds = size ? { ...ride.bounds, ...size, y: size.height / 2 } : ride.bounds;
+    return corners(axes(ride, bounds, player.eyes), ride.box.yaw);
+}
+
+export function frameParkedRide(player: Participant, space: PlaySpace) {
+    if (player.thirdPerson) {
+        return;
+    }
+    const ride = nearestInteraction(player.eyes, player, space);
+    if (!ride?.item.abilities?.enabled.includes('Drive')) {
+        return;
+    }
+    const points = rideCorners(player, ride);
+    if (frustum(player).some((plane) => points.some((point) => plane(point) < 0))) {
+        player.arrivalRide = ride;
+        player.thirdPerson = true;
+    }
+}
+
+// Retreat along the sight line until even the near corners clear all four screen edges.
+function parkedCamera(player: Participant, ride: PlayObject, space: PlaySpace) {
+    const origin = player.eyes;
+    const { yaw, aspect } = player;
+    const pitch = Math.max(-1.3, Math.min(.8, player.pitch - .68));
+    const points = rideCorners(player, ride);
+    const inverse = new Quaternion().setFromEuler(new Euler(pitch, yaw, 0, 'YXZ')).invert();
+    const vertical = .85 * Math.tan(verticalFovDegrees * Math.PI / 360);
+    const horizontal = vertical * Math.max(.25, aspect);
+    let distance = walkingDistance;
+    for (const point of points) {
+        const { x, y, z } = new Vector3(point.x, point.y, point.z).applyQuaternion(inverse);
+        distance = Math.max(distance, z + Math.abs(x) / horizontal, z + Math.abs(y) / vertical);
+    }
+    const slope = -Math.tan(pitch);
+    const offset = computeChaseOffset({
+        origin,
+        yaw,
+        slope,
+        distance: distance * Math.cos(pitch),
+        subject: undefined,
+        objects: space.objects,
+        terrain: space.terrain,
+        continuous: true
+    });
+    if (offset < .75) {
+        return { ...origin, yaw, pitch: player.pitch };
+    }
+    return {
+        x: origin.x + Math.sin(yaw) * offset,
+        z: origin.z + Math.cos(yaw) * offset,
+        y: origin.y + slope * offset,
+        pitch,
+        yaw
+    };
+}
 
 function chaseDistance(player: Participant) {
     if (!player.thirdPerson) {
@@ -44,6 +110,9 @@ export function participantCamera(player: Participant, space: PlaySpace, tick: n
     const { x, z } = player.driver?.box ?? player.pedestrian;
     if (gardenPath(player, space)) {
         return { x, z, y: 4 - player.eyes.y, yaw: player.yaw, pitch: -player.pitch, roll: Math.PI };
+    }
+    if (player.arrivalRide) {
+        return parkedCamera(player, player.arrivalRide, space);
     }
     const riding = player.driver?.item.abilities?.rideable;
     const y = player.driver && riding
