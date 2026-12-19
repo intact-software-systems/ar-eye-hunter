@@ -1,10 +1,17 @@
+import { isBlackBoxControlProductionHardeningEnabled } from '@shared-server/http/black-box-control-production-env.ts';
 import { DEFAULT_SERVER_SHUTDOWN_DEADLINE_MS } from '@shared-server/process/default-server-shutdown-deadline-ms.ts';
 import { RALLAR_BLACK_BOX_CONTROL_MAX_FRAME_BYTES } from '@shared-test/rallar-bb-test/control-protocol.ts';
 import type { ControlRunSnapshotBounds } from '@shared-test/rallar-bb-test/control-snapshots.ts';
 
+import {
+    DEFAULT_CONTROL_ARTIFACT_RECORDER_CONFIG,
+    type ControlArtifactRecorderConfig
+} from './control-artifact-recorder.ts';
+
 export type BlackBoxControlEnvironment = Readonly<Record<string, string | undefined>>;
 
 export interface BlackBoxControlServerConfiguration {
+    readonly artifactRecorder: ControlArtifactRecorderConfig;
     readonly allowedOrigins: readonly string[];
     readonly requireTls: boolean;
     readonly requireRunToken: boolean;
@@ -68,8 +75,16 @@ export function readBlackBoxControlServerConfiguration(
     environment: BlackBoxControlEnvironment
 ): BlackBoxControlServerConfiguration {
     const allowedCommandKinds = readEnvironmentList(environment, 'RALLAR_BLACK_BOX_ALLOWED_COMMANDS');
+    const storageDir = readEnvironmentString(environment, 'RALLAR_BLACK_BOX_STORAGE_DIR');
+    const isolatedSignaling = storageDir && readEnvironmentString(environment, 'RALLAR_BLACK_BOX_SIGNALING_SCHEDULE') &&
+        readEnvironmentBoolean(environment, 'RALLAR_BLACK_BOX_REQUIRE_FRESH_POSTGRES_API') &&
+        !isBlackBoxControlProductionHardeningEnabled(environment);
     return {
         ...readAccessConfiguration(environment),
+        // The coordinated 75-agent native trace exceeded the 160 MiB queue by 105 MiB before a flush.
+        artifactRecorder: isolatedSignaling
+            ? { ...DEFAULT_CONTROL_ARTIFACT_RECORDER_CONFIG, maxPendingBytes: 512 * 1024 * 1024 }
+            : DEFAULT_CONTROL_ARTIFACT_RECORDER_CONFIG,
         maxRequestBytes: readEnvironmentNumber(
             environment,
             'RALLAR_BLACK_BOX_MAX_REQUEST_BYTES',
@@ -86,7 +101,7 @@ export function readBlackBoxControlServerConfiguration(
         httpAllowedOrigins: readEnvironmentList(environment, 'RALLAR_BLACK_BOX_HTTP_ALLOWED_ORIGINS'),
         wsAllowedHosts: readEnvironmentList(environment, 'RALLAR_BLACK_BOX_WS_ALLOWED_HOSTS'),
         wsAllowedOrigins: readEnvironmentList(environment, 'RALLAR_BLACK_BOX_WS_ALLOWED_ORIGINS'),
-        storageDir: readEnvironmentString(environment, 'RALLAR_BLACK_BOX_STORAGE_DIR'),
+        storageDir,
         retentionMaxRuns: readEnvironmentNumber(
             environment,
             'RALLAR_BLACK_BOX_RETENTION_MAX_RUNS',

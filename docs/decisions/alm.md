@@ -80,7 +80,7 @@ sentence, or the question); its status.
 - [D22](alm/d1-d476.md#d22): `receiver` becomes a fourth `ALAckAlgo` value, distinct from `hop`, so the conformance matrix row closes … Status: In force.
 - [D23](alm/d1-d476.md#d23): Broadcast-ACK aggregation state lives in memory for `live-only` channels and durably through AppInbox for … Status: In force.
 - [D24](alm/d1-d476.md#d24): WS `seq` and `orderingKey` are client-assigned, not server-issued (2026-09-23). Status: In force; amended by D150.
-- [D25](alm/d1-d476.md#d25): Missing-recipient retry goes through the relay tree, narrowed by the frozen audience, rather than … Status: In force.
+- [D25](alm/d1-d476.md#d25): Missing-recipient retry goes through the relay tree, narrowed by the frozen audience, rather than … Status: In force; amended by D1118.
 - [D26](alm/d1-d476.md#d26): The frozen audience is pinned on the existing `GroupSnapshot.group.snapshotVersion`, not a separate audience … Status: In force.
 - [D27](alm/d1-d476.md#d27): A replacement's admission settles its superseded predecessor synchronously, in the same commit, in S2a — … Status: In force.
 - [D28](alm/d1-d476.md#d28): Hosted lifecycle recipes observe receipts on the receiver, where they are local, and correlate afterwards. Status: In force.
@@ -574,7 +574,7 @@ sentence, or the question); its status.
 - [D516](alm/d477-d681.md#d516): S3-R5, relay and application permission. Status: In force.
 - [D517](alm/d477-d681.md#d517): S3-R6, a granted topic at a peer. Status: In force; amended by D951; confirmed by D1066.
 - [D518](alm/d477-d681.md#d518): S3-R7, the RTC audience and its receipt. Status: In force; amended by D1067; confirmed by D1066.
-- [D519](alm/d477-d681.md#d519): S3-R8, fallback and repair under role churn. Status: In force; confirmed by D1066.
+- [D519](alm/d477-d681.md#d519): S3-R8, fallback and repair under role churn. Status: In force; amended by D1118; confirmed by D1066.
 - [D520](alm/d477-d681.md#d520): S3-R9, confidentiality. Status: In force.
 - [D521](alm/d477-d681.md#d521): S3-R10, the proof. Status: In force; confirmed by D1066.
 - [D522](alm/d477-d681.md#d522): S3-R11, where it lives. Status: In force.
@@ -645,7 +645,7 @@ sentence, or the question); its status.
 - [D587](alm/d477-d681.md#d587): S8-R6, the relay. Status: In force.
 - [D588](alm/d477-d681.md#d588): S8-R7, the failure vocabulary at the origin. Status: In force.
 - [D589](alm/d477-d681.md#d589): S8-R8, the cutover. Status: In force.
-- [D590](alm/d477-d681.md#d590): S8-R9, standing questions kept out. Status: In force.
+- [D590](alm/d477-d681.md#d590): S8-R9, standing questions kept out. Status: In force; amended by D1118.
 - [D591](alm/d477-d681.md#d591): S8-R10, proof and measurement. Status: In force.
 - [D592](alm/d477-d681.md#d592): S8-R11, budgets. Status: In force.
 - [D593](alm/d477-d681.md#d593): S8-R12, the landing. Status: In force.
@@ -1168,7 +1168,8 @@ sentence, or the question); its status.
 - [D1114](alm/d962-onwards.md#d1114): How should the application pool limit long PostgreSQL statements? Status: In force; amended by D1115.
 - [D1115](alm/d962-onwards.md#d1115): What happens when a PostgreSQL renewal statement times out? Status: In force.
 - [D1117](alm/d962-onwards.md#d1117): How should the ALM work loop keep the claims it still holds, so that a handler or a batch held past the 10 s lease is not run again? Status: In force.
-- [D1118](alm/d962-onwards.md#d1118): Immediate events and paced values share one live path. Status: In force.
-- [D1119](alm/d962-onwards.md#d1119): WebSocket ownership and authorization outside live delivery. Status: In force.
-- [D1120](alm/d962-onwards.md#d1120): Replica transport selection and trust. Status: In force.
-- [D1121](alm/d962-onwards.md#d1121): Live delivery qualification and clean replacement. Status: In force.
+- [D1118](alm/d962-onwards.md#d1118): Should the RTC repair target check apply to every frozen room send, so a repair never widens an ordinary send's frozen audience, nor sends a hop-receipted sequence to a hop whose subtree holds none of it; and should a first send over a layout that cannot place a recipient go only to the audience? Status: In force.
+- [D1121](alm/d962-onwards.md#d1121): Immediate events and paced values share one live path. Status: In force.
+- [D1122](alm/d962-onwards.md#d1122): WebSocket ownership and authorization outside live delivery. Status: In force.
+- [D1123](alm/d962-onwards.md#d1123): Replica transport selection and trust. Status: In force.
+- [D1124](alm/d962-onwards.md#d1124): Live delivery qualification and clean replacement. Status: In force.

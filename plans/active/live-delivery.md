@@ -6,14 +6,20 @@ until the next tick. Both use the same delivery code once a value is released. N
 wait for a worker, a session lookup or a reconnect.
 
 This is a design for implementation. It changes no running service, API, schema or default.
-The binding decisions cover [delivery](../../docs/decisions/alm/d962-onwards.md#d1118),
-[ownership](../../docs/decisions/alm/d962-onwards.md#d1119),
-[replica transport](../../docs/decisions/alm/d962-onwards.md#d1120) and
-[qualification](../../docs/decisions/alm/d962-onwards.md#d1121).
+The binding decisions cover [delivery](../../docs/decisions/alm/d962-onwards.md#d1121),
+[ownership](../../docs/decisions/alm/d962-onwards.md#d1122),
+[replica transport](../../docs/decisions/alm/d962-onwards.md#d1123) and
+[qualification](../../docs/decisions/alm/d962-onwards.md#d1124).
 The PR records delivery progress. [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194)
 holds the investigation. [PR #1208](https://github.com/intact-software-systems/ar-eye-hunter/pull/1208)
 contains the diagnostic work. Reproduce measurements with those instruments present on both
 sides of a comparison. This plan does not depend on merging that PR to review the design.
+
+**Scope.** Ruled on 2026-12-19: this is its own track after ALM 1.0. It changes none of the exit
+criteria in [the readiness plan](alm-v1-production-readiness.md). Until a slice here lands, an RTC
+signal that expires in the server's queue under load stays a stated limit of 1.0. Each slice that
+ships adds its own rows to the carrier matrix, its cells to the conformance lane and its entries
+to the limits page and the developer guide.
 
 ## Why change this path
 
@@ -48,14 +54,14 @@ means from the retained API journals for the failed and passing repeat in
 [the investigation](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194#issuecomment-7865774100).
 These measurements cover signaling of all three kinds. They are neither ICE-only nor hosted.
 
-| Measurement | Failure | Passing repeat |
-| --- | ---: | ---: |
-| Queue age at dequeue, excluding unclaimed messages | 9,452 ms | 3,835 ms |
-| Local relay, including the post-write check | 311.1 ms | 84.6 ms |
-| Local generation check alone | 309.1 ms | 84.1 ms |
-| Cross-replica publisher relay | 178.3 ms | 75.0 ms |
-| Unclaimed expiries | 301 | 0 |
-| Mean excess timer interval on A / B / C | 162 / 151 / 75 ms | 7 / 7 / 10 ms |
+| Measurement                                        |           Failure | Passing repeat |
+| -------------------------------------------------- | ----------------: | -------------: |
+| Queue age at dequeue, excluding unclaimed messages |          9,452 ms |       3,835 ms |
+| Local relay, including the post-write check        |          311.1 ms |        84.6 ms |
+| Local generation check alone                       |          309.1 ms |        84.1 ms |
+| Cross-replica publisher relay                      |          178.3 ms |        75.0 ms |
+| Unclaimed expiries                                 |               301 |              0 |
+| Mean excess timer interval on A / B / C            | 162 / 151 / 75 ms |  7 / 7 / 10 ms |
 
 All 211 local and 569 remote relay records in the failure reported one query each. Local socket
 work averaged 2.1 ms. Remote publication averaged 177.4 ms. These are application durations,
@@ -73,9 +79,9 @@ lost ten logins at the browser deadline before RTC. Keep login capacity separate
 
 ## Application contract
 
-| Choice | What happens |
-| --- | --- |
-| Immediate event | Each event has independent meaning. Attempt it now or terminate locally. Never replace one ICE candidate with another. |
+| Choice             | What happens                                                                                                                                                                                                                                          |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Immediate event    | Each event has independent meaning. Attempt it now or terminate locally. Never replace one ICE candidate with another.                                                                                                                                |
 | Paced latest value | Keep the [existing live channel](../../examples/room-live-channel/README.md) cadence, per-stream identity, retention, supersedence, cancellation, expiry and drain budgets. Only the sender stages values. At release, use the same one-attempt path. |
 
 Expose explicit mode selection through existing Rallar channel APIs. Preserve existing paced
@@ -85,15 +91,24 @@ same rules independently at ingress and receipt. Reject conflicting guarantees s
 durable delivery, ordered tracks, outbox fan-out or authoritative mutations before attempting.
 Retain ordinary commands, notifications and durable ALM paths for their independent purposes.
 
-An immediate send returns synchronously. Suggested result names describe semantics, pending
-the fit check against existing ALM result types.
+An immediate send produces its local result without waiting for a queue, a worker, readiness or
+any answer from the network. Ruled on 2026-12-19: an immediate RTC room send stays signed, as
+every ordinary RTC room send is since #1005, and signing in the browser is asynchronous
+(`packages/shared/signature/ecdsa-p256-signature.ts`). So the send returns a promise on both
+carriers, as every send does today (`packages/shared-web/browser/messages/browser-rallar-message-sender.ts`).
+Over WebSocket it is decided in the calling turn. Over RTC it settles when the signed copy is
+handed to the data channel. Nothing else may sit between the call and that hand-over.
 
-| Local result | Meaning |
-| --- | --- |
-| `accepted` | Local carrier accepted this attempt. Neither server admission nor peer receipt is implied. |
-| `dropped` | No usable route, uncertain authority or exhausted capacity. |
-| `expired` | Original deadline already passed. |
-| `rejected` | Invalid envelope, denied scope or topic, incompatible policy or size violation. |
+Suggested result names describe semantics. Slice 2 starts with the fit check against the existing
+send results and handle. One vocabulary is kept; the maintainer is asked before a new public name
+is added (see "Still to be asked").
+
+| Local result | Meaning                                                                                    |
+| ------------ | ------------------------------------------------------------------------------------------ |
+| `accepted`   | Local carrier accepted this attempt. Neither server admission nor peer receipt is implied. |
+| `dropped`    | No usable route, uncertain authority or exhausted capacity.                                |
+| `expired`    | Original deadline already passed.                                                          |
+| `rejected`   | Invalid envelope, denied scope or topic, incompatible policy or size violation.            |
 
 A downstream drop is counted at its owner. Never send a delivery receipt, retry a failed
 attempt, wait for readiness, ask for retransmission or silently redirect to a queue.
@@ -102,7 +117,10 @@ ID and original deadline across hops. No ordering guarantee. Deliver in arrival 
 waiting for gaps. Use the existing [live ID rules](../../docs/decisions/alm/d852-d961.md#d902)
 where applicable. Scope bounded in-memory markers by authenticated sender and message identity
 within the correct tenant and recipient domain. Reject conflicting reuse. Suppress duplicates
-within the retained window. Do not promise exactly-once delivery across restarts.
+within the retained window. Do not promise exactly-once delivery across restarts. In the browser
+the retained window is the per-tab at-most-once record that
+the ordered delivery plan adds in #1195 (`AtMostOnceRuns`, used by
+`BrowserMessageHandOvers`): reuse it once it is on `main`, and add no second record.
 
 Invoke the registered callback directly after validation. Reserve capacity before invoking,
 handle synchronous throws and observe asynchronous rejection without awaiting completion.
@@ -132,17 +150,17 @@ sent twice. Refuse subsequent writes under pressure and discard expired frames o
 
 ## Who owns what
 
-| Owner | Responsibility and reuse boundary |
-| --- | --- |
-| `packages/shared` ALM and contracts | One policy decision and outcome vocabulary. Reuse envelope validation, topic policy, limits, identity and expiry. No database or replica technology in this layer. |
-| Shared WS and RTC carriers | Implement immediate admission using existing transport primitives. Expose availability, capacity and size. Keep RTC negotiation separate from generic routing. |
-| `packages/shared-web` | Expose the modes in the existing facade, reuse the sender's publication machinery and endpoint authority, invoke application handlers. |
-| Rallar Server connection lifecycle in `packages/shared-server` | Own socket generations, handover, revocation of ownership and reconciliation. Reuse existing session and topology lifecycle owners. |
-| Rallar Server authorization | Project authoritative group membership, grants and revocations into scoped, versioned views. No transport selection. |
-| Rallar Server live routing | Validate in-memory eligibility, choose local targets or group by replica and submit once. No lease management or independent permission cache. |
-| Rallar Server replica transport | General capability for authenticated peers, discovery, link health, bounded send and receive. No ICE, application or membership logic. Live delivery is its first consumer. |
-| `apps/api-v1` | Decode configuration and compose existing Bun, database, lifecycle and transport adapters. Keep business policy in shared libraries. |
-| `packages/shared-test` | Own reusable fixtures, distributed observations and comparative reports. The black-box app runs and presents them. |
+| Owner                                                          | Responsibility and reuse boundary                                                                                                                                           |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/shared` ALM and contracts                            | One policy decision and outcome vocabulary. Reuse envelope validation, topic policy, limits, identity and expiry. No database or replica technology in this layer.          |
+| Shared WS and RTC carriers                                     | Implement immediate admission using existing transport primitives. Expose availability, capacity and size. Keep RTC negotiation separate from generic routing.              |
+| `packages/shared-web`                                          | Expose the modes in the existing facade, reuse the sender's publication machinery and endpoint authority, invoke application handlers.                                      |
+| Rallar Server connection lifecycle in `packages/shared-server` | Own socket generations, handover, revocation of ownership and reconciliation. Reuse existing session and topology lifecycle owners.                                         |
+| Rallar Server authorization                                    | Project authoritative group membership, grants and revocations into scoped, versioned views. No transport selection.                                                        |
+| Rallar Server live routing                                     | Validate in-memory eligibility, choose local targets or group by replica and submit once. No lease management or independent permission cache.                              |
+| Rallar Server replica transport                                | General capability for authenticated peers, discovery, link health, bounded send and receive. No ICE, application or membership logic. Live delivery is its first consumer. |
+| `apps/api-v1`                                                  | Decode configuration and compose existing Bun, database, lifecycle and transport adapters. Keep business policy in shared libraries.                                        |
+| `packages/shared-test`                                         | Own reusable fixtures, distributed observations and comparative reports. The black-box app runs and presents them.                                                          |
 
 Use existing libraries first. No new package, alternate protocol stack or second implementation
 of the same policy. Extract shared synchronous decisions from current admission owners where
@@ -170,7 +188,10 @@ receipt and fan-out. Keep a cheap final local generation and eligibility check a
    local fail-closed deadline checked even on resume from a stalled process, and authoritative
    expiry with the existing safety margin before takeover. If these cannot be established, keep
    the successor inactive. A missed heartbeat, elapsed local guess or disconnected link is
-   insufficient. Address the potential 120-second reconnect delay separately.
+   insufficient. The reconnect delay this rule can cause is not left open: slice 1 measures the
+   longest time a browser that reconnects to another replica waits for its route, with the old
+   owner reachable, paused and gone, and the maintainer rules the bound before fencing replaces
+   today's behavior (see "Still to be asked").
 4. **Delivery.** Stamp the intended generation and scope before routing. A stale route can only
    drop. The destination verifies active ownership, authorization and deadline again. Never
    broadcast on a cache miss or redirect a frame to a replacement session.
@@ -196,11 +217,11 @@ Use a global default and a capability-specific override. Proposed configuration 
 the existing API configuration owner. This table specifies behavior, not working environment
 variables in the current release.
 
-| Configuration | Effect |
-| --- | --- |
+| Configuration                              | Effect                                                                                                                               |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `RALLAR_REPLICA_TRANSPORT=postgres-notify` | Example global choice for capabilities inheriting the cluster default. Existing unrelated services keep their independent contracts. |
-| `RALLAR_LIVE_TRANSPORT=bun-ws` or absent | Built-in live override. Immediate and released paced traffic use Bun links, even when the global default is PostgreSQL. |
-| `RALLAR_LIVE_TRANSPORT=postgres-notify` | Explicit exception allowing one remote notification publication. No local database work or ownership lookup. |
+| `RALLAR_LIVE_TRANSPORT=bun-ws` or absent   | Built-in live override. Immediate and released paced traffic use Bun links, even when the global default is PostgreSQL.              |
+| `RALLAR_LIVE_TRANSPORT=postgres-notify`    | Explicit exception allowing one remote notification publication. No local database work or ownership lookup.                         |
 
 Resolve once at startup. Reject unknown values, unusable identities, unsafe endpoints and
 inconsistent peer capabilities. Expose the effective choice without secrets. All participants
@@ -240,9 +261,49 @@ cannot hide a pending queue. No waiting for a slot, retry or automatic carrier c
 acceptance and later publication failure are different observations. If the adapter cannot
 meet this contract, block its qualification and resolve the discrepancy explicitly.
 
+## Ruled on review, and still to be asked
+
+Ruled by the maintainer on 2026-12-19, in a review of this plan. The answers are quoted in
+[D1121](../../docs/decisions/alm/d962-onwards.md#d1121) and
+[D1124](../../docs/decisions/alm/d962-onwards.md#d1124).
+
+| Question                                                                   | Answer                                               |
+| -------------------------------------------------------------------------- | ---------------------------------------------------- |
+| An immediate send over RTC: signed, and then not synchronous, or unsigned? | "Keep signing, result a moment later (Recommended)". |
+| Is immediate live delivery part of ALM 1.0?                                | "After 1.0, own track (Recommended)".                |
+
+Still to be asked, each when its slice has the evidence:
+
+1. Slice 1: the longest reconnect delay fencing may cause, from the measured cases.
+2. Slice 2: the public result names, after the fit check against the existing send results.
+3. Slice 3: whether the replica lease may carry an internal address and incarnation. If that adds
+   or widens a database write, it is put as the mutation doctrine requires, before any code.
+
+## Where this meets other work
+
+- **#1195, ordered delivery in the browser.** It rewrites the browser send path
+  (`packages/shared-web/browser/messages/browser-rallar-message-dispatch.ts`) and adds the
+  at-most-once record. Slice 2 touches the same files and starts after #1195 is on `main`.
+  Slice 1 is server-side and does not wait for it.
+- **The sender's slow resend** (branch `claude/alm-sender-resend`). The ALM work loop runs its
+  claims one at a time (`packages/shared/alm/work/al-work-loop.ts`), which is the same shape as the
+  signaling worker here. Slice 1's baseline says whether one cause serves both.
+- **The lane.** A page that sends only unstored, unordered traffic must make no admission-store
+  operation; the `volatile-default` cell checks it. Immediate delivery keeps that cell green.
+- **Decision numbers.** D1118 is #1207's, D1119 #1204's and D1120 #1195's. This plan holds D1121
+  to D1124.
+
 ## First two implementation slices
 
 ### 1. Prove single ownership without a per-message read
+
+**Baseline first, no product change.** Today the relay writes to the local socket and then awaits
+the currentness read, and awaits the publication for a recipient elsewhere
+(`install-rtc-signaling-ws-topic.ts`, `relayRtcSignalingMessage`). Record, on three API processes
+with PostgreSQL, how long the worker is held per signal and how queue age follows from it. Then
+measure the same schedule with the worker's concurrency bounded above one, as an experiment that
+is not merged. The result does not reopen the decisions. It says how much of the queue age is the
+serial wait, and it is the comparison the replacement has to beat.
 
 Start with the [stale-socket regression](../../packages/tests/shared-server/rallar-system/communication/rtc-signaling-cluster-delivery.test.ts),
 the [authorized socket registry](../../apps/api-v1/src/runtime/rtc-topology/authorised-ws-connection-registry.ts)
@@ -259,7 +320,14 @@ Prove no overlapping active owners, no send to an obsolete socket after fencing,
 receipt, no database lookup during resolution and eventual recovery after reconciliation.
 Count drops while uncertain. Stop if safe expiry or authority freshness cannot be established.
 
-### 2. Prove immediate WebSocket unicast with ICE
+Done when the baseline is recorded, the properties above hold in tests that fail without the
+view, the reconnect delay is measured in the three cases and its bound is ruled, and the
+medium-scale PostgreSQL gate and topology replay pass unweakened.
+
+### 2. Prove immediate WebSocket unicast with ICE on one replica
+
+Starts after #1195 is on `main`. First the fit check of result names and handle, and the
+question it leads to.
 
 Trace one candidate from the [browser signaling adapter](../../packages/shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts)
 through [WS ingress](../../packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts)
@@ -268,15 +336,23 @@ that a blocked worker delays the old path, then prove the replacement submits be
 originating callback yields at each hop. Guard against hidden enqueue, async authorizer waits,
 retry timers and SQL. Include one application-defined event to prevent an ICE-only shortcut.
 
-Prove local and cross-replica receipt using the shared transport contract, Bun links first
-and explicit PostgreSQL publication separately. Exercise unknown ownership, expiry, invalid
-scope, duplicate IDs, unauthorized topics, oversize envelopes, failed links, slow consumers,
-full buffers and thrown or rejected callbacks. A rejected send must produce zero later attempts.
-Test the composed browser and API, including the actual RTC state machine accepting a candidate.
-Keep protocol-required pending ICE handling for remote descriptions separate from ALM scheduling.
-Preserve offer and answer behavior until loss and renegotiation evidence supports changing it.
+Sender and recipient are on the same replica in this slice. A recipient owned by another replica
+is dropped and counted until slice 3. Nothing falls back to the old path for it. Exercise unknown
+ownership, expiry, invalid scope, duplicate IDs, unauthorized topics, oversize envelopes, slow
+consumers, full buffers and thrown or rejected callbacks. A rejected send must produce zero later
+attempts. Test the composed browser and API, including the actual RTC state machine accepting a
+candidate. Keep protocol-required pending ICE handling for remote descriptions separate from ALM
+scheduling. Preserve offer and answer behavior until loss and renegotiation evidence supports
+changing it.
 
-For both slices use strict red/green tests for fixes, observed baselines for new behavior,
+Because a cross-replica recipient is dropped until slice 3, slice 2 is proven and measured but
+does not replace the production signaling path on a cluster. The replacement happens in slice 3.
+
+Done when the paired 75-agent local run on one replica shows zero expired unclaimed immediate
+messages and zero database operations on the path, and the public API snapshot, the browser
+bundle check and the new lane cell are in the same change.
+
+For every slice use strict red/green tests for fixes, observed baselines for new behavior,
 independent review and focused package tests and type checks before broad gates. Run the
 unweakened API medium-scale PostgreSQL gate for server changes, topology replay for lifecycle
 changes and the repository state-write comparison if mutation concurrency changes. Distinguish
@@ -285,20 +361,24 @@ for these experiments.
 
 ## Roadmap and qualification
 
-Beyond the first two slices the outcomes are shared paced release, bounded multicast and
-room fan-out, authorized direct RTC, independently proven offer and answer recovery, and
-operational qualification. Demonstrate the same contract in a non-RTC application. Preserve
+Slice 3 is the replica transport and the cross-replica handoff: authenticated Bun links first,
+explicit PostgreSQL publication separately, with failed links and peer identity faults exercised,
+and with it the direct replacement of the production signaling path. It is kept apart from slice
+2 so that the gain of the local path and the gain of the links are each measured on their own.
+Beyond it the outcomes are shared paced release, bounded multicast and room fan-out, authorized
+direct RTC (signed, as ruled), independently proven offer and answer recovery, and operational
+qualification. Demonstrate the same contract in a non-RTC application. Preserve
 the existing one-time admission retry for offers and answers until recovery is proven.
 Do not let that retry apply to immediate ICE. Prioritize correctness over increasing reach.
 
-| Stage | Required evidence |
-| --- | --- |
-| 2 local PostgreSQL agents | Correct delivery, local outcome and zero queued work. |
-| 15 agents across three APIs | Directed handoff, restart, fencing, partition, pressure, reconciliation and revocation. |
-| 75 local PostgreSQL agents | Paired before/after runs, both transport selections, identical schedules, hardware and diagnostics. |
-| 75 GitHub agents against Hetzner | Verify deployment and compare staggered and synchronized authentication separately. |
-| 100 GitHub agents against Hetzner | Verify sustained convergence and delivery at scale. |
-| 50 GitHub plus 50 Cloudflare | Verify placement from observed regions, direct versus TURN routes, bidirectional receipts and RTT. Provider labels alone do not demonstrate geographic spread. |
+| Stage                             | Required evidence                                                                                                                                              |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2 local PostgreSQL agents         | Correct delivery, local outcome and zero queued work.                                                                                                          |
+| 15 agents across three APIs       | Directed handoff, restart, fencing, partition, pressure, reconciliation and revocation.                                                                        |
+| 75 local PostgreSQL agents        | Paired before/after runs, both transport selections, identical schedules, hardware and diagnostics.                                                            |
+| 75 GitHub agents against Hetzner  | Verify deployment and compare staggered and synchronized authentication separately.                                                                            |
+| 100 GitHub agents against Hetzner | Verify sustained convergence and delivery at scale.                                                                                                            |
+| 50 GitHub plus 50 Cloudflare      | Verify placement from observed regions, direct versus TURN routes, bidirectional receipts and RTT. Provider labels alone do not demonstrate geographic spread. |
 
 Require repeated passes before promotion. Declare repeat count, measurement window, traffic,
 timeout policy and budget before dispatch. Stop on a failed prerequisite. Hosted deployment

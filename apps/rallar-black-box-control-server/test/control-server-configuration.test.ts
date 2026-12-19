@@ -55,3 +55,27 @@ test('the control server bounds its graceful stop by the shared deadline unless 
         readBlackBoxControlServerConfiguration({ RALLAR_SHUTDOWN_DEADLINE_MS: '75000' }).shutdownDeadlineMs
     ]).toEqual([DEFAULT_SERVER_SHUTDOWN_DEADLINE_MS, 75_000]);
 });
+
+test('the isolated signaling recorder can absorb the observed burst without expanding ordinary or hardened runs', () => {
+    const local = {
+        RALLAR_BLACK_BOX_SIGNALING_SCHEDULE: 'synchronized',
+        RALLAR_BLACK_BOX_REQUIRE_FRESH_POSTGRES_API: '1',
+        RALLAR_BLACK_BOX_STORAGE_DIR: '/tmp/signaling'
+    };
+    const observedPendingBytes = 167_772_160 + 109_737_277;
+    const configuration = readBlackBoxControlServerConfiguration(local);
+    expect(configuration.artifactRecorder.maxPendingBytes).toBeGreaterThanOrEqual(observedPendingBytes);
+    expect(configuration.artifactRecorder.maxPendingBytes).toBeLessThanOrEqual(512 * 1024 * 1024);
+
+    for (
+        const environment of [
+            {},
+            { ...local, RALLAR_BLACK_BOX_SIGNALING_SCHEDULE: '' },
+            { ...local, RALLAR_BLACK_BOX_REQUIRE_FRESH_POSTGRES_API: '0' },
+            { ...local, RALLAR_BLACK_BOX_STORAGE_DIR: '' },
+            { ...local, RALLAR_PRODUCTION_HARDENING: 'true' }
+        ]
+    ) {
+        expect(readBlackBoxControlServerConfiguration(environment).artifactRecorder.maxPendingBytes).toBe(160 * 1024 * 1024);
+    }
+});
