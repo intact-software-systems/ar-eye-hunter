@@ -19,6 +19,9 @@ import {
 } from '../outbound-runtime-test-fixture.ts';
 import type { OutboundTestPayload } from '../outbound-test-payload.ts';
 
+/** How long the other lane's read has been open when the admission starts. */
+const ADMISSION_STARTS_AFTER_MS = 10;
+
 type ControlAdmissionEvent = Extract<ALOutboundRuntimeDiagnosticsEvent, { kind: 'control-admission'; }>;
 type CommitPhasesEvent = Extract<ALOutboundRuntimeDiagnosticsEvent, { kind: 'commit-phases'; }>;
 
@@ -40,15 +43,24 @@ class HeldTransaction extends EventTarget {
     }
 }
 
-/** A database the page's recorder observes; each transaction it creates stays open. */
+/** The one clock the page's recorder and the outbound owner read; the test moves it. */
+interface ManualClock {
+    nowMs: number;
+}
+
+/** A database of another lane of the page, which the recorder observes; each transaction it creates stays open. */
 function createObservedDatabase(
-    timings: IndexedDbTransactionTimings
+    timings: IndexedDbTransactionTimings,
+    clock: ManualClock
 ): IndexedDbTransactionTimings.Database<HeldTransaction> {
     const db = {
-        transaction: (storeNames: string | string[], mode: IDBTransactionMode = 'readonly') =>
-            new HeldTransaction(typeof storeNames === 'string' ? storeNames : storeNames.join(), mode)
+        transaction: (storeNames: string | string[], mode: IDBTransactionMode = 'readonly') => {
+            // Each creation is a moment of its own, so a window's start and its transactions never tie.
+            clock.nowMs += 1;
+            return new HeldTransaction(typeof storeNames === 'string' ? storeNames : storeNames.join(), mode);
+        }
     };
-    timings.observe(db);
+    timings.observe(db, 'other-lane');
     return db;
 }
 
@@ -86,16 +98,41 @@ function toGapNack(track: readonly ALMessage[]): ALMessage {
     );
 }
 
+/** The scope window of `storeName` on the other lane's database, with nothing in it but what a case states. */
+function toOtherLaneScope(
+    storeName: string,
+    counts: Partial<IndexedDbTransactionTimings.ScopeWindow>
+): IndexedDbTransactionTimings.ScopeWindow {
+    return {
+        owner: 'other-lane',
+        storeNames: [storeName],
+        mode: 'readonly',
+        transactionCount: 0,
+        answeredRequestCount: 0,
+        waitDurationMs: 0,
+        maxWaitDurationMs: 0,
+        runDurationMs: 0,
+        openAtStartCount: 0,
+        openAtStartAgeDurationMs: 0,
+        maxOpenAtStartAgeDurationMs: 0,
+        openAtStartRunDurationMs: 0,
+        ...counts
+    };
+}
+
 /**
  * Sends a three-message ordered track, then, while another lane holds one read open on the page's database, admits a
- * gap NACK for sequence 2 whose first store read opens one more read, and runs the repair hint it commits.
+ * gap NACK for sequence 2 whose first store read opens one more read, and runs the repair hint it commits. The page's
+ * recorder and the owner read one clock, which moves only where this function moves it.
  */
-async function measureWindows(timings: IndexedDbTransactionTimings | undefined): Promise<MeasuredWindows> {
+async function measureWindows(timings: IndexedDbTransactionTimings | undefined, clock: ManualClock): Promise<MeasuredWindows> {
     const events: ALOutboundRuntimeDiagnosticsEvent[] = [];
     const stores = createDefaultOutboundTestStores();
     const runtime = createDefaultOutboundTestRuntime({
         // The durable pair carries the page's recorder, as an IndexedDB pair of a page with diagnostics on does.
         stores: { ...stores, transactionTimings: timings },
+        nowMs: () => clock.nowMs,
+        workNowMs: () => clock.nowMs,
         planOutgoingMessage: toPlan,
         planRepairMessage: async (msg) => toPlan(msg),
         diagnostics: (event) => events.push(event),
@@ -107,14 +144,17 @@ async function measureWindows(timings: IndexedDbTransactionTimings | undefined):
     }
     await waitForOutboundWorkDrained(stores);
     if (timings !== undefined) {
-        const db = createObservedDatabase(timings);
+        const db = createObservedDatabase(timings, clock);
         db.transaction('entries', 'readonly');
         const readWithin = stores.backend.readWithin.bind(stores.backend);
         vi.spyOn(stores.backend, 'readWithin').mockImplementationOnce(async (read) => {
             db.transaction('alm-work', 'readonly');
+            clock.nowMs += 1;
             return await readWithin(read);
         });
     }
+    // The admission starts ADMISSION_STARTS_AFTER_MS after the other lane's read opened.
+    clock.nowMs += ADMISSION_STARTS_AFTER_MS - 1;
 
     expect(await runtime.acceptControlMessage(toGapNack(track), 'peer')).toEqual({ kind: 'committed' });
     const isHintDispatched = () => events.some((event) => event.kind === 'commit-phases' && event.origin === 'repair');
@@ -131,44 +171,37 @@ async function measureWindows(timings: IndexedDbTransactionTimings | undefined):
 
 describe('the IndexedDB transaction window of an outbound step', () => {
     it('states, last on a peer control\'s admission, the transactions it created and those already open', async () => {
-        const timings = new IndexedDbTransactionTimings({ nowMs: () => 0, capacity: 64 });
-        const { admission } = await measureWindows(timings);
+        const clock = { nowMs: Date.now() };
+        const timings = new IndexedDbTransactionTimings({ nowMs: () => clock.nowMs, capacity: 64 });
+        const { admission } = await measureWindows(timings, clock);
 
         expect(admission.transactionWindow).toEqual({
             truncated: false,
             scopes: [
-                {
-                    storeNames: ['entries'],
-                    mode: 'readonly',
-                    transactionCount: 0,
-                    waitDurationMs: 0,
-                    maxWaitDurationMs: 0,
-                    runDurationMs: 0,
-                    openAtStartCount: 1
-                },
-                {
-                    storeNames: ['alm-work'],
-                    mode: 'readonly',
-                    transactionCount: 1,
-                    waitDurationMs: 0,
-                    maxWaitDurationMs: 0,
-                    runDurationMs: 0,
-                    openAtStartCount: 0
-                }
+                // Open for ADMISSION_STARTS_AFTER_MS when the admission started, and through its two moments.
+                toOtherLaneScope('entries', {
+                    openAtStartCount: 1,
+                    openAtStartAgeDurationMs: ADMISSION_STARTS_AFTER_MS,
+                    maxOpenAtStartAgeDurationMs: ADMISSION_STARTS_AFTER_MS,
+                    openAtStartRunDurationMs: 2
+                }),
+                // Opened by the admission's first read and never answered: it waited from then to the admission's end.
+                toOtherLaneScope('alm-work', { transactionCount: 1, waitDurationMs: 1, maxWaitDurationMs: 1 })
             ]
         });
         expect(Object.keys(admission).at(-1)).toBe('transactionWindow');
     });
 
     it('states it last on a repair dispatch\'s commit, and on no other commit', async () => {
-        const timings = new IndexedDbTransactionTimings({ nowMs: () => 0, capacity: 64 });
-        const { repairDispatch, sends } = await measureWindows(timings);
+        const clock = { nowMs: Date.now() };
+        const timings = new IndexedDbTransactionTimings({ nowMs: () => clock.nowMs, capacity: 64 });
+        const { repairDispatch, sends } = await measureWindows(timings, clock);
 
         expect(repairDispatch.transactionWindow).toMatchObject({
             truncated: false,
             scopes: [
-                { storeNames: ['entries'], openAtStartCount: 1 },
-                { storeNames: ['alm-work'], openAtStartCount: 1 }
+                { owner: 'other-lane', storeNames: ['entries'], openAtStartCount: 1 },
+                { owner: 'other-lane', storeNames: ['alm-work'], openAtStartCount: 1 }
             ]
         });
         expect(Object.keys(repairDispatch).at(-1)).toBe('transactionWindow');
@@ -179,7 +212,7 @@ describe('the IndexedDB transaction window of an outbound step', () => {
     });
 
     it('states no window on any event when the page records no transactions', async () => {
-        const { admission, repairDispatch } = await measureWindows(undefined);
+        const { admission, repairDispatch } = await measureWindows(undefined, { nowMs: Date.now() });
 
         expect(Object.keys(admission)).not.toContain('transactionWindow');
         expect(Object.keys(repairDispatch)).not.toContain('transactionWindow');
