@@ -270,8 +270,8 @@ export class BrowserRallarMessageSubscriptions {
 
     /**
      * A message the listeners handled is not handed to them again, over either carrier, and its hand-over completes as
-     * delivered. A hand-over while they still handle it waits for them, so they never run it twice at once, and runs it
-     * again only if one of them failed.
+     * delivered. A hand-over while they still handle it waits for them, so they never run it twice at once; it then
+     * finds the message notified and runs nothing, whether a listener failed or not.
      */
     private async notifyListeners(listeners: Set<RallarMessageListener>, message: RallarMessage): Promise<void> {
         const { handOvers } = this.input;

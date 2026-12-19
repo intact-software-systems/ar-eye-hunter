@@ -1048,7 +1048,10 @@ again. A listener on the other carrier, or one added later, does not hear a
 message the tab already notified. A copy handed again while the listeners still
 run waits for them, so an ordered conversation never hands its next message
 beside them. The tab remembers the last 4,096 messages it notified, per session
-and in memory only ([ALM Limits](./rallar-alm-limits.md)).
+and in memory only (`BROWSER_MESSAGE_HAND_OVERS_MAX_MESSAGES`). ALM itself
+stays at-least-once: a message the tab forgot, a copy in another tab, after a
+reload or after a login as another session, runs the listeners again, so keep
+them idempotent ([ALM Limits](./rallar-alm-limits.md#delivery-and-repeats)).
 
 `messages.rtc.send` and `messages.ws.send` (lane sends) are at-least-once and
 volatile with a 30 s deadline: kept in the memory pair only, no IndexedDB. They
@@ -2797,8 +2800,13 @@ reads its prior from the record, or `seq - 1` when the record lists it not:
   renewal outlives a shorter message lifetime for this, so the bound holds
   whatever the copies' lifetime, without retaining the message it names. The
   entry is stated as an `entered` position event, as an admission's is. The
-  start, arriving later, answers `before-entry`. A track that delivered
-  anything keeps waiting as before.
+  start, arriving later, answers `before-entry`. At the WS server a track that
+  delivered anything keeps waiting as before. A browser session ends every gap
+  at the same bound, above its position too: it gives the range up, tells
+  `rallar.messages.onOrderingTrackBreak` (`gave-up`, or `started-here` from 1
+  on a conversation that delivered nothing yet, below) and delivers the held
+  copies after it in order; it keeps the gap's times in the conversation's
+  record, with no timer row.
 - **Prior equal to its position**: the sequences between were never meant for
   it, so the copy delivers in order (`omitted`), and a buffered copy whose own
   prior meets the position is released the same way.
@@ -2959,10 +2967,14 @@ defaults cover a receiver's first report and three renewals on any number of
 routes: a receiver's requests numbered 1 to `maxRepairs` are served, once
 per route that reports them, and a higher number finds the budget spent. A
 repair request that carries no number counts one each against the same
-budget. The
+budget. At the WS server the
 receiver's later
 sequences stay buffered behind the missing one until the
-track expires or the sender's next epoch opens a new track. Repair never serves
+track expires or the sender's next epoch opens a new track. A browser session
+gives the missing sequences up at its last renewal time, 7 to 10.5 s after they
+went missing, tells `onOrderingTrackBreak` and delivers the later ones; a resend
+that arrives after that is below its position and is not delivered (limits
+page, "A browser session ends every gap"). Repair never serves
 below a recipient's entry: a responder serves only the audience the message was
 frozen or admitted to, and a requester asks only above its own position. A WS
 session's gap NACK on a browser-origin track the server relayed is served by
@@ -3007,7 +3019,11 @@ logged and changes nothing. Every invocation is also stated as
 `recovery` owner the refused message is dropped as before, and the inbound
 diagnostics state the refusal. The WS server declares no owner and keeps
 NACKing `resync-required` to the sender. The once-mark lives in memory, so a
-reload invokes the owner once more for the same track.
+reload invokes the owner once more for the same track. A browser session does
+not resynchronize a gap it gives up or a sequence its delivery passes: it tells
+that range to `onOrderingTrackBreak` (below) and delivers on; the owner is
+still invoked for a copy it refuses `resync-required` at admission, past the
+repair window or the buffer caps.
 
 `rallar.messages.onOrderingTrackBreak(listener)` hears each range of an ordered
 conversation this tab moved past and will never hand its app, on every carrier
@@ -3028,14 +3044,21 @@ connection lasts; a skip whose stored record could not be removed after it was
 told is told again by the lane of the next connect, once the first lane's claim
 on it ends, as after a reload.
 
-What an app does depends on the reason:
+What an app does depends on the reason (`ALInboundOrderingSkipReason`,
+[`al-inbound-ordering-skip.ts`](../packages/shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts)).
+ALM delivers at-least-once, so a re-read of authoritative state must be safe
+to run beside a message the app already handled:
 
-| Reason                                                                                                | Meaning                                                                                | What the app does                                                                    |
-| ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `held-message-replaced`                                                                               | A newer message of the same key replaced the one held.                                 | Nothing: the newer value arrives in its place.                                       |
-| `delivery-unfinished`                                                                                 | The tab handed the message to the app, or may have, and could not record its delivery. | Check with an idempotent step whether it was processed; the app may already have it. |
-| `started-here`                                                                                        | The page has no record of the conversation before this point.                          | Nothing to repair: there is no history before it on this page.                       |
-| `gave-up`, `held-message-expired`, `held-message-lost`, `held-message-refused`, `conversation-broken` | The range is lost to this tab.                                                         | Resync from authoritative state, as `onResyncRequired` does.                         |
+| Reason                  | When the tab tells it                                                                                                                                                                                                                                                            | What the app does                                                                                                       |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `gave-up`               | The session asked for the range and nothing arrived by its give-up, 7 to 10.5 s after the gap opened.                                                                                                                                                                            | The app did not get these messages here. Re-read authoritative state if it needs them.                                  |
+| `started-here`          | The page has no record of the conversation before this message: a first contact after a volatile page's reload or a late join, a start that never arrived by the give-up, or a record the store evicted at its 256-track cap, which tells from 1 in place of what it still owed. | Nothing for a first contact; ALM keeps no history for this page. Read the app's own state if it needs what came before. |
+| `held-message-expired`  | A message held for its turn reached the end of its lifetime before the page could hand it over. Also told by another tab, a reload or a new login for a message an earlier tab may have handed (limits page).                                                                    | Re-read authoritative state if it needs the message.                                                                    |
+| `held-message-lost`     | The page's own retention of a held message ended before its lifetime, as for a message that names no lifetime.                                                                                                                                                                   | As for `held-message-expired`.                                                                                          |
+| `held-message-replaced` | A newer message of the same `supersedenceKey` replaced the one held.                                                                                                                                                                                                             | Nothing: the newer value arrives in its place.                                                                          |
+| `held-message-refused`  | The page refused a held message at its delivery, for any drop reason other than `superseded` or `expired` (`toALInboundDroppedSkipReason`).                                                                                                                                      | The message is not for this page; re-read state if the app needs it.                                                    |
+| `delivery-unfinished`   | The tab handed the message to the app, or may have, and could not record its delivery: its handler failed for good or ran past its claim, or the tab holding it died. The app can hear the message and then this notice for it.                                                  | Treat it as maybe delivered: check with an idempotent step whether it was processed.                                    |
+| `conversation-broken`   | The page found its record of the conversation unreadable, damaged or written by a later version, and dropped it with the messages held under it. The range can include messages the app already received.                                                                        | Re-read authoritative state; the app may lack any of the range.                                                         |
 
 A server publication names its track and leaves the sequence to the server: the
 server application builds the message with an `ordering` option that states

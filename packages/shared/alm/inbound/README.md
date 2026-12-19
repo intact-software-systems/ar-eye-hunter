@@ -238,7 +238,7 @@ claim. [`toALInboundWorkType`](./al-inbound-work-entry.ts) types a work row
 WS — reserves only its own carrier's type and re-plans, delivers, sends
 control, and forwards only on its own carrier. One data-admission commit
 bundle carries one carrier — the arriving message's own — on every ordinary
-effect it writes (dispatch, forward, ack, nack, repair, and the `renew-gap` timer, which takes its gap NACK's
+effect it writes (dispatch, forward, ack, nack, repair, and at the WS server the `renew-gap` timer, which takes its gap NACK's
 carrier). The one exception is
 a buffered release: the buffered slot records the carrier the buffered
 message itself arrived on, and its `release-buffered` row is written under
@@ -980,7 +980,7 @@ Web and API deploy together.
 | Control ingress                 | [`ALInboundControlAdmission`](./control/al-inbound-control-admission.ts) reads the tracked message and expected control peer, then [`computeALInboundControlAdmission`](./control/compute-al-inbound-control-admission.ts) and [`validateALInboundControlAdmission`](./control/validate-al-inbound-control-admission.ts) decide the candidate before a conditional commit of its state and effects. Unknown controls cannot create a pending data message.                                                                                                                                                                                       | A commit that wrote work announces it, and the configured control callback receives the acceptance. A commit conflict retains `admit-control` work, answers `pending-admission`, and the worker's replay reports the acceptance through the same callback.                             |
 | Admitted delivery               | `ALInboundAdmittedDelivery` decides on the surface its eligibility read carried, and reads that surface itself — the retained message and its stored planning state, from one session — for a claim that carries none. It then re-checks expiry and ordering before it dispatches locally or forwards through the supplied port.                                                                                                                                                                                                                                                                                                                 | The worker completes or reschedules the claimed QueueBox entry.                                                                                                                                                                                                                        |
 | Buffered release                | [`ALInboundOrderedDelivery`](./al-inbound-ordered-delivery.ts) reads progress and buffered work, computes a permitted release or resynchronization result, and commits the observed transition. A held copy is released after a layout change or its relay's departure too ("Room authority and the membership fence"). A release whose write is lost reads the slot and the progress and decides again in the same claim, three attempts in all with no wait; only when all three lose does it hand its work back (`retry`).                                                                                                                    | Local dispatch occurs only after the required release decision; the batch that completes it hands on the track's next delivery, a release or a dispatch (D190, D785), and later work becomes eligible through the same worker.                                                         |
-| Gap renewal                     | A `renew-gap` row comes due: [`ALInboundGapRenewal`](./gap-renewal/al-inbound-gap-renewal.ts) reads the track's ordering snapshot and, while part of its range is still missing, retains the gap NACK and `missing-seq` request for that part under the row's number and the next number's timer.                                                                                                                                                                                                                                                                                                                                                | The claim completes; the retained controls are sent as any `send-control` row is, and the next timer comes due later.                                                                                                                                                                  |
+| Gap renewal                     | At the WS server, a `renew-gap` row comes due: [`ALInboundGapRenewal`](./gap-renewal/al-inbound-gap-renewal.ts) reads the track's ordering snapshot and, while part of its range is still missing, retains the gap NACK and `missing-seq` request for that part under the row's number and the next number's timer.                                                                                                                                                                                                                                                                                                                              | The claim completes; the retained controls are sent as any `send-control` row is, and the next timer comes due later.                                                                                                                                                                  |
 
 **A delivery's completion.** After the application is handed an ordered message, its completion moves the track's
 delivery progress and deletes the slot in one write guarded on its position and its slot alone
@@ -1146,7 +1146,7 @@ buffered set; the planner's NACK (`al.control.nack.v5`) and repair request
 held across a layout change and the departure of the relay it arrived through: its release and the end of a bounded
 hold judge its sender and its room again, not the hop it arrived over ("Room authority and the membership fence"). A
 release whose plan hands the application nothing completes the slot and states a `dispatch-decision` (`plan-dropped`
-or `local-disabled`) naming the message it read. A receiver asks again while a gap stands. The admission that reveals a newly missing range writes one `renew-gap` timer row for it
+or `local-disabled`) naming the message it read. A receiver asks again while a gap stands. At the WS server (the `every-track` observer) the admission that reveals a newly missing range writes one `renew-gap` timer row for it
 ([`ALInboundGapRenewal`](./gap-renewal/al-inbound-gap-renewal.ts)), keyed by the track, the range, the next request
 number and the revealing message (`toALInboundGapRenewalEffectId`) and due when the range went missing plus an
 interval ([`toALInboundWorkEntryDueAt`](./gap-renewal/compute-al-inbound-gap-renewal.ts) moves the planned row's due
@@ -1304,7 +1304,28 @@ earlier WS-leg sends have landed, since a late joiner is outside every earlier a
 for a pending report, and only past that bound does the record raise the joiner to the room's WS-leg floor (outbound
 README, "Sent positions"), so it asks a range the RTC origin cannot serve and enters when its bounded hold ends.
 
-**Bounded hold.** A track opened at `0` that has delivered nothing (its position still `0`) waits for its start at
+**A session's gaps.** A browser session writes no `renew-gap` row (`toALInboundGapRenewalEffects` returns none for
+it). The admission that reveals a gap stores it in the conversation's own record, with its terms: the copy that
+revealed it, its carrier, the peer its gap NACK went to and whether it signs, and its times, the same intervals and
+stretch as above, the last being the give-up (`toALSessionGapTerms` in
+[`al-session-conversation.ts`](./session-conversation/al-session-conversation.ts)); a copy that allows no repair stores
+the give-up alone. One pure rule says what is due at a look (`computeALSessionDue` in
+[`compute-al-session-conversation.ts`](./session-conversation/compute-al-session-conversation.ts)): each gap of the
+looking lane's carrier whose ask times passed asks once, however many passed, and the lowest gap past its give-up is
+given up, above the position too, and the position passes everything below the next open gap, releasing the live
+held copies it passes. A record whose position passed nothing yet tells that skip `started-here` from 1; any other gap given
+up is told `gave-up`. Either lane may skip; only the revealing carrier's lane asks. A skip waits while the app has no
+consumer for the lowest held copy or its plan answers "try again", and is looked at again after
+`AL_SESSION_BLOCKED_LOOK_DELAY_MS` (1 s). The lane's look
+([`ALSessionConversationLook`](./session-conversation/al-session-conversation-look.ts)) commits each step under a guard
+on the record, the held copies and the progress, so two lanes or two tabs send one ask and one skip. Its memory of when
+to look ([`ALSessionLookMemory`](./session-conversation/al-session-look-memory.ts)) is lowered by every record its lane
+writes and replaced by a list of every record at the first probe, after another tab's commit and every
+`AL_SESSION_CONVERSATION_LIST_INTERVAL_MS` (3 s), so a memory that is wrong costs at most one list interval. Time asleep
+counts: a page that looks past a give-up skips at once. The WS server's lane holds a look that never looks; its gaps
+keep the timers this section describes until slice 6 of the ordered-delivery plan.
+
+**Bounded hold.** At the WS server, a track opened at `0` that has delivered nothing (its position still `0`) waits for its start at
 most until its renewal schedule ends. The admission that opens it arms the start range's timer (`1` to `p`,
 [`isALOrderingHeldStartRange`](./gap-renewal/compute-al-ordering-held-entry.ts)) to live at least as long as the
 track's ordering snapshot does from the reveal (`orderingTrackTtlMs`), whatever the copy's own lifetime, so the last

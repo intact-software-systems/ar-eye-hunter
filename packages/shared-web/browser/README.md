@@ -321,10 +321,27 @@ Message ownership is concentrated under [`messages/`](./messages/):
   the latest declaration for a route stands.
 - [BrowserMessageHandOvers](./messages/tab-inbound/browser-message-hand-overs.ts)
   is the tab's record of the messages it handed its consumers, per session,
-  built once per tab beside the recovery owners. The `rallar.messages`
-  listeners run each message to a done outcome at most once through it, and
-  each connect's inbound lanes note and read it as that session's
-  `ALSessionAppHandOvers`.
+  built once per tab beside the recovery owners, over
+  [AtMostOnceRuns](../../shared/cache/at-most-once-runs.ts). The
+  `rallar.messages` gate (`notifyListeners` in
+  [browser-rallar-message-subscriptions.ts](./messages/browser-rallar-message-subscriptions.ts))
+  notifies each message once, to every listener of its carrier subscribed at
+  that moment, and tries each listener once: a listener that throws or rejects
+  is logged and the message counts as delivered (ruled 2026-12-19). A copy
+  handed while the listeners still run waits for them; a later copy notifies
+  no one. The record keeps the last 4,096 messages
+  (`BROWSER_MESSAGE_HAND_OVERS_MAX_MESSAGES`), keyed by login session, sender
+  and id, in memory only, so another tab, a reload or another login runs the
+  listeners again. Each connect's inbound lanes note and read it as that
+  session's `ALSessionAppHandOvers`, to tell `delivery-unfinished` rather than
+  `held-message-expired` of a message this tab handed.
+- `orderingTrackBreaks`, a
+  [SynchronousNotifications](../../shared/cache/synchronous-notifications.ts)
+  built once per tab in
+  [browser-communication-composition.ts](./composition/browser-communication-composition.ts),
+  carries each `ALInboundOrderingSkip` the inbound lanes tell to the
+  listeners of `rallar.messages.onOrderingTrackBreak`, which belong to the tab
+  and outlive its connects; a listener that throws is logged.
 - [BrowserResyncRecovery](./messages/browser-resync-recovery.ts) is the
   `onResyncRequired` sink of the WS and RTC inbound runtimes, composed before
   the session by `createBrowserResyncRecoveryComposition` in
