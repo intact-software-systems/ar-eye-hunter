@@ -217,7 +217,7 @@ Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was r
   claim, read for that claim and not for the row, and never before its first lease's end: the store refuses to renew
   a claim within half a lease of the rows' end, and such a claim keeps its first lease (D1117, ruling 10). A renewed
   lease keeps its "recovered" mark. Reviewed ready at `b7a88c91f0` after two rounds.
-- **Task 5, built (2026-12-19; fix rounds through 12b, the last review ready at `f77330beba`; round 13 open, below).** #1185's value is carried: its 260 test
+- **Task 5, built (2026-12-19; fix rounds through 13d, the last review ready; pushed at `190817e6ae`).** #1185's value is carried: its 260 test
   titles were classified (63 already covered, 52 carried, the rest dropped with the design they tested), and its
   breaks have equivalents. Also built, each by a ruling in section 2:
   - _Late repair ask._ A gap opened by a message with no repair takes the ask of the first "repair" message held above
@@ -247,8 +247,9 @@ Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was r
   each:
   - `volatile-default` (two-agent): **caused by this slice.** The cell wants no admission-store operation while
     unstored messages are sent; the 3 s conversation list is one. It fails whenever a list falls in the cell's
-    window. The check stays; round 12 makes an idle lane read nothing. Not yet rerun hosted. Round 13 has the
-    cell open its window only after the page's start-up list; connect does not wait for the browser lock, which
+    window. The check stays; round 12 makes an idle lane read nothing. Round 13 has the
+    cell open its window only after both receive lanes report their first batch, which follows the start-up list;
+    the zero check is unchanged. Connect does not wait for the browser lock, which
     another tab may hold for as long as it lives (decided while building, not asked).
   - `relayed-gap-renewal` (three-agent): the same command and message fail on `main` (runs 50380170582, 50463885070).
     The sender admitted request 2 after an 11.2 s queue wait and never request 3.
@@ -259,9 +260,25 @@ Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was r
     and 55.4 s after the gap opened, and never in two. The wait is the sender's stored-work drain, which runs its
     claims one at a time (`al-work-loop.ts:729-748`). Ruled the same day (section 2): the give-up stays, the cell
     accepts a told skip, and the sender's delay opens the sender slice.
-- **Left in slice 2.** Round 13 and its review; the late-joiner test handed over from #1210, run on this head; the cell `relayed-unreceipted-gap-renewal` accepting a told skip, as
-  ruled; a hosted full scope on that head; the hosted Postgres results; the
-  final review; 50 seeds per mode; then ready.
+  - Round 13, as ruled ("Accept skip, fix sender next"): the cell `relayed-unreceipted-gap-renewal` passes when,
+    on each track a page hears, message 2 is delivered in order or exactly one `gave-up` skip is told for it. Silence,
+    both, two skips, another reason or range, and a skip on a track the cell does not judge all fail. The lane
+    harness's general wait takes a `count` for this. Its timing is unchanged.
+  - A measurement run of #1211's head merged with round 12b (run 50548823312) had the `rtc` two-agent and
+    three-agent families and the re-plan exposure green. One run, not this branch's own head.
+  - Hosted on `190817e6ae`: run 50556019699, result not in yet.
+- **A late joiner still waits 7 to 10.5 s (found 2026-12-19, test handed over from #1210).** A page placed below a
+  relay after message 1 gets 3 as its first copy; 3 names 2 before it, so the page asks for 1 and 2. Message 2 is
+  resent with "0 before this"; nothing answers the ask for 1, which the page was never sent (D1118 with D530: a
+  refused requester gets nothing back). The page gives up, is told `started-here 1-1`, and delivers 2 and 3. Order
+  and notice are right; the wait is by design and is slice 4's: the sender marks a 0 that means "nothing before this
+  was sent to you", and only a marked 0 ends the wait. The red test is kept for that slice.
+- **Renewed claims, checked 2026-12-19.** `main` has a defect from #1203 on the sending side: a claim renewed while
+  held conflicts with its own commit (fixed in #1213). The receiving side does not have it: a handler held 6 s
+  under a 10 s lease gets one renewal and one recorded delivery on its first attempt, on both storages; the
+  session test now pins the single attempt.
+- **Left in slice 2.** The hosted full scope's result; the final review; 50 seeds per mode; merging `main` once
+  #1204 and #1213 land, with budgets re-measured; then ready.
 
 Open against Done (section 8), not accepted as limits: three skips the app is not told.
 
