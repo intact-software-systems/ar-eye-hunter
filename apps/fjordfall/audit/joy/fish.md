@@ -107,3 +107,27 @@ terrain and release checks passed. WebKit and touch Chromium both
 cancelled, accepted and reopened the original with matching contents
 and distinct world IDs. The existing preview-speed test passed in both
 engines. Shared-room release remains unavailable.
+
+## Exact taps and returning from Shape
+
+The paired comparison above exposed a remaining offset. A fresh 320 × 568
+WebKit probe selected water at (50.5, −0.5). The proposed release jumped
+to (49.5, −1.5) to frame the shore ten blocks away. **Back to Shape →
+Polish 3D → Use shape** then removed the parked action altogether.
+A browser replay failed at that action. A separate map unit test caught
+the unwanted offset.
+
+![The polished fish at the chosen map location](reshaped.jpg)
+
+The search now offers the selected cell first when the fish, bank and
+clearance fit. Unsafe taps still use nearby suggestions. Shape previews
+keep the parked workshop alive. Repeating the probe preserved (50.5, −0.5)
+before and after Polish. The saved smooth swimmer survived offline reload.
+A repeat of all six distant releases still placed the fish in the east
+pool. The map rounded to the adjacent half-cell on the two narrow views.
+
+All 14 focused terrain and shore checks passed. Of 18 WebKit and touch
+Chromium area checks, 16 passed immediately. The other two expected a
+world name alone in the Worlds control, which now also has a compact
+label. Both passed after checking the name alongside that label. The
+world export and absence of a newly created project are still checked.

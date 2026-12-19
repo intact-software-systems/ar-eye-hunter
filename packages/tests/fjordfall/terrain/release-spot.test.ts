@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { swimShore } from '../../../../apps/fjordfall/src/play/swimming/swimming-space.ts';
+import { resolveSwimFit } from '../../../../apps/fjordfall/src/swimming/prepare-island.ts';
 import { releaseArea } from '../../../../apps/fjordfall/src/swimming/release-area.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
@@ -50,4 +51,9 @@ it('accepts a turning circle in clear water four metres from the same Play bank'
     const point = releaseArea(world)({ x: 29.3, z: 6.3 });
     expect(point.water).toEqual({ x: 29.5, z: 6.5 });
     expect(swimShore({ ...world, objects: [{ ...fish, ...point.water }] })).toEqual({ x: 29.5, z: 10.5 });
+});
+
+it('keeps a chosen clear map spot instead of replacing it with a ten-metre camera offset', () => {
+    const point = { x: 26.5, z: 2.5 };
+    expect(resolveSwimFit(island, fish, point)?.sites[0].water).toEqual(point);
 });

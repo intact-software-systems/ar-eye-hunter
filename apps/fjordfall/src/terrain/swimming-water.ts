@@ -63,7 +63,14 @@ function* bankOffsets(limit: number) {
 }
 
 function* banks(terrain: Terrain, near: GroundPoint | undefined) {
-    // A map selection marks water. The bank we search for is ten blocks south.
+    // Prefer the selected water cell. Only suggestions need the default ten-block framing.
+    if (near) {
+        const water = { x: Math.floor(near.x) + .5, z: Math.floor(near.z) + .5 };
+        const shore = shoreFromWater(terrain, water);
+        if (shore) {
+            yield { shore, water };
+        }
+    }
     const centerX = near ? Math.floor(near.x) : 0;
     const centerZ = near ? Math.floor(near.z) + viewingDistance : 0;
     const limit = near ? lagoonSearchRadius : Math.min(96, terrain.size / 2);

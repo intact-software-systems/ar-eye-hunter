@@ -93,9 +93,6 @@ export function WorkshopPanel(props: WorkshopProps) {
         studio.shapeTrial = undefined;
     }, [studio]);
     const { open, show } = tray;
-    if (outline) {
-        return <OutlineTools studio={studio} preview={outline} />;
-    }
     const sculpt = tool === 'Add' || tool === 'Remove' ? localSculptName(brush.shape) ?? tool : undefined;
     const active = tool === 'Paint' ? 'Paint' : sculpt ? 'Sculpt' : panel;
     const category = panelCategory[active];
@@ -106,40 +103,54 @@ export function WorkshopPanel(props: WorkshopProps) {
     }
 
     return (
-        <aside ref={observeToolTray} className="inspector workshop-panel" data-expanded={open && tray.expanded}>
-            <PinnedTools
-                mode="Create"
-                disabled={() => disabled}
-                active={(pin) => pin === active || pin === tool || active === 'Sculpt' && pin === brush.shape}
-                choose={choose}
-            />
-            <ToolTrayHeader tray={tray}>
-                <WorkshopStrip
-                    guideActions={!!goal && goal !== 'Place in world' &&
-                        (!open || (active !== 'Actions' && active !== 'Abilities'))}
-                    category={category}
-                    open={open}
-                    choose={choose}
-                    show={show}
-                    disabled={disabled}
-                    sculpt={sculpt}
-                />
-            </ToolTrayHeader>
-            <div className="workshop-tools" key={active} hidden={!open}>
-                <Reconnect studio={studio} item={item} />
-                <ChallengeGoalContext value={open && goal !== 'Place in world' ? goal : undefined}>
-                    {tool === 'Paint' && !studio.room && (
-                        <FinishDrawing
-                            studio={studio}
-                            item={item}
-                            kept={() => show(false)}
+        <>
+            {outline && <OutlineTools studio={studio} preview={outline} />}
+            <aside
+                ref={observeToolTray}
+                className="inspector workshop-panel"
+                data-expanded={open && tray.expanded}
+                style={outline ? { display: 'none' } : undefined}
+            >
+                {!outline && (
+                    <>
+                        <PinnedTools
+                            mode="Create"
+                            disabled={() => disabled}
+                            active={(pin) =>
+                                pin === active || pin === tool || active === 'Sculpt' && pin === brush.shape}
+                            choose={choose}
                         />
-                    )}
-                    <WorkshopTools {...props} active={active} choose={choose} />
-                </ChallengeGoalContext>
-            </div>
-            <WorkshopActions {...props} />
-        </aside>
+                        <ToolTrayHeader tray={tray}>
+                            <WorkshopStrip
+                                guideActions={!!goal && goal !== 'Place in world' &&
+                                    (!open || (active !== 'Actions' && active !== 'Abilities'))}
+                                category={category}
+                                open={open}
+                                choose={choose}
+                                show={show}
+                                disabled={disabled}
+                                sculpt={sculpt}
+                            />
+                        </ToolTrayHeader>
+                        <div className="workshop-tools" key={active} hidden={!open}>
+                            <Reconnect studio={studio} item={item} />
+                            <ChallengeGoalContext value={open && goal !== 'Place in world' ? goal : undefined}>
+                                {tool === 'Paint' && !studio.room && (
+                                    <FinishDrawing
+                                        studio={studio}
+                                        item={item}
+                                        kept={() => show(false)}
+                                    />
+                                )}
+                                <WorkshopTools {...props} active={active} choose={choose} />
+                            </ChallengeGoalContext>
+                        </div>
+                    </>
+                )}
+                {/* Shape previews temporarily replace the tools. Keep parked destinations and paths alive. */}
+                <WorkshopActions {...props} />
+            </aside>
+        </>
     );
 }
 

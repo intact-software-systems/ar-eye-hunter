@@ -204,7 +204,7 @@ test('try a distant building site, back out of a map change and cancel without c
     await expect(site).toHaveText(initial);
     await button(page, 'Cancel').click();
     await expect(button(page, 'Bring to life')).toBeVisible();
-    await expect(button(page, 'Worlds')).toHaveText('Fjordfall');
+    await expect(button(page, 'Worlds')).toContainText('Fjordfall');
     const { world } = await worldFile(page);
     expect(world.objects).toEqual([]);
     expect(world.sketch.grid.some(Boolean)).toBe(true);
@@ -374,16 +374,30 @@ test('choose a distant painted swimming home and keep that lake after turning', 
     expect(world.objects[0].swim).toBeUndefined();
 });
 
-test('take a swimmer directly into this lake, revise the fish and return to its spot', async ({ page }) => {
+test('take a swimmer directly into this lake, polish the fish and keep the spot offline', async ({ page, context }) => {
     await openLake(page, 8);
     for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Swim', 'Place in water', 'Next spot']) {
         await button(page, name).click();
     }
     const position = page.getByLabel('Release position');
-    const here = await position.innerText();
+    const here = (await position.innerText()).split(' · ').at(-2);
     await button(page, 'Back to Shape').click();
+    await button(page, 'Polish 3D').click();
+    await button(page, 'Use shape').click();
     await button(page, 'Place in water').click();
-    await expect(position).toHaveText(here);
-    await button(page, 'Cancel').click();
-    await expect(button(page, 'Place in world')).toBeVisible();
+    await expect(position).toContainText(here!);
+    await button(page, 'Release fish').click();
+    await button(page, 'Edit world').click();
+    const { world } = await worldFile(page);
+    const [fish] = world.objects;
+    expect(fish.surface).toBe('Smooth');
+    expect(fish.swim?.mode).toBe('Free swim');
+    expect(here).toBe(fish.x + ', ' + fish.z);
+    await button(page, 'Close').click();
+    await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+    });
+    await context.setOffline(true);
+    await page.reload();
+    expect((await worldFile(page)).world.objects).toEqual(world.objects);
 });
