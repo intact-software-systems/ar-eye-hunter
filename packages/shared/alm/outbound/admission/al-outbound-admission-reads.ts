@@ -238,7 +238,6 @@ export class ALOutboundAdmissionReads<TPrepared> {
     private readonly nowMs: () => number;
     private readonly namespace: string;
     private readonly orderingHeadNamespace: string;
-    /** Another carrier pair of the session shares the track heads, their room floor and the report's rows. */
     readonly sharesOrderingHead: boolean;
     private readonly supersedenceNamespace: string;
     private readonly recordingCarrierNamespace: string | undefined;
@@ -1055,7 +1054,6 @@ export class ALOutboundAdmissionReads<TPrepared> {
         return toALOutboundLivePendingReportSeqs(floor, this.nowMs()).map((pending) => pending.seq);
     }
 
-    /** The track's room-wide sent position in the shared namespace; a caller reads it only on a shared head. */
     async readRoomSentFloor(
         session: ALAdmissionReadSession,
         trackKey: string
