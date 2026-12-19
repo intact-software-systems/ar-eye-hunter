@@ -1,6 +1,6 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { createLimitedALWorkLeaseRecovery } from '@shared/alm/work/al-work-lease-recovery.ts';
-import { createALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
+import { computeALWorkRenewalOutliveMs, createALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
 import type { ALWorkClaim } from '@shared/alm/work/al-work-queue-port.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { IndexedDbQueueWriteConflictError } from '@shared/queuebox/indexed-db-queue-write-conflict-error.ts';
@@ -165,6 +165,10 @@ describe('ALWorkQueuePort', () => {
         });
 
         expect({ renewed: (await port.renewAll([])).size, renewals }).toEqual({ renewed: 0, renewals: [] });
+    });
+
+    it('rounds an odd lease\'s half-lease recovery margin up, so the row outlives the lease by at least half of it', () => {
+        expect(computeALWorkRenewalOutliveMs(5_001)).toBe(7_502);
     });
 
     it('completes and rejects work and tolerates a lost reservation', async () => {
