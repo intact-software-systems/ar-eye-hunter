@@ -1326,7 +1326,13 @@ with `failure: { kind: 'storage-unavailable', cause }`; a channel defined with
 instead, and its evidence names `durabilityDowngrade: { requested, cause }`
 beside `admittedDurable: false`. A downgraded `local-inbox` send also loses the
 receiver's inbox persistence, and a fallback carrier receives the downgraded
-message. A lane send names no channel, so it always refuses. A `world` send
+message. On an ordered room conversation whose page already fixed it as
+stored, the option does not apply: a send that storage would downgrade there
+ends `rejected` with `{ kind: 'refused', reason: 'unsupported' }`, its detail
+naming the unavailable storage, before any carrier and with no sequence taken
+(ruled 2026-12-19, "Refuse that send"); the app sends it again once storage
+returns. It still applies to unordered sends, to a conversation fixed as
+unstored and to a conversation's first send. A lane send names no channel, so it always refuses. A `world` send
 and a `best-effort` send ask for no receipt unless the send states `ack`; a
 `world` broadcast that states `receiver` or `all-logical-recipients` is refused
 `unsupported`, since `world` names no logical audience (see Message Audiences
@@ -2717,8 +2723,10 @@ track decides, and a later room send of the page on the track whose
 `local-inbox` setting differs is refused the same way, before any carrier, with
 no sequence taken. The page holds this in memory for its whole life, since a
 receiver keeps its record of a track an hour past its last copy; past 256
-tracks the oldest track's setting is forgotten. A first send that missing
-storage downgrades to memory fixes its track as unstored, as it was sent. A
+tracks the setting of the track sent on least recently is forgotten. A send
+counts as it is sent: a first send that missing storage downgrades to memory
+fixes its track as unstored, and a send that storage would downgrade on a
+track fixed as stored is refused (see `onStorageUnavailable`). A
 reload or another tab of the session starts without the page's settings. Two room
 channels of one room that differ in it share the room's default key when an
 RTC send states `seq` alone: give one its own `orderingKey`. An application

@@ -247,7 +247,8 @@ export class BrowserRallarMessageDispatch {
         const ledger = context.middleware.orderedTrackRate;
         const msgId = message.id.msgId;
         const nowMs = context.serverTime.readWorkEpochMs();
-        const mixed = this.trackStorage.readRefusal(message);
+        const downgrade = resolveStorageDowngrade(delivery);
+        const mixed = this.trackStorage.readRefusal(message, downgrade);
         if (mixed !== undefined) {
             const rejected = toUnadmittedAdmission(message, { kind: 'refused', reason: 'unsupported', detail: mixed });
             await this.writeOrderedLeg({ ...delivery, canFallback: false }, lifetime, rejected);
@@ -264,7 +265,7 @@ export class BrowserRallarMessageDispatch {
             await this.writeOrderedLeg({ ...delivery, canFallback: false }, lifetime, rejected);
             return;
         }
-        this.trackStorage.setTrack(message);
+        this.trackStorage.setTrack(message, downgrade);
 
         try {
             await this.writeOrderedLeg(delivery, lifetime, refusal);
@@ -381,6 +382,11 @@ export class BrowserRallarMessageDispatch {
             requested: toRequestedDurability(delivery.message),
             cause: admitted.verdict.cause
         };
+        // Storage failed after the offer passed the track's check: the same refusal, before any sequence is taken.
+        const mixed = this.trackStorage.readRefusal(delivery.message, admitted.verdict);
+        if (mixed !== undefined) {
+            return toUnadmittedAdmission(delivery.message, { kind: 'refused', reason: 'unsupported', detail: mixed });
+        }
         const volatile = toVolatileALMessage(delivery.message);
         this.trackStorage.setDowngraded(delivery.message);
         const failure = this.readCaptureFailure(delivery);
@@ -672,6 +678,16 @@ async function writeStorageAdmission(
     const admitted = await writeCarrierOutboxAdmission(delivery.context, delivery, delivery.message);
     recordStorageVerdict(storage, admitted.verdict, durability);
     return admitted;
+}
+
+/** Why missing storage would send this send unstored; `undefined` for one sent as it asks, or refused instead. */
+function resolveStorageDowngrade(delivery: BrowserRallarMessageDispatch.Delivery): ALStorageUnavailable | undefined {
+    return delivery.onStorageUnavailable === 'refuse'
+        ? undefined
+        : resolveStorageLaneSkip(
+            delivery.context.middleware.storageAvailability,
+            toRequestedDurability(delivery.message)
+        );
 }
 
 function resolveStorageLaneSkip(

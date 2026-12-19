@@ -445,4 +445,78 @@ describe('two room channels of one room whose receivers store one and not the ot
         );
         expect((await unstored.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
     });
+    it('forgets the track sent on least recently past 256 tracks, so a busy track still refuses', async () => {
+        const carriers = await openOrderedTrackFixture();
+        await (await carriers.sendStored('ws', 'busy-1')).wait({ until: AL_DELIVERY_ADMITTED_STATES });
+        for (let track = 0; track < 256; track += 1) {
+            if (track === 128) {
+                await (await carriers.sendStored('ws', 'busy-2')).wait({ until: AL_DELIVERY_ADMITTED_STATES });
+            }
+            await vi.advanceTimersByTimeAsync(1_000);
+            await (await carriers.send('ws', `idle-${track}`, { orderingKey: `idle-${track}` })).wait({
+                until: AL_DELIVERY_ADMITTED_STATES
+            });
+        }
+
+        const mixed = await carriers.send('ws', 'mixed');
+
+        expect((await mixed.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle).toMatchObject({
+            state: 'rejected',
+            evidence: { failure: { kind: 'refused', reason: 'unsupported' } }
+        });
+    });
+
+    describe('when storage fails mid-page on a send that would go unstored (ruling 2026-12-19, "Refuse that send")', () => {
+        const MISSING = { kind: 'unavailable', reason: { cause: 'missing', detail: 'No IndexedDB.' } } as const;
+        function createStorage(): BrowserALStorageAvailability {
+            return new BrowserALStorageAvailability({ initial: { kind: 'available' }, requestPersist: undefined, storage: () => {} });
+        }
+
+        it('refuses a stored send on a track fixed as stored, naming the storage, before any sequence or carrier', async () => {
+            const storage = createStorage();
+            const carriers = await openOrderedTrackFixture(true, storage);
+            await (await carriers.sendStored('ws', 'one')).wait({ until: AL_DELIVERY_ADMITTED_STATES });
+            storage.availability.accept(MISSING);
+
+            const refused = await carriers.sendStored('ws', 'two');
+            const { lifecycle } = await refused.wait({ until: AL_DELIVERY_ADMITTED_STATES });
+            storage.availability.accept({ kind: 'available' });
+            const next = await carriers.sendStored('ws', 'three');
+
+            expect(lifecycle).toMatchObject({
+                state: 'rejected',
+                evidence: { failure: { kind: 'refused', reason: 'unsupported' }, attempts: [] }
+            });
+            expect(lifecycle.evidence.reason).toContain(`Storage is unavailable (missing) on stored ordering track chat:${SESSION_ID}:0`);
+            expect(readWrittenMsgIds(carriers)).not.toContain(refused.msgId);
+            expect((await next.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
+            expect(
+                carriers.admissions.filter(({ verdict }) => verdict.kind === 'admitted').map(({ message }) => message.ordering?.seq)
+            ).toEqual([1, 2]);
+        });
+
+        it('downgrades as today a stored send on a track fixed as unstored, which keeps its setting, and an unordered one', async () => {
+            const storage = createStorage();
+            const carriers = await openOrderedTrackFixture(true, storage);
+            await (await carriers.send('ws', 'one')).wait({ until: AL_DELIVERY_ADMITTED_STATES });
+            storage.availability.accept(MISSING);
+
+            const onUnstoredTrack = await carriers.sendStored('ws', 'downgraded');
+            const unordered = await carriers.sendStored('ws', 'unordered', {});
+            for (const handle of [onUnstoredTrack, unordered]) {
+                const { lifecycle } = await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES });
+                expect(lifecycle.state).toBe('queued');
+                expect(lifecycle.evidence.durabilityDowngrade).toMatchObject({ cause: 'missing' });
+            }
+            storage.availability.accept({ kind: 'available' });
+            // The track's rate (2 a second, burst 2) has spent its burst.
+            await vi.advanceTimersByTimeAsync(1_000);
+
+            const unstored = await carriers.send('ws', 'unstored');
+            const stored = await carriers.sendStored('ws', 'stored');
+
+            expect((await unstored.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
+            expect((await stored.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('rejected');
+        });
+    });
 });
