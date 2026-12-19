@@ -15,7 +15,7 @@ import { seatFits } from './village-use.ts';
 
 export interface ResidentGuest {
     readonly id: string;
-    readonly kind: 'sit' | 'pass' | 'ride';
+    readonly kind: 'sit' | 'cafe' | 'pass' | 'ride';
     readonly start: number;
     readonly deck: number;
     readonly width: number;
@@ -65,7 +65,7 @@ export class ResidentInvitation {
             return frame;
         }
         const { width, depth } = body.box;
-        const deck = kind === 'pass' ? body.baseElevation : body.deck;
+        const deck = kind === 'pass' || kind === 'cafe' ? body.baseElevation : body.deck;
         const start = this.start ??= frame.tick;
         return { ...frame, guest: { id, kind, start, width, depth, deck } };
     }
@@ -74,6 +74,9 @@ export class ResidentInvitation {
 export function resolveGuestActivity(item: WorldObject): ResidentGuest['kind'] | undefined {
     if (item.villageUse === 'None') {
         return;
+    }
+    if (item.villageUse === 'Café' && !item.height && item.solid && !item.behavior) {
+        return 'cafe';
     }
     if (item.villageUse === 'Seat') {
         return seatFits(item, .45) ? 'sit' : undefined;
@@ -107,6 +110,9 @@ export function computeGuestLanding(item: WorldObject, kind: ResidentGuest['kind
     const unit = BLOCK_SIZE * (item.scale ?? 1);
     const { width, depth } = computeSize(volume, item.scale);
     const span = Math.max(width, depth);
+    if (kind === 'cafe') {
+        return { x: 0, z: -depth / 2 - .5, drop: 0, scale: .72 };
+    }
     const ride = kind === 'ride';
     const besidePlayer = ride && item.abilities?.rideable;
     const scale = besidePlayer

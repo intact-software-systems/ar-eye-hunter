@@ -238,6 +238,9 @@ export class FjordScene {
     get nearResident() {
         return this.stage.nearResident;
     }
+    get marketReady() {
+        return this.stage.resident?.delivered === true;
+    }
 
     hitsCompanion(point: GroundPoint, visitor: string) {
         const actor = this.stage.objects.get(visitor);

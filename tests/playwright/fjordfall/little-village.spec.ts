@@ -25,3 +25,66 @@ test('build a village crossing, undo it and inspect the surviving deck offline',
     const { world } = await worldFile(page);
     expect(world.objects.some((item) => item.name === 'Pine plank')).toBe(true);
 });
+
+test('Pip delivers before a market preview, decline, rearrange and undo after an offline return', async ({ page, context }) => {
+    await page.goto('/');
+    async function tap(...names: string[]) {
+        for (const name of names) {
+            await button(page, name).click();
+        }
+    }
+    async function openVillage() {
+        await tap('Quick build');
+        await page.getByText('Village', { exact: true }).click();
+    }
+    await tap('Choose world', 'Little Fjord Village');
+    await openVillage();
+    await tap('Lay a pine plank');
+    await expect(button(page, 'Saved')).toBeVisible();
+    await tap('Resume play');
+    await expect.poll(async () => {
+        await openVillage();
+        const ready = await button(page, 'Preview market').isVisible();
+        if (!ready) {
+            await tap('Back');
+        }
+        return ready;
+    }, { timeout: 35000, intervals: [1500] }).toBe(true);
+    await tap('Preview market', 'Decline', 'Preview market', 'Swap stalls', 'Keep stalls');
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+    });
+    await context.setOffline(true);
+    await page.reload();
+    await tap('Enter world');
+    await openVillage();
+    await tap('Undo market');
+    await expect(button(page, 'Saved')).toBeVisible();
+    const { world } = await worldFile(page);
+    expect(world.objects.some((item) => item.name === 'Apple stall')).toBe(false);
+    expect(world.objects.some((item) => item.name === 'Pine plank')).toBe(true);
+});
+
+test('open a working harbour and invite Pip for tea', async ({ page }) => {
+    await page.goto('/');
+    async function tap(...names: string[]) {
+        for (const name of names) {
+            await button(page, name).click();
+        }
+    }
+    async function openVillage() {
+        await tap('Quick build');
+        await page.getByText('Village', { exact: true }).click();
+    }
+    await tap('Choose world', 'Little Fjord Village');
+    await openVillage();
+    await tap('Lay a pine plank');
+    await expect(button(page, 'Saved')).toBeVisible();
+    await tap('Resume play');
+    await openVillage();
+    await tap('Add café, cart and harbour switch');
+    await expect(button(page, 'Saved')).toBeVisible();
+    await tap('Resume play', 'Invite Pip', 'Meet at Café table');
+    await expect(button(page, 'Quick build')).toBeVisible();
+});

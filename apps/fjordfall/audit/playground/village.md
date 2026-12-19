@@ -74,3 +74,30 @@ blocks delivery. In review, a descending roof could enter a route without
 changing horizontal position. The guard now checks the live height too.
 The original detour test chose the unmarked side when both sides were
 clear. Fifteen focused checks passed after the road tie-break and guards.
+
+## 2D–F · A market day
+
+Garden, fountain and playground are optional jobs. Up to three butterflies
+or rabbits track their hosts. They leave with hidden residents and stay
+still with reduced motion. The gathering test initially lacked the scene
+owner. It now checks a moved garden, the cap and missing hosts. Review
+added guards for tilted, lifted and occupied drawings.
+
+After building a crossing, Quick build → Village can add a café table,
+a cart on a marked workshop road and a harbour switch as one edit.
+Invite Pip directly from the play controls. Operate Open harbour for the
+lamp and the lift together. A simulation started the same loaded boat
+with a closed span, verified it stopped and then observed the unloaded
+parcel at the landing after raising the drawing. The cart moved along
+the road. Repeated installation, crossing other solid drawings with
+the road or overwriting a painted surface is refused.
+
+After delivery, Preview market shows two proposed stalls. Decline leaves
+the world alone. Swap stalls changes the proposed layout. Keep stalls
+adds ordinary editable objects. Undo market identifies the two stalls
+by their original project IDs and explicitly removes them and their links
+even on an offline return. Connected guests have no such commit path.
+The pre-change browser timed out looking for Preview market. WebKit
+then passed both widths including decline, swap, keep, offline reload
+and removal. The ten phase 4 replays of the original five invention
+fixtures completed at 320 and 390.

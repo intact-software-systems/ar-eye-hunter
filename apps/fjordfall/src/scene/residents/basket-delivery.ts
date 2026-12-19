@@ -6,6 +6,7 @@ import { disposeTree } from '../dispose-tree.ts';
 import type { ResidentEncounter } from './resident-encounter.ts';
 
 export class BasketDelivery extends THREE.Group {
+    delivered = false;
     private readonly walk: VillageWalk;
     readonly destination = new THREE.Vector3(0, .9, -5);
 
@@ -33,6 +34,7 @@ export class BasketDelivery extends THREE.Group {
 
     place(root: THREE.Group, frame: PlayFrame, view: ResidentEncounter.View) {
         const point = this.walk.advance(frame.tick, frame.poses);
+        this.delivered = point.delivered;
         const moving = !point.delivered && point.z < 5;
         root.visible = true;
         root.scale.setScalar(.72);

@@ -1,15 +1,19 @@
 import { useMemo, useState } from 'react';
 
 import { isLittleFjordVillage, villagePlank } from '../../games/little-fjord-village.ts';
+import { openForBusiness } from '../../games/village-business.ts';
 import { villageUses } from '../../library/village/village-part.ts';
 import { assignUse, seatFits } from '../../play/village-use.ts';
 import { villageCrossing } from '../../play/village-walk.ts';
+import { useResidentChoice } from '../../terrain/resident-choice.tsx';
 import { replaceObject } from '../../world/fjord-world.ts';
 import type { FjordWorld, GroundPoint, WorldObject } from '../../world/fjord-world.ts';
 import type { Studio } from '../../world/studio.ts';
 import { validateWorld } from '../../world/world-file.ts';
+import { MarketVisit } from './market-visit.tsx';
 
 interface Tools {
+    readonly ready: boolean;
     readonly studio: Studio;
     readonly remember: () => GroundPoint | undefined;
     readonly close: () => void;
@@ -28,7 +32,7 @@ function tryDeck(world: FjordWorld, item: WorldObject) {
     }
 }
 
-export function VillageTools({ studio, remember, close }: Tools) {
+export function VillageTools({ studio, remember, close, ready }: Tools) {
     const [notice, message] = useState('');
 
     const { world, busy, editing, pending } = studio.snapshot();
@@ -60,7 +64,24 @@ export function VillageTools({ studio, remember, close }: Tools) {
     return (
         <details>
             <summary>Village</summary>
+            <VillageResidents id={world.id}/>
             <p role="status">{notice || crossing.hint}</p>
+            <MarketVisit world={world} ready={ready} keep={keep} />
+            {crossing.route && !world.objects.some((item) => item.id === 'port-lever') && (
+                <button
+                    onClick={() => {
+                        const next = openForBusiness(world);
+                        if (next) {
+                            keep(next);
+                        }
+                        else {
+                            message('Clear the workshop road and check the harbour light.');
+                        }
+                    }}
+                >
+                    Add café, cart and harbour switch
+                </button>
+            )}
             {!crossing.route && (
                 <>
                     <button onClick={() => keep(tryDeck(world, { ...villagePlank(world), id: studio.nextId() }))}>
@@ -71,6 +92,12 @@ export function VillageTools({ studio, remember, close }: Tools) {
             <VillageJobs world={world} keep={keep} message={message} />
         </details>
     );
+}
+
+function VillageResidents({id}:{readonly id:string}){
+    const residents=useResidentChoice();
+    if(residents.visible)return null;
+    return <button disabled={residents.busy} onClick={()=>residents.setWorld(id,true)}>Show residents</button>;
 }
 
 interface Jobs {

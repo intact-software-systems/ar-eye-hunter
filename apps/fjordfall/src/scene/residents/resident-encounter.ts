@@ -13,6 +13,7 @@ import { GuestPlacement } from './guest-placement.ts';
 import { PipKettle } from './pip-kettle.ts';
 import { ResidentActor } from './resident-actor.ts';
 import { ResidentSite } from './resident-site.ts';
+import { VillageGathering } from './village-gathering.ts';
 
 export namespace ResidentEncounter {
     export interface View {
@@ -30,12 +31,16 @@ export class ResidentEncounter {
     private readonly visit: GuestPlacement;
     private readonly site: ResidentSite;
     private readonly basket?: BasketDelivery;
+    private readonly gathering?: VillageGathering;
     private copyId?: string;
     private lastTick = 0;
     private glanceUntil?: number;
     private approach?: number;
     get near() {
         return this.approach !== undefined;
+    }
+    get delivered() {
+        return this.basket?.delivered === true;
     }
 
     constructor(world: FjordWorld, borrowedVersion?: string) {
@@ -51,7 +56,8 @@ export class ResidentEncounter {
         if (name === 'Pip') {
             if (isLittleFjordVillage(world)) {
                 this.basket = new BasketDelivery(world);
-                this.root.add(this.basket);
+                this.gathering = new VillageGathering(world);
+                this.root.add(this.basket, this.gathering);
             }
             this.butterfly = new Butterfly();
             this.butterfly.scale.setScalar(.065);
@@ -83,11 +89,13 @@ export class ResidentEncounter {
             if (this.basket.visible) {
                 this.butterfly.visible = false;
                 this.approach = this.basket.place(this.root, frame, view) ? tick : undefined;
+                this.gathering?.update(frame, reduced);
                 this.actor.face.glance(this.basket.destination, tick, reduced);
                 return;
             }
         }
         const home = crossingMetres === undefined;
+        this.gathering?.update(frame, reduced);
         if (home) {
             this.greet(frame, walker);
         }
@@ -165,6 +173,7 @@ export class ResidentEncounter {
         this.root.removeFromParent();
         this.actor?.dispose();
         this.basket?.dispose();
+        this.gathering?.dispose();
         this.butterfly?.dispose();
     }
 }

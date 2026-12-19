@@ -27,7 +27,7 @@ interface InvitationDialogProps extends Omit<InvitationProps, 'objects'> {
     readonly close: () => void;
 }
 
-const activity = { sit: 'Sit on ', pass: 'Walk through ', ride: 'Ride with me on ' };
+const activity = { cafe: 'Meet at ', sit: 'Sit on ', pass: 'Walk through ', ride: 'Ride with me on ' };
 
 export function InviteResident({ objects, ...props }: InvitationProps) {
     const [open, show] = useState(false);
@@ -59,6 +59,7 @@ function InvitationDialog({ input, name, invite, invitedTo, destinations, close 
                 <ResidentPortrait name={name} />
                 <p>
                     {destinations.some(({ kind }) => kind === 'sit') && 'Pick a seat for me. '}
+                    {destinations.some(({ kind }) => kind === 'cafe') && 'Meet me for tea. '}
                     {destinations.some(({ kind }) => kind === 'pass') && 'Open the door with Interact to let me in. '}
                     {destinations.some(({ kind }) => kind === 'ride') && 'I’ll hop on when you ride. '}
                     {invitedTo && 'I’ll stay until you send me home or leave Play.'}

@@ -12,6 +12,7 @@ import { VillageTools } from './village-tools.tsx';
 import './quick-build.css';
 
 interface Props {
+    readonly marketReady: () => boolean;
     readonly studio: Studio;
     readonly input: PlayerInput;
     readonly remember: (creation?: string, idea?: string) => GroundPoint | undefined;
@@ -64,13 +65,15 @@ function QuickLibrary({ studio, remember }: Pick<Props, 'studio' | 'remember'>) 
         </div>
     );
 }
-export function QuickBuild({ studio, input, remember }: Props) {
+export function QuickBuild({ studio, input, remember, marketReady }: Props) {
+    const [delivery, setDelivery] = useState<boolean>();
     const [ideas, offer] = useState<GroundPoint>();
     const [paper, draw] = useState<GroundPoint>();
     const [library, showLibrary] = useState(false);
     const dialog = useRef<HTMLDialogElement>(null);
     const trigger = useRef<HTMLButtonElement>(null);
     function open() {
+        setDelivery(marketReady());
         input.clear();
         input.previewing = true;
         document.exitPointerLock?.();
@@ -80,6 +83,7 @@ export function QuickBuild({ studio, input, remember }: Props) {
         }
     }
     function finish(action: string) {
+        setDelivery(undefined);
         offer(undefined);
         showLibrary(false);
         input.clear();
@@ -162,7 +166,14 @@ export function QuickBuild({ studio, input, remember }: Props) {
                                 Draw a creation
                             </button>
                             <button onClick={() => showLibrary(true)}>Place from library</button>
-                            <VillageTools studio={studio} remember={remember} close={() => dialog.current?.close('')} />
+                            {delivery !== undefined && (
+                                <VillageTools
+                                    ready={delivery}
+                                    studio={studio}
+                                    remember={remember}
+                                    close={() => dialog.current?.close('')}
+                                />
+                            )}
                             <button onClick={() => dialog.current?.close('terrain')}>Edit terrain</button>
                             <button onClick={() => offer(remember())}>Ideas here</button>
                         </>

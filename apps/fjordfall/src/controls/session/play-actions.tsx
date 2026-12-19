@@ -121,7 +121,12 @@ export function PlayActions(controls: PlayControls & { readonly occupied: WorldO
             )}
             {!riding && mode !== 'Follow' && <Stick input={input} />}
             {canAdjust && !world.game && !hud.driving && !mode && (
-                <QuickBuild studio={studio} input={input} remember={remember} />
+                <QuickBuild
+                    studio={studio}
+                    input={input}
+                    remember={remember}
+                    marketReady={() => props.scene.marketReady}
+                />
             )}
             <ResidentAction {...controls} />
             {(hud.tide || hud.pulley) && <TideControl controls={controls} />}
