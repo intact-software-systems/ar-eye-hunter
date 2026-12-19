@@ -68,12 +68,18 @@ function toToldSets(origins: readonly AlmConformanceRole[]): readonly (readonly 
     );
 }
 
+/** One branch: a loop of one iteration whose id names it and whose timeout covers its claims. */
+type RelayedGapOutcomeBranch = RallarBlackBoxTestLoopCommand & {
+    readonly commandId: string;
+    readonly timeoutMs: number;
+};
+
 /** One iteration that stops at its first false claim; the skip claims come first, so a false branch ends at once. */
 function toBranch(
     step: AlmConformanceStepInput,
     input: RelayedGapOutcomeInput,
     told: readonly AlmConformanceRole[]
-): RallarBlackBoxTestLoopCommand & { readonly commandId: string; readonly timeoutMs: number; } {
+): RelayedGapOutcomeBranch {
     const name = `gap-outcome-told-${told.length === 0 ? 'none' : told.join('-')}`;
     const count = input.deliveredCount - told.length;
     const commands: readonly RallarBlackBoxTestCommand[] = [

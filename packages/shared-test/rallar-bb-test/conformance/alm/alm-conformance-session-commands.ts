@@ -25,7 +25,7 @@ import {
     toScenarioTopicId,
     toScenarioTypeId
 } from './alm-conformance-step-identities.ts';
-import { isAlmToldSkipRecorded, isAlmTrackBreakListenerInstalled } from './cell/alm-cell-told-skip-waits.ts';
+import { isAlmTrackBreakListenerInstalled } from './cell/alm-cell-told-skip-waits.ts';
 import { toAlmCellRequestId } from './cell/to-alm-cell-request-id.ts';
 import { toWaitHistoryMetadata, type AlmWaitHistory } from './cell/to-cell-history-marked-commands.ts';
 
@@ -312,39 +312,6 @@ export function toStoreRecoveryWait(
         timeoutMs: store.timeoutMs,
         ...toWaitHistoryMetadata(store.historyFrom)
     };
-}
-
-/** Both inbound lanes of the session store: every connect starts the RTC transport beside the socket, on any carrier. */
-const SESSION_INBOUND_LANES = ['/ws', '/rtc'] as const;
-
-/** Bounds the wait for a lane's first batch, which follows the connect by about one engine round once its page owns it. */
-const INBOUND_START_UP_TIMEOUT_MS = 30_000;
-
-/**
- * The page's inbound lanes finished their start-up look. Each lane of the session store reports its `recovery`, with
- * whatever outcome, at its first work batch, which follows the list of its session's conversations that the batch's
- * look reads first; so a storage window opened after these waits holds no start-up read. A lane runs no batch before
- * its page owns its work: where another tab holds that, the wait ends the cell at its timeout, before any window opens.
- * Only a run whose cells each connect their own page waits, which the lane marks by recording told skips on those
- * connects: the hosted combined recipe connects once, long before the cell, names no connect of the cell's own, and
- * records none (`trackBreakListener`).
- */
-export function toInboundStartUpWaits(step: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
-    if (!isAlmToldSkipRecorded(step)) {
-        return [];
-    }
-    const sessionId = `{resultCache.${toCommandId(step, 'connect')}.value.sessionId}`;
-    return SESSION_INBOUND_LANES.map((lane) => ({
-        kind: 'wait',
-        commandId: toCommandId(step, `inbound-started${lane.replace('/', '-')}`),
-        match: {
-            kind: 'diagnostic',
-            topic: STORAGE_TOPIC,
-            payloadPath: 'data',
-            contains: `"kind":"recovery","storeId":"${RECOVERED_STORE_PREFIXES.sessionInbound}:${sessionId}${lane}"`
-        },
-        timeoutMs: INBOUND_START_UP_TIMEOUT_MS
-    }));
 }
 
 function toStatePrefix(group: RallarBlackBoxDistributedGroupRef): string {
