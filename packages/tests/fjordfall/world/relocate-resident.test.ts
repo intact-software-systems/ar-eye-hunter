@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { proposePower, type MovementPower } from '../../../../apps/fjordfall/src/abilities/movement-power.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { defaultBehavior } from '../../../../apps/fjordfall/src/play/autonomy.ts';
 import { starterTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
 import {
     createObject,
@@ -25,7 +26,7 @@ const fish = {
 const rock = { ...createObject(bay, 'rock', { x: 19, z: 27.5 }), sketch: createTrout() };
 const original = { ...bay, objects: [rock, fish] };
 
-async function openEditor(world: FjordWorld, power: MovementPower) {
+async function openResident(world: FjordWorld) {
     const slot: WorldSlot = { world, savedAt: 1 };
     const disk = { slot, full: false };
     const nextId = () => 'initial';
@@ -48,6 +49,11 @@ async function openEditor(world: FjordWorld, power: MovementPower) {
     const studio = new Studio({ library, nextId });
     await studio.files.start();
     studio.select('fish');
+    return { studio, disk };
+}
+
+async function openEditor(world: FjordWorld, power: MovementPower) {
+    const { studio, disk } = await openResident(world);
     await studio.editCreation();
     const candidate = proposePower(world, studio.selection!, power);
     if (typeof candidate === 'string') {
@@ -57,6 +63,27 @@ async function openEditor(world: FjordWorld, power: MovementPower) {
     studio.applyChanges();
     return { studio, disk };
 }
+
+it('moves Return home and a stored route with a Float resident on confirmation', async () => {
+    const world = createWorld('cove');
+    const item = { ...createObject(world, 'fish', { x: 0, z: 7.6 }), sketch: createTrout() };
+    const boat = setAbility(setAbility(item, 'Light up', true), 'Float', true);
+    const resident = {
+        ...boat,
+        behavior: { ...defaultBehavior(item), kind: 'Return home' as const },
+        abilities: { ...boat.abilities!, route: [{ x: 4, z: item.z }] }
+    };
+    const { studio, disk } = await openResident({ ...world, objects: [resident] });
+    studio.beginPlacement('move', { surface: 'Water', gridSnap: false });
+    expect(studio.snapshot().pending?.z).toBeLessThan(-6);
+    expect(disk.slot.world.objects).toEqual([resident]);
+    await studio.confirmPlacement();
+    const [moved] = disk.slot.world.objects;
+    expect(moved.z).toBeLessThan(-6);
+    expect.soft(moved.behavior?.home).toEqual({ x: moved.x, z: moved.z });
+    expect(moved.abilities?.route).toEqual([{ x: moved.x + 4, z: moved.z }]);
+    await studio.dispose();
+});
 
 it('offers a bank before replacing swimming, cancels back to the draft and restores swimming on Undo', async () => {
     const { studio } = await openEditor(original, 'Walk');

@@ -12,6 +12,8 @@ import { PartEditor } from '../../parts/part-editor.tsx';
 import { BehaviorEditor } from '../../play/behavior-editor.tsx';
 import { Reconnect } from '../../rules/reconnect.tsx';
 import { RuleEditor, type RuleFocus } from '../../rules/rule-editor.tsx';
+import { computeFootprint } from '../geometry/footprint.ts';
+import { computeWaterDepth } from '../geometry/placement-bounds.ts';
 import { BrushTools } from './brush-tools.tsx';
 import { MovementSpeed, PhysicalProperties } from './physical-properties.tsx';
 
@@ -52,6 +54,8 @@ export function ObjectPanel(focus: RuleFocus & { readonly audio: SoundBank; read
     const { studio, item, audio } = focus;
     const { target, partTool, world, editing, mode } = studio.snapshot();
     const locked = !!target || !!partTool?.gesture;
+    const launch = !studio.room && !world.game && !item.group && !item.height &&
+        item.abilities?.enabled.includes('Float') && !computeWaterDepth(world.terrain, computeFootprint(item));
     const [showObjectTools, setShowObjectTools] = useState(true);
     const [tabName, openTab] = useState(
         focus.intent === 'Machines' ? 'Animate' : focus.intent === 'Rules' ? 'Rules' : 'Abilities'
@@ -71,9 +75,9 @@ export function ObjectPanel(focus: RuleFocus & { readonly audio: SoundBank; read
                 {mode === 'Build' && !editing && tabName !== 'Rules' && (
                     <button
                         disabled={locked}
-                        onClick={() => studio.beginPlacement('move')}
+                        onClick={() => studio.beginPlacement('move', launch ? { surface: 'Water', gridSnap: studio.gridSnap } : undefined)}
                     >
-                        Reposition
+                        {launch ? 'Move to water' : 'Reposition'}
                     </button>
                 )}
                 <button onClick={() => studio.select('')} disabled={locked}>

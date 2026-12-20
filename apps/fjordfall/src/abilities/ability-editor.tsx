@@ -232,9 +232,6 @@ function AbilityActions({ studio, item, name, audio, draft, trialBlocked, blocke
     const busy = studio.snapshot().busy;
     return (
         <>
-            {active && (
-                <button disabled={busy} onClick={() => keep(setAbility(item, name, false))}>Remove ability</button>
-            )}
             {!active && isTravelControl(name) && !studio.room && draft.travelDesign !== item.travelDesign && (
                 <button
                     disabled={busy}
@@ -263,6 +260,9 @@ function AbilityActions({ studio, item, name, audio, draft, trialBlocked, blocke
                     Keep ability
                 </button>
             </div>
+            {active && (
+                <button disabled={busy} onClick={() => keep(setAbility(item, name, false))}>Remove ability</button>
+            )}
         </>
     );
 }

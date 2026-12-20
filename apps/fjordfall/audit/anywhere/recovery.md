@@ -31,3 +31,9 @@ A new Archipelago regression starts in the water and follows the same resident o
 All four return attempts changed only the plain Pebble. Both library records, both worlds’ paper and the striped neighbour compared equal before and after. My library shows the original drawing, so its orange thumbnail remained even when the resident was repainted. That distinction confused players checking their work.
 
 The tablet player used Powers in Archipelago after reopening. Shape opened instead. The new test failed after Home and reload because Open cleared the newly requested panel. Only discard the previous tray. Keep an explicit request made from My library. All 42 focused checks passed, plus direct cold returns with an Archipelago swimmer on all three projects.
+
+## A car that really floats
+
+Two cars stayed on land when their owners had sailed only in Try Float. Keeping the ability and moving the home are independent decisions. After keeping Float on an ungrouped solo resident on land, Move to water starts an adjustable search. Move here confirms. Cancel keeps the original home. On a dry site the message reports the search limit and offers Keep original spot. Reopening settings keeps Try ahead of Remove. Two explorers had hit Remove at the previous Try position.
+
+Tests first reproduced the absent action and shifted Remove control. Review then reproduced a valid Float resident whose Return home and stored route stayed on land after moving to water. Apply the same transformation as manual placement. The confirmed home and route retain their offsets. The separate dry-world test initially found a generic message where the search explanation belonged. The corrected flow passed 481 focused unit tests and 18 browser checks. Review independently confirmed movement of nonzero offsets and blocked confirmation on dry ground.

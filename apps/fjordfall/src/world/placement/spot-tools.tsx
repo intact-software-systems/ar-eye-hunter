@@ -29,8 +29,10 @@ export function Recovery(
     }
 ) {
     const { snap, preferred } = spots;
-    const { missingSurface, companions } = studio.snapshot();
+    const { missingSurface, companions, placement } = studio.snapshot();
     const water = missingSurface === 'Water';
+    const keepHome = water && placement === 'move' && !studio.room && !item.group &&
+        item.abilities?.enabled.includes('Float');
     const alternative = water && !spots.required && !item.swim && !companions?.some((member) => member.swim)
         ? 'Land'
         : preferred;
@@ -38,7 +40,9 @@ export function Recovery(
         <div className="placement-recovery">
             <small role="status" className="warning">{invalid}</small>
             {water && <WaterDestination studio={studio} item={item} />}
-            <button onClick={() => snap(alternative)}>Try nearby {alternative.toLowerCase()}</button>
+            {keepHome
+                ? <button onClick={() => studio.cancelPlacement()}>Keep original spot</button>
+                : <button onClick={() => snap(alternative)}>Try nearby {alternative.toLowerCase()}</button>}
         </div>
     );
 }

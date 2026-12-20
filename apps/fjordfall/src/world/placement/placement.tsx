@@ -75,7 +75,7 @@ function PlacementActions({ studio, item, aligned, spots }: SpotToolsProps) {
     }, [aligned]);
     const saving = studio.savingPlacement;
     const issue = missingSurface
-        ? spots.current?.message ?? 'Choose another spot for ' + missingSurface.toLowerCase() + '.'
+        ? spots.current?.message || invalid || 'Choose another spot for ' + missingSurface.toLowerCase() + '.'
         : invalid;
     return (
         <div className="placement-actions">

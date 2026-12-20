@@ -1,7 +1,8 @@
 import {
     collectionPlacement,
     duplicateCreations,
-    moveSource
+    moveSource,
+    transformCollection
 } from '../collection.ts';
 import type {
     GroundPoint,
@@ -9,6 +10,7 @@ import type {
     WorldObject
 } from '../fjord-world.ts';
 import { withPlacement } from '../history/build-workspace.ts';
+import { findSpot } from '../release/find-spot.ts';
 import { computePlacementPreview } from '../studio-view.ts';
 import { create, mode } from '../studio/creation-mode.ts';
 import { select } from '../studio/selection-tools.ts';
@@ -23,7 +25,11 @@ export function beginCollection(session: StudioSession, items: readonly WorldObj
     session.publish(session.tabs.beginCollection(session.view, items));
 }
 
-export function beginPlacement(session: StudioSession, kind: PlacementKind) {
+export function beginPlacement(
+    session: StudioSession,
+    kind: PlacementKind,
+    search?: { surface: 'Water'; gridSnap: boolean; }
+) {
     if (session.view.editing) {
         session.message('Finish editing in Create before starting another placement.');
         return;
@@ -57,9 +63,22 @@ export function beginPlacement(session: StudioSession, kind: PlacementKind) {
         }
         return;
     }
-    const proposal = item.group ? collectionPlacement(members) : { pending: item };
+    const spot = search && !item.group && !session.room && !world.game
+        ? findSpot(world, { pending: item, gridSnap: search.gridSnap }, search.surface)
+        : undefined;
+    const proposal = item.group
+        ? collectionPlacement(members)
+        : spot && typeof spot !== 'string'
+        ? transformCollection({ pending: item }, spot)
+        : { pending: item };
     const preview = computePlacementPreview(world, kind, { ...proposal, shared: !!session.room });
-    session.publish({ selected: proposal.pending.id, placement: kind, tool: 'Move', ...preview });
+    session.publish({
+        selected: proposal.pending.id,
+        placement: kind,
+        tool: 'Move',
+        ...preview,
+        ...(typeof spot === 'string' ? { missingSurface: search?.surface, invalid: spot } : {})
+    });
 }
 
 export function cancelPlacement(session: StudioSession) {
