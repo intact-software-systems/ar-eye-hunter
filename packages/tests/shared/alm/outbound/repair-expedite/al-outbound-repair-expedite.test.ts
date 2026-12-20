@@ -157,18 +157,32 @@ describe('the repair expedite (D1125)', () => {
         expect(named).toEqual([['between-batches'], ['h1']]);
     });
 
-    it('lets a batch\'s first ordinary claim wait behind two hints when one is named between the batch\'s start and its selection', () => {
+    it('leaves one place open past a last ordinary claim that never began: a row named then takes it, once', () => {
         const { expedite, named } = createExpedite();
         expedite.setSelection(2, NONE_SELECTED);
         expedite.releaseHeldHint(ORDINARY);
-        // Named after the previous ordinary claim began; the loop's next batch has started, its selection not yet run.
+        // The last claim's lease was lost, so it never begins: the stretch stays open until the next selection.
+        expedite.expediteHint('after-lost-claim');
+        expedite.expediteHint('held');
+
+        expedite.setSelection(2, NONE_SELECTED);
+        expedite.expediteHint('after-selection');
+
+        // A batch the loop started before that selection claims both ahead of its first claim: one place of slack.
+        expect(named).toEqual([['after-lost-claim'], ['held']]);
+    });
+
+    it('names one row before a selection\'s first claim when the previous batch\'s last ordinary claim began', () => {
+        const { expedite, named } = createExpedite();
+        expedite.setSelection(2, NONE_SELECTED);
+        expedite.releaseHeldHint(ORDINARY);
+        expedite.releaseHeldHint(ORDINARY);
         expedite.expediteHint('before-selection');
 
         expedite.setSelection(2, NONE_SELECTED);
         expedite.expediteHint('after-selection');
 
-        // Both run before the selection's first claim: the documented one-hint slack of a batch's start.
-        expect(named).toEqual([['before-selection'], ['after-selection']]);
+        expect(named).toEqual([['before-selection']]);
     });
 
     it('lets a selected hint\'s own sends take its place: a held hint is named as the next ordinary claim begins', () => {
