@@ -5410,7 +5410,7 @@ The question and its options, word for word as put to the maintainer:
       resends that serve an unplaced recipient: D706 closes relayed gap recovery under `hop` and
       `subtree`, so behind a relay that repair runs under `none` only, and a recipient placed below
       a relay after it missed sequences never gets them there. Under `receiver` a relay that
-      already holds the copy drops the repair as a duplicate, a fault this entry does not decide.
+      already held the copy dropped the repair as a duplicate; the third ruling below decides that.
       The limit is stated in the
       [ALM limits page](../../rallar-alm-limits.md#delivery-and-repeats).
   - **A resent copy leaves unvisited only the hops it carries toward a recipient it is sent for
@@ -5439,11 +5439,18 @@ The question and its options, word for word as put to the maintainer:
       relay never forwarded to it and, holding one layout, sent the sequence to a neighbour outside
       the audience instead.
     - A hop whose terminal NACK refused the message stays visited in every copy of the retry and
-      of the targeted repair, so neither routes anything through it: both read the standing
-      refusals of the message's receipt row (`ALOutboundRepairRequest.refusedPeerIds`), which the
-      targeted repair passes on to its copy (`toRtcTargetedRepairDispatchPlan`). Under a `hop`
-      receipt the row expects only the origin's own hops, so a recipient below a relay that refused
-      is not among those refusals.
+      of the targeted repair, so neither routes anything through it: both read the refusals of the
+      message (`ALOutboundRepairRequest.refusedPeerIds`), which the targeted repair passes on to its
+      copy (`toRtcTargetedRepairDispatchPlan`). Those are the standing refusals of the receipt row
+      and, under `hop` and `subtree`, whose row expects only the origin's own hops, every peer the
+      message's NACK history holds a terminal NACK of that the row never counts acked, such as a
+      recipient below a relay (`toALOutboundStandingRefusedPeerIds`,
+      `packages/shared/alm/outbound/control/to-al-outbound-receipt-classes.ts`). The history is the
+      one the repair's read already holds (`ALOutboundRepairReadDto.nacks`): no read, row or write
+      is added. Pinned under `hop` and `subtree` by "keeps the recipient that refused ..." in
+      `rtc-repair-frozen-audience.test.ts`. The repair admission and retransmission pass the same
+      refusals on the WS server, whose repair planner does not read them: only the RTC planner's
+      code under `packages/shared/multicast/` reads `refusedPeerIds` (read from the code).
     - Each unsent carried hop goes to the first kept copy that carries it, so it gets one copy.
     - A sibling the layout links directly to this peer stays visited, so the copy's hop never owns
       it (R-S2c-ii-8); each route keeps its own copy, as D573 and D1107 count them
@@ -5482,31 +5489,59 @@ The question and its options, word for word as put to the maintainer:
       new code.
     - The rule: on the parent's copy of a message under a `receiver` or `leader` receipt, the next
       hops the relay's current layout names for the retried copy that its relay row never waited on
-      widen the row (`toALInboundLatePlacedHopsRow`,
+      widen the row (`toALInboundWidenedHopsRow`,
       `packages/shared/alm/inbound/control/to-al-inbound-late-placed-hops-row.ts`), and the
       control-owner index gains them under the message's sender, so their answers reach the row
       (`toALInboundControlOwnersMutation`, `al-inbound-control-rows.ts`). The parent is answered from
       the widened row, which forwards the copy to the hops it still waits on. A relay with no row
       opens one for the copy of the peer it first admitted the message from when the receipt does
-      not count it (the `leader` case: a relay that forwarded to nobody). The relay's own outbound
-      store then sends that retried forward although its sent row ended when its receipt completed:
-      the dispatch of a relay's retried forward under a logical receipt is not refused as
+      not count it (the `leader` case: a relay that forwarded to nobody; `toALInboundOpenedHopsRow`):
+      the row ends with the status the relay's own ACK states, and that own ACK still goes to the
+      parent again, which may have lost it.
+    - A relay resends an ended message as a retried forward. Its outbound store sends that retried
+      forward although its sent row ended when its own receipt completed or was exhausted: the
+      dispatch of a relay's retried forward under a logical receipt is not refused as
       `message-ended` (`isALOutboundEndedForDispatch`,
-      `packages/shared/alm/outbound/message-end/is-al-outbound-ended-for-dispatch.ts`); the
-      retransmission of an admitted copy states the relay's peer (`relayPeerId`), and no other
-      dispatch does, so the origin's own resends of an ended message are still refused.
-    - What it writes: browser-local ALM store rows only. On the relay's inbound store,
-      `set-control-pending` and `set-control-owners` (keys `${ns}:control:pending:<msgId>:<senderId>`
-      and `${ns}:control:owners:<msgId>`, through `applyALInboundControlMutation`,
-      `packages/shared/alm/inbound/control/al-inbound-control-rows.ts`), in the IndexedDB database
-      `rallar-al-runtime`'s object store (`packages/shared/alm/al-runtime-stores.ts:151,228`), or in
-      memory on the volatile lane (`:412`); on the relay's outbound store, the sent row the retried
-      forward re-opens. These are `browser-or-memory` writes, outside the server AppInbox rule
-      (`docs/app-inbox-direct-write-registry.md:280`). This writes outside AppInbox: no server
-      write. The WS lanes compose no `forwardRetriedCopy`, so their reads name no retried next hop
-      and never reach the new branches; pinned by "a receiver relay row complete before a newer
-      layout placed a frozen recipient below the relay (D1126)" in
-      `compute-al-inbound-duplicate-changes.test.ts` and by `al-inbound-ws-relay-retried-copy.test.ts`.
+      `packages/shared/alm/outbound/message-end/is-al-outbound-ended-for-dispatch.ts`). It sends
+      the copy only: with no receipt row open it opens none and no ack-timeout
+      (`isALOutboundReceiptlessRetriedForward`, same file), so the relay never settles a receipt
+      for the hops it resends to. Only the relay's retransmission of a copy it admitted from its
+      parent marks its dispatch `retriedForward` (`retransmitAdmittedMessage`, which only
+      `forwardRetriedCopy` in `packages/shared/multicast/web-rtc-overlay-multicast-manager.ts`
+      calls), and an admitted copy is always another sender's message, so the origin's own resends
+      of an ended message are still refused. The rule is not narrowed to a late-placed hop: it also
+      lets a relay's retry to the children its row still owes through after the relay's own
+      receipt ended. For example, a relay whose receipt toward its child `c` ended
+      `receipt-exhausted` with `c` unconfirmed, and whose inbound row still owes `c`, sends `c` the
+      copy again on the parent's next resend, where before that resend was refused as
+      `message-ended` (read from the code).
+    - What it writes: browser-local ALM store rows only, in the relay's IndexedDB database
+      `rallar-al-runtime` (`packages/shared/alm/al-runtime-stores.ts:151,228`), or in memory on the
+      volatile lane (`:412`). These are class `browser-or-memory`, outside the AppInbox rule, which
+      is a server rule (`docs/app-inbox-direct-write-registry.md:280`); no server row is written.
+      - The relay's inbound store: the control pending row (`set-control-pending`, key
+        `${ns}:control:pending:<msgId>:<senderId>`) and the control owner index
+        (`set-control-owners`, key `${ns}:control:owners:<msgId>`), both through
+        `applyALInboundControlMutation` (`packages/shared/alm/inbound/control/al-inbound-control-rows.ts`);
+        and the effect rows the relay already writes for a retried forward: the `forward-message`
+        effect naming the hops it forwards to, and the `send-control` effects of its answer to the
+        parent (its stored child controls, its own ACK, its terminal ACK).
+      - The relay's outbound store, for the retried forward's dispatch: the message owner row
+        (`set-msg-owner`) and the sent row (`set-sent-message`), which re-opens with the new send
+        effect ids, since the send's guard sends no copy of an ended row
+        (`packages/shared/alm/outbound/admission/read-al-outbound-send-guards.ts:25`); the delete of
+        the completed receipt row the relay kept (`delete-pending-ack`), which would otherwise stop
+        the send; the `send-prepared` effect rows of the copies; the outbox row it marks
+        `COMPLETED`; and, for an ordered message, the ordering rows every dispatch of it writes
+        (`set-ordering-message` with its head and sent positions). It writes no receipt row and no
+        `ack-timeout` effect (`computeReceiptWrites`,
+        `packages/shared/alm/outbound/compute-al-outbound-dispatch.ts`).
+      - WS: the WS lanes compose no `forwardRetriedCopy`, so their reads name no retried next hop and
+        never reach the inbound branches; pinned by "pin: on a lane that forwards no retried copy
+        ..." in `compute-al-inbound-duplicate-changes.test.ts` and by
+        `al-inbound-ws-relay-retried-copy.test.ts`. No WS lane marks a dispatch `retriedForward`:
+        only `web-rtc-overlay-multicast-manager.ts` calls `retransmitAdmittedMessage` (read from the
+        code, not pinned).
     - Pinned by `rtc-relay-late-placed-child-receiver-repair.test.ts`: the ordered `receiver` repair,
       the ack-timeout retry (also with the relay's inbound rows in IndexedDB), and the `leader`
       send. The relay's second terminal ACK reaches the origin after the receipt completed and is
@@ -5515,22 +5550,30 @@ The question and its options, word for word as put to the maintainer:
       child hops are no longer only those of its first admission. It amends D686's "a dispatch
       answers `skipped`/`message-ended`" for a relay's retried forward under a `receiver` or
       `leader` receipt.
-    - Three limits, on the [ALM limits page](../../rallar-alm-limits.md#delivery-and-repeats): a
-      counted recipient that keeps no row answers with its own ACK only, so a child a newer layout
-      places below it is not served; the copy of a new parent after the recorded parent left does
-      not widen the row; after a re-open the relay's own sent row stays ended, so its own
-      ack-timeout retries toward the new child are refused and only the origin's next resend serves
-      it again.
+    - Three limits, on the [ALM limits page](../../rallar-alm-limits.md#delivery-and-repeats):
+      1. A counted recipient that keeps no row answers with its own ACK only, so a child a newer
+         layout places below it is not served, and the receipt ends `receipt-exhausted` (inferred).
+         Pinned by "pin: a rowless relay its receipt counts opens no row ..." in
+         `compute-al-inbound-duplicate-changes.test.ts` (`toALInboundOpenedHopsRow`).
+      2. The copy of a new parent after the recorded parent left does not widen the row. Pinned by
+         "pin: the origin's copy that reparents the row ..." in the same file.
+      3. A relay's retried forward of an ended message sends the copy only: it opens no receipt row
+         and no ack-timeout, so the relay never retries toward the new child itself, and only the
+         origin's next resend serves it again (`isALOutboundReceiptlessRetriedForward`,
+         `packages/shared/alm/outbound/message-end/is-al-outbound-ended-for-dispatch.ts`). Pinned by
+         `rtc-relay-late-placed-child-receiver-repair.test.ts` (no `receipt-exhausted` and no
+         receipt row at the relay) and `is-al-outbound-ended-for-dispatch.test.ts`.
   - Not decided here: an ordered late joiner's start on a track held at position 0 (F3j), a
-    receiver ordering rule that the ordered-delivery work (#1195) owns. F3j's red test,
-    `packages/tests/shared/multicast/rtc-ordered-late-joiner-gap.test.ts`, is not on `main`; it is
-    reachable at `refs/pull/1210/head`, commit `ba72e5f18b`.
+    receiver ordering rule that the ordered-delivery work (#1195) owns.
 - Reason, as the question gives it for the first: "No product code uses hop or subtree receipts
   today." For the second, the implementer's: a copy serves what its admission states (D1118), and a
   hop marked visited that no copy reached is never reached. For the third, as the chosen option
   gives it: "restores delivery and the receipt on RTC for receiver and leader receipts; no server
   write, reverses no decision".
 - Code and tests: `packages/shared/multicast/dispatch-plan/resolve-rtc-carried-hop-peer-ids.ts`,
+  `packages/shared/alm/outbound/control/to-al-outbound-receipt-classes.ts`,
+  `packages/shared/alm/outbound/al-outbound-message-runtime.ts`,
+  `packages/tests/shared/alm/outbound/message-end/is-al-outbound-ended-for-dispatch.test.ts`,
   `packages/shared/alm/inbound/control/to-al-inbound-late-placed-hops-row.ts`,
   `packages/shared/alm/inbound/admission/compute-al-inbound-duplicate-changes.ts`,
   `packages/shared/alm/inbound/control/al-inbound-control-rows.ts`,

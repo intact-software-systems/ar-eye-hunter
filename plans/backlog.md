@@ -253,15 +253,15 @@ and it has no status list.
 - An RTC `receiver` or `leader` resend through a relay that answers it from no
   row as a counted recipient (its first layout gave it no children) reaches no
   child a newer layout places below it: the relay sends its own ACK only, and
-  the receipt ends `receipt-exhausted` (#1210, D1126; limits page).
+  the receipt ends `receipt-exhausted` (inferred) (#1210, D1126; limits page).
 - A relay that takes a new parent's copy after its recorded parent left does
   not widen its row to the hops a newer layout places below it, so under
   `receiver` and `leader` a session placed there is not served by that copy
   (#1210, D1126; limits page).
-- After a relay re-opens a message for a session a newer layout placed below
-  it, its own sent row stays ended, so its own ack-timeout retries toward that
-  session are refused as `message-ended`; only the origin's next resend serves
-  it again (#1210, D1126; limits page).
+- A relay that passes the origin's resend of a message its own receipt already
+  ended on to a session a newer layout placed below it sends the copy only: it
+  opens no receipt of its own, so it never retries toward that session itself;
+  only the origin's next resend serves it again (#1210, D1126; limits page).
 - An ordered late joiner stalls about 8 s over RTC (found in #1207, not fixed
   there; shown on `main`'s code too): it NACKs a sequence it was never in the
   audience for beside the one it missed; the missed one is repaired at once

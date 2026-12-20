@@ -39,7 +39,10 @@ import {
 } from './control/write-al-outbound-work-completions.ts';
 import { computeALOutboundFirstHopWaitWrites } from './first-hop/compute-al-outbound-first-hop-wait.ts';
 import { toALCapacityRefusedVerdict } from './lane/admit-al-outbound-volatile-budget.ts';
-import { isALOutboundEndedForDispatch } from './message-end/is-al-outbound-ended-for-dispatch.ts';
+import {
+    isALOutboundEndedForDispatch,
+    isALOutboundReceiptlessRetriedForward
+} from './message-end/is-al-outbound-ended-for-dispatch.ts';
 import {
     isALOutboundEmptyAudienceReceipt,
     toALOutboundEmptyAudienceReceipt
@@ -72,11 +75,8 @@ export interface ALOutboundCommitDispatchOptions {
     readonly claimedOutboxEntry?: ResourceEntry;
     readonly attemptIdentity?: string;
     readonly repairBudget?: ALOutboundRepairBudget;
-    /**
-     * This relaying owner's own peer, stated only by the retransmission of an admitted copy's retried forward; absent on
-     * every other dispatch, and on an owner that never relays.
-     */
-    readonly relayPeerId?: string;
+    /** Set only by a relay's retransmission of a copy it admitted from its parent (`retransmitAdmittedMessage`). */
+    readonly retriedForward?: true;
 }
 
 export interface ALOutboundComputedDto<TPrepared> {
@@ -264,9 +264,9 @@ function computeReceiptWrites<TPrepared>(
     if (input.completesReceiptAtAdmission) {
         return RECEIPT_COMPLETE_AT_ADMISSION;
     }
-    return input.dispatch.read.plan.preparedMessages.length > 0
-        ? computeAckTrackingWrites(input.dispatch, messageExpiresAtMs)
-        : NO_RECEIPT_WRITES;
+    return isALOutboundReceiptlessRetriedForward(input.dispatch)
+        ? toReceiptlessForwardWrites(input.dispatch.read.msg)
+        : computeAckTrackingWrites(input.dispatch, messageExpiresAtMs);
 }
 
 function toALOutboundComputedResult<TPrepared>(
@@ -561,7 +561,10 @@ function computeAckTrackingWrites<TPrepared>(
 ): ALOutboundReceiptWrites<TPrepared> {
     const { read } = input;
     const tracking = read.plan.ackTracking;
-    if (tracking === undefined || !isALOutboundAckTrackingWritable(tracking)) {
+    if (
+        tracking === undefined || !isALOutboundAckTrackingWritable(tracking) ||
+        read.plan.preparedMessages.length === 0
+    ) {
         return NO_RECEIPT_WRITES;
     }
 
@@ -576,6 +579,19 @@ function computeAckTrackingWrites<TPrepared>(
         return read.pendingAck ? toCompletedRowWrites(read.msg, read.pendingAck) : NO_RECEIPT_WRITES;
     }
     return toOpenReceiptWrites(input, pending, messageExpiresAtMs);
+}
+
+/**
+ * A relay's retried forward with no receipt open sends its copy only: it opens no receipt row and no timer, and deletes
+ * the completed row its record kept, which would otherwise stop the send (`readALOutboundSendGuards`).
+ */
+function toReceiptlessForwardWrites(msg: ALMessage): ALOutboundReceiptWrites<never> {
+    return {
+        mutations: [{ kind: 'delete-pending-ack', originPeerId: msg.id.senderId, msgId: msg.id.msgId }],
+        durableEffects: [],
+        endedTimeoutEffectIds: [],
+        completesReceipt: false
+    };
 }
 
 /** The open receipt row a dispatch's tracking now fully confirms is deleted with its repair count, and its timer ends. */

@@ -18,7 +18,8 @@ import { toALInboundControlOwnersMutation } from '../control/al-inbound-control-
 import { toFirstOfEachALReceiptStatement } from '../control/is-al-same-receipt-statement.ts';
 import {
     isALInboundCopyFromFirstAdmissionPeer,
-    toALInboundLatePlacedHopsRow
+    toALInboundOpenedHopsRow,
+    toALInboundWidenedHopsRow
 } from '../control/to-al-inbound-late-placed-hops-row.ts';
 import { toALInboundFirstAdmission } from '../lane/al-inbound-live-id-marker.ts';
 import { isALPendingAckComplete, isALPendingAckUpwardRecipient } from '../transition-al-pending-ack.ts';
@@ -96,7 +97,7 @@ export function computeALInboundDuplicateChanges(
     }
     const reparented = { ...pendingAck, toPeerId: read.fromPeerId };
     return {
-        mutations: [toReparentedRowMutation(read, reparented)],
+        mutations: [toControlPendingMutation(read, reparented)],
         effects: [
             ...toParentAnswer(read, reparented, input.selfPeerId),
             ...(input.recordedParentPresent ? [toFormerParentRelease(read, pendingAck)] : [])
@@ -125,16 +126,22 @@ function computeUnreceiptedParentCopyChanges(
         : NO_DUPLICATE_CHANGES;
 }
 
-/** A copy to a peer with no relay row: its own ACK again, unless its parent's resend opens a row (D1126). */
+/**
+ * A copy to a peer with no relay row: its own ACK again, since the sender may have lost it. A parent's resend can also
+ * open a row (D1126), which forwards the copy to the hops it names and answers the parent from that row.
+ */
 function computeRowlessCopyChanges(
     read: ALInboundMessageReadDto,
     toPeerId: string,
     selfPeerId: string
 ): ALInboundDuplicateChanges {
-    const opened = toALInboundLatePlacedHopsRow(read, undefined, selfPeerId);
-    return opened === undefined
-        ? { mutations: [], effects: [toOwnRepeatedAck(read, toPeerId, selfPeerId)] }
-        : toLatePlacedHopsChanges(read, opened, selfPeerId);
+    const ownAck = toOwnRepeatedAck(read, toPeerId, selfPeerId);
+    const opened = toALInboundOpenedHopsRow(read, toOwnAckStatus(read, selfPeerId), selfPeerId);
+    if (opened === undefined) {
+        return { mutations: [], effects: [ownAck] };
+    }
+    const changes = toLatePlacedHopsChanges(read, opened, selfPeerId);
+    return { mutations: changes.mutations, effects: [ownAck, ...changes.effects] };
 }
 
 /** The recorded parent's copy: answered in full from the row, once widened to the hops its resend names (D1126). */
@@ -143,7 +150,7 @@ function computeParentCopyChanges(
     pendingAck: ALPendingAckSnapshot,
     selfPeerId: string
 ): ALInboundDuplicateChanges {
-    const widened = toALInboundLatePlacedHopsRow(read, pendingAck, selfPeerId);
+    const widened = toALInboundWidenedHopsRow(read, pendingAck);
     return widened === undefined
         ? { mutations: [], effects: toParentAnswer(read, pendingAck, selfPeerId) }
         : toLatePlacedHopsChanges(read, widened, selfPeerId);
@@ -157,7 +164,7 @@ function toLatePlacedHopsChanges(
 ): ALInboundDuplicateChanges {
     return {
         mutations: [
-            toReparentedRowMutation(read, pendingAck),
+            toControlPendingMutation(read, pendingAck),
             toALInboundControlOwnersMutation(read, pendingAck.expectedFromPeerIds, pendingAck.expireAtTimestamp)
         ],
         effects: toParentAnswer(read, pendingAck, selfPeerId)
@@ -336,7 +343,7 @@ export function toALPendingAckOwedPeerIds(pendingAck: ALPendingAckSnapshot): rea
     return pendingAck.expectedFromPeerIds.filter((peerId) => !pendingAck.ackedFromPeerIds.includes(peerId));
 }
 
-function toReparentedRowMutation(
+function toControlPendingMutation(
     read: ALInboundMessageReadDto,
     pendingAck: ALPendingAckSnapshot
 ): ALInboundAdmissionMutation {

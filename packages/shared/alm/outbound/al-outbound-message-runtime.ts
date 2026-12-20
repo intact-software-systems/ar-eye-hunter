@@ -980,7 +980,7 @@ export class ALOutboundMessageRuntime<TPrepared> {
             origin: 'repair',
             options: {
                 attemptIdentity: retransmission.attemptIdentity,
-                relayPeerId: this.dependencies.relayForward?.peerId
+                retriedForward: true
             }
         });
         return ALOutboundMessageRuntime.toEnqueueResult(computed, retransmission.msg);

@@ -1,6 +1,6 @@
 # ALM slice C: a late-placed recipient loses messages under hop or receiver repair behind a relay
 
-Status: slice 1 (evidence) done. F4 fixed (D1126); its refusal case under `hop` stays red (see F4 below). F1h ruled a
+Status: slice 1 (evidence) done. F4 fixed (D1126), its refusal case under `hop` included. F1h ruled a
 stated limit (D1126). F3j out of scope, owned by the ordered-delivery work of the inbound owner (#1195). F1r, F2 and
 the `leader` variant fixed at the relay by ruling Q1 (D1126), with three stated limits. Started 2026-12-19 from `main`
 `444f18b53c` (#1207).
@@ -59,9 +59,9 @@ F4, review round 2 (D1126): a hop that refused the message stays visited in the 
 two unsent paths to one recipient both are carried; the retry judges its carried hops by the recipients it still
 misses, so a confirmed recipient on no way to a missing one is not resent through the relay. The receiver retry toward
 a recipient a newer layout places below a relay reaches that recipient's new parent only; the recipient waits on the
-F1r/F2 fix. The targeted repair's refusals reach it only once the repair admission and retransmission pass the
-receipt row's standing refusals (`al-outbound-repair-admission.ts:207`, `al-outbound-repair-retransmission.ts:343`,
-both `refusedPeerIds: []` today; outside the files this slice edits).
+F1r/F2 fix. The repair admission and retransmission pass the receipt row's standing refusals and, under `hop` and
+`subtree`, the terminal NACKs of the message's NACK history to the targeted repair
+(`toALOutboundStandingRefusedPeerIds`).
 
 The patch's second case (a receipt retry through a relay whose subtree holds none of the audience) passes on `main`:
 #1207's re-routed retry fixed it.
@@ -90,9 +90,9 @@ relay that keeps none opens one, to the hops a newer layout names for the parent
 it, and the relay's outbound store sends that retried forward although its sent row ended. The three limits it leaves
 are on the limits page and in `plans/backlog.md`. The WS lanes never reach the new branches (pinned).
 
-F4 under `hop`: the targeted repair now reads the receipt row's standing refusals, but a `hop` row expects only the
-origin's own hops, so a refusal by a recipient below a relay is not in it and the `hop` case of "keeps the recipient
-that refused ..." in `rtc-repair-frozen-audience.test.ts` stays red.
+F4 under `hop`: a `hop` row expects only the origin's own hops, so a refusal by a recipient below a relay is not in
+it; the repair also reads the message's NACK history for it (`toALOutboundStandingRefusedPeerIds`), and the `hop`
+case of "keeps the recipient that refused ..." in `rtc-repair-frozen-audience.test.ts` is green.
 
 ## Boundaries
 

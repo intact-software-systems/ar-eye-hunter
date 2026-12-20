@@ -537,7 +537,7 @@ message is answered from it
   current layout names for the copy that the row never waited on, and indexes
   their controls under the message's sender, so the copy goes on to a session
   a newer layout placed below it and its answers reach the row (D1126,
-  [`toALInboundLatePlacedHopsRow`](./control/to-al-inbound-late-placed-hops-row.ts));
+  [`toALInboundWidenedHopsRow`](./control/to-al-inbound-late-placed-hops-row.ts));
 - from the origin, or from any sender that is not one of its child hops once
   the recorded parent left (no longer a member of the room, or no longer
   reachable), the relay writes that sender as the parent of its row and
@@ -556,7 +556,10 @@ message is answered from it
 - a peer with no relay row sends its own ACK again, unless its track still holds the copy's sequence buffered
   behind a gap: it has delivered nothing yet, so it answers nothing, and its `delivered` goes out on the release, as
   for the first copy. Under a `receiver` or `leader` receipt, a peer the receipt does not count opens a row on the copy
-  of the peer it first admitted the message from when its current layout names next hops for it (D1126). A relay row's answer needs its own readiness already.
+  of the peer it first admitted the message from when its current layout names next hops for it, ending with the
+  status of its own ACK, which it still sends again (D1126,
+  [`toALInboundOpenedHopsRow`](./control/to-al-inbound-late-placed-hops-row.ts)). A relay row's answer needs its own
+  readiness already.
 
 A copy on the other carrier than the message's first admission is answered as
 well, whatever next hops it names: a sender that hands a message from RTC to
@@ -709,8 +712,8 @@ repair keep the accepted layout's adjacency, but a failed-peer repair's re-plan
 is an ordinary dispatch, so its copy can also reach a replaced-layout child. The
 same exclusion governs the forward of a retried copy and the relay row's
 expected set. A targeted repair copy inherits the repaired dispatch's own copy
-for its peer, so a requester owns no sibling but the hops that copy carries (D1126). Unicast copies carry no
-visited list.
+for its peer, so a requester owns no sibling but the hops that copy carries
+(D1126). Unicast copies carry no visited list.
 
 **The termination guarantee.** Termination never depends on that exclusion:
 the duplicate answer to a sender that is not the recorded parent completes an
