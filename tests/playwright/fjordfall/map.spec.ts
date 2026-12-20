@@ -51,6 +51,7 @@ test('pick a moving creation, mark the lagoon and clear the directions', async (
     const places = map.getByLabel('Landmark');
     await expect(places).toContainText('Dock');
     await expect(places).toContainText('Cabin');
+    await expect(places).toContainText('Big rock by the shell');
     await places.selectOption({ label: 'Creation 1' });
     await button(page, 'Nearby').click();
     await picture(page, 'exploration-map');

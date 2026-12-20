@@ -16,7 +16,7 @@ for (const [width, height] of sizes) {
             for (const scale of [100, 125]) {
                 await page.addStyleTag({ content: ':root { font-size: ' + scale + '% }' });
                 const canvas = page.getByLabel('Fjordfall landscape');
-                const heading = page.getByText('What can Creation 1 do?', { exact: true });
+                const heading = page.getByText('Walk, crawl or swim? Open Powers', { exact: true });
                 const tray = page.getByRole('complementary');
                 const working = (await tray.boundingBox())!;
                 for (const step of ['Hide tools', 'Show tools', 'Expand tools', 'Shrink tools']) {
@@ -43,7 +43,7 @@ for (const [width, height] of sizes) {
                             expect.soft(rect.height, action).toBe(hide.height);
                         }
                     }
-                    const controls = ['View', 'Focus', 'Zoom in', 'Zoom out', 'Enter world'];
+                    const controls = ['Powers', 'View', 'Focus', 'Zoom in', 'Zoom out', 'Enter world'];
                     if (step === 'Hide tools') {
                         controls.push('Show tools');
                     }

@@ -7,6 +7,7 @@ import type { PartTool } from '../../parts/part-selection.ts';
 import type { PlayFrame } from '../../play/solo-play.ts';
 import { nearClip, verticalFovDegrees } from '../../play/visibility.ts';
 import type { Terrain } from '../../terrain/landscapes.ts';
+import { hasShellBank } from '../../terrain/shell-bank.ts';
 import { groundLevel } from '../../terrain/voxel-world.ts';
 import { coveWaterDepth, coveWaterLevel } from '../../world/cove.ts';
 import type { GroundPoint, WorldObject } from '../../world/fjord-world.ts';
@@ -28,6 +29,7 @@ import type { GardenPlant } from '../garden-plant.ts';
 import { observePower, type GraphicsQuality } from '../graphics-quality.ts';
 import { ContactShadows } from '../landscape/contact-shadows.ts';
 import type { CoveShore } from '../landscape/cove/add-shore.ts';
+import { splitRock } from '../landscape/cove/shell-cove.ts';
 import type { ShoreLife } from '../landscape/cove/shore-life.ts';
 import { createLandscape } from '../landscape/create-landscape.ts';
 import type { Daylight } from '../landscape/daylight.ts';
@@ -53,6 +55,7 @@ import { WorldEffectDisplay } from '../world-effect/world-effect-display.ts';
 
 import { drawFrame } from './draw-frame.ts';
 export interface ScenePreview {
+    readonly soloPlacement?: boolean;
     readonly ghosts: readonly string[];
     readonly invalid: boolean;
     readonly isolated: boolean;
@@ -102,6 +105,7 @@ export class SceneStage {
     surveySeconds = 0;
     readonly camera = new THREE.PerspectiveCamera(verticalFovDegrees, 1, nearClip, 300);
     readonly contacts = new ContactShadows();
+    private placementRock?: THREE.InstancedMesh;
     readonly placementMotion = new PlacementMotion();
     readonly footprints = new THREE.Group();
     readonly selection = new THREE.Box3Helper(new THREE.Box3(), 0x50ffd2);
@@ -187,6 +191,21 @@ export class SceneStage {
             this.build.resize();
         }
     }
+    showPlacementRock(soloPlacement: boolean) {
+        if (soloPlacement && hasShellBank(this.terrain, this.objects.values())) {
+            if (!this.placementRock) {
+                this.placementRock = splitRock();
+                this.scene.add(this.placementRock);
+            }
+            this.placementRock.visible = true;
+        }
+        else if (this.placementRock) {
+            this.placementRock.removeFromParent();
+            disposeTree(this.placementRock);
+            this.placementRock = undefined;
+        }
+    }
+
     showSelection(entry: CreationMesh, invalid: boolean) {
         this.selection.visible = true;
         this.selection.box.copy(entry.drawingBounds()).expandByScalar(0.025);

@@ -7,6 +7,7 @@ import {
 } from 'react';
 
 import { useAmbientWildlife, useExplorer } from '../controls/settings/device-settings.tsx';
+import { challengeName } from '../games/creative/challenge.ts';
 import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
 import { bindBuildAim, bindBuildPointers } from './editing/bind-build-pointers.ts';
@@ -129,7 +130,14 @@ function useSceneContents(scene: FjordScene | undefined, studio: Studio, view: S
             items,
             pending?.id || highlight || selected,
             pending || draft || view.multi
-                ? { invalid: !!invalid, ghosts, isolated: !!draft, multi: view.multi }
+                ? {
+                    invalid: !!invalid,
+                    ghosts,
+                    isolated: !!draft,
+                    multi: view.multi,
+                    soloPlacement: mode === 'Build' && !!pending && !room && !view.testing && !world.game &&
+                        !challengeName(world)
+                }
                 : false
         );
         // Frame a batch of copies once. Subsequent selection taps must not move the camera.

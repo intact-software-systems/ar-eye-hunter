@@ -38,13 +38,14 @@ test('a resident swims, then walks ashore without losing its identity or its nei
     await button(page, 'Powers').click();
     const movement = page.getByRole('group', { name: 'Movement', exact: true });
     await movement.getByRole('button', { name: 'Swim', exact: true }).click();
-    await button(page, 'Apply changes').click();
+    await expect(button(page, 'Choose water')).toBeVisible({ timeout: 1200 });
+    await button(page, 'Choose water').click();
     await expect(button(page, 'Move here')).toBeEnabled({ timeout: 2500 });
     await expect(button(page, 'Water')).toHaveAttribute('aria-pressed', 'true');
     await button(page, 'Cancel').click();
     expect((await worldFile(page)).world.objects).toEqual([neighbour, original]);
     await button(page, 'Close').click();
-    await button(page, 'Apply changes').click();
+    await button(page, 'Choose water').click();
     await failDatabaseOpen(page, 'fjordfall', 'once');
     await button(page, 'Move here').click();
     await expect(page.getByText(/Could not save the move/)).toBeVisible();
@@ -62,7 +63,7 @@ test('a resident swims, then walks ashore without losing its identity or its nei
     }
     await movement.getByRole('button', { name: 'Walk', exact: true }).click();
     await button(page, 'Switch to Walk').click();
-    await button(page, 'Apply changes').click();
+    await button(page, 'Choose land').click();
     await expect(button(page, 'Move here')).toBeEnabled();
     await expect(button(page, 'Land')).toHaveAttribute('aria-pressed', 'true');
     await expect(button(page, 'Preview')).toBeVisible();
@@ -85,4 +86,58 @@ test('a resident swims, then walks ashore without losing its identity or its nei
     });
     expect(objects[1].swim).toBeUndefined();
     expect([objects[1].x, objects[1].z]).not.toEqual([swimmer.x, swimmer.z]);
+});
+
+test('Build shows how to walk a swimmer ashore and Undo restores the swimmer', async ({ page }) => {
+    await page.goto('/#studio');
+    for (
+        const name of [
+            'Try the trout',
+            'Make 3D',
+            'Bring to life',
+            'Swim',
+            'Choose world',
+            'Archipelago',
+            'Release fish',
+            'Edit world'
+        ]
+    ) {
+        await button(page, name).click();
+    }
+    const powers = button(page, 'Powers');
+    await expect(powers).toContainText('Swim', { timeout: 1500 });
+    for (const [width, height] of [[320, 568], [568, 320], [390, 844]]) {
+        await page.setViewportSize({ width, height });
+        await expect(powers).toBeInViewport({ ratio: .98, timeout: 1800 });
+        const rect = (await powers.boundingBox())!;
+        expect(Math.min(rect.width, rect.height)).toBeGreaterThanOrEqual(44);
+        await expect(page.getByText('Walk, crawl or swim? Open Powers')).toBeInViewport({ ratio: .98, timeout: 800 });
+        await expect(button(page, 'Abilities')).toBeInViewport({ ratio: .98, timeout: 900 });
+        await page.screenshot({ path: test.info().outputPath('swim-build-' + width + '.jpg') });
+    }
+    const before = (await worldFile(page)).world.objects;
+    await button(page, 'Close').click();
+    for (const name of ['Powers', 'Walk', 'Switch to Walk']) {
+        await button(page, name).click();
+    }
+    const land = button(page, 'Choose land');
+    await expect(land).toBeVisible({ timeout: 1500 });
+    for (const [width, height] of [[320, 568], [568, 320], [390, 844]]) {
+        await page.setViewportSize({ width, height });
+        await expect(land).toBeInViewport({ ratio: .98 });
+        const rect = (await land.boundingBox())!;
+        expect(Math.min(rect.width, rect.height)).toBeGreaterThanOrEqual(44);
+    }
+    await land.click();
+    await expect(button(page, 'Land')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Move here').click();
+    await expect(powers).toContainText('Walk');
+    await button(page, 'Play with it').click();
+    await expect(button(page, 'Exit Creation 1')).toBeVisible();
+    await page.keyboard.down('w');
+    await expect(page.getByText(/^[1-9][0-9]* km\/h$/)).toBeVisible({ timeout: 4000 });
+    await page.keyboard.up('w');
+    await button(page, 'Edit world').click();
+    await button(page, 'Undo').click();
+    expect((await worldFile(page)).world.objects).toEqual(before);
 });

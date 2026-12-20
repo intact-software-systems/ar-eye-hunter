@@ -31,14 +31,9 @@ function tab() {
 }
 
 function coverage(camera: THREE.Camera) {
-    const screen = new THREE.Box3();
-    for (const x of [-1.6, 1.6]) {
-        for (const y of [0, 1.2]) {
-            for (const z of [-0.2, 0.2]) {
-                screen.expandByPoint(new THREE.Vector3(x + item.x, y, z + item.z).project(camera));
-            }
-        }
-    }
+    const screen = new THREE.Box3(new THREE.Vector3(-1.6, 0, -.2), new THREE.Vector3(1.6, 1.2, .2))
+        .translate(new THREE.Vector3(item.x, 0, item.z))
+        .applyMatrix4(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     expect(screen.min.x).toBeGreaterThan(-1);
     expect(screen.min.y).toBeGreaterThan(-1);
     expect(screen.max.x).toBeLessThan(1);
@@ -293,6 +288,26 @@ it('preserves the original Build view before selection, then fits the entire map
     }
 });
 
+it.each([true, false])('keeps the placement overview local after rotation (cove %s)', (cove) => {
+    const lens = perspective(1.8);
+    const build = new BuildCamera(lens);
+    const pending = cove ? item : { ...item, x: 740, z: -420 };
+    build.open({ worldId: world.id, mode: 'Build', purpose: 'placement', item: pending, floor: cove ? 0 : 12, cove });
+    build.focus(undefined);
+    for (const aspect of [1.8, .45]) {
+        lens.aspect = aspect;
+        lens.updateProjectionMatrix();
+        build.resize();
+        expect(build.center.toArray()).toEqual(cove ? [0, 0, -12] : [740, 12, -420]);
+        const nearby = build.center.clone();
+        nearby.x += 15;
+        nearby.z += 15;
+        nearby.project(lens);
+        expect(Math.max(Math.abs(nearby.x), Math.abs(nearby.y), Math.abs(nearby.z))).toBeLessThan(1);
+        expect(lens.position.distanceTo(build.center)).toBeLessThan(120);
+    }
+});
+
 it('frames the entire group when placing, rotating, resizing and refocusing on a phone', () => {
     const build = new BuildCamera(perspective(.65), tab());
     for (const turns of [0, 1]) {
@@ -339,4 +354,24 @@ it('returns from side and overhead placement inspections to the previous angle a
     expect(resumed.camera.position.distanceTo(original.add(new THREE.Vector3(2, 0, 0)))).toBeLessThan(1e-8);
     resumed.open({ ...placement, item: { ...item, id: 'other' } });
     expect(resumed.angles).not.toEqual(angles);
+});
+
+it('keeps a fixed terrain point under the pointer while aiming from View', () => {
+    const lens = perspective(1);
+    const build = new BuildCamera(lens);
+    const workspace = { worldId: 'terrain', mode: 'Build', purpose: 'placement', item } as const;
+    build.open(workspace);
+    build.focus(undefined);
+    const ray = new THREE.Raycaster();
+    const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0));
+    function aim() {
+        build.releaseFrame();
+        ray.setFromCamera(new THREE.Vector2(.2, 0), lens);
+        const point = ray.ray.intersectPlane(ground, new THREE.Vector3())!;
+        build.open({ ...workspace, item: { ...item, x: point.x, z: point.z } });
+        return point;
+    }
+    const first = aim();
+    expect(first.x).toBeGreaterThan(item.x);
+    expect(aim().distanceTo(first)).toBeCloseTo(0);
 });

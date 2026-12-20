@@ -11,7 +11,7 @@ interface CoveView {
     readonly wake?: GroundPoint & { readonly tick: number; };
 }
 
-function splitRock() {
+export function splitRock() {
     const rock = new LandscapeBlocks();
     // Leave a sight line through the gap from both the meadow and the sea.
     for (const side of [-1, 1]) {

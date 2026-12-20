@@ -23,7 +23,9 @@ import { PartEditor } from '../parts/part-editor.tsx';
 import { SwimWorkshop } from '../swimming/workshop/swim-workshop.tsx';
 import { BrushTools, localSculptName } from '../world/build/brush-tools.tsx';
 import { PhysicalProperties } from '../world/build/physical-properties.tsx';
+import { withPlacement } from '../world/history/build-workspace.ts';
 import { WorkshopDestination } from '../world/launch/workshop-destination.tsx';
+import { revisionSurface } from '../world/placement/place-revision.ts';
 import { findSpot } from '../world/release/find-spot.ts';
 import { canTryRoundBody } from '../world/studio/outline-preview.ts';
 import { DrawInSpace } from './profiles/draw-in-space.tsx';
@@ -157,14 +159,23 @@ export function WorkshopTools({ studio, item, audio, active, children, choose, f
 }
 
 export function WorkshopActions({ studio, item, audio, buildSpot }: WorkshopProps) {
-    const { editing } = studio.snapshot();
+    const { editing, world } = studio.snapshot();
+    const room = studio.room;
+    const destination = useMemo(() => {
+        if (!editing || editing.group || room || world.game) {
+            return;
+        }
+        return revisionSurface({ world, editing, pending: withPlacement(item, editing) });
+    }, [editing, item, world, room]);
     return (
         <div className="workshop-actions">
             <DraftAudience studio={studio} />
             {editing
                 ? (
                     <>
-                        <button className="primary" onClick={() => studio.applyChanges()}>Apply changes</button>
+                        <button className="primary" onClick={() => studio.applyChanges()}>
+                            {destination ? 'Choose ' + destination.toLowerCase() : 'Apply changes'}
+                        </button>
                         <button onClick={() => studio.saveAsNew()}>Save as new</button>
                         <button onClick={() => studio.cancelEdit()}>Cancel</button>
                     </>

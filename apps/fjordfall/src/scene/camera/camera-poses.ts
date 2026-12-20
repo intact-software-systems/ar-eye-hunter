@@ -1,10 +1,16 @@
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 
+import type { BuildCamera } from './build-camera.ts';
 import {
     cameraViews,
     perspectiveView,
     type CameraView
 } from './camera-framing.ts';
+
+function workspaceKey({ worldId, room, mode, purpose, item, companions = [] }: BuildCamera.Workspace) {
+    return 'fjordfall.camera.v1.' +
+        JSON.stringify([worldId, room, mode, purpose, item?.id, ...companions.map((member) => member.item.id)]);
+}
 
 export interface CameraPose {
     readonly view: CameraView | 'Free';
@@ -32,6 +38,7 @@ function isPose(pose: ApiJsonValue, views: readonly CameraView[]): pose is Camer
 
 // These view preferences are tab-local. A disabled or full session store must not stop navigation.
 export class CameraPoses {
+    private key?: string;
     private inspectionKey?: string;
     private readonly memory = new Map<string, CameraPose>();
     private readonly storage?: Pick<Storage, 'getItem' | 'setItem'>;
@@ -43,8 +50,24 @@ export class CameraPoses {
             this.storage = undefined;
         }
     }
-    inspect(workspace: string | undefined) {
-        this.inspectionKey = workspace && workspace + '.perspective';
+    open(workspace: BuildCamera.Workspace) {
+        const key = workspaceKey(workspace);
+        if (this.key === key) {
+            return 'unchanged' as const;
+        }
+        this.inspectionKey = workspace.purpose === 'placement' ? key + '.perspective' : undefined;
+        this.key = workspace.purpose === 'motion' && workspace.item ? undefined : key;
+        if (this.key) {
+            const pose = this.read(this.key);
+            if (workspace.item || pose?.framing !== 'object') {
+                return pose;
+            }
+        }
+    }
+    save(pose: CameraPose) {
+        if (this.key) {
+            this.write(this.key, pose);
+        }
     }
 
     beginInspection(view: CameraView, from: CameraPose['view'], capture: () => CameraPose) {
@@ -63,7 +86,7 @@ export class CameraPoses {
         }
     }
 
-    read(key: string) {
+    private read(key: string) {
         const saved = this.memory.get(key);
         if (saved) {
             return saved;
@@ -79,7 +102,7 @@ export class CameraPoses {
             return;
         }
     }
-    write(key: string, pose: CameraPose) {
+    private write(key: string, pose: CameraPose) {
         this.memory.set(key, pose);
         try {
             this.storage?.setItem(key, JSON.stringify(pose));

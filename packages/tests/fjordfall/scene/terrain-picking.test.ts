@@ -89,6 +89,29 @@ it('picks the same distant cliff for terrain edits at every graphics setting', (
     }
 });
 
+it('keeps distant placement landmarks out of the fog after zooming and refocusing', () => {
+    const { scene } = openScene();
+    const world = createWorld('bay');
+    const item = { ...createObject(world, 'fish', { x: 3, z: 10 }), sketch: createTrout() };
+    try {
+        scene.environment(createTerrain('Archipelago', 256, 715));
+        scene.edit({ worldId: world.id, mode: 'Build', purpose: 'placement', item });
+        expect.soft(frame.mock.lastCall![0].fog).toBeNull();
+        scene.focus(item);
+        for (let i = 0; i < 8; i++) {
+            scene.orbit(0, 0, 1.4);
+        }
+        expect(frame.mock.lastCall![0].fog).toBeNull();
+        scene.edit({ worldId: world.id, mode: 'Build', item });
+        expect(frame.mock.lastCall![0].fog).not.toBeNull();
+        scene.play(new SoloPlay(world).advance(0, idleInput), 0);
+        expect(frame.mock.lastCall![0].fog).not.toBeNull();
+    }
+    finally {
+        scene.dispose();
+    }
+});
+
 function expectSunlightAt(point: THREE.Vector3) {
     const rendered = frame.mock.lastCall![0];
     const sun = rendered.children.find((node) => node instanceof THREE.DirectionalLight)!;
@@ -653,7 +676,7 @@ it('renders bounded weather in play, synchronized with the clock and clipped by 
     }
 });
 
-it('keeps precipitation visible through a narrow phone viewport at Low quality', () => {
+it.each(['Snow', 'Rain'] as const)('keeps %s visible through a narrow phone viewport at Low quality', (weather) => {
     const { graphics, scene } = openScene();
     graphics.choose('Low');
     const start = new SoloPlay(createWorld('snow')).advance(0, idleInput);
@@ -662,16 +685,14 @@ it('keeps precipitation visible through a narrow phone viewport at Low quality',
     const horizontal = vertical * 390 / 844;
 
     try {
-        for (const weather of ['Snow', 'Rain'] as const) {
-            scene.environment({ ...createTerrain('Blank world', 256, 7), weather });
-            for (let tick = 0; tick < 720; tick += 12) {
-                scene.play({ ...start, camera, tick }, .01);
-                const visible = particles().filter(([x, y, z]) => {
-                    const distance = camera.z - z;
-                    return Math.abs(x - camera.x) < distance * horizontal && Math.abs(y - camera.y) < distance * vertical;
-                }).length;
-                expect(visible, weather + ' tick ' + tick).toBeGreaterThanOrEqual(4);
-            }
+        scene.environment({ ...createTerrain('Blank world', 256, 7), weather });
+        for (let tick = 0; tick < 720; tick += 12) {
+            scene.play({ ...start, camera, tick }, .01);
+            const visible = particles().filter(([x, y, z]) => {
+                const distance = camera.z - z;
+                return Math.abs(x - camera.x) < distance * horizontal && Math.abs(y - camera.y) < distance * vertical;
+            }).length;
+            expect(visible, weather + ' tick ' + tick).toBeGreaterThanOrEqual(4);
         }
     }
     finally {
@@ -683,12 +704,7 @@ it('keeps rain and snow out of a raised creation while preserving gaps, movement
     const { scene, graphics } = openScene();
     graphics.choose('High');
     const world = createWorld('shelter');
-    const grid = Array(4096).fill(0);
-    for (let x = 0; x < 40; x++) {
-        if (x < 15 || x >= 25) {
-            grid[x] = 1;
-        }
-    }
+    const grid = Array(4096).fill(0).fill(1, 0, 15).fill(1, 25, 40);
     const roof = { ...createObject(world, 'roof', { x: 0, z: 0 }), height: 4, scale: 2, sketch: { ...world.sketch, grid, depth: 16 } };
     const start = new SoloPlay({ ...world, objects: [roof] }).advance(0, idleInput);
     const pose = { ...start.poses[0], x: 0, y: 4, z: 0, yaw: 0 };
@@ -805,6 +821,37 @@ it('centres non-pickable markers on the turned, scaled face and releases them on
         expect(scene.showPointers([face])).toBe(0);
         scene.dispose();
         expect(released).toEqual(new Set(['shape', 'colour']));
+    }
+    finally {
+        scene.dispose();
+    }
+});
+
+it('shows just one shell rock during solo placement on an intact bank and releases it on exit', () => {
+    const { scene } = openScene();
+    const world = createWorld('bay');
+    const item = { ...createObject(world, 'fish', { x: 8, z: 10 }), sketch: createTrout() };
+    const preview = { ghosts: [item.id], invalid: false, isolated: false, soloPlacement: true };
+    try {
+        scene.environment(starterTerrain('Archipelago'));
+        scene.show([item], item.id, preview);
+        scene.edit({ worldId: world.id, mode: 'Build', purpose: 'placement', item });
+        const rendered = frame.mock.lastCall![0];
+        const rock = rendered.getObjectByName('Split rock')!;
+        expect(rock?.visible).toBe(true);
+        expect(rendered.getObjectByName('Curious seal')).toBeUndefined();
+        scene.environment(starterTerrain('Archipelago'));
+        scene.show([item], item.id, preview);
+        expect(rendered.getObjectsByProperty('name', 'Split rock')).toEqual([rock]);
+        expect(rock.visible).toBe(true);
+        const dispose = vi.fn();
+        rock.addEventListener('dispose', dispose);
+        scene.show([item], item.id, { ...preview, soloPlacement: false });
+        expect(dispose).toHaveBeenCalledOnce();
+        expect(rendered.getObjectByName('Split rock')).toBeUndefined();
+        scene.environment(createTerrain('Blank world', 256, 1));
+        scene.show([item], item.id, preview);
+        expect(rendered.getObjectByName('Split rock')).toBeUndefined();
     }
     finally {
         scene.dispose();

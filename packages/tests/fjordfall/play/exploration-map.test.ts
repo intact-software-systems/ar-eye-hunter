@@ -14,6 +14,7 @@ import {
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { frustum } from '../../../../apps/fjordfall/src/play/visibility.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
+import { shellBank } from '../../../../apps/fjordfall/src/terrain/shell-bank.ts';
 import { starterTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
@@ -44,6 +45,18 @@ it('marks a real island dock and omits it after replacement', () => {
     const dock = landmarks(world, []).find((p) => p.name === 'Dock')!;
     expect(mapSurface(world, dock)).toBe('Wood');
     expect(landmarks({ ...home, terrain: createTerrain('Archipelago', 256, 715) }, []).some((p) => p.name === 'Dock')).toBe(false);
+});
+it('lets a swimmer find the big rock by the shell only while the landmark is present', () => {
+    const world = { ...home, terrain: starterTerrain('Archipelago') };
+    const play = new SoloPlay(world);
+    const map = new Navigation();
+    function rock() {
+        map.update(play.advance(1 / 60, idleInput), play.walkingPosition(), undefined);
+        return map.snapshot(world)?.places.find((place) => place.name === 'Big rock by the shell');
+    }
+    expect(rock()).toBeUndefined();
+    play.exploreShore();
+    expect(rock()).toMatchObject(shellBank);
 });
 it('uses the avatar in third person and the camera in free flight', () => {
     const play = new SoloPlay(home);

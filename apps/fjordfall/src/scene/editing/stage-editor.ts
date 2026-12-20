@@ -42,6 +42,9 @@ export function edit(
         const zoom = options.companions?.length ? 1.2 : item.swim ? 1.55 : 2.5;
         stage.build.orbit(0, .35, zoom);
     }
+    if (mode === 'Build') {
+        stage.scene.fog = stage.build.terrainPlacement ? null : stage.daylight.fog;
+    }
     if (mode === 'Create' && item) {
         if (!stage.workshop) {
             stage.workshop = new Workshop();
@@ -116,7 +119,9 @@ export function focus(stage: SceneStage, item: WorldObject | undefined) {
     finishMotion(stage);
     stage.build.focus(item, item && stage.scene.background !== stage.workshop?.sky ? stage.base(item) : 0);
     stream(stage, stage.build.center);
-    stage.scene.fog = item && stage.scene.background !== stage.workshop?.sky ? stage.daylight.fog : null;
+    stage.scene.fog = item && !stage.build.terrainPlacement && stage.scene.background !== stage.workshop?.sky
+        ? stage.daylight.fog
+        : null;
     stage.draw();
 }
 export function survey(stage: SceneStage, point: GroundPoint) {

@@ -62,6 +62,7 @@ export function displayCreations(
             );
         }
     }
+    stage.showPlacementRock(!!preview && !!preview.soloPlacement);
     stage.placementMotion.show(stage.objects.get(selected), preview);
     stage.smoke.show(stage.objects.values());
 }

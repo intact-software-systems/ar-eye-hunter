@@ -23,7 +23,8 @@ import { MachineTrace } from './machine-connections.tsx';
 import './arrival.css';
 
 export function BuildTray({ studio, audio, children }: { readonly audio: SoundBank; readonly studio: Studio; readonly children: ReactNode; }) {
-    const { pending, editing, multi } = studio.snapshot();
+    const { pending, editing, multi, world } = studio.snapshot();
+    const powers = !studio.room && !editing && !world.game;
     const arrival = studio.arrival;
     const [inspected, inspect] = useState<WorldObject>();
     const tray = useToolTray(!pending && !arrival);
@@ -62,10 +63,10 @@ export function BuildTray({ studio, audio, children }: { readonly audio: SoundBa
         >
             {item
                 ? (
-                    <div className="selection-actions" data-powers={!studio.room && !editing && !studio.snapshot().world.game}>
+                    <div className="selection-actions" data-powers={powers}>
                         {tray.open && !editing && <RepeatButton studio={studio} item={item} />}
-                        {!studio.room && !editing && !studio.snapshot().world.game && (
-                            <button onClick={() => void studio.editPowers()}>Powers</button>
+                        {powers && (
+                            <PowersButton item={item} disabled={false} open={() => void studio.editPowers()} />
                         )}
                         {tray.open && <EditCreation studio={studio} id={item.id} />}
                         <ToolTrayHeader tray={tray} />

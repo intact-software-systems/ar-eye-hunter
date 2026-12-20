@@ -38,7 +38,7 @@ test('teach a resident to swim in its own cove and reopen the same fish offline'
     await button(page, 'Powers').click();
     await expect(button(page, 'Swim')).toBeVisible();
     await button(page, 'Swim').click();
-    await button(page, 'Apply changes').click();
+    await button(page, 'Choose water').click();
     await expect(button(page, 'Water')).toHaveAttribute('aria-pressed', 'true');
     await placementPrecision(page);
     const x = Number(await page.getByRole('spinbutton', { name: 'X', exact: true }).inputValue());

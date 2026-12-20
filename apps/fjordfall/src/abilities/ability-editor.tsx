@@ -64,7 +64,7 @@ function revealStep(button: HTMLButtonElement | null) {
 
 export function AbilityEditor(focus: AbilityFocus) {
     const { item, studio } = focus;
-    const { world } = studio.snapshot();
+    const { world, mode, editing } = studio.snapshot();
     const [choice, select] = useState<AbilityChoice>();
     // Undo can restore a game without replacing the selected drawing.
     const staleEffect = choice?.name === 'World effect' && choice.world !== world;
@@ -93,7 +93,9 @@ export function AbilityEditor(focus: AbilityFocus) {
     }
     return (
         <>
-            {studio.snapshot().mode === 'Build' && <h2>What can {item.name} do?</h2>}
+            {mode === 'Build' && (!studio.room && !editing && !world.game
+                ? <h2 className="powers-hint">Walk, crawl or swim? Open Powers</h2>
+                : <h2>What can {item.name} do?</h2>)}
             <WhatIf key={item.id} studio={studio} item={item} />
             <div className="ability-shortcuts">
                 <WorldEffectChoice {...focus} open={() => select({ name: 'World effect', item, world })} />

@@ -1,4 +1,5 @@
 import type { TerrainMaterial } from '../terrain/landscapes.ts';
+import { shellBank } from '../terrain/shell-bank.ts';
 import { groundLevel, terrainCell } from '../terrain/voxel-world.ts';
 import { COVE_GROUND, SPAWN } from '../world/cove.ts';
 import type { FjordWorld, GroundPoint } from '../world/fjord-world.ts';
@@ -70,8 +71,17 @@ export function mapSurface(world: FjordWorld, point: GroundPoint): TerrainMateri
     return terrainCell(terrain, { x: Math.floor(point.x), z: Math.floor(point.z), y });
 }
 
-export function landmarks(world: FjordWorld, poses: readonly Location[], spawn: GroundPoint = SPAWN) {
+interface MapFeatures {
+    readonly spawn: GroundPoint;
+    readonly showShellBank: boolean;
+}
+
+export function landmarks(world: FjordWorld, poses: readonly Location[], features?: MapFeatures) {
+    const spawn = features?.spawn ?? SPAWN;
     const places: Waypoint[] = [{ name: 'Spawn', x: spawn.x, z: spawn.z }];
+    if (features?.showShellBank) {
+        places.push({ name: 'Big rock by the shell', ...shellBank });
+    }
     if (!world.terrain) {
         places.push({ name: 'Bridge', x: 0, z: -14 }, { name: 'Far bank', x: 0, z: -30 });
     }
@@ -129,9 +139,11 @@ export class Navigation {
     target?: Waypoint;
     private here?: Bearing;
     private poses: PlayFrame['poses'] = [];
+    private showShellBank = false;
     update(frame: PlayFrame, walk: MapPosition | undefined, view: SwimmerView | 'Fly' | undefined) {
         this.here = observer(frame, walk, view);
         this.poses = frame.poses;
+        this.showShellBank = 'shellBank' in frame && frame.shellBank === true;
         if (this.target) {
             return navigate(this.here, this.target, frame.poses);
         }
@@ -140,6 +152,7 @@ export class Navigation {
         if (!this.here) {
             return;
         }
-        return { here: this.here, places: landmarks(world, this.poses, this.spawn) };
+        const places = landmarks(world, this.poses, { spawn: this.spawn, showShellBank: this.showShellBank });
+        return { here: this.here, places };
     }
 }

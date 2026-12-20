@@ -44,3 +44,32 @@
     max-width: 100%;
     overflow-wrap: anywhere;
 }
+
+.build .selection-actions .current-powers {
+    border-color: var(--mint);
+    background: var(--ui-selected);
+}
+.inspector:has(.object-tabs) .powers-hint {
+    order: -1;
+    font-size: var(--editor-action);
+    color: var(--mint);
+}
+@media (max-width: 320px), (max-height: 560px) and (orientation: landscape) {
+    .build .selection-actions[data-powers=true] > button,
+    .build .selection-actions[data-powers=true] > .sheet button {
+        font-size: 12px;
+        padding-inline: 0;
+        letter-spacing: -.3px;
+    }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+    .build .inspector:has(.selection-actions[data-powers=true]):not(.collapsed) {
+        padding-inline: 4px;
+    }
+    .build .build-body:has(.powers-hint) .selection-title strong {
+        flex: 1 0 44px;
+    }
+    .build .build-body:has(.powers-hint) .selection-title button {
+        padding-inline: 1px;
+    }
+}

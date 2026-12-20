@@ -1,8 +1,9 @@
 import type { BuildCamera } from './build-camera.ts';
 
 import { coveYaw } from '../../play/travel/compute-chase-offset.ts';
+import { COVE_GROUND } from '../../world/cove.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
-import { cameraBounds } from './camera-fit.ts';
+import { cameraBounds, tangent } from './camera-fit.ts';
 
 export const cameraViews = [
     '3D',
@@ -104,4 +105,19 @@ export function perspectiveView(view: CameraView | 'Free') {
 
 export function needsViewUpdate(previous: WorldObject, item: WorldObject, view: CameraView | 'Free') {
     return (previous.forward !== item.forward || previous.turns !== item.turns) && !perspectiveView(view);
+}
+
+export function overview(aspect: number, placement: WorldObject | undefined, floor: number) {
+    const [near, , far] = COVE_GROUND;
+    const halfLength = (near.maxZ - far.minZ) / 2;
+    const halfWidth = (near.maxX - near.minX) / 2;
+    const elevation = 1.43;
+    const visibleRadius = Math.max(halfLength, halfWidth / aspect);
+    return {
+        x: placement?.x ?? 0,
+        y: placement ? floor : 0,
+        z: placement?.z ?? near.maxZ - halfLength,
+        elevation,
+        distance: halfLength * Math.cos(elevation) + visibleRadius * 1.14 / tangent
+    };
 }

@@ -1,4 +1,4 @@
-import type { WorldObject } from '../fjord-world.ts';
+import type { FjordWorld, WorldObject } from '../fjord-world.ts';
 import { withPlacement } from '../history/build-workspace.ts';
 import { findSpot } from '../release/find-spot.ts';
 import { fitsRevisionPreview } from '../storage/workspace-size.ts';
@@ -6,6 +6,22 @@ import { computePlacementPreview } from '../studio-view.ts';
 import type { StudioSession } from '../studio/studio-session.ts';
 import { place } from './confirm-placement.ts';
 import { requiredResidentSurface } from './resident-surface.ts';
+
+interface RevisionSite {
+    readonly world: FjordWorld;
+    readonly editing: WorldObject;
+    readonly pending: WorldObject;
+    readonly home?: ReturnType<typeof computePlacementPreview>;
+}
+
+export function revisionSurface({ world, editing, pending, home }: RevisionSite) {
+    const surface = requiredResidentSurface(editing, pending);
+    if (!surface) {
+        return;
+    }
+    const preview = home ?? computePlacementPreview(world, 'move', { pending });
+    return preview.invalid ? surface : undefined;
+}
 
 export function placeRevision(session: StudioSession, item: WorldObject, placement: 'copy' | 'move') {
     if (session.room?.offline || session.view.busy || session.tabs.submittedDraft) {
@@ -18,8 +34,8 @@ export function placeRevision(session: StudioSession, item: WorldObject, placeme
         shared: !!session.room
     });
     const inPlace = placement === 'move' && !home.invalid;
-    const surface = editing && !session.room && placement === 'move' && home.invalid
-        ? requiredResidentSurface(editing, item)
+    const surface = editing && !session.room && placement === 'move'
+        ? revisionSurface({ world, editing, pending: item, home })
         : undefined;
     if (surface && item.group) {
         session.message('Ungroup before moving this creation to ' + surface.toLowerCase() + '.');

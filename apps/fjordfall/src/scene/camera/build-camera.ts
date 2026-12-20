@@ -6,6 +6,7 @@ import {
     frameBounds,
     matchingView,
     needsViewUpdate,
+    overview,
     perspectiveView,
     quarter,
     signedTurn,
@@ -13,7 +14,6 @@ import {
 } from './camera-framing.ts';
 import { captureCamera } from './capture-camera.ts';
 
-import { COVE_GROUND } from '../../world/cove.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import {
     computePreviewBounds,
@@ -22,11 +22,6 @@ import {
     tangent
 } from './camera-fit.ts';
 import { CameraPoses, type CameraPose } from './camera-poses.ts';
-
-function workspaceKey({ worldId, room, mode, purpose, item, companions = [] }: BuildCamera.Workspace) {
-    return 'fjordfall.camera.v1.' +
-        JSON.stringify([worldId, room, mode, purpose, item?.id, ...companions.map((member) => member.item.id)]);
-}
 
 export namespace BuildCamera {
     export interface Workspace {
@@ -53,10 +48,10 @@ export class BuildCamera {
     private item?: WorldObject;
     private floor = 0;
     private cove = false;
+    terrainPlacement = false;
     private companions?: BuildCamera.Workspace['companions'];
     private bounds?: ReturnType<typeof frameBounds>;
     private mode: 'Create' | 'Build' = 'Build';
-    private key = '';
     private readonly poses: CameraPoses;
     private start?: { yaw: number; elevation: number; previous?: CameraPose; };
     private revealing = false;
@@ -77,14 +72,13 @@ export class BuildCamera {
         const { mode, purpose, item, floor = 0 } = workspace;
         this.companions = workspace.companions;
         this.cove = !!workspace.cove;
-        const key = workspaceKey(workspace);
-        if (key === this.key) {
+        this.terrainPlacement = purpose === 'placement' && !this.cove;
+        const pose = this.poses.open(workspace);
+        if (pose === 'unchanged') {
             this.refresh(item, floor);
             this.resize();
             return 'unchanged';
         }
-        this.key = key;
-        this.poses.inspect(purpose === 'placement' ? key : undefined);
         this.mode = mode;
         this.item = item;
         this.floor = floor;
@@ -92,14 +86,12 @@ export class BuildCamera {
         this.revealing = false;
         if (purpose === 'motion' && item) {
             // Each move has its own extent. Never restore or save a preview as an editing pose.
-            this.key = '';
             const size = computePreviewBounds(item);
             this.bounds = { ...size, x: item.x, y: floor + size.bottom + size.height / 2, z: item.z };
             this.snap('3D');
             return 'fresh';
         }
-        const pose = this.poses.read(key);
-        if (pose && (item || pose.framing !== 'object')) {
+        if (pose) {
             this.restorePose(pose);
             return 'restored';
         }
@@ -156,10 +148,7 @@ export class BuildCamera {
         }
     }
     flush() {
-        if (!this.key) {
-            return;
-        }
-        this.poses.write(this.key, this.capture());
+        this.poses.save(this.capture());
     }
     private capture() {
         return captureCamera({
@@ -202,6 +191,9 @@ export class BuildCamera {
     releaseFrame() {
         if (this.mode === 'Build' && this.camera === this.perspective) {
             this.bounds = undefined;
+            if (this.terrainPlacement) {
+                this.mapVisible = false;
+            }
             this.view = 'Free';
         }
     }
@@ -216,14 +208,11 @@ export class BuildCamera {
         }
         this.bounds = undefined;
         this.view = 'Free';
-        const [near, , far] = COVE_GROUND;
-        const halfLength = (near.maxZ - far.minZ) / 2;
-        const halfWidth = (near.maxX - near.minX) / 2;
-        this.center.set(0, 0, near.maxZ - halfLength);
+        const map = overview(this.perspective.aspect, this.terrainPlacement ? this.item : undefined, this.floor);
+        this.center.set(map.x, map.y, map.z);
         this.yaw = 0;
-        this.elevation = 1.43;
-        const visibleRadius = Math.max(halfLength, halfWidth / this.perspective.aspect);
-        this.distance = halfLength * Math.cos(this.elevation) + visibleRadius * 1.14 / tangent;
+        this.elevation = map.elevation;
+        this.distance = map.distance;
         this.mapVisible = true;
         this.project();
         this.flush();

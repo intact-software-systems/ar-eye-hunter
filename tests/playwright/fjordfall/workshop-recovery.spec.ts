@@ -40,10 +40,14 @@ test('recover offline edits then transfer a tested creation without carrying the
     await button(page, 'Place in world').click();
     await placementPrecision(page);
     await page.getByRole('spinbutton', { name: 'Height' }).fill('1');
+    await expect(button(page, 'Place')).toBeDisabled();
+    await expect(page.getByText('Choose land or a road for this movement.')).toBeVisible();
+    await button(page, 'Try nearby land').click();
     await button(page, 'Place').click();
     await expect(button(page, 'Saved')).toBeVisible();
     const { file, world } = await worldFile(page);
-    expect(world.objects).toMatchObject([{ height: 1, abilities: { enabled: ['Drive'] }, sketch: { depth: 16 } }]);
+    expect(world.objects).toMatchObject([{ abilities: { enabled: ['Drive'] }, sketch: { depth: 16 } }]);
+    expect(world.objects[0].height ?? 0).toBe(0);
     const other = await browser.newPage({ baseURL });
     try {
         await other.goto('/#studio');

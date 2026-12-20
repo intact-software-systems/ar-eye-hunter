@@ -17,7 +17,7 @@ for (const source of ['selection', 'library']) {
         }
         await expect(button(page, 'Stay')).toHaveAttribute('aria-pressed', 'true');
         await button(page, 'Swim').click();
-        await button(page, 'Apply changes').click();
+        await button(page, 'Choose water').click();
         await button(page, 'Move here').click();
         await expect(button(page, 'Saved')).toBeVisible();
         expect((await worldFile(page)).world.objects).toMatchObject([{
