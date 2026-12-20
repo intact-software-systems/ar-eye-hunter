@@ -1,5 +1,6 @@
 import type { BuildCamera } from './build-camera.ts';
 
+import { coveYaw } from '../../play/travel/compute-chase-offset.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { cameraBounds } from './camera-fit.ts';
 
@@ -28,10 +29,10 @@ export function signedTurn(angle: number) {
     return Math.atan2(Math.sin(angle), Math.cos(angle));
 }
 
-export function direction(view: CameraView, item: WorldObject) {
+export function direction(view: CameraView, item: WorldObject, cove = false) {
     const illustrated = item.turns * quarter;
     if (view === '3D') {
-        return { yaw: illustrated + 0.48, elevation: 0.33 };
+        return { yaw: cove && item.swim ? coveYaw(item.z) : illustrated + 0.48, elevation: 0.33 };
     }
     const front = illustrated + item.forward * quarter + Math.PI;
     const right = view.toLowerCase().includes('right') ? 1 : view.toLowerCase().includes('left') ? -1 : 0;
