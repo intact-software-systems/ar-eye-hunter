@@ -84,6 +84,7 @@ import {
     toALOutboundHeldSend,
     type ALOutboundHeldSendDeadlines
 } from './al-outbound-held-send-deadlines.ts';
+import { ALOutboundPredecessorGate } from './al-outbound-predecessor-gate.ts';
 import type { ALOutboundReceiptWorkEvidence } from './al-outbound-receipt-observation.ts';
 import type { ALOutboundEndedReason, ALOutboundSendControls } from './al-outbound-send-controls.ts';
 import { computeALOutboundSettledCommittedRows } from './compute-al-outbound-settled-committed-rows.ts';
@@ -157,6 +158,7 @@ export class ALOutboundStoreLane<TPrepared> {
     private readonly workHoldSubscription: Unsubscribe | undefined;
     private readonly messageEnd: ALOutboundLaneMessageEnd<TPrepared>;
     private readonly batchExpedite: ALOutboundBatchExpedite;
+    private readonly predecessorGate: ALOutboundPredecessorGate<TPrepared>;
     private nextEvictionAtMs = Number.NEGATIVE_INFINITY;
     private disposed = false;
     /** The running batch's settled claims; its selection empties it, so a batch that never ended leaves nothing here. */
@@ -179,6 +181,12 @@ export class ALOutboundStoreLane<TPrepared> {
         this.batchExpedite = new ALOutboundBatchExpedite({
             expedite: (effectId, maxRuns) => this.work.expedite([this.toWorkKey(effectId)], maxRuns),
             maxHeldRows: AL_OUTBOUND_WORK_PAGE_SIZE
+        });
+        this.predecessorGate = new ALOutboundPredecessorGate({
+            admissionStore: stores.admissionStore,
+            isEnded: (msgId) => input.sendControls.readEndedReason(msgId) !== undefined,
+            expediteRow: (effectId, maxRuns) => this.batchExpedite.expediteRow(effectId, maxRuns),
+            nowMs: () => runtime.workClock.nowMs()
         });
         this.messageEnd = new ALOutboundLaneMessageEnd({
             admissionStore: stores.admissionStore,
@@ -447,6 +455,7 @@ export class ALOutboundStoreLane<TPrepared> {
     ): Promise<ALWorkReadySelection> {
         this.evictWhenDue();
         this.claimRuns = [];
+        this.predecessorGate.startBatch();
         const startedAtMs = this.input.runtime.workClock.nowMs();
         const claims = await port.claim({
             maxCount: pageSize,
@@ -597,6 +606,7 @@ export class ALOutboundStoreLane<TPrepared> {
             if (settled.kind === 'threw') {
                 throw settled.error;
             }
+            this.predecessorGate.recordSettled(key, settled.result);
             heldAttempt?.settle(settlement.observed.heldSend, settled.result);
             return settled.result;
         }
@@ -720,7 +730,10 @@ export class ALOutboundStoreLane<TPrepared> {
         return undefined;
     }
 
-    /** One attempt on one prepared copy: the attempt is stated before its carrier can settle it. */
+    /**
+     * One attempt on one prepared copy, unless its track's predecessor holds it: the attempt is stated before its
+     * carrier can settle it.
+     */
     private async runPreparedSend(
         effect: ALOutboundEffectSnapshot<TPrepared>,
         payload: Extract<ALOutboundDurableEffect<TPrepared>, { kind: 'send-prepared'; }>,
@@ -729,6 +742,10 @@ export class ALOutboundStoreLane<TPrepared> {
         const canonicalMessage = effect.canonicalMessage;
         if (!canonicalMessage) {
             throw new NonRetryableException('Prepared work has no canonical message');
+        }
+        const held = await this.predecessorGate.readHold(effect, payload);
+        if (held !== undefined) {
+            return held;
         }
         const msgId = canonicalMessage.id.msgId;
         const { sendControls } = this.input;
