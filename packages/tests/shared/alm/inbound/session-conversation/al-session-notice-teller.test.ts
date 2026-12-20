@@ -214,6 +214,39 @@ describe('a tab that closes after it told a skip, before it stored that it did',
     });
 });
 
+describe('a lane that keeps running while the removal of a notice it told keeps losing', () => {
+    // The removal loses, as when the track's record moves under each attempt, for longer than the claim's lease, and the
+    // other tab looks first at each step. The lane runs throughout, so the claim stays its own and the other tab never
+    // tells the notice: the gap rule's pages case at seed 31.
+    it.each(STORAGES)('on %s, keeps its claim, so the app hears the skip once', async (storage) => {
+        const stores = createStores(`teller-removal-loses-${storage}`, storage);
+        const heard: string[] = [];
+        const delivered: number[] = [];
+        const losesUntilMs = T0 + 3_000 + AL_SESSION_TELLING_LEASE_MS * 2;
+        const first = createLane({
+            stores: overrideAdmissionStore(stores, {
+                commitConversationStep: async (commit, step) => {
+                    const removes = step.mutations.some((mutation) => mutation.kind === 'set-delivery-progress');
+                    return removes && heard.length > 0 && Date.now() < losesUntilMs ? 'conflict' : await commit(step);
+                }
+            }),
+            effectWorkerId: 'first-tab',
+            onOrderingSkip: (skip) => heard.push(`first-tab ${skip.reason} ${skip.fromSeq}`)
+        }, delivered);
+        const second = createLane({
+            stores,
+            effectWorkerId: 'second-tab',
+            onOrderingSkip: (skip) => heard.push(`second-tab ${skip.reason} ${skip.fromSeq}`)
+        }, delivered);
+
+        await sendExpiringBehindLateCopy([first]);
+        expect(heard).toEqual(['first-tab held-message-expired 3']);
+
+        await runUntil([second, first], losesUntilMs - T0 + 2_000);
+        expect({ heard, delivered }).toEqual({ heard: ['first-tab held-message-expired 3'], delivered: [1, 4] });
+    });
+});
+
 describe('a lane held past its claim between claiming a notice and telling it', () => {
     // A tab frozen after its claim committed: the claim ends, the other lane claims and tells the notice; the frozen lane
     // must not tell it again when it wakes, its claim no longer its own.
