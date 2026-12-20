@@ -414,20 +414,47 @@ export class InboundTestReceiptSignatures {
 }
 
 /**
+ * A clock step `advanceSettlingReceiptSignatures` waits for signatures after: far shorter than any wait a receipt or a
+ * gap arms, so a signature started inside a long advance arms its timers before they are passed.
+ */
+export const RECEIPT_SIGNATURE_STEP_MS = 250;
+
+/** The most settlements one step waits for before the signatures it started count as never ending. */
+const SETTLE_MAX_ROUNDS = 100;
+
+/**
  * Moves the fake clock on by `milliseconds` in steps of at most `stepMs`, and after each step waits for every signature
  * `signatures` holds, running the timers each settlement left due. WebCrypto signs on no turn of the event loop: one long
- * advance passes the times a control signed late would have armed, before it is written.
+ * advance passes the times a control signed late would have armed, before it is written. An advance of 0 is one step:
+ * it runs the timers due now and waits for the signatures they start.
  */
 export async function advanceSettlingReceiptSignatures(
     signatures: InboundTestReceiptSignatures,
     milliseconds: number,
     stepMs: number
 ): Promise<void> {
-    for (let advanced = 0; advanced < milliseconds; advanced += stepMs) {
-        await vi.advanceTimersByTimeAsync(Math.min(stepMs, milliseconds - advanced));
-        while (await signatures.settle()) {
-            await vi.advanceTimersByTimeAsync(0);
+    if (milliseconds < 0) {
+        throw new Error(`An advance cannot go back: milliseconds ${milliseconds}`);
+    }
+    if (stepMs <= 0) {
+        throw new Error(`An advance needs a positive step: stepMs ${stepMs}`);
+    }
+    let advanced = 0;
+    do {
+        const step = Math.min(stepMs, milliseconds - advanced);
+        await vi.advanceTimersByTimeAsync(step);
+        await settleReceiptSignaturesAndDueTimers(signatures);
+        advanced += step;
+    }
+    while (advanced < milliseconds);
+}
+
+async function settleReceiptSignaturesAndDueTimers(signatures: InboundTestReceiptSignatures): Promise<void> {
+    for (let round = 0; await signatures.settle(); round += 1) {
+        if (round === SETTLE_MAX_ROUNDS) {
+            throw new Error(`The receipt signatures were still pending after ${SETTLE_MAX_ROUNDS} settlements at ${new Date().toISOString()}`);
         }
+        await vi.advanceTimersByTimeAsync(0);
     }
 }
 

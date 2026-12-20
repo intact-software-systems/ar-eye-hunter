@@ -18,7 +18,8 @@ import {
     advanceSettlingReceiptSignatures,
     createInboundTestRuntime,
     createInboundTestStores,
-    InboundTestReceiptSignatures
+    InboundTestReceiptSignatures,
+    RECEIPT_SIGNATURE_STEP_MS
 } from '../alm/inbound-runtime-test-fixture.ts';
 import { toSlowlySigningPublicationCrypto } from '../signature/publication-crypto-fixtures.ts';
 import { createRtcGrantedTopicsFixture } from './rtc-granted-topic-reader-fixtures.ts';
@@ -47,8 +48,6 @@ const GAP_WAIT_LEAST_MS = AL_MESSAGE_RESOURCE_LIMITS.gapRenewalIntervalsMs.reduc
 const GAP_WAIT_MOST_MS = GAP_WAIT_LEAST_MS * AL_MESSAGE_RESOURCE_LIMITS.gapRenewalMaxStretch;
 /** Longer than a fake advance gives real turns: WebCrypto signs on no turn of the event loop, late on a loaded machine. */
 const SLOW_SIGN_MS = 20;
-/** The stall's clock steps, each followed by the signatures it started: far shorter than any of the leaf's waits. */
-const STALL_STEP_MS = 250;
 
 describe('RTC relay storage latency at the origin', () => {
     useFakeClock();
@@ -188,12 +187,12 @@ describe('RTC relay storage latency at the origin', () => {
         try {
             if (outlastsLeafWait) {
                 const heldMs = gapOpenedAtMs + GAP_WAIT_LEAST_MS - 1 - Date.now();
-                await advanceSettlingReceiptSignatures(receiptSignatures, heldMs, STALL_STEP_MS);
+                await advanceSettlingReceiptSignatures(receiptSignatures, heldMs, RECEIPT_SIGNATURE_STEP_MS);
                 expect(leaf.heard).toEqual(['1']);
-                await advanceSettlingReceiptSignatures(receiptSignatures, delayMs - heldMs, STALL_STEP_MS);
+                await advanceSettlingReceiptSignatures(receiptSignatures, delayMs - heldMs, RECEIPT_SIGNATURE_STEP_MS);
             }
             else {
-                await advanceSettlingReceiptSignatures(receiptSignatures, delayMs, STALL_STEP_MS);
+                await advanceSettlingReceiptSignatures(receiptSignatures, delayMs, RECEIPT_SIGNATURE_STEP_MS);
             }
             expect(blocked()).toBe(true);
             expect(sent.map((message) => message.ordering?.seq)).toEqual([1, 3]);
