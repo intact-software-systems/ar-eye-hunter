@@ -10,13 +10,19 @@ import { designSwimmer } from '../../../../apps/fjordfall/src/drawing/swimmer-de
 import type { LibraryVersion } from '../../../../apps/fjordfall/src/library/library-version.ts';
 import { previewUpdates } from '../../../../apps/fjordfall/src/library/placement/preview-updates.ts';
 import { restPose } from '../../../../apps/fjordfall/src/parts/animation/animation.ts';
-import { prepareIsland, swimTrial } from '../../../../apps/fjordfall/src/swimming/prepare-island.ts';
+import {
+    prepareIsland,
+    swimTrial
+} from '../../../../apps/fjordfall/src/swimming/prepare-island.ts';
 import type { FjordWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { releaseCreation } from '../../../../apps/fjordfall/src/world/release-creation.ts';
 import { prepareLaunch } from '../../../../apps/fjordfall/src/world/release/launch.ts';
 import type { WorkspaceSlot } from '../../../../apps/fjordfall/src/world/storage/workspace-slot.ts';
 import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
-import { WorldLibrary, type WorldSlot } from '../../../../apps/fjordfall/src/world/world-library.ts';
+import {
+    WorldLibrary,
+    type WorldSlot
+} from '../../../../apps/fjordfall/src/world/world-library.ts';
 
 const openVersions = vi.hoisted(() => vi.fn());
 vi.mock('@shared-web/browser/rallar.ts', () => ({ rallar: { data: { open: openVersions } } }));
@@ -381,6 +387,69 @@ it('reuses a reopened draft with fresh object, part and rule IDs until its anima
     const changed = studio.snapshot().world.objects[1].libraryVersion!;
     expect(changed).not.toBe(original.id);
     expect(versions.get(changed)?.world.objects[0].rules[0].actions[0]).toMatchObject({ name: copy.parts![1].id });
+    await studio.dispose();
+});
+
+it('keeps a first visit waiting until the new island can reopen with its placement selected', async () => {
+    const { studio, workspaces, writeWorkspace } = await workshop();
+    const { world, draft } = studio.snapshot();
+    const island = prepareIsland({ studio, item: studio.selection! }, 'Archipelago').island!;
+    const trial = launch(studio, island);
+    const writing = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    writeWorkspace.mockImplementationOnce(async (key, slot) => {
+        writing.resolve();
+        await finish.promise;
+        workspaces.set(key, slot);
+    });
+
+    const releasing = releaseCreation(studio, { ...trial, destination: 'Archipelago' });
+    await writing.promise;
+    const waiting = studio.snapshot();
+    finish.resolve();
+    await releasing;
+    expect(waiting.mode).not.toBe('Play');
+    expect(studio.snapshot().mode).toBe('Play');
+    await studio.files.draftSave;
+    expect(workspaces.get(island.id)).toMatchObject({
+        revision: 1,
+        mode: 'Build',
+        selected: trial.item.id,
+        draft: null,
+        draftSource: null
+    });
+    expect(workspaces.get(world.id)?.draft).toEqual(draft);
+    await studio.dispose();
+});
+
+it('can visit a saved Build selection even when storage fills after placement', async () => {
+    const { studio, workspaces, writeWorkspace } = await workshop();
+    const island = prepareIsland({ studio, item: studio.selection! }, 'Archipelago').island!;
+    const trial = launch(studio, island);
+    await releaseCreation(studio, { ...trial, destination: 'Archipelago', play: false });
+    expect(studio.snapshot()).toMatchObject({ mode: 'Build', selected: trial.item.id });
+    writeWorkspace.mockRejectedValueOnce(Error('quota'));
+
+    studio.mode('Play');
+    await studio.files.draftSave;
+    expect(studio.snapshot()).toMatchObject({ mode: 'Play', draftSaveFailed: false, draftNotice: '' });
+    expect(workspaces.get(island.id)).toMatchObject({ mode: 'Build', selected: trial.item.id, revision: 1 });
+    await studio.dispose();
+});
+
+it('keeps a new island placement selected in Build for retry if its workspace cannot be saved', async () => {
+    const { studio, slots, workspaces, writeWorkspace } = await workshop();
+    const island = prepareIsland({ studio, item: studio.selection! }, 'Archipelago').island!;
+    const trial = launch(studio, island);
+    writeWorkspace.mockRejectedValueOnce(Error('quota'));
+
+    await releaseCreation(studio, { ...trial, destination: 'Archipelago' });
+    expect(studio.snapshot()).toMatchObject({ mode: 'Build', selected: trial.item.id, draftSaveFailed: true });
+    expect(studio.snapshot().draftNotice).toMatch(/storage/);
+    studio.retryWorkspace();
+    await studio.files.draftSave;
+    expect(workspaces.get(island.id)?.selected).toBe(trial.item.id);
+    expect(slots.get(island.id)?.world.objects).toHaveLength(1);
     await studio.dispose();
 });
 

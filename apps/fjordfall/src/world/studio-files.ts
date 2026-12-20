@@ -11,8 +11,13 @@ import type { WorkingDraft } from '../library/working-drafts.ts';
 import type { FjordWorld } from './fjord-world.ts';
 import { createPlacementDraft } from './release-creation.ts';
 import type { WorkspaceState } from './storage/workspace-slot.ts';
-import { canSwitchWorld, type StudioView } from './studio-view.ts';
+import {
+    canSwitchWorld,
+    openStudioView,
+    type StudioView
+} from './studio-view.ts';
 import type { Studio } from './studio.ts';
+import { Workspaces } from './workspaces.ts';
 import { readWorldFile } from './world-file.ts';
 import type { WorldLibrary } from './world-library.ts';
 
@@ -135,18 +140,18 @@ export class StudioFiles {
         const view = this.snapshot();
         const here = target === view.world;
         const library = this.dependencies.library;
-        let next: WorkspaceState | undefined = here
-            ? { ...workspace, mode: 'Build', selected: item.id, buildTool: 'Orbit' }
-            : undefined;
-        if (!here) {
+        let next: WorkspaceState;
+        if (here) {
+            next = { ...workspace, mode: 'Build', selected: item.id, buildTool: 'Orbit' };
+        }
+        else {
             const { state, draftNotice } = await library.readWorkspace(target);
             if (draftNotice || state?.pending || state?.editing) {
                 this.publish({ notice: draftNotice || 'Finish the edit in that world first.' });
                 return;
             }
-            if (state) {
-                next = { ...state, mode: 'Build', selected: item.id };
-            }
+            const destination = state ?? new Workspaces().snapshot(openStudioView(target));
+            next = { ...destination, mode: 'Build', selected: item.id };
         }
 
         const result = await library.saveRelease(openVersions, release, current);
@@ -159,7 +164,7 @@ export class StudioFiles {
         }
         this.versionWrites++;
         const { world, notice } = result.right;
-        const draftNotice = next ? await library.saveWorkspace(world, next) : '';
+        const draftNotice = await library.saveWorkspace(world, next);
         const worlds = [world, ...view.worlds.filter((entry) => entry.id !== world.id)];
         const saved = { world, worlds, notice, draftNotice: draftNotice ?? '', draftSaveFailed: !!draftNotice };
         if (here) {

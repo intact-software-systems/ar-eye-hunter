@@ -1,9 +1,15 @@
 import { computeVolume } from '../../drawing/extrusion.ts';
 import { firstShape } from '../../drawing/forms/first-shape.ts';
-import { createObject, placeObject } from '../fjord-world.ts';
+import {
+    createObject,
+    placeObject
+} from '../fjord-world.ts';
 import { fitsDraftWorkspace } from '../storage/workspace-size.ts';
 import type { StudioMode } from '../studio-view.ts';
-import { inspectWorld, validateWorld } from '../world-file.ts';
+import {
+    inspectWorld,
+    validateWorld
+} from '../world-file.ts';
 import { suggestOutline } from './outline-preview.ts';
 import { previewRevision } from './revision-preview.ts';
 import { select } from './selection-tools.ts';
@@ -33,7 +39,9 @@ export function mode(session: StudioSession, mode: StudioMode, released?: Studio
         return;
     }
     session.released = released;
-    session.publish(session.tabs.open(mode, session.view));
+    // Play keeps the last editing workspace. A first visit still needs to save the initial world.
+    const transient = mode === 'Play' && session.view.worlds.length > 0;
+    session.publish(session.tabs.open(mode, session.view), transient ? 'transient' : 'save');
 }
 export function create(session: StudioSession) {
     if (session.tabs.submittedDraft) {
