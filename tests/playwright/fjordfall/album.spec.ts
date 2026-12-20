@@ -81,7 +81,7 @@ test('focus and weather change a still while the original scene stays frozen', a
             'Landmarks',
             'Village',
             'Add workshop',
-            'Landscape'
+            'Nature'
         ]
     ) {
         await button(page, label).click();

@@ -16,7 +16,7 @@ test('change season without replacing the landscape, then undo and import the sk
     await season.selectOption('Spring');
     await button(page, 'Create world').click();
     await button(page, 'Build').click();
-    await button(page, 'Landscape').click();
+    await button(page, 'Nature').click();
     await expect(season).toHaveValue('Spring');
     await button(page, 'Apply brush').click();
     await expect(button(page, 'Saved')).toBeVisible();
@@ -44,7 +44,7 @@ test('change season without replacing the landscape, then undo and import the sk
     expect((await worldFile(page)).world.terrain).toEqual(original);
     await page.getByLabel('Import world').setInputFiles(winter.file);
     await button(page, 'Build').click();
-    await button(page, 'Landscape').click();
+    await button(page, 'Nature').click();
     await expect(season).toHaveValue('Winter');
     await expect(skating).toBeChecked();
 });
@@ -76,7 +76,7 @@ test('Summer previews falling stars only on fixed Night in the designer and Buil
     await cycle.selectOption('2');
     await button(page, 'Create world').click();
     await button(page, 'Build').click();
-    await button(page, 'Landscape').click();
+    await button(page, 'Nature').click();
     await expect.soft(stars).toBeHidden();
     await expect.soft(weather).toHaveAccessibleDescription(hint);
     await button(page, 'Details').click();

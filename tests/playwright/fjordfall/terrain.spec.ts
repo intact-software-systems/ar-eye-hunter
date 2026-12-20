@@ -10,7 +10,7 @@ import {
 test('save a terrain stroke and undo it', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Build').click();
-    await button(page, 'Landscape').click();
+    await button(page, 'Nature').click();
     await page.getByLabel('Landscape type').selectOption('Sky Islands');
     await page.getByLabel('World size').selectOption('2000');
     await button(page, 'Create terrain').click();
@@ -37,7 +37,7 @@ test('preview terrain without editing the world and keep creations through repla
     await button(page, 'Try the trout').click();
     await place(page);
     await button(page, 'Deselect').click();
-    await button(page, 'Landscape').click();
+    await button(page, 'Nature').click();
     await button(page, 'Create terrain').click();
     const brush = page.getByRole('combobox', { name: 'Brush', exact: true });
     for (const control of [brush, button(page, 'Apply brush')]) {
@@ -110,7 +110,7 @@ test('explain a stranded swimmer in the terrain preview and allow cancellation',
     }
     const original = (await worldFile(page)).world;
     await button(page, 'Close').click();
-    await button(page, 'Landscape').click();
+    await button(page, 'Nature').click();
     await page.getByLabel('Landscape type').selectOption('Blank world');
     await button(page, 'Preview terrain').click();
     await button(page, 'Replace terrain').click();

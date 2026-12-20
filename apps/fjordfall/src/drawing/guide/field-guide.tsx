@@ -29,7 +29,7 @@ const tips = [
     ['Draw', 'Paint the grid or start a challenge. Make 3D opens a private workshop.'],
     [
         'Create 3D',
-        'Try Polish 3D to round a drawing. Drag empty space to orbit. Pinch to zoom. Slide two fingers to pan. Press F or double-tap to focus.'
+        'Choose Shape → Polish 3D to round a drawing. Drag empty space to orbit. Pinch to zoom. Slide two fingers to pan. Press F or double-tap to focus.'
     ],
     [
         'Build',

@@ -155,7 +155,8 @@ function EnterWorld({ studio, audio, resume }: Pick<StudioHeaderProps, 'studio' 
             disabled={!!pending || room && (!room.host || room.offline || room.edits.saving)}
             onClick={() => {
                 audio.unlock();
-                studio.mode('Play');
+                const arrival = !resume && studio.arrival;
+                studio.mode('Play', arrival ? { visit: arrival.id, action: 'Nearby' } : undefined);
             }}
         >
             <Play fill="currentColor" />

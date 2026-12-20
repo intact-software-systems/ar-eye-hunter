@@ -68,7 +68,7 @@ test('winter lamps and summer daylight keep the same buildings', async ({ page }
     const before = (await worldFile(page)).world;
     await button(page, 'Close').click();
     await button(page, 'Build').click();
-    await button(page, 'Landscape').click();
+    await button(page, 'Nature').click();
     await page.getByLabel('Season').selectOption('Winter');
     await page.getByLabel('Night', { exact: true }).check();
     await button(page, 'Enter world').click();

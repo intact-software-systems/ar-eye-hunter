@@ -13,7 +13,7 @@ import {
 async function start(page: Page, name: string) {
     await page.goto('/#studio');
     await button(page, 'Help').click();
-    await page.getByRole('searchbox').fill(name);
+    await page.getByRole('searchbox').fill(name === 'Island' ? 'Nature' : name);
     const start = button(page, 'Start ' + name.toLowerCase());
     await expect(start).toBeVisible({ timeout: 1500 });
     await expect(page.getByRole('article').filter({ has: start }).getByText('Opens a new world.')).toBeVisible();
@@ -43,7 +43,8 @@ test('Fish guides a swimmer into the practice lagoon', async ({ page }) => {
 
 test('Island earns credit for new land and ignores a lighting change', async ({ page }) => {
     await start(page, 'Island');
-    await button(page, 'Landscape').click();
+    await expect(page.getByTitle('Dismiss adventure')).toContainText('Nature');
+    await button(page, 'Nature').click();
     await page.getByLabel('Night', { exact: true }).check();
     await expect(button(page, 'Saved')).toBeVisible();
     await expect(page.getByTitle('Dismiss adventure')).not.toContainText('complete');
@@ -104,7 +105,8 @@ test('finish a pending placement before leaving for a practice world and find it
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Place in world').click();
-    await expect(button(page, 'Saved')).toBeVisible();
+    await expect(button(page, 'Preview')).toBeVisible();
+    await button(page, 'More tools').click();
     await button(page, 'Help').click();
     await expect(button(page, 'Start racing')).toBeDisabled({ timeout: 1200 });
     await button(page, 'Close guide').click();

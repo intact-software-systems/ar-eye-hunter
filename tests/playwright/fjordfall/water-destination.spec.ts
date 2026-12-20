@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { terrainCell } from '../../../apps/fjordfall/src/terrain/voxel-world.ts';
 import { failDatabaseOpen } from './fail-database-open.ts';
-import { button, picture, worldFile } from './studio-controls.ts';
+import { button, picture, placementPrecision, worldFile } from './studio-controls.ts';
 
 test('choose an island preview from dry ground and keep the drawing on water without adding movement', async ({ page, context }) => {
     await page.setViewportSize({ width: 320, height: 568 });
@@ -103,3 +103,26 @@ test('keep Float through an island preview, a failed library save and an offline
     await page.reload();
     expect((await worldFile(page)).world.objects).toEqual(world.objects);
 });
+
+for (const destination of ['Archipelago', 'Fjordfall']) {
+    test('Play reaches the saved creation in ' + destination, async ({ page }) => {
+        await page.goto('/');
+        for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world']) {
+            await button(page, name).click();
+        }
+        if (destination === 'Archipelago') {
+            await button(page, 'Water').click();
+            await button(page, 'Visit Archipelago').click();
+            await page.getByRole('dialog').getByRole('button', { name: 'Keep here' }).click();
+        }
+        else {
+            await placementPrecision(page);
+            await page.getByRole('spinbutton', { name: 'X', exact: true }).fill('7');
+            await button(page, 'Keep here').click();
+        }
+        await expect(button(page, 'Saved')).toBeVisible();
+        await button(page, 'Enter world').click();
+        await expect(button(page, 'Edit world')).toBeVisible();
+        await expect(button(page, 'Actions for Creation 1')).toBeInViewport({ ratio: .98, timeout: 2300 });
+    });
+}

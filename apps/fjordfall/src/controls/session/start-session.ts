@@ -84,6 +84,9 @@ function startAtEntry(playback: Playback, entry: ReturnType<Studio['takeRelease'
     if (sandbox && bond?.world === world.id && bond.object === released) {
         sandbox.startAtCreation(released, aspect < 1 ? aspect * .68 : aspect, bond);
     }
+    else if (sandbox && typeof entry === 'object' && entry.action === 'Nearby') {
+        sandbox.visitCreation(released, aspect, 'nearby');
+    }
     else if (sandbox && typeof entry === 'object' && (entry.action === 'Visit' || entry.action === 'Ashore')) {
         // Leave room to turn a landscape phone upright without moving the player after arrival.
         const fit = aspect > 1 && canvas.clientHeight <= 480 ? 1 / aspect : aspect;

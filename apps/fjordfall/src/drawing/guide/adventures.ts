@@ -16,7 +16,7 @@ export const adventures = [
     {
         name: 'Island',
         goal: 'Raise a grass island beside the dock.',
-        steps: 'Landscape → Raise grass at X 16, Z 34 → Apply brush'
+        steps: 'Nature → Coordinates → Raise grass at X 16, Z 34 → Apply brush'
     },
     { name: 'Racing', goal: 'Build a two-round race through the blue gates.', steps: 'Games → Rounds → 2' },
     {

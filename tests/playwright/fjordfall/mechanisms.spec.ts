@@ -123,6 +123,7 @@ test('turn another drawing on and off from a separate switch', async ({ page }) 
             'Place in world',
             'Road',
             'Place',
+            'Edit tools',
             'Creation 1',
             'Advanced rules · 0',
             'Add switch'

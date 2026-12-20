@@ -73,6 +73,8 @@
 .collapsed .spot-tools, .collapsed .placement-actions > :not(.row) { grid-column:1/-1; order:-1; }
 .collapsed .placement-actions .row { gap:var(--tool-gap); }
 @media (orientation:portrait) and (max-width:700px) {
+    /* Keep the camera row clear of the tray as a keyboard shrinks the visual viewport. */
+    .build:has(.placement-tools) .stage { min-height:64px; }
     .studio.build .inspector.collapsed:has(.placement-tools) { max-height:60dvh; }
     .build .inspector:has(.placement-tools):not(.collapsed,.expanded) { height:44dvh; max-height:44dvh; }
     .build .inspector.expanded:has(.placement-tools) { height:72dvh; }

@@ -231,6 +231,16 @@
     }
 }
 
+/* Use the space below the toolbar only when it is free of directions and objectives. */
+.play:not(:has(.trial-instruction, .swim-actions, .effect-button, .game-score, .play-guidance > *))
+    .play-status:has(> span:only-child) {
+    top: calc(max(8px, env(safe-area-inset-top)) + 52px);
+    bottom: auto;
+    max-width: calc(100% - 16px);
+    width: max-content;
+    overflow-wrap: anywhere;
+}
+
 .play-status button {
     pointer-events: auto;
 }

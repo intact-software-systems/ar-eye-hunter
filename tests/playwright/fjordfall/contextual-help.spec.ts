@@ -32,6 +32,7 @@ test('current tool hints and skipping the tour preserve a handmade drawing', asy
         await guide.getByRole('searchbox').clear();
         await button(page, 'Play quick tour').click();
         await button(page, 'Next').click();
+        await expect(guide).toContainText('Shape → Polish 3D', { timeout: 1500 });
         const fish = guide.getByLabel('Practice trout');
         await expect(fish).toBeVisible({ timeout: 1800 });
         const view = await fish.screenshot();

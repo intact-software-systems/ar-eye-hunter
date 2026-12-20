@@ -29,7 +29,7 @@ import type { PlayObject } from './play-object.ts';
 import type { RainbowBridge } from './rainbow-bridge.ts';
 import type { ResidentGuest } from './resident-guest.ts';
 import { advanceSolo } from './session/advance-solo.ts';
-import { startAtCreation } from './session/creation-release.ts';
+import { startAtCreation, type VisitDistance } from './session/creation-release.ts';
 import { effectControl } from './session/effect-control.ts';
 import { visibleObjects } from './session/frames.ts';
 import { setCompanion } from './session/set-companion.ts';
@@ -277,8 +277,8 @@ export class SoloPlay {
     ) {
         startAtCreation(this.session, { id, aspect, meeting });
     }
-    visitCreation(id: string, aspect: number) {
-        startAtCreation(this.session, { id, aspect, visit: true });
+    visitCreation(id: string, aspect: number, visit: VisitDistance = 'view') {
+        startAtCreation(this.session, { id, aspect, visit });
     }
     pauseForGame(id: string) {
         const route = this.session.byId.get(id)?.routine;

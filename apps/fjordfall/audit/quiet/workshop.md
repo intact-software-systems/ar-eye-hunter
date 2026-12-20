@@ -14,7 +14,9 @@ The [workshop check](../../../../tests/playwright/fjordfall/quiet-workshop.spec.
 
 The [guide](workshop/Field-guide.jpg), [local worlds](workshop/Local-worlds.jpg), [settings](workshop/Settings.jpg) and [map](workshop/Exploration-map.jpg) use full-height views. The [destination journey](../../../../tests/playwright/fjordfall/quiet-destinations.spec.ts) rotates each view and checks focus on return. A guide hidden with its parent toolbar on rotation led us to keep open dialogs mounted and visible.
 
-The guide now puts matching topic names first. It calls the world chooser Worlds and uses the same placement labels as the primary buttons. The challenge follows Moves, Abilities and Keep ability through Bring into my world and Keep here. All 28 combined discovery, help, suggested flight and destination cases passed in touch Chromium and WebKit. ## Protecting the artwork
+The guide now puts matching topic names first. It calls the world chooser Worlds and uses the same placement labels as the primary buttons. The challenge follows Moves, Abilities and Keep ability through Bring into my world and Keep here. All 28 combined discovery, help, suggested flight and destination cases passed in touch Chromium and WebKit.
+
+## Protecting the artwork
 
 Try shapes and Polish 3D now live inside Shape. Painted side appears during editing or after a camera change. A 320 × 568 screen leaves 388 px for the closed stage and 196 px above Shape. The buttons stay at least 44 px tall. Seven profiles now precede the optional Try shapes shortcut so the last row fits in the outline preview.
 

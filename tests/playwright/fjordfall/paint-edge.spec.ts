@@ -114,7 +114,7 @@ test('violet jellyfish strands stand out against the sea on low graphics', async
     await importDrawing(page, jellyfish());
     await button(page, 'Swim now').click();
     await expect(button(page, 'Dive')).toBeVisible();
-    for (const name of ['Edit world', 'Deselect', 'Landscape', 'Details']) {
+    for (const name of ['Edit world', 'Deselect', 'Nature', 'Details']) {
         await button(page, name).click();
     }
     await page.getByLabel('Day cycle').selectOption('10');

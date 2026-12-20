@@ -11,6 +11,7 @@ test('save a drawing as pushable cargo and reopen the world', async ({ page }) =
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
+    await page.getByText('Advanced', { exact: true }).click();
     await page.getByText('Physics', { exact: true }).click();
     const cargo = page.getByLabel('Invention cargo');
     await expect(cargo).toHaveValue('');
@@ -37,6 +38,7 @@ test('drive a drawing up to a parcel, lift it and unload it', async ({ page }) =
     });
     await button(page, 'Parcel').click();
     await button(page, 'Shape').click();
+    await page.getByText('Advanced', { exact: true }).click();
     await page.getByText('Physics', { exact: true }).click();
     await page.getByLabel('Invention cargo').selectOption('Lift');
     await button(page, 'Enter world').click();

@@ -63,19 +63,19 @@ test('choose a Build intent and return to that list from the editor', async ({ p
     await place(page);
     await expect(button(page, 'Deselect')).toBeInViewport();
     await button(page, 'Deselect').click();
-    await expect(button(page, 'Objects')).toHaveAttribute('aria-pressed', 'true');
-    await button(page, 'Landscape').click();
+    await expect(button(page, 'My creations')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Nature').click();
     await expect(page.getByLabel('Landscape type')).toBeVisible();
     await expect(button(page, 'Creation 1')).toHaveCount(0);
     await button(page, 'Done').click();
-    await expect(button(page, 'Objects')).toHaveAttribute('aria-pressed', 'true');
+    await expect(button(page, 'My creations')).toHaveAttribute('aria-pressed', 'true');
     await button(page, 'Games').click();
     await expect(button(page, 'Create game')).toBeVisible();
     await expect(button(page, 'Creation 1')).toHaveCount(0);
     await button(page, 'Done').click();
-    await expect(button(page, 'Objects')).toHaveAttribute('aria-pressed', 'true');
+    await expect(button(page, 'My creations')).toHaveAttribute('aria-pressed', 'true');
 
-    for (const [intent, tool] of [['Machines', 'Motor'], ['Rules', 'Add rule'], ['Objects', 'Abilities']]) {
+    for (const [intent, tool] of [['Machines', 'Motor'], ['Rules', 'Add rule'], ['My creations', 'Abilities']]) {
         await button(page, intent).click();
         const creation = button(page, 'Creation 1');
         await creation.click();
@@ -124,7 +124,7 @@ test('return to the same keyboard selection among repeated names', async ({ page
     const last = rows.last();
     await last.scrollIntoViewIfNeeded();
     await last.press('Enter');
-    await expect(button(page, 'Deselect')).toBeFocused();
+    await expect(button(page, 'Reposition')).toBeFocused();
     await expect(button(page, 'Shape')).toBeInViewport({ ratio: .98 });
     await button(page, 'Deselect').click();
     await expect(last).toBeFocused();

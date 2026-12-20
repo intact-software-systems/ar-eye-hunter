@@ -139,7 +139,7 @@ export class StudioSession {
     }
     released?: string | {
         readonly visit: string;
-        readonly action?: 'Become' | 'Ashore' | 'Visit';
+        readonly action?: 'Become' | 'Ashore' | 'Visit' | 'Nearby';
         readonly wake?: PartPose;
     };
     takeRelease() {

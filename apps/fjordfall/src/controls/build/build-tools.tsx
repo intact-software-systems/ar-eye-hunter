@@ -7,7 +7,7 @@ import { PinnedTools } from '../settings/pinned-tools.tsx';
 import type { WorkspacePins } from '../settings/workspace-layout.ts';
 import './build-tools.css';
 
-const intents = ['Objects', 'Landscape', 'Games', 'Machines', 'Rules'] as const;
+const intents = ['My creations', 'Nature', 'Games', 'Bring to life', 'Machines', 'Rules'] as const;
 export type BuildIntent = typeof intents[number];
 
 interface BuildToolsProps {
@@ -26,11 +26,11 @@ export function BuildTools({ studio, intent, chooseIntent }: BuildToolsProps) {
     }
 
     function open(intent: BuildIntent) {
-        if (intent === 'Landscape') {
+        if (intent === 'Nature') {
             if (!terrainTool) {
                 openTerrain(studio);
             }
-            chooseIntent('Objects');
+            chooseIntent('My creations');
         }
         else {
             studio.terrainTool();
@@ -50,7 +50,7 @@ export function BuildTools({ studio, intent, chooseIntent }: BuildToolsProps) {
                     <div className="build-intents" role="group" aria-label="Build tools">
                         {intents.map((name) => (
                             <button
-                                ref={name === 'Landscape' ? landscape : undefined}
+                                ref={name === 'Nature' ? landscape : undefined}
                                 key={name}
                                 aria-pressed={intent === name}
                                 onClick={() => open(name)}
@@ -60,7 +60,10 @@ export function BuildTools({ studio, intent, chooseIntent }: BuildToolsProps) {
                             </button>
                         ))}
                     </div>
-                    {intent === 'Games' && <GameEditor studio={studio} close={() => open('Objects')} />}
+                    {intent === 'Games' && <GameEditor studio={studio} close={() => open('My creations')} />}
+                    {intent === 'Bring to life' && (
+                        <small>Choose who moves. For a friend’s home, open Play → My companion → Decorate house.</small>
+                    )}
                     {intent === 'Machines' && <small>Choose a creation to fit a motor or hinge.</small>}
                     {intent === 'Rules' && <small>Choose a creation to add a rule or switch.</small>}
                 </>
@@ -86,8 +89,8 @@ function BuildPins({ studio, intent, chooseIntent }: BuildToolsProps) {
 
     function choose(pin: WorkspacePins['Build'][number]) {
         if (pin === 'Games' || pin === 'Terrain') {
-            const destination = pin === 'Games' ? 'Games' : 'Landscape';
-            chooseIntent(!item && intent === destination ? 'Objects' : destination);
+            const destination = pin === 'Games' ? 'Games' : 'Nature';
+            chooseIntent(!item && intent === destination ? 'My creations' : destination);
         }
         else if (pin === 'Deselect') {
             studio.select('');
@@ -107,7 +110,7 @@ function BuildPins({ studio, intent, chooseIntent }: BuildToolsProps) {
             mode="Build"
             disabled={disabled}
             choose={choose}
-            active={(pin) => !item && (pin === 'Terrain' ? intent === 'Landscape' : pin === intent)}
+            active={(pin) => !item && (pin === 'Terrain' ? intent === 'Nature' : pin === intent)}
         />
     );
 }

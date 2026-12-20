@@ -80,7 +80,7 @@ test.describe('reduced motion and missing lighthouse model', () => {
         await picture(page, 'fallback');
 
         await button(page, 'Edit world').click();
-        await expect(button(page, 'Objects')).toHaveAttribute('aria-pressed', 'true');
+        await expect(button(page, 'My creations')).toHaveAttribute('aria-pressed', 'true');
         await expect(button(page, 'Saved')).toBeVisible();
         const { world } = await worldFile(page);
         expect(world.objects.filter((item) => item.name === 'My drawing')).toHaveLength(1);

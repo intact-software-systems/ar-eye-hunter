@@ -37,7 +37,7 @@ test('try two bodies on the same drawing, cancel and undo without changing its p
 });
 test('spin a painted line into an open vase and place it', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Draw mine', 'Line']) {
+    for (const name of ['Start drawing', 'Draw mine', 'More tools', 'Line']) {
         await button(page, name).click();
     }
     const box = (await page.getByLabel('Drawing canvas').boundingBox())!;

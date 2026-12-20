@@ -7,6 +7,7 @@ import {
 } from 'react';
 
 import { AbilityEditor } from '../../abilities/ability-editor.tsx';
+import { abilityLabel } from '../../abilities/ability.ts';
 import { BuildTools, type BuildIntent } from '../../controls/build/build-tools.tsx';
 import { ObjectCommands } from '../../controls/build/object-commands.tsx';
 import type { SoundBank } from '../../controls/sound-bank.ts';
@@ -93,7 +94,7 @@ function ObjectPanel(focus: RuleFocus & { readonly audio: SoundBank; readonly in
                     </button>
                 )}
                 <button onClick={() => studio.select('')} disabled={locked}>
-                    {tabName === 'Rules' ? 'Back to Rules' : 'Deselect'}
+                    {tabName === 'Rules' && focus.intent === 'Rules' ? 'Back to Rules' : 'Deselect'}
                 </button>
                 {tabName === 'Rules' && (
                     <button
@@ -108,7 +109,7 @@ function ObjectPanel(focus: RuleFocus & { readonly audio: SoundBank; readonly in
                 )}
             </div>
             {showObjectTools && <Reconnect studio={studio} item={focus.item} />}
-            {showObjectTools && <ObjectTabs tabName={tabName} choose={tab} />}
+            {showObjectTools && <ObjectTabs tabName={tabName} choose={tab} intent={focus.intent} />}
             {tabName === 'Animate' ? <AnimateEditor {...focus} /> : tabName === 'Parts'
                 ? <PartEditor {...focus} />
                 : tabName === 'Shape'
@@ -119,10 +120,20 @@ function ObjectPanel(focus: RuleFocus & { readonly audio: SoundBank; readonly in
         </>
     );
 }
-function ObjectTabs({ tabName, choose }: { readonly tabName: string; readonly choose: (name: string) => void; }) {
+interface ObjectTabsProps {
+    readonly tabName: string;
+    readonly choose: (name: string) => void;
+    readonly intent: BuildIntent;
+}
+function ObjectTabs({ tabName, choose, intent }: ObjectTabsProps) {
+    const machine = intent === 'Machines' || intent === 'Rules';
+    const tabs = ['Shape', 'Abilities', 'Parts', 'Animate'];
+    if (machine) {
+        tabs.push('Rules');
+    }
     return (
-        <div className="row object-tabs">
-            {['Shape', 'Abilities', 'Parts', 'Animate'].map((name) => (
+        <div className={machine ? 'row object-tabs machine-tabs' : 'row object-tabs'}>
+            {tabs.map((name) => (
                 <button
                     key={name}
                     aria-pressed={tabName === name}
@@ -141,44 +152,52 @@ function Shape(focus: RuleFocus) {
     return (
         <>
             <ObjectCommands {...focus} />
-            <Depth studio={studio} item={item} />
-            <div role="group" aria-label="Shape tools" className="shape-tools">
-                {(['Orbit', 'Pan', 'Add', 'Paint', 'Remove'] as const).map((value) => (
-                    <button
-                        key={value}
-                        aria-pressed={tool === value}
-                        onClick={() => studio.tool(value)}
-                    >
-                        {value}
-                    </button>
-                ))}
-            </div>
-            {tool !== 'Orbit' && tool !== 'Pan' && tool !== 'Camera' && (
-                <>
-                    <button
-                        aria-pressed={!!dragBrush}
-                        onClick={() =>
-                            studio.dragBrush(
-                                dragBrush ? undefined : {
-                                    shape: 'Brush',
-                                    strength: 1,
-                                    size: 1,
-                                    mirror: 'Off'
-                                }
-                            )}
-                    >
-                        Drag brush
-                    </button>
-                    {dragBrush
-                        ? <BrushTools studio={studio} />
-                        : <small>Tap a face to {tool.toLowerCase()}. Drag to orbit.</small>}
-                    <Swatches studio={studio} />
-                </>
-            )}
-            <Properties {...focus} />
-            <SurfaceEditor {...focus} />
-            <PhysicalProperties {...focus} />
-            <BehaviorEditor {...focus} />
+            <Depth
+                studio={studio}
+                item={item}
+                advanced={
+                    <>
+                        <Properties {...focus} />
+                        <PhysicalProperties {...focus} />
+                        <BehaviorEditor {...focus} />
+                    </>
+                }
+            >
+                <div role="group" aria-label="Shape tools" className="shape-tools">
+                    {(['Orbit', 'Pan', 'Add', 'Paint', 'Remove'] as const).map((value) => (
+                        <button
+                            key={value}
+                            aria-pressed={tool === value}
+                            onClick={() => studio.tool(value)}
+                        >
+                            {value}
+                        </button>
+                    ))}
+                </div>
+                {tool !== 'Orbit' && tool !== 'Pan' && tool !== 'Camera' && (
+                    <>
+                        <button
+                            aria-pressed={!!dragBrush}
+                            onClick={() =>
+                                studio.dragBrush(
+                                    dragBrush ? undefined : {
+                                        shape: 'Brush',
+                                        strength: 1,
+                                        size: 1,
+                                        mirror: 'Off'
+                                    }
+                                )}
+                        >
+                            Drag brush
+                        </button>
+                        {dragBrush
+                            ? <BrushTools studio={studio} />
+                            : <small>Tap a face to {tool.toLowerCase()}. Drag to orbit.</small>}
+                        <Swatches studio={studio} />
+                    </>
+                )}
+                <SurfaceEditor {...focus} />
+            </Depth>
         </>
     );
 }
@@ -188,7 +207,7 @@ interface InspectorProps {
     readonly audio: SoundBank;
 }
 
-type ObjectIntent = Exclude<BuildIntent, 'Landscape' | 'Games'>;
+type ObjectIntent = Exclude<BuildIntent, 'Nature' | 'Games'>;
 
 interface WorkspaceToolsProps extends InspectorProps {
     readonly focusSelection: boolean;
@@ -197,11 +216,11 @@ interface WorkspaceToolsProps extends InspectorProps {
 }
 
 export function Inspector(props: InspectorProps) {
-    const [list, chooseList] = useState<ObjectIntent>('Objects');
+    const [list, chooseList] = useState<ObjectIntent>('My creations');
     const [editing, edit] = useState<WorldObject>();
     const { studio } = props;
-    const { mode, testing, draft, pending, world, arrival } = studio.snapshot();
-    const current = arrival && arrival === studio.selection && mode === 'Build' && !studio.room && !world.game && !testing;
+    const { mode, testing, draft, pending } = studio.snapshot();
+    const arrival = studio.arrival;
     const editorMode = testing?.libraryReturn?.mode ?? mode;
     if (draft && (editorMode === 'Create' || testing?.candidate)) {
         return (
@@ -210,14 +229,14 @@ export function Inspector(props: InspectorProps) {
             </WorkshopPanel>
         );
     }
-    if (current && arrival !== editing) {
+    if (arrival && arrival !== editing) {
         return <Arrival studio={studio} item={arrival} edit={() => edit(arrival)} />;
     }
     return (
         <BuildTray key={pending ? 'placing' : 'editing'} studio={studio}>
             {pending
                 ? <Placement studio={studio} item={pending} />
-                : <WorkspaceTools {...props} focusSelection={!!current} list={list} chooseList={chooseList} />}
+                : <WorkspaceTools {...props} focusSelection={!!arrival} list={list} chooseList={chooseList} />}
         </BuildTray>
     );
 }
@@ -236,15 +255,17 @@ function Arrival({ studio, item, edit }: RuleFocus & { readonly edit: () => void
                     : 'Couldn\'t save · Retry above'}
             </small>
             <button disabled={status !== 'Saved'} onClick={() => studio.beginPlacement('move')}>Move again</button>
-            {studio.canUndo && <button
-                onClick={() => {
-                    if (studio.snapshot().world === world && studio.canUndo) {
-                        studio.history(false);
-                    }
-                }}
-            >
-                Undo placement
-            </button>}
+            {studio.canUndo && (
+                <button
+                    onClick={() => {
+                        if (studio.snapshot().world === world && studio.canUndo) {
+                            studio.history(false);
+                        }
+                    }}
+                >
+                    Undo placement
+                </button>
+            )}
             <button onClick={edit}>Edit tools</button>
         </aside>
     );
@@ -254,14 +275,14 @@ function WorkspaceTools({ studio, audio, list, chooseList, focusSelection }: Wor
     const { multi, terrainTool, target, world } = studio.snapshot();
     const item = studio.selection;
     const [games, showGames] = useState(false);
-    const intent = terrainTool ? 'Landscape' : games ? 'Games' : list;
+    const intent = terrainTool ? 'Nature' : games ? 'Games' : list;
     const showObjects = !!multi || intent === list;
-    const choosingTool = !item && !multi && list !== 'Objects';
-    const choices = showObjects && <ObjectList key={list} studio={studio} list={multi ? 'Objects' : list} />;
+    const choosingTool = !item && !multi && list !== 'My creations';
+    const choices = showObjects && <ObjectList key={list} studio={studio} list={multi ? 'My creations' : list} />;
 
     function chooseIntent(intent: BuildIntent) {
         showGames(intent === 'Games');
-        chooseList(intent === 'Games' || intent === 'Landscape' ? 'Objects' : intent);
+        chooseList(intent === 'Games' || intent === 'Nature' ? 'My creations' : intent);
     }
 
     const body = useRef<HTMLDivElement>(null);
@@ -323,8 +344,12 @@ function ObjectActions({ studio, showObjects }: { readonly studio: Studio; reado
 
 function buildCards(objects: readonly WorldObject[], list: ObjectIntent) {
     const cards = objects.map((object) => {
-        if (list === 'Objects') {
+        if (list === 'My creations') {
             return { object, label: undefined, working: false };
+        }
+        if (list === 'Bring to life') {
+            const label = object.abilities?.enabled.map(abilityLabel).join(' · ') || object.behavior?.kind;
+            return { object, label, working: !!label };
         }
         const clip = object.parts?.find((part) => part.clip)?.clip;
         const count = object.rules.length;
@@ -333,7 +358,7 @@ function buildCards(objects: readonly WorldObject[], list: ObjectIntent) {
         const working = list === 'Machines' ? !!clip : count > 0;
         return { object, label, working };
     });
-    if (list !== 'Objects') {
+    if (list !== 'My creations') {
         cards.sort((a, b) => Number(b.working) - Number(a.working) || Number(!!b.label) - Number(!!a.label));
     }
     return cards;
@@ -355,7 +380,7 @@ function ObjectList({ studio, list }: { readonly studio: Studio; readonly list: 
     }
     return (
         <>
-            <div className={list === 'Objects' ? 'objects' : 'objects build-cards'}>
+            <div className={list === 'My creations' ? 'objects' : 'objects build-cards'}>
                 {buildCards(world.objects, list).map(({ object, label }) => (
                     <button
                         key={object.id}

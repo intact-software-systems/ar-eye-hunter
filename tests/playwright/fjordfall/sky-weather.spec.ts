@@ -74,7 +74,7 @@ test('Falling stars selected in Terrain leave still bright trails after reopenin
     await button(page, 'Close').click();
     await button(page, 'Start drawing').click();
     await button(page, 'Build').click();
-    await button(page, 'Landscape').click();
+    await button(page, 'Nature').click();
     await page.getByLabel('Landscape type').selectOption('Blank world');
     await button(page, 'Create terrain').click();
     await page.getByLabel('Weather').selectOption('Falling stars');

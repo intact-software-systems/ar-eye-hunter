@@ -31,6 +31,8 @@ async function drawBarrier(page: Page, z: number) {
     await button(page, 'Make 3D').click();
     await button(page, 'Cancel preview').click();
     await button(page, 'Place in world').click();
+    await button(page, 'More tools').click();
+    await page.getByText('Advanced', { exact: true }).click();
     await page.getByRole('spinbutton', { name: 'Z' }).fill(String(z));
     await button(page, 'Place').click();
 }
@@ -51,6 +53,7 @@ test('a touch rule opens another object and lets the fish through a closed gate'
     await drawBarrier(page, 6);
     await button(page, 'Edit tools').click();
     await button(page, 'Shape').click();
+    await page.getByText('Advanced', { exact: true }).click();
     await page.getByText('Properties', { exact: true }).click();
     await page.getByLabel('Solid').uncheck();
     await button(page, 'Abilities').click();
@@ -141,6 +144,7 @@ test('seated lights show the chosen colour and respect reduced motion', async ({
     await button(page, 'Try the trout').click();
     await place(page);
     await button(page, 'Shape').click();
+    await page.getByText('Advanced', { exact: true }).click();
     await page.getByText('Properties', { exact: true }).click();
     await page.getByLabel('Light colour').fill('#22ccee');
     await button(page, 'Abilities').click();
@@ -148,7 +152,7 @@ test('seated lights show the chosen colour and respect reduced motion', async ({
     await button(page, 'Keep ability').click();
     await button(page, 'Enter world').click();
     await button(page, 'Drive Creation 1').click();
-    const status = page.getByRole('status');
+    const status = page.getByRole('status').filter({ hasText: 'Lights on' });
     await button(page, 'Lights').click();
     await expect(status).toHaveCSS('color', 'rgb(34, 204, 238)');
     await expect(status).toBeHidden();
@@ -290,7 +294,7 @@ test('a private workshop link is protected when deleting its destination', async
     await button(page, 'Draw').first().click();
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
-    await button(page, 'Actions').click();
+    await button(page, 'Moves').click();
     await button(page, 'Abilities').click();
     await button(page, 'Teleport').click();
     await page.getByLabel('Destination').selectOption({ label: 'Creation 1' });
@@ -306,7 +310,7 @@ test('a private workshop link is protected when deleting its destination', async
     await expect(button(page, 'Saved')).toBeVisible();
     await page.reload();
     await button(page, 'Create').click();
-    await button(page, 'Actions').click();
+    await button(page, 'Moves').click();
     await button(page, 'Abilities').click();
     await expect(button(page, 'Teleport')).toHaveAttribute('aria-pressed', 'true');
 });

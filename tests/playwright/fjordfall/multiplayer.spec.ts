@@ -154,6 +154,7 @@ test('independent edits converge, stay in one room and survive rejoining without
     expect(await share(other)).not.toBe(code);
     await together(guest, code);
     await expect(button(guest.page, 'Guest · 1')).toBeVisible();
+    await button(guest.page, 'More tools').click();
     await expect(button(guest.page, 'Clear')).toBeVisible();
     await Promise.all([drawDot(page, -80), drawDot(guest.page, 80)]);
     await expect(button(page, 'Host · 3')).toBeVisible();
@@ -315,6 +316,7 @@ test('view only invitation refuses edits until the owner grants builder access',
     await expect(button(page, 'Saved')).toBeVisible();
     const original = await exported(page);
     await together(guest, await share(host, 'View only'), { previewHost: true });
+    await button(guest.page, 'More tools').press('Enter');
     await button(guest.page, 'Clear').press('Enter');
     await expect(guest.page.getByRole('alert')).toContainText('Spectator access');
     await drawDot(guest.page, 70);
@@ -375,7 +377,7 @@ test('exclusive workshop edits show previews without changing exports until appl
     await expect(button(visitor, 'Apply changes')).toBeVisible();
     await expect(button(page, 'Edit creation')).toBeDisabled();
     await button(visitor, 'Shape').click();
-    await visitor.getByRole('slider', { name: /Depth/ }).press('End');
+    await visitor.getByRole('slider', { name: 'Thickness', exact: true }).press('End');
     await expect(page.getByText(/Live preview/)).toBeVisible();
     expect((await exported(page)).objects[0].sketch.depth).toBe(6);
     await button(visitor, 'Cancel').click();
@@ -384,7 +386,7 @@ test('exclusive workshop edits show previews without changing exports until appl
     await expect(button(page, 'Apply changes')).toBeVisible();
     await expect(button(visitor, 'Edit creation')).toBeDisabled();
     await button(page, 'Shape').click();
-    await page.getByRole('slider', { name: /Depth/ }).press('Home');
+    await page.getByRole('slider', { name: 'Thickness', exact: true }).press('Home');
     await button(page, 'Apply changes').click();
     await expect(button(visitor, 'Guest · 2')).toBeVisible();
     await expect(button(visitor, 'Edit creation')).toBeEnabled();
@@ -392,7 +394,7 @@ test('exclusive workshop edits show previews without changing exports until appl
     await button(visitor, 'Edit creation').click();
     await expect(button(visitor, 'Apply changes')).toBeVisible();
     await button(visitor, 'Shape').click();
-    await visitor.getByRole('slider', { name: /Depth/ }).press('End');
+    await visitor.getByRole('slider', { name: 'Thickness', exact: true }).press('End');
     await button(visitor, 'Apply changes').click();
     await expect(button(page, 'Host · 3')).toBeVisible();
     expect((await exported(page)).objects[0].sketch.depth).toBe(16);
@@ -423,7 +425,7 @@ test('play together allows a designer promotion without giving placement authori
     await button(guest.page, 'Edit creation').click();
     await expect(button(guest.page, 'Apply changes')).toBeVisible();
     await button(guest.page, 'Shape').click();
-    await guest.page.getByRole('slider', { name: /Depth/ }).press('Home');
+    await guest.page.getByRole('slider', { name: 'Thickness', exact: true }).press('Home');
     await button(guest.page, 'Apply changes').click();
     await expect(button(page, 'Host · 2')).toBeVisible();
     await expect(button(guest.page, 'Guest · 2')).toBeVisible();
@@ -573,7 +575,7 @@ test('workshop approval keeps the submitted shape out of the shared export until
     await expect(guest.page.getByText(/room sees a live preview/i)).toBeVisible({ timeout: 1500 });
     await button(guest.page, 'Shape').click();
     await guest.page.setViewportSize({ width: 568, height: 320 });
-    const depth = guest.page.getByRole('slider', { name: /Depth/ });
+    const depth = guest.page.getByRole('slider', { name: 'Thickness', exact: true });
     await depth.press('Home');
     const slider = await depth.boundingBox();
     const audience = await guest.page.getByText(/room sees a live preview/i).boundingBox();
@@ -599,7 +601,7 @@ test('workshop approval keeps the submitted shape out of the shared export until
     await expect(guest.page.getByRole('alert').filter({ hasText: 'returned your draft' })).toBeVisible();
     await button(guest.page, 'Create').click();
     await button(guest.page, 'Shape').click();
-    await expect(guest.page.getByRole('slider', { name: /Depth/ })).toHaveValue('1');
+    await expect(guest.page.getByRole('slider', { name: 'Thickness', exact: true })).toHaveValue('1');
     await button(guest.page, 'Apply changes').click();
     await button(page, 'Review 1').click();
     await button(page, 'Approve changes').click();
@@ -951,7 +953,7 @@ test('a shared day cycle follows the room and leaves the private world untouched
     const guest = await startPlayer(phone);
     const original = await exported(phone);
     await button(page, 'Build').click();
-    await button(page, 'Landscape').click();
+    await button(page, 'Nature').click();
     await button(page, 'Create terrain').click();
     await button(page, 'Details').click();
     await page.getByRole('combobox', { name: 'Day cycle' }).selectOption('10');
@@ -1205,17 +1207,17 @@ test('a stale terrain preview cannot overwrite another builder’s weather', asy
     const visitor = await peer.newPage({ baseURL });
     const guest = await startPlayer(visitor);
     await button(page, 'Build').click();
-    await button(page, 'Landscape').click();
+    await button(page, 'Nature').click();
     await button(page, 'Create terrain').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await together(guest, await share(host));
     await button(visitor, 'Build').click();
-    await button(visitor, 'Landscape').click();
+    await button(visitor, 'Nature').click();
     await visitor.getByLabel('Landscape type').selectOption('Archipelago');
     await button(visitor, 'Preview terrain').click();
 
     await button(page, 'Build').click();
-    await button(page, 'Landscape').click();
+    await button(page, 'Nature').click();
     await page.getByLabel('Weather').selectOption('Rain');
     await expect(visitor.getByLabel('Weather')).toHaveValue('Rain');
     await button(visitor, 'Replace terrain').click();

@@ -37,3 +37,32 @@ and water changes. At 320 × 568, 390 × 780 and 1366 × 768 the canvas occupies
 over 70% of the viewport, and over 55% at 568 × 320. All five actions are in
 view. Canvas area includes camera controls. Browser emulation does not
 establish physical-device comfort or unaided player understanding.
+
+## Follow the drawing into Play
+
+The six Archipelago replays exposed a gap after the confirmation.
+**Water → Visit Archipelago → Keep here → Play** put the player at the
+world start without Actions for Creation 1. The default Fjordfall spot
+happened to work. Moving the drawing to X = 7 reproduced the failure there
+as well. Both routes now have [browser regressions](../../../../tests/playwright/fjordfall/water-destination.spec.ts).
+
+Simply reusing Visit put the fish in view but beyond the three-metre
+interaction range. The saved selection now supplies a nearby entry point
+on fresh solo Play. The player faces the drawing and the existing arrival
+camera can retreat to fit it. The ordinary spawn resolver still handles
+obstacles, so a blocked spot can move the player farther away. Actions
+keep their normal visibility and reach rules. Resume play keeps its
+previous position. Explicit Visit and adventure entry keep their framing.
+
+A fixed two-metre offset left part of the trout behind the top row on
+a landscape phone. At 2.6 m the wide screen frames it head on. At 1.6 m
+the portrait camera pulls back with room above the drawing.
+
+| [320 × 568](arrival/320-10-play.jpg) | [568 × 320](arrival/568-10-play.jpg) | [Actions at 390 × 780](arrival/390-11-actions.jpg) |
+| --- | --- | --- |
+| ![Portrait](arrival/320-10-play.jpg) | ![Landscape](arrival/568-10-play.jpg) | ![Actions menu](arrival/390-11-actions.jpg) |
+
+All six touch replays (320, 390, 430, 568, 768 and 1366 px wide) opened
+Actions for Creation 1. Fifteen focused browser checks passed across
+desktop, touch and phone, including both destinations, returning from
+editing and hiding the selection highlight in photo mode.

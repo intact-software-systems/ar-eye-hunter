@@ -16,7 +16,7 @@ for (const [time, quality] of [['day', 'High'], ['night', 'High'], ['day', 'Ultr
         await page.goto('/#studio');
         await openEditorSettings(page);
         await page.getByLabel('Graphics quality').selectOption(quality);
-        for (const name of ['Close', 'Build', 'Landscape']) {
+        for (const name of ['Close', 'Build', 'Nature']) {
             await button(page, name).click();
         }
         await page.getByLabel('Landscape type').selectOption('Archipelago');
