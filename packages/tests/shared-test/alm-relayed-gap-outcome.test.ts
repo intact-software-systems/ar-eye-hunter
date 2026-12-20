@@ -363,7 +363,7 @@ async function runGaveUpCue(
     const sent: unknown[] = [];
     const runtime = createDefaultRallarBlackBoxTestRuntime({
         commandRunner: (command) => {
-            if (command.kind === 'messages.send') {
+            if (command.kind === 'messages.send' && 'payload' in command) {
                 sent.push(command.payload);
                 return { status: 'ok', value: { handleId: command.handleId } };
             }
