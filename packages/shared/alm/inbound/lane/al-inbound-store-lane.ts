@@ -2,9 +2,10 @@ import { Temporal } from '@js-temporal/polyfill';
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type { ALMessageRejection } from '../../../al-contracts/al-message-persistence-validation.ts';
 import type { ALStoreDurability } from '../../../al-contracts/al-policy.ts';
-import type { ALOrderingTrackSnapshot } from '../../../al-contracts/al-runtime.ts';
+import { toALOrderingTrackKey, type ALOrderingTrackSnapshot } from '../../../al-contracts/al-runtime.ts';
 import { NonRetryableException } from '../../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import { EntityStatus, type ResourceEntry } from '../../../queuebox/ResourceEntry.ts';
+import { BoundedConcurrencyAdmission } from '../../../resilience/bounded-concurrency-admission.ts';
 import { Either } from '../../../resilience/Either.ts';
 import { createDefaultBackgroundTimers } from '../../../resilience/timers.ts';
 import { toError } from '../../../resilience/to-error.ts';
@@ -20,6 +21,7 @@ import {
     AL_WORK_PROBE_EVERY_ROUND,
     ALWorkLoop,
     toALWorkOutcome,
+    type ALWorkAttemptResult,
     type ALWorkBatchDiagnostics,
     type ALWorkClaimResult,
     type ALWorkDiagnostics,
@@ -120,6 +122,8 @@ export namespace ALInboundStoreLane {
         readonly evictExpired: (() => void) | undefined;
         /** The session ownership the durable lane's work runs under; undefined for the volatile lane, which owns its memory pair. */
         readonly durableWorkOwnership: ALDurableWorkOwnership | undefined;
+        /** Experiment: unordered local deliveries of one batch run up to this many at once; 1 runs every claim serially. */
+        readonly unorderedClaimConcurrency: number;
         readonly runtime: ALInboundMessageRuntime.Dependencies;
         /** Who the runtime receives for: a parked control's replay asks its audience checks again. */
         readonly receiver: ALInboundReceiver;
@@ -143,6 +147,8 @@ export class ALInboundStoreLane {
     private readonly conversationLook: ALInboundConversationLook;
     private readonly workSelector: ALInboundWorkSelector;
     private readonly work: ALWorkLoop<ALInboundOrderedDelivery.Position>;
+    /** Bounds the unordered deliveries a batch runs at once; undefined runs every claim serially. */
+    private readonly unorderedClaims: BoundedConcurrencyAdmission | undefined;
     private readonly storageRecovery: ALStorageRecoveryReporter | undefined;
     private readonly removeForeignCommitListener: (() => void) | undefined;
     private nextEvictionAtMs = Number.NEGATIVE_INFINITY;
@@ -188,6 +194,9 @@ export class ALInboundStoreLane {
             lane: input.lane,
             onRotationCompleted: (rotation) => this.recordCompletedRotation(rotation)
         });
+        this.unorderedClaims = input.unorderedClaimConcurrency > 1
+            ? new BoundedConcurrencyAdmission({ maxConcurrent: input.unorderedClaimConcurrency })
+            : undefined;
         this.work = this.createWorkLoop(workPort, workType);
         this.removeForeignCommitListener = input.durableWorkOwnership?.onForeignCommit(
             workType,
@@ -532,6 +541,59 @@ export class ALInboundStoreLane {
         }
     }
 
+    private async runInboundClaimNotingFailure(
+        claim: ALWorkClaim,
+        batchStartedAtMs: number,
+        deferObservation: ALWorkObservationDeferral | undefined
+    ): Promise<ALWorkClaimResult<ALInboundOrderedDelivery.Position>> {
+        try {
+            return await this.runInboundClaim(claim, batchStartedAtMs, deferObservation);
+        }
+        catch (error) {
+            this.conversationLook.noteFailedRun(toError(error));
+            throw error;
+        }
+    }
+
+    /**
+     * Experiment: the batch's unordered local deliveries start together at its start, at most the bound at once, and
+     * the work loop awaits each in its turn. Every other claim -- an ordered delivery, a release, a control, a replay,
+     * a renewal, a row that cannot be decoded -- is left out, so it runs alone through `runClaim` in the batch's order.
+     */
+    private runUnorderedClaimGroup(
+        unorderedClaims: BoundedConcurrencyAdmission,
+        claims: readonly ALWorkClaim[],
+        batchStartedAtMs: number,
+        deferObservation: ALWorkObservationDeferral | undefined
+    ): ReadonlyMap<ALWorkClaim, Promise<ALWorkAttemptResult<ALInboundOrderedDelivery.Position>>> {
+        const grouped = new Map<ALWorkClaim, Promise<ALWorkAttemptResult<ALInboundOrderedDelivery.Position>>>();
+        for (const claim of claims.filter((candidate) => this.isUnorderedLocalDelivery(candidate))) {
+            grouped.set(
+                claim,
+                unorderedClaims.admit(() =>
+                    this.runInboundClaimNotingFailure(claim, batchStartedAtMs, deferObservation)
+                )
+            );
+        }
+        return grouped;
+    }
+
+    /** A local delivery whose selection observed a message on no ordering track. */
+    private isUnorderedLocalDelivery(claim: ALWorkClaim): boolean {
+        let effect: ALPersistedInboundEffect;
+        try {
+            effect = decodeALInboundWorkEntry(claim.entry, this.input.stores.admissionStore.namespace);
+        }
+        catch {
+            return false;
+        }
+        if (effect.payload.kind !== 'dispatch-local') {
+            return false;
+        }
+        const msg = this.workSelector.getDeliveryObservation(effect.effectId)?.msg;
+        return msg !== undefined && (msg.ordering?.seq === undefined || toALOrderingTrackKey(msg) === undefined);
+    }
+
     /** A batch runs its claims one after another under one start, so a new start is a new batch. */
     private recordClaimStarted(batchStartedAtMs: number, effectId: string): void {
         if (this.batchRunOrder?.batchStartedAtMs !== batchStartedAtMs) {
@@ -732,7 +794,7 @@ export class ALInboundStoreLane {
         workPort: ALWorkQueuePort,
         workType: string
     ): ALWorkLoop<ALInboundOrderedDelivery.Position> {
-        const { input, dependencies } = this;
+        const { input, dependencies, unorderedClaims } = this;
         return new ALWorkLoop<ALInboundOrderedDelivery.Position>({
             timers: createDefaultBackgroundTimers(),
             workerId: input.workerId,
@@ -756,10 +818,11 @@ export class ALInboundStoreLane {
             },
             batchObservations: dependencies.diagnostics?.acknowledgementCapture?.batchObservations,
             runClaim: (claim, batchStartedAtMs, defer) =>
-                this.runInboundClaim(claim, batchStartedAtMs, defer).catch((error) => {
-                    this.conversationLook.noteFailedRun(toError(error));
-                    throw error;
-                }),
+                this.runInboundClaimNotingFailure(claim, batchStartedAtMs, defer),
+            runClaimGroup: unorderedClaims === undefined
+                ? undefined
+                : (claims, batchStartedAtMs, defer) =>
+                    this.runUnorderedClaimGroup(unorderedClaims, claims, batchStartedAtMs, defer),
             diagnostics: (event) => this.recordWorkDiagnostics(event),
             storageHealth: input.stores.storageHealth,
             durableOwnership: toALDurableWorkLaneOwnership(input.durableWorkOwnership, workType)

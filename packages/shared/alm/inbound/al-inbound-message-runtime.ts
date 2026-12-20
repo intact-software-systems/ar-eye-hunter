@@ -66,6 +66,11 @@ export interface ALInboundRuntimeStores {
 export interface ALVolatileInboundRuntimeStores extends ALInboundRuntimeStores {
     evictExpired(): void;
     readonly budget: ALVolatileSessionBudget | undefined;
+    /**
+     * Experiment: how many unordered local deliveries of one batch the volatile lane runs at once. Absent, or 1, runs
+     * every claim one after another; ordered claims always do.
+     */
+    readonly unorderedClaimConcurrency?: number;
 }
 
 export namespace ALInboundMessageRuntime {
@@ -322,6 +327,7 @@ export class ALInboundMessageRuntime {
             workerId: dependencies.effectWorkerId,
             evictExpired: undefined,
             durableWorkOwnership: dependencies.durableWorkOwnership,
+            unorderedClaimConcurrency: 1,
             runtime: dependencies,
             receiver: this.receiver
         });
@@ -331,6 +337,7 @@ export class ALInboundMessageRuntime {
             workerId: `${dependencies.effectWorkerId}/volatile`,
             evictExpired: dependencies.volatileStores.evictExpired,
             durableWorkOwnership: undefined,
+            unorderedClaimConcurrency: dependencies.volatileStores.unorderedClaimConcurrency ?? 1,
             runtime: dependencies,
             receiver: this.receiver
         });
