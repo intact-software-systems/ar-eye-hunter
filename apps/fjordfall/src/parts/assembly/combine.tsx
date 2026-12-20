@@ -21,16 +21,20 @@ import { Thumbnail } from '../../rules/target-picker.tsx';
 import { createClip, sampleAnimation } from '../animation/animation.ts';
 import { focusTool } from '../selection-draft.ts';
 import { sides } from './invention.ts';
-import { useJointDrag } from './use-joint-drag.ts';
-import { attachmentHint, workshopKit } from './workshop-kit.ts';
-
-import './combine.css';
 import {
     upright,
     useAssembly,
     type AssemblyProps,
     type Fit
 } from './use-assembly.ts';
+import { useJointDrag } from './use-joint-drag.ts';
+import {
+    attachmentHint,
+    workshopKit,
+    type KitChoice
+} from './workshop-kit.ts';
+
+import './combine.css';
 
 export function Combine({ studio, item }: RuleFocus) {
     const [open, show] = useState(false);
@@ -76,7 +80,7 @@ function InventionWorkshop({ studio, item, close }: RuleFocus & { readonly close
                     part. Names and rules stay private.
                 </small>
             )}
-            {!choices ? <p>Finding your drawings…</p> : !choices.length ? <p>Save a drawing to offer a part.</p> : (
+            {!choices?.length ? <p>{choices ? 'Save a drawing to offer a part.' : 'Finding your drawings…'}</p> : (
                 <>
                     <label>
                         Copy from<select value={index ?? ''} onChange={(event) => pick(Number(event.target.value))}>
@@ -85,16 +89,7 @@ function InventionWorkshop({ studio, item, close }: RuleFocus & { readonly close
                         </select>
                     </label>
                     {index === undefined
-                        ? (
-                            <div className="kit-parts" role="group" aria-label="Choose a part">
-                                {kit.map(({ item, kind }, i) => (
-                                    <button key={kind} onClick={() => pick(i)}>
-                                        <Thumbnail item={item} fit />
-                                        {kind}
-                                    </button>
-                                ))}
-                            </div>
-                        )
+                        ? <KitPicker kit={kit} pick={pick} showHint={!library?.notice} />
                         : (
                             <AssemblyEditor
                                 key={index}
@@ -104,13 +99,32 @@ function InventionWorkshop({ studio, item, close }: RuleFocus & { readonly close
                                 close={close}
                             />
                         )}
-                    {index === undefined && !library?.notice && (
-                        <small>To copy your own drawing, save it in My library or place it in a world.</small>
-                    )}
                 </>
             )}
             {library?.notice && <small role="alert">{library.notice}</small>}
         </dialog>
+    );
+}
+
+interface KitPickerProps {
+    readonly kit: readonly KitChoice[];
+    readonly pick: (index: number) => void;
+    readonly showHint: boolean;
+}
+
+function KitPicker({ kit, pick, showHint }: KitPickerProps) {
+    return (
+        <>
+            <div className="kit-parts" role="group" aria-label="Choose a part">
+                {kit.map(({ item, kind }, i) => (
+                    <button key={kind} onClick={() => pick(i)}>
+                        <Thumbnail item={item} fit />
+                        {kind}
+                    </button>
+                ))}
+            </div>
+            {showHint && <small>To copy your own drawing, save it in My library or place it in a world.</small>}
+        </>
     );
 }
 
@@ -189,7 +203,9 @@ function AssemblyEditor(props: AssemblyProps) {
                 <button disabled={invalid || fit.pivot === 'Fixed'} aria-pressed={test} onClick={() => pose(!test)}>
                     Test pivot
                 </button>
-                <button className="primary" disabled={invalid} onClick={keep}>Attach part</button>
+                <button className="primary" disabled={invalid} onClick={keep}>
+                    {assembly.paired ? 'Attach pair' : 'Attach part'}
+                </button>
             </div>
         </>
     );

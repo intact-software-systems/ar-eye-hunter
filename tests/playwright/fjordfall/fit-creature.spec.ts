@@ -93,11 +93,13 @@ test('offer a second wing and undo both as one attachment', async ({ page }) => 
     await page.getByLabel('Copy from').selectOption({ label: 'Wing · Kit' });
     await button(page, 'Pair wings').click({ timeout: 3000 });
     await picture(page, 'pair');
-    await button(page, 'Attach part').click();
+    await button(page, 'Attach pair').click();
     const parts = page.getByLabel('Edit part').getByRole('option');
     await expect(parts).toHaveCount(3);
     await button(page, 'Undo').click();
     await expect(parts).toHaveCount(1);
+    await button(page, 'Redo').click();
+    await expect(parts).toHaveCount(3);
 });
 
 test('a blocked opposite wing leaves the first wing untouched', async ({ page }) => {
@@ -113,7 +115,7 @@ test('a blocked opposite wing leaves the first wing untouched', async ({ page })
     const attach = button(page, 'Attach part');
     await expect(attach).toBeEnabled();
     await button(page, 'Pair wings').click();
-    await expect(attach).toBeDisabled();
+    await expect(button(page, 'Attach pair')).toBeDisabled();
     await expect(page.getByRole('alert')).toContainText('Other wing');
     await button(page, 'Cancel').click();
     await expect(page.getByLabel('Edit part').getByRole('option')).toHaveCount(2);

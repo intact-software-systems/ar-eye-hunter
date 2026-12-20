@@ -84,3 +84,27 @@ dialog.swim-workshop[open]:has(.recipe-editor[data-compare=true]) {
     .recipe-editor[data-compare=true] { grid-template-rows: auto auto; }
     .recipe-editor[data-compare=true] .recipe-fields { overflow-y: visible; }
 }
+
+.ride-options { display: contents; }
+.travel-parts .recipe-editor .recipe-fields {
+    overflow: visible;
+    min-height: 124px;
+    grid-template-rows: minmax(0, 1fr) auto;
+    align-content: stretch;
+}
+.travel-parts .ride-options {
+    display: grid;
+    align-content: start;
+    gap: inherit;
+    overflow-y: auto;
+    padding: 3px;
+}
+.travel-parts .recipe-fields > :is(button.primary, .release-actions) { position: static; }
+@media (orientation: landscape) and (min-width: 480px) {
+    .travel-parts .recipe-editor[data-compare=true] {
+        grid-template-columns: minmax(0, 1fr) min(46vw, 340px);
+        grid-template-rows: minmax(0, 1fr);
+    }
+    .travel-parts .motion-preview { overflow-y: auto; }
+    .travel-parts .motion-preview .swim-window { min-height: 100px; }
+}

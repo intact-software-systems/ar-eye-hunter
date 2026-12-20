@@ -175,3 +175,9 @@ The phone Creator expected [Play now](effortless/wake-before.jpg) to start playi
 | Tablet | [Reply](effortless/tablet-reply.png) | [Choose](effortless/tablet-choose.png) |
 
 Six initial checks caught Escape, browser Back or Change movement leaving the preview or losing focus. One dismissal now returns to Choose how to play. Back to drawing deliberately leaves the preview. The [Wake checks](../../../../tests/playwright/fjordfall/wake-arrival.spec.ts) exercise both exits. The first pass cleared 22 checks. Review added focus on the destination group and a check for the copy warning after failure. All 18 focused rechecks passed. Keeping the chooser separate lets players see the destination before committing.
+
+## 5B · Which side and how many?
+
+The [old wheels preview](effortless/wheels-before.png) clipped the reminder at 568 × 320. Keep Drive left the viewport at 480 × 320. Eight checks failed initially. The [revised preview](effortless/wheels-after.png) scrolls choices separately from the action. [Attach pair](effortless/paired.png) states the consequence. Choosing Front clears incompatible pairing and pose. The tests also check a blocked pair, selected joint, correction, Undo and Redo.
+
+Review challenged a rejection at the end of that scroll. A test triggering the size limit showed [no visible warning](effortless/keep-red.png) in both engines. Keep the [explanation with Keep](effortless/keep-green.png). All ten [attachment checks](../../../../tests/playwright/fjordfall/attachment-fit.spec.ts) passed after the repair, including offline use. The wider assembly work exercised 149 unit checks. No change to saved joint geometry.

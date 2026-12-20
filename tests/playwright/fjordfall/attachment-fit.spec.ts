@@ -6,6 +6,7 @@ import {
 
 import {
     button,
+    hasDrawingAndWater,
     picture,
     worldFile
 } from './studio-controls.ts';
@@ -38,13 +39,28 @@ async function bar(page: Page, axis: 'horizontal' | 'vertical') {
     await page.getByRole('slider', { name: 'Thickness', exact: true }).press('Home');
 }
 
-async function checkWingControls(page: Page, state: string) {
+const sizes = [
+    { width: 480, height: 320 },
+    { width: 320, height: 568 },
+    { width: 390, height: 844 },
+    { width: 820, height: 1180 },
+    { width: 1366, height: 768 },
+    { width: 568, height: 320 }
+];
+
+async function checkWingControls(page: Page, state: 'editing' | 'paired') {
     const dialog = page.getByRole('dialog', { name: 'Combine drawings' });
-    for (const size of [{ width: 480, height: 320 }, { width: 320, height: 568 }, { width: 568, height: 320 }]) {
+    for (const size of sizes) {
         await page.setViewportSize(size);
         await picture(page, state + '-' + size.width);
         await expect(dialog.getByRole('status')).toBeInViewport({ ratio: 1 });
-        await expect(button(page, 'Attach part')).toBeInViewport({ ratio: 1 });
+        const textOverflow = await dialog.getByRole('status').evaluate((node) => {
+            const text = document.createRange();
+            text.selectNodeContents(node);
+            return text.getBoundingClientRect().bottom - node.getBoundingClientRect().bottom;
+        });
+        expect.soft(textOverflow, String(size.width)).toBeLessThanOrEqual(1);
+        await expect(button(page, state === 'paired' ? 'Attach pair' : 'Attach part')).toBeInViewport({ ratio: 1 });
         const overflow = await dialog.evaluate((node) =>
             Math.max(node.scrollWidth - node.clientWidth, node.scrollHeight - node.clientHeight)
         );
@@ -84,7 +100,13 @@ test('pairing uses the picture edges while Front places one wing on the painted 
     await expect(hint).toContainText(/left and right edges.*Front.*painted side.*Interact/);
     await button(page, 'Pair wings').click();
     await checkWingControls(page, 'paired');
+    await button(page, 'Left').click();
+    await button(page, 'Test pivot').click();
+    await expect(button(page, 'Test pivot')).toHaveAttribute('aria-pressed', 'true');
+    await expect(button(page, 'Attach pair')).toBeEnabled();
     await front.click();
+    await expect(button(page, 'Test pivot')).toHaveAttribute('aria-pressed', 'false');
+    await expect(button(page, 'Attach part')).toBeEnabled();
     await expect(front).toHaveAttribute('aria-pressed', 'true');
     await expect(front).not.toContainText('Fits');
     await expect(button(page, 'Pair wings')).toHaveCount(0);
@@ -192,7 +214,34 @@ test('equip a trout with wings and wheels offline', async ({ page, browserName }
     await button(page, 'Aqua').click();
     const drive = page.getByLabel('Drive preview');
     await expect(drive).toBeInViewport({ ratio: .95 });
-    await picture(page, 'wheels');
+    for (const size of sizes) {
+        await page.setViewportSize(size);
+        await expect.poll(async () =>
+            page.evaluate(hasDrawingAndWater, {
+                bytes: (await drive.screenshot()).toString('base64'),
+                drawing: 'trout' as const,
+                minimumWater: 0
+            })
+        ).toBe(true);
+        await picture(page, 'wheels-' + size.width);
+        for (const name of ['Resume preview', 'Keep Drive']) {
+            await expect(button(page, name)).toBeInViewport({ ratio: .99 });
+        }
+        const trailer = button(page, 'Attach trailer');
+        const visibleBottom = await trailer.evaluate((node) =>
+            new Promise<number>((resolve) => {
+                const observer = new IntersectionObserver(([entry]) => {
+                    observer.disconnect();
+                    resolve(entry.intersectionRect.bottom);
+                });
+                observer.observe(node);
+            })
+        );
+        const keep = (await button(page, 'Keep Drive').boundingBox())!;
+        expect(visibleBottom, String(size.width)).toBeLessThanOrEqual(keep.y + 1);
+        await trailer.scrollIntoViewIfNeeded();
+        await expect(trailer).toBeInViewport({ ratio: .99 });
+    }
     const still = await drive.screenshot();
     await button(page, 'Resume preview').click();
     await expect.poll(async () => still.equals(await drive.screenshot())).toBe(false);
@@ -211,4 +260,28 @@ test('equip a trout with wings and wheels offline', async ({ page, browserName }
         wings: { asset: 'feather-wing', tint: 0xff3399 },
         wheels: { asset: 'spoke-wheel', tint: 0x41e3d1 }
     });
+});
+
+test('a rejected wheel design explains the failure next to Keep without scrolling', async ({ page }) => {
+    for (const name of ['Try the trout', 'Make 3D', 'Parts', 'Wheels']) {
+        await button(page, name).click();
+    }
+    await page.setViewportSize({ width: 480, height: 320 });
+    const keep = button(page, 'Keep Drive');
+    await expect(keep).toBeEnabled();
+    await page.evaluate(() => {
+        const encode = TextEncoder.prototype.encode;
+        TextEncoder.prototype.encode = function (value) {
+            if (value?.includes('"draft":') && value.includes('"wheels":')) {
+                return new Uint8Array(5 * 1024 * 1024);
+            }
+            return encode.call(this, value);
+        };
+    });
+    await keep.click();
+    const alert = page.getByRole('dialog').getByRole('alert');
+    await expect(alert).toContainText('exceed');
+    await picture(page, 'rejected');
+    await expect(alert).toBeInViewport({ ratio: .99, timeout: 2000 });
+    await expect(keep).toBeInViewport({ ratio: .99 });
 });

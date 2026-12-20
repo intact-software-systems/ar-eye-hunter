@@ -36,22 +36,24 @@ export function RidePreview(props: PreviewProps & { readonly studio: Studio; }) 
                 label={name + ' preview'}
             />
             <div className="recipe-fields">
-                {physics && (
-                    <label>
-                        Ride feel
-                        <select
-                            value={model.rideFeel ?? 'Steady'}
-                            onChange={(event) =>
-                                revise({ rideFeel: rideFeels.find((feel) => feel === event.target.value) })}
-                        >
-                            <option>Steady</option>
-                            {rideFeels.map((feel) => <option key={feel}>{feel}</option>)}
-                        </select>
-                    </label>
-                )}
-                {name === 'Drive' && <WheelChoice {...props} />}
-                <JointChoice {...props} />
-                {physics && <Rider model={model} fit={(pilotFit) => revise({ pilotFit })} />}
+                <div className="ride-options">
+                    {physics && (
+                        <label>
+                            Ride feel
+                            <select
+                                value={model.rideFeel ?? 'Steady'}
+                                onChange={(event) =>
+                                    revise({ rideFeel: rideFeels.find((feel) => feel === event.target.value) })}
+                            >
+                                <option>Steady</option>
+                                {rideFeels.map((feel) => <option key={feel}>{feel}</option>)}
+                            </select>
+                        </label>
+                    )}
+                    {name === 'Drive' && <WheelChoice {...props} />}
+                    <JointChoice {...props} />
+                    {physics && <Rider model={model} fit={(pilotFit) => revise({ pilotFit })} />}
+                </div>
                 {(stale || error) && (
                     <small role="alert">{stale ? 'Drawing changed. Reopen the preview.' : error}</small>
                 )}
