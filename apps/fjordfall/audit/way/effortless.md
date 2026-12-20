@@ -1,5 +1,7 @@
 # Effortless Play · First encounters and wrong turns
 
+[Fresh repeat attempts, including misses and recoveries](repeat-play.md)
+
 [Plan and scoring rules](../../../../plans/active/fjordfall-find-your-way-effortless-play.md) · [Navigation Atlas](README.md#navigation-atlas) · [Draft PR](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181)
 
 ## Baseline e9ccab525d
@@ -226,3 +228,17 @@ The [interactive route records](current-routes.ts) add Wake, both unfinished-wor
 All 13 sampled categories still met their budgets. An early script looked for Resume without starting Play first. That caller offers Play. The swimmer caller with a live session offers Resume (accessible name Resume play). Replaying from the correct caller resolved the difference. Specialist actions displaced from the saved screen remain under Edit tools. Draw another opens paper directly. Precise paint controls remain beside the stroke choices.
 
 The repeat candidate at e9bc177309 used 1,981,455 compressed response bytes in both first-visit measurements. All ten first-visit and offline checks passed. Later changes require a fresh measurement.
+
+## 6C · Wrong Turn replays
+
+Across the two touch projects, 294 checks passed for placement, travel, history, Home, saving, library, adventure, focus, recovery and rotation. Two cases could not start after a test title changed mid-run. The revised Build and Draw cases passed in the subsequent 378-check run across the changed workflows. These counts overlap. They are scripted checks, separate from goal attempts.
+
+* Thirty additional probes passed. These included two-tab writes, closing on a stalled rename, retry after another tab won, returning to moved fish, a Home interruption during placement, rotating with held controls and rapid Edit and Play transitions. The slowest deliberate wait stalled the writer across Home for about 20 seconds. The earlier loss is covered by checking the resident count after release.
+* Four drag, double-tap and blocked edit probes passed. The rehearsed export step now opens Copies, gifts & files first. The draft and world matched after refusal. Six rotation and interruption checks passed on replay. One early probe waited for exactly 1/3 and missed a fast pickup. The corrected probe accepts either intermediate count, checks the same progress on Continue and requires victory and exit.
+* Sixteen additional stale-tab, pending-draft and launch checks passed. Both held sculpt checks initially failed looking for an unavailable Undo. Short landscape hides empty history to keep the name usable. The [revised test](../../../../tests/playwright/fjordfall/sculpt.spec.ts) verifies that both buttons are disabled, draws a real stroke and uses [visible Undo](effortless/undo.png). All twelve offline sculpt checks passed.
+
+## 4B reopened · The first playable view
+
+The Creator tried to drive a house after flying a bird. [The lens stayed inside the house](effortless/inside-house.jpg) after six seconds without input. The bird obstructed the chase path. Removing the bird in a diagnostic run restored distance. When the path collapses, try an unobstructed side view while keeping steering aligned with the original heading. [The same launch](effortless/house.jpg) now shows the vehicle.
+
+The tablet Inventor saw [solid orange](effortless/inside-group.jpg) for a different reason. One grouped assembly was counted as separate subjects. [Frame both pieces](effortless/group.jpg) when the whole world is one group. Leave the player in place and keep Camera available. The [regressions](../../../../packages/tests/fjordfall/play/blocked-drive.test.ts) check heading, clearance and projected subjects. 541 play tests passed. These repairs do not promise an unobstructed view in every enclosed space.

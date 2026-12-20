@@ -9,6 +9,13 @@ import {
     worldFile
 } from './studio-controls.ts';
 
+async function expectNoHistory(page: Page) {
+    // Compact layouts hide the history pair only while both actions are disabled.
+    for (const name of ['Undo', 'Redo']) {
+        await expect(page.getByRole('button', { name, exact: true, includeHidden: true })).toBeDisabled();
+    }
+}
+
 async function front(page: Page) {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -103,7 +110,7 @@ test('mirror two rounded ears and keep both after offline reload', async ({ page
         await expect.poll(async () => (await highlighted(page)).length).toBe(26);
         await touch.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
         await expect.poll(() => highlighted(page)).toEqual([]);
-        await expect(page.getByRole('button', { name: 'Undo', exact: true, includeHidden: true })).toBeDisabled();
+        await expectNoHistory(page);
         await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
     }
     else {
@@ -175,7 +182,14 @@ test('read a brush away from the finger and cancel a held stroke on rotation', a
     await page.setViewportSize({ width: 568, height: 320 });
     await expect(patch).toHaveCount(0);
     await page.mouse.up();
+    await expectNoHistory(page);
+    await stage.click();
+    const undo = button(page, 'Undo');
+    await expect(undo).toBeInViewport({ ratio: 1 });
+    await picture(page, 'landscape-undo');
+    await undo.click();
     await expect(button(page, 'Undo')).toBeDisabled();
+    await expect(button(page, 'Redo')).toBeEnabled();
 });
 
 test('aim a puff with keys and apply it as one reversible stroke', async ({ page }) => {

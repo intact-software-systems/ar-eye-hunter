@@ -41,3 +41,18 @@ export function computeChaseOffset(path: ChasePath) {
     }
     return offset;
 }
+
+export function chaseView(path: ChasePath, terrain: Terrain | undefined) {
+    const { yaw } = path;
+    const offset = computeChaseOffset(path);
+    if (path.subject && offset < path.distance / 2) {
+        // A nearby creation can force the lens inside the driver. Keep the heading and move only the lens.
+        for (const angle of [Math.PI / 3, -Math.PI / 3, Math.PI * .4, -Math.PI * .4, Math.PI * .6, -Math.PI * .6]) {
+            const side = computeChaseOffset({ ...path, yaw: yaw + angle, terrain });
+            if (side >= path.distance - .1) {
+                return { yaw: yaw + angle, offset: side };
+            }
+        }
+    }
+    return { yaw, offset };
+}
