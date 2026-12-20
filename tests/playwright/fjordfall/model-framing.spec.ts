@@ -73,7 +73,7 @@ for (const [name, path] of Object.entries({ trout: [], scribble, wings })) {
         for (const { width, height, minimum } of targets) {
             await test.step(width + ' × ' + height, async () => {
                 await page.setViewportSize({ width, height });
-                for (const choice of ['Shape', 'Paint', 'Parts', 'Actions', 'Place in world', 'Bring to life']) {
+                for (const choice of ['Shape', 'Paint', 'Parts', 'Moves', 'Place in world', 'Bring to life']) {
                     await expect(button(page, choice)).toBeInViewport({ ratio: 1 });
                 }
                 await expect(canvas).toBeInViewport({ ratio: 1 });
@@ -175,7 +175,7 @@ for (const [width, height] of [[320, 568], [390, 844], [568, 320], [844, 390], [
             await button(page, choice).click();
         }
 
-        const categories = ['Shape', 'Paint', 'Parts', 'Actions'];
+        const categories = ['Shape', 'Paint', 'Parts', 'Moves'];
         const bounds = () => Promise.all(categories.map((name) => button(page, name).boundingBox()));
         const entry = await bounds();
         for (const choice of [...categories, 'Expand tools', 'Shape', 'Shrink tools', 'Hide tools']) {

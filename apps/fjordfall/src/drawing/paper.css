@@ -105,7 +105,7 @@
     .drawing:has(.tools[data-folded=true]) > .swatches { width: 100%; }
 }
 @media(max-width:370px), (max-height:560px) and (orientation:landscape) {
-    .studio.draw:has(.tools[data-folded=true]) > header > nav:has(.paper-place):not(:has(.challenge,.paper-resume)) {
+    .studio.draw:has(.tools[data-folded=true]) > header > nav:has(.paper-place):not(:has(.challenge,.paper-resume,dialog[open])) {
         display: none;
     }
 }

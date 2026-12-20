@@ -10,7 +10,7 @@ test('a private workshop survives workspace changes and reload before a single p
     await expect(page.getByLabel('Creation workshop', { exact: true })).toBeVisible();
     await expect(button(page, 'Place')).toHaveCount(0);
     await button(page, 'Shape').click();
-    const depth = page.getByRole('slider', { name: /Depth/ });
+    const depth = page.getByRole('slider', { name: 'Thickness', exact: true });
     await depth.press('Home');
     await expect(depth).toHaveValue('1');
     await button(page, 'Draw').click();
@@ -204,7 +204,7 @@ test('pulling an outer face grows the workshop and undo returns the original dep
     await page.getByLabel('Stroke shape').selectOption({ label: 'Pull whole face' });
     await page.getByLabel('Creation workshop').click();
     await button(page, 'Shape').click();
-    const depth = page.getByRole('slider', { name: /Depth/ });
+    const depth = page.getByRole('slider', { name: 'Thickness', exact: true });
     await expect(depth).toHaveValue('7');
     await button(page, 'Undo').click();
     await expect(depth).toHaveValue('6');
@@ -230,7 +230,7 @@ test('drag depth in one undo step', async ({ page }) => {
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
-    const depth = page.getByRole('slider', { name: /Depth/ });
+    const depth = page.getByRole('slider', { name: 'Thickness', exact: true });
     await depth.scrollIntoViewIfNeeded();
     const box = (await depth.boundingBox())!;
     await page.mouse.move(box.x + box.width * 0.52, box.y + box.height / 2);
@@ -260,7 +260,7 @@ test('place above ground, revise privately and apply in place', async ({ page })
     await button(page, 'Edit tools').click();
     await button(page, 'Edit creation').click();
     await button(page, 'Shape').click();
-    await page.getByRole('slider', { name: /Depth/ }).press('End');
+    await page.getByRole('slider', { name: 'Thickness', exact: true }).press('End');
     await button(page, 'Apply changes').click();
     expect((await worldFile(page)).world.objects).toMatchObject([{
         id: before.id,
@@ -358,7 +358,7 @@ test('restart a private course and return to the same tool and view', async ({ p
     await button(page, 'Back').click();
     await expect(button(page, 'Paint')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByLabel('Camera view', { exact: true })).toHaveText('Right');
-    await button(page, 'Actions').click();
+    await button(page, 'Moves').click();
     await button(page, 'Abilities').click();
     await button(page, 'Drive').click();
     await button(page, 'Try Drive').click();
@@ -433,7 +433,7 @@ test('find a guided boat, edit it and remember completed learning after reload',
     await button(page, 'Create a copy').click();
     await expect(page.getByRole('status').filter({ hasText: 'Original saved in My library' })).toBeVisible();
     await button(page, 'Dismiss notice').click();
-    await button(page, 'Actions').click();
+    await button(page, 'Moves').click();
     await button(page, 'Abilities').click();
     await button(page, 'Float').click();
     await button(page, 'Keep ability').click();
@@ -479,7 +479,7 @@ test('a flight challenge survives a private flight and a long press opens tools'
     await expect(page.getByRole('dialog', { name: 'Creation actions' })).toBeVisible();
     await page.mouse.up();
     await button(page, 'Close').click();
-    await button(page, 'Actions').click();
+    await button(page, 'Moves').click();
     await button(page, 'Abilities').click();
     await button(page, 'Fly').click();
     await button(page, 'Try Fly').click();
@@ -511,7 +511,7 @@ test('hold completion until durable and never count an unrelated duplicate', asy
     await button(page, 'Help').click();
     await button(page, 'Start boat').click();
     await button(page, 'Make 3D').click();
-    await button(page, 'Actions').click();
+    await button(page, 'Moves').click();
     await button(page, 'Abilities').click();
     await button(page, 'Float').click();
     await button(page, 'Keep ability').click();
@@ -547,7 +547,7 @@ for (const dismiss of [false, true]) {
             await button(page, 'Help').click();
             await button(page, 'Start boat').click();
             await button(page, 'Make 3D').click();
-            await button(page, 'Actions').click();
+            await button(page, 'Moves').click();
             await button(page, 'Abilities').click();
             await button(page, 'Float').click();
             await button(page, 'Keep ability').click();
@@ -615,7 +615,7 @@ test('switch shape presets, undo and keep the chosen shape after reload', async 
             tab!.y + tab!.height <= bar!.y || bar!.y + bar!.height <= tab!.y
     ).toBe(true);
     await picture(page, 'shape-presets');
-    const depth = page.getByRole('slider', { name: /Depth/ });
+    const depth = page.getByRole('slider', { name: 'Thickness', exact: true });
     await depth.press('ArrowRight');
     await expect(depth).toHaveValue('7');
     await expect(shape).toHaveValue('Round');
@@ -629,7 +629,7 @@ test('resize Puffy and Hollow, preserving the shell on reload and reverting to f
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
     const shape = page.getByLabel('Shape preset');
-    const depth = page.getByRole('slider', { name: /Depth/ });
+    const depth = page.getByRole('slider', { name: 'Thickness', exact: true });
     await shape.selectOption('Puffy', { timeout: 2000 });
     await depth.press('ArrowRight');
     await expect(shape).toHaveValue('Puffy');
@@ -671,7 +671,7 @@ test('sculpt a mirrored ridge in one undo step, restore strength and switch to a
     await page.getByLabel('Mirror across').selectOption('Depth');
     await page.getByLabel('Creation workshop').click();
     await button(page, 'Shape').click();
-    const depth = page.getByRole('slider', { name: /Depth/ });
+    const depth = page.getByRole('slider', { name: 'Thickness', exact: true });
     await expect(depth).toHaveValue('10');
     await button(page, 'Undo').click();
     await expect(depth).toHaveValue('6');

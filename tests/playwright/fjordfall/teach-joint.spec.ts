@@ -10,7 +10,7 @@ import {
 async function editDragonWing(page: Page) {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await drawDragon(page);
-    for (const name of ['Make 3D', 'Parts', 'Find pairs', 'Try flapping', 'Keep flight', 'Actions', 'Animate']) {
+    for (const name of ['Make 3D', 'Parts', 'Find pairs', 'Try flapping', 'Keep flight', 'Moves', 'Animate']) {
         await button(page, name).click();
     }
     await page.getByLabel('Animate target').selectOption({ label: 'Left wing' });

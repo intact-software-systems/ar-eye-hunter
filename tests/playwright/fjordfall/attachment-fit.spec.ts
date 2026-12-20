@@ -17,15 +17,17 @@ async function bar(page: Page, axis: 'horizontal' | 'vertical') {
     await button(page, axis === 'horizontal' ? 'Colour #5d83da' : 'Colour #f56726').click();
     const rect = (await page.getByLabel('Drawing canvas').boundingBox())!;
     const cell = Math.min(rect.width, rect.height) / 64;
-    const x = rect.x + rect.width / 2 + cell / 2, y = rect.y + rect.height / 2 + cell / 2;
-    const dx = axis === 'horizontal' ? 3 * cell : 0, dy = axis === 'vertical' ? 2 * cell : 0;
+    const x = rect.x + rect.width / 2 + cell / 2;
+    const y = rect.y + rect.height / 2 + cell / 2;
+    const dx = axis === 'horizontal' ? 3 * cell : 0;
+    const dy = axis === 'vertical' ? 2 * cell : 0;
     await page.mouse.move(x - dx, y - dy);
     await page.mouse.down();
     await page.mouse.move(x + dx, y + dy);
     await page.mouse.up();
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
-    await page.getByRole('slider', { name: /Depth/ }).press('Home');
+    await page.getByRole('slider', { name: 'Thickness', exact: true }).press('Home');
 }
 
 test('fit a saved wing and test its pivot before attaching', async ({ page }) => {

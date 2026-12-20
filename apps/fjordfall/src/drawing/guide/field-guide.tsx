@@ -41,10 +41,10 @@ const tips = [
     ],
     [
         'Abilities',
-        'In Create, open Actions → Abilities. Try one, then choose Keep ability. Advanced rules can link objects.'
+        'In Create, open Moves → Abilities. Try one, then choose Keep ability. Advanced rules can link objects.'
     ],
     ['Play', 'Tap Play to explore. Use WASD to walk or drag the stick. Drag to look around.'],
-    ['Worlds', 'Tap the mountain beside Home for saved worlds, My library and Settings.'],
+    ['Worlds', 'Choose Worlds in the top bar for saved worlds, My library and Settings.'],
     ['Friends', 'Choose Bring to life → Make a friend. Use the paw in Play for tricks and Decorate house.'],
     ['Postcards', 'In Play, open the menu → Photo mode → Save to album. Find Postcards in My library.']
 ];
@@ -138,7 +138,15 @@ export function FieldGuide({ studio, challengeState }: GuideProps) {
     }, []);
     return (
         <>
-            <button className="help-button" aria-label="Guide" title="Guide (?)" onClick={open}>
+            <button
+                className="help-button"
+                aria-label="Guide"
+                title="Guide (?)"
+                onClick={(event) => {
+                    event.currentTarget.focus();
+                    open();
+                }}
+            >
                 <CircleHelp />
                 <span>Guide</span>
             </button>
@@ -180,7 +188,8 @@ function GuideContents({ studio, challengeState, close }: ContentsProps) {
         );
     }
     const searching = !!search.trim();
-    const matchingTips = tips.filter((tip) => matches(tip.join(' ')));
+    const matchingTips = tips.filter((tip) => matches(tip.join(' ')))
+        .sort(([first], [second]) => Number(matches(second)) - Number(matches(first)));
     const instructions = matchingTips.map(([name, body]) => (
         <section key={name}>
             <strong>{name}</strong>
@@ -258,7 +267,7 @@ function GuideChallenges({ studio, challengeState, close, matches }: ChallengeLi
                         </strong>
                         <p>{entry.objective}</p>
                         <p>
-                            Make 3D · Actions · Abilities · {entry.ability} · Keep ability · Bring into my world
+                            Make 3D · Moves → Abilities · {entry.ability} · Keep ability · Bring into my world
                         </p>
                         <button
                             disabled={locked}

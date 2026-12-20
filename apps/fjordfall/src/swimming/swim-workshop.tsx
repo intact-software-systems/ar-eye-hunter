@@ -203,7 +203,7 @@ function DraftWorkshop(props: DraftProps) {
                 ? <FinButton item={props.item} open={show} disabled={false} />
                 : (
                     <button
-                        className="primary"
+                        className={parked ? 'primary' : undefined}
                         disabled={loading}
                         aria-busy={loading}
                         aria-label={parked ? 'Place in water' : 'Bring to life'}
@@ -215,7 +215,6 @@ function DraftWorkshop(props: DraftProps) {
                         <Waves />
                         <span>
                             {parked ? 'Place in water' : 'Bring to life'}
-                            <small className="change-move">{parked ? 'Resume' : 'Animate'}</small>
                         </span>
                     </button>
                 )}

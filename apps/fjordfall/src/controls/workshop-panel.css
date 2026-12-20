@@ -101,13 +101,13 @@
     .studio.workshop {
         --rail: 144px;
         --panel-padding: 8px;
-        --tools: min(364px, 54vw);
+        --tools: min(364px, round(54vw, 1px));
         grid-template-columns: minmax(0,1fr) calc(var(--rail) + 2 * var(--panel-padding));
     }
     .studio.workshop:has(.workshop-tools:not([hidden])) {
         grid-template-columns: minmax(0,1fr) calc(var(--rail) + var(--tools));
     }
-    .studio.workshop:has(.workshop-panel[data-expanded=true]) { --tools: min(480px, 69vw); }
+    .studio.workshop:has(.workshop-panel[data-expanded=true]) { --tools: min(480px, round(69vw, 1px)); }
     .studio.workshop:has(.workshop-panel[data-expanded=true] .pinned-tools) {
         --tools: min(480px, 69vw, 100% - var(--rail) - 80px);
     }
@@ -287,19 +287,11 @@
     .studio.workshop > header > nav:has(.try-draft) { min-width: 460px; }
 }
 
-.workshop-actions .suggested-flight {
-    flex-direction: column;
-    gap: 0;
-    line-height: 1.1;
+.workshop-tools .suggested-flight {
+    justify-content: space-between;
     color: var(--mint);
 }
 .suggested-flight small { font-size: 12px; }
-@media (orientation: portrait) and (max-width: 450px) {
-    .workshop-actions:has(.suggested-flight) > button svg { display: none; }
-}
-@media (orientation: landscape) and (max-height: 440px) and (max-width: 559px) {
-    .workshop-panel .workshop-actions .suggested-flight { display: none; }
-}
 
 /* Keep the whole left column available for settings when the rail can also fit resizing. */
 @media (orientation:landscape) and (min-height:610px) {
@@ -318,15 +310,6 @@
     .workshop-panel:not(:has(.pinned-tools)) .workshop-tools {grid-row:1/-1;}
 }
 
-/* Let the six drawing tools share two rows instead of squeezing long labels. */
-.workshop-panel .workshop-tools > .shape-actions:has(> button:nth-child(6)) {
-    display: grid;
-    grid-template-columns: repeat(3,minmax(0,1fr));
-    gap: 4px;
-}
-.workshop-panel .workshop-tools > .shape-actions:has(> button:nth-child(6)) > button {
-    font-size: 13px;
-}
 .workshop-panel .workshop-tools > .surface-choice > button {
     padding: 1px;
     min-width: 0;
@@ -341,11 +324,6 @@
     .surface-choice > span { display:none; }
 }
 
-/* Keep the depth adjustment beside the shape preview, before the longer tool list. */
-.workshop-tools:has(.shape-actions) > label:has(> input[type=range]) {
-    order: -1;
-    min-height: 44px;
-}
 
 .workshop-panel .workshop-actions > .choose-destination {
     flex-direction: column;
@@ -372,4 +350,25 @@
         overflow-wrap:anywhere;
     }
     .workshop-actions:has(.choose-destination) > button svg {display:none;}
+}
+
+.studio.workshop .studio-bar .creation-back { flex: 0 0 44px; }
+.studio.workshop > header > nav > .create-tab { display:none; }
+@media (orientation:portrait) and (max-width:700px) {
+    .studio.workshop > .inspector.workshop-panel { padding:4px; gap:4px; }
+    .workshop-panel .workshop-strip button { height:44px; line-height:1.1; gap:0; }
+    .workshop-panel .workshop-actions > button { padding:0 3px; line-height:1.15; }
+    .studio.workshop > header > nav { justify-content:space-evenly; }
+    .studio.workshop:has(.workshop-tools[hidden]):not(:has(.draft-audience,.challenge,dialog[open])) > header nav { display:none; }
+}
+@media (orientation:portrait) and (max-width:440px) {
+    .studio.workshop .studio-bar .history {
+        position:absolute;
+        top:calc(env(safe-area-inset-top) + 48px);
+        left:calc(env(safe-area-inset-left) + 4px);
+        background:var(--panel);
+        border-radius:var(--tool-radius);
+    }
+    .studio.workshop .studio-bar .history:has(button:disabled + button:disabled) { display:none; }
+    .studio.workshop .studio-bar { gap:4px; }
 }

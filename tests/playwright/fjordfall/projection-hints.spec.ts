@@ -16,7 +16,7 @@ test('return from Focus to the painted side and enlarge the Reshape drawing', as
     await picture(page, 'painted-side');
     await expect(hint).toBeHidden();
     await button(page, 'Shape').click();
-    await button(page, 'Reshape').click();
+    await button(page, 'Stretch').click();
     await picture(page, 'both');
     const plane = page.getByLabel('Silhouette blocks');
     const before = (await plane.boundingBox())!;

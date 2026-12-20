@@ -1166,3 +1166,29 @@ dialog input {
     .studio.draw > header > nav:has(.paper-place) > button[aria-pressed=true]::after { content: none; }
     .studio.draw > header > nav:has(.paper-place) > .challenge { grid-column: 1 / -1; }
 }
+
+/* Keep one full-height destination. The existing dialog owns focus and return. */
+dialog[open]:is([data-steps], .field-guide, .exploration-map, .companion-menu, .postcard-gallery) {
+    inset: 0;
+    margin: 0 0 0 auto;
+    width: min(100dvw, 32rem);
+    max-width: 100dvw;
+    height: 100dvh;
+    max-height: 100dvh;
+    padding: max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right))
+        max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+    border-radius: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+dialog.exploration-map[open], dialog[data-steps].explorer-window[open] { width: min(100dvw, 52rem); }
+dialog.field-guide[open] > .row:first-child {
+    position: sticky;
+    top: -16px;
+    z-index: 1;
+    background: var(--panel);
+}
+@media (max-height: 440px) and (orientation:landscape) {
+    dialog[open]:is(.exploration-map, .field-guide) { padding-block: 6px; gap: var(--tool-gap); }
+    dialog.field-guide[open] > .row:first-child { top:-6px; }
+}

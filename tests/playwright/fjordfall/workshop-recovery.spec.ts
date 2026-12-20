@@ -19,8 +19,8 @@ test('recover offline edits then transfer a tested creation without carrying the
     await button(page, 'Top').click();
     await button(page, 'Done').click();
     await button(page, 'Shape').click();
-    await page.getByRole('slider', { name: /Depth/ }).press('End');
-    await button(page, 'Actions').click();
+    await page.getByRole('slider', { name: 'Thickness', exact: true }).press('End');
+    await button(page, 'Moves').click();
     await button(page, 'Abilities').click();
     await button(page, 'Drive').click();
     await button(page, 'Try Drive').click();
@@ -31,7 +31,7 @@ test('recover offline edits then transfer a tested creation without carrying the
     await page.reload();
     await expect(page.getByLabel('Camera view', { exact: true })).toHaveText('Top');
     await button(page, 'Shape').click();
-    await expect(page.getByRole('slider', { name: /Depth/ })).toHaveValue('16');
+    await expect(page.getByRole('slider', { name: 'Thickness', exact: true })).toHaveValue('16');
     const privateCopy = await worldFile(page);
     expect(privateCopy.world.objects).toHaveLength(0);
     await button(page, 'Close').click();
@@ -49,7 +49,7 @@ test('recover offline edits then transfer a tested creation without carrying the
         await button(other, 'Creation 1').click();
         await button(other, 'Edit creation').click();
         await button(other, 'Shape').click();
-        await expect(other.getByRole('slider', { name: /Depth/ })).toHaveValue('16');
+        await expect(other.getByRole('slider', { name: 'Thickness', exact: true })).toHaveValue('16');
         await button(other, 'Cancel').click();
         expect((await worldFile(other)).world.objects).toEqual(world.objects);
     }
@@ -64,7 +64,7 @@ test('keep the draft status, depth and next steps easy to reach after Make 3D', 
     await button(page, 'Make 3D').click();
     const life = button(page, 'Bring to life');
     const place = button(page, 'Place in world');
-    const depth = page.getByRole('slider', { name: /Depth/ });
+    const depth = page.getByRole('slider', { name: 'Thickness', exact: true });
     await expect(life).toHaveCSS('background-color', 'rgb(96, 237, 195)', { timeout: 1800 });
     await expect(place).not.toHaveCSS('background-color', 'rgb(96, 237, 195)');
     await expect(page.getByText('Draft saved', { exact: true })).toBeInViewport();
@@ -96,11 +96,11 @@ test('keep all four workshop categories together and depth reachable on a small 
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
-    const depth = page.getByRole('slider', { name: /Depth/ });
+    const depth = page.getByRole('slider', { name: 'Thickness', exact: true });
     for (const viewport of [page.viewportSize()!, { width: 320, height: 568 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
         const shape = (await button(page, 'Shape').boundingBox())!;
-        for (const name of ['Shape', 'Paint', 'Parts', 'Actions']) {
+        for (const name of ['Shape', 'Paint', 'Parts', 'Moves']) {
             await expect(button(page, name)).toBeInViewport({ ratio: 1 });
             const box = (await button(page, name).boundingBox())!;
             if (viewport.width > viewport.height) {
@@ -163,14 +163,14 @@ test('draw a new layer, protect it, change its extrusion and update the 3D draft
     await button(page, 'Make 3D').click();
     await button(page, 'Update creation').click();
     await button(page, 'Shape').click();
-    await expect(page.getByRole('slider', { name: /Depth/ })).toHaveValue('9');
+    await expect(page.getByRole('slider', { name: 'Thickness', exact: true })).toHaveValue('9');
     await button(page, 'Undo').click();
-    await expect(page.getByRole('slider', { name: /Depth/ })).toHaveValue('6');
+    await expect(page.getByRole('slider', { name: 'Thickness', exact: true })).toHaveValue('6');
     await button(page, 'Redo').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await page.reload();
     await button(page, 'Shape').click();
-    await expect(page.getByRole('slider', { name: /Depth/ })).toHaveValue('9');
+    await expect(page.getByRole('slider', { name: 'Thickness', exact: true })).toHaveValue('9');
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
     const { world } = await worldFile(page);
@@ -457,7 +457,7 @@ test('six workshop views update together and share undo with the 3D editor', asy
     await picture(page, 'single-view');
     await button(page, 'All views').click();
     await dialog.getByRole('button', { name: 'Done' }).click();
-    const depth = page.getByRole('slider', { name: /Depth/ });
+    const depth = page.getByRole('slider', { name: 'Thickness', exact: true });
     await expect(depth).toHaveValue('7');
     await button(page, 'Undo').click();
     await expect(depth).toHaveValue('6');
@@ -747,6 +747,7 @@ test('explain physics, restore defaults and return to automatic material without
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
+    await page.getByText('Advanced', { exact: true }).click();
     const preset = page.getByLabel('Physical material', { exact: true });
     await expect(preset).toHaveValue('Automatic');
     await preset.selectOption('Wood');

@@ -46,7 +46,7 @@
 .studio-bar .save[data-preview=true] button { color:var(--soft); }
 .placement-world { flex:1; min-width:0; font-size:14px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .studio-bar .creation-back { min-width:44px; padding:2px; }
-.studio.build:has(.collapsed .placement-tools) > header nav { display:none; }
+.studio.build:has(.collapsed .placement-tools) > header nav:not(:has(dialog[open], .challenge)) { display:none; }
 .build .inspector:has(.placement-tools) { gap:var(--group-gap); }
 .inspector:has(.placement-tools) button {
     min-width:44px;

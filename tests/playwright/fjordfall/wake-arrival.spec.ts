@@ -8,7 +8,7 @@ for (const move of ['Swim', 'Walk', 'Fly']) {
         await page.setViewportSize({ width: 320, height: 568 });
         await page.emulateMedia({ reducedMotion: move === 'Fly' ? 'no-preference' : 'reduce' });
         await page.goto('/');
-        for (const name of ['Choose world', 'Blank world', 'Draw', 'Try the trout', 'Wake up', 'Swing', 'Turn left']) {
+        for (const name of ['Choose world', 'Blank world', 'Try the trout', 'Wake up', 'Swing', 'Turn left']) {
             await button(page, name).click();
         }
         await picture(page, 'reply');

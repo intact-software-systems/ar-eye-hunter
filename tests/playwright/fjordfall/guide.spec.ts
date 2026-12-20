@@ -22,7 +22,7 @@ for (
         await button(page, 'Start ' + name.toLowerCase()).click();
         await button(page, 'Make 3D').click();
         await expect(page.getByTitle('Dismiss challenge')).toContainText(ability);
-        await button(page, 'Actions').click();
+        await button(page, 'Moves').click();
         await button(page, 'Abilities').click();
         await button(page, ability).click();
         await button(page, 'Keep ability').click();
@@ -40,6 +40,7 @@ for (
 test('a narrow field guide shows a legible demonstration and releases it on close', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await page.goto('/#studio');
+    await button(page, 'More tools').click();
     await button(page, 'Help').click();
     const demo = page.getByRole('img', { name: 'Companion demonstration', includeHidden: true });
     expect((await demo.boundingBox())!.width).toBeGreaterThanOrEqual(72);

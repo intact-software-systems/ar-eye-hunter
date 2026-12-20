@@ -32,13 +32,13 @@ const hints = {
 };
 
 interface ReshapeStart {
-    readonly start?: 'Stretch' | 'Bend';
+    readonly start: 'Stretch' | 'Bend';
 }
 export function Reshape({ studio, item, start }: RuleFocus & ReshapeStart) {
     const [base, open] = useState<WorldObject>();
     return (
         <>
-            <button onClick={() => open(item)}>{start ?? 'Reshape'}</button>
+            <button onClick={() => open(item)}>{start}</button>
             {base && <ReshapeDialog start={start} studio={studio} item={base} close={() => open(undefined)} />}
         </>
     );
@@ -47,7 +47,7 @@ export function Reshape({ studio, item, start }: RuleFocus & ReshapeStart) {
 function useReshape(props: ShapeDialogProps & ReshapeStart) {
     const { item } = props;
     const { source, notice: error, report, apply, keepBoth, saving } = useShapePreview(props, 'Reshape');
-    const [edit, change] = useState<SilhouetteEdit>({ tool: props.start ?? 'Raise patch', size: 5, points: [] });
+    const [edit, change] = useState<SilhouetteEdit>({ tool: props.start, size: 5, points: [] });
     const result = useMemo(() => computeSilhouette(item, edit, source), [item, edit, source]);
     const drawing = typeof result === 'string' ? item : result;
     const issue = error ||

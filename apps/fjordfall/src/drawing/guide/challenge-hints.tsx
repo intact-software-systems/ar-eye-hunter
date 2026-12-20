@@ -14,7 +14,7 @@ import type { useChallenge } from './use-challenge.ts';
 type ChallengeState = ReturnType<typeof useChallenge>;
 type ChallengeGoal = 'Make 3D' | 'Place' | 'Place in world' | NonNullable<ChallengeState['challenge']>['ability'];
 export const ChallengeGoalContext = createContext<ChallengeGoal | undefined>(undefined);
-type WorkshopStep = 'Actions' | 'Abilities' | 'Keep ability';
+type WorkshopStep = 'Moves' | 'Abilities' | 'Keep ability';
 const CurrentStep = createContext<WorkshopStep | undefined>(undefined);
 const ReportStep = createContext<((step: WorkshopStep | undefined) => void) | undefined>(undefined);
 
@@ -56,6 +56,13 @@ export function resolveChallengeGoal(view: StudioView, state: ChallengeState): C
     }
 }
 
+export function placementLabel(studio: Studio, action: 'Place' | 'Place in world') {
+    if (studio.room) {
+        return action;
+    }
+    return action === 'Place' ? 'Keep here' : 'Bring into my world';
+}
+
 export function ChallengeHints(
     { studio, challengeState }: { studio: Studio; challengeState: ChallengeState; }
 ) {
@@ -80,7 +87,8 @@ export function ChallengeHints(
     }
     const goal = useContext(ChallengeGoalContext);
     const step = useContext(CurrentStep);
-    const hint = placed ? 'Saving progress…' : goal ?? 'Return to Create';
+    const next = goal === 'Place' || goal === 'Place in world' ? placementLabel(studio, goal) : goal;
+    const hint = placed ? 'Saving progress…' : next ?? 'Return to Create';
     return (
         <>
             {adventure && (

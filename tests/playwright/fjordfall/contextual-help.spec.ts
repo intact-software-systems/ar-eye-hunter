@@ -19,13 +19,17 @@ test('current tool hints and skipping the tour preserve a handmade drawing', asy
     const guide = page.getByRole('dialog', { name: 'Field guide' });
     const hint = guide.getByRole('region', { name: 'Tool hint' });
     for (const tool of [/Pencil.*grid/i, /Paint.*face/i, /Place.*drag/i]) {
-        await button(page, 'Help').click();
+        if (await button(page, 'More tools').isVisible()) {
+            await button(page, 'More tools').click();
+        }
+        await button(page, 'Guide').click();
         await expect(hint).toContainText(tool);
         await button(page, 'Dismiss hint').click();
         await expect(hint).toBeHidden();
         await guide.getByRole('searchbox').fill('Boat');
         await expect(guide.getByRole('img', { name: 'Boat demonstration' })).toBeVisible();
         await expect(button(page, 'Start door')).toHaveCount(0);
+        await guide.getByRole('searchbox').clear();
         await button(page, 'Play quick tour').click();
         await button(page, 'Next').click();
         const fish = guide.getByLabel('Practice trout');
@@ -59,11 +63,22 @@ for (const size of ['default', 'short landscape']) {
             await page.setViewportSize({ width: 568, height: 320 });
         }
         await page.goto('/#studio');
-        await button(page, 'Help').click();
+        await button(page, 'More tools').click();
+        await button(page, 'Guide').click();
         await button(page, 'Start boat').click();
         const next = page.locator('button[aria-current="step"]');
         const strip = page.getByTitle('Dismiss challenge');
-        for (const action of ['Make 3D', 'Actions', 'Abilities', 'Float', 'Keep ability', 'Place in world', 'Place']) {
+        for (
+            const action of [
+                'Make 3D',
+                'Moves',
+                'Abilities',
+                'Float',
+                'Keep ability',
+                'Bring into my world',
+                'Keep here'
+            ]
+        ) {
             await expect(next).toHaveAccessibleName(action);
             await expect(strip).toContainText(action, { useInnerText: true, timeout: 3000 });
             await expect(strip).toBeInViewport({ ratio: 1 });

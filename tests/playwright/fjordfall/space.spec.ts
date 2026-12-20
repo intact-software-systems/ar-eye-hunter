@@ -7,7 +7,8 @@ async function drawPanel(page: Page) {
     await button(page, 'Rectangle').click();
     const rect = (await page.getByLabel('Drawing canvas').boundingBox())!;
     const step = Math.min(rect.width, rect.height) / 64;
-    const x = rect.x + rect.width / 2 + step / 2, y = rect.y + rect.height / 2 + step / 2;
+    const x = rect.x + rect.width / 2 + step / 2;
+    const y = rect.y + rect.height / 2 + step / 2;
     await page.mouse.move(x - 7 * step, y - 7 * step);
     await page.mouse.down();
     await page.mouse.move(x + 7 * step, y + 7 * step);
@@ -147,7 +148,7 @@ test('explain how to recover at full depth before drawing', async ({ page }) => 
     await page.goto('/#studio');
     await drawPanel(page);
     await button(page, 'Shape').click();
-    await page.getByRole('slider', { name: /Depth/ }).press('End');
+    await page.getByRole('slider', { name: 'Thickness', exact: true }).press('End');
     await button(page, 'Draw in space').click();
     const dialog = page.getByRole('dialog', { name: 'Draw in space' });
     await dialog.getByLabel('Anchor blocks').press('Enter');
@@ -175,7 +176,8 @@ function sameFrame(page: Page, first: Buffer, second: Buffer) {
             context.drawImage(image, 0, 0);
             return context.getImageData(0, 0, image.width, image.height);
         }
-        const left = await pixels(a), right = await pixels(b);
+        const left = await pixels(a);
+        const right = await pixels(b);
         return left.width === right.width && left.height === right.height &&
             left.data.every((value, index) => Math.abs(value - right.data[index]) <= 2);
     }, [first.toString('base64'), second.toString('base64')]);

@@ -91,7 +91,7 @@ test('hold to compare plain, release or cancel, keep just the red patch and resu
     await expect(page.getByLabel('My finish')).toBeVisible();
     await page.mouse.up();
     await button(page, 'Keep finish').click();
-    await expect(button(page, 'Show tools')).toBeVisible();
+    await expect(button(page, 'More tools')).toBeVisible();
     await button(page, 'Paint').click();
     await expect(button(page, 'Try finishes')).toBeVisible();
     await button(page, 'Place in world').click();

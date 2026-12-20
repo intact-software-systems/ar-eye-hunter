@@ -12,10 +12,10 @@ async function sketch(page: Page) {
 test('find Worlds from the guide before scrolling on a short phone', async ({ page }) => {
     await page.setViewportSize({ width: 480, height: 320 });
     await sketch(page);
-    await button(page, 'Help').click();
+    await button(page, 'Guide').click();
     const search = page.getByLabel('Search help');
     await search.fill('worlds');
-    await expect(page.getByText(/mountain beside Home/)).toBeInViewport({ timeout: 2000 });
+    await expect(page.getByText(/Choose Worlds in the top bar/)).toBeInViewport({ timeout: 2000 });
     await search.fill('zzzz');
     await expect(page.getByText(/No matches/)).toBeInViewport();
 });
@@ -23,7 +23,7 @@ test('find Worlds from the guide before scrolling on a short phone', async ({ pa
 test('rules and the next abilities are discoverable on the first panel', async ({ page }) => {
     await page.setViewportSize({ width: 480, height: 320 });
     await sketch(page);
-    await button(page, 'Actions').click();
+    await button(page, 'Moves').click();
     await button(page, 'Abilities').click();
     const rules = button(page, 'Advanced rules · 0');
     await expect(rules).toBeInViewport({ ratio: 1, timeout: 2000 });
@@ -69,7 +69,7 @@ for (const [width, height] of [[480, 320], [320, 568]]) {
 test('distinguish the 3D workshop and find other worlds for a friend', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await sketch(page);
-    await expect(button(page, 'Create')).toContainText('3D', { timeout: 2000 });
+    await expect(button(page, 'Camera')).toContainText('3D', { timeout: 2000 });
     await button(page, 'Bring to life').click();
     await button(page, 'Make a friend').click();
     await expect(button(page, 'All worlds')).toHaveCount(0);

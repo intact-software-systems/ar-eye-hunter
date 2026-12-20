@@ -189,7 +189,7 @@ test('pinch a tip directly and open Stretch or Bend with a safe preview', async 
     await button(page, 'Hide tools').click();
     await stage.click();
     await button(page, 'Undo').click();
-    await button(page, 'Show tools').click();
+    await button(page, 'More tools').click();
     for (const name of ['Stretch', 'Bend']) {
         await button(page, name).click();
         const preview = page.getByRole('dialog', { name: 'Reshape' });

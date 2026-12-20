@@ -17,7 +17,8 @@ async function drawRing(page: Page) {
     await button(page, 'Ellipse').click();
     const box = (await page.getByLabel('Drawing canvas').boundingBox())!;
     const cell = Math.min(box.width, box.height) / 64;
-    const x = box.x + box.width / 2 + cell / 2, y = box.y + box.height / 2 + cell / 2;
+    const x = box.x + box.width / 2 + cell / 2;
+    const y = box.y + box.height / 2 + cell / 2;
     for (const radius of [17, 5]) {
         await page.mouse.move(x - radius * cell, y - radius * cell);
         await page.mouse.down();
@@ -141,7 +142,7 @@ test('compare two angles, try one opening and return to the unmodified drawing',
     await expect(button(page, 'Fill')).toHaveAttribute('aria-pressed', 'true');
     await button(page, 'Cancel preview').click();
     await button(page, 'Shape').click();
-    await expect(page.getByRole('slider', { name: /^Depth/ })).toHaveValue('6');
+    await expect(page.getByRole('slider', { name: 'Thickness', exact: true })).toHaveValue('6');
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
     const { world } = await worldFile(page);
@@ -155,7 +156,7 @@ test('find the painted side again while editing without closing the tool', async
         await button(page, name).click();
     }
     const view = page.getByLabel('Camera view', { exact: true });
-    for (const name of ['Shape', 'Paint', 'Parts', 'Actions']) {
+    for (const name of ['Shape', 'Paint', 'Parts', 'Moves']) {
         await button(page, name).click();
         await button(page, 'Painted side').click({ timeout: 2000 });
         await expect(view).toHaveText('Back');

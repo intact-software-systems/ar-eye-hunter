@@ -48,7 +48,7 @@ test('a motor can perform in the gallery without changing the home world', async
         const action of [
             'Try the trout',
             'Make 3D',
-            'Actions',
+            'Moves',
             'Animate',
             'Motor',
             'Fit motor',

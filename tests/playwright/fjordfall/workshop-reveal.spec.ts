@@ -62,7 +62,7 @@ test('add Drive after keeping Fly without a premature swimming warning or idle p
     await button(page, 'Back').click();
     await expect(picker.getByRole('alert')).toHaveCount(0);
     await button(page, 'Cancel').click();
-    await button(page, 'Actions').click();
+    await button(page, 'Moves').click();
     await button(page, 'Abilities').click();
     for (const name of ['Fly', 'Drive']) {
         await expect(button(page, name)).toHaveAttribute('aria-pressed', 'true');

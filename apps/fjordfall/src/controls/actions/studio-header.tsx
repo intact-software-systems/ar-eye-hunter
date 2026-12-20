@@ -47,7 +47,7 @@ export function StudioHeader({ studio, audio, challengeState, home, resume }: St
         <header onSubmitCapture={() => audio.unlock()}>
             <div className="studio-bar">
                 <HomeButton studio={studio} home={home} />
-                {placing && previous}
+                {(placing || workshop) && previous}
                 <LibraryMenu home={home} studio={studio} menu={menu} />
                 {placing
                     ? (
@@ -62,7 +62,7 @@ export function StudioHeader({ studio, audio, challengeState, home, resume }: St
                 {!placing && <EnterWorld studio={studio} audio={audio} resume={resume} />}
             </div>
             <nav>
-                {!placing && previous}
+                {!placing && !workshop && previous}
                 <button aria-pressed={mode === 'Draw'} onClick={() => studio.mode('Draw')}>
                     <Pencil />Draw
                 </button>

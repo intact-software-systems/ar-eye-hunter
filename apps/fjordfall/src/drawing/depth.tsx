@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 
-import { ProjectionEditor } from '../layers/projection-editor.tsx';
+import { AdvancedTools } from '../controls/settings/advanced-tools.tsx';
+import type { RuleFocus } from '../rules/rule-editor.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
-import type { Studio } from '../world/studio.ts';
 import { canTryRoundBody } from '../world/studio/outline-preview.ts';
 import {
     computeSize,
@@ -11,12 +11,12 @@ import {
 } from './extrusion.ts';
 import { shapePresets } from './shape-presets.ts';
 
-interface DepthProps {
-    readonly studio: Studio;
-    readonly item: WorldObject;
+interface DepthToolsProps extends RuleFocus {
+    readonly children?: ReactNode;
+    readonly advanced?: ReactNode;
 }
 
-export function Depth({ studio, item }: DepthProps) {
+export function Depth({ studio, item, children, advanced }: DepthToolsProps) {
     const sketch = item.sketch;
     function change(next: typeof sketch) {
         const changed = { ...item, sketch: next };
@@ -45,13 +45,10 @@ export function Depth({ studio, item }: DepthProps) {
     }
     const volume = computeVolume(sketch);
     const size = computeSize(volume, item.scale);
-    return (
+    const measurements = (
         <>
-            {shaping && <SurfaceChoice studio={studio} item={item} />}
-            <DepthSlider label="Depth" current={sketch.depth} resize={resize} />
-            {shaping && choices.length > 1 && <ShapeMenu choices={choices} change={change} />}
+            {mode === 'Create' && <small>{sketch.depth === 1 ? '1 block deep' : sketch.depth + ' blocks deep'}</small>}
             <small>{volume.count} blocks · {size.width.toFixed(1)} × {size.depth.toFixed(1)} m footprint</small>
-            {shaping && <ProjectionEditor studio={studio} item={item} />}
             {!active && Object.keys(sketch.overrides).length > 0 && (
                 <div>
                     {volume.hidden} hidden edits
@@ -60,10 +57,21 @@ export function Depth({ studio, item }: DepthProps) {
             )}
         </>
     );
+    return (
+        <>
+            {shaping && choices.length > 1 && <ShapeMenu choices={choices} current={active?.name} change={change} />}
+            <DepthSlider label={mode === 'Create' ? 'Thickness' : 'Depth'} current={sketch.depth} resize={resize} />
+            {shaping && <SurfaceChoice studio={studio} item={item} />}
+            {children}
+            {mode === 'Create'
+                ? <AdvancedTools task="sculpture">{measurements}{advanced}</AdvancedTools>
+                : measurements}
+        </>
+    );
 }
 
 interface DepthSliderProps {
-    readonly label: 'Depth' | 'Depth limit';
+    readonly label: 'Depth' | 'Depth limit' | 'Thickness';
     readonly current: number;
     readonly resize: (depth: number) => void;
 }
@@ -71,7 +79,9 @@ export function DepthSlider({ label, current, resize }: DepthSliderProps) {
     const [drag, setDrag] = useState<number>();
     return (
         <label>
-            {label} · {drag ?? current} blocks<input
+            {label}
+            {label !== 'Thickness' && ' · ' + (drag ?? current) + ' blocks'}
+            <input
                 type="range"
                 min="1"
                 max={MAX_DEPTH}
@@ -103,14 +113,14 @@ export function DepthSlider({ label, current, resize }: DepthSliderProps) {
 
 interface ShapeMenuProps {
     readonly choices: ReturnType<typeof shapePresets>;
+    readonly current: string | undefined;
     readonly change: (next: WorldObject['sketch']) => void;
 }
-function ShapeMenu({ choices, change }: ShapeMenuProps) {
-    const active = choices.find((choice) => choice.active);
+function ShapeMenu({ choices, current, change }: ShapeMenuProps) {
     return (
         <label>
             Shape preset<select
-                value={active?.name}
+                value={current}
                 onChange={(event) => {
                     const choice = choices.find((c) => c.name === event.target.value);
                     if (choice) {
@@ -124,7 +134,7 @@ function ShapeMenu({ choices, change }: ShapeMenuProps) {
     );
 }
 
-function SurfaceChoice({ studio, item }: DepthProps) {
+function SurfaceChoice({ studio, item }: RuleFocus) {
     const { draftSource } = studio.snapshot();
     const round = useMemo(() => draftSource && canTryRoundBody(item, draftSource), [item, draftSource]);
     function choose(smooth: boolean) {

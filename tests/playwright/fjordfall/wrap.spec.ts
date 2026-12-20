@@ -51,7 +51,8 @@ test('stripe a smooth trout offline', async ({ page, browserName, hasTouch }) =>
     const front = await view(page, 'Front top left', 'near');
     const stage = page.getByLabel('Creation workshop', { exact: true });
     const rect = (await stage.boundingBox())!;
-    const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+    const x = rect.x + rect.width / 2;
+    const y = rect.y + rect.height / 2;
     const touch = browserName === 'chromium' && hasTouch ? await page.context().newCDPSession(page) : undefined;
     if (touch) {
         const start = { x, y: y - 36 };
@@ -102,7 +103,7 @@ test('only paint the facing side of a single block', async ({ page, hasTouch }) 
     await page.getByLabel('Drawing canvas').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
-    await page.getByRole('slider', { name: /Depth/ }).press('Home');
+    await page.getByRole('slider', { name: 'Thickness', exact: true }).press('Home');
     await button(page, 'Paint').click();
     await button(page, 'Wrap').click();
     await button(page, 'Colour #56e5b4').click();

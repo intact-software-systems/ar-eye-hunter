@@ -228,7 +228,7 @@ test('library Play keeps a Create rule before choosing any target', async ({ pag
     await button(page, 'Save draft').click();
     const draft = page.getByRole('article').filter({ hasText: 'Cloud' });
     await expect(draft).toBeVisible();
-    for (const action of ['Close', 'Actions', 'Abilities', 'Advanced rules · 0', 'Add rule']) {
+    for (const action of ['Close', 'Moves', 'Abilities', 'Advanced rules · 0', 'Add rule']) {
         await button(page, action).click();
     }
     await page.getByLabel('When').selectOption('Touch begins');

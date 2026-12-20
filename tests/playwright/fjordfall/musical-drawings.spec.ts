@@ -15,7 +15,7 @@ import { openEditorSettings } from './worlds-controls.ts';
 async function compose(page: Page) {
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
-    await button(page, 'Actions').click();
+    await button(page, 'Moves').click();
     await button(page, 'Make music').click();
     await button(page, 'Beat 1').click();
     for (const note of ['G', 'E', 'C']) {
@@ -94,11 +94,11 @@ test('a painted boot can keep its light and play a tune suggested by its colours
             'Magic paint',
             'Embers',
             'Keep paint',
-            'Actions',
+            'Moves',
             'Abilities',
             'Light up',
             'Keep ability',
-            'Actions',
+            'Moves',
             'Make music'
         ]
     ) {

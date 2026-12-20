@@ -38,7 +38,7 @@ async function editBoot(page: Page, face: number, faceDesign?: typeof eyes) {
 
 test('repair a fin before trimming away its layer, cancel or keep the exact new face', async ({ page, hasTouch }) => {
     const boot = await editBoot(page, AREA * 6);
-    const depth = page.getByRole('slider', { name: /Depth/ });
+    const depth = page.getByRole('slider', { name: 'Thickness', exact: true });
     await depth.press('ArrowLeft');
     const review = page.getByRole('dialog', { name: 'Review changes' });
     const update = review.getByRole('button', { name: 'Update creation' });
@@ -110,7 +110,7 @@ test('return to six views after removing a fin with its block', async ({ page })
 });
 test('repair eyes and a fin together before trimming their shared support', async ({ page, hasTouch }) => {
     await editBoot(page, AREA * 6, eyes);
-    await page.getByRole('slider', { name: /Depth/ }).press('ArrowLeft');
+    await page.getByRole('slider', { name: 'Thickness', exact: true }).press('ArrowLeft');
     const review = page.getByRole('dialog', { name: 'Review changes' });
     const update = review.getByRole('button', { name: 'Update creation' });
     await review.getByRole('button', { name: 'Remove fin' }).click();

@@ -8,7 +8,7 @@ import {
 
 import { AdvancedTools } from '../../controls/settings/advanced-tools.tsx';
 import { Depth } from '../../drawing/depth.tsx';
-import { ChallengeGoalContext } from '../../drawing/guide/challenge-hints.tsx';
+import { ChallengeGoalContext, placementLabel } from '../../drawing/guide/challenge-hints.tsx';
 import { createMovingClearanceCheck } from '../../scene/editing/moving-clearance.ts';
 import type { WorldObject } from '../fjord-world.ts';
 import { canLower } from '../geometry/placement-bounds.ts';
@@ -86,7 +86,7 @@ function PlacementActions({ studio, item, aligned, spots }: SpotToolsProps) {
                     disabled={!!issue || saving}
                     onClick={() => void studio.confirmPlacement(attachment)}
                 >
-                    {saving ? 'Saving…' : attachment ? 'Attach & place' : studio.room ? 'Place' : 'Keep here'}
+                    {saving ? 'Saving…' : attachment ? 'Attach & place' : placementLabel(studio, 'Place')}
                 </button>
             </div>
         </div>

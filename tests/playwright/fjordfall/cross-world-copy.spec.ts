@@ -6,7 +6,7 @@ test('place a workshop creation in another local world via My library', async ({
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
-    await button(page, 'Actions').click();
+    await button(page, 'Moves').click();
     await button(page, 'Abilities').click();
     await button(page, 'Springboard').click();
     await button(page, 'Keep ability').click();
@@ -42,7 +42,7 @@ test('edit an autosaved layered model in a new world without changing the origin
     await name.fill('River marker');
     await name.press('Enter');
     await button(page, 'Shape').click();
-    const depth = page.getByRole('slider', { name: /Depth/ });
+    const depth = page.getByRole('slider', { name: 'Thickness', exact: true });
     await depth.press('ArrowRight');
     const originalDepth = await depth.inputValue();
     await expect(button(page, 'Saved')).toBeVisible();
@@ -122,7 +122,7 @@ for (const action of ['Keep as version', 'Save draft']) {
         await expect(page.getByRole('checkbox', { name: /v1 · current/ })).toBeVisible();
         await button(page, 'Edit a copy').click();
         await button(page, 'Shape').click();
-        await page.getByRole('slider', { name: /Depth/ }).press('ArrowRight');
+        await page.getByRole('slider', { name: 'Thickness', exact: true }).press('ArrowRight');
         await expect(button(page, 'Saved')).toBeVisible();
         await button(page, 'Worlds').click();
         if (!await button(page, 'Save world').isVisible()) {

@@ -6,7 +6,8 @@ async function sailboat(page: Page) {
     await button(page, 'More tools').click();
     const box = (await page.getByLabel('Drawing canvas').boundingBox())!;
     const cell = Math.min(box.width, box.height) / 64;
-    const x = box.x + box.width / 2 - 31.5 * cell, y = box.y + box.height / 2 - 31.5 * cell;
+    const x = box.x + box.width / 2 - 31.5 * cell;
+    const y = box.y + box.height / 2 - 31.5 * cell;
     async function outline(points: number[][]) {
         await button(page, 'Line').click();
         for (let i = 1; i < points.length; i++) {
@@ -30,7 +31,7 @@ async function sailboat(page: Page) {
     await button(page, 'Shape').click();
     // A full-depth hull gives both stencils six layers to trim.
     await page.getByLabel('Shape preset').selectOption('Block');
-    const depth = page.getByRole('slider', { name: /^Depth/ });
+    const depth = page.getByRole('slider', { name: 'Thickness', exact: true });
     const layers = Number(await depth.inputValue());
     for (let i = 0; i < Math.abs(layers - 6); i++) {
         await depth.press(layers > 6 ? 'ArrowLeft' : 'ArrowRight');

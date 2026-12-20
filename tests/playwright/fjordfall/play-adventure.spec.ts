@@ -86,7 +86,7 @@ test('fly the revised library boot and return to the unchanged original world', 
     await name.fill('Flying boot');
     await name.press('Enter');
     await button(page, 'Shape').click();
-    const depth = page.getByRole('slider', { name: /Depth/ });
+    const depth = page.getByRole('slider', { name: 'Thickness', exact: true });
     await depth.press('ArrowRight');
     const revisedDepth = Number(await depth.inputValue());
     expect(revisedDepth).not.toBe(original.objects[0].sketch.depth);

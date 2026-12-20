@@ -35,14 +35,8 @@
     }
 }
 
-.change-move { display: none; }
-.workshop-actions:has(.suggested-flight) .change-move {
-    display: block;
-    font-size: 11px;
-    color: inherit;
-}
 .flight-title { display: flex; gap: 3px; align-items: center; }
-.workshop-actions .suggested-flight .flight-title svg { display: block; width: 19px; height: 19px; }
+.suggested-flight .flight-title svg { display: block; width: 19px; height: 19px; }
 @media (prefers-reduced-motion: no-preference) {
     .flight-title svg { animation: flight-sample 1.3s ease-in-out 2; }
 }

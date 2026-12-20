@@ -8,23 +8,24 @@ import {
 } from './studio-controls.ts';
 import { textContrast } from './text-contrast.ts';
 
-test('fly a copy from Create in four taps with the destination visible', async ({ page, hasTouch }) => {
+test('fly a copy from Create in five taps with the destination visible', async ({ page, hasTouch }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
     const flight = page.getByRole('button', { name: /Fly copy.*Fjordfall/i });
     for (
-        const control of [button(page, 'Start drawing'), button(page, 'Try the trout'), button(page, 'Make 3D'), flight]
+        const control of [
+            button(page, 'Start drawing'),
+            button(page, 'Try the trout'),
+            button(page, 'Make 3D'),
+            button(page, 'Moves'),
+            flight
+        ]
     ) {
         await expect(control).toBeInViewport({ ratio: 1 });
         if (control === flight) {
             await expect(control.getByRole('img', { name: 'Flight preview' })).toBeInViewport({ timeout: 1400 });
             const moves = button(page, 'Bring to life');
-            const hint = moves.getByText('Change move', { exact: true });
-            await expect(hint).toBeInViewport({ ratio: 1 });
             expect(await moves.evaluate(textContrast)).toBeGreaterThanOrEqual(4.5);
-            await expect(hint).toHaveCSS('color', await moves.evaluate((node) => getComputedStyle(node).color), {
-                timeout: 1500
-            });
             await expect(control).toContainText('Fjordfall');
             await expect(control).toHaveAccessibleDescription(/editable copy.*removable wings/i);
         }
@@ -52,7 +53,7 @@ test('fly a copy from Create in four taps with the destination visible', async (
 
 test('a failed suggestion leaves the original and one explicit retry flies once', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D']) {
+    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Moves']) {
         await button(page, name).click();
     }
     const original = (await worldFile(page)).world;
@@ -79,13 +80,13 @@ test('a failed suggestion leaves the original and one explicit retry flies once'
 
 test('the flight suggestion leaves editing and preview controls reachable in landscape', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D']) {
+    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Moves']) {
         await button(page, name).click();
     }
     for (const [width, height] of [[844, 390], [568, 320], [667, 375], [740, 360], [915, 412], [932, 430]]) {
         await page.setViewportSize({ width, height });
         const flight = page.getByRole('button', { name: /Fly copy.*Fjordfall/i });
-        const tools = ['Actions', 'Try it', 'Place in world', 'Bring to life'].map((name) => button(page, name));
+        const tools = ['Moves', 'Try it', 'Place in world', 'Bring to life'].map((name) => button(page, name));
         for (const tool of [flight, ...tools]) {
             await expect(tool).toBeInViewport({ ratio: 1 });
             expect(await tool.evaluate(hasClearTarget), width + ' ' + await tool.innerText()).toBe(true);
@@ -113,6 +114,7 @@ test('a fresh hand drawing qualifies until the draft changes', async ({ page }) 
     await button(page, 'Start drawing').click();
     await page.getByLabel('Drawing canvas').click();
     await button(page, 'Make 3D').click();
+    await button(page, 'Moves').click();
     const flight = page.getByRole('button', { name: /Fly copy.*Fjordfall/i });
     await expect(flight).toBeEnabled();
     await page.getByLabel('Object name').fill('Pip');

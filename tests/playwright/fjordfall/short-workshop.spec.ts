@@ -18,7 +18,7 @@ async function checkFirstView(page: Page) {
             'Shape',
             'Paint',
             'Parts',
-            'Actions',
+            'Moves',
             'Place in world',
             'Bring to life',
             'Polish 3D'
@@ -45,27 +45,30 @@ for (const size of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
         await checkFirstView(page);
         expect(view.centre).toBe(true);
         expect(view.width * view.height).toBeGreaterThan(size.width * size.height * .55);
-        for (const name of ['Shape', 'Paint', 'Parts', 'Actions']) {
+        for (const name of ['Shape', 'Paint', 'Parts', 'Moves']) {
             const choice = button(page, name);
             await choice.click();
             await expect(choice).toHaveAttribute('aria-expanded', 'true');
             if (name === 'Shape') {
-                await expect.soft(page.getByRole('slider', { name: /Depth/ })).toBeInViewport({
+                await expect.soft(page.getByRole('slider', { name: 'Thickness', exact: true })).toBeInViewport({
                     ratio: 1,
                     timeout: 1500
                 });
                 await picture(page, 'shape-' + size.width);
                 for (
                     const option of [
-                        'Reshape',
+                        'Shape by touch',
+                        'Stretch',
                         'Sculpt',
                         'Preview shape',
                         'Shape family',
                         'Draw another view',
-                        'Draw in space'
+                        'Draw in space',
+                        'Edit six views'
                     ]
                 ) {
                     const tool = button(page, option);
+                    await tool.scrollIntoViewIfNeeded();
                     await expect(tool).toBeInViewport({ ratio: 1, timeout: 1500 });
                     const dimensions = await tool.evaluate((node) => ({
                         width: node.getBoundingClientRect().width,

@@ -35,7 +35,7 @@ test.describe('single block without downloaded eyes', () => {
         await page.getByLabel('Drawing canvas').click();
         await button(page, 'Make 3D').click();
         await button(page, 'Shape').click();
-        await page.getByRole('slider', { name: /Depth/ }).press('Home');
+        await page.getByRole('slider', { name: 'Thickness', exact: true }).press('Home');
     });
 
     test('reduced motion describes the still preview without offering playback', async ({ page }) => {
@@ -75,7 +75,7 @@ test('keep a removable lid on one painted block with still expressions', async (
     await page.getByLabel('Drawing canvas').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
-    await page.getByRole('slider', { name: /Depth/ }).press('Home');
+    await page.getByRole('slider', { name: 'Thickness', exact: true }).press('Home');
     const original = (await worldFile(page)).world.sketch;
     await button(page, 'Close').click();
 

@@ -6,7 +6,7 @@ test('animate a whole fish without selecting blocks, undo and place it', async (
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
-    await button(page, 'Actions').click();
+    await button(page, 'Moves').click();
     await button(page, 'Animate').click();
     await expect(page.getByLabel('Animate target')).toHaveValue('');
     await button(page, 'Bounce').click();
@@ -28,7 +28,7 @@ test('pick a pivot on the fish and start when approached', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
-    await button(page, 'Actions').click();
+    await button(page, 'Moves').click();
     await button(page, 'Animate').click();
     await button(page, 'Swing').click();
     await page.getByLabel('Start animation').selectOption('Approach');
@@ -50,7 +50,7 @@ test('discard then keep a drag as a single undoable animation', async ({ page })
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
-    await button(page, 'Actions').click();
+    await button(page, 'Moves').click();
     await button(page, 'Animate').click();
     for (const action of ['Discard recording', 'Keep recording']) {
         await button(page, 'Camera').click();
@@ -85,7 +85,7 @@ test('draw and correct a route on the landscape before enabling Move', async ({ 
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
-    await button(page, 'Actions').click();
+    await button(page, 'Moves').click();
     await button(page, 'Animate').click();
     await expect(page.getByText('Place your creation to draw a path.')).toBeVisible();
     await button(page, 'Place in world').click();
@@ -119,7 +119,7 @@ test('leaving the workshop drops the recording surface without affecting the dra
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
-    await button(page, 'Actions').click();
+    await button(page, 'Moves').click();
     await button(page, 'Animate').click();
     await button(page, 'Record movement').click();
     await expect(page.getByLabel('Motion surface')).toBeVisible();
@@ -127,7 +127,7 @@ test('leaving the workshop drops the recording surface without affecting the dra
     await button(page, 'More tools').click();
     await button(page, 'Create').click();
     await expect(page.getByLabel('Motion surface')).toHaveCount(0);
-    await button(page, 'Actions').click();
+    await button(page, 'Moves').click();
     await button(page, 'Animate').click();
     await expect(button(page, 'Record movement')).toBeVisible();
     await expect(button(page, 'Preview clip')).toHaveCount(0);
@@ -167,7 +167,7 @@ test('preview Bob, Swing and Spin privately, then keep a single editable motion'
     await speed.press('ArrowRight');
     expect((await bob.screenshot()).equals(pausedPose), 'changing speed should preserve the paused pose').toBe(true);
     await button(page, 'Cancel').click();
-    await button(page, 'Actions').click();
+    await button(page, 'Moves').click();
     await button(page, 'Animate').click();
     await expect(button(page, 'Preview clip')).toHaveCount(0);
     await button(page, 'Bring to life').click();
@@ -194,7 +194,7 @@ test('preview Bob, Swing and Spin privately, then keep a single editable motion'
 
 test('try a different motion in landscape and return to Swim without replacing a saved track', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Actions', 'Animate', 'Swing', 'Bring to life']) {
+    for (const name of ['Try the trout', 'Make 3D', 'Moves', 'Animate', 'Swing', 'Bring to life']) {
         await button(page, name).click();
     }
     await page.setViewportSize({ width: 568, height: 320 });
@@ -223,7 +223,7 @@ test('preview a walking recipe, cancel safely, then keep both movement and anima
     }
     await walk();
     await button(page, 'Cancel').click();
-    await button(page, 'Actions').click();
+    await button(page, 'Moves').click();
     await button(page, 'Abilities').click();
     await expect(button(page, 'Move')).toHaveAttribute('aria-pressed', 'false');
     await walk();
@@ -236,7 +236,7 @@ test('preview a walking recipe, cancel safely, then keep both movement and anima
     await button(page, 'Undo').click();
     await expect(button(page, 'Move')).toHaveAttribute('aria-pressed', 'false');
     await button(page, 'Redo').click();
-    await button(page, 'Actions').click();
+    await button(page, 'Moves').click();
     await button(page, 'Animate').click();
     await expect(button(page, 'Preview clip')).toBeVisible();
     await button(page, 'Place in world').click();
@@ -321,7 +321,7 @@ test('save a custom recipe, export, preview and reuse a copy without changing th
     await expect(kind).toHaveValue('Living plant');
     await expect(sway).toHaveValue('45');
     await button(page, 'Cancel').click();
-    await button(page, 'Actions').click();
+    await button(page, 'Moves').click();
     await button(page, 'Animate').click();
     await expect(button(page, 'Preview clip')).toHaveCount(0);
 });
@@ -334,7 +334,7 @@ test('board a platform from the workshop and step off without vehicle pedals', a
     await page.getByLabel('Motion recipe', { exact: true }).selectOption('Moving platform');
     await page.getByLabel('Travel distance', { exact: true }).press('Home');
     await button(page, 'Keep Moving platform').click();
-    await button(page, 'Actions').click();
+    await button(page, 'Moves').click();
     await button(page, 'Abilities').click();
     await button(page, 'Move').click();
     await expect(page.getByLabel('Allow a rider')).toBeChecked({ timeout: 2500 });

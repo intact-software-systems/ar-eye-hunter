@@ -28,6 +28,7 @@ test('switch two unfinished drawings and recover the pending pose offline', asyn
         'Place drawing',
         'Rotate',
         'Try nearby land',
+        'More tools',
         'Draw another',
         'Draw mine'
     );

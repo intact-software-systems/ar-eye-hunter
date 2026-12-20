@@ -19,8 +19,9 @@ import { TravelParts } from '../abilities/travel-workshop.tsx';
 import { Depth } from '../drawing/depth.tsx';
 import { Swatches } from '../drawing/drawing-tools.tsx';
 import { EditFace } from '../drawing/face-workshop.tsx';
-import { ChallengeGoalContext, useWorkshopStep } from '../drawing/guide/challenge-hints.tsx';
+import { ChallengeGoalContext, placementLabel, useWorkshopStep } from '../drawing/guide/challenge-hints.tsx';
 import { isLittleFjordVillage } from '../games/little-fjord-village.ts';
+import { ProjectionEditor } from '../layers/projection-editor.tsx';
 import { FinishDrawing } from '../materials/finish-drawing.tsx';
 import { MagicPaint } from '../materials/magic-paint.tsx';
 import { PatternStudio } from '../materials/pattern-studio.tsx';
@@ -58,6 +59,7 @@ import {
     useToolTray
 } from './tool-tray.tsx';
 import './workshop-panel.css';
+import './shape-tools.css';
 
 interface WorkshopProps {
     readonly buildSpot?: GroundPoint;
@@ -67,7 +69,7 @@ interface WorkshopProps {
     readonly children: ReactNode;
 }
 
-const categories = { Shape: Shapes, Paint: Brush, Parts: Boxes, Actions: Heart };
+const categories = { Shape: Shapes, Paint: Brush, Parts: Boxes, Moves: Heart };
 type Category = keyof typeof categories;
 type Panel = Category | 'Sculpt' | 'Animate' | 'Abilities';
 
@@ -76,9 +78,9 @@ const panelCategory: Record<Panel, Category> = {
     Sculpt: 'Shape',
     Paint: 'Paint',
     Parts: 'Parts',
-    Actions: 'Actions',
-    Abilities: 'Actions',
-    Animate: 'Actions'
+    Moves: 'Moves',
+    Abilities: 'Moves',
+    Animate: 'Moves'
 };
 
 export function WorkshopPanel(props: WorkshopProps) {
@@ -106,10 +108,10 @@ export function WorkshopPanel(props: WorkshopProps) {
                                 pin === active || pin === tool || active === 'Sculpt' && pin === brush.shape}
                             choose={choose}
                         />
-                        <ToolTrayHeader tray={tray}>
+                        <ToolTrayHeader tray={tray} closedLabel="More tools">
                             <WorkshopStrip
                                 guideActions={!!goal && goal !== 'Place in world' &&
-                                    (!open || (active !== 'Actions' && active !== 'Abilities'))}
+                                    (!open || (active !== 'Moves' && active !== 'Abilities'))}
                                 category={panelCategory[active]}
                                 open={open}
                                 choose={choose}
@@ -128,6 +130,8 @@ export function WorkshopPanel(props: WorkshopProps) {
                                         kept={() => show(false)}
                                     />
                                 )}
+                                {active === 'Moves' && !goal && !studio.room && !studio.snapshot().editing &&
+                                    <SuggestedFlight studio={studio} source={item} />}
                                 <WorkshopTools {...props} active={active} choose={choose} />
                             </ChallengeGoalContext>
                         </div>
@@ -169,7 +173,7 @@ interface WorkshopStripProps {
 }
 
 function WorkshopStrip({ guideActions, category, open, disabled, sculpt, choose, show }: WorkshopStripProps) {
-    const current = useWorkshopStep(guideActions ? 'Actions' : undefined);
+    const current = useWorkshopStep(guideActions ? 'Moves' : undefined);
     return (
         <div className="workshop-categories">
             {(Object.keys(categories) as Category[]).map((name) => {
@@ -178,7 +182,7 @@ function WorkshopStrip({ guideActions, category, open, disabled, sculpt, choose,
                 return (
                     <button
                         key={name}
-                        aria-current={name === 'Actions' ? current : undefined}
+                        aria-current={name === 'Moves' ? current : undefined}
                         aria-label={name}
                         aria-description={operation}
                         disabled={(open || name !== category) && disabled}
@@ -280,25 +284,31 @@ function WorkshopTools({ studio, item, audio, active, children, choose }: ToolsP
         case 'Shape':
             return (
                 <>
-                    <div className="row shape-actions">
+                    <div className="shape-actions" role="group" aria-label="Shape by hand">
                         {!studio.room && <ShapeHandle {...focus} />}
-                        {!studio.room && <Reshape {...focus} />}
+                        {!studio.room && <Reshape {...focus} start="Stretch" />}
                         <button onClick={() => choose('Sculpt')}>
                             <Hammer />Sculpt
                         </button>
-                        {!studio.room && (
-                            <>
-                                <button onClick={() => studio.outline('open')}>Preview shape</button>
-                                <FamilyPicker {...focus} />
-                                <ProfileEditor {...focus} />
-                                <DrawInSpace {...focus} />
-                            </>
-                        )}
                     </div>
-                    <Depth {...focus} />
-                    {!studio.room && <TryMotion {...focus} audio={audio} />}
-                    {children}
-                    <PhysicalProperties {...focus} />
+                    <Depth
+                        {...focus}
+                        advanced={
+                            <>
+                                {children}
+                                <PhysicalProperties {...focus} />
+                            </>
+                        }
+                    >
+                        <div className="model-views" role="group" aria-label="Explore shapes and views">
+                            {!studio.room && <button onClick={() => studio.outline('open')}>Preview shape</button>}
+                            {!studio.room && <FamilyPicker {...focus} />}
+                            {!studio.room && <ProfileEditor {...focus} />}
+                            {!studio.room && <DrawInSpace {...focus} />}
+                            <ProjectionEditor {...focus} />
+                        </div>
+                        {!studio.room && <TryMotion {...focus} audio={audio} />}
+                    </Depth>
                 </>
             );
         case 'Paint':
@@ -325,7 +335,7 @@ function WorkshopTools({ studio, item, audio, active, children, choose }: ToolsP
             return <AbilityEditor {...focus} audio={audio} />;
         case 'Animate':
             return <AnimateEditor {...focus} />;
-        case 'Actions':
+        case 'Moves':
             return <LifeTools {...focus} audio={audio} choose={choose} />;
     }
 }
@@ -371,16 +381,15 @@ function NewCreationActions(
         <>
             <button
                 aria-current={goal === 'Place in world' ? 'step' : undefined}
-                className={studio.room ? 'primary' : undefined}
+                className="primary"
                 onClick={place}
             >
-                {studio.room ? 'Place in world' : 'Bring into my world'}
+                {placementLabel(studio, 'Place in world')}
             </button>
             {!studio.room && (
                 <>
                     <WorkshopDestination studio={studio} item={item} />
                     <SwimWorkshop audio={audio} studio={studio} item={item} />
-                    {!goal && <SuggestedFlight studio={studio} source={item} />}
                 </>
             )}
         </>

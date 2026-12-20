@@ -63,6 +63,9 @@ for (const workshop of [false, true]) {
         if (workshop) {
             await button(page, 'Bring to life').click();
         }
+        else {
+            await button(page, 'Moves').click();
+        }
         const launch = workshop ? button(page, 'Fly now') : page.getByRole('button', { name: /Fly copy.*Fjordfall/ });
         const surface = workshop ? page.getByRole('dialog') : page;
         await expect(launch).toBeEnabled();

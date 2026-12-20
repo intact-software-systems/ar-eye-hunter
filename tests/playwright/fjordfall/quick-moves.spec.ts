@@ -52,7 +52,7 @@ for (const move of ['Drive', 'Walk', 'Crawl', 'Swim']) {
 test('dry land explains why Swim now needs a new Archipelago', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
-    for (const name of ['Choose world', 'Blank world', 'Draw', 'Try the trout', 'Make 3D', 'Bring to life']) {
+    for (const name of ['Choose world', 'Blank world', 'Try the trout', 'Make 3D', 'Bring to life']) {
         await button(page, name).click();
     }
     const swim = button(page, 'Swim now');

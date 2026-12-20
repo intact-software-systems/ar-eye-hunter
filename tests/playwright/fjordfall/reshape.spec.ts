@@ -34,7 +34,8 @@ interface DrawingBounds {
 async function draw(page: Page, { left, top, right, bottom }: DrawingBounds) {
     const rect = (await page.getByLabel('Drawing canvas').boundingBox())!;
     const unit = Math.min(rect.width, rect.height) / 64;
-    const x = rect.x + rect.width / 2 - 31.5 * unit, y = rect.y + rect.height / 2 - 31.5 * unit;
+    const x = rect.x + rect.width / 2 - 31.5 * unit;
+    const y = rect.y + rect.height / 2 - 31.5 * unit;
     await button(page, top === bottom ? 'Line' : 'Rectangle').click();
     await page.mouse.move(x + left * unit, y + top * unit);
     await page.mouse.down();
@@ -83,7 +84,7 @@ async function savedPatch(page: Page, name: string) {
     const version: LibraryVersion = JSON.parse(await readFile(await (await download).path(), 'utf8'));
     await card.getByRole('button', { name: 'Edit a copy' }).click();
     await button(page, 'Shape').click();
-    await button(page, 'Reshape').click();
+    await button(page, 'Stretch').click();
     await button(page, '3D').click();
     const frame = await page.getByLabel('Reshape preview').screenshot();
     await picture(page, name.includes('Raised') ? 'raised-copy' : 'original-copy');
@@ -93,7 +94,8 @@ async function savedPatch(page: Page, name: string) {
 
 test('raise one patch, undo it and reopen both drafts offline', async ({ page }) => {
     await mug(page);
-    await button(page, 'Reshape').click();
+    await button(page, 'Stretch').click();
+    await button(page, 'Raise patch').click();
     await expect(button(page, 'Raise patch')).toHaveAttribute('aria-pressed', 'true');
     const before = await page.getByLabel('Reshape preview').screenshot();
     await picture(page, 'before');
@@ -125,11 +127,12 @@ test('raise one patch, undo it and reopen both drafts offline', async ({ page })
 test('punch a mug handle through six layers and drive it offline', async ({ page, hasTouch }) => {
     await mug(page);
     await picture(page, 'mug-before');
-    await button(page, 'Reshape').click();
+    await button(page, 'Stretch').click();
     const grid = page.getByLabel('Silhouette blocks');
     const apply = button(page, 'Apply');
+    const dialog = page.getByRole('dialog', { name: 'Reshape' });
     for (const tool of ['Pinch', 'Stretch', 'Bend', 'Cut', 'Punch', 'Join']) {
-        await expect(button(page, tool)).toBeInViewport({ ratio: 1 });
+        await expect(dialog.getByRole('button', { name: tool, exact: true })).toBeInViewport({ ratio: 1 });
     }
     await button(page, 'Punch').click();
     await page.getByLabel('Reshape size').selectOption('9');
@@ -178,7 +181,7 @@ test('protect a locked drawing layer from Punch and Remove until unlocked in Dra
     const message = 'Unlock the drawing layer in Draw first.';
     async function punch() {
         await button(page, 'Shape').click();
-        await button(page, 'Reshape').click();
+        await button(page, 'Stretch').click();
         await button(page, 'Punch').click();
         await page.getByLabel('Silhouette blocks').click({ position: await point(page, 32, 32) });
     }
@@ -219,7 +222,7 @@ test('bend a single block tail without breaking its connection', async ({ page, 
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
     await picture(page, 'tail-before');
-    await button(page, 'Reshape').click();
+    await button(page, 'Stretch').click();
     await button(page, 'Bend').click();
     await page.getByLabel('Reshape size').selectOption('15');
     await page.setViewportSize({ width: 568, height: 320 });
@@ -301,7 +304,7 @@ test('reject a punch through face paint and cancel a valid preview without chang
     await dialog.getByRole('button', { name: 'Colour #56e5b4', exact: true }).click();
     await dialog.getByLabel('Front blocks', { exact: true }).click();
     await button(page, 'Done').click();
-    await button(page, 'Reshape').click();
+    await button(page, 'Stretch').click();
     await button(page, 'Punch').click();
     const grid = page.getByLabel('Silhouette blocks');
     await grid.click({ position: await point(page, 32, 32) });
@@ -319,7 +322,7 @@ test('reject a punch through face paint and cancel a valid preview without chang
 
 test('preview a punch in Drawing and replace it before applying', async ({ page }) => {
     await mug(page);
-    await button(page, 'Reshape').click();
+    await button(page, 'Stretch').click();
     await button(page, 'Drawing').click();
     await button(page, 'Punch').click();
     await page.getByLabel('Reshape size').selectOption('9');
