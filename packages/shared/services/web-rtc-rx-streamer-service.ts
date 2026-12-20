@@ -21,6 +21,11 @@ import {
 } from '../alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { toALRtcPeerSource } from '../alm/inbound/al-inbound-source-validation.ts';
 import { createDefaultALInboundRuntimeResources } from '../alm/inbound/create-default-al-inbound-runtime-resources.ts';
+import type { ALInboundOrderingSkip } from '../alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
+import {
+    AL_SESSION_NO_APP_HAND_OVERS,
+    type ALSessionAppHandOvers
+} from '../alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import type { ALOutboundCancelOutcome, ALOutboundEnqueueResult } from '../alm/outbound/al-outbound-message-runtime.ts';
 import type { ALDurableWorkOwnership } from '../alm/work/al-durable-work-ownership.ts';
 import {
@@ -89,6 +94,10 @@ export namespace WebRtcRxStreamerService {
         readonly inboundDiagnostics?: ALInboundRuntimeDiagnosticsSink;
         /** Absent, no recovery owner is told of a track this receiver can no longer order. */
         readonly onResyncRequired?: (resync: ALInboundResyncRequired) => void;
+        /** Absent, no app hears a range of a conversation this receiver skips: each is dropped and counted. */
+        readonly onOrderingSkip?: (skip: ALInboundOrderingSkip) => void;
+        /** Absent, this receiver's app was handed nothing, as far as its lanes can tell. */
+        readonly appHandOvers?: ALSessionAppHandOvers;
         /** The browser's per-connect session claim; absent, this receiver's inbound runtime owns its durable work. */
         readonly durableWorkOwnership?: ALDurableWorkOwnership;
     }
@@ -108,6 +117,8 @@ export namespace WebRtcRxStreamerService {
         readonly roomAuthorityRefresh: RoomAuthorityRefresh | undefined;
         readonly inboundDiagnostics: ALInboundRuntimeDiagnosticsSink | undefined;
         readonly onResyncRequired: ((resync: ALInboundResyncRequired) => void) | undefined;
+        readonly onOrderingSkip: ((skip: ALInboundOrderingSkip) => void) | undefined;
+        readonly appHandOvers: ALSessionAppHandOvers;
     }
 }
 
@@ -189,6 +200,8 @@ export class WebRtcRxStreamerService {
                 ...this.multicast.toInboundRoutes(),
                 isRoomPeerPresent: (msg, peerId) => this.multicast.isRoomPeerPresent(msg, peerId),
                 onResyncRequired: dependencies.onResyncRequired,
+                onOrderingSkip: dependencies.onOrderingSkip,
+                appHandOvers: dependencies.appHandOvers,
                 diagnostics: dependencies.inboundDiagnostics
             }
         );
@@ -633,6 +646,8 @@ export function createDefaultWebRtcRxStreamerService(input: WebRtcRxStreamerServ
         },
         roomAuthorityRefresh: input.roomAuthorityRefresh,
         inboundDiagnostics: input.inboundDiagnostics,
-        onResyncRequired: input.onResyncRequired
+        onResyncRequired: input.onResyncRequired,
+        onOrderingSkip: input.onOrderingSkip,
+        appHandOvers: input.appHandOvers ?? AL_SESSION_NO_APP_HAND_OVERS
     });
 }

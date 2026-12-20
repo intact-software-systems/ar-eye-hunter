@@ -386,11 +386,15 @@ for (const carrier of REPAIR_EXHAUSTED_UNDELIVERED_CARRIERS) {
         for (const result of results) {
             expect(result.ok).toEqual(true);
         }
+        // Over ws the server holds the third and fourth behind the second; over rtc each receiver, a browser session,
+        // gives the second up and hands them on, acknowledging the released third as the release does
+        // (`computeBufferedAcknowledgements`), so the model reads both receipts complete.
+        const heldBehind = carrier === 'ws';
         expect(findMarked(ports, 'repair-exhausted').map((message) => [message.command.seq, message.state, message.buffered, message.failure])).toEqual([
             [1, 'acknowledged', false, undefined],
             [2, 'failed', false, { kind: 'skipped', reason: 'repair-exhausted' }],
-            [3, 'transport-accepted', true, undefined],
-            [4, 'transport-accepted', true, undefined]
+            [3, heldBehind ? 'transport-accepted' : 'acknowledged', heldBehind, undefined],
+            [4, heldBehind ? 'transport-accepted' : 'acknowledged', heldBehind, undefined]
         ]);
         // Over rtc each receiver orders the track: each one's first report spends its own budget of one, and the
         // receiver's first renewal, numbered 2, finds its one attempt spent. Over ws the WS server orders it and is the one
@@ -441,6 +445,45 @@ for (const carrier of ['rtc', 'rtc-with-ws-fallback'] as const) {
             expect(result.ok).toEqual(true);
         }
         expect(ports.recoveryOwnerInstalled).toEqual(true);
+    });
+}
+
+for (const toldSkip of [false, true]) {
+    // The guard reads the receiver's own cell: a skip of the cell's track it was told and does not expect fails it.
+    test(`the rtc ordering-resync receiver that records track breaks ${toldSkip ? 'fails once told a skip' : 'passes told none'}`, async () => {
+        const { sender, receiver } = findCatalogScenario({ ...toCatalogInput('rtc'), trackBreakListener: 'record' }, 'ordering-resync');
+        const connectId = `${receiver.recipeId}-connect`;
+        const ports = new AlmReloadPorts(true, createFixtureParticipants(false));
+
+        const connected = await ports.receiver.run(toRecipeRun(toSegment(receiver, undefined, connectId)));
+        const sent = await ports.sender.run(toRecipeRun(sender));
+        if (toldSkip) {
+            ports.receiver.recordEvent({
+                kind: 'diagnostic',
+                topic: 'rallar.browser.messages.ordering_track_break',
+                payload: {
+                    data: {
+                        orderingKey: 'alm-rtc-ordering-resync',
+                        senderId: 'sender',
+                        epoch: 0,
+                        fromSeq: 2,
+                        throughSeq: 2,
+                        reason: 'gave-up',
+                        carrier: 'rtc'
+                    }
+                }
+            });
+        }
+        const received = await ports.receiver.run(toRecipeRun(toSegment(receiver, connectId, undefined)));
+
+        expect([connected.ok, sent.ok, received.ok]).toEqual([true, true, !toldSkip]);
+        const results = isJsonRecordValue(received.value) && Array.isArray(received.value.results) ? received.value.results : [];
+        expect(
+            results.filter((result) => isJsonRecordValue(result) && result.ok === false).map((result) =>
+                isJsonRecordValue(result) ? result.commandId : undefined
+            )
+        )
+            .toEqual(toldSkip ? [`${receiver.recipeId}-none-told-on-track`] : []);
     });
 }
 

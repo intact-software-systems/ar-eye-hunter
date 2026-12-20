@@ -6,10 +6,12 @@ import type { RallarScopedOperationOptions } from '@shared-web/browser/rallar-co
 import type { RallarFacade } from '@shared-web/browser/rallar-facade-contract.ts';
 import { createBrowserRtcCapture } from '@shared-web/browser/rtc/create-browser-rtc-capture.ts';
 import type { RallarSessionController } from '@shared-web/browser/session/rallar-session-controller.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { configureOverlayRepositories } from '@shared/repository/overlays-repository.ts';
 
+import { BrowserMessageHandOvers } from '@shared-web/browser/messages/tab-inbound/browser-message-hand-overs.ts';
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
 import { createPagePublicationKeyStore } from '../../shared/signature/publication-key-store-fixtures.ts';
@@ -196,6 +198,8 @@ async function createOwnedSession(): Promise<RallarSessionController> {
         ...createDefaultBrowserSessionQosInputs(),
         sessionDeliveries: new BrowserSessionDeliveries(browserDeliveryComposition.deliveries, foundation.transportRuntime, mocks.readSession),
         onResyncRequired: () => {},
+        onOrderingSkip: () => {},
+        appHandOvers: new BrowserMessageHandOvers(),
         subtle: foundation.subtle,
         publicationKeyStore: foundation.publicationKeyStore,
         publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,

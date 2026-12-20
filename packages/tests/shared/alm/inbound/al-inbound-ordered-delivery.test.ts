@@ -91,7 +91,7 @@ it('answers a completion whose position another completion moved, without writin
     const admissionStore = await createAdmittedStore();
     const commitDeliveryCompletion = admissionStore.commitDeliveryCompletion.bind(admissionStore);
     const readProgress = async () =>
-        (await admissionStore.readOrderingTrack({ trackKey: TRACK_KEY, message: FIRST.id, nowMs: Date.now() }))
+        (await admissionStore.readOrderingTrack({ trackKey: TRACK_KEY, orderingObserver: 'addressed', message: FIRST.id, nowMs: Date.now() }))
             .observations.deliveryProgress?.value;
     let competitorProgress: Awaited<ReturnType<typeof readProgress>>;
     vi.spyOn(admissionStore, 'commitDeliveryCompletion').mockImplementationOnce(async (completion) => {
@@ -105,7 +105,8 @@ it('answers a completion whose position another completion moved, without writin
                 readyThrough: observedProgress.completedThrough,
                 observedSlot: competing.snapshot,
                 observedProgress: { ...observedProgress, expireAtTimestamp: extendedExpiry },
-                undeliveredOwner: null
+                undeliveredOwner: null,
+                dropped: null
             })
         ).toBe('committed');
         competitorProgress = await readProgress();
@@ -276,6 +277,9 @@ const SECOND_DELIVERY = { kind: 'dispatch-local', message: { senderId: INBOUND_T
 /** The ACK a committed release of message 2 writes, which its admission behind the gap did not. */
 const SECOND_DELIVERED_ACK = { carrier: 'ws', toPeerId: INBOUND_TEST_SENDER_PEER_ID, status: 'delivered' };
 
+/** A claim on a copy whose deliverable end is far off, so no release here is ended by it. */
+const LIVE_CLAIM = { deliverableUntilMs: Number.MAX_SAFE_INTEGER, recovered: false };
+
 interface ReleasableStore {
     readonly stores: ALInboundRuntimeStores;
     readonly admissionStore: ALInboundAdmissionStore;
@@ -301,7 +305,7 @@ async function createReleasableStore(predecessor: 'completed' | 'pending'): Prom
         expect(await createInboundTestOrderedDelivery(admissionStore).complete(first, 'delivered', 0)).toEqual(completedThrough(1));
     }
     const effectId = (await readReleaseSlot(admissionStore))!.snapshot.delivery!.effectId;
-    return { stores, admissionStore, release: { trackKey: TRACK_KEY, seq: 2, effectId } };
+    return { stores, admissionStore, release: { trackKey: TRACK_KEY, seq: 2, effectId, claim: LIVE_CLAIM } };
 }
 
 async function readReleaseSlot(admissionStore: ALInboundAdmissionStore) {
@@ -454,7 +458,8 @@ it('answers the position its readiness read for a release whose message complete
                 readyThrough: read.observations.deliveryProgress!.value!.completedThrough,
                 observedSlot: read.snapshot,
                 observedProgress: read.observations.deliveryProgress!.value!,
-                undeliveredOwner: null
+                undeliveredOwner: null,
+                dropped: null
             })
         ).toBe('committed');
         expect(await admissionStore.commitBundle(await readInboundTestAdmission(admissionStore, third))).toBe('committed');
@@ -487,7 +492,8 @@ it('answers completed for a release whose slot another release took and complete
                 readyThrough: competing.observations.deliveryProgress!.value!.completedThrough,
                 observedSlot: competing.snapshot,
                 observedProgress: competing.observations.deliveryProgress!.value!,
-                undeliveredOwner: null
+                undeliveredOwner: null,
+                dropped: null
             })
         ).toBe('committed');
         expect(await commitBundle(await readInboundTestAdmission(admissionStore, third))).toBe('committed');

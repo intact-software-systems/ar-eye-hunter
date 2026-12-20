@@ -8,8 +8,11 @@ import {
 } from 'vitest';
 
 import type * as MiddlewareModule from '@shared-web/browser/connection/initialise-browser-middleware.ts';
+import type { MiddlewareInitOptions } from '@shared-web/browser/connection/initialise-browser-middleware.ts';
+import { BrowserMessageHandOvers } from '@shared-web/browser/messages/tab-inbound/browser-message-hand-overs.ts';
 import type * as StateCacheLifecycleModule from '@shared-web/browser/state-cache/browser-state-cache-lifecycle.ts';
 import type * as RefreshStateSnapshotsModule from '@shared-web/browser/state-read/refresh-state-snapshots.ts';
+import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type * as AuthModule from '@shared/api/auth.ts';
 import { createCountingIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
@@ -343,6 +346,8 @@ describe('Rallar facade default scope behavior', () => {
                 qosProvider: {},
                 deliverySettlements: { ws: expect.any(Function), rtc: expect.any(Function) },
                 onResyncRequired: expect.any(Function),
+                onOrderingSkip: expect.any(Function),
+                appHandOvers: expect.any(BrowserMessageHandOvers),
                 diagnosticsPorts: {
                     submissionReadinessFaultPort: transportFaultPort,
                     transportFaultPort,
@@ -355,6 +360,33 @@ describe('Rallar facade default scope behavior', () => {
                 }
             })
         );
+    });
+
+    it('tells each ordering track break a connect\'s runtimes hand over to every listener the app holds', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const facade = createRallarFacade();
+        onTestFinished(() => facade.disconnect());
+        facade.setDefaults({ applicationId: 'default-app' });
+        const heard: string[] = [];
+        facade.messages.onOrderingTrackBreak((skip) => heard.push(`first ${skip.reason} ${skip.fromSeq}-${skip.throughSeq}`));
+        const stop = facade.messages.onOrderingTrackBreak((skip) => heard.push(`second ${skip.reason}`));
+
+        await facade.connect();
+        const options = mocks.initialiseMiddleware.mock.lastCall![2] as MiddlewareInitOptions;
+        const skip: ALInboundOrderingSkip = {
+            orderingKey: 'room.chat',
+            senderId: 'peer-1',
+            epoch: 1,
+            fromSeq: 2,
+            throughSeq: 3,
+            reason: 'gave-up',
+            carrier: 'rtc'
+        };
+        options.onOrderingSkip(skip);
+        stop();
+        options.onOrderingSkip({ ...skip, reason: 'held-message-replaced', fromSeq: 4, throughSeq: 4 });
+
+        expect(heard).toEqual(['first gave-up 2-3', 'second gave-up', 'first held-message-replaced 4-4']);
     });
 
     it('uses facade room and realtime defaults for realtime sends', async () => {

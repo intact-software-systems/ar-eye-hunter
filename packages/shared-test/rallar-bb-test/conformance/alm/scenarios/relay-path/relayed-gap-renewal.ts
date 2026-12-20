@@ -31,6 +31,7 @@ import {
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
 import { toCommandId } from '../../alm-conformance-step-identities.ts';
+import { isAlmToldSkipRecorded } from '../../cell/alm-cell-told-skip-waits.ts';
 import { computeCommandsTimeoutMs } from '../../cell/compute-commands-timeout-ms.ts';
 import { toLayoutReadCommands } from '../../cell/to-layout-read-commands.ts';
 import { toPathTopologyConfigCommand } from '../../cell/to-path-topology-config-command.ts';
@@ -40,6 +41,7 @@ import {
     toCueSendCommands,
     toCueWait
 } from '../topic-subscription/topic-subscription-publications.ts';
+import { toRelayedGapOutcomeCommands } from './relayed-gap-outcome.ts';
 
 /** What one statement of the cell sends and proves: its receipt, the request that releases the hold, its handles. */
 interface RelayedGapRenewalStatement {
@@ -49,6 +51,11 @@ interface RelayedGapRenewalStatement {
     readonly requestNumber: number;
     /** How an origin reads one of its handles once its hold is released. */
     readonly toHandleCommands: (step: AlmConformanceMessageStepInput) => readonly RallarBlackBoxTestCommand[];
+    /**
+     * `delivered`: every receiver is handed each held send. `delivered-or-told`: each receiver is handed it or told a
+     * `gave-up` skip in its place, since nothing bounds how long the origin's repair takes after its release.
+     */
+    readonly heldOutcome: 'delivered' | 'delivered-or-told';
 }
 
 interface AlmConformanceGapRequestAdmissionWaitInput {
@@ -102,7 +109,9 @@ const SEQS = [1, 2, 3] as const;
  * its handle, so the hold, the release, the repair it lets out and that repair's receipt all fit in the held send's
  * life. Request 3 is the proof: it lands after the origin's 2 s receipt retry of the third send, the message that
  * revealed the gap, so the relay must still forward a renewal once that retry passed it; any later request lands later
- * still. After the run the identity assessment fails the cell unless at least one origin admitted a request 3 or later
+ * still. Its margin is narrow: request 3 leaves 3 to 4.5 s after the gap opened and a receiver gives the gap up from
+ * 7 s, so about 2.5 s lie between the latest request 3 and the earliest give-up for the relay, the origin's release and
+ * the repair's way back. After the run the identity assessment fails the cell unless at least one origin admitted a request 3 or later
  * that a relay sent for its receiver; the cell asserts neither which page relays nor whose track: each admitted request
  * names the peer that sent it, which the assessment compares with the receiver it speaks for. No step reads which page
  * is the middle. The cell needs that middle to stand for as long as an origin holds: a copy prepared before a re-plan
@@ -120,7 +129,8 @@ export const relayedGapRenewal: AlmConformanceScenarioDefinition = toRelayedGapR
     scenarioId: 'relayed-gap-renewal',
     ack: 'receiver',
     requestNumber: 3,
-    toHandleCommands: toReachedCommands
+    toHandleCommands: toReachedCommands,
+    heldOutcome: 'delivered'
 });
 
 /**
@@ -132,7 +142,8 @@ export const relayedUnreceiptedGapRenewal: AlmConformanceScenarioDefinition = to
     scenarioId: 'relayed-unreceipted-gap-renewal',
     ack: 'none',
     requestNumber: 2,
-    toHandleCommands: toSentCommands
+    toHandleCommands: toSentCommands,
+    heldOutcome: 'delivered-or-told'
 });
 
 /**
@@ -180,7 +191,9 @@ function toRelayedGapRenewal(statement: RelayedGapRenewalStatement): AlmConforma
         roles: ALM_CONFORMANCE_THREE_AGENT_ROLES,
         laneFamily: 'three-agent',
         orderedTrackRate: { figure: 'raised', roles: ORIGINS },
-        connect: { minReadyPeers: 1 },
+        connect: statement.heldOutcome === 'delivered'
+            ? { minReadyPeers: 1 }
+            : { minReadyPeers: 1, toldSkipsOnEveryRole: true },
         relayedGapRenewalOrigins: { roles: ORIGINS, requestNumber: statement.requestNumber },
         toRecipeRunExtensionMs: (step) =>
             Math.max(...ORIGINS.map((origin) => computeTrackBudgetMs({ ...step, role: origin }, statement))),
@@ -245,8 +258,7 @@ function toMemberCommands(
         toReceivedCommand({ ...member, index: 2, count: 2, absent: false }),
         ...ORIGINS.flatMap((origin) => toEnteredCommands(member, origin)),
         ...ORIGINS.flatMap((origin) => toTrackOrderWaits(member, origin, statement)),
-        toReceivedCommand({ ...member, index: 6, count: 6, absent: false }),
-        ...ORIGINS.map((origin) => toCueWait(cue, toReadCue(origin)))
+        ...toHeldOutcomeCommands(member, statement, ORIGINS)
     ];
 }
 
@@ -266,7 +278,7 @@ function toOriginCommands(
         ...toOriginTrackCommands(origin, statement),
         ...toCueSendCommands(toCueStep(origin), toReadCue(origin.role)),
         ...toTrackOrderWaits(origin, other, statement),
-        toReceivedCommand({ ...origin, index: 3, count: 3, absent: false })
+        ...toHeldOutcomeCommands(origin, statement, [other])
     ];
 }
 
@@ -442,6 +454,38 @@ function toTrackOrderWaits(
             timeoutMs: computeTrackBudgetMs({ ...step, role: origin }, statement)
         },
         toOrderingPositionWait(step, { name: `no-omitted-${origin}`, status: 'omitted', track, absent: true })
+    ];
+}
+
+/**
+ * The page's count of the cell's copies once it heard `origins`' tracks out. Where a receiver may give a held send up,
+ * the page ends with each heard track's held send either handed over in order or told skipped, never neither nor both;
+ * recipient-b reads that only once both origins read their handles, so a late copy has every chance to show. A run
+ * that records no told skips cannot tell a skip from silence, so it claims every copy.
+ */
+function toHeldOutcomeCommands(
+    step: AlmConformanceStepInput,
+    statement: RelayedGapRenewalStatement,
+    origins: readonly AlmConformanceRole[]
+): readonly RallarBlackBoxTestCommand[] {
+    const deliveredCount = origins.length * SEQS.length;
+    const readCues = step.role === 'recipient-b'
+        ? ORIGINS.map((origin) => toCueWait(toCueStep(step), toReadCue(origin)))
+        : [];
+    if (statement.heldOutcome === 'delivered' || !isAlmToldSkipRecorded(step)) {
+        return [
+            toReceivedCommand({ ...step, index: deliveredCount, count: deliveredCount, absent: false }),
+            ...readCues
+        ];
+    }
+    return [
+        ...readCues,
+        ...toRelayedGapOutcomeCommands(step, {
+            origins,
+            deliveredCount,
+            toOrderingKey: (origin) => toOriginOrderingKey(step, origin),
+            toPeerIdReference: (origin) => toPeerIdReference(step, origin)
+        })
     ];
 }
 

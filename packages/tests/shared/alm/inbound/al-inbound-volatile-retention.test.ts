@@ -360,7 +360,7 @@ describe('the live-id marker of an unreceipted message on the volatile lane', ()
 
         expect((await receiver.fixture.runtime.admitIncomingMessage(toUnreceiptedCopy('K2'), INBOUND_TEST_SOURCE)).right)
             .toEqual({ kind: 'duplicate', cause: 'live-id' });
-        await runInboundWorkDueNow({ queueEngine: receiver.fixture.queueEngine, stores: receiver.volatileStores });
+        await runInboundWorkDueNow({ ...receiver.fixture, stores: receiver.volatileStores });
         expect(receiver.fixture.delivered).toEqual(['dispatched']);
     });
 

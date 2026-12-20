@@ -43,6 +43,7 @@ import type {
     ALInboundRuntimeDiagnosticsEvent,
     ALInboundRuntimeDiagnosticsSink
 } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { AL_VOLATILE_SESSION_LIMITS } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
@@ -60,6 +61,7 @@ import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagn
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
 import '../../setup-browser-indexeddb.ts';
+import { BrowserMessageHandOvers } from '@shared-web/browser/messages/tab-inbound/browser-message-hand-overs.ts';
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
 import { NO_DECLARATIONS } from '../../shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
@@ -99,6 +101,8 @@ const OPTIONS: BrowserConnectOptions = {
     deliverySettlements: { ws: () => {}, rtc: () => {} },
     diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
     onResyncRequired: () => {},
+    onOrderingSkip: () => {},
+    appHandOvers: new BrowserMessageHandOvers(),
     publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
     publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
     topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
@@ -461,6 +465,19 @@ describe('browser connection construction identity', () => {
         expect(constructed.connectionId).toEqual({ status: 'unavailable', reason: 'identity-source-failed' });
         expect(constructed.clientData).toEqual({ clientId: 'client-1', sessionId: 'session-1', isOnline: true });
         expect(constructed.options).toBe(OPTIONS);
+    });
+
+    it('gives the connect\'s lanes the tab\'s record of what it handed as this session alone reads it', () => {
+        configureBrowserALRuntimeStores(SESSION.sessionId, { scope: defaultStateScope(), diagnosticsPorts: OPTIONS.diagnosticsPorts });
+        const handOvers = new BrowserMessageHandOvers();
+        const handed = { senderId: 'peer-1', msgId: 'message-1' };
+        handOvers.toSessionHandOvers('session-before').noteHanded(handed);
+
+        const constructed = createBrowserTransportInput(SESSION, { ...OPTIONS, appHandOvers: handOvers }, TRANSPORT_DEPENDENCIES);
+        constructed.appHandOvers.noteHanded({ senderId: 'peer-1', msgId: 'message-2' });
+
+        expect(constructed.appHandOvers.isHanded(handed)).toBe(false);
+        expect(handOvers.toSessionHandOvers(SESSION.sessionId).isHanded({ senderId: 'peer-1', msgId: 'message-2' })).toBe(true);
     });
 });
 

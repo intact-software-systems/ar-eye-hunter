@@ -1,11 +1,24 @@
 import { newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
 import { computeALOrderingObservation } from '@shared/alm/compute-al-ordering-observation.ts';
 import { acceptALSupersedenceObservation } from '@shared/alm/compute-al-supersedence-observation.ts';
+import type { ALSessionConversation } from '@shared/alm/inbound/session-conversation/al-session-conversation.ts';
 import {
     describe,
     expect,
     it
 } from 'vitest';
+
+const RECORD_HOLDING_2: ALSessionConversation = {
+    lastContiguousSeq: 0,
+    bufferedSeqs: [2],
+    updatedAtMs: 1_000,
+    gaps: [],
+    orderingKey: 'conversation',
+    senderId: 'sender',
+    epoch: 0,
+    arrived: [],
+    notices: []
+};
 
 describe('AL admission policy transitions', () => {
     it('reports only the newly contiguous sequence while peeking buffered releases', () => {
@@ -14,14 +27,12 @@ describe('AL admission policy transitions', () => {
             observer: 'addressed',
             selfPeerId: 'receiver',
             bufferedPriorSeqs: {},
+            liveHeldWaitedSeqs: { 2: 1 },
+            sessionCopy: { completedThrough: 0, broken: null, stored: false, expiresAtMs: Number.MAX_SAFE_INTEGER, carrier: 'ws' },
             evictedTrack: false,
             latestWins: false,
             repairsGaps: true,
-            snapshot: {
-                lastContiguousSeq: 0,
-                bufferedSeqs: [2],
-                updatedAtMs: 1_000
-            },
+            snapshot: RECORD_HOLDING_2,
             msg: createOrderedMessage(1),
             nowMs: 1_001,
             trackTtlMs: 60_000,

@@ -13,6 +13,7 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import type { ALInboundDeliveryCompletion } from '@shared/alm/inbound/admission/al-inbound-delivery-progress.ts';
 import type { ALInboundAdmissionStore, ALInboundCommitBundle } from '@shared/alm/inbound/al-inbound-admission-store.ts';
+import { AL_INBOUND_WORK_LEASE_MS } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 
 import {
     createInboundTestMessage,
@@ -43,8 +44,11 @@ import {
 } from './test-support/record-postgres-statements.ts';
 
 const RUN_ID = `al-inbound-swept-buffered-copy-${crypto.randomUUID()}`;
-/** The instance's clock stands this far behind the database's, which the expiry sweep reads. */
-const INSTANCE_CLOCK_BEHIND_MS = 10_000;
+/**
+ * The instance's clock stands this far behind the database's, which the expiry sweep reads. A session keeps a copy's
+ * rows one claim's lease past its life, so the gap covers that lease too.
+ */
+const INSTANCE_CLOCK_BEHIND_MS = 10_000 + AL_INBOUND_WORK_LEASE_MS;
 /** The short-lived copy's life on the instance's clock, so its rows expired 8 s ago on the database's. */
 const SHORT_LIVED_MS = 2_000;
 const TRACK_KEY = toALOrderingTrackKey(createInboundTestMessage({ msgId: 'track', seq: 1 }))!;
@@ -163,7 +167,8 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL inb
             readyThrough: read.observations.deliveryProgress!.value!.completedThrough,
             observedSlot: read.snapshot,
             observedProgress: read.observations.deliveryProgress!.value!,
-            undeliveredOwner: null
+            undeliveredOwner: null,
+            dropped: null
         };
         return { ...recorded, completion };
     }

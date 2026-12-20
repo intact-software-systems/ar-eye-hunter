@@ -18,6 +18,7 @@ export function createTakeableDurableWorkOwnership(owned: boolean): TakeableDura
     return {
         owned: value,
         isOwned: () => value.peek() === true,
+        ownsAlone: () => value.peek() === true,
         take: () => value.accept(true),
         announceCommit: () => undefined,
         onForeignCommit: () => () => undefined

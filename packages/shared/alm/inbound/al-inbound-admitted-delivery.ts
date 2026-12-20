@@ -1,6 +1,7 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import type { ALMessageHandlingPlan, ALStoreDurability } from '../../al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '../../al-contracts/al-runtime.ts';
+import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { toALMessageTraceOrNull } from '../../al-contracts/trace/to-al-message-trace.ts';
 import { NonRetryableException } from '../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
@@ -14,7 +15,8 @@ import {
     AL_INBOUND_COMPLETED_OFF_TRACK,
     ALInboundOrderedDelivery,
     isALInboundCompletion,
-    toALInboundCompleted
+    toALInboundCompleted,
+    toALInboundUndelivered
 } from './al-inbound-ordered-delivery.ts';
 import {
     AL_INBOUND_LOCAL_DELIVERY_PLANNING,
@@ -29,14 +31,44 @@ import {
     toALInboundClaimIdentity,
     type ALInboundDispatchDisposition
 } from './al-inbound-runtime-diagnostics.ts';
-import { isAuthorizedStoredWsClientDelivery } from './al-inbound-source-validation.ts';
+import { isAuthorizedStoredWsClientDelivery, toALDeliveryCarrier } from './al-inbound-source-validation.ts';
 import type { ALPersistedInboundEffect } from './al-inbound-work-entry.ts';
+import { forwardALInboundAdmittedMessage } from './lane/forward-al-inbound-admitted-message.ts';
+import type { ALSessionAppHandOvers } from './session-conversation/al-session-app-hand-overs.ts';
+import { ALSessionDeliveryEnds } from './session-conversation/al-session-delivery-ends.ts';
+import type {
+    ALSessionDeliveryEnd,
+    ALSessionDeliveryStage
+} from './session-conversation/resolve-al-session-delivery-end.ts';
 
 /** The stored surface one eligibility read decided on, so the delivery that follows reads none of it again. */
 export interface ALInboundDeliveryObservation {
     readonly msg: ALMessage;
     readonly source: ALInboundMessageRuntime.Source;
     readonly plan: ALMessageHandlingPlan;
+}
+
+/** The claim the work loop holds for a delivery: whether it took over a lapsed claim, and when its lease ends. */
+export interface ALInboundHeldClaim {
+    readonly recovered: boolean;
+    /**
+     * When the claim's lease ends: as the work loop last renewed it while it holds the claim, and never before its first
+     * lease ends. A claim the store refused to renew keeps that first lease (D1117, ruling 10).
+     */
+    getLeaseUntilMs(): number;
+}
+
+/** The claim a delivery runs under, and when it was read. */
+interface ALInboundAdmittedClaim extends ALInboundHeldClaim {
+    readonly nowMs: number;
+}
+
+/** One local delivery as its dispatch runs: the stored surface, its row, the app's entry, and the claim. */
+interface ALInboundAdmittedDispatch {
+    readonly observed: ALInboundDeliveryObservation;
+    readonly effect: ALPersistedInboundEffect;
+    readonly entry: ResourceEntry;
+    readonly claim: ALInboundAdmittedClaim;
 }
 
 export interface ALInboundDeliveryReadiness {
@@ -49,15 +81,6 @@ export interface ALInboundDeliveryReadiness {
     readonly observed: ALInboundDeliveryObservation | undefined;
 }
 
-/** One forward row as it runs: the forward its admission wrote, or a retried copy owed to `retryPeerIds` only. */
-interface ALInboundAdmittedForward {
-    readonly observed: ALInboundDeliveryObservation;
-    readonly fromPeerId: string;
-    readonly retryPeerIds: readonly string[] | undefined;
-    readonly attemptIdentity: string;
-    readonly expireAtTimestamp: number;
-}
-
 /** Why a row of a kind that never runs in delivery is refused when a claim hands it to delivery. */
 const AL_INBOUND_NOT_DELIVERED_REASONS: Readonly<
     Record<'admit-message' | 'admit-control' | 'send-control' | 'renew-gap', string>
@@ -67,6 +90,12 @@ const AL_INBOUND_NOT_DELIVERED_REASONS: Readonly<
     'send-control': 'A control send runs in the control round of its batch, not in delivery',
     'renew-gap': 'A gap renewal runs in its lane, not in delivery'
 };
+
+/** The rows whose dispatch decisions are recorded: those that hand a message to the app. */
+const AL_INBOUND_DISPATCHING_KINDS: ReadonlySet<ALPersistedInboundEffect['payload']['kind']> = new Set([
+    'dispatch-local',
+    'release-buffered'
+]);
 
 const NOT_READY: ALInboundDeliveryReadiness = { ready: false, observed: undefined };
 const READY_WITHOUT_OBSERVATION: ALInboundDeliveryReadiness = { ready: true, observed: undefined };
@@ -93,6 +122,10 @@ export namespace ALInboundAdmittedDelivery {
             | 'orderingObserver'
         > {
         readonly lane: ALStoreDurability;
+        readonly appHandOvers: ALSessionAppHandOvers;
+        readonly conversationLook:
+            & ALInboundOrderedDelivery.Dependencies['conversationLook']
+            & ALSessionDeliveryEnds.Dependencies['conversationLook'];
     }
 }
 
@@ -101,6 +134,7 @@ export class ALInboundAdmittedDelivery {
     private readonly admissionStore: ALInboundAdmissionStore;
     private readonly shutdown = new AbortController();
     private readonly orderedDelivery: ALInboundOrderedDelivery;
+    private readonly sessionEnds: ALSessionDeliveryEnds;
 
     constructor(dependencies: ALInboundAdmittedDelivery.Dependencies) {
         this.dependencies = dependencies;
@@ -116,8 +150,11 @@ export class ALInboundAdmittedDelivery {
             receiptProofs: dependencies.receiptProofs,
             diagnostics: dependencies.diagnostics,
             orderingObserver: dependencies.orderingObserver,
-            signal: this.shutdown.signal
+            signal: this.shutdown.signal,
+            conversationLook: dependencies.conversationLook,
+            appHandOvers: dependencies.appHandOvers
         });
+        this.sessionEnds = new ALSessionDeliveryEnds(dependencies);
     }
 
     dispose(): void {
@@ -232,7 +269,8 @@ export class ALInboundAdmittedDelivery {
      */
     async deliver(
         effect: ALPersistedInboundEffect,
-        observed: ALInboundDeliveryObservation | undefined
+        observed: ALInboundDeliveryObservation | undefined,
+        claim: ALInboundHeldClaim
     ): Promise<ALInboundOrderedDelivery.Completion> {
         if (this.shutdown.signal.aborted) {
             this.recordDispatchDecision(effect, observed?.msg, 'shutdown');
@@ -250,14 +288,15 @@ export class ALInboundAdmittedDelivery {
             this.recordDispatchDecision(effect, observed?.msg, 'expired');
             throw new NonRetryableException('Inbound work expired before delivery');
         }
-        return await this.deliverClaimed(effect, observed, nowMs);
+        return await this.deliverClaimed(effect, observed, { ...claim, nowMs });
     }
 
     private async deliverClaimed(
         effect: ALPersistedInboundEffect,
         observed: ALInboundDeliveryObservation | undefined,
-        nowMs: number
+        claim: ALInboundAdmittedClaim
     ): Promise<ALInboundOrderedDelivery.Completion> {
+        const { nowMs } = claim;
         switch (effect.payload.kind) {
             case 'admit-message':
             case 'admit-control':
@@ -271,10 +310,11 @@ export class ALInboundAdmittedDelivery {
                         nowMs,
                         AL_INBOUND_LOCAL_DELIVERY_PLANNING
                     ),
-                    effect
+                    effect,
+                    claim
                 );
             case 'forward-message':
-                return await this.forwardAdmittedMessage({
+                return await forwardALInboundAdmittedMessage({ ...this.dependencies, signal: this.shutdown.signal }, {
                     observed: observed ?? await this.readStoredDeliveryObservation(
                         effect.payload.message,
                         nowMs,
@@ -287,8 +327,14 @@ export class ALInboundAdmittedDelivery {
                 });
             case 'release-buffered':
                 return await this.releaseBufferedMessage(
-                    { trackKey: effect.payload.trackKey, seq: effect.payload.seq, effectId: effect.effectId },
-                    effect
+                    {
+                        trackKey: effect.payload.trackKey,
+                        seq: effect.payload.seq,
+                        effectId: effect.effectId,
+                        claim: { deliverableUntilMs: effect.deliverableUntilMs, recovered: claim.recovered }
+                    },
+                    effect,
+                    claim
                 );
         }
     }
@@ -296,7 +342,8 @@ export class ALInboundAdmittedDelivery {
     /** A release commits its own ordering progress first; the message it frees reaches the page after. */
     private async releaseBufferedMessage(
         input: ALInboundOrderedDelivery.ReleaseInput,
-        effect: ALPersistedInboundEffect
+        effect: ALPersistedInboundEffect,
+        claim: ALInboundAdmittedClaim
     ): Promise<ALInboundOrderedDelivery.Completion> {
         const release = await this.orderedDelivery.release(input);
         if (isALInboundCompletion(release)) {
@@ -315,15 +362,17 @@ export class ALInboundAdmittedDelivery {
                 this.dependencies.clock.nowMs(),
                 AL_INBOUND_LOCAL_DELIVERY_PLANNING
             ),
-            effect
+            effect,
+            claim
         );
     }
 
     private async dispatchAdmittedMessage(
         observed: ALInboundDeliveryObservation,
-        effect: ALPersistedInboundEffect
+        effect: ALPersistedInboundEffect,
+        claim: ALInboundAdmittedClaim
     ): Promise<ALInboundOrderedDelivery.Completion> {
-        const { msg, plan } = observed;
+        const { msg, plan, source } = observed;
         if (this.shutdown.signal.aborted) {
             this.recordDispatchDecision(effect, observed.msg, 'shutdown');
             return 'retry';
@@ -335,17 +384,16 @@ export class ALInboundAdmittedDelivery {
         const entry = toALInboundDispatchEntry(
             this.dependencies.effectPreparation.createInboxEntry(msg),
             msg,
-            effect.expireAtTimestamp
+            effect.deliverableUntilMs
         );
-        this.requireDispatchTime(entry.audit.expiryTs.epochMilliseconds, effect, observed);
-        return await this.dispatchInOrder(observed, effect, entry);
+        if (this.resolveEnd({ observed, effect, claim }, 'claimed') === undefined) {
+            this.requireDispatchTime(entry.audit.expiryTs.epochMilliseconds, effect, observed);
+        }
+        return await this.dispatchInOrder({ observed, effect, entry, claim });
     }
 
-    private async dispatchInOrder(
-        observed: ALInboundDeliveryObservation,
-        effect: ALPersistedInboundEffect,
-        entry: ResourceEntry
-    ): Promise<ALInboundOrderedDelivery.Completion> {
+    private async dispatchInOrder(dispatch: ALInboundAdmittedDispatch): Promise<ALInboundOrderedDelivery.Completion> {
+        const { observed, effect, entry } = dispatch;
         const { msg, plan, source } = observed;
         const ordered = await this.readOrderedDispatchOutcome(msg);
         if (ordered.kind !== 'dispatch') {
@@ -356,10 +404,19 @@ export class ALInboundAdmittedDelivery {
             );
             return ordered.completion;
         }
+        const endedBefore = this.resolveEnd(dispatch, 'claimed');
+        if (endedBefore !== undefined) {
+            this.recordDispatchDecision(effect, msg, 'expired');
+            return await this.completeEnded(observed, endedBefore, ordered.readyThrough);
+        }
         const undelivered = resolveALInboundUndeliveredDisposition(plan);
         if (undelivered) {
             this.recordDispatchDecision(effect, observed.msg, undelivered);
-            return await this.completeDispatch(msg, 'undelivered', ordered.readyThrough);
+            return await this.completeDispatch(
+                msg,
+                toALInboundUndelivered(plan, toALDeliveryCarrier(source)),
+                ordered.readyThrough
+            );
         }
         if (this.shutdown.signal.aborted || this.dependencies.canDispatchMessage?.(msg) === false) {
             this.recordDispatchDecision(
@@ -369,21 +426,76 @@ export class ALInboundAdmittedDelivery {
             );
             return 'retry';
         }
-        this.requireDispatchTime(entry.audit.expiryTs.epochMilliseconds, effect, observed);
-        let dispatched: void | 'completed' | 'retry';
         try {
-            dispatched = await this.dependencies.dispatchInboxEntry(entry, plan, source);
+            return this.sessionEnds.noteAnswered(msg, await this.handOver(dispatch, ordered.readyThrough));
+        }
+        catch (error) {
+            this.sessionEnds.noteAnswered(msg, 'retry');
+            throw error;
+        }
+    }
+
+    /** Hands the copy to the app's handler, and completes it as the handler answered. */
+    private async handOver(
+        dispatch: ALInboundAdmittedDispatch,
+        readyThrough: number | undefined
+    ): Promise<ALInboundOrderedDelivery.Completion> {
+        const { observed, effect, entry } = dispatch;
+        let stage: 'returned' | 'retry';
+        try {
+            // Awaited with no further turn, so the WS server reaches the store as soon after the return as it did.
+            stage = this.noteHandled(
+                dispatch,
+                await this.dependencies.dispatchInboxEntry(entry, observed.plan, observed.source)
+            );
         }
         catch (error) {
             this.recordDispatchDecision(effect, observed.msg, 'port-threw');
-            throw error;
+            const endedAfterFailure = this.resolveEnd(dispatch, 'failed');
+            if (endedAfterFailure === undefined) {
+                throw error;
+            }
+            return await this.completeEnded(observed, endedAfterFailure, readyThrough);
         }
-        if (dispatched === 'retry') {
-            this.recordDispatchDecision(effect, observed.msg, 'port-retry');
-            return 'retry';
+        const endedAfter = this.resolveEnd(dispatch, stage);
+        if (endedAfter !== undefined) {
+            return await this.completeEnded(observed, endedAfter, readyThrough);
         }
-        this.recordDispatchDecision(effect, observed.msg, 'port-returned');
-        return await this.completeDispatch(msg, 'delivered', ordered.readyThrough);
+        return stage === 'retry' ? 'retry' : await this.completeDispatch(observed.msg, 'delivered', readyThrough);
+    }
+
+    /** Notes how the app's handler answered a copy it was handed: returned, or asked for it again. */
+    private noteHandled(
+        dispatch: ALInboundAdmittedDispatch,
+        dispatched: void | 'completed' | 'retry'
+    ): 'returned' | 'retry' {
+        const stage = dispatched === 'retry' ? 'retry' : 'returned';
+        this.recordDispatchDecision(dispatch.effect, dispatch.observed.msg, `port-${stage}`);
+        return stage;
+    }
+
+    private resolveEnd(
+        { observed, effect, claim }: Pick<ALInboundAdmittedDispatch, 'observed' | 'effect' | 'claim'>,
+        stage: ALSessionDeliveryStage
+    ): ALSessionDeliveryEnd | undefined {
+        return this.sessionEnds.resolveEnd({
+            ...observed,
+            effect,
+            recovered: claim.recovered,
+            leaseUntilMs: claim.getLeaseUntilMs()
+        }, stage);
+    }
+
+    private async completeEnded(
+        observed: ALInboundDeliveryObservation,
+        ended: ALSessionDeliveryEnd,
+        readyThrough: number | undefined
+    ): Promise<ALInboundOrderedDelivery.Completion> {
+        return await this.completeDispatch(
+            observed.msg,
+            { ended, carrier: toALDeliveryCarrier(observed.source) },
+            readyThrough
+        );
     }
 
     /** A message on no ordering track completes with no position; one on a track at the progress it was ready at. */
@@ -413,7 +525,7 @@ export class ALInboundAdmittedDelivery {
         msg: ALMessage | undefined,
         disposition: ALInboundDispatchDisposition
     ): void {
-        if (effect.payload.kind !== 'dispatch-local' && effect.payload.kind !== 'release-buffered') {
+        if (!AL_INBOUND_DISPATCHING_KINDS.has(effect.payload.kind)) {
             return;
         }
         recordALInboundQueueTiming(this.dependencies.diagnostics, {
@@ -457,38 +569,14 @@ export class ALInboundAdmittedDelivery {
                     kind: 'settled',
                     completion: await this.orderedDelivery.reject(msg, readiness.completedThrough)
                 };
+            case 'unfinished':
+                return {
+                    kind: 'settled',
+                    completion: await this.orderedDelivery.tellUnfinished(readiness)
+                };
             case 'ready':
                 return { kind: 'dispatch', readyThrough: readiness.readyThrough };
         }
-    }
-
-    private async forwardAdmittedMessage(
-        forward: ALInboundAdmittedForward
-    ): Promise<ALInboundOrderedDelivery.Completion> {
-        const { msg, plan } = forward.observed;
-        if (this.shutdown.signal.aborted || shouldRetryALInboundDelivery(plan)) {
-            return 'retry';
-        }
-        if (forward.expireAtTimestamp <= this.dependencies.clock.nowMs()) {
-            throw new NonRetryableException('Inbound message expired before forwarding');
-        }
-        if (plan.dropReason || !plan.forwarding.enabled) {
-            return AL_INBOUND_COMPLETED_OFF_TRACK;
-        }
-        const forwarded = forward.retryPeerIds === undefined
-            ? await this.dependencies.forwardMessage?.({
-                msg,
-                fromPeerId: forward.fromPeerId,
-                plan,
-                source: forward.observed.source
-            })
-            : await this.dependencies.forwardRetriedCopy?.({
-                msg,
-                fromPeerId: forward.fromPeerId,
-                toPeerIds: forward.retryPeerIds,
-                attemptIdentity: forward.attemptIdentity
-            });
-        return forwarded === 'retry' ? 'retry' : AL_INBOUND_COMPLETED_OFF_TRACK;
     }
 }
 

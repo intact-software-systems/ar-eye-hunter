@@ -1,7 +1,6 @@
 import 'fake-indexeddb/auto';
 import { BrowserDirectorRelayTransport } from '@shared-web/browser/director/browser-director-relay-transport.ts';
 import type { RallarDirectorStatus } from '@shared-web/browser/director/rallar-director-facade.ts';
-import { BrowserChannelRecoveryOwners } from '@shared-web/browser/messages/browser-channel-recovery-owners.ts';
 import { BrowserMessageInputValidator } from '@shared-web/browser/messages/browser-message-input-validator.ts';
 import type { BrowserRallarMessageSender } from '@shared-web/browser/messages/browser-rallar-message-sender.ts';
 import { BrowserTypedMessageChannels } from '@shared-web/browser/messages/browser-typed-message-channels.ts';
@@ -9,6 +8,7 @@ import type {
     RallarRoomMessageChannelDefinition,
     RallarTypedMessageChannelDefinition
 } from '@shared-web/browser/messages/rallar-message-contracts.ts';
+import { BrowserChannelRecoveryOwners } from '@shared-web/browser/messages/tab-inbound/browser-channel-recovery-owners.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { resolveALOutboundStoreDurability } from '@shared/al-contracts/al-policy.ts';
 import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-policy.ts';
@@ -125,6 +125,7 @@ function createCommandTransport(sender: BrowserRallarMessageSender): BrowserDire
             ws: { send: rejectLaneSend, onMessage: () => () => {} },
             channel: <T>(definition: RallarTypedMessageChannelDefinition) => channels.channel<T>(definition),
             room: <T>(definition: RallarRoomMessageChannelDefinition) => channels.room<T>(definition),
+            onOrderingTrackBreak: () => () => undefined,
             readUsage: () => {
                 throw new Error('A director command reads no ledger.');
             }

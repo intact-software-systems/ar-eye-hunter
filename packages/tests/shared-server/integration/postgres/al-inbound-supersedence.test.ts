@@ -250,6 +250,7 @@ async function readDecision(store: ALInboundAdmissionStore, message: ALMessage):
             facts,
             canForward: false,
             recordedParentPresent: true,
+            gapRenewalStretch: 1,
             retriedCopyNextHopPeerIds: []
         })
     };

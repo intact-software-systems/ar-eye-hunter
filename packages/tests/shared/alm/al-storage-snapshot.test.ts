@@ -46,6 +46,7 @@ import { NOT_COMPLETED_RETRYABLE_STATUSES, type ResourceEntry } from '@shared/qu
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import {
     createOutboundTestRuntimeFor,
     enqueueOutboundOrThrow,
@@ -331,6 +332,7 @@ async function admitInboundWorkload(volatileStores: ALVolatileInboundRuntimeStor
         namespace: INBOUND_NAMESPACE
     });
     const runtime = new ALInboundMessageRuntime({
+        appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         readUpstreamPeerId: () => undefined,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
         isRoutedPeerReady: () => false,

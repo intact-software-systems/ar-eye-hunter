@@ -234,6 +234,7 @@ async function computeArrival(
         facts,
         canForward: peer.canForward,
         recordedParentPresent: true,
+        gapRenewalStretch: 1,
         retriedCopyNextHopPeerIds: peer.forwardsRetriedCopies ? read.prePlan.forwarding.nextHopPeerIds : []
     });
 }
@@ -294,7 +295,7 @@ async function computeBufferedRelease(
     }
     const plan = peer.planner(read.snapshot.msg, read.source, computeALInboundBufferedReleasePlanningObservations(read));
     const facts = readALInboundEffectFacts(nowMs, INBOUND_TEST_EFFECT_PREPARATION, () => AL_GAP_NACK_RELAY_HOP_LIMIT);
-    return computeALInboundBufferedRelease({ read, plan, facts });
+    return computeALInboundBufferedRelease({ read, plan, facts, orderingObserver: 'addressed' });
 }
 
 /** Completes each message's ordered delivery in turn, as the lane does once it handed each to the application or dropped it. */
@@ -904,7 +905,14 @@ describe('a retried copy of a buffered message its track completed without a del
         const trackKey = toALOrderingTrackKey(held)!;
         const slot = await admissionStore.readBufferedRelease({ trackKey, seq: 2, nowMs: Date.now() });
         const fenced = createInboundTestOrderedDelivery(admissionStore, { planIncomingMessage: FENCED_SENDER_PEER.planner });
-        expect(await fenced.release({ trackKey, seq: 2, effectId: slot!.snapshot.delivery!.effectId })).toMatchObject({
+        expect(
+            await fenced.release({
+                trackKey,
+                seq: 2,
+                effectId: slot!.snapshot.delivery!.effectId,
+                claim: { deliverableUntilMs: Number.MAX_SAFE_INTEGER, recovered: false }
+            })
+        ).toMatchObject({
             kind: 'undelivered',
             completion: { kind: 'completed' }
         });
@@ -1224,7 +1232,7 @@ function toRelayedNackReason(reason: ALNackPayload['reason']): ALRelayedNackReas
 /** Computes a retried hop copy at the relay, then validates and commits its bundle, as the admission runtime does. */
 async function commitRetriedCopy(store: ALInboundAdmissionStore, msg: ALMessage): Promise<ALInboundCommitBundle> {
     const bundle = await computeArrival(store, toRetriedHopCopy(msg), { peer: RELAY_PEER, carrier: 'rtc' });
-    expect(validateALInboundCommitBundle(bundle, store.namespace).left).toBeUndefined();
+    expect(validateALInboundCommitBundle(bundle, store.namespace, 'witnessed').left).toBeUndefined();
     expect(await store.commitBundle(bundle)).toBe('committed');
     return bundle;
 }

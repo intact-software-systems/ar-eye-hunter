@@ -32,6 +32,10 @@ export function toALInboundMessageReference(msg: ALMessage): ALInboundMessageRef
     return { senderId: msg.id.senderId, msgId: msg.id.msgId };
 }
 
+export function isSameALInboundMessage(left: ALInboundMessageReference, right: ALInboundMessageReference): boolean {
+    return left.msgId === right.msgId && left.senderId === right.senderId;
+}
+
 export function toALInboundMessageKey(namespace: string, reference: ALInboundMessageReference): string {
     return `${namespace}:message:${encodeURIComponent(reference.senderId)}:${encodeURIComponent(reference.msgId)}`;
 }

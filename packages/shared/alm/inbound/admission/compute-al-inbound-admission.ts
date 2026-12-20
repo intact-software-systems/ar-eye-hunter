@@ -2,7 +2,6 @@ import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type { ALAckStatus } from '../../../al-contracts/al-control.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../../al-contracts/al-message-resource-limits.ts';
 import type { ALMessageHandlingPlan } from '../../../al-contracts/al-policy.ts';
-import { isALOrderingSnapshotLive } from '../../../al-contracts/al-runtime.ts';
 import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { isALLogicalReceiptMode } from '../../../al-contracts/validate-al-ack-support.ts';
 import { resolveExpireAtTimestampWithFallback } from '../../ALStoreRetention.ts';
@@ -42,6 +41,8 @@ import {
     prepareALInboundCommitBundle,
     type ALInboundEffectFacts
 } from '../prepare-al-inbound-commit-bundle.ts';
+import { isALOrderingRecordLive } from '../session-conversation/is-al-ordering-record-live.ts';
+import { toALInboundArmedSessionRead } from '../session-conversation/to-al-inbound-armed-session-read.ts';
 import {
     markALPendingAckLocalReadySnapshot,
     resolveALUpwardAudiencePeerIds,
@@ -53,6 +54,7 @@ import {
     computeALInboundReleasedOwnerExpiryMs,
     toALInboundAdmittedMessageMutations,
     toALInboundDeliveryMutations,
+    toALInboundReplacedHeldSlots,
     toALInboundSupersedenceMutations
 } from './al-inbound-delivery-mutations.ts';
 import {
@@ -64,6 +66,7 @@ import {
     computeALInboundDuplicateChanges,
     resolveALInboundBoundedRetriedEffects
 } from './compute-al-inbound-duplicate-changes.ts';
+import type { ALOrderingObserver } from './resolve-al-ordering-observer-role.ts';
 
 interface ALInboundAdmissionChanges {
     readonly read: ALInboundMessageReadDto | ALInboundBufferedReleaseReadDto;
@@ -80,12 +83,15 @@ export interface ComputeALInboundAdmissionInput {
     /** The DTO's `retriedCopyNextHopPeerIds`, which only a lane that forwards a retried copy names. */
     readonly retriedCopyNextHopPeerIds: readonly string[];
     readonly facts: ALInboundEffectFacts;
+    /** The factor the admitting lane stretches every gap interval by, drawn once when the lane was built. */
+    readonly gapRenewalStretch: number;
 }
 
 export interface ComputeALInboundBufferedReleaseInput {
     readonly read: ALInboundBufferedReleaseReadDto;
     readonly plan: ALMessageHandlingPlan;
     readonly facts: ALInboundEffectFacts;
+    readonly orderingObserver: ALOrderingObserver;
 }
 
 export interface ALInboundBufferedRelease extends ALInboundCommitBundle {
@@ -127,7 +133,7 @@ function computeALInboundMessageRead(
         retention: read.retention,
         durability: read.durability,
         supersedence: read.supersedence,
-        orderingSnapshot: isALOrderingSnapshotLive(read.orderingSnapshot, read.orderingTrackTtlMs, read.nowMs)
+        orderingSnapshot: isALOrderingRecordLive(read.orderingSnapshot, read.orderingTrackTtlMs, read.nowMs)
             ? read.orderingSnapshot
             : undefined,
         orderingAcceptance: computeALInboundOrderingAcceptance(read, true),
@@ -167,7 +173,11 @@ export function computeALInboundAdmission(
 ): ALInboundCommitBundle {
     const finalRead = computeALInboundMessageRead(input);
     const changes = computeALInboundAdmissionChanges(finalRead, input);
-    return prepareALInboundCommitBundle({ ...changes, facts: input.facts });
+    return prepareALInboundCommitBundle({
+        ...changes,
+        facts: input.facts,
+        orderingObserver: finalRead.orderingObserver
+    });
 }
 
 function computeALInboundAdmissionChanges(
@@ -200,11 +210,18 @@ function computeALInboundAdmissionChanges(
     const delivery = read.plan.localDelivery.deferred || isALInboundNotSubscribedPlan(read.plan)
         ? toALInboundNegativeControlEffects(controls)
         : toALInboundLocalDeliveryEffects(controls);
+    const gapNack = delivery.find(isALInboundGapNackIntent);
+    const replaced = toALInboundReplacedHeldSlots(read);
+    const armed = toALInboundArmedSessionRead(read, {
+        gapNack,
+        selfPeerId: input.facts.selfPeerId,
+        stretch: input.gapRenewalStretch
+    });
     return {
         read,
         mutations: [
-            ...toALInboundAdmittedMessageMutations(read),
-            ...toALInboundDeliveryMutations(read),
+            ...toALInboundAdmittedMessageMutations(armed, replaced),
+            ...toALInboundDeliveryMutations(read, replaced),
             ...acknowledgements.mutations
         ],
         effects: [
@@ -213,11 +230,7 @@ function computeALInboundAdmissionChanges(
             ...toALInboundForwardingEffects(controls, shouldForward),
             ...acknowledgements.completedEffects,
             ...toALInboundBufferedReleaseEffects(read),
-            ...toALInboundGapRenewalEffects({
-                read,
-                gapNack: delivery.find(isALInboundGapNackIntent),
-                selfPeerId: input.facts.selfPeerId
-            })
+            ...toALInboundGapRenewalEffects({ read, gapNack, selfPeerId: input.facts.selfPeerId })
         ]
     };
 }
@@ -244,6 +257,7 @@ export function computeALInboundBufferedRelease(
     const bundle = prepareALInboundCommitBundle({
         read,
         facts,
+        orderingObserver: input.orderingObserver,
         mutations: [
             {
                 kind: 'set-msg-owner',

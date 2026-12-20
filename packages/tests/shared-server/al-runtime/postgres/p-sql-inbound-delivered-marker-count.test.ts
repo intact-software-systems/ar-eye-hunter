@@ -54,6 +54,8 @@ async function createServerRuntime(): Promise<InboundTestRuntime> {
             retention: undefined
         }),
         carrier: 'ws',
+        // The WS server observes every track; a session keeps its rows a claim's lease past their end instead.
+        orderingObserver: 'every-track',
         effectWorkerId: 'al-inbound:psql-marker-count'
     });
     await fixture.runtime.ready();

@@ -117,6 +117,7 @@ function createDirectorAtTheBound(): DirectorAtTheBound {
             room: () => {
                 throw new Error('A director heartbeat travels the lane sends.');
             },
+            onOrderingTrackBreak: () => () => undefined,
             readUsage: () => {
                 throw new Error('A director heartbeat reads no ledger.');
             }

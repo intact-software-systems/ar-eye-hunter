@@ -13,6 +13,7 @@ import {
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
+import { isAlmToldSkipRecorded, toToldSkipWait } from '../../cell/alm-cell-told-skip-waits.ts';
 import { RAISED_SENDER_ORDERED_TRACK_RATE } from '../../to-ordered-track-rate-commands.ts';
 import { toCueStep } from '../receipted-audience.ts';
 import {
@@ -24,10 +25,11 @@ import {
 /**
  * The bounded hold: a fresh receiver that opened a track at its start, because the copy's record owed it the start,
  * does not hold it for ever when the first send never comes. Send 1 is held at the sender until the receiver has
- * entered: the receiver asks the gap and renews it, and when its last renewal falls due unanswered (7 to 10.5 s after
- * the gap) it enters at 2, delivers 2 and 3 in order and states that entry. Send 1, released after the entry, is
- * refused as before it and never delivered, and its handle ends `failed`. Over `rtc` alone: over `ws` the WS server
- * hop orders the track by another rule.
+ * entered: the receiver asks the gap and asks again, and 7 to 10.5 s after the gap it gives it up (the wait ruled
+ * on 2026-12-17), delivers 2 and 3 in order and tells its app the conversation started at 2: a page that passed
+ * nothing yet tells `started-here` for 1, never `gave-up` (ruled 2026-12-17, "Starts here"). Send 1, released after
+ * the skip, is refused as before the entry and never delivered, and its handle ends `failed`. Over `rtc` alone: over
+ * `ws` the WS server hop orders the track by another rule.
  */
 export const lostStreamStartBounded: AlmConformanceScenarioDefinition = {
     scenarioId: 'lost-stream-start-bounded',
@@ -61,14 +63,17 @@ function toBoundedSenderCommands(sender: AlmConformanceStepInput): readonly Rall
 }
 
 /**
- * The hold's entry at 2, after the record's prior 1, then 2 and 3 in order. The cue follows them, so the absence of a
- * third arrival covers the released send 1, which is refused as before the entry. One sender holds the cell's track,
- * so the ordering key alone names it.
+ * The skip of 1, told as the conversation's start where the lane records track breaks, then 2 and 3 in order. A
+ * session's skip states no `ordering-position`, so the told skip is the entry's only witness. The cue follows the
+ * arrivals, so the absence of a third arrival covers the released send 1, which is refused as before the entry. One
+ * sender holds the cell's track, so the ordering key alone names it.
  */
 function toBoundedReceiverCommands(receiver: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const track = toOrderingKey(receiver);
     return [
-        toOrderingPositionWait(receiver, { name: 'entered-2', status: 'entered', priorSeq: 1, track }),
+        ...(isAlmToldSkipRecorded(receiver)
+            ? [toToldSkipWait(receiver, { fromSeq: 1, throughSeq: 1, reason: 'started-here' })]
+            : []),
         toReceivedCommand({ ...receiver, index: 2, count: 2, absent: false, ascendingBy: 'seq' }),
         ...toCueSendCommands(toCueStep(receiver), 'entered'),
         toReceivedCommand({ ...receiver, index: 3, count: 3, absent: true }),

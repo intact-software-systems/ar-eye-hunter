@@ -35,6 +35,11 @@ import {
 } from '../alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { toALInboundSourcePeerId } from '../alm/inbound/al-inbound-source-validation.ts';
 import { createDefaultALInboundRuntimeResources } from '../alm/inbound/create-default-al-inbound-runtime-resources.ts';
+import type { ALInboundOrderingSkip } from '../alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
+import {
+    AL_SESSION_NO_APP_HAND_OVERS,
+    type ALSessionAppHandOvers
+} from '../alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import type { ALOrderedTrackRate } from '../alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import { toALOutboundMintingPlan } from '../alm/outbound/admission/sequencing/to-al-outbound-minting-plan.ts';
 import {
@@ -167,6 +172,10 @@ export namespace WsQueueBoxClientService {
         readonly inboundDiagnostics?: ALInboundRuntimeDiagnosticsSink;
         /** Absent, no recovery owner is told of a track this client can no longer order. */
         readonly onResyncRequired?: (resync: ALInboundResyncRequired) => void;
+        /** Absent, no app hears a range of a conversation this receiver skips: each is dropped and counted. */
+        readonly onOrderingSkip?: (skip: ALInboundOrderingSkip) => void;
+        /** Absent, this receiver's app was handed nothing, as far as its lanes can tell. */
+        readonly appHandOvers?: ALSessionAppHandOvers;
         readonly dequeueResilience?: ResourceInboxResilience;
         readonly newConnectionRequestId?: () => string;
         readonly reconnect?: ReconnectOptions;
@@ -190,6 +199,8 @@ export namespace WsQueueBoxClientService {
         readonly outboundSettlements: ALDeliverySettlementSink | undefined;
         readonly inboundDiagnostics: ALInboundRuntimeDiagnosticsSink | undefined;
         readonly onResyncRequired: ((resync: ALInboundResyncRequired) => void) | undefined;
+        readonly onOrderingSkip: ((skip: ALInboundOrderingSkip) => void) | undefined;
+        readonly appHandOvers: ALSessionAppHandOvers;
         readonly newConnectionRequestId: (() => string) | undefined;
         readonly reconnect: ReconnectOptions;
     }
@@ -307,6 +318,8 @@ export class WsQueueBoxClientService {
                         : undefined;
                 },
                 onResyncRequired: this.dependencies.onResyncRequired,
+                onOrderingSkip: this.dependencies.onOrderingSkip,
+                appHandOvers: this.dependencies.appHandOvers,
                 readUpstreamPeerId: () => undefined,
                 readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
                 isRoutedPeerReady: () => false,
@@ -856,6 +869,8 @@ export function createDefaultWsQueueBoxClientService(input: WsQueueBoxClientServ
         outboundSettlements: input.outboundSettlements,
         inboundDiagnostics: input.inboundDiagnostics,
         onResyncRequired: input.onResyncRequired,
+        onOrderingSkip: input.onOrderingSkip,
+        appHandOvers: input.appHandOvers ?? AL_SESSION_NO_APP_HAND_OVERS,
         newConnectionRequestId: input.newConnectionRequestId,
         reconnect: input.reconnect ?? DEFAULT_WS_QUEUE_BOX_CLIENT_RECONNECT_OPTIONS
     });

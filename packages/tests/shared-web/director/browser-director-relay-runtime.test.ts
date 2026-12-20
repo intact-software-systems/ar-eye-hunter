@@ -580,7 +580,7 @@ describe('Rallar director relay', () => {
         expect(intents).toEqual([{ move: 'left' }]);
     });
 
-    it('hands a command that arrives on both lanes to the relay twice, leaving the duplicate to the application (at-least-once)', async () => {
+    it('hands a command that arrives on both lanes to the relay once, as the tab runs each message at most once', async () => {
         const { createRallarFacade } = await import(
             '@shared-web/browser/rallar.ts'
         );
@@ -612,7 +612,7 @@ describe('Rallar director relay', () => {
         await wsInbox.deliver(command);
         relay.stop();
 
-        expect(received).toEqual(['rtc:left', 'ws:left']);
+        expect(received).toEqual(['rtc:left']);
     });
 
     it('refuses a director intent to a stale appointment without putting it on either carrier', async () => {

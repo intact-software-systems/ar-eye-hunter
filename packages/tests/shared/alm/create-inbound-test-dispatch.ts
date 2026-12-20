@@ -6,6 +6,7 @@ import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-res
 import { ALInboundAdmittedDelivery } from '@shared/alm/inbound/al-inbound-admitted-delivery.ts';
 import type { ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { decodeALInboundWorkEntry, type ALPersistedInboundEffect } from '@shared/alm/inbound/al-inbound-work-entry.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 
 import {
     INBOUND_TEST_EFFECT_PREPARATION,
@@ -45,7 +46,12 @@ export function createInboundTestDispatch(
         workClock: { nowMs },
         effectPreparation: INBOUND_TEST_EFFECT_PREPARATION,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
-        orderingObserver: 'addressed'
+        orderingObserver: 'addressed',
+        appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
+        conversationLook: {
+            noteNotice: () => undefined,
+            noteDelivered: () => undefined
+        }
     });
     onTestFinished(() => delivery.dispose());
     return { delivery, dispatched };

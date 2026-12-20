@@ -22,6 +22,8 @@ import {
     runInboundWorkDueNow,
     type InboundTestRuntime
 } from '../inbound-runtime-test-fixture.ts';
+import { toAskedRanges } from './session-ask-port.ts';
+import { toToldSkipListener } from './told-skip-port.ts';
 
 const ROOM = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room' };
 // A release row's work key holds the track key, hashed past 35 characters, and the worker claims the rows one commit
@@ -370,13 +372,13 @@ describe('a browser session past a held copy that expired', () => {
         vi.useRealTimers();
     });
 
-    // As on main: 3, held for 2, expires, and 4, held for 3, names it. 2's release passes 3, which has no stored slot, so
-    // 4 waits on a sequence no delivery completes: a session answers 4 and 5 resync-required. Only the WS server steps
-    // over such a sequence.
-    it('answers the held copy that names the expired one resync-required once its gap closes', async () => {
+    // 3, held for 2, expires, and 4, held for 3, names it. 2's arrival passes 3, which has no stored slot: the app is told
+    // 3 expired in its place, and 4 and 5 follow.
+    it('tells the held copy that expired in its place once its gap closes, and delivers the copies that name it', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(1_800_000_000_000);
         const resyncs: ALInboundResyncRequired[] = [];
+        const heard: string[] = [];
         const fixture = createInboundTestRuntime({
             carrier: 'ws',
             orderingObserver: 'addressed',
@@ -388,7 +390,11 @@ describe('a browser session past a held copy that expired', () => {
             }),
             random: () => 0,
             effectWorkerId: 'carrier-prior-below-position-session-expired',
-            onResyncRequired: (resync) => resyncs.push(resync)
+            onResyncRequired: (resync) => resyncs.push(resync),
+            gateDispatch: async (msg) => {
+                heard.push(`${msg.ordering?.seq}`);
+            },
+            ...toToldSkipListener((skip) => heard.push(`${skip.reason} ${skip.fromSeq}-${skip.throughSeq}`))
         });
         for (const msg of [sessionCopy(1, 0), sessionCopy(3, 2, 2_000), sessionCopy(4, 3)]) {
             await admitAndRun(fixture, msg);
@@ -399,8 +405,51 @@ describe('a browser session past a held copy that expired', () => {
         }
         fixture.runtime.dispose();
 
-        expect(fixture.deliveredMessages.map((msg) => msg.ordering?.seq)).toEqual([1, 2]);
-        expect(resyncs.map((resync) => resync.msg.ordering?.seq)).toEqual(expect.arrayContaining([4, 5]));
+        expect(heard).toEqual(['1', '2', 'held-message-expired 3-3', '4', '5']);
+        expect(resyncs).toEqual([]);
+    });
+
+    // 4, held for 2, expires; its record says 3 went to others, and 5 waits on it. 2 arrives, and the position passes 3
+    // and 4: the app is told 4 expired, and 5 and 6 are delivered, with nothing missing below them to ask for.
+    it('tells an expired held copy past sequences sent to others, and delivers the live copies behind it', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(1_800_000_000_000);
+        const resyncs: ALInboundResyncRequired[] = [];
+        const heard: string[] = [];
+        const fixture = createInboundTestRuntime({
+            carrier: 'ws',
+            orderingObserver: 'addressed',
+            canDispatchMessage: () => true,
+            stores: createInboundTestStores({
+                namespace: 'carrier-prior-below-position-session-expired-past-others',
+                storage: 'memory',
+                observer: createPassThroughIndexedDbOperationObserver()
+            }),
+            random: () => 0,
+            effectWorkerId: 'carrier-prior-below-position-session-expired-past-others',
+            onResyncRequired: (resync) => resyncs.push(resync),
+            gateDispatch: async (msg) => {
+                heard.push(`${msg.ordering?.seq}`);
+            },
+            ...toToldSkipListener((skip) => heard.push(`${skip.reason} ${skip.fromSeq}-${skip.throughSeq}`))
+        });
+        for (const msg of [sessionCopy(1, 0), sessionCopy(4, 2, 2_000), sessionCopy(5, 4)]) {
+            await admitAndRun(fixture, msg);
+        }
+        vi.setSystemTime(1_800_000_003_000);
+        const sentBefore = fixture.controlSends.length;
+        for (const msg of [sessionCopy(2, 1), sessionCopy(6, 5)]) {
+            await admitAndRun(fixture, msg);
+        }
+        for (let atMs = 3_250; atMs <= 70_000; atMs += 250) {
+            vi.setSystemTime(1_800_000_000_000 + atMs);
+            await runInboundWorkDueNow(fixture);
+        }
+        fixture.runtime.dispose();
+
+        expect(heard).toEqual(['1', '2', 'held-message-expired 4-4', '5', '6']);
+        expect(toAskedRanges(fixture.controlSends.slice(sentBefore).flat())).toEqual([]);
+        expect(resyncs).toEqual([]);
     });
 });
 
@@ -518,17 +567,18 @@ describe('a copy whose lifetime ends while it is next in order', () => {
     });
 
     // 2 arrives in order, but its consumer is unavailable until 2's lifetime of 2 s ends; then 3 and 4 arrive. The WS
-    // server steps over 2, which has no stored slot and which its track passed, as `main` does not; nobody is told that 2
-    // was lost. A session answers 3 and 4 resync-required, as on `main`.
+    // server steps over 2, which has no stored slot and which its track passed; nobody is told that 2 was lost. A session
+    // tells its app 2 expired, in its place, and delivers 3 and 4.
     it.each([
-        { observer: 'every-track' as const, delivered: [1, 3, 4], resynced: [] },
-        { observer: 'addressed' as const, delivered: [1], resynced: [3, 4] }
-    ])('observing $observer tracks, delivers $delivered after it expires undelivered', async ({ observer, delivered, resynced }) => {
+        { observer: 'every-track' as const, delivered: [1, 3, 4], told: [], resynced: [] },
+        { observer: 'addressed' as const, delivered: [1, 3, 4], told: ['held-message-expired 2-2'], resynced: [] }
+    ])('observing $observer tracks, delivers $delivered after it expires undelivered', async ({ observer, delivered, told, resynced }) => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(1_800_000_000_000);
         const toCopy = (seq: number, priorSeq: number, ttlMs?: number) =>
             observer === 'addressed' ? sessionCopy(seq, priorSeq, ttlMs) : copy(seq, priorSeq, undefined, ttlMs);
         const resyncs: ALInboundResyncRequired[] = [];
+        const heard: string[] = [];
         const fixture = createInboundTestRuntime({
             carrier: 'ws',
             orderingObserver: observer,
@@ -642,12 +692,15 @@ describe('a copy whose lifetime ends while it is next in order', () => {
     });
 
     // Two workers on one store. A hands 2 to the application, which holds it past 2's lifetime of 2 s; then B admits 3,
-    // which names 2. Nothing stored says that 2 is still with the application: its slot and its work row left with its
-    // lifetime. So the WS server hands 3 over before the application returns 2 (a stated limit). A session answers 3
-    // resync-required, as on `main`.
+    // which names 2. On the WS server nothing stored says that 2 is still with the application: its slot and its work
+    // row left with its lifetime, so it hands 3 over before the application returns 2 (a stated limit). A session's claim
+    // keeps 2 until the claim's lease ends: B tells nothing and hands nothing, and A hands 3 once 2 returns.
     it.each([
         { observer: 'every-track' as const, events: ['A hands 2', 'B hands 3', 'B returns 3', 'A returns 2'] },
-        { observer: 'addressed' as const, events: ['A hands 2', 'B resync 3', 'A returns 2'] }
+        {
+            observer: 'addressed' as const,
+            events: ['A hands 2', 'A returns 2', 'A hands 3', 'A returns 3']
+        }
     ])('observing $observer tracks, while the application still holds it: $events', async ({ observer, events }) => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(1_800_000_000_000);
@@ -672,6 +725,7 @@ describe('a copy whose lifetime ends while it is next in order', () => {
                 random: () => 0,
                 effectWorkerId: `carrier-prior-below-position-held-${observer}-${name}`,
                 onResyncRequired: (resync) => log.push(`${name} resync ${resync.msg.ordering?.seq}`),
+                ...toToldSkipListener((skip) => log.push(`${name} told ${skip.reason} ${skip.fromSeq}-${skip.throughSeq}`)),
                 gateDispatch: async (msg) => {
                     log.push(`${name} hands ${msg.ordering?.seq}`);
                     if (msg.ordering?.seq === 2) {
@@ -690,12 +744,127 @@ describe('a copy whose lifetime ends while it is next in order', () => {
         await admitAndRun(b, toCopy(3, 2));
         returnTwo();
         await handingTwo;
+        await runInboundWorkDueNow(b);
         a.runtime.dispose();
         b.runtime.dispose();
 
         expect(log.filter((event) => !event.endsWith(' 1'))).toEqual(events);
     });
+
+    // The WS server hands a copy to the application in as many turns after its last store read as it did before a
+    // session's claim could keep a copy: the lease a session's claim writes is decided without a turn, and the WS server
+    // writes none. A turn added here moves the WS server's concurrent deliveries against each other, so before changing
+    // the count, compare those deliveries before and after the change.
+    it.each([
+        { lifetime: 'that its claim outlasts', ttlMs: 2_000 },
+        { lifetime: 'that outlasts its claim', ttlMs: 60_000 }
+    ])('the WS server hands a copy $lifetime to the application five turns after its last store read', async ({ ttlMs }) => {
+        const turns = createTurnCounter();
+        const { backend, stores } = createInboundTestBackendStores({
+            namespace: `carrier-prior-below-position-turns-${ttlMs}`,
+            storage: 'memory',
+            observer: createPassThroughIndexedDbOperationObserver()
+        });
+        const [readWithin, write] = [backend.readWithin.bind(backend), backend.write.bind(backend)];
+        vi.spyOn(backend, 'readWithin').mockImplementation((read) => restartsTurns(readWithin(read), turns));
+        vi.spyOn(backend, 'write').mockImplementation((mutate, ...rest) => restartsTurns(write(mutate, ...rest), turns));
+        const handed: number[] = [];
+        const fixture = createInboundTestRuntime({
+            carrier: 'ws',
+            orderingObserver: 'every-track',
+            canDispatchMessage: () => true,
+            stores,
+            random: () => 0,
+            effectWorkerId: `carrier-prior-below-position-turns-${ttlMs}`,
+            gateDispatch: async () => {
+                handed.push(turns.stop());
+            }
+        });
+        await admitAndRun(fixture, copy(1, 0, undefined, ttlMs));
+        fixture.runtime.dispose();
+
+        expect(handed).toEqual([5]);
+    });
+
+    // The same holds after the application returns: the WS server's next store call follows the return in as many
+    // turns as before a session's claim could keep a copy, since the lease run it awaits is none.
+    it.each([
+        { lifetime: 'that its claim outlasts', ttlMs: 2_000 },
+        { lifetime: 'that outlasts its claim', ttlMs: 60_000 }
+    ])('the WS server reaches the store again two turns after the application returns a copy $lifetime', async ({ ttlMs }) => {
+        const turns = createTurnCounter();
+        const { backend, stores } = createInboundTestBackendStores({
+            namespace: `carrier-prior-below-position-return-turns-${ttlMs}`,
+            storage: 'memory',
+            observer: createPassThroughIndexedDbOperationObserver()
+        });
+        const returned: number[] = [];
+        const state = { returning: false };
+        const stopOnReturn = (): void => {
+            if (state.returning) {
+                state.returning = false;
+                returned.push(turns.stop());
+            }
+        };
+        const [readWithin, write] = [backend.readWithin.bind(backend), backend.write.bind(backend)];
+        vi.spyOn(backend, 'readWithin').mockImplementation((read) => {
+            stopOnReturn();
+            return readWithin(read);
+        });
+        vi.spyOn(backend, 'write').mockImplementation((mutate, ...rest) => {
+            stopOnReturn();
+            return write(mutate, ...rest);
+        });
+        const fixture = createInboundTestRuntime({
+            carrier: 'ws',
+            orderingObserver: 'every-track',
+            canDispatchMessage: () => true,
+            stores,
+            random: () => 0,
+            effectWorkerId: `carrier-prior-below-position-return-turns-${ttlMs}`,
+            gateDispatch: async () => {
+                state.returning = true;
+                turns.start();
+            }
+        });
+        await admitAndRun(fixture, copy(1, 0, undefined, ttlMs));
+        fixture.runtime.dispose();
+
+        expect(returned).toEqual([2]);
+    });
 });
+
+/** Counts the microtask turns since it was last started, up to a thousand, until it is stopped. */
+function createTurnCounter(): { start: () => void; stop: () => number; } {
+    const state = { turns: 0, counting: false };
+    const step = (): void => {
+        if (!state.counting || state.turns >= 1_000) {
+            state.counting = false;
+            return;
+        }
+        state.turns += 1;
+        queueMicrotask(step);
+    };
+    return {
+        start: () => {
+            state.turns = 0;
+            if (!state.counting) {
+                state.counting = true;
+                queueMicrotask(step);
+            }
+        },
+        stop: () => {
+            state.counting = false;
+            return state.turns;
+        }
+    };
+}
+
+/** `pending`, starting `turns` again once it settles. */
+function restartsTurns<T>(pending: Promise<T>, turns: { start: () => void; }): Promise<T> {
+    void pending.then(() => turns.start(), () => turns.start());
+    return pending;
+}
 
 /** The backend reads per copy, and lists in all, that releasing `count` stored copies past ended sequences takes. */
 async function readReleaseCost(count: number): Promise<{ delivered: number; readsPerCopy: number; lists: number; }> {

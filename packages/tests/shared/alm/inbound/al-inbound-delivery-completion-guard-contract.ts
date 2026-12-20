@@ -71,7 +71,8 @@ async function commitCompletion(
         readyThrough: read.observations.deliveryProgress!.value!.completedThrough,
         observedSlot: read.snapshot,
         observedProgress: read.observations.deliveryProgress!.value!,
-        undeliveredOwner
+        undeliveredOwner,
+        dropped: null
     });
 }
 
@@ -79,7 +80,7 @@ async function commitCompletion(
 function toRecordedRtcCopy(read: ALInboundBufferedReleaseReadDto): ALInboundAdmissionMutation {
     const { ownerRetainUntilMs, ...slot } = read.snapshot;
     return toALInboundRecordedCopyMutation(
-        { ...read, source: { kind: 'rtc-peer', peerId: INBOUND_TEST_SENDER_PEER_ID } },
+        { ...read, source: { kind: 'rtc-peer', peerId: INBOUND_TEST_SENDER_PEER_ID }, orderingObserver: 'addressed' },
         slot,
         { ackToPeerId: INBOUND_TEST_SENDER_PEER_ID, retainUntilMs: ownerRetainUntilMs }
     );
