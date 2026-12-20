@@ -6236,6 +6236,12 @@ option texts were the drafted options with their costs. The shortened wording sh
     not-ready, each message moves to ws only after its predecessor's first-hop timeout (seq 5 took
     10.0 s in 50642031829). `main` shows the same shape in 50561352926 (seq 4 7.7 s, seq 5 9.0 s,
     seq 6 never) and locally at 6x CPU throttle.
+  - Returned with those measurements, 2026-12-20, still not ruled. The maintainer, word for word
+    (relayed by the analysis session): "What are we trying to solve and why is A the better
+    option?", then "Is A better than what is currently in main?". The analysis session answered
+    that this is not shown and recommended measuring first; the maintainer answered "yes". Option 1
+    stays provisional with no ruling, and #1211 does not go ready before a controlled comparison
+    of option 1 against `main` on one quiet machine.
 - Unbuilt clause: "make the duplicate second control cheap". As first built, a request's second
   control was absorbed before its authority read and recipient proof. That answered an
   unverified or unauthorized sender (D707) and, on hosted run 50566735383, broke both relayed gap
