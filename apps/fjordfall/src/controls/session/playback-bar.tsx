@@ -12,6 +12,7 @@ import {
 import { isLittleFjordVillage } from '../../games/village/little-fjord-village.ts';
 import { QuickMessages } from '../../multiplayer/quick-messages.tsx';
 import { isReveal } from '../../play/trip-camera.ts';
+import type { FjordWorld } from '../../world/fjord-world.ts';
 import { HomeButton } from '../actions/home-button.tsx';
 import { PlayControls, TrialInstructions } from '../actions/session-bar.tsx';
 import { PhotoMode } from '../album/photo-mode.tsx';
@@ -75,30 +76,7 @@ export function PlaybackBar(controls: PlaybackControls) {
                 {studio.room && !testing && <QuickMessages room={studio.room} />}
                 <TrialInstructions studio={studio} hud={hud} muted={sound.muted} replay={replay} />
             </div>
-            <div className="hud play-navigation">
-                {canAdjust && !controls.quiet && !world.game && rate !== 0 && (
-                    <ExplorationMap input={input} world={world} navigation={input.navigation} />
-                )}
-                {session.companion && (rate !== 0 || session.companion.forgetFailed) && (
-                    <DrawingInvitation studio={studio} input={input} remember={session.remember}>
-                        <CompanionMenu
-                            idea={hud.shore?.id}
-                            canvas={props.canvas}
-                            scene={props.scene}
-                            state={session.companion}
-                        />
-                    </DrawingInvitation>
-                )}
-                {canAdjust && session.resident && rate !== 0 && (
-                    <InviteResident
-                        name={session.resident}
-                        objects={world.objects}
-                        input={input}
-                        invite={session.invite}
-                        invitedTo={hud.invitedTo}
-                    />
-                )}
-            </div>
+            <PlayNavigation controls={controls} world={world} />
         </>
     );
 }
@@ -187,38 +165,7 @@ function PlayOptions(controls: PlayOptionsProps) {
                 <Mute />
                 <button onClick={close}>Close</button>
             </div>
-            {rate !== 0 && (
-                <div className="play-tools" role="group" aria-label="Playback and camera">
-                    <button
-                        onClick={() => {
-                            controls.speed(0);
-                            close();
-                        }}
-                    >
-                        Pause
-                    </button>
-                    {controls.pilotingBridge && <DrawButton {...controls} />}
-                    {!world.game && !controls.quiet && (
-                        <button
-                            onClick={() => {
-                                controls.setMinimal(true);
-                                close();
-                            }}
-                        >
-                            Quiet view
-                        </button>
-                    )}
-                    <PhotoMode canvas={props.canvas} scene={props.scene} from="menu" />
-                    {session.hud.trip?.shot === 'Steady' && (
-                        <button
-                            aria-haspopup="dialog"
-                            onClick={() => controls.show('shots')}
-                        >
-                            <Camera /> Shots
-                        </button>
-                    )}
-                </div>
-            )}
+            {rate !== 0 && <CameraTools controls={controls} inGame={!!world.game} />}
             {rate !== 0 && occupied && !occupied.abilities?.rideable && (
                 <>
                     {!session.hud.prompt.startsWith('Exit ') && (
@@ -237,19 +184,7 @@ function PlayOptions(controls: PlayOptionsProps) {
             <PlaySpeed {...controls} />
             {onFoot && <ExplorerGestures {...controls} />}
             <PlayTools {...controls} onFoot={onFoot} />
-            {!props.studio.room && !world.game && isLittleFjordVillage(world) && (
-                <details>
-                    <summary>Village hints</summary>
-                    <p>
-                        Cross to the market any way you like. Look left for the owl. Reach its branch and land on dry
-                        ground.
-                    </p>
-                    <p>
-                        Try a bell near the giant or bring your own music. Follow tracks beyond the tree. Bring the hare
-                        to the workshop.
-                    </p>
-                </details>
-            )}
+            {!props.studio.room && !world.game && isLittleFjordVillage(world) && <VillageHints />}
             <button
                 className="play-reset"
                 onClick={() => {
@@ -260,5 +195,93 @@ function PlayOptions(controls: PlayOptionsProps) {
                 <RotateCcw /> Reset
             </button>
         </dialog>
+    );
+}
+
+function PlayNavigation(
+    { controls, world }: {
+        readonly controls: PlaybackControls;
+        readonly world: FjordWorld;
+    }
+) {
+    const { canAdjust, session, props, rate } = controls;
+    const { input, hud } = session;
+    const { studio } = props;
+    return (
+        <div className="hud play-navigation">
+            {canAdjust && !controls.quiet && !world.game && rate !== 0 && (
+                <ExplorationMap input={input} world={world} navigation={input.navigation} />
+            )}
+            {session.companion && (rate !== 0 || session.companion.forgetFailed) && (
+                <DrawingInvitation studio={studio} input={input} remember={session.remember}>
+                    <CompanionMenu
+                        idea={hud.shore?.id}
+                        canvas={props.canvas}
+                        scene={props.scene}
+                        state={session.companion}
+                    />
+                </DrawingInvitation>
+            )}
+            {canAdjust && session.resident && rate !== 0 && (
+                <InviteResident
+                    name={session.resident}
+                    objects={world.objects}
+                    input={input}
+                    invite={session.invite}
+                    invitedTo={hud.invitedTo}
+                />
+            )}
+        </div>
+    );
+}
+
+function CameraTools({ controls, inGame }: { readonly controls: PlayOptionsProps; readonly inGame: boolean; }) {
+    const { props, session, close } = controls;
+    return (
+        <div className="play-tools" role="group" aria-label="Playback and camera">
+            <button
+                onClick={() => {
+                    controls.speed(0);
+                    close();
+                }}
+            >
+                Pause
+            </button>
+            {controls.pilotingBridge && <DrawButton {...controls} />}
+            {!inGame && !controls.quiet && (
+                <button
+                    onClick={() => {
+                        controls.setMinimal(true);
+                        close();
+                    }}
+                >
+                    Quiet view
+                </button>
+            )}
+            <PhotoMode canvas={props.canvas} scene={props.scene} from="menu" />
+            {session.hud.trip?.shot === 'Steady' && (
+                <button
+                    aria-haspopup="dialog"
+                    onClick={() => controls.show('shots')}
+                >
+                    <Camera /> Shots
+                </button>
+            )}
+        </div>
+    );
+}
+
+function VillageHints() {
+    return (
+        <details>
+            <summary>Village hints</summary>
+            <p>
+                Cross to the market any way you like. Look left for the owl. Reach its branch and land on dry ground.
+            </p>
+            <p>
+                Try a bell near the giant or bring your own music. Follow tracks beyond the tree. Bring the hare to the
+                workshop.
+            </p>
+        </details>
     );
 }

@@ -62,30 +62,7 @@ export function ActionButtons(props: ActionButtonsProps) {
 function AvatarActions({ input, hud, occupied, flight, context }: ActionButtonsProps) {
     const loose = hud.loose;
     if (loose?.mode) {
-        return (
-            <div className="hud bottom loose-toy">
-                {loose.restore && <button className="restore-tower" onClick={loose.restore}>Undo tower</button>}
-                {toyMoves.map((mode) => (
-                    <button
-                        key={mode}
-                        aria-pressed={loose.mode === mode}
-                        onClick={() => loose.choose(mode)}
-                    >
-                        {mode}
-                    </button>
-                ))}
-                {actionButton(input, 'KeyC', 'Camera')}
-                <button className="primary" disabled={!loose.ready} onClick={loose.release}>
-                    {!loose.ready
-                        ? 'Find space'
-                        : loose.base
-                        ? 'Stack on ' + loose.base
-                        : loose.mode === 'Place'
-                        ? 'Place here'
-                        : loose.mode + ' now'}
-                </button>
-            </div>
-        );
+        return <LooseToyActions input={input} loose={loose} />;
     }
     const storageKey = context ? actionLabelKey(context.worldId, context.item) : '';
     const vehicle = occupied?.abilities;
@@ -188,5 +165,37 @@ function actionButton(input: PlayerInput, code: string, label: string) {
             <span className="control-label">{label}</span>
             <span className="compact-action" aria-hidden="true">{cargo ? label : compactAction(label)}</span>
         </button>
+    );
+}
+
+function LooseToyActions(
+    { loose, input }: {
+        readonly loose: Extract<Display['loose'], { mode: typeof toyMoves[number]; }>;
+        readonly input: PlayerInput;
+    }
+) {
+    return (
+        <div className="hud bottom loose-toy">
+            {loose.restore && <button className="restore-tower" onClick={loose.restore}>Undo tower</button>}
+            {toyMoves.map((mode) => (
+                <button
+                    key={mode}
+                    aria-pressed={loose.mode === mode}
+                    onClick={() => loose.choose(mode)}
+                >
+                    {mode}
+                </button>
+            ))}
+            {actionButton(input, 'KeyC', 'Camera')}
+            <button className="primary" disabled={!loose.ready} onClick={loose.release}>
+                {!loose.ready
+                    ? 'Find space'
+                    : loose.base
+                    ? 'Stack on ' + loose.base
+                    : loose.mode === 'Place'
+                    ? 'Place here'
+                    : loose.mode + ' now'}
+            </button>
+        </div>
     );
 }

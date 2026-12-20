@@ -124,20 +124,8 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
     const { audio, studio, canvas, scene, demo, returnToPlay } = props;
     const solo = useRef<SoloPlay | undefined>(undefined);
     const [input] = useState(() => new PlayerInput());
-    const steeredHome = useCallback(
-        (item: WorldObject) =>
-            solo.current?.steeredHome(item, input.view === 'Fly' ? undefined : input.view) ?? 'Return to the creation.',
-        [input]
-    );
     const [reset, setReset] = useState(0);
-    const [mode, setMode] = useState<PlaySessionState['mode']>();
-    const watch = useCallback((view: PlayerInput['view']) => {
-        input.clear();
-        solo.current?.tripCamera.select('Steady');
-        input.view = view;
-        setMode(view === 'Fly' ? view : view?.mode);
-    }, [input]);
-
+    const { mode, watch, steeredHome } = useCameraMode(input, solo);
     const [hud, setHud] = useState<Display>(idleDisplay);
     const { resident, quiet } = useSessionResident(props, solo, hud.shore);
     useEffect(
@@ -252,4 +240,21 @@ function useSessionResident(
         }
     }, [scene, resident, world, returnToPlay, solo]);
     return { resident, quiet: busy || !(eligible ? visible : meet) };
+}
+
+function useCameraMode(input: PlayerInput, solo: React.RefObject<SoloPlay | undefined>) {
+    const steeredHome = useCallback(
+        (item: WorldObject) =>
+            solo.current?.steeredHome(item, input.view === 'Fly' ? undefined : input.view) ?? 'Return to the creation.',
+        [input]
+    );
+    const [mode, setMode] = useState<PlaySessionState['mode']>();
+    const watch = useCallback((view: PlayerInput['view']) => {
+        input.clear();
+        solo.current?.tripCamera.select('Steady');
+        input.view = view;
+        setMode(view === 'Fly' ? view : view?.mode);
+    }, [input]);
+
+    return { mode, watch, steeredHome };
 }

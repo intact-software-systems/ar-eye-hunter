@@ -56,6 +56,12 @@ function useReshape(props: ShapeDialogProps & ReshapeStart) {
             : edit.points.length && result === item
             ? 'No change. Try another stroke.'
             : '');
+    const raised = edit.tool === 'Raise patch';
+    const hint = drawing === item
+        ? raised ? 'Arrows move. Enter previews the patch.' : 'Arrows move. Space starts a path. Enter previews.'
+        : raised && keepBoth
+        ? 'Apply to change it, or keep both in My library.'
+        : 'Preview. Apply to keep it. A new stroke replaces it.';
     function stage(next: SilhouetteEdit) {
         report('');
         change(next);
@@ -70,11 +76,11 @@ function useReshape(props: ShapeDialogProps & ReshapeStart) {
         edit,
         stage,
         drawing,
-        issue,
+        issue: issue || hint,
         apply,
         stroke,
         saving,
-        keepBoth: edit.tool === 'Raise patch' ? keepBoth : undefined
+        keepBoth: raised ? keepBoth : undefined
     };
 }
 
@@ -118,15 +124,7 @@ function ReshapeDialog(props: ShapeDialogProps & ReshapeStart) {
                     <button onClick={() => turn(yaw + Math.PI / 4)}>Turn view</button>
                 </div>
             </div>
-            <small role="status">
-                {issue || (drawing === item
-                    ? edit.tool === 'Raise patch'
-                        ? 'Arrows move. Enter previews the patch.'
-                        : 'Arrows move. Space starts a path. Enter previews.'
-                    : keepBoth
-                    ? 'Apply to change it, or keep both in My library.'
-                    : 'Preview. Apply to keep it. A new stroke replaces it.')}
-            </small>
+            <small role="status">{issue}</small>
             <div className="reshape-actions">
                 <button onClick={close}>Cancel</button>
                 {keepBoth && (

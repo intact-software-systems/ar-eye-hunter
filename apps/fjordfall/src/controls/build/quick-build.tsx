@@ -71,6 +71,59 @@ function QuickLibrary({ studio, remember }: Pick<Props, 'studio' | 'remember'>) 
     );
 }
 export function QuickBuild({ studio, input, remember, marketReady }: Props) {
+    const tools = useQuickBuild({ studio, input, remember, marketReady });
+    const { dialog, trigger, paper, draw, open, finish, ideas, offer, library, showLibrary } = tools;
+    return (
+        <>
+            {paper && (
+                <NewIdea
+                    remember={remember}
+                    studio={studio}
+                    input={input}
+                    spot={paper}
+                    close={() => draw(undefined)}
+                />
+            )}
+            <button className="quick-build" aria-label="Quick build" ref={trigger} onClick={open}>
+                <span>＋</span>Build
+            </button>
+            <dialog
+                className="quick-tools"
+                ref={dialog}
+                aria-label="Quick build"
+                onClose={(event) => finish(event.currentTarget.returnValue)}
+            >
+                <div className="row">
+                    <strong>{library ? 'My library' : 'Quick build'}</strong>
+                    <button
+                        onClick={() =>
+                            ideas ? offer(undefined) : library ? showLibrary(false) : dialog.current?.close('')}
+                    >
+                        Back
+                    </button>
+                </div>
+                {ideas
+                    ? (
+                        <IdeasHere
+                            studio={studio}
+                            input={input}
+                            spot={ideas}
+                            close={(action) => dialog.current?.close(action)}
+                            library={() => {
+                                offer(undefined);
+                                showLibrary(true);
+                            }}
+                        />
+                    )
+                    : library
+                    ? <QuickLibrary studio={studio} remember={remember} />
+                    : <BuildChoices tools={tools} studio={studio} remember={remember} />}
+            </dialog>
+        </>
+    );
+}
+
+function useQuickBuild({ studio, input, remember, marketReady }: Props) {
     const [delivery, setDelivery] = useState<boolean>();
     const [ideas, offer] = useState<GroundPoint>();
     const [paper, draw] = useState<GroundPoint>();
@@ -120,70 +173,32 @@ export function QuickBuild({ studio, input, remember, marketReady }: Props) {
         const y = world.terrain ? groundLevel(world.terrain, { x, z }) : 0;
         studio.terrainTool({ center: { x, y, z }, mode: 'Raise', radius: 1, material: 'Grass' });
     }
+    return { delivery, dialog, trigger, paper, draw, open, finish, ideas, offer, library, showLibrary };
+}
+
+function BuildChoices(
+    { tools, studio, remember }: Pick<Props, 'studio' | 'remember'> & {
+        readonly tools: ReturnType<typeof useQuickBuild>;
+    }
+) {
+    const { dialog, showLibrary, delivery, offer } = tools;
     return (
         <>
-            {paper && (
-                <NewIdea
-                    remember={remember}
+            <span>Build ahead of you. Choose Resume play to return here.</span>
+            <button className="primary" onClick={() => dialog.current?.close('draw')}>
+                Draw a creation
+            </button>
+            <button onClick={() => showLibrary(true)}>Place from library</button>
+            {delivery !== undefined && (
+                <VillageTools
+                    ready={delivery}
                     studio={studio}
-                    input={input}
-                    spot={paper}
-                    close={() => draw(undefined)}
+                    remember={remember}
+                    close={() => dialog.current?.close('')}
                 />
             )}
-            <button className="quick-build" aria-label="Quick build" ref={trigger} onClick={open}>
-                <span>＋</span>Build
-            </button>
-            <dialog
-                className="quick-tools"
-                ref={dialog}
-                aria-label="Quick build"
-                onClose={(event) => finish(event.currentTarget.returnValue)}
-            >
-                <div className="row">
-                    <strong>{library ? 'My library' : 'Quick build'}</strong>
-                    <button
-                        onClick={() =>
-                            ideas ? offer(undefined) : library ? showLibrary(false) : dialog.current?.close('')}
-                    >
-                        Back
-                    </button>
-                </div>
-                {ideas
-                    ? (
-                        <IdeasHere
-                            studio={studio}
-                            input={input}
-                            spot={ideas}
-                            close={(action) => dialog.current?.close(action)}
-                            library={() => {
-                                offer(undefined);
-                                showLibrary(true);
-                            }}
-                        />
-                    )
-                    : library
-                    ? <QuickLibrary studio={studio} remember={remember} />
-                    : (
-                        <>
-                            <span>Build ahead of you. Choose Resume play to return here.</span>
-                            <button className="primary" onClick={() => dialog.current?.close('draw')}>
-                                Draw a creation
-                            </button>
-                            <button onClick={() => showLibrary(true)}>Place from library</button>
-                            {delivery !== undefined && (
-                                <VillageTools
-                                    ready={delivery}
-                                    studio={studio}
-                                    remember={remember}
-                                    close={() => dialog.current?.close('')}
-                                />
-                            )}
-                            <button onClick={() => dialog.current?.close('terrain')}>Edit terrain</button>
-                            <button onClick={() => offer(remember())}>Ideas here</button>
-                        </>
-                    )}
-            </dialog>
+            <button onClick={() => dialog.current?.close('terrain')}>Edit terrain</button>
+            <button onClick={() => offer(remember())}>Ideas here</button>
         </>
     );
 }

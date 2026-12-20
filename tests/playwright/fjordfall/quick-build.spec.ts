@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+
 import {
     button,
     fillSquare,
@@ -60,9 +61,14 @@ test('preview a library copy ahead, cancel and retry without losing the original
         await button(page, 'Place draft copy').click();
         await placementPrecision(page);
         const z = page.getByRole('spinbutton', { name: 'Z', exact: true });
-        await expect(z).toHaveValue('6');
+        // Enter world starts beside the trout. A wider camera leaves an extra metre behind it.
+        const { width, height } = page.viewportSize()!;
+        await expect(z).toHaveValue(width > height ? '6.5' : '5.5');
         await z.fill('3');
         await button(page, action).click();
+        if (action === 'Place') {
+            await button(page, 'Edit tools').click();
+        }
         await expect(page.getByRole('heading', { name: action === 'Cancel' ? 'Objects · 1' : 'Objects · 2' }))
             .toBeAttached();
         await button(page, 'Resume play').click();

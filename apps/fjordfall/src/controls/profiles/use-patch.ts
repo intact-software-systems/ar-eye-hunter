@@ -28,7 +28,7 @@ interface Drag {
     readonly patch: Patch | undefined;
     readonly previous: Patch | undefined;
 }
-export function usePatch({ studio, item }: ShapeDialogProps, minimum: number, directional: boolean) {
+function usePatchState({ studio, item }: ShapeDialogProps, directional: boolean) {
     const { canvas, stage, failed } = useStage(item, studio.graphics.level);
     const [patch, select] = useState<Patch>();
     const drag = useRef<Drag | undefined>(undefined);
@@ -44,58 +44,16 @@ export function usePatch({ studio, item }: ShapeDialogProps, minimum: number, di
         rotate(directional ? -.24 : 0);
         aim(undefined);
     }, [directional]);
-    function keyboard(e: React.KeyboardEvent<HTMLCanvasElement>) {
-        const dx = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft');
-        const dy = Number(e.key === 'ArrowDown') - Number(e.key === 'ArrowUp');
-        if ((!dx && !dy) || drag.current) {
-            return;
-        }
-        e.preventDefault();
-        if (view) {
-            turn({ yaw: orientation.yaw + dx * .25, pitch: orientation.pitch - dy * .25 });
-            return;
-        }
-        const rect = e.currentTarget.getBoundingClientRect();
-        if (directional && e.shiftKey) {
-            const step = Math.min(rect.width, rect.height) / 36;
-            const from = cursor ?? patch ?? { x: rect.width / 2, y: rect.height / 2 };
-            const x = Math.min(rect.width, Math.max(0, from.x + dx * step));
-            const y = Math.min(rect.height, Math.max(0, from.y + dy * step));
-            aim({ x, y });
-            select(pick(x, y, rect));
-            return;
-        }
-        if (dx && !directional) {
-            rotate(angle.current + dx * .25);
-            select(undefined);
-            return;
-        }
-        const target = patch ?? (cursor ? pick(cursor.x, cursor.y, rect) : firstSurface(rect));
-        if (target && dx) {
-            select({ ...target, sideways: Math.max(-6, Math.min(6, target.sideways + dx)) });
-        }
-        else if (target) {
-            select({
-                ...target,
-                amount: Math.max(minimum, Math.min(4, target.amount - dy))
-            });
-        }
-    }
-    function firstSurface(rect: DOMRect) {
-        // An arch or a pair of legs can leave the centre ray empty. Only auto-aim the first keyboard edit.
-        const x = rect.width / 2;
-        const y = rect.height / 2;
-        const centre = pick(x, y, rect);
-        if (centre) {
-            return centre;
-        }
-        for (const fraction of [.05, .12, .22, .32]) {
-            const offset = fraction * Math.min(rect.width, rect.height);
-            const nearby = pick(x, y - offset, rect) ?? pick(x - offset, y, rect) ?? pick(x + offset, y, rect) ??
-                pick(x, y + offset, rect);
-            if (nearby) {
-                return nearby;
+    function interrupt() {
+        if (drag.current) {
+            if (view) {
+                turn({ yaw: drag.current.angle, pitch: drag.current.pitch });
             }
+            else {
+                rotate(drag.current.angle);
+            }
+            select(drag.current.previous);
+            drag.current = undefined;
         }
     }
     function pick(x: number, y: number, rect: DOMRect): Patch | undefined {
@@ -124,9 +82,70 @@ export function usePatch({ studio, item }: ShapeDialogProps, minimum: number, di
         patch,
         select,
         drag,
-        keyboard,
+        interrupt,
         angle,
         rotate,
         pick
     };
+}
+
+function firstSurface(rect: DOMRect, pick: ReturnType<typeof usePatchState>['pick']) {
+    // An arch or a pair of legs can leave the centre ray empty. Only auto-aim the first keyboard edit.
+    const x = rect.width / 2;
+    const y = rect.height / 2;
+    const centre = pick(x, y, rect);
+    if (centre) {
+        return centre;
+    }
+    for (const fraction of [.05, .12, .22, .32]) {
+        const offset = fraction * Math.min(rect.width, rect.height);
+        const nearby = pick(x, y - offset, rect) ?? pick(x - offset, y, rect) ?? pick(x + offset, y, rect) ??
+            pick(x, y + offset, rect);
+        if (nearby) {
+            return nearby;
+        }
+    }
+}
+
+export function usePatch(props: ShapeDialogProps, minimum: number, directional: boolean) {
+    const state = usePatchState(props, directional);
+    const { drag, view, turn, orientation, cursor, patch, aim, select, pick, rotate, angle } = state;
+    function keyboard(e: React.KeyboardEvent<HTMLCanvasElement>) {
+        const dx = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft');
+        const dy = Number(e.key === 'ArrowDown') - Number(e.key === 'ArrowUp');
+        if ((!dx && !dy) || drag.current) {
+            return;
+        }
+        e.preventDefault();
+        if (view) {
+            turn({ yaw: orientation.yaw + dx * .25, pitch: orientation.pitch - dy * .25 });
+            return;
+        }
+        const rect = e.currentTarget.getBoundingClientRect();
+        if (directional && e.shiftKey) {
+            const step = Math.min(rect.width, rect.height) / 36;
+            const from = cursor ?? patch ?? { x: rect.width / 2, y: rect.height / 2 };
+            const x = Math.min(rect.width, Math.max(0, from.x + dx * step));
+            const y = Math.min(rect.height, Math.max(0, from.y + dy * step));
+            aim({ x, y });
+            select(pick(x, y, rect));
+            return;
+        }
+        if (dx && !directional) {
+            rotate(angle.current + dx * .25);
+            select(undefined);
+            return;
+        }
+        const target = patch ?? (cursor ? pick(cursor.x, cursor.y, rect) : firstSurface(rect, pick));
+        if (target && dx) {
+            select({ ...target, sideways: Math.max(-6, Math.min(6, target.sideways + dx)) });
+        }
+        else if (target) {
+            select({
+                ...target,
+                amount: Math.max(minimum, Math.min(4, target.amount - dy))
+            });
+        }
+    }
+    return { ...state, keyboard };
 }

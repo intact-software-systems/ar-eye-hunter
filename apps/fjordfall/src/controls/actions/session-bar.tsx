@@ -148,12 +148,7 @@ interface PlayControlsProps {
 export function PlayControls({ studio, reset, input }: PlayControlsProps) {
     const trial = studio.snapshot().testing;
     if (trial?.label === 'machine') {
-        return (
-            <>
-                <button className="primary" onClick={() => studio.finishTest(false)}>Edit world</button>
-                <button onClick={reset}>Restart</button>
-            </>
-        );
+        return <MachineTrial studio={studio} reset={reset} />;
     }
     if (trial?.kind === 'object') {
         return (
@@ -204,6 +199,15 @@ export function PlayControls({ studio, reset, input }: PlayControlsProps) {
                     <RotateCcw />
                 </button>
             )}
+        </>
+    );
+}
+
+function MachineTrial({ studio, reset }: Pick<PlayControlsProps, 'studio' | 'reset'>) {
+    return (
+        <>
+            <button className="primary" onClick={() => studio.finishTest(false)}>Edit world</button>
+            <button onClick={reset}>Restart</button>
         </>
     );
 }

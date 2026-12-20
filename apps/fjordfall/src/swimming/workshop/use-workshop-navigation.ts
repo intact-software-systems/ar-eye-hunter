@@ -25,15 +25,8 @@ export function useWorkshopNavigation(
     const [recipes, showRecipes] = useState(false);
     const [step, setStep] = useState(resume ? 3 : 0);
     const [area, chooseArea] = useState<FjordWorld>();
-    const [destination, setDestination] = useState<Destination>(resume?.destination ?? 'Archipelago');
-    const [drawingLoop, setDrawingLoop] = useState(!!resume?.route.length);
-    const routes = useSwimRoutes(destination, resume);
-    function choose(name: Destination) {
-        setDrawingLoop(routes.has(name));
-        setDestination(name);
-        chooseArea(undefined);
-        setStep(3);
-    }
+    const navigation = useDestination(resume, setStep, chooseArea);
+    const { destination, routes, setDestination } = navigation;
     function back() {
         if (finEdit && !editing) {
             editFin(undefined);
@@ -69,10 +62,10 @@ export function useWorkshopNavigation(
         area,
         chooseArea,
         destination,
-        drawingLoop,
-        setDrawingLoop,
+        drawingLoop: navigation.drawingLoop,
+        setDrawingLoop: navigation.setDrawingLoop,
         routes,
-        choose,
+        choose: navigation.choose,
         back
     };
 }
@@ -107,4 +100,21 @@ function useSwimRoutes(destination: Destination, resume: SwimReturn | undefined)
             save(name, { placements, loops });
         }
     };
+}
+
+function useDestination(
+    resume: SwimReturn | undefined,
+    setStep: (step: number) => void,
+    chooseArea: (area: FjordWorld | undefined) => void
+) {
+    const [destination, setDestination] = useState<Destination>(resume?.destination ?? 'Archipelago');
+    const [drawingLoop, setDrawingLoop] = useState(!!resume?.route.length);
+    const routes = useSwimRoutes(destination, resume);
+    function choose(name: Destination) {
+        setDrawingLoop(routes.has(name));
+        setDestination(name);
+        chooseArea(undefined);
+        setStep(3);
+    }
+    return { destination, drawingLoop, setDrawingLoop, routes, setDestination, choose };
 }

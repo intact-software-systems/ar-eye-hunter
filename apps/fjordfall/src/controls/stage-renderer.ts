@@ -101,11 +101,7 @@ interface StageModels {
 
 function startStage(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, { pivots, level }: StageModels) {
     const pivot = pivots[0];
-    const scene = new THREE.Scene();
-    const sun = new THREE.DirectionalLight(0xfff6da, 2.3);
-    sun.position.set(-3, 6, 4);
-    const ambient = new THREE.HemisphereLight(0xeefaff, 0xcbc0bc, 1.95);
-    scene.add(...pivots, sun, ambient);
+    const { scene, sun, ambient } = createStageScene(pivots);
     let paint: ReturnType<typeof paintFrame> | undefined;
 
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 10);
@@ -221,4 +217,19 @@ function frameStage(
     camera.top = camera.right / aspect;
     camera.bottom = -camera.top;
     camera.updateProjectionMatrix();
+}
+
+interface StageScene {
+    readonly scene: THREE.Scene;
+    readonly sun: THREE.DirectionalLight;
+    readonly ambient: THREE.HemisphereLight;
+}
+
+function createStageScene(pivots: THREE.Group[]): StageScene {
+    const scene = new THREE.Scene();
+    const sun = new THREE.DirectionalLight(0xfff6da, 2.3);
+    sun.position.set(-3, 6, 4);
+    const ambient = new THREE.HemisphereLight(0xeefaff, 0xcbc0bc, 1.95);
+    scene.add(...pivots, sun, ambient);
+    return { scene, sun, ambient };
 }

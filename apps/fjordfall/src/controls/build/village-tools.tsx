@@ -76,15 +76,7 @@ export function VillageTools({ studio, remember, close, ready }: Tools) {
             {crossing.route && !world.objects.some((item) => item.id === 'port-lever') &&
                 (
                     <button
-                        onClick={() => {
-                            const next = openForBusiness(world);
-                            if (next) {
-                                keep(next);
-                            }
-                            else {
-                                message('Clear the workshop road and check the harbour light.');
-                            }
-                        }}
+                        onClick={() => openMarket({ world, keep, message })}
                     >
                         Add café, cart and harbour switch
                     </button>
@@ -104,25 +96,10 @@ interface Jobs {
     readonly keep: (next: FjordWorld | undefined) => void;
     readonly message: (text: string) => void;
 }
-function VillageJobs({ world, keep, message }: Jobs) {
+function VillageJobs(jobs: Jobs) {
+    const { world, message } = jobs;
     const [choice, choose] = useState('');
     const selected = world.objects.find((item) => item.id === choice);
-    function changeJob(item: WorldObject, role: typeof villageUses[number]) {
-        if (role === 'Light' && item.abilities?.enabled.includes('Light up')) {
-            message('This drawing already lights up. Its own light stays when you change jobs.');
-            return;
-        }
-        if (role === 'Shelter' && item.height) {
-            message('Start with a drawing on the ground to raise a shelter.');
-            return;
-        }
-        const next = assignUse(item, role);
-        if (role === 'Seat' && !seatFits(next, .45)) {
-            message('Give Pip a level seat at least five blocks wide and deep.');
-            return;
-        }
-        keep(role === 'Crossing' ? tryDeck(world, item) : replaceObject(world, next));
-    }
     return (
         <>
             <select
@@ -151,7 +128,7 @@ function VillageJobs({ world, keep, message }: Jobs) {
                         <button
                             key={role}
                             disabled={selected.villageUse === role}
-                            onClick={() => changeJob(selected, role)}
+                            onClick={() => changeJob(jobs, selected, role)}
                         >
                             {role === 'None'
                                 ? 'Remove job'
@@ -164,4 +141,31 @@ function VillageJobs({ world, keep, message }: Jobs) {
             )}
         </>
     );
+}
+
+function changeJob({ world, keep, message }: Jobs, item: WorldObject, role: typeof villageUses[number]) {
+    if (role === 'Light' && item.abilities?.enabled.includes('Light up')) {
+        message('This drawing already lights up. Its own light stays when you change jobs.');
+        return;
+    }
+    if (role === 'Shelter' && item.height) {
+        message('Start with a drawing on the ground to raise a shelter.');
+        return;
+    }
+    const next = assignUse(item, role);
+    if (role === 'Seat' && !seatFits(next, .45)) {
+        message('Give Pip a level seat at least five blocks wide and deep.');
+        return;
+    }
+    keep(role === 'Crossing' ? tryDeck(world, item) : replaceObject(world, next));
+}
+
+function openMarket({ world, keep, message }: Jobs) {
+    const next = openForBusiness(world);
+    if (next) {
+        keep(next);
+    }
+    else {
+        message('Clear the workshop road and check the harbour light.');
+    }
 }

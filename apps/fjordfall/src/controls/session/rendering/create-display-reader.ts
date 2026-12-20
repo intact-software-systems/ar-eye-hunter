@@ -49,8 +49,7 @@ export function createDisplayReader(playback: Playback) {
             item
         ) => [item.id, item.light])
     );
-    let lightUntil = 0;
-    let glow: string | undefined;
+    const holdGlow = createLightAfterglow();
     return function readDisplay (snapshot: DisplayFrame) {
         const { frame, now, focus } = snapshot;
         const display = computeDisplay(snapshot, world, colours);
@@ -75,14 +74,7 @@ export function createDisplayReader(playback: Playback) {
                 display.factory = sandbox.factory?.nearby(sandbox.walkingView());
             }
         }
-        if (display.lit) {
-            lightUntil = now + 550;
-            glow = display.glow;
-        }
-        else if (now < lightUntil) {
-            display.lit = true;
-            display.glow = glow;
-        }
+        holdGlow(display, now);
         display.focus = focus;
         display.nearResident = session.scene.nearResident;
         if (playback.filming && !playback.motion?.matches) {
@@ -113,4 +105,19 @@ function updateDirections(frame: PlayFrame, { session, sandbox, play }: Playback
     if (!play && input.navigation.target) {
         return input.navigation.update(frame, undefined, undefined);
     }
+}
+
+function createLightAfterglow() {
+    let lightUntil = 0;
+    let glow: string | undefined;
+    return function holdGlow (display: ReturnType<typeof computeDisplay>, now: number) {
+        if (display.lit) {
+            lightUntil = now + 550;
+            glow = display.glow;
+        }
+        else if (now < lightUntil) {
+            display.lit = true;
+            display.glow = glow;
+        }
+    };
 }

@@ -45,7 +45,7 @@ interface ViewProps {
 }
 export function TouchView({ editor, preview, level, gesture, mirror }: ViewProps) {
     const { canvas, patch, cursor, directional, down, move, release, interrupt, keyboard, angle } = editor;
-    const amount = patch?.amount ?? 0;
+
     return (
         <div className="touch-view">
             <canvas
@@ -79,23 +79,37 @@ export function TouchView({ editor, preview, level, gesture, mirror }: ViewProps
                 <span role="img" aria-label="Mirror axis" className="mirror-axis" />
             )}
             {!editor.view && patch && (
-                <output
-                    aria-hidden="true"
-                    style={{
-                        left: 'calc(' + patch.left + '% + ' + (patch.left < 28 ? 54 : -54) + 'px)',
-                        top: 'clamp(18px,' + patch.top + '%,100% - 18px)'
-                    }}
-                >
-                    {directional
-                        ? patch.sideways + ' / ' + amount
-                        : gesture === 'Scarf'
-                        ? 1 + Math.max(0, amount)
-                        : amount > 0
-                        ? '+' + amount
-                        : amount}
-                </output>
+                <PatchMarker patch={patch} directional={directional} gesture={gesture} preview={preview} />
             )}
-            {!editor.view && patch && (gesture !== 'Recess' || !preview) && (
+        </div>
+    );
+}
+
+function PatchMarker(
+    { patch, directional, gesture, preview }: Pick<ViewProps, 'gesture' | 'preview'> & {
+        readonly patch: NonNullable<ViewProps['editor']['patch']>;
+        readonly directional: boolean;
+    }
+) {
+    const { amount } = patch;
+    return (
+        <>
+            <output
+                aria-hidden="true"
+                style={{
+                    left: 'calc(' + patch.left + '% + ' + (patch.left < 28 ? 54 : -54) + 'px)',
+                    top: 'clamp(18px,' + patch.top + '%,100% - 18px)'
+                }}
+            >
+                {directional
+                    ? patch.sideways + ' / ' + amount
+                    : gesture === 'Scarf'
+                    ? 1 + Math.max(0, amount)
+                    : amount > 0
+                    ? '+' + amount
+                    : amount}
+            </output>
+            {(gesture !== 'Recess' || !preview) && (
                 <i
                     style={{
                         left: patch.left + '%',
@@ -104,6 +118,6 @@ export function TouchView({ editor, preview, level, gesture, mirror }: ViewProps
                     }}
                 />
             )}
-        </div>
+        </>
     );
 }

@@ -187,13 +187,7 @@ function DrawingChoice({ studio, name, close, propose, drawing, draw }: ChoicePr
                         sketch={drawing}
                         change={draw}
                         next={() => tryDrawing(drawing)}
-                        label={name === 'Pip'
-                            ? (
-                                <>
-                                    <ResidentPortrait name={name} /> Try the eyes
-                                </>
-                            )
-                            : 'Try the trick'}
+                        label={<TrickLabel name={name} />}
                     />
                 )
                 : (
@@ -232,4 +226,14 @@ function DrawingChoice({ studio, name, close, propose, drawing, draw }: ChoicePr
                 )}
         </>
     );
+}
+
+function TrickLabel({ name }: Pick<ChoiceProps, 'name'>) {
+    return name === 'Pip'
+        ? (
+            <>
+                <ResidentPortrait name={name} /> Try the eyes
+            </>
+        )
+        : 'Try the trick';
 }

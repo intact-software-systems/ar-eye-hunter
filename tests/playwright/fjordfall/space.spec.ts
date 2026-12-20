@@ -3,6 +3,7 @@ import {
     test,
     type Page
 } from '@playwright/test';
+
 import {
     button,
     picture,
@@ -65,7 +66,7 @@ test('draw a curved handle into depth offline', async ({ page, context, hasTouch
     await expect(dialog.getByRole('status')).toContainText('6 new blocks');
     await picture(page, 'taper');
     await button(page, 'Cancel').click();
-    await expect(button(page, 'Undo')).toBeDisabled();
+    await expect(page.getByLabel('Undo', { exact: true })).toBeDisabled();
     await open.click();
     await picture(page, 'anchor');
     const box = (await anchor.boundingBox())!;
@@ -134,7 +135,7 @@ test('draw a curved handle into depth offline', async ({ page, context, hasTouch
     await expect(apply).toBeInViewport({ ratio: 1 });
     await apply.click();
     await button(page, 'Undo').click();
-    await expect(button(page, 'Undo')).toBeDisabled();
+    await expect(page.getByLabel('Undo', { exact: true })).toBeDisabled();
     await button(page, 'Redo').click();
     await button(page, 'Hide tools').click();
     await views(page, 'after');
@@ -209,5 +210,5 @@ test('turn a new stroke and deepen it without drawing again', async ({ page }) =
     await button(page, 'Closer in').click();
     await expect(status).toContainText('Out to 8');
     await button(page, 'Cancel').click();
-    await expect(button(page, 'Undo')).toBeDisabled();
+    await expect(page.getByLabel('Undo', { exact: true })).toBeDisabled();
 });

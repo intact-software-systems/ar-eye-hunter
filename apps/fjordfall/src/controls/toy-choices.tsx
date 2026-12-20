@@ -7,11 +7,11 @@ interface ToyProps extends OutlineProps {
     readonly polish: NonNullable<OutlinePreview['polish']>;
 }
 
+const flatLabels = { Sculpt: 'Tapered', Plush: 'Round', Blocky: 'My original' };
+
 export function ToyChoices({ studio, preview, polish }: ToyProps) {
     const { choices, shape, after } = polish;
-    const labels = polish.flatPaint
-        ? { Sculpt: 'Tapered', Plush: 'Round', Blocky: 'My original' }
-        : undefined;
+    const labels = polish.flatPaint ? flatLabels : undefined;
     const before = after.sketch !== preview.model.sketch;
     return (
         <aside className="inspector workshop-panel outline-tools" aria-label="Polish preview">

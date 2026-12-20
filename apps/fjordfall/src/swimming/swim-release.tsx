@@ -36,16 +36,6 @@ export function SwimRelease(
             }
         });
     }
-    const path = (
-        <SwimPath
-            editing={drawingLoop}
-            setEditing={setDrawingLoop}
-            fish={fish}
-            route={routes.route}
-            change={(points) => routes.change(points, history)}
-            undo={routes.undo}
-        />
-    );
     return (
         <>
             <div className="water-tools">
@@ -55,21 +45,7 @@ export function SwimRelease(
                     change={(positions) => routes.move(destination, positions)}
                     chooseArea={typeof destination === 'string' ? undefined : () => chooseArea(destination)}
                 />
-                {drawingLoop ? path : (
-                    <div className="dive-actions">
-                        {!routes.route.length && (
-                            <button
-                                onClick={() => {
-                                    routes.change([{ x: fish.x, z: fish.z, depth: .32 }], history);
-                                    setDrawingLoop(true);
-                                }}
-                            >
-                                Try a dive
-                            </button>
-                        )}
-                        {path}
-                    </div>
-                )}
+                <DiveTools trial={trial} drawingLoop={drawingLoop} setDrawingLoop={setDrawingLoop} routes={routes} />
                 <span>Preview · {world.name} · {fish.swim.mode}</span>
                 <small>
                     Keep here to steer, release to watch from shore or place to edit. Your original stays in{' '}
@@ -93,5 +69,38 @@ export function SwimRelease(
                 </button>
             </div>
         </>
+    );
+}
+
+function DiveTools(
+    { trial, drawingLoop, setDrawingLoop, routes }:
+        & Pick<SwimReleaseProps, 'drawingLoop' | 'setDrawingLoop' | 'routes'>
+        & { readonly trial: NonNullable<SwimReleaseProps['trial']>; }
+) {
+    const { fish, history } = trial;
+    const path = (
+        <SwimPath
+            editing={drawingLoop}
+            setEditing={setDrawingLoop}
+            fish={fish}
+            route={routes.route}
+            change={(points) => routes.change(points, history)}
+            undo={routes.undo}
+        />
+    );
+    return drawingLoop ? path : (
+        <div className="dive-actions">
+            {!routes.route.length && (
+                <button
+                    onClick={() => {
+                        routes.change([{ x: fish.x, z: fish.z, depth: .32 }], history);
+                        setDrawingLoop(true);
+                    }}
+                >
+                    Try a dive
+                </button>
+            )}
+            {path}
+        </div>
     );
 }

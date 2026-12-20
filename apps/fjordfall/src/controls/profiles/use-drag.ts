@@ -5,19 +5,7 @@ import type { ShapeDialogProps } from './use-shape-preview.ts';
 
 export function useDrag(props: ShapeDialogProps, minimum: number, directional: boolean) {
     const editor = usePatch(props, minimum, directional);
-    const { patch, select, drag, angle, rotate, pick } = editor;
-    function interrupt() {
-        if (drag.current) {
-            if (editor.view) {
-                editor.turn({ yaw: drag.current.angle, pitch: drag.current.pitch });
-            }
-            else {
-                rotate(drag.current.angle);
-            }
-            select(drag.current.previous);
-            drag.current = undefined;
-        }
-    }
+    const { patch, select, drag, angle, rotate, pick, interrupt } = editor;
     function down(e: PointerEvent<HTMLCanvasElement>) {
         if (drag.current || !e.isPrimary) {
             interrupt();
@@ -71,5 +59,5 @@ export function useDrag(props: ShapeDialogProps, minimum: number, directional: b
             drag.current = undefined;
         }
     }
-    return { ...editor, down, move, release, interrupt };
+    return { ...editor, down, move, release };
 }

@@ -11,15 +11,9 @@ export function useDrawingPlane(props: ShapeDialogProps) {
     const { source, notice: error, report, apply } = useShapePreview(props, 'Draw in space');
     const [guide, set] = useState<SpaceGuide>();
     const [section, change] = useState<Section>('Line');
-    const [path, remember] = useState<readonly number[]>([]);
-    const [preview, show] = useState(item);
+    const { path, remember, preview, clear, update } = useStrokePreview(item, report);
     const drawing = useMemo(() => projectBlocks(item)[resolveDrawingSide(item.forward)], [item]);
 
-    function clear() {
-        remember([]);
-        show(item);
-        report('');
-    }
     function select(block: number, axis: SpaceGuide['axis']) {
         if (guide?.axis === axis) {
             return;
@@ -48,18 +42,7 @@ export function useDrawingPlane(props: ShapeDialogProps) {
             update(guide, path, next);
         }
     }
-    function update(plane: SpaceGuide, points: readonly number[], shape: Section) {
-        const next = computeSpaceStroke(plane, points, shape);
-        show(typeof next === 'string' ? item : next);
-        report(typeof next === 'string' ? next : '');
-    }
-    const anchor = guide ? guide.anchor % MAX_DEPTH : 0;
-    const maxDepth = path.reduce((max, p) => Math.max(max, p % MAX_DEPTH), anchor);
-    function shiftDepth(step: number) {
-        // Keep contact points and the open space inside a handle. Move the furthest contour only.
-        const shifted = path.map((point) => point % MAX_DEPTH === maxDepth ? point + step : point);
-        stroke(shifted);
-    }
+    const depth = createStrokeDepth(guide, path, stroke);
     return {
         drawing,
         guide,
@@ -72,8 +55,43 @@ export function useDrawingPlane(props: ShapeDialogProps) {
         select,
         section,
         choose,
-        anchor,
-        maxDepth,
-        shiftDepth
+        ...depth
     };
+}
+
+interface StrokeDepth {
+    readonly anchor: number;
+    readonly maxDepth: number;
+    readonly shiftDepth: (step: number) => void;
+}
+
+function createStrokeDepth(
+    guide: SpaceGuide | undefined,
+    path: readonly number[],
+    stroke: (points: number[]) => void
+): StrokeDepth {
+    const anchor = guide ? guide.anchor % MAX_DEPTH : 0;
+    const maxDepth = path.reduce((max, p) => Math.max(max, p % MAX_DEPTH), anchor);
+    function shiftDepth(step: number) {
+        // Keep contact points and the open space inside a handle. Move the furthest contour only.
+        const shifted = path.map((point) => point % MAX_DEPTH === maxDepth ? point + step : point);
+        stroke(shifted);
+    }
+    return { anchor, maxDepth, shiftDepth };
+}
+
+function useStrokePreview(item: ShapeDialogProps['item'], report: (issue: string) => void) {
+    const [path, remember] = useState<readonly number[]>([]);
+    const [preview, show] = useState(item);
+    function clear() {
+        remember([]);
+        show(item);
+        report('');
+    }
+    function update(plane: SpaceGuide, points: readonly number[], shape: Section) {
+        const next = computeSpaceStroke(plane, points, shape);
+        show(typeof next === 'string' ? item : next);
+        report(typeof next === 'string' ? next : '');
+    }
+    return { path, remember, preview, clear, update };
 }

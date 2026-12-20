@@ -11,7 +11,8 @@ import { useShapePreview, type ShapeDialogProps } from './use-shape-preview.ts';
 
 export function useTouchShape(props: ShapeDialogProps) {
     const { item, close } = props;
-    const { source, apply, notice } = useShapePreview(props, 'Shape by touch');
+    const preview = useShapePreview(props, 'Shape by touch');
+    const { apply, notice } = preview;
     const [settings, change] = useState<ShapeSettings>({
         gesture: 'Pull / push',
         scarfInk: 4,
@@ -24,19 +25,7 @@ export function useTouchShape(props: ShapeDialogProps) {
     const editor = useDrag(props, minimum, directional);
     const { failed, patch, select } = editor;
     const amount = patch?.amount ?? 0;
-    const result = useMemo(() => patch ? computeShapePatch(item, source, { ...settings, ...patch }) : item, [
-        patch,
-        source,
-        item,
-        settings
-    ]);
-    const inward = useMemo(() => {
-        if (!patch || patch.amount <= 0 || settings.gesture !== 'Pull / push' || typeof result !== 'string') {
-            return false;
-        }
-        const trial = computeShapePatch(item, source, { ...settings, ...patch, amount: -1 });
-        return typeof trial !== 'string' && trial !== item;
-    }, [item, source, patch, settings, result]);
+    const { result, inward } = usePatchResult(preview.source, editor, { item, settings });
     const next = typeof result === 'string' ? item : result;
     const base = next.sketch;
     function setOptions(next: ShapeSettings) {
@@ -75,4 +64,25 @@ export function useTouchShape(props: ShapeDialogProps) {
         recess,
         inward
     };
+}
+
+function usePatchResult(
+    source: ReturnType<typeof useShapePreview>['source'],
+    { patch }: ReturnType<typeof useDrag>,
+    { item, settings }: { item: ShapeDialogProps['item']; settings: ShapeSettings; }
+) {
+    const result = useMemo(() => patch ? computeShapePatch(item, source, { ...settings, ...patch }) : item, [
+        patch,
+        source,
+        item,
+        settings
+    ]);
+    const inward = useMemo(() => {
+        if (!patch || patch.amount <= 0 || settings.gesture !== 'Pull / push' || typeof result !== 'string') {
+            return false;
+        }
+        const trial = computeShapePatch(item, source, { ...settings, ...patch, amount: -1 });
+        return typeof trial !== 'string' && trial !== item;
+    }, [item, source, patch, settings, result]);
+    return { result, inward };
 }

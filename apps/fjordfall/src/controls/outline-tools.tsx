@@ -19,7 +19,7 @@ export interface OutlineProps {
 }
 
 export function OutlineTools({ studio, preview }: OutlineProps) {
-    const { choice, blocked, repair, joined, regions, previous } = preview;
+    const { choice, blocked, repair, regions, previous } = preview;
     const { draftSource } = studio.snapshot();
     const openings = useRef<HTMLDivElement>(null);
     const adjustable = !!draftSource && canAdjustOutlineDepth(draftSource);
@@ -39,16 +39,7 @@ export function OutlineTools({ studio, preview }: OutlineProps) {
     }
     return (
         <aside className="inspector workshop-panel outline-tools" aria-label="Shape preview">
-            <div className="row">
-                <button onClick={() => studio.outline('cancel')}>Cancel preview</button>
-                <Profiles studio={studio} preview={preview} />
-                {adjustable && canPolishPreview(preview) && (
-                    <button onClick={() => studio.outline('polish')}>Polish 3D</button>
-                )}
-                <button className="primary" disabled={!!blocked} onClick={() => studio.outline('accept')}>
-                    {joined ? 'Use joined shape' : 'Use shape'}
-                </button>
-            </div>
+            <ProfileActions studio={studio} preview={preview} adjustable={adjustable} />
             <div className="workshop-tools">
                 <strong role="status">
                     {blocked ? 'Preview copy · ' + blocked : 'Preview · Drag to turn your model'}
@@ -62,23 +53,7 @@ export function OutlineTools({ studio, preview }: OutlineProps) {
                 {adjustable && canPolishPreview(preview) && (
                     <button onClick={() => studio.outline('try shapes')}>Try shapes</button>
                 )}
-                {choice.profile === 'Soft' && adjustable && (
-                    <DepthSlider
-                        label="Depth limit"
-                        current={preview.model.sketch.depth}
-                        resize={(depth) => studio.outline({ depth })}
-                    />
-                )}
-                {repair && (
-                    <button aria-pressed={joined} onClick={() => studio.outline('join')}>
-                        {joined ? 'Leave gaps open' : 'Preview join'} · {repair.gaps.length}{' '}
-                        {repair.gaps.length === 1 ? 'gap' : 'gaps'}
-                    </button>
-                )}
-                {choice.profile === 'Blocky' && <small>Original depth with no added fill.</small>}
-                {choice.profile === 'Hollow' && (
-                    <small>The gold line marks the enlarged slice. The shell is empty inside.</small>
-                )}
+                <DepthOptions studio={studio} preview={preview} adjustable={adjustable} />
                 {(regions.length > 0 || repair) && (
                     <div ref={openings}>
                         <RegionMap studio={studio} preview={preview} />
@@ -244,5 +219,49 @@ function RegionControls({ studio, preview, region, select }: RegionProps) {
                 </select>
             </label>
         </div>
+    );
+}
+
+function ProfileActions({ studio, preview, adjustable }: OutlineProps & { readonly adjustable: boolean; }) {
+    const { blocked, joined } = preview;
+    return (
+        <div className="row">
+            <button onClick={() => studio.outline('cancel')}>Cancel preview</button>
+            <Profiles studio={studio} preview={preview} />
+            {adjustable && canPolishPreview(preview) && (
+                <button onClick={() => studio.outline('polish')}>Polish 3D</button>
+            )}
+            <button className="primary" disabled={!!blocked} onClick={() => studio.outline('accept')}>
+                {joined ? 'Use joined shape' : 'Use shape'}
+            </button>
+        </div>
+    );
+}
+
+function DepthOptions({ studio, preview, adjustable }: OutlineProps & { readonly adjustable: boolean; }) {
+    const { choice, repair, joined } = preview;
+    return (
+        <>
+            {choice.profile === 'Soft' && adjustable && (
+                <DepthSlider
+                    label="Depth limit"
+                    current={preview.model.sketch.depth}
+                    resize={(depth) => studio.outline({ depth })}
+                />
+            )}
+            {repair && (
+                <button
+                    aria-pressed={joined}
+                    onClick={() => studio.outline('join')}
+                >
+                    {joined ? 'Leave gaps open' : 'Preview join'} · {repair.gaps.length}{' '}
+                    {repair.gaps.length === 1 ? 'gap' : 'gaps'}
+                </button>
+            )}
+            {choice.profile === 'Blocky' && <small>Original depth with no added fill.</small>}
+            {choice.profile === 'Hollow' && (
+                <small>The gold line marks the enlarged slice. The shell is empty inside.</small>
+            )}
+        </>
     );
 }

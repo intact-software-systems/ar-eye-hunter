@@ -32,9 +32,10 @@ dialog.reshape[open] {
     dialog.reshape[open] {
         display: grid;
         grid-template-columns: 224px minmax(0,1fr);
-        gap: 4px 8px;
-        padding: 6px;
+        gap: 2px 8px;
+        padding: 4px;
     }
+    .reshape-tools { row-gap: 2px; }
     .reshape > :not(.reshape-views) { grid-column: 1; }
     .reshape-views { grid-column: 2; grid-row: 1/6; align-self:center; }
 }
@@ -44,6 +45,7 @@ dialog.reshape[open] {
 .reshape-views:not([data-view=Both]) > div { width: min(100%, 46dvh); justify-self: center; aspect-ratio: 1; }
 .reshape-result[hidden] { display: none; }
 @media(orientation:landscape) and (max-height:600px) {
+    .reshape small { min-height:0; font-size:12px; }
     .reshape-title label span { display:none; }
     .reshape-views:not([data-view=Both]) > div { width: min(100%, 85dvh); }
 }
