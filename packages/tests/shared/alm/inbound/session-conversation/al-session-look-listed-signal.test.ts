@@ -11,6 +11,7 @@ import {
     ENGINE_TEST_TIMEOUT_MS,
     LIST_ROUND_MS,
     overrideAdmissionStore,
+    OWNED_BESIDE_ANOTHER_TAB,
     startPage,
     STORAGES,
     T0
@@ -51,6 +52,36 @@ describe('an idle session lane', { timeout: ENGINE_TEST_TIMEOUT_MS }, () => {
         await advanceEngineTo(LIST_ROUND_MS + IDLE_MS);
 
         expect(statedWhileListing).toEqual([0, 0]);
+        expect(toListedEvents(events)).toEqual([{ kind: 'conversations-listed', storeId: 'session-inbound/ws' }]);
+    });
+
+    it.each(STORAGES)('on %s, states it once though it lists every round beside another tab', async (storage) => {
+        const events: ALStorageEvent[] = [];
+        let lists = 0;
+        const stores = overrideAdmissionStore(
+            createInboundTestStores({
+                namespace: `listed-every-round-${storage}`,
+                storage,
+                observer: createPassThroughIndexedDbOperationObserver()
+            }),
+            {
+                listConversations: async (read, nowMs) => {
+                    lists += 1;
+                    return read(nowMs);
+                }
+            }
+        );
+        const storageHealth = new ALStorageHealth({ storeId: 'session-inbound', storage: (event) => events.push(event) });
+        await startPage({
+            name: `listed-every-round-${storage}`,
+            storage,
+            stores: { ...stores, storageHealth },
+            durableWorkOwnership: OWNED_BESIDE_ANOTHER_TAB
+        });
+
+        await advanceEngineTo(LIST_ROUND_MS + IDLE_MS);
+
+        expect(lists).toBeGreaterThanOrEqual(3);
         expect(toListedEvents(events)).toEqual([{ kind: 'conversations-listed', storeId: 'session-inbound/ws' }]);
     });
 });
