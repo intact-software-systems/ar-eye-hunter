@@ -6703,13 +6703,16 @@ option texts were the drafted options with their costs. The shortened wording sh
   bound (its part (b), `ALOutboundBatchExpedite`), and #1212 (the ordered room track cap). Nothing
   of them lands on `main`, and `main` keeps its sender as #1195 left it.
   - The ordered-delivery plan's slices, ruled by the maintainer in person the same day, relayed by
-    the analysis session. The maintainer: "I think we should do slice 3. regarding slice 6, Missing messages over websockets is a bit hypothetical right?" The analysis session answered that slice
+    the analysis session. The maintainer: "I think we should do slice 3. regarding slice 6, Missing
+    messages over websockets is a bit hypothetical right?" The analysis session answered that slice
     6 is largely hypothetical (a WebSocket loses and reorders nothing within a connection, the
     server's ordered inbound has no production sender, and it would add a write outside AppInbox),
     that slice 3 as scoped runs between pages over RTC, the path paused here, so it would be
     groundwork with no shipped caller, and asked whether to record "slice 3 stays open and is
     next, slice 6 is paused". The maintainer: "Yes." So slice 3 (one report, M3 and M8) stays open
-    and is the plan's next slice: designed first, its listed questions put to the maintainer before
+    and is the plan's next slice: designed first (which room a conversation belongs to, who confirms
+    a WS copy in a mixed fallback range, `hop` and `subtree` receipts, what a reload does to a report,
+    and what a relay's receipt row lives on), its listed questions put to the maintainer before
     any code; it changes the wire, so its design says what old and new pages do to each other; it
     runs between pages over RTC, a path with no shipped caller today. Slice 6 (the WS server) is
     paused.

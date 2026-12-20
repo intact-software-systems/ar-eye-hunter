@@ -250,8 +250,9 @@ Round 14 (D1120). O1 and O2 were first decided overnight under the maintainer's 
   Until #1214 fixes the resend order, what should the cell require over RTC?" Picked: "Leave the test as it is
   (Recommended)". Not picked: "Accept told skips over RTC"; "Accept skips now, restore in #1214". No assertion of the
   cell changes; "keep 64" (2026-12-19) stands. `buffered-track-drains` can be red in the RTC observation; #1214 is
-  paused (D1129). Why: after the cell's RTC hold is released the sender resends its held backlog out of sequence order, the
-  receiver gives an earlier sequence up while it still waits at the sender, and refuses the late copies as stale.
+  paused (D1129). Why: after the cell's RTC hold is released the sender resends its held backlog out of sequence
+  order, the receiver gives an earlier sequence up while it still waits at the sender, and refuses the late copies as
+  stale.
   Nothing is silent: each skip is told to the app. Measured, not promised: hosted run 50596648729 (job 156122129341,
   head `d5db4bb48a`) delivered 12 of 66; locally, the cell only, head `6132d3e757` failed 5 of 5 under a 6x CPU throttle
   and passed 5 of 5 unthrottled, and `main` passed 5 of 5 both ways. How often it fails hosted is not measured. The RTC
@@ -303,8 +304,8 @@ sender                           receiver
   silent:                           asks again; at its own limit skips 3, tells the app, delivers 4 5
 ```
 
-**What goes away** when its slice lands, with no migration (the WS server keeps its timer rows
-until slice 6): the page's `renew-gap` rows as the
+**What goes away** when its slice lands, with no migration (the WS server keeps its timer rows;
+slice 6, which would replace them, is paused, D1129): the page's `renew-gap` rows as the
 owner of a wait, with `heldStart`; the gap NACK and repair request pair; per-message ordered confirmations; the receipt
 retry count as a message's end.
 
@@ -559,7 +560,8 @@ Limits of task 5, stated:
 Notes for slice 3, from this work and its neighbours:
 
 - Whether a NACK for a position before the conversation's entry (`before-entry`) is answered.
-- #1199 adds diagnostics for the slow gap cell; its cause is read from hosted runs after it merges.
+- #1199 adds diagnostics for the slow gap cell; its cause is read from hosted runs after it merges. The fix of that
+  failure is paused (D1129).
 - #1200 puts the lost not-yet-in-sync retry schedule in one admission commit.
 - A failed local RTC offer is never renegotiated (three hosted occurrences in 354 runs); it belongs to no open slice.
 
@@ -589,7 +591,8 @@ hop order, or evidence that a server-sent track is harmed; section 6's questions
   RTC. Designed first: which room a conversation belongs to, who confirms a WS copy in a mixed `rtc-with-ws-fallback`
   range, `hop` and `subtree` receipts, what a reload does to a report, and what a relay's receipt row then lives on.
   Open, and the next slice (D1129). Its questions in section 6 (item 1: how late a sender may learn of a normal
-  delivery, and what it sees for a message the receiver skipped) go to the maintainer before any code. It changes the
+  delivery, and what it sees for a message the receiver skipped; and item 4's part for slice 3, any server part of
+  it) go to the maintainer before any code. It changes the
   wire, so the design says what old and new pages do to each other. It runs between pages over RTC, a path with no
   shipped caller today.
 - **Slice 4: the sender keeps, repairs and says (M4 to M6), with one outstanding resend per message and recipient.**
@@ -648,7 +651,8 @@ them; and `plans/active/alm-v1-production-readiness.md` records the result. Then
 ## 9. Risks
 
 - Slice 2 replaces the code where most of the 45 faults were found. The carried tests and breaks are the gate.
-- Slice 3 changes the wire. Old and new pages do not mix: the old control is refused, as earlier versions were.
+- Slice 3 changes the wire; its design says what old and new pages do to each other (proposal: they do not mix, and
+  the old control is refused, as earlier versions were).
 - Keeping messages to their lifetime costs at most 60 a conversation at 2 a second and 30 s, which are stored today; the
   cost is in serving them, which is why slice 4 (paused, D1129) would bring the single outstanding resend.
 - A silent stop in a sleeping page is shown in the model only, not yet in a browser.
