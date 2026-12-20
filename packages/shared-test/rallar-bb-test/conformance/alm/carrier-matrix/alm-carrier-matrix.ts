@@ -333,6 +333,13 @@ const ORDERED_TRACK_PAST_ITS_RATE = {
     proofs: [{ kind: 'lane-cell', scenarioKey: 'ordered-track-rate' }]
 } as const satisfies AlmCarrierMatrixCell;
 
+/** D1127: each browser page bounds the ordered room tracks it holds, whichever carrier it sends on. */
+const ORDERED_ROOM_TRACKS_PAST_THEIR_BOUND = {
+    kind: 'stated',
+    outcome: { kind: 'refused', by: 'origin', reason: 'capacity' },
+    proofs: [{ kind: 'lane-cell', scenarioKey: 'capacity-room-tracks' }]
+} as const satisfies AlmCarrierMatrixCell;
+
 const BROWSER_TOPIC_POLICY_DISPATCH_TEST =
     'packages/tests/shared-web/messages/publication/browser-topic-policy-dispatch.test.ts';
 
@@ -1347,6 +1354,15 @@ export const ALM_CARRIER_MATRIX = {
             ws: ORDERED_TRACK_PAST_ITS_RATE,
             rtc: ORDERED_TRACK_PAST_ITS_RATE,
             'rtc-with-ws-fallback': ORDERED_TRACK_PAST_ITS_RATE
+        }
+    },
+    'ordered-room-tracks-past-their-bound': {
+        statement:
+            'An ordered room send that would open one room track past its page\'s bound is refused at the call: it ends `rejected`, limit `room-tracks`, before any carrier attempt, so no carrier, WS included, carries it; a send on a track the page holds passes.',
+        cells: {
+            ws: ORDERED_ROOM_TRACKS_PAST_THEIR_BOUND,
+            rtc: ORDERED_ROOM_TRACKS_PAST_THEIR_BOUND,
+            'rtc-with-ws-fallback': ORDERED_ROOM_TRACKS_PAST_THEIR_BOUND
         }
     },
     'granted-topic-send-without-grant-row': {

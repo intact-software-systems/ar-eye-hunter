@@ -30,8 +30,9 @@ import {
 
 import { toConformanceInput } from './alm-conformance-test-input.ts';
 import { toFaultInjectShape } from './to-fault-inject-shape.ts';
+import { toOrderedRoomSendKeys } from './to-ordered-room-send-keys.ts';
 
-const VOLATILE_BOUND_KEYS = ['capacity', 'capacity-age', 'capacity-tracks'];
+const VOLATILE_BOUND_KEYS = ['capacity', 'capacity-age', 'capacity-tracks', 'capacity-room-tracks'];
 const ADDRESSED_KEYS = [
     'ws-unicast-receipt',
     'room-less-unicast-receipt',
@@ -43,7 +44,7 @@ const ADDRESSED_KEYS_BY_CARRIER: Readonly<Record<AlmConformanceCarrier, readonly
     // An RTC peer send names its room, so a send outside one is refused at the call on both RTC strategies.
     ws: ['ws-unicast-receipt', 'room-less-unicast-receipt', 'server-command', ...VOLATILE_BOUND_KEYS],
     // An RTC page cannot author the ordered world broadcast that capacity-tracks fills the track bound with (D641).
-    rtc: ['ws-unicast-receipt', 'capacity', 'capacity-age'],
+    rtc: ['ws-unicast-receipt', 'capacity', 'capacity-age', 'capacity-room-tracks'],
     'rtc-with-ws-fallback': ['ws-unicast-receipt', 'unicast-fallback', 'server-command', ...VOLATILE_BOUND_KEYS]
 };
 const ADMITTED = 'state matches ^(accepted|queued|transport-accepted|acknowledged)$';
@@ -423,6 +424,83 @@ describe('the addressed-send family (C11)', () => {
             expect(bodyOf(scenario.receiver).map(shapeOf), carrier).toEqual(['received:3', 'received:4:absent', 'wait:diagnostic:absent']);
             // The two burst sends mint in commit order, so the receiver claims no order of their indexes.
             expect(bodyOf(scenario.receiver)[0], carrier).not.toHaveProperty('ascendingBy');
+        }
+    });
+
+    it('lowers the room track bound to 2, delivers two ordered room sends on two keys in order, refuses a third key capacity/room-tracks with no attempt, passes a held key at the bound, and restores it', () => {
+        for (const carrier of ALM_CONFORMANCE_CARRIERS) {
+            const scenario = scenarioOf(carrier, 'capacity-room-tracks');
+            const body = bodyOf(scenario.sender);
+
+            expect(body.map(shapeOf), carrier).toEqual([
+                ...['stats', 'assert'],
+                'close',
+                'rtc.connect',
+                ...['messages.send', 'messages.observe', 'assert'],
+                ...['messages.send', 'messages.observe', 'assert'],
+                ...['messages.send', 'messages.observe', 'assert', 'assert', 'assert', 'assert', 'assert', 'assert'],
+                ...['messages.send', 'messages.observe', 'assert'],
+                ...['stats', 'assert', 'assert'],
+                'close',
+                'rtc.connect'
+            ]);
+            expect(assertionsOf(scenario.sender), carrier).toEqual([
+                // No other cell of the family sends an ordered room send, so the page holds none whatever the order.
+                'rallar.alm.orderedTrackRate.roomTracksHeld equals 0',
+                // Each send waits for the one before it to be acknowledged, so the two arrive in their order.
+                'state equals acknowledged',
+                'state equals acknowledged',
+                ...REFUSED_AT_THE_BOUND('room-tracks').slice(0, 4),
+                // No carrier attempt and no hand-over: over rtc-with-ws-fallback no WS leg carries it either.
+                'carrierFallback exists false',
+                'failure.limit equals room-tracks',
+                // A key the page holds passes at the bound.
+                'state equals acknowledged',
+                'rallar.alm.orderedTrackRate.roomTracksHeld equals 2',
+                'rallar.alm.orderedTrackRate.roomTracks equals 2'
+            ]);
+            const connects = body.flatMap((command) => command.kind === 'rtc.connect' ? [command] : []);
+            // The rate keeps its shipped figures, which one or two sends a key never reach; the volatile limits too.
+            expect(connects.map((command) => command.rallar?.almOrderedTrackRate), carrier)
+                .toEqual([{ sendsPerSecond: 2, burst: 2, roomTracks: 2 }, undefined]);
+            expect(connects.map((command) => command.rallar?.almVolatileLimits), carrier).toEqual([undefined, undefined]);
+            expect(
+                body.filter(isRallarBlackBoxTestMessagesSendCommand)
+                    .map((send) => [send.scope, send.orderingKey, send.seq, send.reliability, send.ack, send.payload]),
+                carrier
+            ).toEqual([[1, 1], [2, 2], [3, 3], [4, 1]].map(([index, key]) => [
+                undefined,
+                `alm-${carrier}-capacity-room-tracks-${key}`,
+                undefined,
+                'at-least-once',
+                'receiver',
+                { marker: 'capacity-room-tracks', carrier, index }
+            ]));
+            const [arrivals, ...rest] = bodyOf(scenario.receiver);
+            expect([arrivals, ...rest].map(shapeOf), carrier).toEqual(['received:3', 'received:4:absent']);
+            // The receiver's window opens before the sender's reconnect, so it owns the reconnect's readiness and the
+            // three sends the sender waits out before its last one.
+            expect(arrivals, carrier).toMatchObject({
+                kind: 'messages.received',
+                count: 3,
+                ascendingBy: 'index',
+                windowMs: 87_000,
+                timeoutMs: 88_000
+            });
+        }
+    });
+
+    it('runs the room track bound in a family no other cell of which sends an ordered room send, so its figure holds in any order', () => {
+        for (const carrier of ALM_CONFORMANCE_CARRIERS) {
+            const others = createAlmConformanceRecipes({ ...toConformanceInput(carrier), laneFamilies: ['addressed'] })
+                .filter((scenario) => scenario.scenarioKey !== 'capacity-room-tracks');
+
+            expect(others.length, carrier).toBeGreaterThan(0);
+            for (const scenario of others) {
+                for (const recipe of [scenario.sender, scenario.receiver]) {
+                    expect([...toOrderedRoomSendKeys(recipe)], recipe.recipeId).toEqual([]);
+                }
+            }
         }
     });
 

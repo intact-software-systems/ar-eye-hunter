@@ -1329,10 +1329,10 @@ control and a plan that already drops are never marked. `planAdmission` charges 
 after planning and before it picks the lane ([`admitALOutboundOrderedTrackRate`](./admission/sequencing/admit-al-outbound-ordered-track-rate.ts)),
 so a direct carrier charge runs only in `enqueueIfAbsent` and `enqueueAllIfAbsent` without an explicit `dispatchPlan`. The ledger,
 [`ALOrderedTrackRate`](./admission/sequencing/al-ordered-track-rate.ts), is one per browser connect, in memory, shared
-by the session's WS and RTC outbounds. It holds a `RateLimiter` per track: the sender session, the room's `GroupRef`
-key or none for a world broadcast, and the ordering key (`toALOrderedTrackRateTrackId`). Its figures are
-`AL_ORDERED_TRACK_RATE_LIMITS` (2 sends a second, burst 2), or what the composition seam `readOrderedTrackRateLimits`
-returns. A refused send becomes the `capacity` drop on the memory lane, `capacityLimit: 'ordered-track-rate'`, with
+by the session's WS and RTC outbounds; the room tracks it holds are the page's (below). It holds a `RateLimiter`
+per track: the sender session, the room's `GroupRef` key or none for a world broadcast, and the ordering key
+(`toALOrderedTrackRateTrackId`). Its figures are `AL_ORDERED_TRACK_RATE_LIMITS` (2 sends a second, burst 2, and 256
+room tracks), or what the composition seam `readOrderedTrackRateLimits` returns. A refused send becomes the `capacity` drop on the memory lane, `capacityLimit: 'ordered-track-rate'`, with
 nothing to send: it commits nothing and takes no sequence, so the track's next send takes the position it would have,
 and a refused send that stated `seq` can be offered again at that `seq`. The ledger charges one `msgId` once: each
 track it holds remembers the newest `2 × burst` msgIds it charged, and the track is dropped once its bucket has
@@ -1345,6 +1345,27 @@ retryable. An ordered world broadcast that the volatile bound refuses after its 
 spent token: one token, refilled in 500 ms at the shipped figures, and a retry of the same `msgId` is free while its
 track is held. More generally, any send refused after its charge keeps the spent token, as a stated `seq` the
 head guard refuses `unsupported` does; a facade retry is a new `msgId` and is charged again.
+
+**The bound on room tracks (D1127).** Beside the rate, the ledger judges how many ordered room tracks the page holds:
+at most `roomTracks`, 256 in `AL_ORDERED_TRACK_RATE_LIMITS`, the figure of the WS server's sender gate. A charge names
+its room track only for a sequenced room send (`isALOutboundSequencedRoomSend`): its sequence track
+(`toALSequenceTrackKey`, the ordering key, the sender and the epoch, with no room, so one key sent to two rooms is one
+track) and the send's deadline. Both first-charge points derive the charge through `toALOrderedTrackRateCharge`, so
+the facade's offer and a carrier's first admission judge one send alike. Inside `charge`, after the `already-charged`
+short-circuits, the bound is judged first, then the rate; a held track always passes. A spend holds its room track
+until `roomTrackHoldMs` after it, or the send's deadline if later. The composition passes
+`computeALOutboundTrackHoldMs` of the page's normalized retention (`max(repositoryTtlMs, controlHistoryTtlMs)`, 1 h by
+default; [`ALStoreRetention.ts`](../ALStoreRetention.ts)), the same retention its stores keep their rows by, so a track
+is held as long as its head and sent-position rows (`computeMessageRowExpiryMs` keeps them at
+`max(deadline, now + repositoryTtlMs, now + controlHistoryTtlMs)` on the durable pair). A send that would open one more
+becomes the same `capacity` drop, `capacityLimit: 'room-tracks'`, with nothing to send and no sequence taken; the
+refusal carries the held count. A send the bound refuses spends no token, and a send the rate refuses takes no hold.
+The held tracks are a `LatestRepository` the page owns (`ALOrderedTrackRate.Input.heldRoomTracks`), handed to each
+connect's ledger, so a reconnect keeps the count; the buckets are the connect's. A reload or a second tab starts at
+none held. A hand-over, a resumed leg, a control, an unordered send and an ordered world broadcast are never counted.
+A send refused after its charge keeps its hold, as it keeps its token. `readReport` returns the figures and
+`roomTracksHeld`. The WS server keeps its own gate unchanged: it counts per proven peer id, world and peer ordered
+sends too, and refuses `overloaded`.
 
 **Sent positions (S4-R1, S4-R2).** The authority that finalizes a copy's audience records, per track and recipient,
 the last sequence it sent that recipient. A plan names those recipients in `recordsSentPositions` (the RTC origin at

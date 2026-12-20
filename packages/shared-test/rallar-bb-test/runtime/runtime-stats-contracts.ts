@@ -1,5 +1,6 @@
 import type { RallarEdgeOrderUsage } from '@shared-web/browser/messages/rallar-message-operations.ts';
 import type { ALInboundOrderingCounters } from '@shared/alm/inbound/admission/al-inbound-ordering-counters.ts';
+import type { ALOrderedTrackRateReport } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { ALCongestionCounters } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { ALOutboundCongestionEpisodes } from '@shared/alm/outbound/congestion/al-outbound-congestion-episodes.ts';
 import type { ALOutboundPublicationStageReport } from '@shared/alm/outbound/publication/al-outbound-publication-stage.ts';
@@ -23,8 +24,8 @@ import type { RallarBlackBoxEventHistory } from './event-history.ts';
  * `close`, summed; `repliesHeld` and `replyWaitsOpen`, the replies its retained deliveries hold and the reply
  * waits in flight; `publication`, its connect's publication stage report (D480); `ordering`, the ordering
  * positions its connect's arrivals stated, by status (S4ii-R6); `congestionEpisodes`, how long each message a
- * carrier of its connect deferred waited for it (D665); and `edgeOrder`, what the page's edge-ordered channels keep
- * and gave up.
+ * carrier of its connect deferred waited for it (D665); `edgeOrder`, what the page's edge-ordered channels keep
+ * and gave up; and `orderedTrackRate`, its connect's ordered track figures and the room tracks the page holds (D1127).
  */
 export interface RallarBlackBoxTestAlmUsage extends ALVolatileSessionReport {
     readonly orderingTracks: number;
@@ -35,6 +36,7 @@ export interface RallarBlackBoxTestAlmUsage extends ALVolatileSessionReport {
     readonly ordering: ALInboundOrderingCounters;
     readonly congestionEpisodes: ALOutboundCongestionEpisodes.Figures;
     readonly edgeOrder: RallarEdgeOrderUsage;
+    readonly orderedTrackRate: ALOrderedTrackRateReport;
 }
 
 export interface RallarBlackBoxIndexedDbStoreCensus {

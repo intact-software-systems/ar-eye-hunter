@@ -119,7 +119,7 @@ const REPLY_THREE_AGENT_KEYS_BY_CARRIER = {
 } as const;
 
 /** The volatile-bound cells run in the addressed family on every carrier, under the full tag only. */
-const VOLATILE_BOUND_KEYS = ['capacity', 'capacity-age', 'capacity-tracks'] as const;
+const VOLATILE_BOUND_KEYS = ['capacity', 'capacity-age', 'capacity-tracks', 'capacity-room-tracks'] as const;
 
 /** The audiences run on every carrier, on the sender's principal twice and another principal once. */
 const AUDIENCE_KEYS = ['principal-delivery', 'fixed-list-delivery', 'edge-order-audiences', 'world-routing'] as const;
@@ -371,6 +371,7 @@ const SCENARIO_KEYS_BY_CARRIER = {
         'capacity',
         'capacity-age',
         'capacity-tracks',
+        'capacity-room-tracks',
         'ordered-track-rate',
         ...REPLY_ADDRESSED_KEYS_BY_CARRIER.ws,
         'paced-latest',
@@ -416,6 +417,7 @@ const SCENARIO_KEYS_BY_CARRIER = {
         'server-command-refused-at-call',
         'capacity',
         'capacity-age',
+        'capacity-room-tracks',
         'ordered-track-rate',
         ...REPLY_ADDRESSED_KEYS_BY_CARRIER.rtc,
         'paced-latest',
@@ -470,6 +472,7 @@ const SCENARIO_KEYS_BY_CARRIER = {
         'capacity',
         'capacity-age',
         'capacity-tracks',
+        'capacity-room-tracks',
         'ordered-track-rate',
         ...REPLY_ADDRESSED_KEYS_BY_CARRIER['rtc-with-ws-fallback'],
         'paced-latest',
@@ -584,6 +587,7 @@ describe('alm-conformance recipe family', () => {
                         'server-command-refused-at-call',
                         'capacity',
                         'capacity-age',
+                        'capacity-room-tracks',
                         ...REPLY_ADDRESSED_KEYS_BY_CARRIER.rtc
                     ]
                     : [
@@ -902,9 +906,9 @@ describe('alm-conformance recipe family', () => {
                     command.commandId?.includes('frozen-audience-membership-recipient-b') === true;
                 // R-S3b-20: durable-opt-in's received-1 carries the durable path's own budget; pinned separately below.
                 const durableOptInReceived1 = command.commandId?.endsWith('durable-opt-in-receiver-received-1') === true;
-                // The capacity sender reconnects before it sends; that wait is pinned in
+                // The capacity and room track bound senders reconnect before they send; those waits are pinned in
                 // alm-conformance-addressed-scenarios.
-                const capacityReceived1 = /-capacity-receiver-received-1$/.test(command.commandId ?? '');
+                const capacityReceived1 = /-capacity(-room-tracks)?-receiver-received-1$/.test(command.commandId ?? '');
                 // The own-share cell's sender counts across its receiver's reconnect, and the churn's receiver across the
                 // sender's whole body; pinned in alm-conformance-fairness.
                 const fairnessWindow = /-(own-share-under-inbound-sender|churn-bounded-tracks-receiver)-received-1$/
@@ -1094,7 +1098,8 @@ describe('alm-conformance recipe family', () => {
             ['full'],
             ['full'],
             ['full'],
-            // The server command refused at its call, after the WS unicast receipt.
+            // The server command refused at its call, after the WS unicast receipt, then the volatile bound cells.
+            ['full'],
             ['full'],
             ['full'],
             ['full'],

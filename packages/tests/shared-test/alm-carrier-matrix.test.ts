@@ -359,6 +359,11 @@ const EXPECTED_OUTCOMES = {
         rtc: toRefusedBy('origin', 'capacity'),
         'rtc-with-ws-fallback': toRefusedBy('origin', 'capacity')
     },
+    'ordered-room-tracks-past-their-bound': {
+        ws: toRefusedBy('origin', 'capacity'),
+        rtc: toRefusedBy('origin', 'capacity'),
+        'rtc-with-ws-fallback': toRefusedBy('origin', 'capacity')
+    },
     'granted-topic-send-without-grant-row': {
         ws: toRefusedBy('origin', 'no-publish-grant'),
         rtc: toRefusedBy('origin', 'no-publish-grant'),
@@ -504,6 +509,7 @@ const EXPECTED_CELL_CARRIERS: readonly (readonly [AlmCarrierMatrixScenarioKey, r
     ['ordering-resync', ['ws', 'rtc', 'rtc-with-ws-fallback']],
     ['fenced-catch-up', ['ws', 'rtc', 'rtc-with-ws-fallback']],
     ['ordered-track-rate', ['ws', 'rtc', 'rtc-with-ws-fallback']],
+    ['capacity-room-tracks', ['ws', 'rtc', 'rtc-with-ws-fallback']],
     ['granted-topic-send-without-grant', ['ws', 'rtc', 'rtc-with-ws-fallback']],
     ['live-publication-on-outbox-topic', ['ws', 'rtc', 'rtc-with-ws-fallback']],
     ['payload-over-declared-topic-limit', ['ws', 'rtc', 'rtc-with-ws-fallback']],

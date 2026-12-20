@@ -19,6 +19,7 @@ import { toIdleALOutboundPublicationStageReport } from '@shared/alm/outbound/pub
 import { AL_VOLATILE_SESSION_LIMITS } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 
+import { IDLE_ORDERED_TRACK_RATE_REPORT } from '../idle-ordered-track-rate-report.ts';
 import { IDLE_RALLAR_EDGE_ORDER_USAGE } from '../idle-rallar-edge-order-usage.ts';
 import {
     CHURN_POINT,
@@ -62,7 +63,8 @@ function toPublisherAlmUsage({ staged, admitted }: PublisherStageCounts): Rallar
         },
         ordering: { entered: 0, omitted: 0, witnessed: 0, beforeEntry: 0 },
         congestionEpisodes: toIdleALOutboundCongestionEpisodeFigures(),
-        edgeOrder: IDLE_RALLAR_EDGE_ORDER_USAGE
+        edgeOrder: IDLE_RALLAR_EDGE_ORDER_USAGE,
+        orderedTrackRate: IDLE_ORDERED_TRACK_RATE_REPORT
     };
 }
 

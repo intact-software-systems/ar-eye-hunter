@@ -1319,7 +1319,7 @@ Lane cells whose producers send past the shipped rate on one key by design (`buf
 and range-repair cells, `granted-rtc-ordered-relay`, `relayed-gap-renewal` and the ordered topic-subscription cells)
 name `orderedTrackRate: { figure: 'raised' }` in their definition. Their producers' prologue closes and connects with
 `rallar.almOrderedTrackRate` at 1 000 sends a second, burst 1 000, a figure no cell's sends reach (ruling 6,
-2026-12-02). `ordering-resync` cannot raise it, so its RTC sender pauses 600 ms after seq 1's acknowledgement, before
+2026-12-02), and the shipped 256 room tracks, which no cell's few keys come near. `ordering-resync` cannot raise it, so its RTC sender pauses 600 ms after seq 1's acknowledgement, before
 seq 299 and seq 300 (ruling 7, 2026-12-02).
 
 The same-context family runs, in the full scope, as the `same-context family over <carrier>` Playwright test. Its
@@ -1671,17 +1671,22 @@ handle `rejected` with `failure.reason` `capacity` and `failure.limit` naming th
 
 ### The lane-only `rallar.almOrderedTrackRate` connect field
 
-`rtc.connect.rallar.almOrderedTrackRate` names `sendsPerSecond` and `burst`, each a positive safe integer, and nothing
-else. It sets the ordered track rate (R1) of the session this connect initialises the way `almPublicationLimits` sets
-the publication stage limits: the page holds the value and the browser session reads it once, when it initialises, so
-a recipe closes the connection before a connect that names the field. A connect that names none initialises its
-session with the shipped figures (`AL_ORDERED_TRACK_RATE_LIMITS`: 2 sends a second, burst 2). Any other shape fails the
-connect with each issue `decodeALOrderedTrackRateLimits` names (through the shared `decodePositiveIntegerLimits`), for
-example `$.almOrderedTrackRate.burst: Expected a positive safe integer.` or `$.almOrderedTrackRate.window: Expected
-only sendsPerSecond and burst.`; a value that is not an object fails with `$.almOrderedTrackRate: Expected an ordered
-track rate limits object.` It is validated in the page only and is a harness capability, never a `rallar.connect`
-option. A send past the rate settles its handle `rejected` with `failure.reason` `capacity` and `failure.limit`
-`ordered-track-rate`.
+`rtc.connect.rallar.almOrderedTrackRate` names `sendsPerSecond`, `burst` and `roomTracks`, each a positive safe
+integer and all three required, and nothing else (D1127). A value that names `sendsPerSecond` and `burst` alone, the
+shape before #1212, fails the connect. It sets the ordered track rate (R1) and the page's bound on ordered room tracks
+for the session this connect initialises, the way `almPublicationLimits` sets the publication stage limits: the page
+holds the value and the browser session reads it once, when it initialises, so a recipe closes the connection before a
+connect that names the field. A connect that names none initialises its session with the shipped figures
+(`AL_ORDERED_TRACK_RATE_LIMITS`: 2 sends a second, burst 2, 256 room tracks). Any other shape fails the connect with
+each issue `decodeALOrderedTrackRateLimits` names (through the shared `decodePositiveIntegerLimits`), for example
+`$.almOrderedTrackRate.burst: Expected a positive safe integer.` or `$.almOrderedTrackRate.window: Expected only
+sendsPerSecond, burst and roomTracks.`; a value that is not an object fails with `$.almOrderedTrackRate: Expected an
+ordered track rate limits object.` It is validated in the page only and is a harness capability, never a
+`rallar.connect` option. A send past the rate settles its handle `rejected` with `failure.reason` `capacity` and
+`failure.limit` `ordered-track-rate`; a room send that would open one more room track than `roomTracks` settles it the
+same way with `failure.limit` `room-tracks`. The held room tracks belong to the page's transport runtime
+(`BrowserTransportRuntime`), not the connect: a reconnect with a lower `roomTracks` judges the tracks the page already
+holds against the new figure.
 
 ### The lane-only `rallar.recoveryOwner` connect field
 

@@ -63,6 +63,7 @@ import type { GroupLayoutIdentity } from '@shared/api/group-lifecycle/group-layo
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { createBrowserRallarRequiredMethodsTestDouble } from './browser-rallar-required-methods-test-double.ts';
+import { IDLE_ORDERED_TRACK_RATE_REPORT } from './idle-ordered-track-rate-report.ts';
 import { IDLE_RALLAR_EDGE_ORDER_USAGE } from './idle-rallar-edge-order-usage.ts';
 import {
     facade,
@@ -391,7 +392,8 @@ class ScaleActor {
                     publication: toIdleALOutboundPublicationStageReport(AL_PUBLICATION_STAGE_LIMITS),
                     ordering: createALInboundOrderingCounters(),
                     congestionEpisodes: toIdleALOutboundCongestionEpisodeFigures(),
-                    edgeOrder: IDLE_RALLAR_EDGE_ORDER_USAGE
+                    edgeOrder: IDLE_RALLAR_EDGE_ORDER_USAGE,
+                    orderedTrackRate: IDLE_ORDERED_TRACK_RATE_REPORT
                 }),
                 readCongestionCounters: async () => ({ dropped: 0, deferred: 0, handedOver: 0, rateLimited: 0, circuitOpen: 0, queuedBytesHighWater: 0 }),
                 readStorageCounters: async (command) =>

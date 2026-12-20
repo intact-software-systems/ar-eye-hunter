@@ -10,6 +10,7 @@ import { toIdleALOutboundPublicationFigures } from '@shared/alm/outbound/publica
 import { AL_VOLATILE_SESSION_LIMITS, ALVolatileSessionBudget } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 
 import { toConformanceInput } from './alm-conformance-test-input.ts';
+import { IDLE_ORDERED_TRACK_RATE_REPORT } from './idle-ordered-track-rate-report.ts';
 import { IDLE_RALLAR_EDGE_ORDER_USAGE } from './idle-rallar-edge-order-usage.ts';
 
 interface CapacitySetupFixture {
@@ -53,7 +54,8 @@ function createCapacitySetup(continuous: boolean): CapacitySetupFixture {
                 },
                 ordering: createALInboundOrderingCounters(),
                 congestionEpisodes: toIdleALOutboundCongestionEpisodeFigures(),
-                edgeOrder: IDLE_RALLAR_EDGE_ORDER_USAGE
+                edgeOrder: IDLE_RALLAR_EDGE_ORDER_USAGE,
+                orderedTrackRate: IDLE_ORDERED_TRACK_RATE_REPORT
             };
         }
     });

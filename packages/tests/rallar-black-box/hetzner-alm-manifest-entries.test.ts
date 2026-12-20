@@ -187,7 +187,7 @@ function toStartedCells(entry: ReturnType<typeof createAlmConformance2AgentEntry
 }
 
 describe('ALM conformance hosted lane families', () => {
-    it('withholds exactly the named cells: both checkpoint cells and the age bound cell everywhere, the track bound cell where it runs, the gap repair, the congestion, the fairness, and the reply and the server-originated cells where they run', () => {
+    it('withholds exactly the named cells: both checkpoint cells and the age bound cell everywhere, the track bound cell where it runs, the room track bound cell everywhere, the gap repair, the congestion, the fairness, and the reply and the server-originated cells where they run', () => {
         const defined = toFamilyCells(['two-agent', 'addressed']);
         // Removing a withheld cell from hosted manifest 18 is a deliberate act: the checkpoint, repair, volatile
         // bound, congestion and fairness cells keep manifest 18 as recorded.
@@ -196,6 +196,8 @@ describe('ALM conformance hosted lane families', () => {
             ...ALM_CONFORMANCE_CARRIERS.flatMap((carrier) => withheldEverywhere.map((key) => `alm-${carrier}-${key}`)),
             'alm-ws-capacity-tracks',
             'alm-rtc-with-ws-fallback-capacity-tracks',
+            // The room track bound's evidence is the local full lane's, as the ordered track rate's is.
+            ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-capacity-room-tracks`),
             // The ordered track rate's evidence is the local full lane's, as the other ordering cells' is.
             ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-ordered-track-rate`),
             ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-ordering-gap-repair`),
@@ -332,6 +334,7 @@ describe('ALM conformance hosted lane families', () => {
             'seeded-jitter-stream',
             'capacity',
             'capacity-tracks',
+            'capacity-room-tracks',
             'ordered-track-rate',
             'paced-capacity',
             'buffered-track-drains',

@@ -1,5 +1,6 @@
 import type { RallarEdgeOrderUsage } from '@shared-web/browser/messages/rallar-message-operations.ts';
 import type { ALInboundOrderingCounters } from '@shared/alm/inbound/admission/al-inbound-ordering-counters.ts';
+import type { ALOrderedTrackRateReport } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { ALVolatileSessionReport } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
@@ -25,6 +26,12 @@ const EDGE_ORDER_FIELDS = [
     'sendStreams',
     'openSends'
 ] as const satisfies readonly (keyof RallarEdgeOrderUsage)[];
+const ORDERED_TRACK_RATE_FIELDS = [
+    'sendsPerSecond',
+    'burst',
+    'roomTracks',
+    'roomTracksHeld'
+] as const satisfies readonly (keyof ALOrderedTrackRateReport)[];
 
 /** A page's `stats.rallar.alm` block, read off page output or a recorded `stats` event; the left names every bad field. */
 export function decodeRallarBlackBoxTestAlmUsage(
@@ -45,9 +52,11 @@ export function decodeRallarBlackBoxTestAlmUsage(
     const ordering = decodeCounts(record.ordering, ORDERING_FIELDS, 'ordering');
     const congestionEpisodes = decodeALOutboundCongestionEpisodes(record.congestionEpisodes);
     const edgeOrder = decodeCounts(record.edgeOrder, EDGE_ORDER_FIELDS, 'edgeOrder');
+    const orderedTrackRate = decodeCounts(record.orderedTrackRate, ORDERED_TRACK_RATE_FIELDS, 'orderedTrackRate');
     if (
         report.right === undefined || publication.right === undefined || ordering.right === undefined ||
-        congestionEpisodes.right === undefined || edgeOrder.right === undefined || !hasEveryCount(counts)
+        congestionEpisodes.right === undefined || edgeOrder.right === undefined ||
+        orderedTrackRate.right === undefined || !hasEveryCount(counts)
     ) {
         return Either.ofLeft([
             ...(report.left ?? []),
@@ -55,17 +64,20 @@ export function decodeRallarBlackBoxTestAlmUsage(
             ...(publication.left ?? []),
             ...(ordering.left ?? []),
             ...(congestionEpisodes.left ?? []),
-            ...(edgeOrder.left ?? [])
+            ...(edgeOrder.left ?? []),
+            ...(orderedTrackRate.left ?? [])
         ]);
     }
     const { entered, omitted, witnessed, beforeEntry } = ordering.right;
+    const { sendsPerSecond, burst, roomTracks, roomTracksHeld } = orderedTrackRate.right;
     return Either.ofRight({
         ...report.right,
         ...counts,
         publication: publication.right,
         ordering: { entered, omitted, witnessed, beforeEntry },
         congestionEpisodes: congestionEpisodes.right,
-        edgeOrder: toEdgeOrderUsage(edgeOrder.right)
+        edgeOrder: toEdgeOrderUsage(edgeOrder.right),
+        orderedTrackRate: { sendsPerSecond, burst, roomTracks, roomTracksHeld }
     });
 }
 
@@ -74,7 +86,12 @@ function hasEveryCount(
         Record<
             keyof Omit<
                 RallarBlackBoxTestAlmUsage,
-                keyof ALVolatileSessionReport | 'publication' | 'ordering' | 'congestionEpisodes' | 'edgeOrder'
+                | keyof ALVolatileSessionReport
+                | 'publication'
+                | 'ordering'
+                | 'congestionEpisodes'
+                | 'edgeOrder'
+                | 'orderedTrackRate'
             >,
             number | undefined
         >

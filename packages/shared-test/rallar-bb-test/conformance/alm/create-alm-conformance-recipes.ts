@@ -161,6 +161,7 @@ import { subscriptionSuccessor } from './scenarios/topic-subscription/subscripti
 import { subscriptionTokenCount } from './scenarios/topic-subscription/subscription-token-count.ts';
 import { unicastFallback } from './scenarios/unicast-fallback.ts';
 import { capacityAge } from './scenarios/volatile-bound/capacity-age.ts';
+import { capacityRoomTracks } from './scenarios/volatile-bound/capacity-room-tracks.ts';
 import { capacityTracks } from './scenarios/volatile-bound/capacity-tracks.ts';
 import { capacity } from './scenarios/volatile-bound/capacity.ts';
 import { orderedTrackRate } from './scenarios/volatile-bound/ordered-track-rate.ts';
@@ -304,6 +305,7 @@ const ALM_CONFORMANCE_SCENARIOS: readonly AlmConformanceScenarioDefinition[] = [
     capacity,
     capacityAge,
     capacityTracks,
+    capacityRoomTracks,
     orderedTrackRate,
     replyCorrelated,
     replyTimeoutLate,

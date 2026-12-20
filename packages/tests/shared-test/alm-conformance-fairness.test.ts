@@ -30,7 +30,9 @@ import {
 
 import { toConformanceInput } from './alm-conformance-test-input.ts';
 import { computeAlmLaneWorstCaseCellMs } from './compute-alm-lane-worst-case-cell-ms.ts';
+import { IDLE_ORDERED_TRACK_RATE_REPORT } from './idle-ordered-track-rate-report.ts';
 import { IDLE_RALLAR_EDGE_ORDER_USAGE } from './idle-rallar-edge-order-usage.ts';
+import { toOrderedRoomSendKeys } from './to-ordered-room-send-keys.ts';
 import { writeAlmCellStartEvents } from './write-alm-cell-start-events.ts';
 
 /** Any ordinary run budget: a cell's extension adds to whichever one the lane passes. */
@@ -165,7 +167,8 @@ describe('own-share-under-inbound', () => {
         publication: toIdleALOutboundPublicationStageReport(AL_PUBLICATION_STAGE_LIMITS),
         ordering: createALInboundOrderingCounters(),
         congestionEpisodes: toIdleALOutboundCongestionEpisodeFigures(),
-        edgeOrder: IDLE_RALLAR_EDGE_ORDER_USAGE
+        edgeOrder: IDLE_RALLAR_EDGE_ORDER_USAGE,
+        orderedTrackRate: IDLE_ORDERED_TRACK_RATE_REPORT
     };
 
     it.each(FAIRNESS_CARRIERS['own-share-under-inbound'])(
@@ -495,7 +498,8 @@ describe('churn-bounded-tracks', () => {
         publication: toIdleALOutboundPublicationStageReport(AL_PUBLICATION_STAGE_LIMITS),
         ordering: createALInboundOrderingCounters(),
         congestionEpisodes: toIdleALOutboundCongestionEpisodeFigures(),
-        edgeOrder: IDLE_RALLAR_EDGE_ORDER_USAGE
+        edgeOrder: IDLE_RALLAR_EDGE_ORDER_USAGE,
+        orderedTrackRate: IDLE_ORDERED_TRACK_RATE_REPORT
     };
 
     it('opens 280 tracks with one send each, paced, and leaves; the receiver then holds exactly the cap of ordering snapshots', async () => {
@@ -511,14 +515,17 @@ describe('churn-bounded-tracks', () => {
             'close-departs',
             'stats'
         ]);
-        // The sender's own ledger holds every one of its live tracks; 64 by default. 280 is the cap and a margin.
+        // The sender's volatile ledger is raised to 560 tracks, and so is its bound on held room tracks, 256 by
+        // default: the page holds the 280 for an hour beside those the family's other cells opened on it, far fewer
+        // than 280; the rate keeps the shipped figures, which one send a key never reaches.
         expect(findCommand(scenario.sender, 'connect-raised')).toMatchObject({
             rallar: {
                 almVolatileLimits: {
                     maxAdmissions: AL_VOLATILE_SESSION_LIMITS.maxAdmissions,
                     maxBytes: AL_VOLATILE_SESSION_LIMITS.maxBytes,
                     maxTracks: 560
-                }
+                },
+                almOrderedTrackRate: { sendsPerSecond: 2, burst: 2, roomTracks: 560 }
             }
         });
         expect(findCommand(scenario.sender, 'open-tracks')).toMatchObject({
@@ -580,6 +587,19 @@ describe('churn-bounded-tracks', () => {
         }
         expect(results).toEqual([false, false, false]);
     });
+    it('raises the sender\'s room track bound by more than every other cell of its family opens on its page, in any order', () => {
+        const others = createAlmConformanceRecipes({ ...toConformanceInput('rtc'), laneFamilies: ['two-agent'] })
+            .filter((scenario) => scenario.scenarioId !== 'churn-bounded-tracks');
+        const otherKeys = new Set(others.flatMap((scenario) => [...toOrderedRoomSendKeys(scenario.sender)]));
+
+        // The raise leaves 280 room tracks beside the churn's own 280. The other cells name 8 keys today, and a key a
+        // cell sends on from several sessions is held once a session: a tenth of the margin keeps ten sessions a key.
+        expect(findCommand(findScenario('rtc', 'churn-bounded-tracks').sender, 'connect-raised'))
+            .toMatchObject({ rallar: { almOrderedTrackRate: { roomTracks: 280 + 280 } } });
+        expect(otherKeys.size).toBeGreaterThan(0);
+        expect(otherKeys.size).toBeLessThanOrEqual(28);
+    });
+
     // Run 45258793437's runner read storage at 4 ms an operation, and its 280 sends would have taken about 370 s.
     it('bounds the loop by a 600 s ceiling, not a budget per send: each send\'s own 10 s timeout is the check that it progresses', () => {
         const scenario = findScenario('rtc', 'churn-bounded-tracks');

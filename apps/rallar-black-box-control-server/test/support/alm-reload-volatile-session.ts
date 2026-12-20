@@ -14,6 +14,7 @@ import {
 } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import { toALVolatileSessionAdmission } from '@shared/alm/volatile-budget/to-al-volatile-session-admission.ts';
 
+import { IDLE_ORDERED_TRACK_RATE_REPORT } from '../../../../packages/tests/shared-test/idle-ordered-track-rate-report.ts';
 import { IDLE_RALLAR_EDGE_ORDER_USAGE } from '../../../../packages/tests/shared-test/idle-rallar-edge-order-usage.ts';
 
 /** A connected fixture page uses the product's volatile ledger for both admission and its stats reading. */
@@ -68,7 +69,8 @@ export class AlmReloadVolatileSession {
             publication,
             ordering: createALInboundOrderingCounters(),
             congestionEpisodes: toIdleALOutboundCongestionEpisodeFigures(),
-            edgeOrder: IDLE_RALLAR_EDGE_ORDER_USAGE
+            edgeOrder: IDLE_RALLAR_EDGE_ORDER_USAGE,
+            orderedTrackRate: IDLE_ORDERED_TRACK_RATE_REPORT
         };
     }
 }

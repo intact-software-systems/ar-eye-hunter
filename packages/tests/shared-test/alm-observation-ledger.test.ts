@@ -18,6 +18,7 @@ import type {
 } from '../../shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 
 import { DECLARED_CELL_ORDER } from './alm-conformance-test-input.ts';
+import { IDLE_ORDERED_TRACK_RATE_REPORT } from './idle-ordered-track-rate-report.ts';
 import { IDLE_RALLAR_EDGE_ORDER_USAGE } from './idle-rallar-edge-order-usage.ts';
 
 const SENDER_AGENT_ID = 'alm-sender-w0-synthetic';
@@ -71,7 +72,8 @@ const SENDER_REPORT = toReport({
     publication: toIdleALOutboundPublicationStageReport(AL_PUBLICATION_STAGE_LIMITS),
     ordering: createALInboundOrderingCounters(),
     congestionEpisodes: toIdleALOutboundCongestionEpisodeFigures(),
-    edgeOrder: IDLE_RALLAR_EDGE_ORDER_USAGE
+    edgeOrder: IDLE_RALLAR_EDGE_ORDER_USAGE,
+    orderedTrackRate: IDLE_ORDERED_TRACK_RATE_REPORT
 });
 const RECEIVER_REPORT = toReport({
     usage: { admissions: 30, bytes: 1_200, oldestAgeMs: 900, tracks: 0 },
@@ -85,7 +87,8 @@ const RECEIVER_REPORT = toReport({
     publication: toIdleALOutboundPublicationStageReport(AL_PUBLICATION_STAGE_LIMITS),
     ordering: createALInboundOrderingCounters(),
     congestionEpisodes: toIdleALOutboundCongestionEpisodeFigures(),
-    edgeOrder: IDLE_RALLAR_EDGE_ORDER_USAGE
+    edgeOrder: IDLE_RALLAR_EDGE_ORDER_USAGE,
+    orderedTrackRate: IDLE_ORDERED_TRACK_RATE_REPORT
 });
 const LATER_SENDER_REPORT = toReport({
     usage: { admissions: 0, bytes: 0, oldestAgeMs: 0, tracks: 0 },
@@ -99,7 +102,8 @@ const LATER_SENDER_REPORT = toReport({
     publication: toIdleALOutboundPublicationStageReport(AL_PUBLICATION_STAGE_LIMITS),
     ordering: createALInboundOrderingCounters(),
     congestionEpisodes: toIdleALOutboundCongestionEpisodeFigures(),
-    edgeOrder: IDLE_RALLAR_EDGE_ORDER_USAGE
+    edgeOrder: IDLE_RALLAR_EDGE_ORDER_USAGE,
+    orderedTrackRate: IDLE_ORDERED_TRACK_RATE_REPORT
 });
 
 describe('the ALM observation ledger readings', () => {

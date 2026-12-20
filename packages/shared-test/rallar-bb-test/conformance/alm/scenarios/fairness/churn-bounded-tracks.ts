@@ -1,7 +1,12 @@
 import { AL_INBOUND_MAX_ORDERING_TRACKS } from '@shared/alm/inbound/admission/evict-al-inbound-ordering-tracks-past-cap.ts';
 import {
+    AL_ORDERED_TRACK_RATE_LIMITS,
+    type ALOrderedTrackRateLimits
+} from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
+import {
     AL_VOLATILE_SESSION_MAX_ADMISSIONS,
-    AL_VOLATILE_SESSION_MAX_BYTES
+    AL_VOLATILE_SESSION_MAX_BYTES,
+    type ALVolatileSessionLimits
 } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 
 import type {
@@ -28,8 +33,7 @@ import {
 } from '../../alm-conformance-scenario-definition.ts';
 import { toStatsCommand } from '../../alm-conformance-session-commands.ts';
 import { toCommandId, toSendHandleId } from '../../alm-conformance-step-identities.ts';
-import { toLimitsReconnectResettle } from '../../to-limits-reconnect-commands.ts';
-import { toBoundReconnectCommands } from '../volatile-bound/volatile-bound-commands.ts';
+import { toLimitsReconnectCommands, toLimitsReconnectResettle } from '../../to-limits-reconnect-commands.ts';
 import { toSendLoopCommand } from './to-send-loop-command.ts';
 
 /**
@@ -38,13 +42,23 @@ import { toSendLoopCommand } from './to-send-loop-command.ts';
  */
 const CHURN_TRACK_COUNT = AL_INBOUND_MAX_ORDERING_TRACKS + 24;
 /**
- * The sender's own ledger counts every live track of its own (64 by default, D179); each of these tracks lives as
- * long as its one send, so the sender reconnects with room for all of them.
+ * The sender's volatile ledger bounds its live tracks at 64 by default (D179), and the cell keeps room there for all of
+ * its tracks. Since D529 its ordered room sends are minted on the durable lane, so that ledger counts none of them; the
+ * page's bound on held room tracks is the one they meet.
  */
-const CHURN_SENDER_LIMITS = {
+const CHURN_SENDER_VOLATILE_LIMITS: Pick<ALVolatileSessionLimits, 'maxAdmissions' | 'maxBytes' | 'maxTracks'> = {
     maxAdmissions: AL_VOLATILE_SESSION_MAX_ADMISSIONS,
     maxBytes: AL_VOLATILE_SESSION_MAX_BYTES,
     maxTracks: 2 * CHURN_TRACK_COUNT
+};
+/**
+ * Each of the 280 tracks is a room track the page holds for an hour after its send, through its reconnects, against a
+ * bound of 256 by default (D1127). The raise leaves as many again for the room tracks the family's other cells hold on
+ * the page, whatever order they ran in; the rate keeps its shipped figures, which one send a key never reaches.
+ */
+const CHURN_SENDER_ORDERED_TRACK_RATE: ALOrderedTrackRateLimits = {
+    ...AL_ORDERED_TRACK_RATE_LIMITS,
+    roomTracks: 2 * CHURN_TRACK_COUNT
 };
 /**
  * The longest the 280 sends may take at all. Each send does the same work, about 15 IndexedDB reads, so the loop's
@@ -127,7 +141,10 @@ function toLastTrackAcknowledgedCommand(sender: AlmConformanceStepInput): Rallar
 }
 
 function toChurnReconnectCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
-    return toBoundReconnectCommands(sender, 'raised', CHURN_SENDER_LIMITS);
+    return toLimitsReconnectCommands(sender, 'raised', {
+        almVolatileLimits: { ...CHURN_SENDER_VOLATILE_LIMITS },
+        almOrderedTrackRate: { ...CHURN_SENDER_ORDERED_TRACK_RATE }
+    });
 }
 
 /** Seq 1, the first send, on the cell's track named `track`. */

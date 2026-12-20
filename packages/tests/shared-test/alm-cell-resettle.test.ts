@@ -115,6 +115,14 @@ const RESETTLED_CELLS: readonly ResettledCell[] = [
         nextSend: { role: 'sender', name: 'send-1' }
     },
     {
+        scenarioKey: 'capacity-room-tracks',
+        carrier: 'rtc',
+        name: 'lowered',
+        replans: true,
+        joinsAfter: { sender: 'connect-lowered' },
+        nextSend: { role: 'sender', name: 'send-1' }
+    },
+    {
         scenarioKey: 'paced-capacity',
         carrier: 'rtc',
         name: 'lowered',

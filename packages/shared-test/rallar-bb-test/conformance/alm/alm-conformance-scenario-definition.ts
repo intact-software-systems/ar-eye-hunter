@@ -104,6 +104,7 @@ export type AlmConformanceScenarioId =
     | 'buffered-track-drains'
     | 'capacity'
     | 'capacity-age'
+    | 'capacity-room-tracks'
     | 'capacity-tracks'
     | 'checkpoint-lag'
     | 'checkpoint-recovery'
