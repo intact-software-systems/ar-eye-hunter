@@ -76,6 +76,8 @@ dialog.swim-workshop[open]:has(.recipe-editor[data-compare=true]) {
 @media (orientation: portrait) and (max-height: 640px) {
     .recipe-editor[data-compare=true] .swim-window { min-height: 23dvh; }
     .recipe-editor[data-compare=true] .recipe-fields { gap: 6px; }
+    /* Leave room for the 52px action row without scrolling the comparison between taps. */
+    .recipe-editor[data-compare=true] .recipe-fields:has([data-current-world=true]) { scroll-padding-bottom: 60px; }
 }
 @media (max-width: 559px) and (orientation: landscape) {
     .recipe-editor[data-compare=true] { grid-template-rows: auto auto; }

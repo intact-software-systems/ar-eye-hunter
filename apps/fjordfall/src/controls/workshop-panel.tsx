@@ -40,6 +40,7 @@ import {
 } from '../world/build/brush-tools.tsx';
 import { PhysicalProperties } from '../world/build/physical-properties.tsx';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
+import { WorkshopDestination } from '../world/launch/workshop-destination.tsx';
 import { findSpot } from '../world/release/find-spot.ts';
 import type { Studio } from '../world/studio.ts';
 import { OutlineTools } from './outline-tools.tsx';
@@ -374,6 +375,7 @@ function NewCreationActions(
             </button>
             {!studio.room && (
                 <>
+                    <WorkshopDestination studio={studio} item={item} />
                     <SwimWorkshop audio={audio} studio={studio} item={item} />
                     {!goal && <SuggestedFlight studio={studio} source={item} />}
                 </>

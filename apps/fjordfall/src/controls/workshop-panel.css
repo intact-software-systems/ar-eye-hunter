@@ -346,3 +346,30 @@
     order: -1;
     min-height: 44px;
 }
+
+.workshop-panel .workshop-actions > .choose-destination {
+    flex-direction: column;
+    min-width: 44px;
+    min-height: 44px;
+    gap: 1px;
+    font-size: 13px;
+    color: var(--mint);
+}
+.choose-destination span {
+    max-width:100%;
+    overflow:hidden;
+    white-space:nowrap;
+    text-overflow:ellipsis;
+    color:white;
+}
+@media (orientation:portrait) and (max-width:450px), (orientation:landscape) and (max-height:440px) {
+    .workshop-panel .workshop-actions:has(.choose-destination) > button {
+        flex:1 1 0;
+        min-width:44px;
+        padding:2px;
+        font-size:13px;
+        line-height:1.1;
+        overflow-wrap:anywhere;
+    }
+    .workshop-actions:has(.choose-destination) > button svg {display:none;}
+}
