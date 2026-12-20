@@ -52,7 +52,7 @@
 
 @media (max-width: 1300px), (max-height: 560px) {
     /* The drawing header can spend its flexible gap on enlarged labels. */
-    .draw .studio-bar > button:is(.go-home,.brand) {
+    .draw .studio-bar > button:is(.go-home,.brand,[aria-label="Explore world"]) {
         flex-basis: max-content;
         align-self: stretch;
         height: auto;

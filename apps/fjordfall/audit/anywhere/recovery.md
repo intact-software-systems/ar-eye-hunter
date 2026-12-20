@@ -45,3 +45,17 @@ After Undo at 390 × 780, the previous layout put 96.36% of Show tools inside th
 Three portrait trials selected Eraser when aiming at Fill. Wake up appeared with the first stroke, moving Fill from x = 119.81 to 100.61. Reserve the space while folded, leaving the unavailable action disabled and hidden. The regression compares the same tap point through first mark and Undo. All 36 drawing checks passed.
 
 The repeat browser run spanning both changes caught the same Undo issue on all three projects, with 205 passes and two skips before correction. The first production measurement after the fixes and the new trial action was 1,992,000 compressed bytes.
+
+## From a test drive to a real home
+
+One landscape player finished with one resident and four parked drawings. They had been playing with each model in a trial. Give a new solo draft in ordinary practice a direct **Place in world** action. This opens placement and still needs confirmation. Preserve the separate rules for resident edits, library copies and power trials.
+
+The missing action failed first. The initial change passed 48 browser checks. Review then found the Testing creation cue disappeared on compact screens. A wider run against the earlier build recorded 267 passes, two skips and this failure. Keep the cue above the five controls and check their bounds across six sizes. All 27 focused trial checks passed after correction.
+
+Both landscape attempts at five creations entered an empty world from Play on the drawing paper. The revised solo shortcut shows a compass and Explore. Resume drawing returns to the parked paper. Review caught a Quick Build hint still pointing to Resume play, and WebKit compressed 51 pixels of label into 44 at desktop width. Updated the hint and preserved the label width. Both failures were reproduced before correction. Six targeted checks passed across the three projects.
+
+## A bank with room to walk
+
+A fresh phone explorer chose Walk and undid it, but stalled after about 0.6 seconds at (15.5, 38). A valid place to stand can still face a cliff. For suggested land sites prefer six metres of clear travel, including clearance from the shell and branch. Fall back to a valid standing site when necessary. Preserve manual aiming. In a replay the revised suggestion at (−3.5, 12.5) sustained 7 km/h for 1.6 seconds. Separate simulation checks covered Walk, Crawl and Drive.
+
+Review found the search centred its clearance check on the wrong bearing after a turn. With obstacles ahead at heading offsets of −0.6 and −0.7 radians, the first suggestion stalled after 2.185 metres and the second overlapped. Use the same heading as movement for the entire check. Both regressions now sustain two seconds of forward movement. All 111 focused checks passed.

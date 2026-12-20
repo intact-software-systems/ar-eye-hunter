@@ -2,6 +2,7 @@
 .saved-paper >button { display:flex;align-items:center;gap:12px;justify-content:start; }
 .saved-paper svg { width:62px;height:62px; }
 .studio.draw>header>nav:has(.paper-resume)>button[aria-pressed=true] {display:none;}
+.studio.draw > header > nav > .paper-resume { flex-shrink: 0; }
 .studio>header>nav>.another-drawing { min-height:44px;color:var(--mint);line-height:1.1; }
 @media(max-width:700px){
  .studio.build>header>nav:has(.another-drawing)>button {flex:1 1 0;min-width:44px;padding:0 2px;font-size:12px;}

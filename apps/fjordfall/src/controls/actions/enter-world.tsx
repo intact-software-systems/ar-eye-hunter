@@ -1,4 +1,4 @@
-import { Play } from 'lucide-react';
+import { Compass, Play } from 'lucide-react';
 
 import type { Studio } from '../../world/studio.ts';
 import type { SoundBank } from '../sound-bank.ts';
@@ -13,7 +13,10 @@ export function EnterWorld({ studio, audio, entry }: EnterWorldProps) {
     const resume = entry === 'Resume';
     const room = studio.room;
     const { pending, mode, editing, world, status } = studio.snapshot();
-    const [label, shortLabel, action = label] = room && !room.host
+    const drawing = mode === 'Draw' && !room;
+    const [label, shortLabel, action = label] = drawing
+        ? ['Explore world', 'Explore']
+        : room && !room.host
         ? ['Host starts', 'Host']
         : resume
         ? ['Resume play', 'Resume']
@@ -52,7 +55,7 @@ export function EnterWorld({ studio, audio, entry }: EnterWorldProps) {
                 )
                 : (
                     <>
-                        <Play fill="currentColor" />
+                        {drawing ? <Compass /> : <Play fill="currentColor" />}
                         <span className="full-label">{label}</span>
                         <span className="short-label">{shortLabel}</span>
                     </>

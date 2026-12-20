@@ -14,6 +14,9 @@ test('start drawing from a walk, place a creation and return to the avatar', asy
     const quick = button(page, 'Quick build');
     await expect(quick).toBeVisible();
     await quick.click();
+    await expect(page.getByRole('dialog', { name: 'Quick build' })).toContainText('Explore from Draw', {
+        timeout: 1200
+    });
     await picture(page, 'quick-build');
     await page.keyboard.press('Escape');
     await expect(quick).toBeFocused();

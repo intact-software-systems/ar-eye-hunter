@@ -184,7 +184,7 @@ function BuildChoices(
     const { dialog, showLibrary, delivery, offer } = tools;
     return (
         <>
-            <span>Build ahead of you. Choose Resume play to return here.</span>
+            <span>Build ahead of you. Return here with Explore from Draw or Resume from Build.</span>
             <button className="primary" onClick={() => dialog.current?.close('draw')}>
                 Draw a creation
             </button>

@@ -22,6 +22,36 @@ test('start a second drawing from Build and a third in Play without replacing th
     expect((await worldFile(page)).world).toEqual(before);
 });
 
+test('Explore world leaves the drawing on paper and Resume drawing brings it back', async ({ page }) => {
+    await page.goto('/');
+    await tap(page, 'Start drawing', 'Try the trout');
+    const first = (await worldFile(page)).world;
+    await tap(page, 'Close');
+    const explore = button(page, 'Explore world');
+    await expect(explore).toBeVisible({ timeout: 2000 });
+    await tap(page, 'Explore world', 'Draw', 'Draw mine');
+    await expect(button(page, 'Resume drawing')).toBeVisible();
+    for (const [width, height] of [[1366, 768], [320, 568], [568, 320], [844, 390]]) {
+        await page.setViewportSize({ width, height });
+        const label = width === 1366 ? 'Explore world' : 'Explore';
+        await expect(explore.getByText(label, { exact: true })).toBeInViewport({ ratio: 1 });
+        await expect(page.getByText('Resume', { exact: true })).toHaveCount(1);
+        for (const control of [explore, button(page, 'Resume drawing')]) {
+            await expect(control).toBeInViewport({ ratio: 1 });
+            const size = await control.evaluate((node) => {
+                const { width, height } = node.getBoundingClientRect();
+                return { width, height, scroll: node.scrollWidth, client: node.clientWidth, name: node.ariaLabel };
+            });
+            expect(size.width, JSON.stringify(size)).toBeGreaterThanOrEqual(44);
+            expect(size.height, JSON.stringify(size)).toBeGreaterThanOrEqual(44);
+            expect(size.scroll, JSON.stringify(size)).toBeLessThanOrEqual(size.client);
+        }
+        await page.screenshot({ path: test.info().outputPath('explore-' + width + '.jpg') });
+    }
+    await tap(page, 'Resume drawing', 'Resume 1');
+    expect((await worldFile(page)).world.sketch).toEqual(first.sketch);
+});
+
 test('switch two unfinished drawings and recover the pending pose offline', async ({ page, context }) => {
     await page.goto('/');
     await tap(
