@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { toAlmReceivedOutcome } from '@shared-test/rallar-bb-test/alm/messages-received/to-alm-received-outcome.ts';
 import { ALM_TOLD_SKIP_TOPIC } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-diagnostic-waits.ts';
 import type { AlmConformanceRole } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-roles.ts';
-import { createAlmConformanceRecipes } from '@shared-test/rallar-bb-test/conformance/alm/create-alm-conformance-recipes.ts';
+import {
+    createAlmConformanceRecipes,
+    type AlmConformanceScenario
+} from '@shared-test/rallar-bb-test/conformance/alm/create-alm-conformance-recipes.ts';
 import type {
     RallarBlackBoxTestCommand,
     RallarBlackBoxTestRecipe,
@@ -14,10 +17,18 @@ import { createDefaultRallarBlackBoxTestRuntime } from '@shared-test/rallar-bb-t
 import { toConformanceInput } from './alm-conformance-test-input.ts';
 import { writeAlmCellStartEvents } from './write-alm-cell-start-events.ts';
 
-const CELL = 'relayed-unreceipted-gap-renewal';
-const ORDERING_KEY = `alm-rtc-${CELL}`;
+/** Both relayed cells judge each held send by one outcome (ruled 2026-12-19 for the unreceipted one, 2026-12-20 for both). */
+const RELAYED_CELLS = ['relayed-unreceipted-gap-renewal', 'relayed-gap-renewal'] as const;
+type RelayedCell = (typeof RELAYED_CELLS)[number];
 const SEQS_PER_TRACK = 3;
-const TYPE_ID = `${toConformanceInput('rtc').typeId}.rtc.${CELL}`;
+
+function toOrderingKey(cell: string): string {
+    return `alm-rtc-${cell}`;
+}
+
+function toTypeId(cell: string): string {
+    return `${toConformanceInput('rtc').typeId}.rtc.${cell}`;
+}
 
 /** One told skip of a heard track, as the recording listener states it. */
 interface ToldSkip {
@@ -52,21 +63,30 @@ const HOLDINGS = {
 type HeldOutcome = keyof typeof HOLDINGS;
 
 interface ReceivingPage {
+    readonly cell: RelayedCell;
     readonly recipe: RallarBlackBoxTestRecipe;
     /** The origins whose tracks the page hears. */
     readonly heard: readonly AlmConformanceRole[];
 }
 
-function toReceivingPages(): readonly ReceivingPage[] {
+function toRecordedScenario(cell: string): AlmConformanceScenario {
     const scenario = createAlmConformanceRecipes({ ...toConformanceInput('rtc'), trackBreakListener: 'record' })
-        .find((candidate) => candidate.scenarioKey === CELL);
-    if (scenario?.recipientB === undefined) {
-        throw new Error(`The generated ${CELL} scenario must declare recipient-b.`);
+        .find((candidate) => candidate.scenarioKey === cell);
+    if (scenario === undefined) {
+        throw new Error(`The ${cell} cell must be generated over rtc.`);
+    }
+    return scenario;
+}
+
+function toReceivingPages(cell: RelayedCell): readonly ReceivingPage[] {
+    const scenario = toRecordedScenario(cell);
+    if (scenario.recipientB === undefined) {
+        throw new Error(`The generated ${cell} scenario must declare recipient-b.`);
     }
     return [
-        { recipe: scenario.sender, heard: ['receiver'] },
-        { recipe: scenario.receiver, heard: ['sender'] },
-        { recipe: scenario.recipientB, heard: ['sender', 'receiver'] }
+        { cell, recipe: scenario.sender, heard: ['receiver'] },
+        { cell, recipe: scenario.receiver, heard: ['sender'] },
+        { cell, recipe: scenario.recipientB, heard: ['sender', 'receiver'] }
     ];
 }
 
@@ -142,6 +162,7 @@ async function runOutcome(page: ReceivingPage, outcomes: readonly HeldOutcome[])
             connection,
             payload: { senderId: toPeerId(origin), data: { payload: hereWaits[index].match.equals } }
         });
+        const typeId = toTypeId(page.cell);
         for (let copy = 0; copy < (holdings[index].delivered ? 1 : 0) + (holdings[index].duplicated ? 1 : 0); copy++) {
             runtime.recordEvent({
                 kind: 'message',
@@ -149,8 +170,8 @@ async function runOutcome(page: ReceivingPage, outcomes: readonly HeldOutcome[])
                 connection,
                 payload: {
                     senderId: toPeerId(origin),
-                    typeId: TYPE_ID,
-                    data: { typeId: TYPE_ID, payload: { marker: CELL, seq: 2 } }
+                    typeId,
+                    data: { typeId, payload: { marker: page.cell, seq: 2 } }
                 }
             });
         }
@@ -160,7 +181,7 @@ async function runOutcome(page: ReceivingPage, outcomes: readonly HeldOutcome[])
                 topic: ALM_TOLD_SKIP_TOPIC,
                 payload: {
                     data: {
-                        orderingKey: `${ORDERING_KEY}:${origin}`,
+                        orderingKey: `${toOrderingKey(page.cell)}:${origin}`,
                         senderId: toPeerId(origin),
                         epoch: 0,
                         ...skip,
@@ -173,8 +194,9 @@ async function runOutcome(page: ReceivingPage, outcomes: readonly HeldOutcome[])
     return (await runtime.run({ kind: 'recipe.run', recipe: { ...page.recipe, commands } })).ok;
 }
 
-describe('the relayed unreceipted gap renewal cell: each held send delivered or told skipped', () => {
-    const pages = toReceivingPages();
+describe.each(RELAYED_CELLS)('the %s cell: each held send delivered or told skipped', (cell) => {
+    const pages = toReceivingPages(cell);
+    const orderingKey = toOrderingKey(cell);
 
     it.each(pages.map((page) => [page.recipe.recipeId, page] as const))(
         '%s passes when each heard held send is delivered, or told skipped in its place',
@@ -225,20 +247,20 @@ describe('the relayed unreceipted gap renewal cell: each held send delivered or 
             expect(recipe.commands.find((command) => command.kind === 'rtc.connect'), recipe.recipeId)
                 .toMatchObject({ rallar: { trackBreakListener: 'record' } });
             expect(toGuardWaits(recipe).map((wait) => wait.match.contains), recipe.recipeId).toEqual(
-                expect.arrayContaining([`"orderingKey":"${ORDERING_KEY}"`, `"orderingKey":"${CELL}"`])
+                expect.arrayContaining([`"orderingKey":"${orderingKey}"`, `"orderingKey":"${cell}"`])
             );
         }
     });
 
     it.each(
         [
-            ['the sender\'s own track', `${ORDERING_KEY}:sender`, 'fails'],
-            ['the bare scenario key', CELL, 'fails'],
-            ['the cell\'s unsuffixed track', ORDERING_KEY, 'fails'],
-            ['a numbered track of the cell', `${ORDERING_KEY}-1`, 'fails'],
-            ['the receiver\'s track, which the sender page\'s outcome judges', `${ORDERING_KEY}:receiver`, 'passes']
+            ['the sender\'s own track', `${orderingKey}:sender`, 'fails'],
+            ['the bare scenario key', cell, 'fails'],
+            ['the cell\'s unsuffixed track', orderingKey, 'fails'],
+            ['a numbered track of the cell', `${orderingKey}-1`, 'fails'],
+            ['the receiver\'s track, which the sender page\'s outcome judges', `${orderingKey}:receiver`, 'passes']
         ] as const
-    )('on the sender page, a told skip on %s (%s) %s the guard', async (_, orderingKey, verdict) => {
+    )('on the sender page, a told skip on %s (%s) %s the guard', async (_, key, verdict) => {
         const sender = pages[0].recipe;
         const guards = toGuardWaits(sender);
         expect(guards.length).toBeGreaterThan(0);
@@ -247,18 +269,188 @@ describe('the relayed unreceipted gap renewal cell: each held send delivered or 
         runtime.recordEvent({
             kind: 'diagnostic',
             topic: ALM_TOLD_SKIP_TOPIC,
-            payload: { data: { orderingKey, senderId: 'peer-a', epoch: 0, ...GAVE_UP_2, carrier: 'rtc' } }
+            payload: { data: { orderingKey: key, senderId: 'peer-a', epoch: 0, ...GAVE_UP_2, carrier: 'rtc' } }
         });
 
         expect((await runtime.run({ kind: 'recipe.run', recipe: { ...sender, commands: guards } })).ok).toBe(verdict === 'passes');
     });
+});
 
-    it('leaves the receipted cell\'s count of every copy as it was', () => {
-        const scenario = createAlmConformanceRecipes({ ...toConformanceInput('rtc'), trackBreakListener: 'record' })
+/** What an origin's handle of its held send ends with, as the page's observe returns it. */
+const HANDLE_ENDS = {
+    acknowledged: { state: 'acknowledged' },
+    'receipt-exhausted': { state: 'failed', failure: { kind: 'receipt-exhausted', cause: 'budget' } },
+    'attempt-failed': { state: 'failed', failure: { kind: 'attempt-failed' } },
+    expired: { state: 'expired', failure: { kind: 'expired' } }
+} as const;
+
+type HandleEnd = keyof typeof HANDLE_ENDS;
+
+/** The origin's commands from its observe of the held send's handle to the claim that exactly one end held. */
+function toHeldHandleCommands(recipe: RallarBlackBoxTestRecipe): readonly RallarBlackBoxTestCommand[] {
+    const first = recipe.commands.findIndex((command) => command.commandId === `${recipe.recipeId}-observe-acknowledged-2`);
+    const commands = recipe.commands.slice(first, first + 3);
+    expect(commands.map((command) => command.kind), recipe.recipeId).toEqual(['messages.observe', 'parallel', 'assert']);
+    return commands;
+}
+
+async function runHeldHandle(recipe: RallarBlackBoxTestRecipe, end: HandleEnd): Promise<boolean> {
+    const runtime = createDefaultRallarBlackBoxTestRuntime({
+        commandRunner: (command) =>
+            command.kind === 'messages.observe' ? { status: 'ok', value: { handleId: command.handleId, ...HANDLE_ENDS[end] } } : undefined
+    });
+    return (await runtime.run({ kind: 'recipe.run', recipe: { ...recipe, commands: toHeldHandleCommands(recipe) } })).ok;
+}
+
+describe('the relayed gap renewal cell: each origin\'s held send ends acknowledged, or its receipt runs out', () => {
+    const scenario = toRecordedScenario('relayed-gap-renewal');
+    const origins = [scenario.sender, scenario.receiver];
+
+    it.each(origins.map((recipe) => [recipe.recipeId, recipe] as const))(
+        '%s passes when the held send\'s handle ends acknowledged or failed with receipt-exhausted',
+        async (_, recipe) => {
+            expect(await runHeldHandle(recipe, 'acknowledged')).toBe(true);
+            expect(await runHeldHandle(recipe, 'receipt-exhausted')).toBe(true);
+        }
+    );
+
+    it.each(origins.map((recipe) => [recipe.recipeId, recipe] as const))(
+        '%s fails when the held send\'s handle fails for any other reason or expires',
+        async (_, recipe) => {
+            expect(await runHeldHandle(recipe, 'attempt-failed')).toBe(false);
+            expect(await runHeldHandle(recipe, 'expired')).toBe(false);
+        }
+    );
+
+    it('still claims the first and third handles acknowledged', () => {
+        for (const recipe of origins) {
+            for (const index of [1, 3]) {
+                expect(recipe.commands.find((command) => command.commandId === `${recipe.recipeId}-assert-reached-${index}`), `${recipe.recipeId} ${index}`)
+                    .toMatchObject({ kind: 'assert', operator: 'equals', expected: 'acknowledged' });
+            }
+            expect(recipe.commands.some((command) => command.commandId === `${recipe.recipeId}-assert-reached-2`), recipe.recipeId).toBe(false);
+        }
+    });
+
+    it('records the skips on every page, the origins too', () => {
+        for (const recipe of [...origins, scenario.recipientB]) {
+            expect(recipe?.commands.find((command) => command.kind === 'rtc.connect'), recipe?.recipeId)
+                .toMatchObject({ rallar: { trackBreakListener: 'record' } });
+        }
+    });
+
+    it('claims every copy and every acknowledged handle on a run that records no told skips', () => {
+        const unrecorded = createAlmConformanceRecipes(toConformanceInput('rtc'))
             .find((candidate) => candidate.scenarioKey === 'relayed-gap-renewal');
-        const recipientB = scenario?.recipientB;
+        const recipientB = unrecorded?.recipientB;
         expect(recipientB?.commands.find((command) => command.commandId === `${recipientB.recipeId}-received-6`))
             .toMatchObject({ kind: 'messages.received', count: 6, absent: false });
         expect(recipientB?.commands.some((command) => command.commandId?.endsWith('-gap-outcomes'))).toBe(false);
+        const sender = unrecorded?.sender;
+        expect(sender?.commands.find((command) => command.commandId === `${sender.recipeId}-assert-reached-2`))
+            .toMatchObject({ kind: 'assert', expected: 'acknowledged' });
+    });
+});
+
+const GRANTED_CELL = 'granted-rtc-ordered-relay';
+const GRANTED_PUBLICATIONS = ['p1', 'p2', 'p3'] as const;
+
+/** What the granted relay cell's receiver holds of the held `p2` once `p3` arrived. */
+const GRANTED_HOLDINGS = {
+    delivered: { delivered: true, told: [] },
+    told: { delivered: false, told: [GAVE_UP_2] },
+    silence: { delivered: false, told: [] },
+    both: { delivered: true, told: [GAVE_UP_2] },
+    'told-twice': { delivered: false, told: [GAVE_UP_2, GAVE_UP_2] },
+    'told-2-and-3': { delivered: false, told: [GAVE_UP_2, { fromSeq: 3, throughSeq: 3, reason: 'gave-up' }] },
+    'told-1': { delivered: false, told: [{ fromSeq: 1, throughSeq: 2, reason: 'gave-up' }] },
+    'told-expired': { delivered: false, told: [{ fromSeq: 2, throughSeq: 2, reason: 'held-message-expired' }] }
+} as const satisfies Readonly<Record<string, TrackHolding>>;
+
+type GrantedOutcome = keyof typeof GRANTED_HOLDINGS;
+
+function findGrantedCommand(recipe: RallarBlackBoxTestRecipe, name: string): RallarBlackBoxTestCommand {
+    const command = recipe.commands.find((candidate) => candidate.commandId === `${recipe.recipeId}-${name}`);
+    if (command === undefined) {
+        throw new Error(`${recipe.recipeId} has no ${name}.`);
+    }
+    return command;
+}
+
+/** The receiver's arrivals of p1 and p3, then its outcome commands: the branches and the claim that exactly one passed. */
+function toGrantedOutcomeCommands(recipe: RallarBlackBoxTestRecipe): readonly RallarBlackBoxTestCommand[] {
+    return [
+        findGrantedCommand(recipe, 'received-p1'),
+        findGrantedCommand(recipe, 'received-p3'),
+        ...toOutcomeCommands(recipe)
+    ];
+}
+
+async function runGrantedOutcome(
+    recipe: RallarBlackBoxTestRecipe,
+    outcome: GrantedOutcome,
+    skipKey = GRANTED_CELL
+): Promise<boolean> {
+    const holding: TrackHolding = GRANTED_HOLDINGS[outcome];
+    const commands = toGrantedOutcomeCommands(recipe);
+    const runtime = createDefaultRallarBlackBoxTestRuntime({});
+    writeAlmCellStartEvents(runtime, commands);
+    const connection = (commands[0] as RallarBlackBoxTestWaitCommand).match.connection;
+    for (const publication of GRANTED_PUBLICATIONS.filter((name) => name !== 'p2' || holding.delivered)) {
+        runtime.recordEvent({
+            kind: 'message',
+            topic: 'rallar.browser.messages.rtc.message',
+            connection,
+            payload: { senderId: toPeerId('sender'), data: { payload: { marker: GRANTED_CELL, carrier: 'rtc', publication } } }
+        });
+    }
+    for (const skip of holding.told) {
+        runtime.recordEvent({
+            kind: 'diagnostic',
+            topic: ALM_TOLD_SKIP_TOPIC,
+            payload: { data: { orderingKey: skipKey, senderId: toPeerId('sender'), epoch: 0, ...skip, carrier: 'rtc' } }
+        });
+    }
+    return (await runtime.run({ kind: 'recipe.run', recipe: { ...recipe, commands } })).ok;
+}
+
+describe('the granted rtc ordered relay cell: the held p2 delivered or told skipped', () => {
+    const scenario = toRecordedScenario(GRANTED_CELL);
+    const { receiver } = scenario;
+
+    it('passes when p2 is delivered, or told skipped in its place', async () => {
+        expect(await runGrantedOutcome(receiver, 'delivered')).toBe(true);
+        expect(await runGrantedOutcome(receiver, 'told')).toBe(true);
+    });
+
+    it.each(['silence', 'both', 'told-twice', 'told-2-and-3', 'told-1', 'told-expired'] as const)('fails on %s', async (outcome) => {
+        expect(await runGrantedOutcome(receiver, outcome)).toBe(false);
+    });
+
+    it('fails on a gave-up skip of p2 told on another key than the track\'s', async () => {
+        expect(await runGrantedOutcome(receiver, 'told', `alm-rtc-${GRANTED_CELL}`)).toBe(false);
+    });
+
+    it('waits for p1 and p3 and judges p2 only once p3 arrived, on a run that records told skips', () => {
+        const names = receiver.commands.map((command) => command.commandId?.replace(`${receiver.recipeId}-`, ''));
+        expect(names).not.toContain('received-p2');
+        expect(names.indexOf('received-p3')).toBeLessThan(names.indexOf('gap-outcomes'));
+        expect(names.indexOf('gap-outcomes')).toBeLessThan(names.indexOf('cue-received'));
+    });
+
+    it('guards the receiver on the cell\'s keys its outcome does not judge, and not on the track it judges', () => {
+        expect(toGuardWaits(receiver).map((wait) => wait.match.contains)).toEqual(
+            expect.arrayContaining([`"orderingKey":"alm-rtc-${GRANTED_CELL}"`, `"orderingKey":"alm-rtc-${GRANTED_CELL}-`])
+        );
+        expect(toGuardWaits(receiver).map((wait) => wait.match.contains)).not.toContain(`"orderingKey":"${GRANTED_CELL}"`);
+    });
+
+    it('waits for every publication, p2 included, on a run that records no told skips', () => {
+        const unrecorded = createAlmConformanceRecipes(toConformanceInput('rtc'))
+            .find((candidate) => candidate.scenarioKey === GRANTED_CELL);
+        const recipe = unrecorded?.receiver;
+        expect(recipe?.commands.find((command) => command.commandId === `${recipe.recipeId}-received-p2`))
+            .toMatchObject({ kind: 'wait' });
+        expect(recipe?.commands.some((command) => command.commandId?.endsWith('-gap-outcomes'))).toBe(false);
     });
 });
