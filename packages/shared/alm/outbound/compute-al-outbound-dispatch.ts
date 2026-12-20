@@ -40,8 +40,11 @@ import {
 import { computeALOutboundFirstHopWaitWrites } from './first-hop/compute-al-outbound-first-hop-wait.ts';
 import { toALCapacityRefusedVerdict } from './lane/admit-al-outbound-volatile-budget.ts';
 import {
+    isALOutboundEndedByCommit,
     isALOutboundEndedForDispatch,
-    isALOutboundPastEndRetriedForward
+    isALOutboundPastEndRetriedForward,
+    isALOutboundSentRowEnded,
+    toALOutboundPastEndMarker
 } from './message-end/is-al-outbound-ended-for-dispatch.ts';
 import {
     isALOutboundEmptyAudienceReceipt,
@@ -325,7 +328,7 @@ function computePreparedEffects<TPrepared>(
     const sentPositions = toALOutboundRecordedSentPositions(read);
     const { servedRecipientPeerIds, preparedMessages } = read.plan;
     const sends = toALOutboundAttemptSends({ msgId: read.msg.id.msgId, phase, attemptIdentity, preparedMessages });
-    const pastEnd = isALOutboundPastEndRetriedForward(input) ? { pastEnd: true as const } : {};
+    const pastEnd = toALOutboundPastEndMarker(input);
     return sends.map(({ effectId, prepared, preparedFingerprint }, index) => ({
         effectId,
         expireAtTimestamp: reference.expiresAtMs,
@@ -493,9 +496,9 @@ export function toALOutboundCommitSettlements<TPrepared>(
         replacementMsgId: input.msg.id.msgId,
         detail: 'A newer message replaced this one at its admission.'
     }));
-    const completesReceipt = input.read.storedMessage?.ended !== true &&
-        input.bundle.mutations.some((mutation) => mutation.kind === 'set-sent-message' && mutation.ended);
-    const completion = completesReceipt ? toCompletedReceiptFact(input.read) : undefined;
+    const completion = isALOutboundEndedByCommit(input.read.storedMessage, input.bundle.mutations)
+        ? toCompletedReceiptFact(input.read)
+        : undefined;
     const refusal = resolveALOutboundReplanRefusalSettlement(
         input.msg,
         toALOutboundAdmissionVerdict(input.read.plan),
@@ -650,7 +653,6 @@ function toSentMessageMutation<TPrepared>(
             outboxKey: canonicalEntry.key,
             supersedenceKey: read.plan.supersedenceTracking?.key ?? null
         } satisfies ALOutboundSentMessageSnapshot,
-        // An ended message stays ended: a relay's retried forward of it to a late-placed hop opens nothing (D686, D1126).
-        ended: sent.completesReceipt || read.storedMessage?.ended === true
+        ended: isALOutboundSentRowEnded(read.storedMessage, sent.completesReceipt)
     };
 }

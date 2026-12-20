@@ -132,7 +132,7 @@ function decodePendingRow(
 
 /** A stored send row keeping the given served recipients and past-end marker, or none when a field is left out. */
 function decodeSendRow(
-    served: { readonly servedRecipientPeerIds?: readonly string[] | null; readonly pastEnd?: unknown; }
+    served: { readonly servedRecipientPeerIds?: readonly string[] | null; readonly pastEnd?: boolean | string | number | null; }
 ): ALOutboundDurableEffect<typeof PREPARED> {
     return decodeALOutboundEffectPayload(
         {

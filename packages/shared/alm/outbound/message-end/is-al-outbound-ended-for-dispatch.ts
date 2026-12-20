@@ -1,4 +1,5 @@
 import { isALLogicalReceiptMode } from '../../../al-contracts/validate-al-ack-support.ts';
+import type { ALOutboundAdmissionMutation } from '../admission/al-outbound-admission-mutations.ts';
 import type { ALOutboundAckTrackingPlan } from '../al-outbound-message-runtime.ts';
 import type { ALOutboundCommitDispatchOptions } from '../compute-al-outbound-dispatch.ts';
 
@@ -33,6 +34,31 @@ export function isALOutboundEndedForDispatch(input: ALOutboundEndedDispatchInput
  */
 export function isALOutboundPastEndRetriedForward(input: ALOutboundEndedDispatchInput): boolean {
     return input.read.storedMessage?.ended === true && isALOutboundLatePlacedRetriedForward(input);
+}
+
+/** The marker of a dispatch's send effects: `pastEnd` only on a past-end retried forward, whose guard sends it (D1126). */
+export function toALOutboundPastEndMarker(input: ALOutboundEndedDispatchInput): { readonly pastEnd?: true; } {
+    return isALOutboundPastEndRetriedForward(input) ? { pastEnd: true } : {};
+}
+
+/** Whether the sent row a dispatch writes is ended: the dispatch completes its receipt, or the message already ended. */
+export function isALOutboundSentRowEnded(
+    storedMessage: { readonly ended: boolean; } | undefined,
+    completesReceipt: boolean
+): boolean {
+    return completesReceipt || storedMessage?.ended === true;
+}
+
+/**
+ * Whether a commit itself ended its message: it wrote the sent row ended, and the row had not ended before. The
+ * past-end retried forward of an ended message keeps the marker and so ends nothing (D1126).
+ */
+export function isALOutboundEndedByCommit(
+    storedMessage: { readonly ended: boolean; } | undefined,
+    mutations: readonly ALOutboundAdmissionMutation[]
+): boolean {
+    return storedMessage?.ended !== true &&
+        mutations.some((mutation) => mutation.kind === 'set-sent-message' && mutation.ended);
 }
 
 /**

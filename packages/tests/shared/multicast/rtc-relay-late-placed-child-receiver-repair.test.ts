@@ -4,6 +4,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { newALBroadcastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
 import { createDefaultIndexedDbALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
+import type { ALOutboundRuntimeDiagnosticsEvent } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 
 import {
     acceptMeshLayout,
@@ -190,7 +191,7 @@ async function expectRetriedForwardRefused(mesh: LayoutMesh, message: ALMessage,
     ]);
 }
 
-function readRelayForwardRefusals(mesh: LayoutMesh): readonly unknown[] {
+function readRelayForwardRefusals(mesh: LayoutMesh): readonly ALOutboundRuntimeDiagnosticsEvent[] {
     return mesh.peers.get('b')!.outboundDiagnostics.filter((event) => event.kind === 'relay-forward-not-enqueued');
 }
 
