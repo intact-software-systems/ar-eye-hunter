@@ -32,64 +32,7 @@ export function PaintedJoints({ item, name, nextId, prior, preview, back }: Join
     return (
         <div className="painted-joints">
             <strong>Tap two {noun}</strong>
-            <svg
-                role="application"
-                aria-label="Mark moving parts"
-                viewBox="0 0 64 64"
-                tabIndex={0}
-                onClick={(event) => {
-                    const box = event.currentTarget.getBoundingClientRect();
-                    const x = Math.floor((event.clientX - box.left) * GRID_SIZE / box.width);
-                    const y = Math.floor((event.clientY - box.top) * GRID_SIZE / box.height);
-                    pick(x + y * GRID_SIZE);
-                }}
-                onKeyDown={(event) => {
-                    const moved = cursorAfterKey(cursor, event.key);
-                    if (moved !== undefined) {
-                        aim(moved);
-                    }
-                    else if (event.key === 'Enter' || event.key === ' ') {
-                        pick(cursor);
-                    }
-                    else {
-                        return;
-                    }
-                    event.preventDefault();
-                }}
-            >
-                <DrawingPixels drawing={{ ...item.sketch, grid: surface.grid }} />
-                {(forward === 1 || forward === 3) && (
-                    <path
-                        role="img"
-                        aria-label={forward === 3 ? 'Travels right' : 'Travels left'}
-                        transform={forward === 1 ? 'translate(64 0) scale(-1 1)' : undefined}
-                        d="M48 7 H56 V4 L62 9 L56 14 V11 H48 Z"
-                        fill="#ffda86"
-                        stroke="#102532"
-                        strokeWidth={.6}
-                        pointerEvents="none"
-                    />
-                )}
-                {joints.map((pixel, i) => (
-                    <circle
-                        key={i}
-                        cx={pixel % GRID_SIZE + .5}
-                        cy={Math.floor(pixel / GRID_SIZE) + .5}
-                        r={1.6}
-                        stroke="#102532"
-                        strokeWidth={.5}
-                        fill="#ffda86"
-                    />
-                ))}
-                <circle
-                    className="aim"
-                    cx={cursor % GRID_SIZE + .5}
-                    cy={Math.floor(cursor / GRID_SIZE) + .5}
-                    r={2}
-                    stroke="white"
-                    fill="none"
-                />
-            </svg>
+            <JointMap painting={painting} surface={surface} cursor={cursor} aim={aim} pick={pick} />
             <small role="status">
                 {typeof proposal === 'string' ? proposal : joints.length + ' of 2 · Arrows to move, Space to mark'}
             </small>
@@ -118,5 +61,80 @@ export function Nose({ forward, face }: { readonly forward: number; readonly fac
                 Right →
             </button>
         </div>
+    );
+}
+
+interface JointMapProps {
+    readonly painting: PaintedMotion;
+    readonly surface: ReturnType<typeof paintedSurface>;
+    readonly cursor: number;
+    readonly aim: (pixel: number) => void;
+    readonly pick: (pixel: number) => void;
+}
+function JointMap({ painting: { item, forward, joints }, surface, cursor, aim, pick }: JointMapProps) {
+    return (
+        <svg
+            role="application"
+            aria-label="Mark moving parts"
+            viewBox="0 0 64 64"
+            tabIndex={0}
+            onClick={(event) => {
+                const box = event.currentTarget.getBoundingClientRect();
+                const x = Math.floor((event.clientX - box.left) * GRID_SIZE / box.width);
+                const y = Math.floor((event.clientY - box.top) * GRID_SIZE / box.height);
+                pick(x + y * GRID_SIZE);
+            }}
+            onKeyDown={(event) => {
+                const moved = cursorAfterKey(cursor, event.key);
+                if (moved !== undefined) {
+                    aim(moved);
+                }
+                else if (event.key === 'Enter' || event.key === ' ') {
+                    pick(cursor);
+                }
+                else {
+                    return;
+                }
+                event.preventDefault();
+            }}
+        >
+            <DrawingPixels drawing={{ ...item.sketch, grid: surface.grid }} />
+            {(forward === 1 || forward === 3) && (
+                <path
+                    role="img"
+                    aria-label={forward === 3 ? 'Travels right' : 'Travels left'}
+                    transform={forward === 1 ? 'translate(64 0) scale(-1 1)' : undefined}
+                    d="M48 7 H56 V4 L62 9 L56 14 V11 H48 Z"
+                    fill="#ffda86"
+                    stroke="#102532"
+                    strokeWidth={.6}
+                    pointerEvents="none"
+                />
+            )}
+            {joints.map((pixel, i) => (
+                <circle
+                    key={i}
+                    cx={pixel % GRID_SIZE + .5}
+                    cy={Math.floor(pixel / GRID_SIZE) + .5}
+                    r={1.6}
+                    stroke="#102532"
+                    strokeWidth={.5}
+                    fill="#ffda86"
+                />
+            ))}
+            <JointCursor pixel={cursor} />
+        </svg>
+    );
+}
+function JointCursor({ pixel }: { readonly pixel: number; }) {
+    return (
+        <circle
+            className="aim"
+            cx={pixel % GRID_SIZE + .5}
+            cy={Math.floor(pixel / GRID_SIZE) + .5}
+            r={2}
+            stroke="white"
+            fill="none"
+        />
     );
 }

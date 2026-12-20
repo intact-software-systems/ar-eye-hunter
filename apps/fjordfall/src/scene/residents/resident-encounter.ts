@@ -72,15 +72,18 @@ export class ResidentEncounter {
             await Promise.all([this.actor.load(models, redraw), this.actor.face.load(models, redraw)]);
         }
     }
-    advance(frame: PlayFrame, view: ResidentEncounter.View, objects: ReadonlyMap<string, CreationMesh>) {
-        if (!this.actor) {
-            return;
-        }
+    private advanceClock(frame: PlayFrame) {
         if (frame.tick < this.lastTick) {
             this.approach = undefined;
             this.copyId = undefined;
         }
         this.lastTick = frame.tick;
+    }
+    advance(frame: PlayFrame, view: ResidentEncounter.View, objects: ReadonlyMap<string, CreationMesh>) {
+        if (!this.actor) {
+            return;
+        }
+        this.advanceClock(frame);
         const { tick, camera } = frame;
         const { reduced, walker } = view;
         const crossingMetres = this.visit.place(this.root, frame, reduced);
@@ -91,7 +94,13 @@ export class ResidentEncounter {
         }
         if (home && this.basket && this.actor instanceof PipKettle && this.butterfly) {
             this.butterfly.visible = false;
-            this.approach = this.basket.present(this.actor, this.root, frame, view, this.approach);
+            this.approach = this.basket.present({
+                pip: this.actor,
+                root: this.root,
+                frame,
+                view,
+                previous: this.approach
+            });
             return;
         }
         if (home) {

@@ -70,60 +70,8 @@ const toolHints: Record<ViewTool, string> = {
 };
 
 function Views({ studio, item }: Props) {
-    const [action, choose] = useState<ViewTool>('Paint');
-    const [brush, setBrush] = useState<TextureBrush>({ style: 'Fur', direction: 'Down' });
-    const [selection, select] = useState<FaceSelection>();
-    const erase = action === 'Clear face';
-    const [issue, notify] = useState('');
-    const views = useMemo(() => projectBlocks(item), [item]);
-    const { ink } = studio.snapshot();
-    function texture(side: typeof sides[number], points: readonly number[]) {
-        return brushTexture(item, views[side], { ...brush, points, source: studio.snapshot().draftSource });
-    }
-    function sample(side: typeof sides[number], points: readonly number[]) {
-        const point = points[points.length - 1];
-        if (action === 'Finish') {
-            return { cursor: views[side].blocks[point] >= 0 ? point : -1 };
-        }
-        const result = texture(side, points);
-        return typeof result === 'string'
-            ? { cursor: point }
-            : { cursor: -1, texture: texturePreview(result, views[side]) };
-    }
-    function apply(side: typeof sides[number], points: number[]) {
-        if (studio.selection !== item) {
-            return;
-        }
-        if (action === 'Finish') {
-            const view = views[side];
-            const point = points[points.length - 1];
-            const block = view.blocks[point];
-            const locked = item.parts?.find((part) => (part.locked || part.hidden) && part.blocks.includes(block));
-            if (block < 0 || locked) {
-                notify(locked ? 'Unlock or show ' + locked.name + ' first.' : 'Choose a visible block.');
-                return;
-            }
-            notify('');
-            select({ side, view, point });
-            return;
-        }
-        const result = action === 'Texture'
-            ? texture(side, points)
-            : editProjection(item, views[side], { points, action, ink, source: studio.snapshot().draftSource });
-        if (typeof result === 'string') {
-            notify(result);
-            return;
-        }
-        if (result === item) {
-            notify('Choose a visible block to change.');
-            return;
-        }
-        const changed = result.sketch.depth === item.sketch.depth
-            ? studio.paint(result.sketch)
-            : studio.reshape(result);
-        const { revision, notice } = studio.snapshot();
-        notify(changed || revision?.before === item ? '' : notice || 'Cannot change these blocks.');
-    }
+    const { action, brush, setBrush, selection, select, erase, issue, notify, views, choose, apply, sample } =
+        useProjectionEdits({ studio, item });
     return (
         <>
             <ProjectionHistory studio={studio} count={views.Front.volume.count} notify={notify} />
@@ -248,4 +196,62 @@ function ProjectionTools({ studio, action, erase, choose, notify }: ProjectionTo
             )}
         </>
     );
+}
+
+function useProjectionEdits({ studio, item }: Props) {
+    const [action, choose] = useState<ViewTool>('Paint');
+    const [brush, setBrush] = useState<TextureBrush>({ style: 'Fur', direction: 'Down' });
+    const [selection, select] = useState<FaceSelection>();
+    const erase = action === 'Clear face';
+    const [issue, notify] = useState('');
+    const views = useMemo(() => projectBlocks(item), [item]);
+    const { ink } = studio.snapshot();
+    function texture(side: typeof sides[number], points: readonly number[]) {
+        return brushTexture(item, views[side], { ...brush, points, source: studio.snapshot().draftSource });
+    }
+    function sample(side: typeof sides[number], points: readonly number[]) {
+        const point = points[points.length - 1];
+        if (action === 'Finish') {
+            return { cursor: views[side].blocks[point] >= 0 ? point : -1 };
+        }
+        const result = texture(side, points);
+        return typeof result === 'string'
+            ? { cursor: point }
+            : { cursor: -1, texture: texturePreview(result, views[side]) };
+    }
+    function apply(side: typeof sides[number], points: number[]) {
+        if (studio.selection !== item) {
+            return;
+        }
+        if (action === 'Finish') {
+            const view = views[side];
+            const point = points[points.length - 1];
+            const block = view.blocks[point];
+            const locked = item.parts?.find((part) => (part.locked || part.hidden) && part.blocks.includes(block));
+            if (block < 0 || locked) {
+                notify(locked ? 'Unlock or show ' + locked.name + ' first.' : 'Choose a visible block.');
+                return;
+            }
+            notify('');
+            select({ side, view, point });
+            return;
+        }
+        const result = action === 'Texture'
+            ? texture(side, points)
+            : editProjection(item, views[side], { points, action, ink, source: studio.snapshot().draftSource });
+        if (typeof result === 'string') {
+            notify(result);
+            return;
+        }
+        if (result === item) {
+            notify('Choose a visible block to change.');
+            return;
+        }
+        const changed = result.sketch.depth === item.sketch.depth
+            ? studio.paint(result.sketch)
+            : studio.reshape(result);
+        const { revision, notice } = studio.snapshot();
+        notify(changed || revision?.before === item ? '' : notice || 'Cannot change these blocks.');
+    }
+    return { action, brush, setBrush, selection, select, erase, issue, notify, views, choose, apply, sample };
 }

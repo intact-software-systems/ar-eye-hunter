@@ -61,6 +61,9 @@ export function GestureReview({ studio, item, part, tool }: MotionFocus) {
             </>
         );
     }
+    return <PivotReview studio={studio} item={item} part={part} tool={tool} />;
+}
+function PivotReview({ studio, item, part, tool }: MotionFocus) {
     if (tool.gesture?.kind === 'Pivot') {
         const hit = tool.gesture.hit;
         return (
@@ -70,7 +73,7 @@ export function GestureReview({ studio, item, part, tool }: MotionFocus) {
                     disabled={!hit}
                     onClick={() => {
                         if (hit) {
-                            save({ ...part, pivot: hit.block });
+                            saveAnimation({ studio, item }, { ...part, pivot: hit.block });
                             studio.partTool({ ...tool, gesture: undefined });
                         }
                     }}

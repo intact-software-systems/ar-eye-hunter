@@ -41,13 +41,7 @@ function PairDialog({ studio, item, close }: DialogProps) {
     useLayoutEffect(() => ref.current?.showModal(), []);
     const [flight, preview] = useState<WorldObject | string>();
     const [index, choose] = useState(0);
-    const [draft] = useState<PairDraft>(() => ({
-        item,
-        ids: [studio.nextId(), studio.nextId()],
-        source: studio.snapshot().draftSource
-    }));
-    const wings = useMemo(() => suggestWings(item, draft.source), [item, draft]);
-    const pairs = useMemo(() => wings ? [wings, ...findPairs(item)] : findPairs(item), [item, wings]);
+    const { draft, wings, pairs } = usePairs({ studio, item });
     function apply(result: WorldObject) {
         const view = studio.snapshot();
         if (
@@ -195,4 +189,15 @@ function PairEditor({ draft, initial, apply, studio, wings, flight, preview }: E
             </div>
         </>
     );
+}
+
+function usePairs({ studio, item }: RuleFocus) {
+    const [draft] = useState<PairDraft>(() => ({
+        item,
+        ids: [studio.nextId(), studio.nextId()],
+        source: studio.snapshot().draftSource
+    }));
+    const wings = useMemo(() => suggestWings(item, draft.source), [item, draft]);
+    const pairs = useMemo(() => wings ? [wings, ...findPairs(item)] : findPairs(item), [item, wings]);
+    return { draft, wings, pairs };
 }

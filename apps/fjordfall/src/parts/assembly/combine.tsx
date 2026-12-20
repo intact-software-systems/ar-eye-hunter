@@ -179,26 +179,12 @@ function AssemblyEditor(props: AssemblyProps) {
     );
 }
 
-function AttachmentOptions({ suggestion, kit, fit, adjust, snaps }: ReturnType<typeof useAssembly>) {
+function AttachmentOptions(assembly: ReturnType<typeof useAssembly>) {
+    const { suggestion, kit, fit, adjust } = assembly;
     const [turning, rotate] = useState(false);
     return (
         <>
-            <div className="invention-options" role="group" aria-label="Attach on">
-                {sides.map((side, index) => (
-                    <button
-                        key={side}
-                        aria-description={typeof snaps[index] === 'string'
-                            ? 'Does not fit at this size and pivot'
-                            : 'Fits here'}
-                        disabled={kit?.kind === 'Door' && side !== 'Front'}
-                        aria-pressed={side === fit.side}
-                        onClick={() => adjust({ side })}
-                    >
-                        {side}
-                        {typeof snaps[index] !== 'string' && <span aria-hidden="true">✓</span>}
-                    </button>
-                ))}
-            </div>
+            <AttachmentSides {...assembly} />
             <div className="invention-options" role="group" aria-label={turning ? 'Part rotation' : 'Copy size'}>
                 {kit && (
                     <button aria-pressed={turning} onClick={() => rotate(!turning)}>
@@ -272,6 +258,27 @@ function NudgeCopy({ fit, adjust }: ReturnType<typeof useAssembly>) {
                 >
                     <Icon />
                     {direction}
+                </button>
+            ))}
+        </div>
+    );
+}
+
+function AttachmentSides({ kit, fit, adjust, snaps }: ReturnType<typeof useAssembly>) {
+    return (
+        <div className="invention-options" role="group" aria-label="Attach on">
+            {sides.map((side, index) => (
+                <button
+                    key={side}
+                    aria-description={typeof snaps[index] === 'string'
+                        ? 'Does not fit at this size and pivot'
+                        : 'Fits here'}
+                    disabled={kit?.kind === 'Door' && side !== 'Front'}
+                    aria-pressed={side === fit.side}
+                    onClick={() => adjust({ side })}
+                >
+                    {side}
+                    {typeof snaps[index] !== 'string' && <span aria-hidden="true">✓</span>}
                 </button>
             ))}
         </div>

@@ -15,28 +15,7 @@ export function play(
     frame: SoloFrame,
     { focus, walker, gesture, activity, pilot, form, framePortal, sandbox }: FjordScene.PlayOptions = {}
 ) {
-    const entering = !stage.playing;
-    if (
-        (entering || !stage.lastPlay) && !stage.village && stage.terrain?.seed === 174 &&
-        stage.terrain.landscape === 'Fjordfall' && (stage.objects.has('market') || stage.objects.has('doorstep'))
-    ) {
-        stage.village = new VillageShore(stage.terrain);
-        stage.scene.add(stage.village);
-    }
-    stage.playing = true;
-    if (sandbox && frame.shellBank && !stage.shoreLife) {
-        stage.shoreLife = new ShoreLife();
-        stage.scene.add(stage.shoreLife);
-    }
-    if (
-        sandbox && (entering || !stage.lastPlay) && !stage.wind && hasWindRidge(stage.terrain, stage.objects.values())
-    ) {
-        stage.wind = new HighlandWind();
-        stage.scene.add(stage.wind);
-    }
-    if (entering) {
-        stage.markers.show([], stage.objects);
-    }
+    const entering = enterLandscape(stage, frame, sandbox);
     stage.playTime = frame.tick / 60;
     stage.scene.fog = stage.daylight.fog;
     stage.selection.visible = false;
@@ -108,7 +87,12 @@ export function drawPlay(stage: SceneStage, frame: PlayFrame) {
         night: stage.daylight.night
     });
     stage.wind?.draw(frame, stage.walker, stage.reducedMotion.matches);
-    stage.shoreLife?.draw(frame, stage.objects, !!stage.resident, stage.reducedMotion.matches);
+    stage.shoreLife?.draw({
+        frame,
+        objects: stage.objects,
+        residents: !!stage.resident,
+        reduced: stage.reducedMotion.matches
+    });
     stage.resident?.advance(
         frame,
         {
@@ -143,4 +127,30 @@ function showInterest(stage: SceneStage, frame: PlayFrame, { walker, focus, gest
             canvas.removeAttribute('aria-description');
         }
     }
+}
+
+function enterLandscape(stage: SceneStage, frame: SoloFrame, sandbox: FjordScene.PlayOptions['sandbox']) {
+    const entering = !stage.playing;
+    if (
+        (entering || !stage.lastPlay) && !stage.village && stage.terrain?.seed === 174 &&
+        stage.terrain.landscape === 'Fjordfall' && (stage.objects.has('market') || stage.objects.has('doorstep'))
+    ) {
+        stage.village = new VillageShore(stage.terrain);
+        stage.scene.add(stage.village);
+    }
+    stage.playing = true;
+    if (sandbox && frame.shellBank && !stage.shoreLife) {
+        stage.shoreLife = new ShoreLife();
+        stage.scene.add(stage.shoreLife);
+    }
+    if (
+        sandbox && (entering || !stage.lastPlay) && !stage.wind && hasWindRidge(stage.terrain, stage.objects.values())
+    ) {
+        stage.wind = new HighlandWind();
+        stage.scene.add(stage.wind);
+    }
+    if (entering) {
+        stage.markers.show([], stage.objects);
+    }
+    return entering;
 }

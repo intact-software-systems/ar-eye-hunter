@@ -21,30 +21,7 @@ interface MotionPreviewProps extends RuleFocus {
 
 export function MotionPreview({ studio, item, choice, label, steerable }: MotionPreviewProps) {
     const { world } = studio.snapshot();
-    const [paused, pause] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    const steering = useRef<PlayInput | undefined>(undefined);
-    const [manual, control] = useState(false);
-    const [direction, select] = useState('');
-    const [restart, reset] = useState(0);
-    function pilot(enabled: boolean) {
-        steering.current = enabled ? idleInput : undefined;
-        control(enabled);
-        select('');
-        reset((n) => n + 1);
-        if (enabled) {
-            pause(false);
-        }
-    }
-    function steer(name: string) {
-        select(name);
-        steering.current = {
-            ...idleInput,
-            move: name === 'Stop' ? 0 : 1,
-            turn: name === 'Turn left' ? -1 : name === 'Turn right' ? 1 : 0,
-            lift: name === 'Climb' ? 1 : name === 'Descend' ? -1 : 0
-        };
-        pause(false);
-    }
+    const { paused, pause, steering, manual, direction, restart, pilot, steer } = useSteering();
     const demo = useMemo(() => new AbilityDemo(world, item, choice), [world, item, choice, restart]);
     const start = useCallback((scene: FjordScene) => {
         let run = demo;
@@ -80,13 +57,7 @@ export function MotionPreview({ studio, item, choice, label, steerable }: Motion
                     </button>
                     {manual && (
                         <>
-                            {[
-                                'Turn left',
-                                'Forward',
-                                'Turn right',
-                                ...choice === 'Fly' ? ['Climb', 'Descend'] : [],
-                                'Stop'
-                            ].map((name) => (
+                            {directions(choice).map((name) => (
                                 <button
                                     key={name}
                                     aria-pressed={direction === name}
@@ -103,4 +74,36 @@ export function MotionPreview({ studio, item, choice, label, steerable }: Motion
             <button onClick={() => pause(!paused)}>{paused ? 'Resume preview' : 'Pause preview'}</button>
         </div>
     );
+}
+
+function useSteering() {
+    const [paused, pause] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const steering = useRef<PlayInput | undefined>(undefined);
+    const [manual, control] = useState(false);
+    const [direction, select] = useState('');
+    const [restart, reset] = useState(0);
+    function pilot(enabled: boolean) {
+        steering.current = enabled ? idleInput : undefined;
+        control(enabled);
+        select('');
+        reset((n) => n + 1);
+        if (enabled) {
+            pause(false);
+        }
+    }
+    function steer(name: string) {
+        select(name);
+        steering.current = {
+            ...idleInput,
+            move: name === 'Stop' ? 0 : 1,
+            turn: name === 'Turn left' ? -1 : name === 'Turn right' ? 1 : 0,
+            lift: name === 'Climb' ? 1 : name === 'Descend' ? -1 : 0
+        };
+        pause(false);
+    }
+    return { paused, pause, steering, manual, direction, restart, pilot, steer };
+}
+
+function directions(choice: MotionPreviewProps['choice']) {
+    return ['Turn left', 'Forward', 'Turn right', ...choice === 'Fly' ? ['Climb', 'Descend'] : [], 'Stop'];
 }

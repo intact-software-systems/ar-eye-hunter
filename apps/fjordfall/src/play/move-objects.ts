@@ -34,14 +34,7 @@ export function moveObjects(
         }
         const holder = players.find((player) => player.id === body.heldBy);
         if (holder) {
-            const range = Math.hypot(body.box.width, body.box.depth) / 2 + 0.75;
-            body.box = {
-                ...body.box,
-                x: holder.pedestrian.x - Math.sin(holder.yaw) * range,
-                z: holder.pedestrian.z - Math.cos(holder.yaw) * range
-            };
-            body.floor = holder.floor;
-            body.altitude = holder.altitude + 1;
+            carry(body, holder);
             continue;
         }
         if (body.heldBy) {
@@ -95,4 +88,15 @@ function attachCargo(space: PlaySpace) {
                 : carrier.elevation - carrier.floor + carrier.bounds.height;
         }
     }
+}
+
+function carry(body: PlayObject, holder: Participant) {
+    const range = Math.hypot(body.box.width, body.box.depth) / 2 + 0.75;
+    body.box = {
+        ...body.box,
+        x: holder.pedestrian.x - Math.sin(holder.yaw) * range,
+        z: holder.pedestrian.z - Math.cos(holder.yaw) * range
+    };
+    body.floor = holder.floor;
+    body.altitude = holder.altitude + 1;
 }

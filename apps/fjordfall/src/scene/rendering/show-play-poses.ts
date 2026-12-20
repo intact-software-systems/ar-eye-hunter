@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { Vector3, type Object3D } from 'three';
 
 import type { SoloFrame } from '../../play/solo-play.ts';
 import { firstPersonRadius } from '../camera/camera-fit.ts';
@@ -26,23 +26,10 @@ export function showPlayPoses(stage: SceneStage, frame: SoloFrame, focus: string
         mesh.scale.setScalar(entry.item.scale ?? 1);
         mesh.rotation.set(pose.rx, pose.yaw, pose.rz, 'YXZ');
         entry.play({ pose, tick: frame.tick, reduced: stage.reducedMotion.matches, terrain: stage.terrain });
-        if (frame.hand?.id === pose.id) {
-            const hand = frame.hand;
-            const half = Math.tan(stage.camera.fov * Math.PI / 360) * .42;
-            const size = .45 * half * Math.min(1, stage.camera.aspect);
-            const shrink = size / hand.diameter;
-            mesh.scale.multiplyScalar(shrink);
-            mesh.position.set(.57 * half * stage.camera.aspect, -.39 * half, -.42).applyQuaternion(
-                stage.camera.quaternion
-            ).add(stage.camera.position);
-            mesh.position.y -= hand.height * shrink / 2;
-        }
-        if (frame.rolling?.id === pose.id && !stage.reducedMotion.matches) {
-            const { angle, direction, radius } = frame.rolling;
-            mesh.rotateOnWorldAxis(new Vector3(-Math.cos(direction), 0, Math.sin(direction)), angle);
-            mesh.position.y += radius;
-            mesh.translateY(-radius);
-        }
+        showHeldPose(stage.camera, mesh, {
+            hand: frame.hand?.id === pose.id ? frame.hand : undefined,
+            rolling: !stage.reducedMotion.matches && frame.rolling?.id === pose.id ? frame.rolling : undefined
+        });
         if (stage.lighthouse && pose.id === 'lighthouse') {
             stage.lighthouse.play({
                 powered: pose.lit,
@@ -92,5 +79,28 @@ function showCabins(stage: SceneStage, tick: number) {
             ? 1
             : Math.max(0, Math.min(1, elapsed / 24, (meetingTicks - elapsed) / 24));
         cabin.present(owner, guest, weight);
+    }
+}
+
+function showHeldPose(
+    camera: SceneStage['camera'],
+    mesh: Object3D,
+    { hand, rolling }: Pick<SoloFrame, 'hand' | 'rolling'>
+) {
+    if (hand) {
+        const half = Math.tan(camera.fov * Math.PI / 360) * .42;
+        const size = .45 * half * Math.min(1, camera.aspect);
+        const shrink = size / hand.diameter;
+        mesh.scale.multiplyScalar(shrink);
+        mesh.position.set(.57 * half * camera.aspect, -.39 * half, -.42).applyQuaternion(
+            camera.quaternion
+        ).add(camera.position);
+        mesh.position.y -= hand.height * shrink / 2;
+    }
+    if (rolling) {
+        const { angle, direction, radius } = rolling;
+        mesh.rotateOnWorldAxis(new Vector3(-Math.cos(direction), 0, Math.sin(direction)), angle);
+        mesh.position.y += radius;
+        mesh.translateY(-radius);
     }
 }

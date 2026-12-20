@@ -13,22 +13,9 @@ interface PreviewProps extends Omit<AssemblyProps, 'close'> {
     readonly fit: Fit;
 }
 
-export function useAssemblyPreview({ studio, base, choice, fit, id, partner, paired }: PreviewProps) {
-    const kit = 'kind' in choice ? choice : undefined;
-    // Evaluate the same snap candidates the buttons select. Nudging the active
-    // joint must not rescan the other faces on every pointer movement.
-    const { divisor, pivot, orientation } = fit;
-    const room = studio.room;
-    const source = useMemo(() => room ? drawingGift(choice.item).objects[0] : choice.item, [room, choice]);
-    const snaps = useMemo(() =>
-        sides.map((side) => {
-            if (kit?.kind === 'Door' && side !== 'Front') {
-                return 'Doors fit the front.';
-            }
-            const donor = kit ? orientKitPart(kit, side) : source;
-            return assemble({ base, donor, id, side, divisor, pivot, orientation, kit: kit?.kind });
-        }), [base, source, divisor, id, kit, pivot, orientation]);
-    const donor = useMemo(() => kit ? orientKitPart(kit, fit.side) : source, [source, kit, fit.side]);
+export function useAssemblyPreview(props: PreviewProps) {
+    const { base, fit, id, partner, paired } = props;
+    const { kit, snaps, donor } = useSnapChoices(props);
     const single = useMemo(() =>
         fit.offset.some(Boolean)
             ? assemble({ base, donor, id, ...fit, kit: kit?.kind })
@@ -81,4 +68,23 @@ export function useAssemblyPreview({ studio, base, choice, fit, id, partner, pai
         }
     }, [base, donor, id, fit, kit, model]);
     return { canPair, suggestion, snaps, kit, model, donor };
+}
+
+function useSnapChoices({ studio, base, choice, fit, id }: PreviewProps) {
+    const kit = 'kind' in choice ? choice : undefined;
+    // Evaluate the same snap candidates the buttons select. Nudging the active
+    // joint must not rescan the other faces on every pointer movement.
+    const { divisor, pivot, orientation } = fit;
+    const room = studio.room;
+    const source = useMemo(() => room ? drawingGift(choice.item).objects[0] : choice.item, [room, choice]);
+    const snaps = useMemo(() =>
+        sides.map((side) => {
+            if (kit?.kind === 'Door' && side !== 'Front') {
+                return 'Doors fit the front.';
+            }
+            const donor = kit ? orientKitPart(kit, side) : source;
+            return assemble({ base, donor, id, side, divisor, pivot, orientation, kit: kit?.kind });
+        }), [base, source, divisor, id, kit, pivot, orientation]);
+    const donor = useMemo(() => kit ? orientKitPart(kit, fit.side) : source, [source, kit, fit.side]);
+    return { kit, snaps, donor };
 }

@@ -90,7 +90,6 @@ export function WakeDrawing({ studio, close }: WakeDrawingProps) {
     }, []);
     const preview = useWakePreview(studio);
     const [arrive, setArrive] = useState(false);
-    const facing = preview.reply?.side === 1 ? 'Facing right' : 'Facing left';
     return (
         <dialog
             className="wake-drawing"
@@ -109,30 +108,7 @@ export function WakeDrawing({ studio, close }: WakeDrawingProps) {
                 }
             }}
         >
-            <div className="swim-window">
-                {paper
-                    ? (
-                        <div className="wake-paper">
-                            <Thumbnail item={preview.world.objects[0]} fit />
-                        </div>
-                    )
-                    : (
-                        <SwimPreview
-                            world={preview.world}
-                            clip={preview.clip}
-                            wake={preview.wake}
-                            paused={preview.still}
-                            quality={studio.graphics.choice}
-                            placement={false}
-                        />
-                    )}
-                <button className="wake-side left" aria-label="Turn left" onClick={() => preview.invite({ side: -1 })}>
-                    <span>‹</span>
-                </button>
-                <button className="wake-side right" aria-label="Turn right" onClick={() => preview.invite({ side: 1 })}>
-                    <span>›</span>
-                </button>
-            </div>
+            <WakeWindow preview={preview} studio={studio} paper={paper} />
             {arrive
                 ? (
                     <WakeArrival
@@ -143,49 +119,92 @@ export function WakeDrawing({ studio, close }: WakeDrawingProps) {
                         back={() => setArrive(false)}
                     />
                 )
-                : (
-                    <div className="wake-controls">
-                        <strong aria-live="polite">
-                            {preview.still ? preview.reply ? facing : 'Still pose' : 'Movement preview'}
-                            <span>· Tap either side</span>
-                        </strong>
-                        <div role="group" aria-label="Movement">
-                            {motions.map(({ name }) => (
-                                <button
-                                    key={name}
-                                    aria-pressed={preview.motion === name}
-                                    onClick={() => preview.choose(name)}
-                                >
-                                    {name}
-                                </button>
-                            ))}
-                        </div>
-                        <div>
-                            {preview.soft && (
-                                <button
-                                    aria-pressed={preview.round}
-                                    onClick={() => preview.setRound(!preview.round)}
-                                >
-                                    Round body
-                                </button>
-                            )}
-                            <button onClick={preview.again}>Again</button>
-                            <button onClick={() => preview.pause(!preview.still)}>
-                                {preview.still ? 'Play preview' : 'Pause preview'}
-                            </button>
-                        </div>
-                        <small role="status">{preview.blocked || 'Keep opens Create. Your drawing stays here.'}</small>
-                        <div>
-                            <button onClick={close}>Back to drawing</button>
-                            <button disabled={!!preview.blocked} onClick={preview.keep}>
-                                Keep movement
-                            </button>
-                            <button disabled={!!preview.blocked} className="primary" onClick={() => setArrive(true)}>
-                                Play now
-                            </button>
-                        </div>
-                    </div>
-                )}
+                : <WakeControls preview={preview} close={close} arrive={() => setArrive(true)} />}
         </dialog>
+    );
+}
+
+interface WakeWindowProps {
+    readonly preview: ReturnType<typeof useWakePreview>;
+    readonly studio: Studio;
+    readonly paper: boolean;
+}
+function WakeWindow({ preview, studio, paper }: WakeWindowProps) {
+    return (
+        <div className="swim-window">
+            {paper
+                ? (
+                    <div className="wake-paper">
+                        <Thumbnail item={preview.world.objects[0]} fit />
+                    </div>
+                )
+                : (
+                    <SwimPreview
+                        world={preview.world}
+                        clip={preview.clip}
+                        wake={preview.wake}
+                        paused={preview.still}
+                        quality={studio.graphics.choice}
+                        placement={false}
+                    />
+                )}
+            <button className="wake-side left" aria-label="Turn left" onClick={() => preview.invite({ side: -1 })}>
+                <span>‹</span>
+            </button>
+            <button className="wake-side right" aria-label="Turn right" onClick={() => preview.invite({ side: 1 })}>
+                <span>›</span>
+            </button>
+        </div>
+    );
+}
+interface WakeControlsProps {
+    readonly preview: ReturnType<typeof useWakePreview>;
+    readonly close: () => void;
+    readonly arrive: () => void;
+}
+function WakeControls({ preview, close, arrive }: WakeControlsProps) {
+    const facing = preview.reply?.side === 1 ? 'Facing right' : 'Facing left';
+    return (
+        <div className="wake-controls">
+            <strong aria-live="polite">
+                {preview.still ? preview.reply ? facing : 'Still pose' : 'Movement preview'}
+                <span>· Tap either side</span>
+            </strong>
+            <div role="group" aria-label="Movement">
+                {motions.map(({ name }) => (
+                    <button
+                        key={name}
+                        aria-pressed={preview.motion === name}
+                        onClick={() => preview.choose(name)}
+                    >
+                        {name}
+                    </button>
+                ))}
+            </div>
+            <div>
+                {preview.soft && (
+                    <button
+                        aria-pressed={preview.round}
+                        onClick={() => preview.setRound(!preview.round)}
+                    >
+                        Round body
+                    </button>
+                )}
+                <button onClick={preview.again}>Again</button>
+                <button onClick={() => preview.pause(!preview.still)}>
+                    {preview.still ? 'Play preview' : 'Pause preview'}
+                </button>
+            </div>
+            <small role="status">{preview.blocked || 'Keep opens Create. Your drawing stays here.'}</small>
+            <div>
+                <button onClick={close}>Back to drawing</button>
+                <button disabled={!!preview.blocked} onClick={preview.keep}>
+                    Keep movement
+                </button>
+                <button disabled={!!preview.blocked} className="primary" onClick={arrive}>
+                    Play now
+                </button>
+            </div>
+        </div>
     );
 }

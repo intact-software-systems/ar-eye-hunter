@@ -47,12 +47,11 @@ function reviseRide(item: WorldObject, changes: Pick<WorldObject, 'pilotFit'> | 
 }
 
 export function useTravelEditor(props: TravelWorkshopProps) {
-    const { studio, cancel } = props;
     const draft = useTravelDraft(props);
     const { model, change } = draft;
     const kitState = usePaintedKit(props, draft);
     const { painting, recordPainting } = kitState;
-    const [launching, launch] = useState<'here' | 'choose'>();
+    const destination = useTravelLaunch(props, draft);
     const [marking, mark] = useState(false);
     function changeKit(next: WorldObject) {
         change(next);
@@ -79,6 +78,20 @@ export function useTravelEditor(props: TravelWorkshopProps) {
             recordPainting({ ...painting, item: faceVehicle(painting.item, forward), forward });
         }
     }
+    return {
+        ...draft,
+        ...kitState,
+        changeKit,
+        revise,
+        face,
+        marking,
+        mark,
+        ...destination
+    };
+}
+
+function useTravelLaunch({ studio, cancel }: TravelWorkshopProps, { model, view }: ReturnType<typeof useTravelDraft>) {
+    const [launching, launch] = useState<'here' | 'choose'>();
     const { button, remember } = useLaunchReturn(!!launching, 'dialog');
     function testCart() {
         if (typeof model !== 'string') {
@@ -93,18 +106,11 @@ export function useTravelEditor(props: TravelWorkshopProps) {
         launch('choose');
     }
     return {
-        ...draft,
-        ...kitState,
-        changeKit,
-        revise,
-        face,
         launching,
         launch,
-        marking,
-        mark,
         button,
         testCart,
-        previewHere: draft.view.world.game ? undefined : () => {
+        previewHere: view.world.game ? undefined : () => {
             remember();
             launch('here');
         },

@@ -38,41 +38,7 @@ interface VectorField {
 export function Timeline(focus: TimelineFocus) {
     const { part, save } = focus;
     if (part.ability === 'Follow turns') {
-        return (
-            <>
-                <small>
-                    Follows turns up to {turnLimit}° in solo play. Pick a pivot where the part joins the body.
-                </small>
-                <label>
-                    Spring stiffness
-                    <select
-                        disabled={part.locked}
-                        value={part.stiffness ?? 'Trail'}
-                        onChange={(event) => {
-                            const { stiffness, ...joint } = part;
-                            const next = event.target.value;
-                            save(next === 'Soft' || next === 'Firm' ? { ...joint, stiffness: next } : joint);
-                        }}
-                    >
-                        <option>Trail</option>
-                        <option>Soft</option>
-                        <option>Firm</option>
-                    </select>
-                </label>
-                <small>
-                    Try Soft for floppy ears or a scarf, Firm for an antenna. Stop following to keep it still.
-                </small>
-                <button
-                    disabled={part.locked}
-                    onClick={() => {
-                        const { stiffness, ...joint } = part;
-                        save({ ...joint, ability: 'Manual' });
-                    }}
-                >
-                    Stop following
-                </button>
-            </>
-        );
+        return <FollowSettings {...focus} />;
     }
     function preset(name: typeof presets[number]) {
         const clip = createClip(name, part.axis, part.travel);
@@ -323,6 +289,56 @@ function ClipSettings({ part, clip, save }: ClipFocus) {
                     onChange={(event) => change({ speed: event.target.valueAsNumber })}
                 />
             </label>
+            <ClipRepeat clip={clip} change={change} />
+            <button onClick={remove}>Remove clip</button>
+        </fieldset>
+    );
+}
+
+function FollowSettings({ part, save }: TimelineFocus) {
+    return (
+        <>
+            <small>
+                Follows turns up to {turnLimit}° in solo play. Pick a pivot where the part joins the body.
+            </small>
+            <label>
+                Spring stiffness
+                <select
+                    disabled={part.locked}
+                    value={part.stiffness ?? 'Trail'}
+                    onChange={(event) => {
+                        const { stiffness, ...joint } = part;
+                        const next = event.target.value;
+                        save(next === 'Soft' || next === 'Firm' ? { ...joint, stiffness: next } : joint);
+                    }}
+                >
+                    <option>Trail</option>
+                    <option>Soft</option>
+                    <option>Firm</option>
+                </select>
+            </label>
+            <small>
+                Try Soft for floppy ears or a scarf, Firm for an antenna. Stop following to keep it still.
+            </small>
+            <button
+                disabled={part.locked}
+                onClick={() => {
+                    const { stiffness, ...joint } = part;
+                    save({ ...joint, ability: 'Manual' });
+                }}
+            >
+                Stop following
+            </button>
+        </>
+    );
+}
+interface RepeatProps {
+    readonly clip: AnimationClip;
+    readonly change: (patch: Partial<AnimationClip>) => void;
+}
+function ClipRepeat({ clip, change }: RepeatProps) {
+    return (
+        <>
             <label>
                 Loop<input type="checkbox" checked={clip.loop} onChange={() => change({ loop: !clip.loop })} />
             </label>
@@ -343,7 +359,6 @@ function ClipSettings({ part, clip, save }: ClipFocus) {
                     onChange={(event) => change({ repeat: event.target.valueAsNumber })}
                 />
             </label>
-            <button onClick={remove}>Remove clip</button>
-        </fieldset>
+        </>
     );
 }

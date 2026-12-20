@@ -11,20 +11,9 @@ interface BorrowProps extends RuleFocus {
     readonly close: () => void;
 }
 
-export function BorrowMovement({ studio, item, part, close }: BorrowProps) {
-    const library = useAvailableDrawings(studio);
-    const [index, choose] = useState(0);
-    const options = library?.choices.flatMap(({ item: source, label }) => {
-        if (item === source || studio.snapshot().editing === source) {
-            return [];
-        }
-        return (source.parts ?? []).flatMap((track) => {
-            if (!track.clip || track.clip.transport || track.hidden || !!track.whole !== !!part.whole) {
-                return [];
-            }
-            return [{ label: label + ' · ' + track.name + ' · ' + track.clip.name, source, clip: track.clip }];
-        });
-    });
+export function BorrowMovement(props: BorrowProps) {
+    const { studio, item, part, close } = props;
+    const { library, options, index, choose } = useBorrowOptions(props);
     const selected = options?.[index];
     const missing = selected?.source.parts?.filter((joint) =>
         !joint.whole && !joint.hidden && (joint.clip || joint.ability === 'Follow turns') &&
@@ -76,4 +65,21 @@ export function BorrowMovement({ studio, item, part, close }: BorrowProps) {
             </button>
         </>
     );
+}
+
+function useBorrowOptions({ studio, item, part }: BorrowProps) {
+    const library = useAvailableDrawings(studio);
+    const [index, choose] = useState(0);
+    const options = library?.choices.flatMap(({ item: source, label }) => {
+        if (item === source || studio.snapshot().editing === source) {
+            return [];
+        }
+        return (source.parts ?? []).flatMap((track) => {
+            if (!track.clip || track.clip.transport || track.hidden || !!track.whole !== !!part.whole) {
+                return [];
+            }
+            return [{ label: label + ' · ' + track.name + ' · ' + track.clip.name, source, clip: track.clip }];
+        });
+    });
+    return { library, options, index, choose };
 }

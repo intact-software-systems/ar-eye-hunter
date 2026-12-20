@@ -49,6 +49,12 @@ function createBranch() {
     return branch;
 }
 
+interface ShoreFrame {
+    readonly frame: SoloFrame;
+    readonly objects: ReadonlyMap<string, CreationMesh>;
+    readonly residents: boolean;
+    readonly reduced: boolean;
+}
 export class ShoreLife extends THREE.Group {
     private readonly crest = new THREE.Color(0xbbfff3);
     private readonly stone = new THREE.Color(0xd6c794);
@@ -66,7 +72,7 @@ export class ShoreLife extends THREE.Group {
         this.add(this.cove, this.details, this.branch);
     }
 
-    draw(frame: SoloFrame, objects: ReadonlyMap<string, CreationMesh>, residents: boolean, reduced: boolean) {
+    draw({ frame, objects, residents, reduced }: ShoreFrame) {
         const { tick } = frame;
         this.branch.visible = frame.branchLift !== undefined;
         const lift = frame.branchLift ?? 0;

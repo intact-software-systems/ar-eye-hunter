@@ -13,11 +13,78 @@ function projectionCell(canvas: HTMLCanvasElement, view: BlockGrid, event: Point
 
 export function bindProjectionPointer(
     canvas: HTMLCanvasElement,
-    { view, latest, cursor, points, paint, signal, trace }: ProjectionGesture
+    gesture: ProjectionGesture
 ) {
-    let drag: { id: number; commit: typeof latest.current.apply; } | undefined;
-    let frame: number | undefined;
+    const { view, latest, cursor, points, paint, signal } = gesture;
+    const stroke = createStroke(canvas, gesture);
     let hover = -1;
+    canvas.addEventListener('pointerdown', (e) => {
+        if (!e.isPrimary || e.button !== 0 || stroke.active()) {
+            return;
+        }
+        // A touch may open a dialog on release. Suppress the synthetic mouse press on its controls.
+        if (e.pointerType === 'touch') {
+            e.preventDefault();
+        }
+        canvas.setPointerCapture(e.pointerId);
+        hover = -1;
+        cursor.current = -1;
+        points.length = 0;
+        stroke.start(e.pointerId);
+        latest.current.preview?.([]);
+        stroke.extend(e);
+    }, { signal });
+    canvas.addEventListener('pointermove', (e) => {
+        if (e.pointerId === stroke.drag?.id) {
+            stroke.extend(e);
+        }
+        else if (!stroke.active() && e.isPrimary && latest.current.sample) {
+            const cell = projectionCell(canvas, view, e);
+            if (cell !== hover) {
+                hover = cell;
+                paint(hover);
+            }
+        }
+    }, { signal });
+    canvas.addEventListener('pointerleave', () => {
+        if (hover >= 0) {
+            hover = -1;
+            paint();
+        }
+    }, { signal });
+    canvas.addEventListener('pointerup', (e) => {
+        if (e.pointerId !== stroke.drag?.id) {
+            return;
+        }
+        const { commit } = stroke.drag;
+        stroke.extend(e);
+        const samples = points.slice();
+        stroke.stop();
+        if (samples.length) {
+            commit(samples);
+        }
+    }, { signal });
+    canvas.addEventListener('lostpointercapture', (e) => e.pointerId === stroke.drag?.id && stroke.stop(), { signal });
+    canvas.addEventListener('pointercancel', (e) => e.pointerId === stroke.drag?.id && stroke.stop(), { signal });
+    return stroke.active;
+}
+
+interface ProjectionStroke {
+    readonly drag:
+        | { readonly id: number; readonly commit: ProjectionGesture['latest']['current']['apply']; }
+        | undefined;
+    start(id: number): void;
+    active(): boolean;
+    extend(event: PointerEvent): void;
+    stop(): void;
+}
+function createStroke(
+    canvas: HTMLCanvasElement,
+    { view, latest, points, paint, signal, trace }: ProjectionGesture
+): ProjectionStroke {
+    let drag: ProjectionStroke['drag'];
+    let frame: number | undefined;
+
     function cancelPreview() {
         if (frame !== undefined) {
             cancelAnimationFrame(frame);
@@ -59,53 +126,15 @@ export function bindProjectionPointer(
             schedulePreview();
         }
     }
-    canvas.addEventListener('pointerdown', (e) => {
-        if (!e.isPrimary || e.button !== 0 || drag !== undefined) {
-            return;
+    return {
+        extend,
+        stop,
+        start(id: number) {
+            drag = { id, commit: latest.current.apply };
+        },
+        active: () => drag !== undefined,
+        get drag() {
+            return drag;
         }
-        // A touch may open a dialog on release. Suppress the synthetic mouse press on its controls.
-        if (e.pointerType === 'touch') {
-            e.preventDefault();
-        }
-        canvas.setPointerCapture(e.pointerId);
-        hover = -1;
-        cursor.current = -1;
-        points.length = 0;
-        drag = { id: e.pointerId, commit: latest.current.apply };
-        latest.current.preview?.([]);
-        extend(e);
-    }, { signal });
-    canvas.addEventListener('pointermove', (e) => {
-        if (e.pointerId === drag?.id) {
-            extend(e);
-        }
-        else if (!drag && e.isPrimary && latest.current.sample) {
-            const cell = projectionCell(canvas, view, e);
-            if (cell !== hover) {
-                hover = cell;
-                paint(hover);
-            }
-        }
-    }, { signal });
-    canvas.addEventListener('pointerleave', () => {
-        if (hover >= 0) {
-            hover = -1;
-            paint();
-        }
-    }, { signal });
-    canvas.addEventListener('pointerup', (e) => {
-        if (e.pointerId !== drag?.id) {
-            return;
-        }
-        const commit = drag.commit;
-        extend(e);
-        const stroke = points.slice();
-        stop();
-        if (stroke.length) {
-            commit(stroke);
-        }
-    }, { signal });
-    canvas.addEventListener('lostpointercapture', (e) => e.pointerId === drag?.id && stop(), { signal });
-    canvas.addEventListener('pointercancel', (e) => e.pointerId === drag?.id && stop(), { signal });
-    return () => drag !== undefined;
+    };
 }

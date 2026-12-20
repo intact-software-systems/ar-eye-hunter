@@ -137,7 +137,7 @@ export class Participant {
         this.vehicle.transform(form);
     }
 
-    move(motion: Participant.Motion) {
+    private sampleMotion(motion: Participant.Motion) {
         let { source, tail, space, tick } = motion;
         let input: PlayInput;
         if ('sample' in source) {
@@ -160,6 +160,11 @@ export class Participant {
         this.pendingLookX = remainingX;
         this.pendingLookY = remainingY;
 
+        return input;
+    }
+    move(motion: Participant.Motion) {
+        const input = this.sampleMotion(motion);
+        const { space, tick } = motion;
         const driver = this.driver;
         if (driver?.item.abilities?.rideable) {
             this.previousContacts = this.contacts;

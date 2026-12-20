@@ -21,15 +21,14 @@ export interface PaintedMotion {
 }
 
 export function paintMotion({ item, name, ids, forward, joints }: PaintedMotion): WorldObject | string {
-    if (joints.length !== 2 || joints[0] % GRID_SIZE === joints[1] % GRID_SIZE) {
-        return 'Mark two different sides of your drawing.';
-    }
-    if ((item.parts?.length ?? 0) > 30) {
-        return 'Free two parts before adding motion.';
+    const issue = jointIssue(item, joints);
+    if (issue) {
+        return issue;
     }
     const { cells, grid } = paintedSurface(item);
     const parts = [...item.parts ?? []];
     const positions = joints.toSorted((a, b) => a % GRID_SIZE - b % GRID_SIZE);
+    const { label, axis, motion } = motionKit(name);
     const moving = new Set<number>();
     for (const [index, joint] of positions.entries()) {
         const left = index === 0;
@@ -53,15 +52,14 @@ export function paintMotion({ item, name, ids, forward, joints }: PaintedMotion)
                 }
             }
         }
-        const label = name === 'Drive' ? 'wheel' : name === 'Fly' ? 'wing' : 'leg';
+
         const part = createPart({
             id: ids[index],
             name: (left ? 'Left ' : 'Right ') + label,
             blocks: blocks.sort((a, b) => a - b),
             light: item.light
         });
-        const axis = name === 'Fly' ? 'y' : 'z';
-        const motion = name === 'Drive' ? 'Spin' : name === 'Fly' ? 'Flap' : 'Swing';
+
         const clip = createClip(motion, axis, part.travel);
         parts.push({
             ...part,
@@ -78,11 +76,31 @@ export function paintMotion({ item, name, ids, forward, joints }: PaintedMotion)
     if (grid.every((ink, pixel) => !ink || moving.has(pixel))) {
         return 'Leave some of the body still.';
     }
-    const bare = name === 'Fly'
+    const bare = baseForMotion(item, name);
+    const next = { ...bare, forward, parts };
+    return validateParts(next)[0] ?? next;
+}
+
+function baseForMotion(item: WorldObject, name: PaintedMotion['name']) {
+    return name === 'Fly'
         ? withTravelPart(item, 'wings', undefined)
         : name === 'Drive'
         ? withoutGait(withTravelPart(item, 'wheels', undefined))
         : withGait(item, { kind: name, painted: true });
-    const next = { ...bare, forward, parts };
-    return validateParts(next)[0] ?? next;
+}
+
+function jointIssue(item: WorldObject, joints: readonly number[]) {
+    if (joints.length !== 2 || joints[0] % GRID_SIZE === joints[1] % GRID_SIZE) {
+        return 'Mark two different sides of your drawing.';
+    }
+    if ((item.parts?.length ?? 0) > 30) {
+        return 'Free two parts before adding motion.';
+    }
+}
+
+function motionKit(name: PaintedMotion['name']) {
+    const label = name === 'Drive' ? 'wheel' : name === 'Fly' ? 'wing' : 'leg';
+    const axis = name === 'Fly' ? 'y' : 'z';
+    const motion = name === 'Drive' ? 'Spin' : name === 'Fly' ? 'Flap' : 'Swing';
+    return { label, axis, motion } as const;
 }

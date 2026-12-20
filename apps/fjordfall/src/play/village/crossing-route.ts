@@ -55,18 +55,17 @@ export function crossingRoute(body: PlayObject, destination: GroundPoint, space:
     if (road !== undefined) {
         return road;
     }
-    let water = false;
     for (let i = 0; i < span; i += .5) {
         if (
             !supported(home.x + (destination.x - home.x) * i / span, home.z + (destination.z - home.z) * i / span, true)
         ) {
-            water = true;
-            break;
+            return findLane(home, destination, clear);
         }
     }
-    if (!water) {
-        return;
-    }
+    return;
+}
+
+function findLane(home: GroundPoint, destination: GroundPoint, clear: (from: GroundPoint, to: GroundPoint) => boolean) {
     const vertical = Math.abs(home.z - destination.z) > Math.abs(home.x - destination.x);
     const across = vertical ? 'x' : 'z';
     const middle = Math.round((home[across] + destination[across]) / 2);

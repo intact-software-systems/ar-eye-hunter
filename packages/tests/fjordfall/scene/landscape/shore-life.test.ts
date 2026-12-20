@@ -22,16 +22,16 @@ it('the rock yields while walking through it or driving behind it, without hidin
         sounds: [],
         message: ''
     };
-    shore.draw(walk, new Map(), false, true);
+    shore.draw({ frame: walk, objects: new Map(), residents: false, reduced: true });
     expect(rock.visible).toBe(false);
     expect(shore.getObjectByName('Shell foam')?.visible).toBe(true);
     const car = { id: 'car', x, z: z + 2, y: 0, yaw: 0, rx: 0, rz: 0, animations: [], lit: false };
     const drive = { ...walk, camera: { ...walk.camera, y: 2.6, z: z - 3 }, poses: [car], occupied: car.id };
-    shore.draw({ ...drive, occupied: undefined }, new Map(), true, false);
+    shore.draw({ frame: { ...drive, occupied: undefined }, objects: new Map(), residents: true, reduced: false });
     expect(rock.visible).toBe(true);
-    shore.draw(drive, new Map(), true, false);
+    shore.draw({ frame: drive, objects: new Map(), residents: true, reduced: false });
     expect(rock.visible).toBe(false);
-    shore.draw({ ...drive, camera: { ...drive.camera, x: 0 }, poses: [{ ...car, x: 0 }] }, new Map(), true, false);
+    shore.draw({ frame: { ...drive, camera: { ...drive.camera, x: 0 }, poses: [{ ...car, x: 0 }] }, objects: new Map(), residents: true, reduced: false });
     expect(rock.visible).toBe(true);
     shore.dispose();
 });
@@ -58,9 +58,9 @@ it('the chase camera keeps a swimmer in view even though the player occupies no 
         sounds: [],
         message: ''
     };
-    shore.draw(frame, objects, true, false);
+    shore.draw({ frame, objects, residents: true, reduced: false });
     expect(rock.visible).toBe(false);
-    shore.draw({ ...frame, poses: [{ ...pose, z: 70 }] }, objects, true, false);
+    shore.draw({ frame: { ...frame, poses: [{ ...pose, z: 70 }] }, objects, residents: true, reduced: false });
     expect(rock.visible).toBe(true);
     fish.dispose();
     shore.dispose();
@@ -79,14 +79,14 @@ it('shows the fallen branch at the simulation height, keeping a clear path once 
         sounds: [],
         message: ''
     };
-    shore.draw({ ...frame, branchLift: 0 }, new Map(), false, false);
+    shore.draw({ frame: { ...frame, branchLift: 0 }, objects: new Map(), residents: false, reduced: false });
     const branch = shore.getObjectByName('Fallen branch')!;
     expect(branch.visible).toBe(true);
     expect(branch.position.z).toBe(13.5);
     expect(branch.rotation.z).toBe(0);
-    shore.draw({ ...frame, branchLift: 1 }, new Map(), false, false);
+    shore.draw({ frame: { ...frame, branchLift: 1 }, objects: new Map(), residents: false, reduced: false });
     expect(branch.rotation.z).toBeGreaterThan(1.4);
-    shore.draw(frame, new Map(), false, false);
+    shore.draw({ frame, objects: new Map(), residents: false, reduced: false });
     expect(branch.visible).toBe(false);
     shore.dispose();
 });

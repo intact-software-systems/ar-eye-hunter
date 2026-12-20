@@ -47,36 +47,13 @@ export function WhatIf({ studio, item }: RuleFocus) {
     );
 }
 
-function Experiment(
-    { studio, item, choice, close }: RuleFocus & { readonly choice: TravelControl; readonly close: () => void; }
-) {
-    const dialog = useRef<HTMLDialogElement>(null);
-    useLayoutEffect(() => {
-        const sheet = dialog.current!;
-        sheet.showModal();
-        return () => sheet.close();
-    }, []);
-    const [world] = useState(() => studio.snapshot().world);
-    const [drawing] = useState(() => variationDrawing(item));
-    const [travel] = useState(() => travelVariation(studio, drawing, choice));
-    const [swimming, swim] = useState<ReturnType<typeof paddleVariation>>();
-    const [paused, pause] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
-    const [name, rename] = useState(travel.item.name);
-    const [error, report] = useState('');
-    const copy = swimming ? swimming.trial?.fish : travel.item;
-    const issue = error || (swimming ?? travel).issue;
-    function keep() {
-        if (!copy || studio.room || world !== studio.snapshot().world || studio.selection !== item) {
-            report('The drawing changed. Reopen the experiment.');
-            return;
-        }
-        if (!studio.commit(keepVariation({ world, source: item, copy, name, nextId: studio.nextId }))) {
-            report(studio.snapshot().notice || 'Could not keep this copy.');
-            return;
-        }
-        studio.select(copy.id);
-        close();
-    }
+interface ExperimentProps extends RuleFocus {
+    readonly choice: TravelControl;
+    readonly close: () => void;
+}
+function Experiment(props: ExperimentProps) {
+    const { studio, choice, close } = props;
+    const { dialog, swimming, choose, copy, travel, paused, pause, issue, name, rename, keep } = useExperiment(props);
     return (
         <dialog ref={dialog} className="ability-demo experiment" aria-label="What if" onCancel={close}>
             <div className="row">
@@ -86,19 +63,13 @@ function Experiment(
             <div className="row">
                 <button
                     aria-pressed={!swimming}
-                    onClick={() => {
-                        report('');
-                        swim(undefined);
-                    }}
+                    onClick={() => choose(false)}
                 >
                     {choice}
                 </button>
                 <button
                     aria-pressed={!!swimming}
-                    onClick={() => {
-                        report('');
-                        swim(paddleVariation(studio, drawing));
-                    }}
+                    onClick={() => choose(true)}
                 >
                     Paddle
                 </button>
@@ -136,4 +107,39 @@ function Experiment(
             )}
         </dialog>
     );
+}
+
+function useExperiment({ studio, item, choice, close }: ExperimentProps) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    useLayoutEffect(() => {
+        const sheet = dialog.current!;
+        sheet.showModal();
+        return () => sheet.close();
+    }, []);
+    const [world] = useState(() => studio.snapshot().world);
+    const [drawing] = useState(() => variationDrawing(item));
+    const [travel] = useState(() => travelVariation(studio, drawing, choice));
+    const [swimming, swim] = useState<ReturnType<typeof paddleVariation>>();
+    const [paused, pause] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const [name, rename] = useState(travel.item.name);
+    const [error, report] = useState('');
+    const copy = swimming ? swimming.trial?.fish : travel.item;
+    const issue = error || (swimming ?? travel).issue;
+    function keep() {
+        if (!copy || studio.room || world !== studio.snapshot().world || studio.selection !== item) {
+            report('The drawing changed. Reopen the experiment.');
+            return;
+        }
+        if (!studio.commit(keepVariation({ world, source: item, copy, name, nextId: studio.nextId }))) {
+            report(studio.snapshot().notice || 'Could not keep this copy.');
+            return;
+        }
+        studio.select(copy.id);
+        close();
+    }
+    function choose(paddle: boolean) {
+        report('');
+        swim(paddle ? paddleVariation(studio, drawing) : undefined);
+    }
+    return { dialog, swimming, choose, copy, travel, paused, pause, issue, name, rename, keep };
 }

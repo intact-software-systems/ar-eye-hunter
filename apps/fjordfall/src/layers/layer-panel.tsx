@@ -21,8 +21,61 @@ interface LayerProps {
     readonly active: string;
     readonly select: (id: string) => void;
 }
-export function LayerPanel({ studio, active, select }: LayerProps) {
+export function LayerPanel(props: LayerProps) {
     const panel = useRef<HTMLDialogElement>(null);
+    const editor = useLayers(props);
+    const { drawing, layers, layer, change, count, index } = editor;
+    return (
+        <>
+            <button aria-label="Layers" onClick={() => panel.current?.showModal()}>
+                Layers{drawing.layers ? ' · ' + (index + 1) : ''}
+            </button>
+            <dialog className="layer-panel" ref={panel} aria-label="Drawing layers">
+                <div className="row">
+                    <strong>Layers · {layers.length}/{layerLimit}</strong>
+                    <button className="primary" onClick={() => panel.current?.close()}>Done</button>
+                </div>
+                {!drawing.layers && Object.keys(drawing.overrides).length
+                    ? <p>This imported drawing already contains block edits. Keep those edits by using Make 3D.</p>
+                    : (
+                        <>
+                            <LayerList {...editor} />
+                            <small>{count} painted pixel{count === 1 ? '' : 's'}</small>
+                            <div className="layer-pair">
+                                <button onClick={() => change({ locked: !layer.locked })}>
+                                    {layer.locked ? 'Unlock layer' : 'Lock layer'}
+                                </button>
+                                <button onClick={() => change({ visible: !layer.visible })}>
+                                    {layer.visible ? 'Hide layer' : 'Show layer'}
+                                </button>
+                            </div>
+                            <LayerDepth {...editor} />
+                            <LayerActions {...editor} />
+                        </>
+                    )}
+            </dialog>
+        </>
+    );
+}
+
+function LayerSide({ layer, depth }: { readonly layer: DrawingLayer; readonly depth: number; }) {
+    const blocks = Math.max(depth, layerSpan(layer));
+    const start = layerStart(layer, blocks);
+    const end = start + layer.depth;
+    return (
+        <div
+            role="img"
+            aria-label={'Side view · blocks ' + (start + 1) + ' to ' + end + ' of ' + blocks}
+            className="layer-side"
+        >
+            Back
+            {Array.from({ length: blocks }, (_, i) => <i key={i} data-active={i >= start && i < end} />)}
+            Front
+        </div>
+    );
+}
+
+function useLayers({ studio, active, select }: LayerProps) {
     const drawing = studio.snapshot().world.sketch;
     const layers = drawing.layers ?? [{ ...drawingLayer('base', 1), grid: drawing.grid, depth: drawing.depth }];
     const index = Math.max(0, layers.findIndex((l) => l.id === active));
@@ -56,135 +109,109 @@ export function LayerPanel({ studio, active, select }: LayerProps) {
         items.splice(index + delta, 0, layer);
         save(items);
     }
+
+    return { drawing, layers, layer, change, count, index, add, select, limit, min, move, save };
+}
+function LayerList({ layers, layer, select, add }: ReturnType<typeof useLayers>) {
     return (
         <>
-            <button aria-label="Layers" onClick={() => panel.current?.showModal()}>
-                Layers{drawing.layers ? ' · ' + (index + 1) : ''}
-            </button>
-            <dialog className="layer-panel" ref={panel} aria-label="Drawing layers">
-                <div className="row">
-                    <strong>Layers · {layers.length}/{layerLimit}</strong>
-                    <button className="primary" onClick={() => panel.current?.close()}>Done</button>
-                </div>
-                {!drawing.layers && Object.keys(drawing.overrides).length
-                    ? <p>This imported drawing already contains block edits. Keep those edits by using Make 3D.</p>
-                    : (
-                        <>
-                            <div className="layer-list">
-                                {[...layers].reverse().map((l) => (
-                                    <button
-                                        key={l.id}
-                                        aria-pressed={l === layer}
-                                        onClick={() => select(l.id)}
-                                    >
-                                        {l.name}
-                                        <small>
-                                            {l.visible ? l.depth + ' deep' : 'Hidden'}
-                                            {l.locked ? ' · Locked' : ''}
-                                        </small>
-                                    </button>
-                                ))}
-                            </div>
-                            <div className="layer-pair">
-                                <button disabled={layers.length >= layerLimit} onClick={() => add(false)}>
-                                    Add layer
-                                </button>
-                                <button disabled={layers.length >= layerLimit} onClick={() => add(true)}>
-                                    Duplicate layer
-                                </button>
-                            </div>
-                            <small>{count} painted pixel{count === 1 ? '' : 's'}</small>
-                            <div className="layer-pair">
-                                <button onClick={() => change({ locked: !layer.locked })}>
-                                    {layer.locked ? 'Unlock layer' : 'Lock layer'}
-                                </button>
-                                <button onClick={() => change({ visible: !layer.visible })}>
-                                    {layer.visible ? 'Hide layer' : 'Show layer'}
-                                </button>
-                            </div>
-                            <label>
-                                Layer depth<select
-                                    disabled={layer.locked}
-                                    value={layer.depth}
-                                    onChange={(e) => change({ depth: Number(e.target.value) })}
-                                >
-                                    {Array.from(
-                                        { length: MAX_DEPTH },
-                                        (_, i) => <option key={i} value={i + 1}>{i + 1}</option>
-                                    )}
-                                </select>
-                            </label>
-                            <label>
-                                Extrude from<select
-                                    disabled={layer.locked}
-                                    value={layer.direction}
-                                    onChange={(e) => change({ direction: e.target.value as DrawingLayer['direction'] })}
-                                >
-                                    {directions.map((d) => <option key={d}>{d}</option>)}
-                                </select>
-                            </label>
-                            <label>
-                                Layer offset<select
-                                    disabled={layer.locked}
-                                    value={layer.offset}
-                                    onChange={(e) => change({ offset: Number(e.target.value) })}
-                                >
-                                    {Array.from(
-                                        { length: limit - min + 1 },
-                                        (_, i) => <option key={i} value={min + i}>{min + i}</option>
-                                    )}
-                                </select>
-                            </label>
-                            <LayerSide layer={layer} depth={drawing.depth} />
-                            <small>
-                                {layer.direction === 'Centre'
-                                    ? 'Positive offsets shift toward the front.'
-                                    : 'Offset moves the layer inward from the chosen face.'}{' '}
-                                Higher layers win where blocks overlap.
-                            </small>
-                            <div className="layer-pair">
-                                <button disabled={layer.locked || index === layers.length - 1} onClick={() => move(1)}>
-                                    Move up
-                                </button>
-                                <button disabled={layer.locked || !index} onClick={() => move(-1)}>Move down</button>
-                            </div>
-                            <div className="layer-pair">
-                                <button
-                                    disabled={layer.locked || !layer.visible || !count}
-                                    onClick={() => change({ grid: Array(AREA).fill(0) })}
-                                >
-                                    Clear layer
-                                </button>
-                                <button
-                                    disabled={layer.locked || layers.length === 1}
-                                    onClick={() => {
-                                        const next = layers.filter((l) => l !== layer);
-                                        save(next, next.at(-1)!.id);
-                                    }}
-                                >
-                                    Delete layer
-                                </button>
-                            </div>
-                        </>
-                    )}
-            </dialog>
+            <div className="layer-list">
+                {[...layers].reverse().map((l) => (
+                    <button
+                        key={l.id}
+                        aria-pressed={l === layer}
+                        onClick={() => select(l.id)}
+                    >
+                        {l.name}
+                        <small>
+                            {l.visible ? l.depth + ' deep' : 'Hidden'}
+                            {l.locked ? ' · Locked' : ''}
+                        </small>
+                    </button>
+                ))}
+            </div>
+            <div className="layer-pair">
+                <button disabled={layers.length >= layerLimit} onClick={() => add(false)}>
+                    Add layer
+                </button>
+                <button disabled={layers.length >= layerLimit} onClick={() => add(true)}>
+                    Duplicate layer
+                </button>
+            </div>
         </>
     );
 }
-
-function LayerSide({ layer, depth }: { readonly layer: DrawingLayer; readonly depth: number; }) {
-    const blocks = Math.max(depth, layerSpan(layer));
-    const start = layerStart(layer, blocks);
-    const end = start + layer.depth;
+function LayerDepth({ layer, change, limit, min, drawing }: ReturnType<typeof useLayers>) {
     return (
-        <div
-            role="img"
-            aria-label={'Side view · blocks ' + (start + 1) + ' to ' + end + ' of ' + blocks}
-            className="layer-side"
-        >
-            Back
-            {Array.from({ length: blocks }, (_, i) => <i key={i} data-active={i >= start && i < end} />)}
-            Front
-        </div>
+        <>
+            <label>
+                Layer depth<select
+                    disabled={layer.locked}
+                    value={layer.depth}
+                    onChange={(e) => change({ depth: Number(e.target.value) })}
+                >
+                    {Array.from(
+                        { length: MAX_DEPTH },
+                        (_, i) => <option key={i} value={i + 1}>{i + 1}</option>
+                    )}
+                </select>
+            </label>
+            <label>
+                Extrude from<select
+                    disabled={layer.locked}
+                    value={layer.direction}
+                    onChange={(e) => change({ direction: e.target.value as DrawingLayer['direction'] })}
+                >
+                    {directions.map((d) => <option key={d}>{d}</option>)}
+                </select>
+            </label>
+            <label>
+                Layer offset<select
+                    disabled={layer.locked}
+                    value={layer.offset}
+                    onChange={(e) => change({ offset: Number(e.target.value) })}
+                >
+                    {Array.from(
+                        { length: limit - min + 1 },
+                        (_, i) => <option key={i} value={min + i}>{min + i}</option>
+                    )}
+                </select>
+            </label>
+            <LayerSide layer={layer} depth={drawing.depth} />
+            <small>
+                {layer.direction === 'Centre'
+                    ? 'Positive offsets shift toward the front.'
+                    : 'Offset moves the layer inward from the chosen face.'} Higher layers win where blocks overlap.
+            </small>
+        </>
+    );
+}
+function LayerActions({ layers, layer, index, count, change, move, save }: ReturnType<typeof useLayers>) {
+    return (
+        <>
+            <div className="layer-pair">
+                <button disabled={layer.locked || index === layers.length - 1} onClick={() => move(1)}>
+                    Move up
+                </button>
+                <button disabled={layer.locked || !index} onClick={() => move(-1)}>Move down</button>
+            </div>
+            <div className="layer-pair">
+                <button
+                    disabled={layer.locked || !layer.visible || !count}
+                    onClick={() => change({ grid: Array(AREA).fill(0) })}
+                >
+                    Clear layer
+                </button>
+                <button
+                    disabled={layer.locked || layers.length === 1}
+                    onClick={() => {
+                        const next = layers.filter((l) => l !== layer);
+                        save(next, next.at(-1)!.id);
+                    }}
+                >
+                    Delete layer
+                </button>
+            </div>
+        </>
     );
 }

@@ -52,16 +52,7 @@ function artwork(slot: WearSlot, art: Wearable, fit: Fit) {
 }
 
 export function dressExplorer(wear: NonNullable<Explorer['wear']>, { head, torso, boots }: Mounts) {
-    if (wear.Hair) {
-        const hair = artwork('Hair', wear.Hair, { width: 20, height: 7, depth: 4 });
-        hair.position.set(0, 7, -7.6);
-        head.add(hair);
-    }
-    if (wear.Horns) {
-        const horns = artwork('Horns', wear.Horns, { width: 23, height: 7, depth: 2 });
-        horns.position.set(0, 10, -10.5);
-        head.add(horns);
-    }
+    dressHead(wear, head);
     if (wear.Jacket) {
         const jacket = artwork('Jacket', wear.Jacket, { width: 12, height: 12, depth: 1 });
         jacket.position.set(0, 23, -6.6);
@@ -83,22 +74,8 @@ export function dressExplorer(wear: NonNullable<Explorer['wear']>, { head, torso
         badge.position.set(0, 25.8, wear.Jacket ? -7.6 : -5.6);
         torso.add(badge);
     }
-    if (wear.Helmet) {
-        const helmet = artwork('Helmet', wear.Helmet, { width: 18, height: 9, depth: 2 });
-        helmet.position.set(0, 8, -8.4);
-        head.add(helmet);
-    }
-    if (wear.Face) {
-        const mask = artwork('Face', wear.Face, { width: 16, height: 10, depth: 3 });
-        mask.position.set(0, -1.25, -8.15);
-        head.add(mask);
-    }
     if (wear.Boots) {
-        for (const boot of boots) {
-            const toes = artwork('Boots', wear.Boots, { width: 5.4, height: 4.6, depth: 2.5 });
-            toes.position.set(0, -1.4, -.5);
-            boot.add(toes);
-        }
+        dressBoots(wear.Boots, boots);
     }
     if (wear.Backpack) {
         const pack = artwork('Backpack', wear.Backpack, { width: 12, height: 14, depth: 5.4 });
@@ -132,4 +109,35 @@ export function dressExplorer(wear: NonNullable<Explorer['wear']>, { head, torso
             wing.rotation.z = Math.sign(wing.position.x) * lift;
         }
     };
+}
+
+function dressHead(wear: NonNullable<Explorer['wear']>, head: THREE.Object3D) {
+    if (wear.Hair) {
+        const hair = artwork('Hair', wear.Hair, { width: 20, height: 7, depth: 4 });
+        hair.position.set(0, 7, -7.6);
+        head.add(hair);
+    }
+    if (wear.Horns) {
+        const horns = artwork('Horns', wear.Horns, { width: 23, height: 7, depth: 2 });
+        horns.position.set(0, 10, -10.5);
+        head.add(horns);
+    }
+    if (wear.Helmet) {
+        const helmet = artwork('Helmet', wear.Helmet, { width: 18, height: 9, depth: 2 });
+        helmet.position.set(0, 8, -8.4);
+        head.add(helmet);
+    }
+    if (wear.Face) {
+        const mask = artwork('Face', wear.Face, { width: 16, height: 10, depth: 3 });
+        mask.position.set(0, -1.25, -8.15);
+        head.add(mask);
+    }
+}
+
+function dressBoots(art: Wearable, boots: Mounts['boots']) {
+    for (const boot of boots) {
+        const toes = artwork('Boots', art, { width: 5.4, height: 4.6, depth: 2.5 });
+        toes.position.set(0, -1.4, -.5);
+        boot.add(toes);
+    }
 }

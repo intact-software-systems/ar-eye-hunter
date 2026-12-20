@@ -13,17 +13,7 @@ export function openVessel(source: Sketch, { point, wall }: FamilyChoice): Sketc
     if (!grid[point]) {
         return 'Tap the painted top edge to open the rim.';
     }
-    let left = point % GRID_SIZE, right = left;
-    const top = point - left;
-    while (left > 0 && grid[top + left - 1]) {
-        left--;
-    }
-    while (right < GRID_SIZE - 1 && grid[top + right + 1]) {
-        right++;
-    }
-    const radius = (right - left + 1) / 2;
-    const middle = left + radius - .5;
-    const stride = Math.round(middle);
+    const { left, right, top, radius, middle, stride } = vesselRim(grid, point);
     if (grid[top - GRID_SIZE + stride]) {
         return 'Tap the top edge above the body.';
     }
@@ -72,4 +62,19 @@ export function openVessel(source: Sketch, { point, wall }: FamilyChoice): Sketc
         }
     }
     return toTrimmedSketch(base, cells);
+}
+
+function vesselRim(grid: Sketch['grid'], point: number) {
+    let left = point % GRID_SIZE, right = left;
+    const top = point - left;
+    while (left > 0 && grid[top + left - 1]) {
+        left--;
+    }
+    while (right < GRID_SIZE - 1 && grid[top + right + 1]) {
+        right++;
+    }
+    const radius = (right - left + 1) / 2;
+    const middle = left + radius - .5;
+    const stride = Math.round(middle);
+    return { left, right, top, radius, middle, stride };
 }

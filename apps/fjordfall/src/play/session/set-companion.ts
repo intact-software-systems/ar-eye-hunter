@@ -21,34 +21,16 @@ import type { SimulationState } from './simulation-state.ts';
 
 export function setCompanion(
     session: SimulationState,
-    { home, travelling, here, entry = 'arrival', movement = 'Ground', withoutWings, resting = [] }:
-        SoloPlay.SetCompanionInput
+    choice: SoloPlay.SetCompanionInput
 ): WorldObject | undefined {
+    const { home, travelling, here, entry = 'arrival', withoutWings, resting = [] } = choice;
+    let { movement = 'Ground' } = choice;
     if (session.access || session.previewId || session.previewMode || (session.game && (!session.adventure || here))) {
         return;
     }
-    if (session.companion) {
-        const { body, original } = session.companion;
-        if (
-            here && original && session.companion.source === home && session.companion.travelling === travelling &&
-            session.companion.movement === movement &&
-            (movement !== 'Fly' || !travelling || !!body.item.travelDesign?.wings === !withoutWings)
-        ) {
-            setResting(session, resting);
-            return body.item;
-        }
-        if (original && !session.companion.travelling) {
-            // Let the resting roster keep this walk if the player selects another friend.
-            session.restingOriginals.set(body, original);
-        }
-        else if (original) {
-            replaceBody(session, body, original);
-        }
-        else if (!session.adventure) {
-            session.objects = session.objects.filter((other) => other !== body);
-            session.byId.delete(body.item.id);
-        }
-        session.companion = undefined;
+    const current = retainCompanion(session, { ...choice, movement, resting });
+    if (current) {
+        return current;
     }
     // Capture the resting body before the roster restores its original drawing.
     const previous = home && here && !travelling ? session.byId.get(home.id) : undefined;
@@ -66,20 +48,7 @@ export function setCompanion(
     if (session.adventure) {
         movement = adventureMovement(session.adventure, movement);
     }
-    const model = !travelling
-        ? restingCompanion(home)
-        : entry === 'meeting'
-        ? companionModel(home)
-        : arrivingCompanion({
-            world: session.world,
-            source: home,
-            here,
-            player: {
-                ...session.meetingPoint('solo') ?? session.resetPoint(),
-                yaw: session.players.get('solo')?.yaw ?? 0
-            },
-            movement
-        });
+    const model = arrivalModel(session, home, { travelling, here, entry, movement });
     if (!model) {
         return;
     }
@@ -129,4 +98,59 @@ function placeCompanion(
         const player = session.players.get('solo') ?? new Participant('solo', session.soloStart());
         moveCompanion(session, player, { arrival: true });
     }
+}
+
+function retainCompanion(
+    session: SimulationState,
+    { home, travelling, here, movement, withoutWings, resting }:
+        & SoloPlay.SetCompanionInput
+        & Required<Pick<SoloPlay.SetCompanionInput, 'resting' | 'movement'>>
+) {
+    if (session.companion) {
+        const { body, original } = session.companion;
+        if (
+            here && original && session.companion.source === home && session.companion.travelling === travelling &&
+            session.companion.movement === movement &&
+            (movement !== 'Fly' || !travelling || !!body.item.travelDesign?.wings === !withoutWings)
+        ) {
+            setResting(session, resting);
+            return body.item;
+        }
+        if (original && !session.companion.travelling) {
+            // Let the resting roster keep this walk if the player selects another friend.
+            session.restingOriginals.set(body, original);
+        }
+        else if (original) {
+            replaceBody(session, body, original);
+        }
+        else if (!session.adventure) {
+            session.objects = session.objects.filter((other) => other !== body);
+            session.byId.delete(body.item.id);
+        }
+        session.companion = undefined;
+    }
+}
+
+function arrivalModel(
+    session: SimulationState,
+    home: WorldObject,
+    { travelling, here, entry, movement }: Required<
+        Pick<SoloPlay.SetCompanionInput, 'travelling' | 'here' | 'entry' | 'movement'>
+    >
+) {
+    const model = !travelling
+        ? restingCompanion(home)
+        : entry === 'meeting'
+        ? companionModel(home)
+        : arrivingCompanion({
+            world: session.world,
+            source: home,
+            here,
+            player: {
+                ...session.meetingPoint('solo') ?? session.resetPoint(),
+                yaw: session.players.get('solo')?.yaw ?? 0
+            },
+            movement
+        });
+    return model;
 }

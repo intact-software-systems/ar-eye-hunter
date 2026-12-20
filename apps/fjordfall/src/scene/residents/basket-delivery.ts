@@ -8,6 +8,13 @@ import { disposeTree } from '../dispose-tree.ts';
 import type { PipKettle } from './pip-kettle.ts';
 import type { ResidentEncounter } from './resident-encounter.ts';
 
+interface BasketVisit {
+    readonly pip: PipKettle;
+    readonly root: THREE.Group;
+    readonly frame: PlayFrame;
+    readonly view: ResidentEncounter.View;
+    readonly previous: number | undefined;
+}
 export class BasketDelivery extends THREE.Group {
     delivered = false;
     moving = false;
@@ -41,13 +48,7 @@ export class BasketDelivery extends THREE.Group {
         }
     }
 
-    present(
-        pip: PipKettle,
-        root: THREE.Group,
-        frame: PlayFrame,
-        view: ResidentEncounter.View,
-        previous: number | undefined
-    ) {
+    present({ pip, root, frame, view, previous }: BasketVisit) {
         const approach = this.place(root, frame, view) ? previous ?? frame.tick : undefined;
         if (approach !== undefined && !this.moving) {
             pip.wave(frame.tick - approach, view.reduced);
