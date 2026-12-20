@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { AL_INBOUND_MAX_ORDERING_TRACKS } from '@shared/alm/inbound/admission/evict-al-inbound-ordering-tracks-past-cap.ts';
 import type {
     ALSessionConversationChange,
     ALSessionConversationList
@@ -183,6 +184,39 @@ describe('a lane memory between lists', () => {
         expect(held.lists()).toBe(2);
     });
 });
+
+describe('a lane memory told of more tracks than its store holds', () => {
+    // Which change of each track it was told is kept until a list drops the tracks the store no longer holds; a lane
+    // told of every commit lists only at its first probe, so it lists again once it was told of twice the store's cap.
+    it('lists again at the next probe', async () => {
+        const held = createHeldLists();
+        const listing = held.memory.readNextLookAtMs(0);
+        await held.answer(EMPTY);
+        await listing;
+
+        for (let track = 0; track < AL_INBOUND_MAX_ORDERING_TRACKS * 2; track += 1) {
+            held.memory.rememberChange(toTrackWritten(track * 2 + 1, `track-${track}`), 1_000);
+            held.memory.rememberChange({ commitNumber: track * 2 + 2, written: [], removedTrackKeys: [`track-${track}`] }, 1_000);
+        }
+        expect(await held.memory.readNextLookAtMs(1_000)).toBeUndefined();
+        expect(held.lists()).toBe(1);
+
+        held.memory.rememberChange(toTrackWritten(AL_INBOUND_MAX_ORDERING_TRACKS * 4 + 1, 'one-more'), 1_000);
+        const next = held.memory.readNextLookAtMs(1_000);
+        await held.answer(EMPTY);
+        await next;
+        expect(held.lists()).toBe(2);
+
+        held.memory.rememberChange(toTrackWritten(AL_INBOUND_MAX_ORDERING_TRACKS * 4 + 2, 'after'), 1_000);
+        expect(await held.memory.readNextLookAtMs(1_000)).toBeUndefined();
+        expect(held.lists()).toBe(2);
+    });
+});
+
+/** The store tells the lane that commit `commitNumber` wrote a settled record of `trackKey`. */
+function toTrackWritten(commitNumber: number, trackKey: string): ALSessionConversationChange {
+    return { commitNumber, written: [{ trackKey, conversation: SETTLED }], removedTrackKeys: [] };
+}
 
 describe('a lane memory after a failed look', () => {
     it('keeps the second\'s wait when the conversation\'s own admission commits a record due now', async () => {
