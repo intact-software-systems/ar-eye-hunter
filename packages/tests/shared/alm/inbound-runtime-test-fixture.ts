@@ -60,6 +60,7 @@ import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
+import { toPublicationCryptoSigningWith, type AvailablePublicationCrypto } from '../signature/publication-crypto-fixtures.ts';
 import { readInboundTestDueLooks, readInboundTestWorkDueAtMs } from '../wait-for-al-inbound-work.ts';
 
 export const INBOUND_TEST_SELF_PEER_ID = 'receiver';
@@ -387,18 +388,12 @@ export class InboundTestReceiptSignatures {
             return receiptProofs;
         }
         const { signer } = receiptProofs;
-        return {
-            kind: 'signed',
-            signer: {
-                signReceiptProof: (control) => {
-                    const signature = signer.signReceiptProof(control);
-                    const settled = signature.then(() => {}, () => {});
-                    this.pending.add(settled);
-                    void settled.then(() => this.pending.delete(settled));
-                    return signature;
-                }
-            }
-        };
+        return { kind: 'signed', signer: { signReceiptProof: (control) => this.hold(signer.signReceiptProof(control)) } };
+    }
+
+    /** `crypto` whose every WebCrypto signature this holds: an RTC session signs its receipts with its page key. */
+    toObservedPublicationCrypto(crypto: AvailablePublicationCrypto): AvailablePublicationCrypto {
+        return toPublicationCryptoSigningWith(crypto, (algorithm, key, data) => this.hold(crypto.subtle.sign(algorithm, key, data)));
     }
 
     /** Waits for every signature started so far, with no bound; false when none was pending. */
@@ -408,6 +403,13 @@ export class InboundTestReceiptSignatures {
         }
         await Promise.all([...this.pending]);
         return true;
+    }
+
+    private hold<T>(signature: Promise<T>): Promise<T> {
+        const settled = signature.then(() => {}, () => {});
+        this.pending.add(settled);
+        void settled.then(() => this.pending.delete(settled));
+        return signature;
     }
 }
 

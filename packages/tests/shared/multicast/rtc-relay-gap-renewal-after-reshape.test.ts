@@ -272,7 +272,7 @@ describe('a renewal of a gap below a relay after a reshape (6d)', () => {
             await toGapNack(gap, { fromPeerId: 'r', logicalRecipientPeerId: 'r', revealing: gap.frames[2]!, toPeerId: 'b' }),
             'r'
         );
-        await drainUntil(() => false, 20);
+        await drainChainUntilQuiet(gap);
 
         expect(readAdmissionOutcomes(secondRelay, 'leaf-gap-r')).toEqual([['not-handled', 'control']]);
         expect(await secondRelay.readSentControls('a')).toEqual([]);
@@ -563,7 +563,7 @@ describe('a renewal of a gap below a relay after a reshape (6d)', () => {
         const leafControls = await readLeafControls(gap);
         await deliverEach(leafControls, gap.relay, 'c');
 
-        await passBetweenRelays(relays, SIX_SESSION_RELAY_HOPS + 2);
+        await passBetweenRelays(gap, relays, SIX_SESSION_RELAY_HOPS + 2);
         const passed = await readPassedGapNacks(relays, neighbourPeerIds);
 
         // The room's six sessions grant 5: `r` passes it to `u` with 4 left, `u` to `b` with 3, `b` to `r` with 2, `r` to
@@ -583,7 +583,7 @@ describe('a renewal of a gap below a relay after a reshape (6d)', () => {
         const leafReport = await readLeafGapReport(gap, relays.y);
         await deliverEach(leafReport, relays.y, 'c');
 
-        await passBetweenRelays(relays, SIX_SESSION_RELAY_HOPS + 2);
+        await passBetweenRelays(gap, relays, SIX_SESSION_RELAY_HOPS + 2);
         const passed = await readPassedGapNacks(relays, neighbourPeerIds);
 
         // The room's six sessions grant 5: `y` passes it to `u` with 4 left, `u` to `b` with 3, `b` to `y` with 2, `y` to
@@ -609,7 +609,7 @@ describe('a renewal of a gap below a relay after a reshape (6d)', () => {
         await relays.b.closeEdge('r');
         const ownReport = readGapNackMessage(await relays.u.readSent('b'));
 
-        await passBetweenRelays(relays, 4);
+        await passBetweenRelays(gap, relays, 4);
 
         expect(readGapNack([ownReport]).payload.logicalRecipientPeerId).toBe('u');
         expect(await readPassedGapNacks(relays, neighbourPeerIds)).toEqual({ b: ['y'], u: ['b'], y: ['u'] });
@@ -894,8 +894,12 @@ function countPassedGapNacks(passed: Readonly<Record<string, readonly string[]>>
     return Object.values(passed).reduce((count, peerIds) => count + peerIds.length, 0);
 }
 
-/** For `rounds` rounds, each relay receives what each other relay has sent it since the last round. */
-async function passBetweenRelays(relays: Readonly<Record<string, RtcRelayOverlayFixture>>, rounds: number): Promise<void> {
+/** For `rounds` rounds, each of `gap`'s relays receives what each other relay has sent it since the last round. */
+async function passBetweenRelays(
+    gap: GapChain,
+    relays: Readonly<Record<string, RtcRelayOverlayFixture>>,
+    rounds: number
+): Promise<void> {
     const deliveredByLink = new Map<string, number>();
     for (let round = 0; round < rounds; round++) {
         for (const [fromPeerId, from] of Object.entries(relays)) {
@@ -906,7 +910,7 @@ async function passBetweenRelays(relays: Readonly<Record<string, RtcRelayOverlay
                 deliveredByLink.set(link, sent.length);
             }
         }
-        await drainUntil(() => false, 20);
+        await drainChainUntilQuiet(gap);
     }
 }
 
