@@ -1,4 +1,9 @@
-import { useState } from 'react';
+import {
+    useId,
+    useLayoutEffect,
+    useRef,
+    useState
+} from 'react';
 
 import type { PartPose } from '../../parts/animation/animation.ts';
 import { proposeMoves, type MoveOffer } from '../../swimming/quick-moves/propose-moves.ts';
@@ -33,7 +38,7 @@ export function wakeSource(preview: WorldObject, id: string): WorldObject {
     return { ...preview, id, parts };
 }
 
-export function WakeArrival({ studio, preview, pose, close, back }: ArrivalProps) {
+function useWakeArrival({ studio, preview, pose }: ArrivalProps) {
     const [choices] = useState(() => {
         const { world, draft } = studio.snapshot();
         const source = wakeSource(preview, draft?.id ?? world.id);
@@ -57,17 +62,32 @@ export function WakeArrival({ studio, preview, pose, close, back }: ArrivalProps
         });
         report(studio.snapshot().notice || 'Check the drawing and try again.');
     }
+    const issue = notice || choices.swimIssue;
+    const warning = choices.moves.length ? 'Choose a move to place a copy and play. Your drawing stays here.' : '';
+    const status = saving
+        ? 'Saving copy…'
+        : stale
+        ? 'Drawing changed. Open Wake up again.'
+        : [warning, issue].filter(Boolean).join(' ');
+    return { moves: choices.moves, saving, locked, status, launch };
+}
+
+export function WakeArrival(props: ArrivalProps) {
+    const { moves, saving, locked, status, launch } = useWakeArrival(props);
+    const chooser = useRef<HTMLElement>(null);
+    const description = useId();
+    useLayoutEffect(() => chooser.current?.focus(), []);
     return (
-        <section className="wake-controls" aria-label="Choose a destination">
-            <small role="status">
-                {saving
-                    ? 'Saving copy…'
-                    : stale
-                    ? 'Drawing changed. Open Wake up again.'
-                    : notice || choices.swimIssue || 'Play with an editable copy. Your drawing stays here.'}
-            </small>
+        <section
+            className="wake-controls"
+            aria-label="Choose a destination"
+            aria-describedby={description}
+            ref={chooser}
+            tabIndex={-1}
+        >
+            <small role="status" id={description}>{status}</small>
             <div className="wake-moves">
-                {choices.moves.map((offer) => (
+                {moves.map((offer) => (
                     <button
                         key={offer.move}
                         disabled={locked}
@@ -81,8 +101,8 @@ export function WakeArrival({ studio, preview, pose, close, back }: ArrivalProps
                 ))}
             </div>
             <div>
-                <button disabled={saving} onClick={close}>Back to drawing</button>
-                <button disabled={saving} onClick={back}>Change movement</button>
+                <button disabled={saving} onClick={props.close}>Back to drawing</button>
+                <button disabled={saving} onClick={props.back}>Change movement</button>
             </div>
         </section>
     );

@@ -124,7 +124,7 @@ test('create, answer, play and return home offline after closing the installer',
     await button(game, 'Wake up').click();
     await game.keyboard.press('ArrowRight');
     await expect(game.getByText('Facing right')).toBeVisible();
-    await button(game, 'Play now').click();
+    await button(game, 'Choose how to play').click();
     await button(game, 'Walk now').click();
     await expect(button(game, 'Exit Creation 1')).toBeVisible();
     await button(game, 'Edit world').click();

@@ -6,9 +6,19 @@ dialog.wake-drawing[open] {
     padding: 12px;
     gap: 10px;
     text-align: center;
+    margin: auto 0 auto auto;
+    border-radius: 18px 0 0 18px;
+    padding-right: max(12px, env(safe-area-inset-right));
+}
+@media (max-width: 700px) and (orientation: portrait) {
+    dialog.wake-drawing[open] {
+        margin: auto auto 0;
+        border-radius: 18px 18px 0 0;
+        padding-bottom: max(12px, env(safe-area-inset-bottom));
+    }
 }
 .wake-drawing .swim-window { min-height: min(48dvh, 78vw); }
-.wake-controls { display: grid; gap: 8px; }
+.wake-controls { display: grid; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 .wake-controls strong { color: var(--mint); }
 .wake-controls small { color: var(--soft); }
 .wake-controls > div { display: flex; gap: 6px; }
@@ -19,7 +29,7 @@ dialog.wake-drawing[open] {
         grid-template-columns: 1fr minmax(260px, 1fr);
     }
     .wake-drawing .swim-window { min-height: min(75dvh, 320px); }
-    .wake-controls { align-content: center; }
+    .wake-controls { align-content: safe center; overflow-y: auto; }
 }
 
 .drawing-actions > button { flex-shrink: 0; white-space: nowrap; }

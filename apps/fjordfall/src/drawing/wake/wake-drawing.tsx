@@ -89,14 +89,28 @@ export function WakeDrawing({ studio, close }: WakeDrawingProps) {
         return () => cancelAnimationFrame(next);
     }, []);
     const preview = useWakePreview(studio);
-    const [arrive, setArrive] = useState(false);
+    const [step, setStep] = useState<'preview' | 'choose' | 'return'>('preview');
+    function back() {
+        setStep('return');
+    }
     return (
         <dialog
             className="wake-drawing"
             aria-label="Wake up"
             ref={panel}
             onClose={close}
-            onCancel={(event) => studio.savingPlacement && event.preventDefault()}
+            onCancel={(event) => {
+                if (event.target !== event.currentTarget) {
+                    return;
+                }
+                if (studio.savingPlacement) {
+                    event.preventDefault();
+                }
+                else if (step === 'choose') {
+                    event.preventDefault();
+                    back();
+                }
+            }}
             onKeyDown={(event) => {
                 if (event.target instanceof Element && event.target.closest('dialog') !== event.currentTarget) {
                     return;
@@ -109,17 +123,24 @@ export function WakeDrawing({ studio, close }: WakeDrawingProps) {
             }}
         >
             <WakeWindow preview={preview} studio={studio} paper={paper} />
-            {arrive
+            {step === 'choose'
                 ? (
                     <WakeArrival
                         studio={studio}
                         preview={preview.world.objects[0]}
                         pose={() => preview.wake(0).pose}
                         close={close}
-                        back={() => setArrive(false)}
+                        back={back}
                     />
                 )
-                : <WakeControls preview={preview} close={close} arrive={() => setArrive(true)} />}
+                : (
+                    <WakeControls
+                        preview={preview}
+                        close={close}
+                        returning={step === 'return'}
+                        arrive={() => setStep('choose')}
+                    />
+                )}
         </dialog>
     );
 }
@@ -158,11 +179,12 @@ function WakeWindow({ preview, studio, paper }: WakeWindowProps) {
     );
 }
 interface WakeControlsProps {
+    readonly returning: boolean;
     readonly preview: ReturnType<typeof useWakePreview>;
     readonly close: () => void;
     readonly arrive: () => void;
 }
-function WakeControls({ preview, close, arrive }: WakeControlsProps) {
+function WakeControls({ preview, close, arrive, returning }: WakeControlsProps) {
     const facing = preview.reply?.side === 1 ? 'Facing right' : 'Facing left';
     return (
         <div className="wake-controls">
@@ -195,14 +217,14 @@ function WakeControls({ preview, close, arrive }: WakeControlsProps) {
                     {preview.still ? 'Play preview' : 'Pause preview'}
                 </button>
             </div>
-            <small role="status">{preview.blocked || 'Keep opens Create. Your drawing stays here.'}</small>
+            <small role="status">{preview.blocked || 'Keep movement opens 3D. Your drawing stays here.'}</small>
             <div>
                 <button onClick={close}>Back to drawing</button>
                 <button disabled={!!preview.blocked} onClick={preview.keep}>
                     Keep movement
                 </button>
-                <button disabled={!!preview.blocked} className="primary" onClick={arrive}>
-                    Play now
+                <button autoFocus={returning} disabled={!!preview.blocked} className="primary" onClick={arrive}>
+                    Choose how to play
                 </button>
             </div>
         </div>

@@ -24,7 +24,7 @@ Undo returns to the previous shape. The paper drawing stays editable.
 
 [Worth Showing](audit/worth-showing/README.md) follows twelve drawings
 from paper to play. Try **Wake up**, tap either side or use the arrow
-keys, then choose **Play now** or save a picture. In the starter
+keys, then select **Choose how to play** or save a picture. In the starter
 Archipelago, bring a companion to Shell Cove and look in **My companion
 → Decorate house**. Add the shell to the porch to unlock **Welcome home**.
 

@@ -164,3 +164,14 @@ The Rescue attempts held Gas and completed the quest. With a different vehicle, 
 A ground companion learned [Ripple](effortless/phone-friendafter.jpg) and showed Hop 1/1. Rescue gave 3/3 and a win, whereas the workshop stayed open for free exploration. At the mill, [2 parts · On](effortless/old-mill.jpg) did not say which two. Show short, distinct names together in the existing hint when two actions switch different drawings. Retain counts for repeated names, pairs longer than 28 characters combined and larger groups. No changes to rule execution. Compare the [motor and waterwheel](effortless/phone-millafter.jpg) and [later rotation](effortless/phone-milllater.jpg).
 
 Both initial [mill checks](../../../../tests/playwright/fjordfall/discovery-trails.spec.ts) failed on the generic label. The revised build passed 34 mechanism, trail and companion-trick checks plus six scripted captures across both layouts. Separate evidence from 94 successful placement, attachment, invention, adventure and companion checks includes land refusals, distant painted lakes, cancellation, undo, offline retry, two-finger interruption of a companion tap and escape from care. These show feedback and recovery. They cannot establish how a first-time player describes the result.
+
+## 2C and 7B · A choice before a commitment
+
+The phone Creator expected [Play now](effortless/wake-before.jpg) to start playing with all three drawings. It opened another choice. Wake up now offers **Choose how to play**. The next step says choosing a movement places a copy and leaves the paper intact. A failed write retains that explanation alongside the retry message.
+
+| Wake up | Preview | Movement and destination |
+| --- | --- | --- |
+| Phone | [Reply](effortless/phone-reply.png) | [Choose](effortless/phone-choose.png) |
+| Tablet | [Reply](effortless/tablet-reply.png) | [Choose](effortless/tablet-choose.png) |
+
+Six initial checks caught Escape, browser Back or Change movement leaving the preview or losing focus. One dismissal now returns to Choose how to play. Back to drawing deliberately leaves the preview. The [Wake checks](../../../../tests/playwright/fjordfall/wake-arrival.spec.ts) exercise both exits. The first pass cleared 22 checks. Review added focus on the destination group and a check for the copy warning after failure. All 18 focused rechecks passed. Keeping the chooser separate lets players see the destination before committing.

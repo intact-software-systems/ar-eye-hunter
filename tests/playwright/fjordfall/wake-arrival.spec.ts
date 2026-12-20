@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
+import { failDatabaseOpen } from './fail-database-open.ts';
 import {
     button,
     picture,
@@ -16,7 +17,7 @@ for (const move of ['Swim', 'Walk', 'Fly']) {
             await button(page, name).click();
         }
         await picture(page, 'reply');
-        const play = button(page, 'Play now');
+        const play = button(page, 'Choose how to play');
         await expect(play).toBeInViewport({ ratio: .99 });
         await play.click();
         const launch = button(page, move + ' now');
@@ -29,7 +30,7 @@ for (const move of ['Swim', 'Walk', 'Fly']) {
         const source = (await worldFile(page)).world;
         expect(source.objects).toHaveLength(0);
         await button(page, 'Close').click();
-        for (const name of ['Wake up', 'Swing', 'Turn left', 'Play now']) {
+        for (const name of ['Wake up', 'Swing', 'Turn left', 'Choose how to play']) {
             await button(page, name).click();
         }
         await launch.click();
@@ -86,7 +87,7 @@ test('closing offline between archive and arrival leaves one drawing after retry
         await navigator.serviceWorker.ready;
     });
     await context.setOffline(true);
-    for (const action of ['Wake up', 'Swing', 'Play now']) {
+    for (const action of ['Wake up', 'Swing', 'Choose how to play']) {
         await button(page, action).click();
     }
     await expect(button(page, 'Walk now')).toBeEnabled();
@@ -117,13 +118,14 @@ test('closing offline between archive and arrival leaves one drawing after retry
     expect(reopened).toEqual(paper);
     await retry.getByText('My library', { exact: true }).click();
     await expect(button(retry, 'Edit a copy')).toHaveCount(1);
+    await button(retry, 'Copies, gifts & files').click();
     const file = retry.waitForEvent('download');
     await button(retry, 'Export library file').click();
     const archived = JSON.parse(await readFile(await (await file).path(), 'utf8'));
     expect(archived.world.sketch).toEqual(paper.sketch);
     await retry.getByText('My library', { exact: true }).click();
     await button(retry, 'Close').click();
-    for (const action of ['Wake up', 'Swing', 'Play now', 'Walk now', 'Edit world']) {
+    for (const action of ['Wake up', 'Swing', 'Choose how to play', 'Walk now', 'Edit world']) {
         await button(retry, action).click();
     }
     const placed = (await worldFile(retry)).world;
@@ -134,4 +136,42 @@ test('closing offline between archive and arrival leaves one drawing after retry
     await retry.getByText('My library', { exact: true }).click();
     await expect(retry.getByRole('heading', { name: 'My creations' })).toBeVisible();
     await expect(button(retry, 'Edit a copy')).toHaveCount(1, { timeout: 2000 });
+});
+
+for (const exit of ['Escape', 'Browser Back', 'Change movement']) {
+    test(exit + ' returns from choosing how to play to the same preview', async ({ page }) => {
+        await page.goto('/');
+        for (const name of ['Start drawing', 'Try the trout', 'Wake up', 'Swing', 'Choose how to play']) {
+            await button(page, name).click();
+        }
+        await expect(button(page, 'Swim now')).toBeVisible();
+        await expect(page.getByRole('region', { name: 'Choose a destination' })).toBeFocused({ timeout: 1500 });
+        if (exit === 'Escape') {
+            await page.keyboard.press('Escape');
+        }
+        else if (exit === 'Browser Back') {
+            await page.goBack();
+        }
+        else {
+            await button(page, exit).click();
+        }
+        await expect(button(page, 'Swing')).toHaveAttribute('aria-pressed', 'true', { timeout: 1500 });
+        await expect(button(page, 'Choose how to play')).toBeFocused({ timeout: 1500 });
+        await page.keyboard.press('Escape');
+        await expect(button(page, 'Wake up')).toBeVisible();
+        expect((await worldFile(page)).world.objects).toHaveLength(0);
+    });
+}
+
+test('a save error keeps the copy warning beside the available moves', async ({ page }) => {
+    await page.goto('/#studio');
+    for (const name of ['Try the trout', 'Wake up', 'Swing', 'Choose how to play']) {
+        await button(page, name).click();
+    }
+    await failDatabaseOpen(page, 'fjordfall-library', 'once');
+    await button(page, 'Fly now').click();
+    const chooser = page.getByRole('region', { name: 'Choose a destination' });
+    await expect(chooser).toContainText('Could not save the copy', { timeout: 2500 });
+    await expect(button(page, 'Fly now')).toBeEnabled();
+    await expect(chooser).toContainText('place a copy and play. Your drawing stays here.', { timeout: 1500 });
 });
