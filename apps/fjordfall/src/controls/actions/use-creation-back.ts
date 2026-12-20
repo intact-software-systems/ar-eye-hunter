@@ -11,7 +11,7 @@ interface BackNavigation {
 
 // Remember visits, never copies of the world. WorkspaceTabs owns the drafts and previews.
 export function useCreationBack(studio: Studio, home: () => void) {
-    const { mode, pending, draft, world, editing } = studio.snapshot();
+    const { mode, pending, world, editing } = studio.snapshot();
     const path = useRef({ world: world.id, stages: [mode] });
     const active = mode !== 'Draw';
     function back() {
@@ -26,18 +26,19 @@ export function useCreationBack(studio: Studio, home: () => void) {
             studio.cancelPlacement();
             return;
         }
-        const stages = path.current.stages;
-        const previous = stages.at(-2);
-        if (previous) {
-            stages.pop();
-            studio.mode(previous);
-            return;
-        }
         if (current.mode === 'Draw') {
             home();
             return;
         }
-        studio.mode(current.mode === 'Build' && draft ? 'Create' : 'Draw');
+        // A resumed placement has no earlier visit. Leave it behind before opening the fallback.
+        const stages = path.current.stages;
+        stages.pop();
+        // Keep here consumes the draft. Going back must not create another one.
+        if (!current.draft && stages.at(-1) === 'Create') {
+            stages.pop();
+        }
+        const fallback = current.mode === 'Build' && current.draft ? 'Create' : 'Draw';
+        studio.mode(stages.at(-1) ?? fallback);
     }
     useEffect(() => {
         if (studio.room) {
