@@ -11,7 +11,7 @@ import {
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
-import { isAlmToldSkipRecorded, toToldSkipWait } from '../../cell/alm-cell-told-skip-waits.ts';
+import { toToldSkipWait } from '../../cell/alm-cell-told-skip-waits.ts';
 import { toPauseCommand } from '../../to-pause-command.ts';
 import {
     DIRECTOR_APPOINT_RESETTLE,
@@ -70,14 +70,13 @@ export const handOverLateJoiner: AlmConformanceScenarioDefinition = {
 };
 
 /**
- * The joiner enters the track at send 3 with no record of it, so where the lane records track breaks its app is told
- * the conversation started there, after 1 and 2, before 3 is delivered.
+ * The joiner enters the track at send 3 with no record of it, so its app is told the conversation started there, after
+ * 1 and 2, before 3 is delivered. Only the lane runs this cell, and it records track breaks: the hosted entries withhold
+ * it, and a run that recorded none would fail the wait, not pass without it.
  */
 function toJoinerCommands(joiner: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     return [
-        ...(isAlmToldSkipRecorded(joiner)
-            ? [toToldSkipWait(joiner, { fromSeq: 1, throughSeq: FIRST_FOR_JOINER - 1, reason: 'started-here' })]
-            : []),
+        toToldSkipWait(joiner, { fromSeq: 1, throughSeq: FIRST_FOR_JOINER - 1, reason: 'started-here' }),
         ...toLeftOutRecipientCommands(joiner, [FIRST_FOR_JOINER])
     ];
 }

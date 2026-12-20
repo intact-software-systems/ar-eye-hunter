@@ -31,7 +31,6 @@ import {
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
 import { toCommandId, toConnectionName, toScenarioTypeId } from '../../alm-conformance-step-identities.ts';
-import { isAlmToldSkipRecorded } from '../../cell/alm-cell-told-skip-waits.ts';
 import { computeCommandsTimeoutMs } from '../../cell/compute-commands-timeout-ms.ts';
 import { toLayoutReadCommands } from '../../cell/to-layout-read-commands.ts';
 import { toPathTopologyConfigCommand } from '../../cell/to-path-topology-config-command.ts';
@@ -158,11 +157,11 @@ export const relayedUnreceiptedGapRenewal: AlmConformanceScenarioDefinition = to
 
 /**
  * A receipted handle ends `acknowledged`; the held send's may instead run out of its receipt where a receiver gave it
- * up, which a run that records no told skips cannot tell from a lost send, so there it too must end `acknowledged`.
- * Where skips are recorded the held send's handle is only read here; `toHeldHandleClaims` judges it.
+ * up, so it is only read here; `toHeldHandleClaims` judges it. Only the lane runs this cell, and it records told skips:
+ * the hosted entries withhold it, and a run that recorded none would fail the judgement, not pass without it.
  */
 function toReceiptedHandleCommands(step: AlmConformanceMessageStepInput): readonly RallarBlackBoxTestCommand[] {
-    return step.index === HELD_SEQ && isAlmToldSkipRecorded(step)
+    return step.index === HELD_SEQ
         ? [toHeldHandleObserveCommand(step)]
         : toReachedCommands(step);
 }
@@ -177,7 +176,7 @@ function toHeldHandleClaims(
     origin: AlmConformanceStepInput,
     statement: RelayedGapRenewalStatement
 ): readonly RallarBlackBoxTestCommand[] {
-    return statement.judgesHeldHandle && isAlmToldSkipRecorded(origin)
+    return statement.judgesHeldHandle
         ? toHeldHandleOutcomeCommands(
             { ...origin, index: HELD_SEQ },
             toCueWait(toCueStep(origin), toGaveUpCue(origin.role))
@@ -194,7 +193,7 @@ function toGaveUpCueCommands(
     origin: AlmConformanceRole,
     statement: RelayedGapRenewalStatement
 ): readonly RallarBlackBoxTestCommand[] {
-    return statement.judgesHeldHandle && isAlmToldSkipRecorded(step)
+    return statement.judgesHeldHandle
         ? [
             toHeldSendGaveUpCueCommands(step, {
                 name: `gave-up-cue-${origin}`,
@@ -525,8 +524,7 @@ function toTrackOrderWaits(
  * The page's count of the cell's copies once it heard `origins`' tracks out. A receiver may give a held send up, so
  * the page ends with each heard track's held send either handed over in order or told skipped, never neither nor both
  * (ruled 2026-12-19 for the unreceipted cell, 2026-12-20 for the receipted one); recipient-b reads that only once both
- * origins read their handles, so a late copy has every chance to show. A run that records no told skips cannot tell a
- * skip from silence, so it claims every copy.
+ * origins read their handles, so a late copy has every chance to show.
  */
 function toHeldOutcomeCommands(
     step: AlmConformanceStepInput,
@@ -536,12 +534,6 @@ function toHeldOutcomeCommands(
     const readCues = step.role === 'recipient-b'
         ? ORIGINS.map((origin) => toCueWait(toCueStep(step), toReadCue(origin)))
         : [];
-    if (!isAlmToldSkipRecorded(step)) {
-        return [
-            toReceivedCommand({ ...step, index: deliveredCount, count: deliveredCount, absent: false }),
-            ...readCues
-        ];
-    }
     return [
         ...readCues,
         ...toRelayedGapOutcomeCommands(step, {

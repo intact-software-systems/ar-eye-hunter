@@ -1169,7 +1169,8 @@ export class AlmReloadPorts {
      * Over RTC each receiver is a browser session that gives a missing message up once every renewal interval passed
      * after the gap opened, unstretched, and hands on the successors it held behind it. The model gives up only once a
      * request found the sender's repair budget spent: its clock jumps past every interval before a repair that is
-     * still owed lands, which a page does not see. Over WS the server orders the track and keeps waiting.
+     * still owed lands, which a page does not see. Over WS the server orders the track and keeps waiting. Each receiver
+     * tells its app the skip, as its recording listener states it.
      */
     private giveUpSessionGap(held: PortMessage): void {
         const { gapRevealedAtMs } = held;
@@ -1181,7 +1182,29 @@ export class AlmReloadPorts {
             return;
         }
         held.givenUp = true;
+        for (const role of held.recipientRoles) {
+            this.recordToldGiveUp(role, held);
+        }
         this.releaseBuffered(held);
+    }
+
+    private recordToldGiveUp(role: PortRole, held: PortMessage): void {
+        const { orderingKey, seq } = held.command;
+        this.toRuntime(role).recordEvent({
+            kind: 'diagnostic',
+            topic: 'rallar.browser.messages.ordering_track_break',
+            payload: {
+                data: {
+                    orderingKey,
+                    senderId: 'sender',
+                    epoch: 0,
+                    fromSeq: seq,
+                    throughSeq: seq,
+                    reason: 'gave-up',
+                    carrier: 'rtc'
+                }
+            }
+        });
     }
 
     /**

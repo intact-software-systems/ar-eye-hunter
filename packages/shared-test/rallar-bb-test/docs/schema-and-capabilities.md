@@ -1040,13 +1040,13 @@ handles `acknowledged`. `lost-stream-start-bounded` runs over `rtc` alone, since
 by another rule: it proves the bounded hold. The sender holds send 1 by its message id, sends 2 and 3 and waits for the
 gap NACK about its track, then keeps the hold until the receiver cues that it entered (a cue on the cell's own cue
 type, which the sender subscribes in its arming run). The receiver, a browser session, gives the gap up 7 to 10.5 s
-after it opened and states no `entered` position for it; where the lane records track breaks it waits for its app to
-be told `started-here` for 1. It then reads 2 and 3 in sequence order within a budget that covers the give-up, cues,
+after it opened and states no `entered` position for it; it waits for its app to be told `started-here` for 1,
+which every run of the cell records (only the lane runs it, and the lane records track breaks). It then reads 2 and 3 in sequence order within a budget that covers the give-up, cues,
 proves the absence of a third arrival while the sender releases send 1, and reads send 1 refused `before-entry` (prior
 `0`). The sender reads handle 1 `failed`. `ordering-skips-told` (in the range repair cells, over `rtc` alone) holds
 send 2 by its message id, sends 3 with a 4 s lifetime and 4 with the default once the receiver cued that it delivered
-1; the receiver gives 2 up, finds 3 past its lifetime, and reads 1 and 4 in order and nothing more; where the lane
-records track breaks it waits first for its app to be told `gave-up` for 2 and `held-message-expired` for 3. The sender
+1; the receiver gives 2 up, finds 3 past its lifetime, and reads 1 and 4 in order and nothing more; it waits first
+for its app to be told `gave-up` for 2 and `held-message-expired` for 3, as every run of the cell records. The sender
 releases 2 only once the receiver cued the fourth. `seeded-jitter-stream` runs over `ws` alone, since an RTC channel applies no
 delay: a seeded jitter of 0 to 80 ms is held on the cell's data frames while twenty sends are sent and each read
 acknowledged. Two facts prove the jitter disturbed the stream: its release must read at least twenty delayed frames

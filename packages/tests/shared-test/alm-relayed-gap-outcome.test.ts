@@ -472,18 +472,6 @@ describe('the relayed gap renewal cell: each origin\'s held send ends acknowledg
                 .toMatchObject({ rallar: { trackBreakListener: 'record' } });
         }
     });
-
-    it('claims every copy and every acknowledged handle on a run that records no told skips', () => {
-        const unrecorded = createAlmConformanceRecipes(toConformanceInput('rtc'))
-            .find((candidate) => candidate.scenarioKey === 'relayed-gap-renewal');
-        const recipientB = unrecorded?.recipientB;
-        expect(recipientB?.commands.find((command) => command.commandId === `${recipientB.recipeId}-received-6`))
-            .toMatchObject({ kind: 'messages.received', count: 6, absent: false });
-        expect(recipientB?.commands.some((command) => command.commandId?.endsWith('-gap-outcomes'))).toBe(false);
-        const sender = unrecorded?.sender;
-        expect(sender?.commands.find((command) => command.commandId === `${sender.recipeId}-assert-reached-2`))
-            .toMatchObject({ kind: 'assert', expected: 'acknowledged' });
-    });
 });
 
 const GRANTED_CELL = 'granted-rtc-ordered-relay';

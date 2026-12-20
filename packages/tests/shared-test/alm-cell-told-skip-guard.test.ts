@@ -195,6 +195,41 @@ describe('the told-skip guard of a cell whose recipient records track breaks', (
     });
 });
 
+/** The cells that wait for their told skips in every run: only the lane runs them, and the lane records them. */
+const TOLD_IN_EVERY_RUN = [
+    'ordering-skips-told',
+    'repair-exhausted',
+    'lost-stream-start-bounded',
+    'hand-over-late-joiner',
+    'relayed-unreceipted-gap-renewal',
+    'relayed-gap-renewal'
+] as const;
+
+/** Each role's command names, nested ones included, without the guards only a recording connect earns. */
+function toUnguardedNames(scenario: AlmConformanceScenario): readonly (readonly string[])[] {
+    return [scenario.sender, scenario.receiver, scenario.recipientB].map((recipe) =>
+        recipe === undefined
+            ? []
+            : toNestedCommands(recipe.commands).map((command) => (command.commandId ?? '').replace(`${recipe.recipeId}-`, ''))
+                .filter((name) => !name.startsWith('none-told-'))
+    );
+}
+
+describe('a cell that waits for its told skips in every run', () => {
+    it.each(TOLD_IN_EVERY_RUN)('creates %s with the same commands whatever its caller records', (key) => {
+        const cells = ALM_CONFORMANCE_CARRIERS.flatMap((carrier) => {
+            const unrecorded = createAlmConformanceRecipes(toConformanceInput(carrier))
+                .find((scenario) => scenario.scenarioKey === key);
+            return unrecorded === undefined ? [] : [{ unrecorded, recorded: requireCell(key, carrier) }];
+        });
+
+        expect(cells.length).toBeGreaterThan(0);
+        for (const { unrecorded, recorded } of cells) {
+            expect(toUnguardedNames(unrecorded), recorded.receiver.recipeId).toEqual(toUnguardedNames(recorded));
+        }
+    });
+});
+
 describe('the told-skip guard read against a page\'s recorded history', () => {
     const recipe = requireCell('ordering-gap-repair', 'ws').receiver;
     const guards = GUARD_NAMES.map((name) => requireGuard(recipe, name));

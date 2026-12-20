@@ -360,7 +360,7 @@ describe('repair-exhausted', () => {
                 'received-1',
                 cue,
                 `${cue}-sent`,
-                ...(carrier === 'ws' ? ['received-2'] : ['received-3', 'received-4']),
+                ...(carrier === 'ws' ? ['received-2'] : ['told-gave-up-2-2', 'received-3', 'received-4']),
                 'stats'
             ]);
         }
@@ -392,7 +392,7 @@ describe('repair-exhausted', () => {
                 // Each recipient cues once its first arrival is read, and before it counts what follows.
                 const next = carrier === 'ws' ? 'received-2' : 'received-3';
                 expect(names.slice(names.indexOf('received-1'), names.indexOf(next) + 1))
-                    .toEqual(['received-1', cueId, `${cueId}-sent`, next]);
+                    .toEqual(['received-1', cueId, `${cueId}-sent`, ...(carrier === 'ws' ? [] : ['told-gave-up-2-2']), next]);
                 const payload = { marker: 'repair-exhausted-cues', carrier, cue: `${role}-delivered-1` };
                 expect(cueSend).toMatchObject({ kind: 'messages.send', carrier: 'ws', payload });
                 // The cue rides a type of its own, so neither receiver's arrival count reads it.

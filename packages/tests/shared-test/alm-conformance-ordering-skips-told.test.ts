@@ -103,10 +103,10 @@ describe('ordering-skips-told', () => {
         const names = toNames(receiver);
         const cueSent = (cue: string) => receiver.commands.findIndex((command) => command.commandId === `${CUES}-receiver-cue-${cue}-sent`);
 
-        expect(names).not.toContain('told-gave-up-2-2');
         expectAscending([
             names.indexOf('received-1'),
             cueSent('delivered-1'),
+            names.indexOf('told-gave-up-2-2'),
             names.indexOf('received-2'),
             cueSent('skipped-2-3'),
             names.indexOf('received-3')

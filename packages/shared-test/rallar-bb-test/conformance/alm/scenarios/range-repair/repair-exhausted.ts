@@ -29,7 +29,7 @@ import {
 import { ALM_CARRIER_MATRIX } from '../../carrier-matrix/alm-carrier-matrix.ts';
 import { resolveAlmCarrierMatrixCellCarriers } from '../../carrier-matrix/resolve-alm-carrier-matrix-cell-carriers.ts';
 import { toAlmCarrierOutcomeFacts } from '../../carrier-matrix/to-alm-carrier-outcome-facts.ts';
-import { isAlmToldSkipRecorded, toToldSkipWait } from '../../cell/alm-cell-told-skip-waits.ts';
+import { toToldSkipWait } from '../../cell/alm-cell-told-skip-waits.ts';
 import { RAISED_SENDER_ORDERED_TRACK_RATE } from '../../to-ordered-track-rate-commands.ts';
 import { HAND_OVER_SEND_OPTIONS, toInOrderOnceRecipientCommands } from '../hand-over/hand-over-commands.ts';
 import { toCueStep } from '../receipted-audience.ts';
@@ -155,7 +155,8 @@ function toNoRepairCommitAfterFailedWait(sender: AlmConformanceStepInput): Ralla
 /**
  * A receiver's first arrival is the first frame, since nothing later is sent before its cue. Over `ws` only absence
  * follows. A receiver that gives the second up reads the third and fourth after the first, in order, and no fourth
- * arrival: the held second is never released. Where the lane records track breaks, its app was told the skip.
+ * arrival: the held second is never released; its app was told the skip. Only the lane runs this cell, and it records
+ * track breaks: the hosted entries withhold it, and a run that recorded none would fail the wait, not pass without it.
  */
 function toRepairExhaustedRecipientCommands(
     recipient: AlmConformanceStepInput
@@ -169,9 +170,7 @@ function toRepairExhaustedRecipientCommands(
     }
     return [
         ...delivered,
-        ...(isAlmToldSkipRecorded(recipient)
-            ? [toToldSkipWait(recipient, { fromSeq: 2, throughSeq: 2, reason: 'gave-up' })]
-            : []),
+        toToldSkipWait(recipient, { fromSeq: 2, throughSeq: 2, reason: 'gave-up' }),
         toReceivedCommand({ ...recipient, index: 3, count: 3, absent: false, ascendingBy: 'seq' }),
         toReceivedCommand({ ...recipient, index: 4, count: 4, absent: true })
     ];

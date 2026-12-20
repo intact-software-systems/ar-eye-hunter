@@ -12,7 +12,7 @@ import {
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
-import { isAlmToldSkipRecorded, toToldSkipWait } from '../../cell/alm-cell-told-skip-waits.ts';
+import { toToldSkipWait } from '../../cell/alm-cell-told-skip-waits.ts';
 import { RAISED_SENDER_ORDERED_TRACK_RATE } from '../../to-ordered-track-rate-commands.ts';
 import { toCueStep } from '../receipted-audience.ts';
 import {
@@ -40,8 +40,8 @@ const EXPIRING_THIRD_TTL_MS = 4_000;
  * states a lifetime of 4 s, the fourth the default. The receiver delivers the first, holds the third and fourth behind
  * the gap and asks for the second; 7 to 10.5 s after the gap it gives it up (the wait ruled on 2026-12-17) and tells
  * `gave-up` for 2, then finds the third past its lifetime and tells `held-message-expired` for 3, then delivers the
- * fourth. So its app reads 1 and 4 in order and nothing more; where the lane records track breaks it was told both
- * skips. The gap opens only once the receiver cued that it delivered the first: a page that passed nothing yet would
+ * fourth. So its app reads 1 and 4 in order and nothing more, and it was told both skips. Only the lane runs this cell,
+ * and it records track breaks: the hosted entries withhold it, and a run that recorded none would fail the waits. The gap opens only once the receiver cued that it delivered the first: a page that passed nothing yet would
  * tell `started-here` instead (`lost-stream-start-bounded` proves that). The second is released only once the receiver
  * cued that it delivered the fourth, so its late copy is refused below the receiver's position. Over `rtc` alone: over `ws` the WS server
  * orders the track and keeps the gap open, unchanged by this slice.
@@ -87,12 +87,8 @@ function toSkipsToldReceiverCommands(receiver: AlmConformanceStepInput): readonl
     return [
         toReceivedCommand({ ...receiver, index: 1, count: 1, absent: false }),
         ...toCueSendCommands(toCueStep(receiver), DELIVERED_CUE),
-        ...(isAlmToldSkipRecorded(receiver)
-            ? [
-                toToldSkipWait(receiver, { fromSeq: 2, throughSeq: 2, reason: 'gave-up' }),
-                toToldSkipWait(receiver, { fromSeq: 3, throughSeq: 3, reason: 'held-message-expired' })
-            ]
-            : []),
+        toToldSkipWait(receiver, { fromSeq: 2, throughSeq: 2, reason: 'gave-up' }),
+        toToldSkipWait(receiver, { fromSeq: 3, throughSeq: 3, reason: 'held-message-expired' }),
         toReceivedCommand({
             ...receiver,
             index: 2,
