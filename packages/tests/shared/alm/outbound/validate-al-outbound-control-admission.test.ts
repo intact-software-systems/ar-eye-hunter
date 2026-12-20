@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import {
@@ -12,6 +12,7 @@ import type { ALOutboundAckTrackingPlan } from '@shared/alm/outbound/al-outbound
 import type { ALOutboundControlSource } from '@shared/alm/outbound/compute-al-outbound-control-admission.ts';
 import type { ALOutboundControlAdmissionResult } from '@shared/alm/outbound/control/read-al-outbound-recipient-proof.ts';
 import type { ALOutboundRecipientAuthentication } from '@shared/alm/outbound/control/read-al-outbound-recipient-proof.ts';
+import { ALWorkLoop } from '@shared/alm/work/al-work-loop.ts';
 import { RtcReceiptProofVerifier } from '@shared/multicast/receipt-proof/rtc-receipt-proof-verifier.ts';
 
 import {
@@ -19,6 +20,7 @@ import {
     createDefaultOutboundTestStores,
     createOutboundMessage,
     enqueueOutboundOrThrow,
+    waitForOutboundWorkDrained,
     type OutboundTestStores
 } from '../outbound-runtime-test-fixture.ts';
 
@@ -28,6 +30,8 @@ import {
     ROOM_PUBLICATION_CRYPTO,
     ROOM_PUBLICATION_KEY
 } from '../../signature/publication-crypto-fixtures.ts';
+
+afterEach(() => vi.restoreAllMocks());
 
 /** A `receiver` receipt on two frozen recipients, sent through one relay that is neither of them. */
 const RECEIVER_TRACKING: ALOutboundAckTrackingPlan = {
@@ -277,6 +281,11 @@ describe('a gap NACK a next hop sends under a hop receipt', () => {
     });
 });
 
+/** Every retained work row, as stored. */
+async function readWorkRows(stores: OutboundTestStores): Promise<readonly unknown[]> {
+    return await Promise.all((await stores.workQueue.getAllKeys()).map((key) => stores.workQueue.getItem(key)));
+}
+
 /** Every retained repair-hint work row. */
 async function readRepairHintRows(stores: OutboundTestStores): Promise<readonly string[]> {
     const rows = await Promise.all(
@@ -438,11 +447,20 @@ describe('a control for a message that has ended', () => {
 describe('a gap request for a send that tracks no receipt (6c)', () => {
     const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' } as const;
 
-    /** Sequence 3 of the origin's track, sent with no receipt to `targets`; every repair request plans a repair. */
+    /** Whether the room still grants repairs: a revoked authority plans none. */
+    interface RepairAuthority {
+        revoked: boolean;
+    }
+
+    /**
+     * Sequence 3 of the origin's track, sent with no receipt to `targets`; every repair request plans a repair while
+     * `repairAuthority` is not revoked.
+     */
     async function createUnreceiptedOrigin(
         id: string,
         targets: ALMessage['targets'],
-        recipientAuthentication: ALOutboundRecipientAuthentication = { kind: 'carrier' }
+        recipientAuthentication: ALOutboundRecipientAuthentication = { kind: 'carrier' },
+        repairAuthority: RepairAuthority = { revoked: false }
     ): Promise<OriginFixture> {
         const stores = createDefaultOutboundTestStores();
         const runtime = createDefaultOutboundTestRuntime({
@@ -455,12 +473,13 @@ describe('a gap request for a send that tracks no receipt (6c)', () => {
                 lane: 'volatile',
                 preparedMessages: [{ kind: 'send', msgId: msg.id.msgId }]
             }),
-            planRepairMessage: async (msg) => ({
-                msg,
-                dropReasonCode: undefined,
-                lane: 'volatile',
-                preparedMessages: [{ kind: 'repair', msgId: msg.id.msgId }]
-            })
+            planRepairMessage: async (msg) =>
+                repairAuthority.revoked ? undefined : {
+                    msg,
+                    dropReasonCode: undefined,
+                    lane: 'volatile',
+                    preparedMessages: [{ kind: 'repair', msgId: msg.id.msgId }]
+                }
         });
         const message = newALMulticastMessage({
             createdAtEpochMs: Date.now(),
@@ -606,6 +625,43 @@ describe('a gap request for a send that tracks no receipt (6c)', () => {
             expect(await origin.accept(await toSignedGapNack(origin.msg, { fromPeerId: 'relay', logicalRecipientPeerId: 'r1' })))
                 .toBe('AL control proof is refused: unknown-key');
             expect(await readRepairHintRows(origin.stores)).toEqual([]);
+        });
+
+        it('answers an unverified or unauthorized repeat of a committed request as before, before it learns the hint row is held (D707)', async () => {
+            const repairAuthority: RepairAuthority = { revoked: false };
+            const origin = await createUnreceiptedOrigin('unverified-repeat', FROZEN, SIGNATURE, repairAuthority);
+            const relayed = { fromPeerId: 'relay', logicalRecipientPeerId: 'r2' };
+            const forged = await createAvailablePublicationCryptoFixture();
+            const underRecipientKeyId = { ...forged, keyPair: { ...forged.keyPair, keyId: ROOM_PUBLICATION_KEY.keyId } };
+            expect(await origin.accept(await toSignedGapNack(origin.msg, { ...relayed, controlMsgId: 'signed' }))).toBe('committed');
+            await waitForOutboundWorkDrained(origin.stores);
+            const rows = await readWorkRows(origin.stores);
+            const writes = vi.spyOn(origin.stores.backend, 'write');
+            const expedite = vi.spyOn(ALWorkLoop.prototype, 'expedite');
+
+            const forgedRepeat = await origin.admit(
+                await toSignedGapNack(origin.msg, { ...relayed, controlMsgId: 'forged-repeat' }, underRecipientKeyId)
+            );
+            const unsignedRepeat = await origin.admit(toGapNack(origin.msg, { ...relayed, controlMsgId: 'unsigned-repeat' }));
+            repairAuthority.revoked = true;
+            const unauthorizedRepeat = await origin.admit(
+                await toSignedGapNack(origin.msg, { ...relayed, controlMsgId: 'unauthorized-repeat' })
+            );
+
+            expect(forgedRepeat).toEqual({
+                kind: 'rejected',
+                reason: 'AL control was already admitted; AL control proof is refused: invalid-signature',
+                proofRefusal: expect.objectContaining({ kind: 'invalid-signature' })
+            });
+            expect(unsignedRepeat).toEqual({
+                kind: 'rejected',
+                reason: 'AL control was already admitted; AL control proof is refused: missing-proof',
+                proofRefusal: expect.objectContaining({ kind: 'missing-proof' })
+            });
+            expect(unauthorizedRepeat).toEqual({ kind: 'not-handled' });
+            expect(writes).not.toHaveBeenCalled();
+            expect(expedite).not.toHaveBeenCalled();
+            expect(await readWorkRows(origin.stores)).toEqual(rows);
         });
 
         it('admits a frozen recipient\'s own unsigned gap NACK: the carrier authenticates its sender', async () => {
