@@ -67,6 +67,15 @@ function toGapNack(track: readonly ALMessage[], target: ALMessage, gap: ALSeqRan
     );
 }
 
+/** The label a send is held by: a page's first repair send and the follow-up hint's one send have their own. */
+function toHeldLabel(repairSendNumber: number, label: string): string {
+    if (repairSendNumber === 1) {
+        return 'first-repair';
+    }
+    // The page's sends are the first `TRACK_LENGTH - 3`; the follow-up hint's one send is the next.
+    return repairSendNumber === TRACK_LENGTH - 2 ? 'followup-repair' : label;
+}
+
 /**
  * A request for more messages than a page leaves a follow-up hint that no control names, so the next batch selects it
  * between two unrelated sends. Two more requests arrive during that batch's first send: one is named, one held.
@@ -75,7 +84,7 @@ function toGapNack(track: readonly ALMessage[], target: ALMessage, gap: ALSeqRan
 async function measureSelectedHintBatch(): Promise<readonly (readonly string[])[]> {
     let measuring = false;
     const batches: (readonly string[])[] = [];
-    const held = createHeldLabels(['gate', 'unrelated-0', 'first-repair']);
+    const held = createHeldLabels(['gate', 'unrelated-0', 'first-repair', 'followup-repair']);
     let repairSends = 0;
     const stores = createDefaultOutboundTestStores();
     const runtime = createDefaultOutboundTestRuntime({
@@ -101,7 +110,7 @@ async function measureSelectedHintBatch(): Promise<readonly (readonly string[])[
         sendPreparedMessage: async (prepared) => {
             if (measuring) {
                 repairSends += prepared.kind === 'repair' ? 1 : 0;
-                await held.hold(prepared.kind === 'repair' && repairSends === 1 ? 'first-repair' : prepared.label!);
+                await held.hold(toHeldLabel(prepared.kind === 'repair' ? repairSends : 0, prepared.label!));
             }
             return { status: 'sent', submissionAttempted: true };
         }
@@ -120,7 +129,7 @@ async function measureSelectedHintBatch(): Promise<readonly (readonly string[])[
             .toMatchObject({ kind: 'admitted' });
     };
 
-    // The gate's batch: the first request is named in it, and its run repairs a page and commits its follow-up.
+    // The gate's batch: unrelated-0 and the first request arrive while its only claim runs, so both wait for the next.
     await admit('gate');
     await waitFor(() => held.isHeld('gate'));
     await admit('unrelated-0');
@@ -128,19 +137,23 @@ async function measureSelectedHintBatch(): Promise<readonly (readonly string[])[
         runtime.acceptControlMessage(toGapNack(track, track.at(-1)!, { from: 2, to: TRACK_LENGTH - 1 }, 1), 'peer')
     ];
     held.release('gate');
-    // The page's first repair send runs after its hint's run committed the follow-up hint.
+    // The next batch selects unrelated-0 and the first request's hint, whose run repairs a page and commits its
+    // follow-up.
+    await waitFor(() => held.isHeld('unrelated-0'));
+    held.release('unrelated-0');
     await waitFor(() => held.isHeld('first-repair'));
     for (const label of ['unrelated-1', 'unrelated-2']) {
         await admit(label);
     }
     held.release('first-repair');
 
-    // The next batch selects unrelated-0, the follow-up hint, unrelated-1 and unrelated-2.
-    await waitFor(() => held.isHeld('unrelated-0'));
+    // The batch after selects the follow-up hint, unrelated-1 and unrelated-2; two requests arrive during its send.
+    await waitFor(() => held.isHeld('followup-repair'));
     admissions.push(
         ...[2, 3].map((gapRequestNumber) => runtime.acceptControlMessage(toGapNack(track, track[2]!, { from: 2, to: 2 }, gapRequestNumber), 'peer'))
     );
-    held.release('unrelated-0');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    held.release('followup-repair');
     expect(await Promise.all(admissions)).toEqual([{ kind: 'committed' }, { kind: 'committed' }, { kind: 'committed' }]);
     await waitForOutboundWorkDrained(stores);
     await runtime.dispose();
@@ -152,22 +165,23 @@ describe('a hint its batch selected, which a held hint waits behind (D1125 bound
         const batches = await measureSelectedHintBatch();
 
         expect(batches).toEqual([
-            // The gate, the first request's hint, and the page of sends its run committed.
+            // The gate alone: nothing past its batch's selection.
+            [SEND],
+            // unrelated-0, then the first request's hint and the page of sends its run committed.
             [SEND, HINT, ...Array.from({ length: TRACK_LENGTH - 3 }, () => SEND)],
             [
-                // unrelated-0, in flight as the two requests arrive: the first is named, its hint and its send run next.
-                SEND,
-                HINT,
-                SEND,
-                // The follow-up hint the batch selected, then its send, in its own place.
+                // The follow-up hint the batch selected, then its send in its place; both requests arrive during it.
                 HINT,
                 SEND,
                 // unrelated-1 begins and names the held hint, which runs with its send before unrelated-2.
                 SEND,
                 HINT,
                 SEND,
+                // unrelated-2 is the batch's last claim: it opens no place.
                 SEND
-            ]
+            ],
+            // The other request's hint, held back, is the next batch's.
+            [HINT, SEND]
         ]);
     });
 });

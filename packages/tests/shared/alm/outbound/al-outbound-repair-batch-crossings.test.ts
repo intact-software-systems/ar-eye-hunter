@@ -434,19 +434,35 @@ describe('a gap NACK that arrives during a durable batch (D1125: repairs to the 
 });
 
 describe('repairs that outnumber the batch\'s ordinary claims (D1125 bound)', () => {
-    it('let each ordinary claim progress one hint at a time, and name the rest once no ordinary claim is left', async () => {
+    it('let each ordinary claim but the last progress one hint at a time; the batch ends with its selection and the rest run next', async () => {
         const { repair, repairSends } = await measureRepairAfterMidBatchControls({
             claimsInBatch: 2,
             stream: false,
             controls: (track) => [1, 2, 3, 4].map((gapRequestNumber) => toGapNack(track, gapRequestNumber))
         });
 
-        expect(repair.batches).toEqual([{
-            startedAtMs: 0,
-            // One hint before the batch's second send, the other three once that last send began.
-            claims: [SEND, HINT, SEND, SEND, HINT, HINT, HINT, SEND, SEND, SEND]
-        }]);
+        expect(repair.batches).toEqual([
+            // One hint before the batch's second, last, send; nothing past the batch's selection.
+            { startedAtMs: 0, claims: [SEND, HINT, SEND, SEND] },
+            // The three hints held back are the next batch's selection, each with its own send.
+            { startedAtMs: 2 * SEND_MS, claims: [HINT, SEND, HINT, SEND, HINT, SEND] }
+        ]);
         expect(repairSends).toEqual(['track-seq-2', 'track-seq-2', 'track-seq-2', 'track-seq-2']);
+    });
+
+    it('that arrive once the batch\'s last ordinary claim began hold no batch open: a send committed before them runs first', async () => {
+        const { repair } = await measureRepairAfterMidBatchControls({
+            claimsInBatch: 1,
+            stream: true,
+            controls: (track) => [1, 2, 3].map((gapRequestNumber) => toGapNack(track, gapRequestNumber))
+        });
+
+        // On the 16.7 s batch of hosted run 50599100565 every expedited claim began after the selection's last one:
+        // the sends committed meanwhile and the batch's due retries waited for all of them.
+        expect(repair.batches).toEqual([
+            { startedAtMs: 0, claims: [SEND] },
+            { startedAtMs: SEND_MS, claims: [SEND, HINT, SEND, HINT, SEND, HINT, SEND] }
+        ]);
     });
 
     it('make an ordinary claim wait behind one hint and every send row its run committed: the bound is rows', async () => {
@@ -466,7 +482,7 @@ describe('repairs that outnumber the batch\'s ordinary claims (D1125 bound)', ()
 });
 
 describe('repairs that arrive during a batch of dequeued outbox rows', () => {
-    it('go to the front at once: the group\'s rows began with its selection, so no ordinary claim waits behind them', async () => {
+    it('take the selection\'s one place: the group\'s rows began with it, so the second waits for the next batch', async () => {
         const { repair, repairSends } = await measureRepairAfterMidBatchControls({
             claimsInBatch: 4,
             stream: false,
@@ -475,10 +491,10 @@ describe('repairs that arrive during a batch of dequeued outbox rows', () => {
         });
 
         expect(repair.batches).toEqual([
-            // Both repairs run in the group's batch: its rows' admissions began with the selection, so none waits.
-            { startedAtMs: 0, claims: [DEQUEUE, DEQUEUE, DEQUEUE, DEQUEUE, HINT, HINT, SEND, SEND] },
-            // The sends the group's admission committed.
-            { startedAtMs: SEND_MS, claims: [SEND, SEND, SEND, SEND] }
+            // The first repair runs in the group's batch: its rows' admissions began with the selection, so none waits.
+            { startedAtMs: 0, claims: [DEQUEUE, DEQUEUE, DEQUEUE, DEQUEUE, HINT, SEND] },
+            // The sends the group's admission committed, then the second repair, held back, in commit order.
+            { startedAtMs: SEND_MS, claims: [SEND, SEND, SEND, SEND, HINT, SEND] }
         ]);
         expect(repairSends).toEqual(['track-seq-2', 'track-seq-2']);
     });

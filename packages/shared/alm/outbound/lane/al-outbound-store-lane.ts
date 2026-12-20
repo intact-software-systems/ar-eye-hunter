@@ -177,13 +177,12 @@ export class ALOutboundStoreLane<TPrepared> {
         const workType = toALOutboundWorkType(stores.admissionStore.namespace);
         this.work = this.createWorkLoop(workPort, workType);
         this.repairExpedite = new ALOutboundRepairExpedite({
-            expedite: (effectIds) =>
+            expedite: (effectIds, maxRuns) =>
                 this.work.expedite(
                     effectIds.map((effectId) => toALOutboundWorkKey(stores.admissionStore.namespace, effectId)),
-                    1
+                    maxRuns
                 ),
-            maxHeldHints: AL_OUTBOUND_WORK_PAGE_SIZE,
-            maxHintsPastOrdinaryClaims: AL_OUTBOUND_WORK_PAGE_SIZE
+            maxHeldRows: AL_OUTBOUND_WORK_PAGE_SIZE
         });
         this.messageEnd = new ALOutboundLaneMessageEnd({
             admissionStore: stores.admissionStore,
@@ -416,14 +415,11 @@ export class ALOutboundStoreLane<TPrepared> {
     /**
      * A control whose commit lost to this owner's own writes is replayed ahead of the running batch's remaining
      * claims, and again while its replays keep losing, `AL_OUTBOUND_COMMIT_ATTEMPTS` runs in all: those
-     * claims are the writes it lost to, and a page of them can outlast the deadline it answers.
+     * claims are the writes it lost to, and a page of them can outlast the deadline it answers. It takes a place in
+     * the repair expedite's bound, as a repair's rows do, so replays cannot hold a batch open past its selection.
      */
     private expeditePendingControl(control: ALMessage): void {
-        const { namespace } = this.input.stores.admissionStore;
-        this.work.expedite(
-            [toALOutboundWorkKey(namespace, toALOutboundPendingControlId(control))],
-            AL_OUTBOUND_COMMIT_ATTEMPTS
-        );
+        this.repairExpedite.expediteRow(toALOutboundPendingControlId(control), AL_OUTBOUND_COMMIT_ATTEMPTS);
         // Harmless when the batch claims the row: the follow-up batch this owes finds it gone, a readiness probe.
         this.work.committed(AL_WORK_UNDESCRIBED_COMMIT);
     }

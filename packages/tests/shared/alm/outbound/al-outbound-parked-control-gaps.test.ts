@@ -127,7 +127,7 @@ describe('a parked repair-authority control replayed after its authority is revo
         const { outcomes, repairPlans, waitingRows } = await replayParkedGapNack({ revokes: 'never' });
 
         expect(outcomes).toEqual(['pending-control', 'committed']);
-        // The replay's authority read, then its hint's run, which the replay's batch claims next (D1125).
+        // The replay's authority read, then its hint's run in the batch after the replay's (D1125).
         expect(repairPlans).toEqual(['authorized', 'authorized', 'authorized']);
         expect(waitingRows).toEqual([]);
     });
@@ -137,7 +137,7 @@ describe('a parked repair-authority control replayed after its authority is revo
 
         expect(outcomes).toEqual(['pending-control', 'committed']);
         // One read for the arrival, one for the replay's run: that run's later attempts ask no authority again. The
-        // hint the replay committed then runs next in the same batch (D1125), and plans under the revoked authority.
+        // hint the replay committed then runs in the next batch (D1125), and plans under the revoked authority.
         expect(repairPlans).toEqual(['authorized', 'authorized', 'revoked']);
         expect(waitingRows).toEqual([]);
     });
@@ -346,6 +346,8 @@ async function replayParkedGapNack(input: Readonly<{ revokes: 'never' | 'while-p
             });
         }
     }
+    await runOutboundWorkTask(runtime);
+    // The replay is its batch's last claim, so the hint its commit wrote runs in the next batch (D1125 bound).
     await runOutboundWorkTask(runtime);
 
     const admissions = diagnostics.flatMap((event) => event.kind === 'control-admission' && event.msgId === nack.id.msgId ? [event] : []);
