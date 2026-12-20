@@ -61,7 +61,7 @@ export function Placement({ studio, item, placed }: PlacementProps) {
             <div className="placement-tools">
                 <h2>Place {item.name}</h2>
                 <SpotTools studio={studio} item={item} aligned={aligned} spots={spots} />
-                {!studio.room && placement === 'new' && <small>Placing saves an editable copy in My library.</small>}
+                {!studio.room && placement === 'new' && <small>Keep here also saves a copy in My library.</small>}
 
                 <SnapTools studio={studio} item={item} onPreview={attach} />
                 <PlacementAdjustments studio={studio} item={item} />
@@ -85,7 +85,7 @@ export function Placement({ studio, item, placed }: PlacementProps) {
                         disabled={!!invalid || saving}
                         onClick={() => void place()}
                     >
-                        {saving ? 'Saving…' : attachment ? 'Attach & place' : 'Place'}
+                        {saving ? 'Saving…' : attachment ? 'Attach & place' : studio.room ? 'Place' : 'Keep here'}
                     </button>
                 </div>
             </div>
@@ -268,7 +268,9 @@ function SpotTools({ studio, item, aligned, spots }: SpotToolsProps) {
     const saving = studio.savingPlacement;
     return (
         <div className="spot-tools">
-            <strong>Find a spot</strong>
+            <strong className="placement-world">
+                {studio.room ? 'Find a spot' : 'Finding a home · ' + studio.snapshot().world.name}
+            </strong>
             <div className="spot-options">
                 {surfaces.map((surface) => (
                     <button

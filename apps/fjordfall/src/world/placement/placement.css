@@ -106,3 +106,9 @@
     .studio.build .inspector.collapsed > .placement-actions {display:block;}
     .studio.build .inspector.collapsed .placement-actions .row {flex-direction:column;align-items:stretch;}
 }
+
+.studio-bar .save[data-preview=true] button::before { display:none; }
+.studio-bar .save[data-preview=true] button { color:var(--soft); }
+.placement-world { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.placement-arrival small { overflow-wrap:anywhere; max-height:4.9em; overflow:auto; }
+.placement-arrival button, .placement-actions button { min-height:44px; min-width:44px; }

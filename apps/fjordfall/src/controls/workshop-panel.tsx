@@ -367,10 +367,10 @@ function NewCreationActions(
         <>
             <button
                 aria-current={goal === 'Place in world' ? 'step' : undefined}
-                className={studio.room ? 'primary' : undefined}
+                className="primary"
                 onClick={place}
             >
-                Place in world
+                {studio.room ? 'Place in world' : 'Bring into my world'}
             </button>
             {!studio.room && (
                 <>

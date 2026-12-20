@@ -198,7 +198,7 @@ export function Inspector(props: InspectorProps) {
     const [list, chooseList] = useState<ObjectIntent>('Objects');
     const [arrival, placed] = useState<{ world: FjordWorld; object: string; }>();
     const { studio } = props;
-    const { mode, testing, draft, pending, world, selected, target, multi } = studio.snapshot();
+    const { mode, testing, draft, pending, world, selected, target, multi, status } = studio.snapshot();
     useLayoutEffect(() => {
         if (!arrival) {
             return;
@@ -207,9 +207,12 @@ export function Inspector(props: InspectorProps) {
             placed(undefined);
             return;
         }
-        const timer = window.setTimeout(() => placed(undefined), 7000);
+        if (status !== 'Saved') {
+            return;
+        }
+        const timer = window.setTimeout(() => placed(undefined), 9000);
         return () => window.clearTimeout(timer);
-    }, [arrival, world, selected, pending, multi, mode, target]);
+    }, [arrival, world, selected, pending, multi, mode, target, status]);
     const editorMode = testing?.libraryReturn?.mode ?? mode;
     if (draft && (editorMode === 'Create' || testing?.candidate)) {
         return (
@@ -230,7 +233,7 @@ export function Inspector(props: InspectorProps) {
 }
 
 function Arrival({ studio }: { readonly studio: Studio; }) {
-    const { world } = studio.snapshot();
+    const { world, status } = studio.snapshot();
     const item = studio.selection;
     if (!item) {
         return null;
@@ -238,7 +241,13 @@ function Arrival({ studio }: { readonly studio: Studio; }) {
     return (
         <div className="placement-arrival">
             <small role="status">
-                {(item.height ?? 0) < 0 ? 'Submerged' : item.height ? 'In the air' : 'Placed'} ✓
+                {status === 'Saved'
+                    ? item.name + ' lives here · Saved ✓'
+                    : status === 'Saving'
+                    ? 'Saving…'
+                    : status === 'Conflict'
+                    ? 'World changed · Check save'
+                    : 'Couldn\'t save · Retry above'}
             </small>
             <button onClick={() => studio.beginPlacement('move')}>Move again</button>
             <button

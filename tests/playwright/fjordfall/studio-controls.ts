@@ -21,6 +21,17 @@ export function button(page: Page, name: string) {
         const label = name === 'Choose world' ? 'Play Choose world or adventure' : 'Create ' + name;
         return control.or(page.getByRole('button', { name: label, exact: true }));
     }
+    if (name === 'Place in world') {
+        return control.or(page.getByRole('button', { name: 'Bring into my world', exact: true }));
+    }
+    if (name === 'Place') {
+        return control.or(page.locator('.placement-actions').getByRole('button', { name: 'Keep here', exact: true }));
+    }
+    if (
+        ['Take flight', 'Start driving', 'Start walking', 'Start crawling', 'Visit building', 'Set sail'].includes(name)
+    ) {
+        return control.or(page.getByRole('button', { name: 'Keep here · ' + name, exact: true }));
+    }
     return control;
 }
 

@@ -31,7 +31,10 @@ const tips = [
         'Create 3D',
         'Try Polish 3D to round a drawing. Drag empty space to orbit. Pinch to zoom. Slide two fingers to pan. Press F or double-tap to focus.'
     ],
-    ['Build', 'Choose Place in world, then drag to position. Green means it fits. Place adds it to the world.'],
+    [
+        'Build',
+        'Choose Bring into my world. Drag to a spot, then Keep here. Wait for Saved. In shared worlds use Place.'
+    ],
     [
         'Context menu',
         'Hold a creation or focus its canvas and press Shift + F10. Choose Paint to colour blocks or Orbit to look around.'
@@ -255,7 +258,7 @@ function GuideChallenges({ studio, challengeState, close, matches }: ChallengeLi
                         </strong>
                         <p>{entry.objective}</p>
                         <p>
-                            Make 3D · Actions · Abilities · {entry.ability} · Keep ability · Place in world
+                            Make 3D · Actions · Abilities · {entry.ability} · Keep ability · Bring into my world
                         </p>
                         <button
                             disabled={locked}
