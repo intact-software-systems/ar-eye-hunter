@@ -31,6 +31,15 @@ in view together.
 
 ## Verification notes
 
+After the flight, swimming, history and adventure changes, the latest
+production build measured **1,969,052 gzip response bytes** including
+offline installation. All ten cold-start and offline checks passed.
+Both browsers left 30,948 bytes under the budget. The home prompt now
+looks up the three unsaved messages separately so a save error takes
+priority over location text. Two reviewers checked all four save states.
+
+### Earlier builds
+
 The production build and test type check passed. Six cold-start and offline
 checks on desktop Chromium and phone WebKit passed. Both measured 1,968,213
 gzip response bytes including offline installation, leaving 31,787 bytes

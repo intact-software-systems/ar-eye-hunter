@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+
 import type { WorldObject } from '../../world/fjord-world.ts';
 import type { PlayControls } from '../play-session.tsx';
 import './home-spot.css';
@@ -65,23 +66,24 @@ function useHomePosition({ props: { studio }, session }: PlayControls, item: Wor
     return { accepted: kept === item, away, issue, choose, confirm };
 }
 
+const saveMessages = {
+    Conflict: 'Changed in another tab',
+    Retry: 'Could not save',
+    Saving: 'Saving…'
+};
+
 function HomeActions({ controls, item }: { readonly controls: PlayControls; readonly item: WorldObject; }) {
     const { studio } = controls.props;
     const { world, status, busy, draftSaving, draftSaveFailed } = studio.snapshot();
-    const disabled = status !== 'Saved' || busy || draftSaving || draftSaveFailed;
+    const saved = status === 'Saved';
+    const disabled = !saved || busy || draftSaving || draftSaveFailed;
     const { accepted, away, issue, choose, confirm } = useHomePosition(controls, item);
-    const hint = status === 'Conflict'
-        ? 'Changed in another tab'
-        : status === 'Retry'
-        ? 'Could not save'
-        : status === 'Saving'
-        ? 'Saving…'
-        : issue ||
-            (accepted ? item.name + ' lives here · Saved' : away ? 'Away from home' : 'Lives here');
+    const location = accepted ? item.name + ' lives here · Saved' : away ? 'Away from home' : 'Lives here';
+    const hint = saved ? issue || location : saveMessages[status];
     return (
         <div className="home-spot">
             <small role="status">{hint} · {world.name}</small>
-            {accepted && status === 'Saved'
+            {accepted && saved
                 ? (
                     <>
                         <button onClick={() => confirm(undefined)}>Keep playing</button>
