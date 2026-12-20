@@ -535,12 +535,9 @@ describe('ALM fault stream cells', () => {
         expect(findCommand(receiver, 'before-entry-1')).not.toHaveProperty('absent');
     });
 
-    it('lost-stream-start-bounded waits, where the lane records track breaks, for its app to be told the conversation started at 2', () => {
-        const receiver = createAlmConformanceRecipes({ ...toConformanceInput('rtc'), trackBreakListener: 'record' })
-            .find((scenario) => scenario.scenarioKey === 'lost-stream-start-bounded')?.receiver;
-        if (receiver === undefined) {
-            throw new Error('Missing lost-stream-start-bounded over rtc.');
-        }
+    // Only the lane runs this cell, and it records track breaks; the hosted entries withhold it on every carrier.
+    it('lost-stream-start-bounded waits, whatever its caller records, for its app to be told the conversation started at 2', () => {
+        const receiver = requireCell('lost-stream-start-bounded', 'rtc').receiver;
         const names = toNames(receiver);
 
         expect(names.indexOf('told-started-here-1-1')).toEqual(names.indexOf('received-2') - 1);

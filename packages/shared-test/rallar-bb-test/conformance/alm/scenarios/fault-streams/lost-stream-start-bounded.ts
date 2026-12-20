@@ -13,7 +13,7 @@ import {
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
-import { isAlmToldSkipRecorded, toToldSkipWait } from '../../cell/alm-cell-told-skip-waits.ts';
+import { toToldSkipWait } from '../../cell/alm-cell-told-skip-waits.ts';
 import { RAISED_SENDER_ORDERED_TRACK_RATE } from '../../to-ordered-track-rate-commands.ts';
 import { toCueStep } from '../receipted-audience.ts';
 import {
@@ -63,17 +63,16 @@ function toBoundedSenderCommands(sender: AlmConformanceStepInput): readonly Rall
 }
 
 /**
- * The skip of 1, told as the conversation's start where the lane records track breaks, then 2 and 3 in order. A
- * session's skip states no `ordering-position`, so the told skip is the entry's only witness. The cue follows the
- * arrivals, so the absence of a third arrival covers the released send 1, which is refused as before the entry. One
- * sender holds the cell's track, so the ordering key alone names it.
+ * The skip of 1, told as the conversation's start, then 2 and 3 in order. A session's skip states no
+ * `ordering-position`, so the told skip is the entry's only witness. Only the lane runs this cell, and the lane records
+ * track breaks: the hosted entries withhold it (D669), and a run that recorded none would fail the wait, not pass
+ * without it. The cue follows the arrivals, so the absence of a third arrival covers the released send 1, which is
+ * refused as before the entry. One sender holds the cell's track, so the ordering key alone names it.
  */
 function toBoundedReceiverCommands(receiver: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const track = toOrderingKey(receiver);
     return [
-        ...(isAlmToldSkipRecorded(receiver)
-            ? [toToldSkipWait(receiver, { fromSeq: 1, throughSeq: 1, reason: 'started-here' })]
-            : []),
+        toToldSkipWait(receiver, { fromSeq: 1, throughSeq: 1, reason: 'started-here' }),
         toReceivedCommand({ ...receiver, index: 2, count: 2, absent: false, ascendingBy: 'seq' }),
         ...toCueSendCommands(toCueStep(receiver), 'entered'),
         toReceivedCommand({ ...receiver, index: 3, count: 3, absent: true }),
