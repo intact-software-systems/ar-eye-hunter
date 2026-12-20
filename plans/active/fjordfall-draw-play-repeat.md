@@ -1,6 +1,6 @@
 # Fjordfall · Draw. Play. Repeat.
 
-[Original vision](fjordfall.md) · [The Magic Is Mine](fjordfall-the-magic-is-mine.md) ·
+[Implementation and evidence](../../apps/fjordfall/audit/repeat/README.md) · [Original vision](fjordfall.md) · [The Magic Is Mine](fjordfall-the-magic-is-mine.md) ·
 [Decision FJ173](../../docs/decisions/fjordfall/fj173.md#fj173) · [PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181)
 
 **I swim my fish to a little cove. I want it to live right here. I tap Keep here, then draw a bird. I can still see my fish.**
