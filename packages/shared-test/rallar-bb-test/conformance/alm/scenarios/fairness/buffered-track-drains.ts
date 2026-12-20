@@ -1,12 +1,14 @@
 import type {
     RallarBlackBoxTestCommand,
-    RallarBlackBoxTestMessagesSendCommand
+    RallarBlackBoxTestMessagesSendCommand,
+    RallarBlackBoxTestTransportFaultInjectCommand
 } from '../../../../rallar-black-box-test-contracts.ts';
 
-import { NON_EXPIRING_SEND_TIMEOUT_MS, RESPONSE_MARGIN_MS } from '../../alm-conformance-budgets.ts';
+import { NON_EXPIRING_SEND_TIMEOUT_MS, RESPONSE_MARGIN_MS, toBudgetMs } from '../../alm-conformance-budgets.ts';
 import { computeSenderBodyMs } from '../../alm-conformance-cell-parts.ts';
 import { ALM_INBOUND_DIAGNOSTICS_TOPIC, toVerdictTimeoutMs } from '../../alm-conformance-diagnostic-waits.ts';
 import {
+    FAULT_TIMEOUT_MS,
     toHeldFaultCommands,
     toHeldMessageFaultCommands,
     toHeldSendCommands
@@ -19,7 +21,7 @@ import {
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
-import { toCommandId } from '../../alm-conformance-step-identities.ts';
+import { toCommandId, toScenarioTypeId } from '../../alm-conformance-step-identities.ts';
 import { computeCommandsTimeoutMs } from '../../cell/compute-commands-timeout-ms.ts';
 import { RAISED_SENDER_ORDERED_TRACK_RATE } from '../../to-ordered-track-rate-commands.ts';
 import { toPauseCommand } from '../../to-pause-command.ts';
@@ -61,7 +63,8 @@ const NONZERO_LEADING_DIGITS = 9;
 /**
  * D190: seq 2 arrives after the buffered sends of one ordering key, and the receiver delivers them all: seq 3 to 66 on
  * both carriers. The sender's head only moves forward, so the sends leave in order and the transport reorders them: seq
- * 1 opens the receiver's track, seq 2 is held by its message id, the later sends are held by the type while they are
+ * 1 opens the receiver's track, seq 2 is held by its message id over `ws` and lost by it over `rtc`
+ * ({@link toHeldSeqSendCommands}), the later sends are held by the type while they are
  * sent, at the runner's pace, and leave together, then seq 2 is released. A browser session gives a gap up 7 to 10.5 s
  * after it opens, so the gap must not open while the sends are paced out: it opens at the release of the later sends
  * and closes one fault command later. A receiver with no position enters a recorded track at its first copy, so seq 1
@@ -117,7 +120,7 @@ function toBufferedSends(sender: AlmConformanceStepInput): readonly RallarBlackB
     return [
         { ...toTrackSend(sender, 1), ttlMs },
         ...toSentCommands({ ...sender, index: 1 }),
-        ...toHeldSendCommands({ ...sender, index: HELD_SEQ }, [{ ...toTrackSend(sender, HELD_SEQ), ttlMs }]),
+        ...toHeldSeqSendCommands(sender, [{ ...toTrackSend(sender, HELD_SEQ), ttlMs }]),
         ...toHeldFaultCommands(sender, 'hold-buffered', 'until-cleared'),
         {
             kind: 'loop',
@@ -134,6 +137,53 @@ function toBufferedSends(sender: AlmConformanceStepInput): readonly RallarBlackB
 }
 
 /**
+ * Seq 2's send under its fault. Over `ws` it is held at submission ({@link toHeldSendCommands}). Over `rtc` it is lost
+ * on the wire, as the maintainer ruled on 2026-12-20 ("Lose message 2 on the wire"): the type's hold covers it until its
+ * message id is known, then every copy of it leaves without its proof and the receiver refuses it, so its first send
+ * completes. A send held at submission over `rtc` would stay pending, and the sender sends no later message of the
+ * track while an earlier first send is pending (D1128): seq 3 to 66 would wait behind it and the receiver would buffer
+ * none of them.
+ */
+function toHeldSeqSendCommands(
+    sender: AlmConformanceStepInput,
+    send: readonly RallarBlackBoxTestCommand[]
+): readonly RallarBlackBoxTestCommand[] {
+    const step = { ...sender, index: HELD_SEQ };
+    if (sender.input.carrier !== 'rtc') {
+        return toHeldSendCommands(step, send);
+    }
+    return [
+        ...toHeldFaultCommands(step, 'hold', 'until-cleared'),
+        ...send,
+        toLostSeqFaultCommand(sender, `lose-message-${HELD_SEQ}-rtc`, 'until-cleared'),
+        ...toHeldFaultCommands(step, 'release', 0)
+    ];
+}
+
+/**
+ * Over `rtc`, loses every copy of seq 2 after its submission, by the message id its send returned: the frame leaves with
+ * its publication proof stripped, so the attempt completes and the receiver refuses the copy as `unauthorized`. A resend
+ * of seq 2 carries the same id, so it is lost too, until the same fault id with `remaining: 0` ends the loss. An RTC
+ * `drop` cannot lose a copy: it settles the attempt before submission, which the sender reads as `not-ready`.
+ */
+function toLostSeqFaultCommand(
+    sender: AlmConformanceStepInput,
+    name: string,
+    remaining: 'until-cleared' | 0
+): RallarBlackBoxTestTransportFaultInjectCommand {
+    return {
+        kind: 'fault.inject',
+        commandId: toCommandId(sender, name),
+        faultId: `lose-message-${HELD_SEQ}-rtc-${toScenarioTypeId(sender)}`,
+        carrier: 'rtc',
+        match: { msgId: `{resultCache.${toCommandId(sender, `send-${HELD_SEQ}`)}.value.msgId}` },
+        action: { rewrite: 'strip-proof' },
+        remaining,
+        timeoutMs: toBudgetMs(FAULT_TIMEOUT_MS, sender.input.deadlineMs)
+    };
+}
+
+/**
  * The buffered sends leave together once they are all sent, and seq 2 right after them, and its admission is observed:
  * the receiver's gap is open from seq 3's arrival until seq 2's, one fault command later. The cell assumes that gap
  * closes before a browser session's 7 to 10.5 s wait (ruled 2026-12-17) runs out; that is a premise, not a promise.
@@ -141,10 +191,14 @@ function toBufferedSends(sender: AlmConformanceStepInput): readonly RallarBlackB
  * cause.
  */
 function toReleaseCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
+    const step = { ...sender, index: HELD_SEQ };
+    const name = `release-message-${HELD_SEQ}`;
     return [
         ...toHeldFaultCommands(sender, 'release-buffered', 0),
-        ...toHeldMessageFaultCommands({ ...sender, index: HELD_SEQ }, `release-message-${HELD_SEQ}`, 0),
-        ...toAdmissionCommands({ ...sender, index: HELD_SEQ })
+        ...(sender.input.carrier === 'rtc'
+            ? [toLostSeqFaultCommand(sender, `${name}-rtc`, 0)]
+            : toHeldMessageFaultCommands(step, name, 0)),
+        ...toAdmissionCommands(step)
     ];
 }
 
@@ -156,7 +210,7 @@ function toReleaseCommands(sender: AlmConformanceStepInput): readonly RallarBlac
  */
 function computeBufferedTrackTtlMs(sender: AlmConformanceStepInput): number {
     const heldBlockMs = computeCommandsTimeoutMs(
-        toHeldSendCommands({ ...sender, index: HELD_SEQ }, [toTrackSend(sender, HELD_SEQ)]),
+        toHeldSeqSendCommands(sender, [toTrackSend(sender, HELD_SEQ)]),
         BUFFERED_TRACK_LIFETIME
     );
     const afterLoopMs = computeCommandsTimeoutMs([
