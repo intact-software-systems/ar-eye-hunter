@@ -498,8 +498,10 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
         const message = await seedControlObligation(fixture.store, { orderingKey: 'stream', epoch: 1, seq: 3 });
         // A relay's retransmit requests from two positions of the track name the same repair-hint effect, so the
         // second observes what the first wrote.
+        // The commit wrote the hint row, so it names it.
         expect(await control.admit(toTestALOutboundControlAdmission(toRepairControl(message, 2, Date.now()), 'peer', undefined))).toEqual({
-            kind: 'committed'
+            kind: 'committed',
+            writtenRepairHintEffectId: expect.stringMatching(`^repair-hint:${message.id.msgId}:`)
         });
         const repairWork = await readOutboundWorkRow(fixture.backend, 'repair-hint');
         const write = fixture.backend.write.bind(fixture.backend);
@@ -512,9 +514,10 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
         });
         const afterLostAttempt = readStateBeforeNextWrite(fixture, write);
 
-        // The next in-call attempt reads the settled repair afresh and commits.
-        expect(await control.admit(toTestALOutboundControlAdmission(toRepairControl(message, 3, Date.now()), 'peer', undefined))).toEqual({
-            kind: 'committed'
+        // The next in-call attempt reads the settled repair afresh and commits, writing no hint row of its own.
+        expect(await control.admit(toTestALOutboundControlAdmission(toRepairControl(message, 3, Date.now()), 'peer', undefined))).toStrictEqual({
+            kind: 'committed',
+            writtenRepairHintEffectId: undefined
         });
 
         expect(afterLostAttempt()).toBe(before);

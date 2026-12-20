@@ -176,14 +176,14 @@ export class ALOutboundStoreLane<TPrepared> {
         this.repairRetransmission = admissions.repairRetransmission;
         const workType = toALOutboundWorkType(stores.admissionStore.namespace);
         this.work = this.createWorkLoop(workPort, workType);
-        // Its doc states why the rows it names to the running batch cannot starve the batch's other claims.
         this.repairExpedite = new ALOutboundRepairExpedite({
             expedite: (effectIds) =>
                 this.work.expedite(
                     effectIds.map((effectId) => toALOutboundWorkKey(stores.admissionStore.namespace, effectId)),
                     1
                 ),
-            maxWaitingHints: AL_OUTBOUND_WORK_PAGE_SIZE
+            maxHeldHints: AL_OUTBOUND_WORK_PAGE_SIZE,
+            maxHintsPastOrdinaryClaims: AL_OUTBOUND_WORK_PAGE_SIZE
         });
         this.messageEnd = new ALOutboundLaneMessageEnd({
             admissionStore: stores.admissionStore,
@@ -465,7 +465,7 @@ export class ALOutboundStoreLane<TPrepared> {
             observedEntries: undefined,
             heldTypes: resolveALOutboundHeldWorkTypes(this.getDequeueDeferral(startedAtMs))
         });
-        this.repairExpedite.dropHeldHints(
+        this.repairExpedite.setSelection(
             claims.length - resolveALOutboundDequeueClaimGroup(claims, this.input.dequeueTypes).length
         );
         const claimDurationMs = Math.max(0, this.input.runtime.workClock.nowMs() - startedAtMs);
@@ -531,8 +531,7 @@ export class ALOutboundStoreLane<TPrepared> {
             this.input.dequeueTypes
         );
         const attempt = (async (): Promise<ALWorkAttemptResult> => {
-            this.repairExpedite.releaseHeldHint(this.work.getClaimRun(claim.entry.key).expedited);
-            const work = await this.readExpirableOutboundWork(claim.entry, observed);
+            const work = await this.readBegunOutboundWork(claim, observed);
             if (work === undefined) {
                 recordALOutboundClaimTerminalReason(observed, 'expired');
                 return { status: 'completed' };
@@ -607,6 +606,22 @@ export class ALOutboundStoreLane<TPrepared> {
         catch (error) {
             heldAttempt?.settle(settlement.observed.heldSend, toALWorkFailureOutcome(toError(error)));
             throw error;
+        }
+    }
+
+    /** A claim that runs alone begins once its work is read: whether its run names sends decides who takes its place. */
+    private async readBegunOutboundWork(
+        claim: ALWorkClaim,
+        observed: ALOutboundClaimObservation
+    ): Promise<ALOutboundEffectSnapshot<TPrepared> | undefined> {
+        const { expedited } = this.work.getClaimRun(claim.entry.key);
+        let work: ALOutboundEffectSnapshot<TPrepared> | undefined;
+        try {
+            work = await this.readExpirableOutboundWork(claim.entry, observed);
+            return work;
+        }
+        finally {
+            this.repairExpedite.releaseHeldHint({ expedited, namesSends: namesALOutboundRepairSends(work?.payload) });
         }
     }
 
@@ -986,6 +1001,11 @@ function createALOutboundLaneReceiptAdmission<TPrepared>(
  */
 function commitsALOutboundWorkOutsideLane<TPrepared>(kind: ALOutboundDurableEffect<TPrepared>['kind']): boolean {
     return kind !== 'send-prepared' && kind !== 'dequeue-message';
+}
+
+/** Whether a claim's run may name send rows to the running batch: a gap or repair request's hint (D1125). */
+function namesALOutboundRepairSends<TPrepared>(payload: ALOutboundDurableEffect<TPrepared> | undefined): boolean {
+    return payload?.kind === 'repair-hint' && payload.request.trigger !== 'ack-timeout';
 }
 
 /** The message a durable effect names to the page's ended-message guard, read from the field its kind carries it in. */

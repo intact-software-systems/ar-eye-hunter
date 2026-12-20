@@ -451,16 +451,23 @@ describe('a gap request for a send that tracks no receipt (6c)', () => {
         revoked: boolean;
     }
 
+    interface UnreceiptedOriginInput {
+        readonly id: string;
+        readonly targets: ALMessage['targets'];
+        /** How the origin authenticates a recipient's control; the carrier's word when absent. */
+        readonly recipientAuthentication?: ALOutboundRecipientAuthentication;
+        /** Whether the room still grants repairs; never revoked when absent. */
+        readonly repairAuthority?: RepairAuthority;
+    }
+
     /**
      * Sequence 3 of the origin's track, sent with no receipt to `targets`; every repair request plans a repair while
      * `repairAuthority` is not revoked.
      */
-    async function createUnreceiptedOrigin(
-        id: string,
-        targets: ALMessage['targets'],
-        recipientAuthentication: ALOutboundRecipientAuthentication = { kind: 'carrier' },
-        repairAuthority: RepairAuthority = { revoked: false }
-    ): Promise<OriginFixture> {
+    async function createUnreceiptedOrigin(input: UnreceiptedOriginInput): Promise<OriginFixture> {
+        const { id, targets } = input;
+        const recipientAuthentication = input.recipientAuthentication ?? { kind: 'carrier' };
+        const repairAuthority = input.repairAuthority ?? { revoked: false };
         const stores = createDefaultOutboundTestStores();
         const runtime = createDefaultOutboundTestRuntime({
             stores,
@@ -505,7 +512,7 @@ describe('a gap request for a send that tracks no receipt (6c)', () => {
     const FROZEN = { mode: 'multicast', groupRef: ROOM, recipientPeerIds: ['r1', 'r2'], snapshotVersion: 1 } as const;
 
     it('admits a frozen recipient\'s own gap NACK, requests 1 to 4, each raising its repair hint', async () => {
-        const origin = await createUnreceiptedOrigin('unreceipted-own-gap', FROZEN);
+        const origin = await createUnreceiptedOrigin({ id: 'unreceipted-own-gap', targets: FROZEN });
         const outcomes: string[] = [];
         for (const gapRequestNumber of [1, 2, 3, 4]) {
             const gap = { fromPeerId: 'r2', logicalRecipientPeerId: 'r2', controlMsgId: `gap-${gapRequestNumber}`, gapRequestNumber };
@@ -517,13 +524,13 @@ describe('a gap request for a send that tracks no receipt (6c)', () => {
     });
 
     it('admits a frozen recipient\'s own repair request', async () => {
-        const origin = await createUnreceiptedOrigin('unreceipted-own-repair', FROZEN);
+        const origin = await createUnreceiptedOrigin({ id: 'unreceipted-own-repair', targets: FROZEN });
 
         expect(await origin.accept(toMissingSeqRequest(origin.msg, 'repair-1', 1))).toBe('committed');
     });
 
     it('refuses a gap NACK from a peer outside the frozen audience, raising no repair hint', async () => {
-        const origin = await createUnreceiptedOrigin('unreceipted-stranger-gap', FROZEN);
+        const origin = await createUnreceiptedOrigin({ id: 'unreceipted-stranger-gap', targets: FROZEN });
 
         expect(await origin.accept(toGapNack(origin.msg, { fromPeerId: 'stranger', logicalRecipientPeerId: 'stranger' })))
             .toBe('AL repair sender has no retained outbound obligation');
@@ -531,7 +538,7 @@ describe('a gap request for a send that tracks no receipt (6c)', () => {
     });
 
     it('admits a relay\'s gap NACK for a frozen recipient, and refuses one naming a recipient outside the frozen audience', async () => {
-        const origin = await createUnreceiptedOrigin('unreceipted-relayed-gap', FROZEN);
+        const origin = await createUnreceiptedOrigin({ id: 'unreceipted-relayed-gap', targets: FROZEN });
 
         expect([
             await origin.accept(toGapNack(origin.msg, { fromPeerId: 'relay', logicalRecipientPeerId: 'r2' })),
@@ -541,7 +548,7 @@ describe('a gap request for a send that tracks no receipt (6c)', () => {
     });
 
     it('refuses a frozen recipient\'s terminal NACK as before: only a repair request is widened', async () => {
-        const origin = await createUnreceiptedOrigin('unreceipted-terminal', FROZEN);
+        const origin = await createUnreceiptedOrigin({ id: 'unreceipted-terminal', targets: FROZEN });
         const expired = newALNackControlMessage(
             { v: 4, msgId: 'expired-r1', ts: Date.now(), senderId: 'r1', traceId: 'trace-unreceipted' },
             toTestALNackPayload({ msgId: origin.msg.id.msgId, fromPeerId: 'r1', toPeerId: 'self', reason: 'expired', observedAtEpochMs: Date.now() })
@@ -551,14 +558,14 @@ describe('a gap request for a send that tracks no receipt (6c)', () => {
     });
 
     it('admits the gap NACK of a requester the repair authority planned for a room send that froze no audience', async () => {
-        const origin = await createUnreceiptedOrigin('unreceipted-unfrozen', { mode: 'broadcast', scope: 'room', groupRef: ROOM });
+        const origin = await createUnreceiptedOrigin({ id: 'unreceipted-unfrozen', targets: { mode: 'broadcast', scope: 'room', groupRef: ROOM } });
 
         expect(await origin.accept(toGapNack(origin.msg, { fromPeerId: 'neighbour', logicalRecipientPeerId: 'neighbour' })))
             .toBe('committed');
     });
 
     it('refuses a stranger\'s gap NACK for a room unicast, which names its one recipient', async () => {
-        const origin = await createUnreceiptedOrigin('unreceipted-room-unicast', { mode: 'unicast', toPeerId: 'r1', groupRef: ROOM });
+        const origin = await createUnreceiptedOrigin({ id: 'unreceipted-room-unicast', targets: { mode: 'unicast', toPeerId: 'r1', groupRef: ROOM } });
 
         expect(await origin.accept(toGapNack(origin.msg, { fromPeerId: 'stranger', logicalRecipientPeerId: 'stranger' })))
             .toBe('AL repair sender has no retained outbound obligation');
@@ -583,12 +590,12 @@ describe('a gap request for a send that tracks no receipt (6c)', () => {
         }
 
         it('admits a relay\'s gap NACK its frozen recipient signed, and one for a room send that froze no audience', async () => {
-            const frozen = await createUnreceiptedOrigin('signed-relayed-frozen', FROZEN, SIGNATURE);
-            const unfrozen = await createUnreceiptedOrigin(
-                'signed-relayed-unfrozen',
-                { mode: 'broadcast', scope: 'room', groupRef: ROOM },
-                SIGNATURE
-            );
+            const frozen = await createUnreceiptedOrigin({ id: 'signed-relayed-frozen', targets: FROZEN, recipientAuthentication: SIGNATURE });
+            const unfrozen = await createUnreceiptedOrigin({
+                id: 'signed-relayed-unfrozen',
+                targets: { mode: 'broadcast', scope: 'room', groupRef: ROOM },
+                recipientAuthentication: SIGNATURE
+            });
             const relayed = { fromPeerId: 'relay', logicalRecipientPeerId: 'r2' };
 
             expect([
@@ -600,7 +607,7 @@ describe('a gap request for a send that tracks no receipt (6c)', () => {
         });
 
         it('refuses a relayed gap NACK unsigned, signed by another key, or under its recipient\'s key id by another key, raising no repair hint', async () => {
-            const origin = await createUnreceiptedOrigin('unsigned-relayed', FROZEN, SIGNATURE);
+            const origin = await createUnreceiptedOrigin({ id: 'unsigned-relayed', targets: FROZEN, recipientAuthentication: SIGNATURE });
             const relayed = { fromPeerId: 'relay', logicalRecipientPeerId: 'r2' };
             const otherKey = await createAvailablePublicationCryptoFixture();
             const forged = await createAvailablePublicationCryptoFixture();
@@ -619,7 +626,7 @@ describe('a gap request for a send that tracks no receipt (6c)', () => {
         });
 
         it('refuses a relayed gap NACK for a recipient the room no longer keys, though its own key signed it', async () => {
-            const origin = await createUnreceiptedOrigin('departed-relayed', FROZEN, SIGNATURE);
+            const origin = await createUnreceiptedOrigin({ id: 'departed-relayed', targets: FROZEN, recipientAuthentication: SIGNATURE });
 
             expect(await origin.accept(await toSignedGapNack(origin.msg, { fromPeerId: 'relay', logicalRecipientPeerId: 'r1' })))
                 .toBe('AL control proof is refused: unknown-key');
@@ -628,7 +635,7 @@ describe('a gap request for a send that tracks no receipt (6c)', () => {
 
         it('answers an unverified or unauthorized repeat of a committed request as before, before it learns the hint row is held (D707)', async () => {
             const repairAuthority: RepairAuthority = { revoked: false };
-            const origin = await createUnreceiptedOrigin('unverified-repeat', FROZEN, SIGNATURE, repairAuthority);
+            const origin = await createUnreceiptedOrigin({ id: 'unverified-repeat', targets: FROZEN, recipientAuthentication: SIGNATURE, repairAuthority });
             const relayed = { fromPeerId: 'relay', logicalRecipientPeerId: 'r2' };
             const forged = await createAvailablePublicationCryptoFixture();
             const underRecipientKeyId = { ...forged, keyPair: { ...forged.keyPair, keyId: ROOM_PUBLICATION_KEY.keyId } };
@@ -664,7 +671,7 @@ describe('a gap request for a send that tracks no receipt (6c)', () => {
         });
 
         it('admits a frozen recipient\'s own unsigned gap NACK: the carrier authenticates its sender', async () => {
-            const origin = await createUnreceiptedOrigin('own-unsigned', FROZEN, SIGNATURE);
+            const origin = await createUnreceiptedOrigin({ id: 'own-unsigned', targets: FROZEN, recipientAuthentication: SIGNATURE });
 
             expect(await origin.accept(toGapNack(origin.msg, { fromPeerId: 'r1', logicalRecipientPeerId: 'r1' }))).toBe('committed');
         });

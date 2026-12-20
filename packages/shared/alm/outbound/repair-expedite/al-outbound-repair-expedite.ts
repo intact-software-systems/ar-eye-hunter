@@ -2,27 +2,40 @@ export namespace ALOutboundRepairExpedite {
     export interface Input {
         /** Names work rows of this lane to its running batch, for one run each; does nothing while no batch runs. */
         readonly expedite: (effectIds: readonly string[]) => void;
-        /** The most hints held back in one batch, and the most named once none of its ordinary claims is left. */
-        readonly maxWaitingHints: number;
+        /** The most hints held back in one batch for its ordinary claims to name, one as each begins. */
+        readonly maxHeldHints: number;
+        /** The most hints named at once in one batch once none of its ordinary claims is left to begin. */
+        readonly maxHintsPastOrdinaryClaims: number;
+    }
+
+    /** A claim that runs alone, as it begins. */
+    export interface BegunClaim {
+        /** Whether `expedite()` claimed it: an expedited claim opens no place. */
+        readonly expedited: boolean;
+        /** Whether its run may name send rows, as a gap or repair request's hint does: they take its own place. */
+        readonly namesSends: boolean;
     }
 }
 
 /**
  * Moves a repair's own rows to the front of the lane's running batch (D1125): the hint row a committed gap NACK or
- * `al.control.repair.v3` raised, then the send rows that hint's run committed, so neither waits a batch. Nothing else
- * is named: an ack-timeout hint and a relay forward's re-send wait for their place as any committed row does.
+ * `al.control.repair.v3` wrote, then the send rows a gap or repair request's hint's run committed, so neither waits a
+ * batch. Nothing else is named: an ack-timeout hint and a relay forward's re-send wait for their place as any committed
+ * row does. A hint row is named only by the commit that wrote it, so a request's second control names nothing.
  *
  * Ordinary claims, the ones the batch selected and runs one at a time, are not starved, because what this names is
  * bounded and ends. The bound is in rows, not messages:
- * - At most one hint is named per ordinary claim: a hint committed while another was named since the last ordinary
- *   claim began is held back, and named as the next one begins.
+ * - Each ordinary claim opens one place. Its run fills the place when it is a gap or repair request's hint, whose sends
+ *   this names; otherwise the place takes the hint held back longest, or the first hint committed once it began.
+ *   Every other hint is held back for a later place.
  * - A hint's run names the send rows of the dispatches it committed: one per prepared copy of each message it repairs,
  *   for at most a page of messages (a paged request's follow-up hint is not named), and a send names nothing.
- * So an ordinary claim waits behind at most one hint row and every send row that hint's run committed, besides the
- * control turns that already run before it (D947). Three kinds of claim are not ordinary. An expedited claim opens no
- * place. A selection's dequeued rows that admit as one group all begin with the selection, before any hint of the
- * batch is named, so none waits behind one; once no ordinary claim of the batch is left to begin, a hint is named at
- * once, at most `maxWaitingHints` of them in the batch. A claim whose lease the loop found lost never begins, so a hint
+ * So an ordinary claim waits behind the rows of at most one place: one hint row and every send row its run committed,
+ * or, after a selected hint, every send row that hint's run committed; besides the control turns that already run
+ * before it (D947). Three kinds of claim are not ordinary. An expedited claim opens no place. A selection's dequeued
+ * rows that admit as one group all begin with the selection, before any hint of the batch is named, so none waits
+ * behind one; once no ordinary claim of the batch is left to begin, a hint is named at once, at most
+ * `maxHintsPastOrdinaryClaims` of them in the batch. A claim whose lease the loop found lost never begins, so a hint
  * held for it waits for the batch's end.
  *
  * Each row is named for one run: one that answers `retry` waits for the batch's release, as any claim does. A batch's
@@ -32,10 +45,8 @@ export namespace ALOutboundRepairExpedite {
  */
 export class ALOutboundRepairExpedite {
     private readonly input: ALOutboundRepairExpedite.Input;
-    private readonly waitingHintEffectIds: string[] = [];
-    /** The hints named or held since the batch's selection: a request's second control names the same row again. */
-    private readonly hintEffectIdsSinceSelection = new Set<string>();
-    private hintNamedSinceOrdinaryClaim = false;
+    private readonly heldHintEffectIds: string[] = [];
+    private placeTaken = false;
     private ordinaryClaimsLeft = 0;
     private hintsNamedPastOrdinaryClaims = 0;
 
@@ -43,24 +54,20 @@ export class ALOutboundRepairExpedite {
         this.input = input;
     }
 
-    /**
-     * After a peer control's admission settled: the hint row a committed gap NACK or repair request raised, named once
-     * per batch; undefined when it raised none.
-     */
+    /** After a peer control's admission settled: the hint row its commit wrote; undefined when it wrote none. */
     expediteHint(effectId: string | undefined): void {
-        if (effectId === undefined || this.hintEffectIdsSinceSelection.has(effectId)) {
+        if (effectId === undefined) {
             return;
         }
-        this.hintEffectIdsSinceSelection.add(effectId);
         if (this.ordinaryClaimsLeft === 0) {
             this.expediteUnheldHint(effectId);
         }
-        else if (!this.hintNamedSinceOrdinaryClaim) {
-            this.hintNamedSinceOrdinaryClaim = true;
+        else if (!this.placeTaken) {
+            this.placeTaken = true;
             this.input.expedite([effectId]);
         }
-        else if (this.waitingHintEffectIds.length < this.input.maxWaitingHints) {
-            this.waitingHintEffectIds.push(effectId);
+        else if (this.heldHintEffectIds.length < this.input.maxHeldHints) {
+            this.heldHintEffectIds.push(effectId);
         }
     }
 
@@ -71,33 +78,32 @@ export class ALOutboundRepairExpedite {
         }
     }
 
-    /** As a claim that runs alone begins: after an ordinary one, the hint held back longest is named. */
-    releaseHeldHint(claimExpedited: boolean): void {
-        if (claimExpedited) {
+    /** As a claim that runs alone begins: an ordinary one opens a place, which its own sends or a held hint take. */
+    releaseHeldHint(claim: ALOutboundRepairExpedite.BegunClaim): void {
+        if (claim.expedited) {
             return;
         }
         this.ordinaryClaimsLeft = Math.max(0, this.ordinaryClaimsLeft - 1);
-        const next = this.waitingHintEffectIds.shift();
-        this.hintNamedSinceOrdinaryClaim = next !== undefined;
+        const next = claim.namesSends ? undefined : this.heldHintEffectIds.shift();
+        this.placeTaken = claim.namesSends || next !== undefined;
         if (next !== undefined) {
             this.input.expedite([next]);
         }
         if (this.ordinaryClaimsLeft === 0) {
-            this.waitingHintEffectIds.splice(0).forEach((effectId) => this.expediteUnheldHint(effectId));
+            this.heldHintEffectIds.splice(0).forEach((effectId) => this.expediteUnheldHint(effectId));
         }
     }
 
     /** As a batch selects its claims, `ordinaryClaimCount` of them run alone: what was held belongs to it now. */
-    dropHeldHints(ordinaryClaimCount: number): void {
-        this.waitingHintEffectIds.length = 0;
-        this.hintEffectIdsSinceSelection.clear();
-        this.hintNamedSinceOrdinaryClaim = false;
+    setSelection(ordinaryClaimCount: number): void {
+        this.heldHintEffectIds.length = 0;
+        this.placeTaken = false;
         this.ordinaryClaimsLeft = ordinaryClaimCount;
         this.hintsNamedPastOrdinaryClaims = 0;
     }
 
     private expediteUnheldHint(effectId: string): void {
-        if (this.hintsNamedPastOrdinaryClaims < this.input.maxWaitingHints) {
+        if (this.hintsNamedPastOrdinaryClaims < this.input.maxHintsPastOrdinaryClaims) {
             this.hintsNamedPastOrdinaryClaims += 1;
             this.input.expedite([effectId]);
         }

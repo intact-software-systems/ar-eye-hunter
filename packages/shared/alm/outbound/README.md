@@ -739,22 +739,24 @@ arrival does: one it refuses completes its row and is stated `not-handled` with 
 control's source, which says who spoke, never what they may do.
 
 A repair goes to the front of the running batch (D1125, `repair-expedite/al-outbound-repair-expedite.ts`). A gap NACK
-or `al.control.repair.v3` whose admission (on arrival, or a parked control's replay) commits names its request's
-`repair-hint` row to `expedite()` for one run, and that hint's run names the send rows of the repair dispatches it
-committed, so the hint and its sends run before the batch's next claim instead of one batch each later. Nothing else is
-named: an ack-timeout hint's retry and a relay forward's re-send wait for their place as any committed row does. At most
-one hint is named per ordinary claim, one the batch selected that runs alone: one committed while another was named
-since the last such claim began waits for the next one to begin, and the batch's selection drops what still waits,
-which the batch its commit owes then claims in its place. A request's hint is named once per batch. A selection's
-dequeued rows that admit as one group begin with the selection, so they wait behind no hint; once no ordinary claim of
-the batch is left to begin, a hint is named at once, at most a page of them. A paged request's follow-up hint is not
-named, and a send names nothing, so the bound is in rows, not messages: an ordinary claim waits behind at most one hint
-row and every send row its run committed, one per prepared copy of each message of its page, beside the turns that
-already run first. A hint named after a batch started but before its selection ran is claimed ahead of that batch's
-first claim, which can then wait behind two hints. A request's second control (a receiver sends a gap NACK and an
-`al.control.repair.v3` per request, and both name the same hint) runs its authority read and full admission, its
-recipient proof included, as every control does (D707): it commits its own control history entry and finds the hint
-row its request already holds.
+or `al.control.repair.v3` whose admission (on arrival, or a parked control's replay) commits and writes its request's
+`repair-hint` row names that row to `expedite()` for one run, and a gap or repair request's hint's run names the send
+rows of the repair dispatches it committed, so the hint and its sends run before the batch's next claim instead of one
+batch each later. Nothing else is named: an ack-timeout hint's retry and a relay forward's re-send wait for their place
+as any committed row does. A hint row is named only by the commit that wrote it: a request's second control (a
+receiver sends a gap NACK and an `al.control.repair.v3` per request, and both raise the same hint) runs its authority
+read and full admission, its recipient proof included, as every control does (D707), commits its own control history
+entry, finds the hint row its request already holds, and names nothing. Each ordinary claim, one the batch selected
+that runs alone, opens one place as it begins: a selected gap or repair hint fills it with its own sends; otherwise it
+takes the hint held back longest, or the first hint committed once it began. Every other hint waits for a later place,
+and the batch's selection drops what still waits, which the batch its commit owes then claims in its place. A
+selection's dequeued rows that admit as one group begin with the selection, so they wait behind no hint; once no
+ordinary claim of the batch is left to begin, a hint is named at once, at most a page of them. A paged request's
+follow-up hint is not named, and a send names nothing, so the bound is in rows, not messages: an ordinary claim waits
+behind the rows of at most one place, one hint row and every send row its run committed, or after a selected hint every
+send row that hint's run committed (one per prepared copy of each message of its page), beside the turns that already
+run first. A hint named after a batch started but before its selection ran is claimed ahead of that batch's first
+claim, which can then wait behind two hints.
 
 The parked row's key (`toALOutboundPendingControlId`: sender, control id and type) holds one control. A repeat of the
 parked control, compared without its per-copy transport fields, waits on it, `pending-control`, writing nothing; a

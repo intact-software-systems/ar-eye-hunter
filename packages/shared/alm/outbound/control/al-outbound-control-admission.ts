@@ -131,6 +131,14 @@ export namespace ALOutboundControlAdmission {
         /** Where the admission's reads, proof, commits and retained row are timed for its caller to state. */
         readonly phases: ALOutboundControlAdmissionPhases;
     }
+
+    /**
+     * A control's verdict. A committed one names the repair-hint row its commit wrote; undefined when it wrote none: the
+     * control raises no hint, its message's sent row is gone or past its deadline, or the row already exists.
+     */
+    export type Result =
+        | Exclude<ALOutboundControlAdmissionResult, Readonly<{ kind: 'committed'; }>>
+        | Readonly<{ kind: 'committed'; writtenRepairHintEffectId: string | undefined; }>;
 }
 
 /** Up to three conditional control admissions per call; a control whose every one lost becomes retained work. */
@@ -174,7 +182,7 @@ export class ALOutboundControlAdmission<TPrepared> {
      * recipient proof is read once, for the arrival. The control parks only once every attempt lost its commit. A
      * not-yet-in-sync NACK that owes a retry commits it with the NACK, so the two land or fail as one.
      */
-    async admit(input: ALOutboundControlAdmission.Input): Promise<ALOutboundControlAdmissionResult> {
+    async admit(input: ALOutboundControlAdmission.Input): Promise<ALOutboundControlAdmission.Result> {
         const { msg, source, notYetInSyncRetryPolicy, phases } = input;
         const decoded = decodeALPeerControlMessage(msg);
         if (decoded.left) {
@@ -196,7 +204,9 @@ export class ALOutboundControlAdmission<TPrepared> {
         }
         const admitted = await this.admitAttempt(msg, { ...surface, recipientProof }, phases);
         return admitted === 'conflict'
-            ? await phases.withRetain(() => this.retainPendingControl(msg, source, surface.nowMs))
+            ? toALOutboundControlAdmissionWritingNoHint(
+                await phases.withRetain(() => this.retainPendingControl(msg, source, surface.nowMs))
+            )
             : admitted;
     }
 
@@ -220,11 +230,13 @@ export class ALOutboundControlAdmission<TPrepared> {
         msg: ALMessage,
         read: ALControlAdmissionRead,
         phases: ALOutboundControlAdmissionPhases
-    ): Promise<ALOutboundControlAdmissionResult | 'conflict'> {
+    ): Promise<ALOutboundControlAdmission.Result | 'conflict'> {
         const computed = computeALOutboundControlAdmission(read, this.retention);
         const issues = validateALOutboundControlAdmission(computed);
         if (issues.length > 0) {
-            return toALOutboundRefusedControlAdmission(issues, read.recipientProof);
+            return toALOutboundControlAdmissionWritingNoHint(
+                toALOutboundRefusedControlAdmission(issues, read.recipientProof)
+            );
         }
         const effects = this.effectStore.computeEffects(
             await phases.withDecisionRead(() =>
@@ -247,7 +259,9 @@ export class ALOutboundControlAdmission<TPrepared> {
         ) {
             this.settlements(settlement);
         }
-        return { kind: 'committed' };
+        const hintEffectId = computed.repairEffect?.effectId;
+        const writesHint = effects.some((effect) => effect.write && effect.read.effect.effectId === hintEffectId);
+        return { kind: 'committed', writtenRepairHintEffectId: writesHint ? hintEffectId : undefined };
     }
 
     /** The accepted control, the repair it forwards and the retry it owes commit together; a conflict writes nothing. */
@@ -485,6 +499,13 @@ export class ALOutboundControlAdmission<TPrepared> {
         }));
         return await readALOutboundParkedControlAnswer(this.effectStore, retained, pending);
     }
+}
+
+/** A verdict whose commit, if any, wrote no repair-hint row: a refusal, or a parked control's answer. */
+function toALOutboundControlAdmissionWritingNoHint(
+    result: ALOutboundControlAdmissionResult
+): ALOutboundControlAdmission.Result {
+    return result.kind === 'committed' ? { kind: 'committed', writtenRepairHintEffectId: undefined } : result;
 }
 
 /** The work the control's commit writes: the repair it forwards and the not-yet-in-sync retry it owes. */

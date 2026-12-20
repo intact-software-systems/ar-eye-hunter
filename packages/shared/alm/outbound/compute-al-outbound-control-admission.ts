@@ -32,11 +32,7 @@ import {
     resolveALOutboundRelayRejection,
     toALOutboundRelayRejectedFact
 } from './control/resolve-al-outbound-relay-rejection.ts';
-import {
-    isALOutboundRepairHintControl,
-    toALOutboundControlRepairHint,
-    toALOutboundControlRepairHintEffectId
-} from './control/to-al-outbound-control-repair-hint.ts';
+import { toALOutboundControlRepairHint } from './control/to-al-outbound-control-repair-hint.ts';
 import {
     isSameALOutboundReceiptClasses,
     toALOutboundUnsettledPeerIds
@@ -56,6 +52,7 @@ import {
     type ALOutboundNotYetInSyncRetryDecision,
     type ALOutboundNotYetInSyncRetryRead
 } from './repair-budget/compute-al-outbound-not-yet-in-sync-retry.ts';
+import { toALOutboundRepairHintEffectId } from './to-al-outbound-effect-id.ts';
 import {
     acceptALOutboundOutsideAudienceNack,
     acceptALOutboundPendingAckSnapshot,
@@ -371,12 +368,15 @@ function completesHop(acknowledgements: readonly ALAckPayload[], ack: ALAckPaylo
 function toRepairHintEffect(
     read: ALControlAdmissionRead
 ): ALRepairHintEffectWrite | undefined {
-    if (!read.sent || read.sent.reference.expiresAtMs <= read.nowMs || !isALOutboundRepairHintControl(read.parsed)) {
+    if (
+        !read.sent || read.sent.reference.expiresAtMs <= read.nowMs ||
+        read.parsed.type === 'ack' || (read.parsed.type === 'nack' && read.parsed.payload.reason !== 'gap')
+    ) {
         return undefined;
     }
     const request = toALOutboundControlRepairHint(read.parsed);
     return {
-        effectId: toALOutboundControlRepairHintEffectId(read.parsed),
+        effectId: toALOutboundRepairHintEffectId(read.targetMsgId, request),
         payload: { kind: 'repair-hint', msgId: read.targetMsgId, request },
         retryAtMs: read.nowMs,
         expireAtTimestamp: read.sent.reference.expiresAtMs

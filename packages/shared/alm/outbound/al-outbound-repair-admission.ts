@@ -29,11 +29,7 @@ import type { ALOutboundControlAdmission, ALOutboundPendingControl } from './con
 import { isALOutboundRepairAuthorityControl } from './control/is-al-outbound-expected-repair-peer.ts';
 import type { ALOutboundControlAdmissionResult } from './control/read-al-outbound-recipient-proof.ts';
 import { resolveALOutboundReplanRefusalSettlement } from './control/resolve-al-outbound-replan-refusal-settlement.ts';
-import {
-    isALOutboundRepairHintControl,
-    toALOutboundControlRepairHint,
-    toALOutboundControlRepairHintEffectId
-} from './control/to-al-outbound-control-repair-hint.ts';
+import { toALOutboundControlRepairHint } from './control/to-al-outbound-control-repair-hint.ts';
 import { toALOutboundEndReceiptBundle } from './control/to-al-outbound-end-receipt-bundle.ts';
 import {
     isALOutboundReceiptRefused,
@@ -99,8 +95,8 @@ export namespace ALOutboundRepairAdmission {
     export interface Admitted {
         readonly result: ALOutboundControlAdmissionResult;
         /**
-         * The hint row of the request a committed gap NACK or repair request raises: its commit wrote it, unless the
-         * request's other control committed it first; undefined for any other control or verdict.
+         * The repair-hint row a committed gap NACK or repair request wrote; undefined when its commit wrote none, the
+         * request's other control having written it first among them, and for any other control or verdict.
          */
         readonly repairHintEffectId: string | undefined;
     }
@@ -180,19 +176,21 @@ export class ALOutboundRepairAdmission<TPrepared> {
         });
         const startedAtMs = clock.nowMs();
         const admitted = await this.admitAuthorizedControl(arrival, control, phases);
+        const result: ALOutboundControlAdmissionResult = admitted.kind === 'committed'
+            ? { kind: 'committed' }
+            : admitted;
         writeALOutboundControlAdmissionDiagnostic(this.dependencies.diagnostics, {
             control: arrival.msg,
             parsed: control,
-            admitted,
+            admitted: result,
             pass,
             startedAtMs,
             settledAtMs: clock.nowMs(),
             phases
         });
-        const raisesHint = admitted.kind === 'committed' && isALOutboundRepairHintControl(control);
         return {
-            result: admitted,
-            repairHintEffectId: raisesHint ? toALOutboundControlRepairHintEffectId(control) : undefined
+            result,
+            repairHintEffectId: admitted.kind === 'committed' ? admitted.writtenRepairHintEffectId : undefined
         };
     }
 
@@ -204,7 +202,7 @@ export class ALOutboundRepairAdmission<TPrepared> {
         arrival: Pick<ALOutboundPendingControl, 'msg' | 'source'>,
         control: ALPeerControlMessage,
         phases: ALOutboundControlAdmissionPhases
-    ): Promise<ALOutboundControlAdmissionResult> {
+    ): Promise<ALOutboundControlAdmission.Result> {
         const read = await phases.withAuthorityRead(() => this.readAuthorityMessage(control));
         if (!await phases.withAuthorityRead(() => this.readRepairAuthority(control, read))) {
             return { kind: 'not-handled' };

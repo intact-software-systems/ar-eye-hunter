@@ -45,13 +45,13 @@ export function resolveALOutboundDequeueClaimGroup(
 
 /**
  * Starts every dequeued row of a selection at once and admits the ones still owed an admission together, so
- * the rows of one sender commit under one fence. A lone row is left to run alone: the group takes nothing.
+ * the rows of one sender commit under one fence. An empty group, a selection's lone row included, starts nothing.
  */
 export function runALOutboundDequeueClaimGroup<TPrepared>(
     input: ALOutboundDequeueClaimGroup.Input<TPrepared>
 ): ReadonlyMap<ALWorkClaim, Promise<ALWorkAttemptResult>> {
     const attempts = new Map<ALWorkClaim, Promise<ALWorkAttemptResult>>();
-    if (input.claims.length < 2) {
+    if (input.claims.length === 0) {
         return attempts;
     }
     const starts = input.claims.map((claim, index) => startDequeueClaim(input, claim, index));
