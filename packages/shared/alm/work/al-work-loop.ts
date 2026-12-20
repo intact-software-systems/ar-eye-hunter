@@ -1,5 +1,5 @@
 import { NonRetryableException } from '../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
-import { toKeyAsString, type Key } from '../../queuebox/ResourceEntry.ts';
+import { toKeyAsString, type Key, type ResourceEntry } from '../../queuebox/ResourceEntry.ts';
 import { BoundedTurnQueue } from '../../resilience/bounded-turn-queue.ts';
 import type { Timers } from '../../resilience/timers.ts';
 import { toError } from '../../resilience/to-error.ts';
@@ -492,6 +492,15 @@ export class ALWorkLoop<TSuccession = never> {
      */
     getClaimLeaseUntilMs(key: Key): number {
         return this.leases.getLeaseUntilMs(key);
+    }
+
+    /**
+     * The claim's row, on which a write that fences the claim's own row compares, once any renewal running has
+     * answered: as last renewed while the claim is held (a renewal moves the row's reservation stamp), or as claimed
+     * once it is not (lost, lapsed, replaced or released), which that fence refuses once the row has moved.
+     */
+    async readClaimEntry(claim: ALWorkClaim): Promise<ResourceEntry> {
+        return await this.leases.readEntry(claim) ?? claim.entry;
     }
 
     /**
