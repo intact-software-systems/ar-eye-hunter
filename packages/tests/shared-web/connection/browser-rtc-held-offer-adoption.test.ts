@@ -105,6 +105,7 @@ async function createHeldOfferRuntime(pair: HeldOfferPair): Promise<HeldOfferRun
     const queueEngine = new InboxOutboxEngine();
     const diagnostics: ALInboundRuntimeDiagnosticsEvent[] = [];
     const queueBoxClient = createDefaultWsQueueBoxClientService({
+        onOrderingSkip: () => {},
         qosProvider: {},
         queueEngine,
         socket: new JsonWebSocketClient('ws://signaling-test', createPassThroughTransportFaultPort()),

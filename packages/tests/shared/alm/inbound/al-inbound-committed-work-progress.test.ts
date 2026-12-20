@@ -281,6 +281,7 @@ it.each(['page-read', 'reservation'] as const)(
             toInboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'inbox', Temporal.Now.instant())
         });
         const runtime = new ALInboundMessageRuntime({
+            onOrderingSkip: () => {},
             appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
             readUpstreamPeerId: () => undefined,
             readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,

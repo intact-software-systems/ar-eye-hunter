@@ -94,8 +94,8 @@ export namespace WebRtcRxStreamerService {
         readonly inboundDiagnostics?: ALInboundRuntimeDiagnosticsSink;
         /** Absent, no recovery owner is told of a track this receiver can no longer order. */
         readonly onResyncRequired?: (resync: ALInboundResyncRequired) => void;
-        /** Absent, no app hears a range of a conversation this receiver skips: each is dropped and counted. */
-        readonly onOrderingSkip?: (skip: ALInboundOrderingSkip) => void;
+        /** Hears each range of a conversation this receiver skips. */
+        readonly onOrderingSkip: (skip: ALInboundOrderingSkip) => void;
         /** Absent, this receiver's app was handed nothing, as far as its lanes can tell. */
         readonly appHandOvers?: ALSessionAppHandOvers;
         /** The browser's per-connect session claim; absent, this receiver's inbound runtime owns its durable work. */
@@ -117,7 +117,7 @@ export namespace WebRtcRxStreamerService {
         readonly roomAuthorityRefresh: RoomAuthorityRefresh | undefined;
         readonly inboundDiagnostics: ALInboundRuntimeDiagnosticsSink | undefined;
         readonly onResyncRequired: ((resync: ALInboundResyncRequired) => void) | undefined;
-        readonly onOrderingSkip: ((skip: ALInboundOrderingSkip) => void) | undefined;
+        readonly onOrderingSkip: (skip: ALInboundOrderingSkip) => void;
         readonly appHandOvers: ALSessionAppHandOvers;
     }
 }

@@ -49,30 +49,21 @@ export function toALInboundDroppedSkipReason(
 }
 
 export interface TellALInboundOrderingSkipInput {
-    /** Absent where the app hears no skip: the notice is dropped and counted. */
-    readonly listener: ((skip: ALInboundOrderingSkip) => void) | undefined;
+    readonly listener: (skip: ALInboundOrderingSkip) => void;
     readonly diagnostics: ALInboundRuntimeDiagnosticsSink | undefined;
     readonly workerId: string;
 }
 
 /**
  * Tells the app one skip, in its place in the delivery chain. A listener that throws counts as told: its error is
- * reported and stops nothing. With no listener the skip is dropped and only reported.
+ * reported and stops nothing.
  */
 export function tellALInboundOrderingSkip(skip: ALInboundOrderingSkip, input: TellALInboundOrderingSkipInput): void {
-    if (input.listener === undefined) {
-        input.diagnostics?.({ kind: 'ordering-skip-dropped', workerId: input.workerId, skip });
-        return;
-    }
+    const { listener, diagnostics, workerId } = input;
     try {
-        input.listener(skip);
+        listener(skip);
     }
     catch (error) {
-        input.diagnostics?.({
-            kind: 'ordering-skip-listener-failed',
-            workerId: input.workerId,
-            skip,
-            error: toError(error).message
-        });
+        diagnostics?.({ kind: 'ordering-skip-listener-failed', workerId, skip, error: toError(error).message });
     }
 }

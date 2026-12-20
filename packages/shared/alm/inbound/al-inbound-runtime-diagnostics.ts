@@ -373,12 +373,6 @@ export type ALInboundRuntimeDiagnosticsEvent =
         error: string;
     }>
     | Readonly<{
-        /** A skip the session told no app of: no listener heard its skips. It counts as told. */
-        kind: 'ordering-skip-dropped';
-        workerId: string;
-        skip: ALInboundOrderingSkip;
-    }>
-    | Readonly<{
         /** The app's skip listener threw. The skip counts as told, and nothing else stops. */
         kind: 'ordering-skip-listener-failed';
         workerId: string;

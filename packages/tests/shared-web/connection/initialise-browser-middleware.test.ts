@@ -911,6 +911,7 @@ describe('failed browser startup owns acquired transport completion', () => {
             const socketClosed = vi.fn();
             vi.spyOn(websocketFactory, 'createBrowserWebSocketQueueBox').mockImplementation(async (input) => {
                 const service = createDefaultWsQueueBoxClientService({
+                    onOrderingSkip: () => {},
                     qosProvider: {},
                     sessionId: input.clientData.sessionId,
                     serverPeerId: input.serverPeerId,
@@ -1071,6 +1072,7 @@ async function connectWithCarrierDoubles(
     vi.spyOn(JsonWebSocketClient.prototype, 'connect').mockResolvedValue();
     vi.spyOn(websocketFactory, 'createBrowserWebSocketQueueBox').mockImplementation(async (input) => {
         const queueBox = createDefaultWsQueueBoxClientService({
+            onOrderingSkip: () => {},
             qosProvider: {},
             sessionId: input.clientData.sessionId,
             serverPeerId: input.serverPeerId,

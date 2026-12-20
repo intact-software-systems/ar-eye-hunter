@@ -131,6 +131,7 @@ function createStores(sql: PostgresSql, name: string): ALInboundRuntimeStores {
 /** The server's inbound owner: it orders every track it admits, and its renewal stretch is drawn as 1. */
 function createRuntime(stores: ALInboundRuntimeStores, controls: ALMessage[]): ALInboundMessageRuntime {
     const runtime = new ALInboundMessageRuntime({
+        onOrderingSkip: () => {},
         appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         ...createDefaultALInboundRuntimeResources({
             selfPeerId: SERVER_PEER_ID,

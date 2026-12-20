@@ -63,6 +63,7 @@ it('terminalizes a malformed reservation without starving independent timeout re
     let available = false;
     const delivered: string[] = [];
     const runtime = new ALInboundMessageRuntime({
+        onOrderingSkip: () => {},
         appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         readUpstreamPeerId: () => undefined,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
@@ -128,6 +129,7 @@ it('retries durable local delivery after restart with a single admission work ow
     const attempts: string[] = [];
     const createRuntime = () =>
         new ALInboundMessageRuntime({
+            onOrderingSkip: () => {},
             appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
             readUpstreamPeerId: () => undefined,
             readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
@@ -199,6 +201,7 @@ it.each(['completed', 'retry', 'non-retryable'] as const)(
         const deliveries: string[] = [];
         const createRuntime = () =>
             new ALInboundMessageRuntime({
+                onOrderingSkip: () => {},
                 appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
                 readUpstreamPeerId: () => undefined,
                 readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
@@ -281,6 +284,7 @@ it.each([
     });
     const deliveries: string[] = [];
     const runtime = new ALInboundMessageRuntime({
+        onOrderingSkip: () => {},
         appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         readUpstreamPeerId: () => undefined,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
@@ -342,6 +346,7 @@ it('retains predecessor completion through the longest admitted deadline across 
     const delivered: string[] = [];
     const createRuntime = () =>
         new ALInboundMessageRuntime({
+            onOrderingSkip: () => {},
             appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
             readUpstreamPeerId: () => undefined,
             readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
@@ -416,6 +421,7 @@ it.each(['before-delivery', 'during-delivery'] as const)('does not reconstruct l
     const delivered: string[] = [];
     const controls: ALMessage[] = [];
     const runtime = new ALInboundMessageRuntime({
+        onOrderingSkip: () => {},
         appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         readUpstreamPeerId: () => undefined,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
@@ -492,6 +498,7 @@ it.each(['volatile', 'local-inbox'] as const)('keeps one buffered work owner acr
     });
     let available = false;
     const runtime = new ALInboundMessageRuntime({
+        onOrderingSkip: () => {},
         appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         readUpstreamPeerId: () => undefined,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
@@ -730,6 +737,7 @@ it('keeps waiting ordered work unclaimed and drains all 256 messages after resta
         const engine = new InboxOutboxEngine();
         onTestFinished(() => engine.stop());
         const runtime = new ALInboundMessageRuntime({
+            onOrderingSkip: () => {},
             appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
             readUpstreamPeerId: () => undefined,
             readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,

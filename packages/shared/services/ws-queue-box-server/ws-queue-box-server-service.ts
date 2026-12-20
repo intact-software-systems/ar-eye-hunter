@@ -729,6 +729,8 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
             carrier: 'ws',
             orderingObserver: 'every-track',
             appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
+            // Its `every-track` lanes never look at a conversation, so none tells a skip.
+            onOrderingSkip: () => undefined,
             receiptProofs: { kind: 'carrier-authenticated' },
             readPendingAdmissionAuthority: (message, source) =>
                 this.inboundAuthority.readPendingAdmissionAuthority(message, source),

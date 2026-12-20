@@ -106,6 +106,7 @@ class AcknowledgementFixture {
     constructor(input: AcknowledgementFixture.Input = {}) {
         this.nowMs = input.nowMs ?? Date.now;
         this.runtime = new ALInboundMessageRuntime({
+            onOrderingSkip: () => {},
             appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
             readUpstreamPeerId: () => undefined,
             readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,

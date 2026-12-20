@@ -77,8 +77,7 @@ export namespace ALSessionConversationLook {
         readonly readUpstreamPeerId: ALInboundMessageRuntime.Dependencies['readUpstreamPeerId'];
         readonly readGapNackRelayHops: ALInboundMessageRuntime.Dependencies['readGapNackRelayHops'];
         readonly isRoutedPeerReady: ALInboundMessageRuntime.Dependencies['isRoutedPeerReady'];
-        /** Absent where no app hears skips: each is dropped and counted. */
-        readonly onOrderingSkip?: ALInboundMessageRuntime.Dependencies['onOrderingSkip'];
+        readonly onOrderingSkip: ALInboundMessageRuntime.Dependencies['onOrderingSkip'];
         /** Which copies of a conversation this tab handed its app: a gone one is told unfinished, which no row can say. */
         readonly appHandOvers: ALSessionAppHandOvers;
     }

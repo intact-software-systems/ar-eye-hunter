@@ -67,8 +67,8 @@ export namespace CreateBrowserWebSocketQueueBox {
         readonly inboundDiagnostics?: ALInboundRuntimeDiagnosticsSink;
         /** Absent, no recovery owner is told of a track this client can no longer order: a transport built without the messaging composition. */
         readonly onResyncRequired?: (resync: ALInboundResyncRequired) => void;
-        /** Absent, no app hears a range of a conversation this receiver skips: each is dropped and counted. */
-        readonly onOrderingSkip?: (skip: ALInboundOrderingSkip) => void;
+        /** Hears each range of a conversation this receiver skips. */
+        readonly onOrderingSkip: (skip: ALInboundOrderingSkip) => void;
         /** Absent, this receiver's app was handed nothing, as far as its lanes can tell. */
         readonly appHandOvers?: ALSessionAppHandOvers;
     }

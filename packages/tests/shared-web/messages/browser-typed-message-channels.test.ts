@@ -1132,6 +1132,7 @@ function createSharedInboundCarriers(callbacks: {
     const stores = createDefaultInMemoryALInboundRuntimeStores();
     const [ws, rtc] = (['ws', 'rtc'] as const).map((carrier) => {
         const runtime = new ALInboundMessageRuntime({
+            onOrderingSkip: () => {},
             appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
             ...createDefaultALInboundRuntimeResources({
                 selfPeerId: 'session-1',

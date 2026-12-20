@@ -249,6 +249,7 @@ export interface CreateInboundTestRuntimeInput {
     readonly durableWorkOwnership?: ALDurableWorkOwnership;
     /** Absent composes the runtime as the server does: no recovery owner is told of a resynchronization. */
     readonly onResyncRequired?: (resync: ALInboundResyncRequired) => void;
+    /** Absent, the test hears no skip. */
     readonly onOrderingSkip?: ALInboundMessageRuntime.Dependencies['onOrderingSkip'];
     /** Absent preserves uncaptured diagnostics; a measurement may observe the actual batch publication boundary. */
     readonly acknowledgementCapture?: ALInboundRuntimeDiagnosticsSink['acknowledgementCapture'];
@@ -341,7 +342,7 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
             }
         },
         onResyncRequired: input.onResyncRequired,
-        onOrderingSkip: input.onOrderingSkip,
+        onOrderingSkip: input.onOrderingSkip ?? (() => {}),
         appHandOvers,
         receiptProofs: input.receiptProofs ?? CARRIER_AUTHENTICATED_RECEIPT_PROOFS,
         diagnostics: input.observesDiagnostics === false ? undefined : Object.assign((event: ALInboundRuntimeDiagnosticsEvent) => {

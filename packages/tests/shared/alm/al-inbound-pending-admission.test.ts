@@ -1058,6 +1058,7 @@ async function retainConflictedAdmission(stores: ALInboundRuntimeStores): Promis
 function runtimeDependencies(stores: ALInboundRuntimeStores, delivered: ALMessage[], controls: ALMessage[]): ALInboundMessageRuntime.Dependencies {
     return {
         appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
+        onOrderingSkip: () => {},
         readUpstreamPeerId: () => undefined,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
         isRoutedPeerReady: () => false,

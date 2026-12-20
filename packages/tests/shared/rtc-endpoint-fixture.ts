@@ -135,6 +135,7 @@ export class RtcEndpointFixture {
             acknowledgementCapture: { evidence: ALInboundAcknowledgementEvidence, batchObservations: this.inboundBatches.batchObservations }
         });
         this.streamer = createDefaultWebRtcRxStreamerService({
+            onOrderingSkip: () => {},
             multicast: this.multicast,
             publicationCrypto: ROOM_PUBLICATION_CRYPTO,
             sessionId,

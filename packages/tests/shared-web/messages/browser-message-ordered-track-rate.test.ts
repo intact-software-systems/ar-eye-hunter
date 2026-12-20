@@ -101,6 +101,7 @@ async function openOrderedTrackWsClient(orderedTrackRate: ALOrderedTrackRate) {
     const socket = new JsonWebSocketClient(() => 'ws://ordered-track-rate-test', createPassThroughTransportFaultPort());
     const outbox = new InMemoryQueueBox();
     const ws = createDefaultWsQueueBoxClientService({
+        onOrderingSkip: () => {},
         qosProvider: {},
         socket,
         sessionId: SESSION_ID,

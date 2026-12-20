@@ -185,6 +185,7 @@ function createRuntime(
 ): InboundControlRuntime {
     const diagnostics: ALInboundRuntimeDiagnosticsEvent[] = [];
     const runtime = new ALInboundMessageRuntime({
+        onOrderingSkip: () => {},
         appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         ...createDefaultALInboundRuntimeResources({
             selfPeerId: 'self',

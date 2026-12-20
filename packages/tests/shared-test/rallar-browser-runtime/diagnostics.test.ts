@@ -885,6 +885,7 @@ it.each([undefined, true, false])('preserves real terminal ACK acceptance with A
     expect(diagnostics?.acknowledgementCapture !== undefined).toBe(almDiagnostics !== false);
     const accepted: string[] = [];
     const inbound = new ALInboundMessageRuntime({
+        onOrderingSkip: () => {},
         appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         ...createDefaultALInboundRuntimeResources({
             selfPeerId: 'origin',

@@ -1704,8 +1704,7 @@ page's other subscriptions. The lane sets it on each recipient's connect when it
 waits for none ends its cell with two absent waits of `timeoutMs` 0 after its closing `stats`, `none-told-on-track`
 and `none-told-on-key`: they read the cell's own history for a told skip whose `orderingKey` starts with the cell's
 `alm-<carrier>-<scenarioKey>` prefix or is the bare scenario key, and fail the cell on one. Absent, the page listens
-for none, and the browser states a skip it told no listener as `ordering-skip-dropped` on
-`rallar.browser.alm.inbound_diagnostics`.
+for none, and a skip the browser tells reaches no listener of the cell.
 
 ### The `rallar.messageSelector.access` connect field
 

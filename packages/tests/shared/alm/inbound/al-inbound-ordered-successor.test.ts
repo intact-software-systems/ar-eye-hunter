@@ -11,6 +11,7 @@ import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-in
 import { AL_INBOUND_HAND_ON_BATCH_AGE_MS, AL_INBOUND_WORK_LEASE_MS, toALInboundWorkKey } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import { toALInboundSuccessionResult } from '@shared/alm/inbound/lane/claim-al-inbound-ordered-successor.ts';
 import { AL_INBOUND_WORK_PAGE_SIZE } from '@shared/alm/inbound/read-al-inbound-work-selection.ts';
+import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { EntityStatus, toKeyAsString } from '@shared/queuebox/ResourceEntry.ts';
 
@@ -160,7 +161,11 @@ describe('the batch that completed an ordered delivery', () => {
         });
         const admittedAtMs = Date.now();
         const hold = createDispatchHold(1);
-        const fixture = createRuntime('successor-expired', 'memory', { gateDispatch: hold.gate });
+        const told: ALInboundOrderingSkip[] = [];
+        const fixture = createRuntime('successor-expired', 'memory', {
+            gateDispatch: hold.gate,
+            onOrderingSkip: (skip) => told.push(skip)
+        });
         const [first, third] = [toMessage(1), toMessage(3)];
         const second = withExpiry(toMessage(2), admittedAtMs + 5_000);
         await admit(fixture, first);
@@ -178,9 +183,7 @@ describe('the batch that completed an ordered delivery', () => {
         await runInboundWorkDueNow(fixture);
 
         expect(readReceivedSeqs(fixture)).toEqual([1, 3]);
-        expect(fixture.diagnostics.filter((event) => event.kind === 'ordering-skip-dropped')).toEqual([
-            expect.objectContaining({ skip: expect.objectContaining({ fromSeq: 2, throughSeq: 2, reason: 'held-message-expired' }) })
-        ]);
+        expect(told).toEqual([expect.objectContaining({ fromSeq: 2, throughSeq: 2, reason: 'held-message-expired' })]);
         expect(readNackReasons(fixture, third.id.msgId)).toEqual([]);
     });
 });
@@ -424,7 +427,7 @@ function createMessageHold(msgId: string): DispatchHold {
 function createRuntime(
     namespace: string,
     storage: InboundTestStorage,
-    ports: Pick<Parameters<typeof createInboundTestRuntime>[0], 'gateDispatch' | 'canDispatchMessage'>
+    ports: Pick<Parameters<typeof createInboundTestRuntime>[0], 'gateDispatch' | 'canDispatchMessage' | 'onOrderingSkip'>
 ): InboundTestRuntime {
     return createInboundTestRuntime({
         carrier: 'ws',

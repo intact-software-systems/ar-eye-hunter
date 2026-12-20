@@ -24,7 +24,7 @@ export namespace ALSessionNoticeTeller {
         >;
         readonly clock: ALInboundMessageRuntime.Clock;
         readonly effectWorkerId: string;
-        readonly onOrderingSkip?: ALInboundMessageRuntime.Dependencies['onOrderingSkip'];
+        readonly onOrderingSkip: ALInboundMessageRuntime.Dependencies['onOrderingSkip'];
         readonly diagnostics: ALInboundRuntimeDiagnosticsSink | undefined;
         readonly memory: Pick<ALSessionLookMemory, 'rememberLostCommit'>;
     }

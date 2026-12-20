@@ -470,6 +470,7 @@ describe('Browser transport cleanup', () => {
         });
         const engine = new InboxOutboxEngine();
         const service = createDefaultWsQueueBoxClientService({
+            onOrderingSkip: () => {},
             qosProvider: {},
             sessionId: 'session-1',
             serverPeerId: 'server',

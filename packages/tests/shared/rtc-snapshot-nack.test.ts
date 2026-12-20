@@ -199,6 +199,7 @@ function createSnapshotAdmissionFixture(
         { recipientPeerIds: ['receiver'], snapshotVersion: 5 }
     );
     const runtime = new ALInboundMessageRuntime({
+        onOrderingSkip: () => {},
         appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         ...createDefaultALInboundRuntimeResources({
             selfPeerId: 'receiver',

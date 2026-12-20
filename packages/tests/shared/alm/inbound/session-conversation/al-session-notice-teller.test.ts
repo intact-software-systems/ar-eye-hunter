@@ -116,20 +116,6 @@ describe('a session that tells its app a skip', () => {
         }]);
     });
 
-    it.each(STORAGES)('on %s, drops and reports a skip no listener hears, and goes on delivering', async (storage) => {
-        const delivered: number[] = [];
-        const lane = createLane({ stores: createStores(`teller-unheard-${storage}`, storage), effectWorkerId: 'lane' }, delivered);
-
-        await sendExpiringBehindLateCopy([lane]);
-
-        expect(delivered).toEqual([1, 4]);
-        expect(lane.diagnostics.filter((event) => event.kind === 'ordering-skip-dropped')).toEqual([{
-            kind: 'ordering-skip-dropped',
-            workerId: 'lane',
-            skip: expect.objectContaining(EXPIRED_3)
-        }]);
-    });
-
     it.each(STORAGES)('on %s, tells a skip once across two lanes of one store, which both look', async (storage) => {
         const stores = createStores(`teller-two-lanes-${storage}`, storage);
         const delivered: number[] = [];

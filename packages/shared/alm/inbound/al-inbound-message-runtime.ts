@@ -257,9 +257,9 @@ export namespace ALInboundMessageRuntime {
         readonly onResyncRequired?: (resync: ALInboundResyncRequired) => void;
         /**
          * Hears each range of a conversation a session skips, in its place among the deliveries around it
-         * (`tellALInboundOrderingSkip`). Absence drops each skip and counts it: the server's case.
+         * (`tellALInboundOrderingSkip`). Only a session's lanes (`addressed`) tell skips; the WS server's never look.
          */
-        readonly onOrderingSkip?: (skip: ALInboundOrderingSkip) => void;
+        readonly onOrderingSkip: (skip: ALInboundOrderingSkip) => void;
         /**
          * The messages this tab handed its consumers (`ALSessionAppHandOvers`), which a session's lanes note and read to
          * tell a copy no claim may hand on unfinished; the WS server, whose lanes never ask, passes
