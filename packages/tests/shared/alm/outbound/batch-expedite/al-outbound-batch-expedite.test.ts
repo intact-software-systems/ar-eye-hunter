@@ -125,6 +125,52 @@ describe('the batch expedite', () => {
         expect(named).toEqual([{ effectId: 'now', maxRuns: 3 }, { effectId: 'held', maxRuns: 2 }]);
     });
 
+    it('spends no place on a row already named since the selection: the next row named takes it', () => {
+        const { expedite, named } = createExpedite();
+        expedite.setSelection(3, NONE_SELECTED);
+        expedite.expediteRow('r1', 1);
+        expedite.beginClaim(ORDINARY);
+
+        expedite.expediteRow('r1', 1);
+        expedite.expediteRow('r2', 1);
+
+        expect(toNamedIds(named)).toEqual(['r1', 'r2']);
+    });
+
+    it('holds no repeat of the row holding the place: the next place goes to the row named after it', () => {
+        const { expedite, named } = createExpedite();
+        expedite.setSelection(3, NONE_SELECTED);
+        expedite.expediteRow('r1', 1);
+        expedite.expediteRow('r1', 1);
+        expedite.expediteRow('r2', 1);
+
+        expedite.beginClaim(ORDINARY);
+
+        expect(toNamedIds(named)).toEqual(['r1', 'r2']);
+    });
+
+    it('spends no place on a row the selection claimed: it runs as the selection\'s own claim', () => {
+        const { expedite, named } = createExpedite();
+        expedite.setSelection(2, (effectId) => effectId === 'selected');
+
+        expedite.expediteRow('selected', 1);
+        expedite.expediteRow('r1', 1);
+
+        expect(toNamedIds(named)).toEqual(['r1']);
+    });
+
+    it('names a row again once a later selection opens: a row named in an earlier batch is not this one\'s', () => {
+        const { expedite, named } = createExpedite();
+        expedite.setSelection(1, NONE_SELECTED);
+        expedite.expediteRow('r1', 1);
+        expedite.beginClaim(ORDINARY);
+
+        expedite.setSelection(1, NONE_SELECTED);
+        expedite.expediteRow('r1', 1);
+
+        expect(toNamedIds(named)).toEqual(['r1', 'r1']);
+    });
+
     it('opens one place to a selection of no ordinary claim, which stays open until the next selection', () => {
         const { expedite, named } = createExpedite();
         expedite.setSelection(0, NONE_SELECTED);

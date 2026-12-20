@@ -716,17 +716,18 @@ batch's selection claims `admission: 'replay'` with `run` 1. Each replay reads t
 arrival does: one it refuses completes its row and is stated `not-handled` with its run. The parked row keeps the
 control's source, which says who spoke, never what they may do.
 
-A parked control's replay runs ahead of the running batch's remaining claims (D733), within one per-batch bound
-(D1125, [`ALOutboundBatchExpedite`](./batch-expedite/al-outbound-batch-expedite.ts)) that every row the lane names to
-`expedite()` shares. The batch's selection opens one place and each ordinary claim it selected, one that runs alone,
-one more as it begins, except the last; a named row takes the open place, and every other one is held, at most a page
-of them, each once, for the next place oldest first. Once the batch's last ordinary claim began, nothing is named until
-the next selection (provisional), and the rows held then go to that selection's places; a held row the selection
-claimed itself runs as its claim and takes no place. A selection's dequeued rows that admit as one group begin with the
-selection and open no place. So an ordinary claim waits behind at most one named row, besides the turns that already
-run first. After a selection of no ordinary claim, or one whose last claim lost its lease before it began, one place
-stays open until the next selection: the slack is that one row. A repair's hint and its send are named by nothing:
-each is claimed by a later batch's selection.
+A parked control's replay runs ahead of the running batch's remaining claims (D733), within one per-batch bound (D1125,
+[`ALOutboundBatchExpedite`](./batch-expedite/al-outbound-batch-expedite.ts)) that every row the lane names to
+`expedite()` shares. The batch's selection opens one place and each ordinary claim it selected, one that runs alone, one
+more as it begins, except the last; a named row takes the open place, and every other one is held, at most a page of
+them, each once, for the next place oldest first. Once the batch's last ordinary claim began, nothing is named until the
+next selection (provisional), and the rows held then go to that selection's places; a held row the selection claimed
+itself runs as its claim and takes no place. A row named again since the selection, as a repeat of a parked control is,
+or one the selection claimed, takes no place and is not held: the batch claims it once. A selection's dequeued rows that
+admit as one group begin with the selection and open no place. So an ordinary claim waits behind at most one named row,
+besides the turns that already run first. After a selection of no ordinary claim, or one whose last claim lost its lease
+before it began, one place stays open until the next selection: the slack is that one row. A repair's hint and its send
+are named by nothing: each is claimed by a later batch's selection.
 
 The parked row's key (`toALOutboundPendingControlId`: sender, control id and type) holds one control. A repeat of the
 parked control, compared without its per-copy transport fields, waits on it, `pending-control`, writing nothing; a

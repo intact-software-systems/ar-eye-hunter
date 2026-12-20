@@ -31,6 +31,8 @@ interface HeldRow {
  *   it, while the rows committed meanwhile and its due retries wait for its end.
  * - The rows held back, each once and at most `maxHeldRows`, go to the next selection's places, oldest first; a held
  *   row that selection already claimed is dropped, as it runs as the selection's own claim.
+ * - A row named since the selection, or one the selection claimed, takes no place and is not held when named again,
+ *   as a repeat of a parked control is: the batch claims it once, so a place spent on it would claim nothing.
  * So an ordinary claim waits behind at most one named row, besides the control turns that already run before it
  * (D947). A selection's dequeued rows that admit as one group all begin with it, before any named row is claimed, so
  * none waits behind one.
@@ -49,6 +51,10 @@ interface HeldRow {
 export class ALOutboundBatchExpedite {
     private readonly input: ALOutboundBatchExpedite.Input;
     private heldRows: HeldRow[] = [];
+    /** The rows named since the selection: a repeat of one spends no place, as `expedite()` claims it once. */
+    private readonly namedRowIds = new Set<string>();
+    /** Whether the batch's selection claimed a row: such a row runs as its claim, and spends no place. */
+    private isSelected: (effectId: string) => boolean = () => false;
     private placeTaken = false;
     private ordinaryClaimsLeft = 0;
     /** From a selection until its last ordinary claim began: the stretch in which places open. */
@@ -61,6 +67,9 @@ export class ALOutboundBatchExpedite {
     /** A row of the lane's own to run ahead of the batch's remaining claims, `maxRuns` runs, once a place opens. */
     expediteRow(effectId: string, maxRuns: number): void {
         const row = { effectId, maxRuns };
+        if (this.namedRowIds.has(effectId) || this.isSelected(effectId)) {
+            return;
+        }
         if (this.selectionOpen && !this.placeTaken) {
             this.placeTaken = true;
             this.nameRow(row);
@@ -93,6 +102,8 @@ export class ALOutboundBatchExpedite {
      */
     setSelection(ordinaryClaimCount: number, isSelected: (effectId: string) => boolean): void {
         this.ordinaryClaimsLeft = ordinaryClaimCount;
+        this.isSelected = isSelected;
+        this.namedRowIds.clear();
         this.placeTaken = false;
         this.selectionOpen = true;
         const [next, ...rest] = this.heldRows.filter((row) => !isSelected(row.effectId));
@@ -104,6 +115,7 @@ export class ALOutboundBatchExpedite {
     }
 
     private nameRow(row: HeldRow): void {
+        this.namedRowIds.add(row.effectId);
         this.input.expedite(row.effectId, row.maxRuns);
     }
 }

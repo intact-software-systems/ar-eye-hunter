@@ -379,6 +379,74 @@ it('names one parked control\'s replay to a batch with one ordinary claim left, 
     expect(replayAdmissions).toEqual([['ack', 'expedited'], ['receipt', 'replay']]);
 });
 
+it('spends no place on a repeat of a parked control already named to the batch: the next control\'s replay takes it', async () => {
+    const nowMs = 10_000;
+    const clock = () => nowMs;
+    vi.spyOn(Date, 'now').mockImplementation(clock);
+    const workQueue = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(nowMs));
+    const backend = new InMemoryAdmissionBackend(createInMemoryALAdmissionState(workQueue), clock);
+    const admissionStore = createALOutboundAdmissionStore({
+        backend,
+        nowMs: clock,
+        namespace: 'repeated-parked-control',
+        canonicalScope: 'repeated-parked-control',
+        decodePrepared: decodeOutboundTestPayload,
+        supersedenceTrackTtlMs: 60_000,
+        retention: normalizeALRuntimeStoreRetention()
+    });
+    const message = createTrackedMessage();
+    const held = { ...createTrackedMessage(), id: { ...message.id, msgId: 'held' } };
+    const gates = new Map<string, () => void>();
+    const diagnostics: ALOutboundRuntimeDiagnosticsEvent[] = [];
+    const runtime = createOutboundTestRuntimeFor({
+        diagnostics: (event) => diagnostics.push(event),
+        stores: { admissionStore, workQueue },
+        queueEngine: new InboxOutboxEngine(),
+        nowMs: clock,
+        carrier: 'rtc',
+        decodePreparedMessage: decodeOutboundTestPayload,
+        planOutgoingMessage: (msg) =>
+            msg.id.msgId === held.id.msgId
+                ? { ...planTrackedSend(msg), preparedMessages: [{ copy: 'first' }, { copy: 'second' }, { copy: 'third' }] }
+                : planTrackedSend(msg),
+        sendPreparedMessage: (prepared) =>
+            prepared.copy === undefined
+                ? Promise.resolve({ status: 'sent', submissionAttempted: true })
+                : new Promise<ALOutboundPreparedSendResult>((resolve) => {
+                    gates.set(prepared.copy!, () => resolve({ status: 'sent', submissionAttempted: true }));
+                })
+    });
+    onTestFinished(() => [...gates.values()].forEach((open) => open()));
+    await runtime.enqueueIfAbsent(message);
+    await runOutboundWorkTask(runtime);
+    await runtime.enqueueIfAbsent(held);
+    await waitUntil(() => gates.has('first'));
+    // The ACK, a repeat of it and the receipt arrive while the first copy is in flight, and each loses its three commits
+    // and parks. The ACK takes the open place; the repeat answers from the ACK's slot, a row already named to the batch.
+    competeWithRepairs(backend, admissionStore, message).lose(3 * AL_OUTBOUND_COMMIT_ATTEMPTS, 'in-flight-conflict');
+    const parked = [
+        runtime.acceptControlMessage(toDeliveredAck(message, nowMs), 'peer'),
+        runtime.acceptControlMessage(toDeliveredAck(message, nowMs), 'peer'),
+        runtime.acceptServerControl(toCompleteServerReceipt(message, nowMs))
+    ];
+    gates.get('first')!();
+    expect(await Promise.all(parked)).toEqual([{ kind: 'pending-control' }, { kind: 'pending-control' }, { kind: 'pending-control' }]);
+    await waitUntil(() => gates.has('second'));
+    gates.get('second')!();
+    await waitUntil(() => gates.has('third'));
+    gates.get('third')!();
+    const readReplayDrains = () =>
+        diagnostics.flatMap((event) => event.kind === 'effect-drain' && event.claims.some(isReplay) ? [event.claims.filter(isReplay)] : []);
+    await waitUntil(() => readReplayDrains().flat().length === 2);
+
+    // The second copy's place went to the receipt, so both replays ran expedited in the copies' batch.
+    expect(readReplayDrains().map((claims) => claims.map(({ expedited }) => expedited))).toEqual([[true, true]]);
+    const replayAdmissions = diagnostics.flatMap((event) =>
+        event.kind === 'control-admission' && event.admission !== 'direct' ? [[event.msgId, event.admission]] : []
+    );
+    expect(replayAdmissions).toEqual([['ack', 'expedited'], ['receipt', 'expedited']]);
+});
+
 interface CompetingRepairs {
     /** The next `count` writes each lose to a repair of the message committed just before them. */
     lose(count: number, attemptIdentity: string): void;
