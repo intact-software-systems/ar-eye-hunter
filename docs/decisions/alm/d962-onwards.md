@@ -5214,6 +5214,21 @@ The question and its options, word for word as put to the maintainer:
   `packages/tests/shared-server/integration/postgres/queuebox-reservation-renewal.test.ts`
 - Source: #1203 (its body records the design, the evidence and rulings 1 to 10, quoted here); the
   design was written under #1197 and retired by #1203; readiness plan, item 41 (R28).
+- Amendment, 2026-12-19 (#1213): a renewed claim keeps its work in the commits that fence the
+  claimed row itself. As #1203 built it, a renewal moved the row's `dequeueAudit.startTs`, while the
+  outbound dequeue dispatch (its canonical-fact fence and observed canonical row) and the replay of
+  a retained pending admission (its `pending-admission` fence) still compared the row as first
+  claimed; every commit attempt of a claim held past half the lease conflicted and released the row
+  `RETRY` for a second run. This surfaced as the `rallar-middleware-queue-wake.test.ts` red on
+  `main` (about half of the `Unit tests (2/2)` runs). Those commits now read the claim's row as last
+  renewed at each commit attempt, after any renewal still running has answered
+  (`ALWorkLoop.readClaimEntry(claim)`, by claim identity, which each dispatch's `readClaimedRow`
+  calls). A claim no longer held falls back to the row as first
+  claimed, which the fence refuses once the row has moved (a renewal, a release or another owner's
+  claim); a claim the loop dropped without the row moving still commits, as before #1203. The
+  attempt identity keeps the first reservation's stamp. It restores what this decision ruled, so it
+  took no new ruling. Inbound, the work-row release and the receipt record were checked and do not
+  compare the first-claimed row (#1213's survey).
 
 ### D1118
 
@@ -5534,3 +5549,257 @@ The question and its options, word for word as put to the maintainer:
 - Source: #1204; ruling 17 as T1's design recorded it, at
   [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/95b78b32bf6b284719222d53b9bb00bf4cd1ca83/plans/active/alm-fallback-continuity.md)
   on `main` before #1204 deleted the plan.
+
+### D1121
+
+- Date: 2026-12-19
+- Status: In force
+- Question: What is the live delivery contract?
+- Options: recorded below, selected option first unless the answer supplies a separate ruling.
+- Decision: ALM offers immediate events and paced latest values. After any sender pacing, attempt delivery once end to end. Drop on pressure, return the local result without waiting for a queue, a worker or the network (over RTC after signing, as ruled below) and never infer receipt. Enforce topic permission, bounded capacity, duplicate suppression and expiry. WebSocket unicast and ICE candidates come first. Offers and answers require separate evidence.
+- Reason, as the plan states it: The previous signaling worker could leave a short-lived signal waiting until expiry. Staging has independent value for replaceable streams.
+- Code and tests: `packages/shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts`, `examples/room-live-channel/README.md` (existing boundaries).
+- Source: Maintainer design discussion for the live delivery plan (`plans/active/live-delivery.md`), [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194).
+
+> What should an application be promised when it sends a live message? I recommend one immediate attempt. If the destination or transport can’t accept it now, Rallar reports that outcome and never queues it for later delivery. A successful local write still doesn’t prove receipt.
+>
+> Selected: “One immediate attempt, drop under pressure”
+>
+> Other options: “Allow a short bounded wait for capacity” / “Keep only the latest pending value per stream”
+
+> Rallar’s existing `purpose: 'live'` stages replaceable values such as poses until the next scheduled send. ICE candidates are distinct events. How should apps select immediate delivery?
+>
+> Selected: “Offer two explicit live modes, immediate events and paced latest values”
+>
+> Other options: “Make all live sends immediate and move pacing to applications” / “Keep immediate mode internal to ALM for now”
+
+> Which RTC signals should adopt immediate delivery first? The browser currently retries rejected signaling once after 250 ms because losing an offer can strand negotiation. I recommend ICE candidates first and separate proof of negotiation recovery before moving offers and answers.
+>
+> Selected: “ICE candidates first, then prove offers and answers separately”
+>
+> Other options: “Plan all three together, with explicit negotiation recovery” / “Keep offers and answers on their existing delivery path indefinitely”
+
+> Should the lightweight live path extend all the way from the sending application to the receiving application?
+>
+> Selected: “End-to-end immediate delivery (recommended)”
+>
+> Other options: “Server-side only” / “Server and sender only”
+
+> Which addressing modes should immediate live delivery support?
+>
+> Selected: “Unicast, multicast and room broadcast (recommended)”
+>
+> Other options: “Unicast only” / “Unicast and multicast only”
+
+> What guarantees should immediate live delivery provide?
+>
+> Selected: “No ordering guarantee, with lightweight duplicate protection (recommended)”
+>
+> Other options: “No ordering or duplicate protection” / “Configurable ordering”
+
+> When Rallar receives a live message, how should it invoke application code?
+>
+> Selected: “Invoke immediately without awaiting completion (recommended)”
+>
+> Other options: “Invoke immediately and await completion” / “Dispatch through a separate application execution queue”
+
+> How should Rallar protect itself when applications generate more live traffic than the transport or receiver can handle?
+>
+> Selected: “Bounded capacity at each delivery boundary (recommended)”
+>
+> Other options: “Transport limits only” / “Adaptive capacity management”
+
+> What should the sending application receive when it sends an immediate live message?
+>
+> Selected: “Immediate local result with independent diagnostics (recommended)”
+>
+> Other options: “Fire and forget” / “Optional end-to-end delivery feedback”
+
+> Should immediate live delivery be available over both WebSocket and WebRTC data channels?
+>
+> Selected: “WebSocket and WebRTC (recommended)”
+>
+> Other options: “WebSocket only”
+
+> Who decides whether immediate delivery is allowed?
+>
+> Selected: “Application requests, topic policy authorizes (recommended)”
+>
+> Other options: “Application decides” / “Platform-defined topics only”
+
+> Should paced live delivery reuse the immediate path?
+>
+> Selected: “One lightweight live delivery path with optional sender-side pacing (recommended)”
+>
+> Other options: “Separate delivery implementations”
+
+> Should immediate live messages have a configurable maximum size?
+>
+> Selected: “Configurable limits per transport and topic (recommended)”
+>
+> Other options: “One universal limit of 8 KB” / “Support transparent fragmentation”
+
+> The plan promises that an immediate send returns its result at once, in the same step, on WebSocket and on RTC. But every RTC room send is signed since #1005, so a room member cannot send under another member's name, and signing in the browser cannot be done in the same step (it is asynchronous; all sends today return a promise). What should an immediate send over RTC do? (Asked in a review of the plan, 2026-12-19.)
+>
+> Selected: “Keep signing, result a moment later (Recommended)”
+>
+> Other options: “Unsigned immediate RTC sends” / “Immediate mode on WebSocket only”
+
+### D1122
+
+- Date: 2026-12-19
+- Status: In force
+- Question: When may a replica deliver a live message?
+- Options: recorded below, selected option first unless the answer supplies a separate ruling.
+- Decision: Only with current, scoped, in-memory ownership and permission evidence. PostgreSQL remains authoritative. Propagate changes and reconcile separately. Fence the old owner by acknowledgement or proven safe expiry before activating its successor. Fail closed on uncertainty. This rule concerns the new live path. D860 still governs ordinary local-first replies.
+- Reason, as the plan states it: A stale socket can take a send intended for its successor. A durable read for each signal delays unrelated work behind it.
+- Code and tests: `apps/api-v1/src/runtime/rtc-topology/authorised-ws-connection-registry.ts`, `packages/tests/shared-server/rallar-system/communication/rtc-signaling-cluster-delivery.test.ts` (existing boundaries).
+- Source: Maintainer design discussion for the live delivery plan (`plans/active/live-delivery.md`), [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194).
+
+> During a reconnect, the old replica may still believe it owns the socket. What should Rallar guarantee? I recommend fencing the old owner before activating the new one. That can delay reconnect if the old replica is unreachable, while ordinary live sends stay immediate.
+>
+> Selected: “Fence the old owner before activation and drop while ownership is uncertain”
+>
+> Other options: “Activate immediately and tolerate brief loss or duplicate delivery during handover” / “During handover, publish through the cluster and deduplicate at the recipient”
+
+> How should a replica determine where to send a live message?
+>
+> Selected: “Maintain a distributed in-memory ownership registry (recommended)”
+>
+> Other options: “Broadcast to every replica” / “Directed routing with broadcast on unknown ownership”
+
+> How should replicas keep their ownership registries synchronized?
+>
+> Selected: “Authoritative PostgreSQL state with event-driven updates and reconciliation (recommended)”
+>
+> Other options: “PostgreSQL notifications only” / “Distributed ownership entirely in memory”
+
+> When a browser reconnects to a different replica, how should we ensure the previous replica stops delivering messages?
+>
+> Selected: “Wait for explicit acknowledgement or lease expiry (recommended)”
+>
+> Other options: “Wait for acknowledgement with a short timeout” / “Immediately activate the new generation”
+
+> How should Rallar maintain the information needed to authorize live traffic?
+>
+> Selected: “Maintain an event-driven, in-memory authorization view (recommended)”
+>
+> Other options: “Reuse the existing room membership cache” / “Validate room membership through PostgreSQL for every message”
+
+> How should we enforce room membership and permissions?
+>
+> Selected: “Maintain authorization at both endpoints (recommended)”
+>
+> Other options: “Authorize only when establishing the peer connection” / “Restrict immediate room delivery to WebSocket”
+
+### D1123
+
+- Date: 2026-12-19
+- Status: In force
+- Question: How do Rallar Server replicas communicate?
+- Options: recorded below, selected option first unless the answer supplies a separate ruling.
+- Decision: Use a general Rallar Server transport. Live delivery defaults to direct native Bun WebSockets over mutually authenticated links. The later transport choice narrows the database-free requirement to that path. An explicit live override may select PostgreSQL NOTIFY for remote publication only. No live fallback. Discover replicas through PostgreSQL and reuse existing leases where possible. Heartbeats never transfer ownership.
+- Reason, as the plan states it: Live delivery needs a direct path independent of database scheduling and a way to compare transports without changing application semantics.
+- Code and tests: `apps/api-v1/src/db/create-postgres-live-ws-notice-transport.ts`, `apps/api-v1/src/db/api-v1-database-lifecycle.ts` (existing boundaries).
+- Source: Maintainer design discussion for the live delivery plan (`plans/active/live-delivery.md`), [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194).
+
+> For live messages crossing API replicas, should the plan require a transport independent of PostgreSQL? I recommend making that the target, with PostgreSQL retained for connection ownership and recovery. This adds an inter-replica transport to operate.
+>
+> Selected: “Require a database-free live path across replicas”
+>
+> Other options: “Keep PostgreSQL NOTIFY if it can accept immediately or drop” / “Leave the transport choice open pending a measured comparison”
+
+> How should replicas exchange live events? For the current three replicas I recommend persistent, authenticated links directly between replicas, with a replaceable transport interface. A dedicated broker would add infrastructure but could simplify a larger fleet.
+>
+> Answer: “Agreed. Plan it as a general Rallar Server capability with native Bun WebSockets as the first implementation and live delivery as the first consumer. Make it easy to configure between pg notify and bun-ws.”
+>
+> Options: “Direct links between replicas first” / “Use a dedicated pub/sub broker first” / “Define the contract now and compare transports before choosing”
+
+> Should transport selection apply globally or per capability?
+>
+> Selected: “Global default with capability-specific overrides (recommended)”
+>
+> Other options: “Global configuration” / “Explicit configuration per capability”
+
+> How should replicas find each other when they start?
+>
+> Selected: “Automatic discovery through PostgreSQL (recommended)”
+>
+> Other options: “Static configuration” / “Support both”
+
+> What should happen when `bun-ws` is configured but the connection to another replica is unavailable?
+>
+> Selected: “Drop immediately (recommended)”
+>
+> Other options: “Fall back to PostgreSQL NOTIFY” / “Make fallback configurable per capability”
+
+> How should replicas connect to each other?
+>
+> Selected: “Full mesh with one bidirectional connection per pair (recommended)”
+>
+> Other options: “Two directional connections per pair” / “Central relay”
+
+> We agreed that live delivery should be database-free, while also making it easy to switch between `postgres-notify` and `bun-ws`. How should those requirements coexist?
+>
+> Selected: “Support both transports for immediate live delivery (recommended)”
+>
+> Other options: “Require `bun-ws` for immediate live delivery”
+
+> How should Rallar Server replicas establish trust when connecting through `bun-ws`?
+>
+> Selected: “Mutual TLS (recommended)”
+>
+> Other options: “Shared cluster secret” / “Shared secret initially, mutual TLS later”
+
+> How should Rallar determine whether a direct replica connection is healthy enough to carry live traffic?
+>
+> Selected: “Independent transport heartbeats (recommended)”
+>
+> Other options: “Rely on WebSocket connection state” / “Reuse the PostgreSQL server lease for transport health”
+
+### D1124
+
+- Date: 2026-12-19
+- Status: In force
+- Question: How is the design qualified and adopted?
+- Options: recorded below, selected option first unless the answer supplies a separate ruling.
+- Decision: Keep existing package boundaries. Use bounded counters and optional tracing. Require correctness and measured improvement before direct replacement, with no migration, temporary switch or retained superseded path. Prove progressively through 100 browsers. Absolute latency figures are objectives.
+- Reason, as the plan states it: The plan separates measured performance from correctness and keeps one implementation for each responsibility.
+- Code and tests: `packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-observed-queue.ts`, `tests/playwright/rallar-black-box/full-stack-rtc-signaling-postgres.spec.ts` (existing boundaries).
+- Source: Maintainer design discussion for the live delivery plan (`plans/active/live-delivery.md`), [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194).
+
+> How much instrumentation should the lightweight live path include?
+>
+> Selected: “Always-on lightweight counters with opt-in detailed diagnostics (recommended)”
+>
+> Other options: “Diagnostics disabled by default” / “Full tracing by default”
+
+> How should we introduce the new live delivery architecture?
+>
+> Selected: “Replace the existing implementation immediately”
+>
+> Other options: “Controlled rollout with temporary comparison support (recommended)” / “Retain both delivery implementations permanently”
+
+> What performance targets should the architecture be designed to meet?
+>
+> Selected: “Make architectural and correctness requirements mandatory, with latency targets treated as initial performance objectives until measured.”
+>
+> Other options: “Adopt these targets as mandatory acceptance criteria.” / “Define different targets.”
+
+> At what scale should we consider the new architecture proven?
+>
+> Selected: “Progressive qualification through 100 agents (recommended)”
+>
+> Other options: “75 agents” / “Design for larger scale immediately”
+
+> Is immediate live delivery part of what ALM 1.0 must contain, or does it come after 1.0? The readiness plan's “scope” exit criterion is marked met today, with immediate mode not in it. (Asked in a review of the plan, 2026-12-19.)
+>
+> Selected: “After 1.0, own track (Recommended)”
+>
+> Other options: “Part of 1.0” / “Only the signaling fix is 1.0”
+
+> Where should the new capabilities live in the codebase?
+>
+> Answer: “Use existing Rallar separation of concerns. Use existing Rallar libraries. Do not duplicate implementations. Do not retain legacy. Do not migrate, clean cut off. Keep repo consistent. Delete unused code. Follow repo code guidelines.”
+>
+> Options: “Adopt this separation within the existing Rallar packages.” / “Introduce a separate reusable replica networking package.” / “Keep replica networking inside `apps/api-v1` initially.”

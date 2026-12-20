@@ -23,8 +23,7 @@ async function settle(
 ) {
     return await settleALOutboundClaim({
         attempt,
-        observed: { evidence: undefined, work: { effectId: 'effect-1', payloadKind: 'send-prepared' }, heldSend: undefined },
-        claim: CLAIM,
+        observed: { claim: CLAIM, evidence: undefined, work: { effectId: 'effect-1', payloadKind: 'send-prepared' }, heldSend: undefined },
         claimRun: { expedited: true, run: 2 },
         batchIndex: 0,
         capture: undefined,
