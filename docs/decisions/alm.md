@@ -1175,5 +1175,6 @@ sentence, or the question); its status.
 - [D1122](alm/d962-onwards.md#d1122): WebSocket ownership and authorization outside live delivery. Status: In force.
 - [D1123](alm/d962-onwards.md#d1123): Replica transport selection and trust. Status: In force.
 - [D1124](alm/d962-onwards.md#d1124): Live delivery qualification and clean replacement. Status: In force.
-- [D1125](alm/d962-onwards.md#d1125): Should a repair resend skip the two work batches it waits through on the sending page, by moving a repair's own rows to the front and making the duplicate second control cheap? Status: In force; the duplicate-control clause is dropped (ruled 2026-12-20).
+- [D1125](alm/d962-onwards.md#d1125): Should a repair resend skip the two work batches it waits through on the sending page, by moving a repair's own rows to the front and making the duplicate second control cheap? Status: In force; the duplicate-control clause is dropped (ruled 2026-12-20); amended by D1128.
 - [D1126](alm/d962-onwards.md#d1126): Should an ordered recipient a relay's layout places late get gap repair under a `hop` or `subtree` receipt, which hops may an RTC copy resent during a layout overlap leave unvisited, and should a relay pass a `receiver` or `leader` resend on to a recipient a newer layout places below it? Status: In force.
+- [D1128](alm/d962-onwards.md#d1128): After an outage, should the sender resend an ordered conversation's held backlog oldest first, so a receiver does not give up a gap the sender was about to fill? Status: In force.

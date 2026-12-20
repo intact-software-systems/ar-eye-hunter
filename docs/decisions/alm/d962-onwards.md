@@ -6145,7 +6145,8 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Other entries: amends D733 (its `expedite()` was built for parked controls, ruling 21, and was
   declined for the inbound hand-on because it grows a batch past its page; this widens it to a
   gap or repair request's repair hint and the repair sends that hint's run commits, on the
-  outbound lane). Leaves D947, D707 and `al-work-loop.ts` unchanged.
+  outbound lane). Leaves D947, D707 and `al-work-loop.ts` unchanged. Amended by D1128: the
+  predecessor gate's successor rows are named through the same bound.
 - Governing statement, the maintainer in person on 2026-12-20 (relayed by the analysis session),
   about the summary that "the sender must get the repair there in under" the receiver's 7 to
   10.5 s wait: "This is not something any application or framework can promise: "the message
@@ -6194,7 +6195,10 @@ option texts were the drafted options with their costs. The shortened wording sh
 - The batch bound, rebuilt in #1211 after hosted run 50599100565: one per-batch count in
   `ALOutboundRepairExpedite` counts every row the lane names to its running batch: a hint, a hint's
   sends (in that hint's place) and a pending control's replays (`expeditePendingControl` now goes
-  through `expediteRow`); another caller is counted the same way. A selection opens one place and
+  through `expediteRow`); another caller is counted the same way. Since D1128 that includes the
+  ordered-track successor: a completed ordered first send names its successor's pending, due first
+  sends through `expediteRow(id, 1)`, in the same places and under the same provisional rule; the
+  predecessor gate's hold names nothing. A selection opens one place and
   each ordinary claim but the last one more. Provisional, awaiting ruling: once the batch's last
   selected claim began, nothing more is named, and held rows go to the next selection's places,
   oldest first. As first built, up to a page of hints was named past the selection and
@@ -6550,3 +6554,97 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/tests/shared/multicast/rtc-relay-late-placed-child-hop-gap-repair.test.ts`,
   `docs/rallar-alm-limits.md`
 - Source: #1210.
+
+### D1128
+
+- Date: 2026-12-20
+- Status: In force
+- Other entries: amends D1125 (its one batch bound also counts the ordered-track successor rows
+  this names). Builds on #1211's `ALOutboundRepairExpedite`; leaves `al-work-loop.ts`, the queue's
+  claim order and every store unchanged. D1125's governing statement holds here too: every time in
+  this entry is a measurement, not a promise.
+- Question, as shown to the maintainer on 2026-12-20 (a question card, relayed by the analysis
+  session): "#1195's failed hosted cell is a real loss case. After a short RTC outage a sender
+  resends its backlog out of order, 16 at a time with pauses. A #1195 receiver sees a later
+  message while an earlier one is still in the sender's backlog, waits 7 to 10.5 s, gives up, then
+  refuses the earlier messages as stale when they arrive. Hosted: 12 of 66 delivered, 54 refused.
+  Locally under a 6x CPU throttle the branch fails 5 of 5 and main passes 5 of 5 (main never gives
+  up; it can wait forever instead). What should we do?"
+- Options shown: "Fix the sender first (Recommended)": "After an outage the sender resends a
+  conversation's backlog oldest first. Built test-first as its own change, coordinated with #1211
+  which owns that code. #1195 stays in draft until it lands, then its cell must pass under the 6x
+  throttle. #1195 and #1212 land later; no known loss case ships."; "Land #1195 now, fix sender
+  next"; "State the limit, no sender fix"; "Shrink the test burst".
+- Answer: "Fix the sender first (Recommended)". The maintainer chose it themselves.
+- Evidence: claims are taken in due order, not by sequence (`al-work-queue-port.ts` to
+  `resource-inbox-claim-order.ts`); each held attempt sets its own row's due time to its settle time
+  plus 50 ms, and a drain claims a page of 16. The red test
+  `al-outbound-held-backlog-order.test.ts` (64 sends on one ordering key, held 1 s as RTC
+  `not-ready`, then released) failed 5 of 5 on `main` 84b353ee88: `[4, 5, 6, 55, 7, 56, …]`.
+- Decision (as built), `lane/al-outbound-predecessor-gate.ts` (`ALOutboundPredecessorGate`),
+  called from `lane/al-outbound-store-lane.ts`:
+  - Hold. A first send (attempt identity `initial`, not a past-end forward) of an ordered message
+    is not attempted while, for any of its recipients, the nearest lower message's first send to
+    that recipient is still pending. The gate reads the track down from N−1 with existing reads
+    (`readOrderingPredecessor`, the stored row's `sendEffectIds`, `readWork`, `readWorkSnapshot`,
+    `readSendGuards`); each lower message removes the recipients it serves, and the walk stops at
+    an empty set, a message serving everyone, or a sequence with no index row. Pending means the
+    send row is new, retrying or reserved, it did not settle `completed` earlier in the running
+    batch (an in-memory set the lane clears at each selection: a batch releases its claims only as
+    it ends), its message has not ended, and its send guards still read `current`. A predecessor
+    that is settled, expired (its index row expires with it), superseded, cancelled or never
+    admitted holds nothing, so a track cannot wedge behind a row that will never be sent. A held
+    send answers `not-ready` (its attempt is refunded) due again `AL_SUBMISSION_NOT_READY_RETRY_MS`
+    (50 ms) later, capped at its expiry: no faster than a not-ready carrier runs the same row today,
+    so it never spins. The hold names nothing.
+  - Successor. When an ordered first send's claim completes, the gate names its successor N+1's
+    pending, due first sends through `ALOutboundRepairExpedite.expediteRow(id, 1)`, so a backlog
+    drains from its lowest pending send upwards inside the running batch. They take places in
+    D1125's one bound, with no second counter, and so depend on its provisional selection-close
+    rule: a successor named after the batch's last selected claim began goes to the next
+    selection.
+  - Repairs, retransmits, first-hop resends and unordered sends pass ungated.
+  - No stored row, index, schema or write changes; nothing outside AppInbox.
+- Rejected:
+  - Seq-aware queue claim order: a seq column and index on every store, an IndexedDB version bump,
+    and a break of the generic due-order claim contract for every other queue user.
+  - Claiming a track's whole due backlog at once: breaks the page bound and fairness across tracks.
+  - Track-monotone retry times: ties fall to IndexedDB key order and memory insertion order.
+  - The work loop's `claimSuccessor`: `claimSuccessors` (`al-work-loop.ts`) claims none once the
+    batch holds a page, and a backlog's selection already is one; it would need a loop change.
+  - The hold naming its own predecessor N−1: each named N−1 is itself held, so every place moved
+    the chain down one link; modelled 21 batches against 6 (table below).
+  - Checking N−1 only: a red test showed m-3 to b sent while m-1 to b was pending behind an m-2 to c.
+- Measurements. Unit, the red test's shape; modelled-clock figures (1 ms per claim, +50 ms per
+  batch with no attempt), not wall time:
+
+  | Variant                                      | Batches | Claims | Release to last send | Order  |
+  | -------------------------------------------- | ------- | ------ | -------------------- | ------ |
+  | `main` (no gate)                             | 5       | 64     | 64 ms                | broken |
+  | hold only, no successor                      | 6       | 96     | 196 ms               | kept   |
+  | hold naming N−1, plus successor              | 21      | 392    | 792 ms               | kept   |
+  | as built: hold, plus successor               | 6       | 96     | 196 ms               | kept   |
+  | as built, selection-close rule off (scratch) | 6       | 96     | 196 ms               | kept   |
+
+  In this shape the successor adds nothing over the hold alone; its test shows it helping when the
+  successor is due but outside the selection. Without the in-batch completed set the red test sent
+  29 of 64 within its 64 batches.
+- Lane, first build (the hold naming N−1, no successor) on #1195's head 34d0a547d4, cell
+  `buffered-track-drains` over rtc: unthrottled, all 66 delivered in order with no track break,
+  release to last arrival 7.9 to 10.8 s, 5 of 5 failed; at 6x, 2 and 4 of 66 delivered in two
+  runs. The receiver's control-admission turns inside drains fell to 0: oldest first did remove the
+  NACK turns, and the drains then completed 0 or 1 sends each.
+- Conflict with the cell, pending a maintainer question (raised through the coordinator on
+  2026-12-20, not yet answered): over rtc the cell holds seq 2 with a submission-stage `not-ready`
+  fault, so seq 2's row stays pending and the gate holds seq 3 to 66 behind it. The receiver then
+  never buffers: 0 inbound drains with `promoted` above 0 in every gate run (gate-u-1: 0 of 78), so
+  the cell's `promoted-release` step fails even when all 66 arrive in order. The cell was ruled
+  "Leave the test as it is" and "keep 64"; it is not changed here. A post-submission fault
+  (`drop`, `delayMs`, seeded loss, jitter) still reorders on the wire after the gate.
+- Code and tests: `packages/shared/alm/outbound/lane/al-outbound-predecessor-gate.ts`,
+  `packages/shared/alm/outbound/lane/al-outbound-store-lane.ts`,
+  `packages/shared/alm/outbound/to-al-outbound-effect-id.ts` (`AL_OUTBOUND_INITIAL_ATTEMPT_IDENTITY`,
+  `isALOutboundAttemptSend`); tests
+  `packages/tests/shared/alm/outbound/al-outbound-held-backlog-order.test.ts` and
+  `packages/tests/shared/alm/outbound/al-outbound-predecessor-gate.test.ts`.
+- Source: #1214.

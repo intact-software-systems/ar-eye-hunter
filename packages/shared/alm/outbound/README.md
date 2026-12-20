@@ -720,8 +720,8 @@ A repair goes to the front of the running batch (D1125, `repair-expedite/al-outb
 or `al.control.repair.v3` whose admission (on arrival, or a parked control's replay) commits and writes its request's
 `repair-hint` row names that row to `expedite()` for one run, and a gap or repair request's hint's run names the send
 rows of the repair dispatches it committed, so the hint and its sends run before the batch's next claim instead of one
-batch each later. Nothing else is named: an ack-timeout hint's retry and a relay forward's re-send wait for their place
-as any committed row does. A hint row is named only by the commit that wrote it: a request's second control (a
+batch each later. Besides these, only the ordered-track successor below is named (D1128): an ack-timeout hint's retry
+and a relay forward's re-send wait for their place as any committed row does. A hint row is named only by the commit that wrote it: a request's second control (a
 receiver sends a gap NACK and an `al.control.repair.v3` per request, and both raise the same hint) runs its authority
 read and full admission, its recipient proof included, as every control does (D707), commits its own control history
 entry, finds the hint row its request already holds, and names nothing. Each ordinary claim, one the batch selected
@@ -735,6 +735,17 @@ behind the rows of at most one place, one hint row and every send row its run co
 send row that hint's run committed (one per prepared copy of each message of its page), beside the turns that already
 run first. A hint named after a batch started but before its selection ran is claimed ahead of that batch's first
 claim, which can then wait behind two hints.
+
+An ordered track's backlog leaves oldest first (D1128, [`ALOutboundPredecessorGate`](./lane/al-outbound-predecessor-gate.ts)).
+A first send of an ordered message is not attempted while, for any of its recipients, the nearest lower message's
+first send to that recipient is still pending: new, retrying or reserved, not completed by the running batch's own
+claims, its message not ended and its send guards still `current`. The gate walks the track down from the sequence below
+with the existing reads, each lower message removing the recipients it serves. A held send answers `not-ready`, which
+refunds its attempt, and is due again 50 ms later (`AL_SUBMISSION_NOT_READY_RETRY_MS`), capped at its expiry; the hold
+names nothing. When an ordered first send's claim completes, the gate names its successor's pending, due first sends
+through `ALOutboundRepairExpedite.expediteRow(id, 1)`, so they take places in the same one bound as a repair's rows.
+Repairs, retransmits, first-hop resends and unordered sends are never held. A predecessor that settled, expired, was
+superseded or cancelled, or was never admitted holds nothing.
 
 The parked row's key (`toALOutboundPendingControlId`: sender, control id and type) holds one control. A repeat of the
 parked control, compared without its per-copy transport fields, waits on it, `pending-control`, writing nothing; a
