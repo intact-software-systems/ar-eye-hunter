@@ -64,5 +64,8 @@ describe('advanceSettlingReceiptSignatures', () => {
         signAgain();
 
         await expect(advanceSettlingReceiptSignatures(signatures, RECEIPT_SIGNATURE_STEP_MS, RECEIPT_SIGNATURE_STEP_MS)).rejects.toThrow('still pending');
+        // The chain stops with the test, so no signature outlives it.
+        remaining = 0;
+        await signatures.settle();
     });
 });
