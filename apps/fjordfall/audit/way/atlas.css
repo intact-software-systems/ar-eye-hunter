@@ -1,0 +1,42 @@
+:root { color-scheme: dark; font: 16px/1.45 system-ui, sans-serif; color: #e9f3fa; background:#0b1925; }
+* { box-sizing: border-box; }
+body, h1, h2, p { margin: 0; }
+main { max-width: 1580px; margin: auto; padding: clamp(12px, 3vw, 42px); }
+header, nav { display:flex; justify-content:space-between; gap:16px; align-items:center; flex-wrap:wrap; }
+header p { max-width:48ch; color:#c1d1df; }
+h1 { font-size:clamp(1.9rem,4vw,3rem); letter-spacing:-.04em; }
+.eyebrow, label, th { font-weight:650; font-size:.85rem; color:#9de9d2; }
+form { display:flex; flex-wrap:wrap; align-items:end; gap:10px; margin-block:24px 12px; }
+label { display:grid; gap:5px; flex:1 1 128px; min-width:0; }
+label:first-child { flex:2 1 240px; }
+input, select, button {
+    min-height:44px; min-width:0; font:inherit; font-size:.95rem; padding:6px 10px;
+    color:inherit; background:#152e42; border:1px solid #42627a; border-radius:8px;
+}
+input, select { color:white; }
+button, select { cursor:pointer; }
+button:hover, tr:has([aria-pressed=true]) { background:#205069; }
+button[aria-pressed=true], #follow:enabled { background:#93efd0; color:#0b1925; font-weight:700; }
+button:disabled { background:#142431; color:#9aaab6; cursor:default; }
+:focus-visible { outline:3px solid #ffc65c; outline-offset:2px; }
+#count, footer { color:#b1c7d7; font-size:.93rem; padding:8px 0; }
+.workspace { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:18px; align-items:start; }
+section, article { border:1px solid #294459; border-radius:14px; background:#102435; }
+section { overflow:auto; max-height:70dvh; }
+table { border-collapse:collapse; width:100%; text-align:left; font-size:.91rem; }
+th { position:sticky; top:0; background:#172e42; z-index:1; white-space:nowrap; }
+td, th { padding:10px; border-bottom:1px solid #2d4658; overflow-wrap:anywhere; }
+td button { width:100%; }
+article { padding:16px; }
+article > * + * { margin-top:12px; }
+#screens { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+#screens a { color:#b6d5eb; font-size:.9rem; }
+img { display:block; width:100%; max-height:45dvh; object-fit:contain; margin-top:6px; }
+#exit { color:#ffe0a0; }
+@media (max-width:860px) {
+    .workspace { grid-template-columns:minmax(0,1fr); }
+    section { max-height:34dvh; }
+    td, th { padding:6px 3px; font-size:.8rem; }
+    td button { padding:4px; font-size:.82rem; }
+    label:first-child { flex-basis:100%; }
+}

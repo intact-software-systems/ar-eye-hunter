@@ -41,3 +41,11 @@ Use the production Vite build of the [plan revision](https://github.com/intact-s
 For the scripted route, tap the named control on each screen. Record a scroll requirement when the target centre cannot be hit before tapping. Keep screenshots and a list of current controls after each action. Count a return only after checking the destination and what survived. For the interrupted route, the ten taps include two Home and Continue pairs. Rotation and reload count separately. This is a visual baseline. A short sampling delay cannot establish a durable save.
 
 Keep a fresh, empty world, an unfinished drawing, a placed swimmer and a returning copy in separate browser contexts. Use a populated pair of creations for retrieval and an occupied vehicle for exit testing. Never use a real account or personal work. Preserve the starting fixture and replay changes on a copy.
+
+## Navigation Atlas
+
+From the repository root run `node_modules/.bin/vite apps/fjordfall/audit/way --host 127.0.0.1` and open the local URL it prints. The [review page](index.html) is separate from the game. It loads local evidence without a player account. GitHub displays its source. The linked reports above are the readable alternative.
+
+The initial map has 44 entries. Choose Phone or iPad and filter by the starting mode, screen, saved state, priority or evidence. Select the tap in a row to compare the two frames. **Follow destination** lists recorded choices from that state. **Previous view** retraces the reviewer's selections. Reset clears the filters. Full-size images open separately. The map describes the baseline even after a correction ships.
+
+Each row describes a specific route or a labelled sequence of taps. Movement type, selection and origin matter. A bird and a lone flying trout have different destinations even when both are in flight. An inactive Follow button means there is no next entry for that device in this sample. It does not establish a dead end in the game. Check indicates an open question or a state that needs more evidence. Clear applies only to the demonstrated step. Compare [the wider inventory](inventory.md) before treating a route as fully covered.

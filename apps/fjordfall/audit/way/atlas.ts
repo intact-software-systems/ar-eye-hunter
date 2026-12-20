@@ -1,0 +1,124 @@
+import {
+    routes,
+    type Route
+} from './routes.ts';
+
+const filters = document.querySelector('form')!;
+const search = document.querySelector('input')!;
+const from = document.querySelector<HTMLSelectElement>('[name=from]')!;
+const device = document.querySelector<HTMLSelectElement>('[name=device]')!;
+const rows = document.querySelector('tbody')!;
+const detail = document.querySelector('article')!;
+const follow = document.querySelector<HTMLButtonElement>('#follow')!;
+const previous = document.querySelector<HTMLButtonElement>('#previous')!;
+const history: { route: Route; values: string[]; query: string; }[] = [];
+const fields = ['from', 'mode', 'priority', 'evidence', 'work'] as const;
+const selectors = fields.map((field) => {
+    const control = document.querySelector<HTMLSelectElement>('[name=' + field + ']')!;
+    const options = new Set(routes.map((route) => route[field]));
+    for (const option of [...options].sort()) {
+        control.add(new Option(option, option));
+    }
+    return { field, control };
+});
+let selected: Route | undefined;
+
+function matches(route: Route) {
+    const query = search.value.trim().toLowerCase();
+    return (!route.device || route.device === device.value) &&
+        selectors.every(({ field, control }) => !control.value || route[field] === control.value) &&
+        [route.from, route.action, route.to, route.note, route.exit].join(' ').toLowerCase().includes(query);
+}
+
+function frame(title: string, path: string, screen: string) {
+    const link = document.createElement('a');
+    link.href = path.replace('{size}', device.value === 'Phone' ? '390' : '820');
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.textContent = title + ' (new tab)';
+    const image = new Image();
+    image.src = link.href;
+    image.alt = title + ' · ' + screen;
+    link.append(image);
+    return link;
+}
+
+function show(route: Route) {
+    selected = route;
+    detail.hidden = false;
+    document.querySelector('#context')!.textContent = [route.evidence, route.work, route.priority].join(' · ');
+    document.querySelector('h2')!.textContent = route.from + ' → ' + route.to;
+    document.querySelector('#note')!.textContent = route.action + ' — ' + route.note;
+    document.querySelector('#exit')!.textContent = route.exit;
+    const screens = document.querySelector('#screens')!;
+    screens.replaceChildren();
+    if (route.images) {
+        screens.append(frame('Before', route.images[0], route.from), frame('After', route.images[1], route.to));
+    }
+    follow.disabled = !routes.some((next) => next.from === route.to && (!next.device || next.device === device.value));
+}
+
+function render(prefer?: Route) {
+    const results = routes.filter(matches);
+    rows.replaceChildren();
+    previous.disabled = history.length === 0;
+    selected = prefer && results.includes(prefer) ? prefer : results[0];
+    document.querySelector('#count')!.textContent = results.length
+        ? results.length + (results.length === 1 ? ' route · ' : ' routes · ') + device.value
+        : 'No matching routes.';
+    if (selected) {
+        show(selected);
+    }
+    else {
+        detail.hidden = true;
+        document.querySelector('#screens')!.replaceChildren();
+    }
+    for (const route of results) {
+        const row = rows.insertRow();
+        row.insertCell().textContent = route.from;
+        const button = document.createElement('button');
+        button.textContent = route.action;
+        button.setAttribute('aria-pressed', String(route === selected));
+        button.onclick = () => {
+            rows.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed', 'false');
+            button.setAttribute('aria-pressed', 'true');
+            show(route);
+            document.querySelector('h2')!.focus();
+        };
+        row.insertCell().append(button);
+        row.insertCell().textContent = route.to;
+        row.insertCell().textContent = route.priority;
+    }
+}
+
+follow.onclick = () => {
+    if (!selected) {
+        return;
+    }
+    history.push({ route: selected, query: search.value, values: selectors.map(({ control }) => control.value) });
+    search.value = '';
+    for (const { control } of selectors) {
+        control.value = '';
+    }
+    from.value = selected.to;
+    render();
+};
+previous.onclick = () => {
+    const step = history.pop();
+    if (step) {
+        search.value = step.query;
+        selectors.forEach(({ control }, index) => control.value = step.values[index]);
+        render(step.route);
+    }
+};
+filters.oninput = () => {
+    history.length = 0;
+    render();
+};
+filters.onsubmit = (event) => event.preventDefault();
+filters.onreset = () => {
+    history.length = 0;
+    // The browser restores the form defaults after dispatching reset.
+    requestAnimationFrame(() => render());
+};
+render();
