@@ -21,6 +21,7 @@ import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publica
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
 import { UNAVAILABLE_PUBLICATION_CRYPTO } from '../../shared/signature/publication-crypto-fixtures.ts';
 import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
+import { QUIET_PAGE_RELOAD } from '../page-reload/page-reload-fixtures.ts';
 import { readAuthSessionContractMocks, resetAuthSessionContractMocks } from '../session/browser-auth-session-contract-fixture.ts';
 import { createDefaultBrowserServerClockFixture } from './browser-server-clock-fixture.ts';
 
@@ -169,7 +170,7 @@ describe('immutable RTC capture on browser connections', () => {
             configurations.push(options.rtcCaptureConfiguration);
             return configurations.length === 1 ? firstUp.promise : secondUp.promise;
         });
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         const configuration = { mode: 'off' as const, origin: 'step' as const };
         const options = {
             rtcCaptureConfiguration: configuration,
@@ -232,7 +233,7 @@ describe('immutable RTC capture on browser connections', () => {
         const failure = new Error('channel unavailable');
         let failSetup = true;
         const openSessionChannel = vi.fn<BrowserTransportRuntime.Input['openSessionChannelPort']>().mockReturnValue(undefined);
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel, pageReload: QUIET_PAGE_RELOAD });
         openSessionChannel.mockImplementation(() => {
             if (failSetup) {
                 throw failure;
@@ -287,7 +288,7 @@ describe('immutable RTC capture on browser connections', () => {
         let reentered: Promise<BrowserTransportRuntime.Connection> | undefined;
         let entered = false;
         const openSessionChannel = vi.fn<BrowserTransportRuntime.Input['openSessionChannelPort']>().mockReturnValue(undefined);
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel, pageReload: QUIET_PAGE_RELOAD });
         openSessionChannel.mockImplementation(() => {
             if (!entered) {
                 entered = true;
@@ -336,7 +337,7 @@ describe('immutable RTC capture on browser connections', () => {
         let reentered: Promise<BrowserTransportRuntime.Connection> | undefined;
         let entered = false;
         const openSessionChannel = vi.fn<BrowserTransportRuntime.Input['openSessionChannelPort']>().mockReturnValue(undefined);
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel, pageReload: QUIET_PAGE_RELOAD });
         openSessionChannel.mockImplementation(() => {
             if (!entered) {
                 entered = true;
@@ -383,7 +384,7 @@ describe('immutable RTC capture on browser connections', () => {
         let reentered: Promise<BrowserTransportRuntime.Connection> | undefined;
         let entered = false;
         const openSessionChannel = vi.fn<BrowserTransportRuntime.Input['openSessionChannelPort']>().mockReturnValue(undefined);
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel, pageReload: QUIET_PAGE_RELOAD });
         onTestFinished(() => transport.shutdown());
         const lifecycle = createRallarLifecycleCoordinator();
         const attachments: ApiMiddleware[] = [];
@@ -455,7 +456,7 @@ describe('immutable RTC capture on browser connections', () => {
         let reentered: Promise<BrowserTransportRuntime.Connection> | undefined;
         let entered = false;
         const openSessionChannel = vi.fn<BrowserTransportRuntime.Input['openSessionChannelPort']>().mockReturnValue(undefined);
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel, pageReload: QUIET_PAGE_RELOAD });
         openSessionChannel.mockImplementation(() => {
             if (!entered) {
                 entered = true;
@@ -500,7 +501,7 @@ describe('immutable RTC capture on browser connections', () => {
         let replacement: Promise<BrowserTransportRuntime.Connection> | undefined;
         let entered = false;
         const openSessionChannel = vi.fn<BrowserTransportRuntime.Input['openSessionChannelPort']>().mockReturnValue(undefined);
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel, pageReload: QUIET_PAGE_RELOAD });
         openSessionChannel.mockImplementation(() => {
             if (!entered) {
                 entered = true;
@@ -536,7 +537,7 @@ describe('immutable RTC capture on browser connections', () => {
         let reentered: Promise<BrowserTransportRuntime.Connection> | undefined;
         let entered = false;
         const openSessionChannel = vi.fn<BrowserTransportRuntime.Input['openSessionChannelPort']>().mockReturnValue(undefined);
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel, pageReload: QUIET_PAGE_RELOAD });
         onTestFinished(() => transport.shutdown());
         const lifecycle = createRallarLifecycleCoordinator();
         const phases: string[] = [];

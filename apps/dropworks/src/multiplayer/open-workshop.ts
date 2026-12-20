@@ -1,5 +1,6 @@
 import { renderSVG } from 'uqr';
 
+import type { PageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
@@ -19,6 +20,8 @@ export interface OpenWorkshopInput {
     readonly localOnly: boolean;
     /** The page's lifetime: its end leaves the room. */
     readonly signal: AbortSignal;
+    /** The page's one reload at a safe point, subscribed before the seat connects. */
+    readonly pageReload: PageReloadAtSafePoint;
 }
 
 /**
@@ -32,14 +35,20 @@ export async function openWorkshop(input: OpenWorkshopInput): Promise<Either<Wor
     return await entered.fold(
         (refusal) => Promise.resolve(Either.ofLeft<WorkshopAdmission.Refusal, null>(refusal)),
         async (admission) => {
-            await startWorkshop(admission, input, !invitation.has('room'));
+            await startWorkshop({ ...input, admission, creating: !invitation.has('room') });
             return Either.ofRight<WorkshopAdmission.Refusal, null>(null);
         }
     );
 }
 
-async function startWorkshop(admission: WorkshopAdmission, input: OpenWorkshopInput, creating: boolean): Promise<void> {
-    const { board, localOnly, signal } = input;
+interface StartWorkshopInput extends OpenWorkshopInput {
+    readonly admission: WorkshopAdmission;
+    /** This seat opens the room, so it offers its invitation at once. */
+    readonly creating: boolean;
+}
+
+async function startWorkshop(input: StartWorkshopInput): Promise<void> {
+    const { admission, board, localOnly, signal, pageReload, creating } = input;
     const { session, own, principalId, rallar } = admission;
     board.player.pause();
     const drafts = await WorkshopDraft.open(rallar.data, session.roomRef);
@@ -53,7 +62,7 @@ async function startWorkshop(admission: WorkshopAdmission, input: OpenWorkshopIn
             openTimeoutMs: 0
         })
     });
-    const view = new WorkshopView({ board, localOnly });
+    const view = new WorkshopView({ board, localOnly, pageReload });
     const connection = new WorkshopConnection({
         session,
         own,

@@ -24,6 +24,7 @@ import { NO_DECLARATIONS } from '../../shared/api/ws-topic-policy/ws-topic-polic
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
 import { UNAVAILABLE_PUBLICATION_CRYPTO } from '../../shared/signature/publication-crypto-fixtures.ts';
+import { QUIET_PAGE_RELOAD } from '../page-reload/page-reload-fixtures.ts';
 
 const apiConfiguration: ApiConfigResponse = {
     apiBaseUrl: 'https://first.test',
@@ -63,7 +64,7 @@ beforeEach(() => {
     });
     writeSession(session);
     configureApiClient({ apiBaseUrl: 'https://first.test' });
-    runtime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+    runtime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
     requests.length = 0;
     serverNowEpochMs = () => Date.now();
     iceResponse = async () => Response.json({ iceServers: [], expiresAtEpochMs: 20_000 });
@@ -307,7 +308,7 @@ async function readResponse(url: RequestInfo | URL, init?: RequestInit): Promise
         return configResponse(new URL(String(url)));
     }
     if (String(url).endsWith('/api/time')) {
-        return Response.json({ serverPeerId: 'ice-fixture-server', serverNowEpochMs: serverNowEpochMs() });
+        return Response.json({ serverPeerId: 'ice-fixture-server', serverNowEpochMs: serverNowEpochMs(), build: null });
     }
     if (String(url).endsWith('/api/webrtc/ice')) {
         return iceResponse();

@@ -303,7 +303,7 @@ async function readResponse(url: RequestInfo | URL, init?: RequestInit): Promise
         return configResponse(new URL(String(url)));
     }
     if (String(url).endsWith('/api/time')) {
-        return Response.json({ serverPeerId: 'ice-fixture-server', serverNowEpochMs: Date.now() });
+        return Response.json({ serverPeerId: 'ice-fixture-server', serverNowEpochMs: Date.now(), build: null });
     }
     if (String(url).endsWith('/api/webrtc/ice')) {
         return iceResponse();

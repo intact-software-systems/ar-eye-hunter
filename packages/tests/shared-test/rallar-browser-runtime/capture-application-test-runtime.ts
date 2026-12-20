@@ -87,7 +87,7 @@ export function installCaptureApplicationTestEnvironment(): void {
             if (url !== `${CAPTURE_APPLICATION_API_CONFIG.apiBaseUrl}/api/time`) {
                 throw new Error(`Unexpected capture application request: ${url}`);
             }
-            return Response.json({ serverPeerId: CAPTURE_APPLICATION_API_CONFIG.serverPeerId, serverNowEpochMs: Date.now() });
+            return Response.json({ serverPeerId: CAPTURE_APPLICATION_API_CONFIG.serverPeerId, serverNowEpochMs: Date.now(), build: null });
         });
         vi.spyOn(connectionHttp, 'readApiConfig').mockResolvedValue(CAPTURE_APPLICATION_API_CONFIG);
         vi.spyOn(connectionHttp, 'readIceCandidates').mockResolvedValue({ iceServers: [], expiresAtEpochMs: Date.now() + 60_000 });

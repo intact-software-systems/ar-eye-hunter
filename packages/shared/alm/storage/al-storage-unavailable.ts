@@ -5,15 +5,17 @@ export const AL_STORAGE_UNAVAILABLE_CAUSES = [
     'closed',
     'evicted',
     'transaction-failed',
-    'checkpoint-lag'
+    'checkpoint-lag',
+    'superseded'
 ] as const;
 
 /**
  * Why a browser ALM store cannot persist: IndexedDB is absent (`missing`), its open request failed
  * (`open-failed`), a write hit the quota (`quota`), a `versionchange` closed the connection (`closed`),
  * the database vanished under the document (`evicted`), a transaction failed for another reason
- * (`transaction-failed`), or a checkpoint store's oldest unsaved change outlived its recovery-lag bound
- * (`checkpoint-lag`).
+ * (`transaction-failed`), a checkpoint store's oldest unsaved change outlived its recovery-lag bound
+ * (`checkpoint-lag`), or another build reclaimed the database under a document that opened it before, which then
+ * refuses it until it reloads (`superseded`).
  */
 export type ALStorageUnavailableCause = typeof AL_STORAGE_UNAVAILABLE_CAUSES[number];
 

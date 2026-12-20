@@ -52,7 +52,7 @@ async function interruptedResponse(): Promise<Response> {
 function delayedClockResponse(delayMs: number): () => Promise<Response> {
     return async () => {
         await new Promise((resolve) => setTimeout(resolve, delayMs));
-        return Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now() });
+        return Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now(), build: null });
     };
 }
 
@@ -62,7 +62,8 @@ async function readClockConnection(signal: AbortSignal): Promise<string> {
         serverPeerId: 'server',
         readSocket: () => undefined,
         signal,
-        renewalDiagnostics: () => {}
+        renewalDiagnostics: () => {},
+        serverBuildSink: () => {}
     });
     await session.close();
     return 'connection-2';
@@ -365,7 +366,7 @@ describe('scheduled-session browser ownership', () => {
     it.each([
         { failure: 'HTTP 401', response: new Response(null, { status: 401 }) },
         { failure: 'invalid JSON', response: new Response('{') },
-        { failure: 'wrong peer', response: Response.json({ serverPeerId: 'another', serverNowEpochMs: 10_000 }) }
+        { failure: 'wrong peer', response: Response.json({ serverPeerId: 'another', serverNowEpochMs: 10_000, build: null }) }
     ])('keeps the account but stops preview retries on a public clock refusal ($failure)', async ({ response }) => {
         vi.useFakeTimers();
         const test = new ScheduleBrowserFixture();

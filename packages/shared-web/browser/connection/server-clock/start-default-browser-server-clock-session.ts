@@ -13,6 +13,7 @@ export interface StartDefaultBrowserServerClockSessionInput {
     readonly readSocket: ReadSocketClockSampleInput['readSocket'];
     readonly signal: AbortSignal | undefined;
     readonly renewalDiagnostics: BrowserServerClockSession.RenewalFailureSink;
+    readonly serverBuildSink: BrowserServerClock.ServerBuildSink;
 }
 
 /** A connection is usable only within these explicit clock-rate and monotonic precision assumptions. */
@@ -62,7 +63,8 @@ function createDefaultBrowserServerClockSession(
         expectedServerPeerId: input.serverPeerId
     }, {
         fetch: globalThis.fetch.bind(globalThis),
-        nowMonotonicMs: () => globalThis.performance.now()
+        nowMonotonicMs: () => globalThis.performance.now(),
+        serverBuildSink: input.serverBuildSink
     });
     return new BrowserServerClockSession({
         clock,

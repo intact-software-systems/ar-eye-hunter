@@ -2,7 +2,10 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import { defineConfig } from 'vite';
 
+import { toPageBuildDefine } from '../../packages/shared-web/browser/page-reload/page-build.ts';
+
 export default defineConfig({
+    define: toPageBuildDefine(process.env),
     plugins: [react()],
     envDir: path.resolve(__dirname, '../..'),
     envPrefix: ['VITE_'],
@@ -10,6 +13,7 @@ export default defineConfig({
         alias: {
             '@shared-test': path.resolve(__dirname, '../../packages/shared-test'),
             '@shared-web': path.resolve(__dirname, '../../packages/shared-web'),
+            '@shared-react': path.resolve(__dirname, '../../packages/shared-react'),
             '@shared-server': path.resolve(__dirname, '../../packages/shared-server'),
             '@shared-graph': path.resolve(__dirname, '../../packages/shared-graph'),
             '@shared': path.resolve(__dirname, '../../packages/shared')

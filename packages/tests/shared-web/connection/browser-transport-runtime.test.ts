@@ -17,6 +17,7 @@ import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publica
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
 import { UNAVAILABLE_PUBLICATION_CRYPTO } from '../../shared/signature/publication-crypto-fixtures.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
+import { QUIET_PAGE_RELOAD } from '../page-reload/page-reload-fixtures.ts';
 import { createDefaultBrowserServerClockFixture } from './browser-server-clock-fixture.ts';
 
 const rtcCaptureReceipt = await vi.hoisted(async () => (await import('../rtc/browser-rtc-capture-fixture.ts')).createBrowserRtcCaptureReceiptFixture());
@@ -53,7 +54,7 @@ describe('the topic policy the page read at its last connect', () => {
         mocks.initialiseMiddleware
             .mockImplementationOnce(async () => toConnectedMiddleware(first))
             .mockImplementationOnce(async () => toConnectedMiddleware(second));
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         onTestFinished(() => transport.shutdown());
         expect(transport.readWsTopicPolicy()).toBeUndefined();
 

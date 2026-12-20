@@ -2400,8 +2400,9 @@ and that one upgrade transaction counts the records of every store, deletes the 
 creates the required ones (`rebuildIndexedDbWithValidatedStores` in
 [`rebuild-indexed-db-with-validated-stores.ts`](../../persistence/rebuild-indexed-db-with-validated-stores.ts)). A second open that asks for
 the same version finds the rebuild done and reports `existing`. A document that opened the
-database before throws `ALStorageSchemaMismatchError` and keeps it, so two builds cannot
-empty it in turn. An identity read that failed and a store schema that cannot be read throw
+database before throws `ALStorageSchemaMismatchError`, the storage failure `superseded`
+(D1116 Q4), and keeps it, so two builds cannot empty it in turn. An identity read that
+failed and a store schema that cannot be read throw
 `ALStorageUnavailableError` with the original Error cause and keep the database; so does an
 upgrade a connection not yet closed on `versionchange` blocks (`open-failed`, its upgrade
 aborted when the blocker closes), an upgrade that throws or rejects (`open-failed`, aborted),

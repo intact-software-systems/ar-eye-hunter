@@ -25,6 +25,7 @@ import { type ArenaMatchLifecycleMessage } from '../../arena-contracts.ts';
 import type { ArenaRallarGameMatchHandle } from '../../rallar-game-match-adapter.ts';
 import type { ArenaConnection } from '../arena-connection-contracts.ts';
 import { isCurrentArenaSpectator } from '../arena-participation.ts';
+import type { ArenaDirectorStateRecovery } from '../match/arena-director-state-recovery.ts';
 import type { ArenaMatchDelivery } from '../match/use-arena-match-delivery.ts';
 
 interface ArenaWorldActionsInput extends Pick<ArenaMatchDelivery, 'publishMatchLifecycleOutput'> {
@@ -39,6 +40,7 @@ interface ArenaWorldActionsInput extends Pick<ArenaMatchDelivery, 'publishMatchL
     readonly runBestEffortNetworkTask: <T>(task: () => Promise<T> | undefined, generation?: number) => void;
     readonly scheduleReliableArenaSnapshot: (snapshot: ArenaSnapshot, generation: number) => void;
     readonly sessionRef: RefObject<AuthSession | undefined>;
+    readonly stateRecovery: Pick<ArenaDirectorStateRecovery, 'holds'>;
     readonly setActiveEvent: Dispatch<SetStateAction<ArenaEvent | undefined>>;
     readonly setArenaSnapshot: Dispatch<SetStateAction<ArenaSnapshot | undefined>>;
 }
@@ -75,7 +77,8 @@ export function useArenaWorldActions(
             input.isCurrentNetworkGeneration,
             input.publishMatchLifecycleOutput,
             input.runBestEffortNetworkTask,
-            input.scheduleReliableArenaSnapshot
+            input.scheduleReliableArenaSnapshot,
+            input.stateRecovery
         ]
     );
     return {
@@ -196,6 +199,11 @@ function publishCurrentArenaSnapshot(
 ): boolean {
     const director = input.directorStatusRef.current;
     if (!input.isNetworkEnabled() || isCurrentArenaSpectator() || !director.isDirector || !director.isFresh) {
+        return false;
+    }
+    // A new director publishes nothing of its scene until it has asked its players for the room's arena; the scene
+    // publishes again on its next frame.
+    if (input.stateRecovery.holds()) {
         return false;
     }
     const generation = input.networkGenerationRef.current;

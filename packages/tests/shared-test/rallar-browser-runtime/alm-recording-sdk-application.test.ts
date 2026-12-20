@@ -10,6 +10,7 @@ import * as connectionHttp from '@shared-web/browser/connection/connection-http-
 import * as middleware from '@shared-web/browser/connection/initialise-browser-middleware.ts';
 import type { RallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
 import * as rtc from '@shared-web/browser/rtc/initialise-browser-rtc-runtime.ts';
+import type { ALStorageEvent } from '@shared/alm/storage/al-storage-event.ts';
 import * as ws from '@shared/services/ws-queue-box-client-service.ts';
 
 import {
@@ -142,14 +143,20 @@ it.each(REPLACED_ALM_PORT_CASES.flatMap((testCase) => [true, false].map((almDiag
         if (!preparedDefaults?.diagnosticsPorts) {
             throw new Error('The scoped harness did not prepare its diagnostics ports.');
         }
-        const externalSink = () => {};
+        const externalSink = vi.fn();
         facade.setDefaults({ ...preparedDefaults, diagnosticsPorts: { ...preparedDefaults.diagnosticsPorts, [port]: externalSink } });
         const external = facade.connect();
         const error = await acquisition;
         const completion = await external;
-        expect(completion.diagnosticsPorts).toBe(consumed[0]);
+        // The connect reports the ports it was given; its initializer writes storage through the page's reload state.
+        expect({ ...completion.diagnosticsPorts, storage: undefined }).toEqual({ ...consumed[0], storage: undefined });
         expect(Object.isFrozen(completion.diagnosticsPorts)).toBe(true);
-        expect(consumed[0]?.[port]).toBe(externalSink);
+        expect(completion.diagnosticsPorts[port]).toBe(externalSink);
+        const event: ALStorageEvent = { kind: 'persist', outcome: 'granted' };
+        consumed[0]?.storage(event);
+        if (port === 'storage') {
+            expect(externalSink.mock.lastCall?.[0]).toBe(event);
+        }
         expect(error).toBeInstanceOf(Error);
         expect(error?.message).toMatch(/unverified.*close.*reinitializ/i);
         const writes = defaults.mock.calls.length;

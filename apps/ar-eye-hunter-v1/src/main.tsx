@@ -2,6 +2,7 @@ import { Temporal } from '@js-temporal/polyfill';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 
+import { startDefaultPageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { configureAuthSessionStorage } from '@shared/api/auth.ts';
 
@@ -39,6 +40,9 @@ rallar.setDefaults({
     }
 });
 
+// Subscribed before the app can connect: a signal is not stated again to a later subscriber.
+const pageReload = startDefaultPageReloadAtSafePoint(rallar.pageReload);
+
 const root = document.getElementById('root');
 if (!root) {
     throw new Error('Missing root element.');
@@ -47,7 +51,7 @@ if (!root) {
 createRoot(root).render(
     <React.StrictMode>
         <ArenaTournamentsEnabled value={env['VITE_ARENA_TOURNAMENTS'] === 'true'}>
-            <App />
+            <App pageReload={pageReload} />
         </ArenaTournamentsEnabled>
     </React.StrictMode>
 );

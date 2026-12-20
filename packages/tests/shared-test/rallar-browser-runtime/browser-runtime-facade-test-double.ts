@@ -72,6 +72,10 @@ import {
     type ScriptedTransportFaultPort
 } from '@shared/transport-faults/transport-fault-port.ts';
 
+import {
+    createSignallingPageReload,
+    type SignallingPageReload
+} from '../../shared-web/page-reload/page-reload-fixtures.ts';
 import { IDLE_RALLAR_EDGE_ORDER_USAGE } from '../idle-rallar-edge-order-usage.ts';
 
 export interface BrowserRuntimeFacadeRecords {
@@ -415,6 +419,13 @@ let countingStorage = createCountingIndexedDbOperationObserver();
 let scriptedStorageFaults = createScriptedStorageFaultPort();
 let congestionCounters = createBlackBoxRallarCongestionCounters();
 let inboundStoreCounts = new ALInboundStoreCounts();
+/** Replaced per test: a runtime subscribes for its page's life, and a test's page ends with it. */
+let pageReloadSignals = createSignallingPageReload();
+
+/** Signals every runtime of the current test, as the page's reload state signals its connects' facade. */
+export const facadePageReload: Pick<SignallingPageReload, 'signal'> = {
+    signal: (signal) => pageReloadSignals.signal(signal)
+};
 let deliveryRegistry = createFacadeDeliveryRegistry();
 let deliverySequence = 0;
 
@@ -524,6 +535,10 @@ export const rallarFacadeTestDouble: BlackBoxBrowserRallarRuntimeDependency = {
     crdt,
     director,
     diagnostics,
+    pageReload: {
+        state: () => pageReloadSignals.state(),
+        onSignal: (listener) => pageReloadSignals.onSignal(listener)
+    },
     deliveries,
     peers,
     productSocket
@@ -539,6 +554,7 @@ export function resetBrowserRuntimeFacadeTestDouble(): void {
     scriptedStorageFaults = createScriptedStorageFaultPort();
     congestionCounters = createBlackBoxRallarCongestionCounters();
     inboundStoreCounts = new ALInboundStoreCounts();
+    pageReloadSignals = createSignallingPageReload();
     deliveryRegistry = createFacadeDeliveryRegistry();
     facadeBehavior.login.mockResolvedValue(facadeSession);
     facadeBehavior.registerAndLogin.mockResolvedValue(facadeSession);

@@ -76,7 +76,8 @@ function offerWifiWorkshop(page: BoardPage, invited: boolean): void {
     if (invited) {
         return;
     }
-    page.entryNote.textContent = 'This address works on this computer only. For phones, create the room from a shared HTTPS address.';
+    page.entryNote.textContent =
+        'This address works on this computer only. For phones, create the room from a shared HTTPS address.';
     if (origin === undefined || origin === '') {
         return;
     }
@@ -93,11 +94,12 @@ async function enterSharedWorkshop(input: EnterSharedWorkshopInput): Promise<voi
         if (!isSecureContext) {
             throw new Error('Open the workshop over HTTPS to play from another device.');
         }
-        const [{ openWorkshop }, { WORKSHOP_ADMISSION_MESSAGES }] = await Promise.all([
+        const [{ openWorkshop }, { WORKSHOP_ADMISSION_MESSAGES }, { workshopPageReload }] = await Promise.all([
             import('./open-workshop.ts'),
-            import('./enter-workshop.ts')
+            import('./enter-workshop.ts'),
+            import('./workshop-page-reload.ts')
         ]);
-        const opened = await openWorkshop(input);
+        const opened = await openWorkshop({ ...input, pageReload: workshopPageReload });
         if (opened.left !== undefined) {
             showEntryFailure(page, WORKSHOP_ADMISSION_MESSAGES[opened.left]);
         }

@@ -107,6 +107,7 @@ const OPTIONS: BrowserConnectOptions = {
     publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
     publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
     topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
+    serverBuildSink: () => {},
     durableWorkOwnership: new BrowserALDurableWorkClaim({
         scope: defaultStateScope(),
         sessionId: SESSION.sessionId,
@@ -124,7 +125,7 @@ const OPTIONS: BrowserConnectOptions = {
 beforeEach(() => {
     vi.stubGlobal('fetch', async (url: RequestInfo | URL) => {
         if (String(url).endsWith('/api/time')) {
-            return Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now() });
+            return Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now(), build: null });
         }
         throw new Error(`Unexpected HTTP request: ${url}`);
     });
@@ -143,7 +144,7 @@ describe('server clock startup gate', () => {
         });
         vi.spyOn(Date, 'now').mockReturnValue(10_020_000);
         vi.spyOn(performance, 'now').mockImplementation(() => monotonicNow);
-        vi.stubGlobal('fetch', async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000_000 }));
+        vi.stubGlobal('fetch', async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000_000, build: null }));
         vi.spyOn(connectionHttp, 'readApiConfig').mockResolvedValue({
             serverPeerId: 'server',
             apiBaseUrl: 'http://test',
@@ -203,7 +204,7 @@ describe('server clock startup gate', () => {
         let timeReads = 0;
         vi.stubGlobal('fetch', async () =>
             ++timeReads === 1
-                ? Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now() })
+                ? Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now(), build: null })
                 : new Response('', { status: 503 }));
         vi.spyOn(connectionHttp, 'readApiConfig').mockResolvedValue({
             serverPeerId: 'server',
@@ -344,7 +345,7 @@ describe('the inbound stores a connect hands its two carriers', () => {
         });
         vi.spyOn(Date, 'now').mockReturnValue(10_020_000);
         vi.spyOn(performance, 'now').mockReturnValue(0);
-        vi.stubGlobal('fetch', async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000_000 }));
+        vi.stubGlobal('fetch', async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000_000, build: null }));
         const epochs: number[] = [];
         const carriers: Partial<Record<'ws' | 'rtc', readonly [ALInboundRuntimeStores, ALVolatileInboundRuntimeStores]>> = {};
         const sinks: Partial<Record<'ws' | 'rtc', ALInboundRuntimeDiagnosticsSink | undefined>> = {};

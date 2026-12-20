@@ -20,6 +20,7 @@ import type { RallarBlackBoxBrowserRallarEvent } from '@shared-test/rallar-bb-te
 import { createDefaultRallarBlackBoxBrowserTestRuntime } from '@shared-test/rallar-bb-test/create-rallar-black-box-browser-test-runtime.ts';
 import { toRallarBlackBoxRuntimeDiagnostic } from '@shared-test/rallar-bb-test/diagnostics.ts';
 import { decodeRecord } from '@shared-test/rallar-bb-test/runtime/decode-runtime-result-values.ts';
+import type { RallarPageReloadSignal } from '@shared-web/browser/page-reload/rallar-page-reload-facade.ts';
 import {
     emitBrowserStateReadDiagnostic,
     type BrowserStateReadDiagnosticEvent
@@ -36,6 +37,7 @@ import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
 import { createGroupSnapshot } from '../../shared-server/rallar-system/group-state/snapshot/group-state-snapshot-test-fixtures.ts';
+import { SERVER_BUILD_NEWER } from '../../shared-web/page-reload/page-reload-fixtures.ts';
 import {
     createReceiptTrackingFixture,
     receiptMessage,
@@ -687,6 +689,43 @@ it('states each failed server-clock renewal on rallar.browser.server_clock.renew
             data
         })
     ));
+});
+
+it('records each page reload signal in the run evidence on rallar.browser.page_reload.signal', async () => {
+    const runtime = await loadRuntime();
+    onTestFinished(async () => {
+        await runtime.close();
+    });
+    const reclaimed: RallarPageReloadSignal = { reason: 'storage-reclaimed', pageBuild: null };
+
+    facade.pageReload.signal(SERVER_BUILD_NEWER);
+    facade.pageReload.signal(reclaimed);
+
+    expect(events.filter((event) => event.topic === 'rallar.browser.page_reload.signal')).toEqual(
+        [SERVER_BUILD_NEWER, reclaimed].map((data) =>
+            expect.objectContaining({
+                kind: 'diagnostic',
+                topic: 'rallar.browser.page_reload.signal',
+                severity: 'warning',
+                data
+            })
+        )
+    );
+});
+
+// The black-box page installs the agent runtime only when a run first needs it, after its own facade may have connected.
+it('records a page already stale when the runtime is installed once, then each later signal', async () => {
+    const reclaimed: RallarPageReloadSignal = { reason: 'storage-reclaimed', pageBuild: null };
+    facade.pageReload.signal(SERVER_BUILD_NEWER);
+    const runtime = await loadRuntime();
+    onTestFinished(async () => {
+        await runtime.close();
+    });
+
+    facade.pageReload.signal(reclaimed);
+
+    expect(events.filter((event) => event.topic === 'rallar.browser.page_reload.signal').map((event) => event.data))
+        .toEqual([SERVER_BUILD_NEWER, reclaimed]);
 });
 
 /** A deletion names the snapshot it removed and holds none. */

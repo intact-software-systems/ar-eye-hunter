@@ -106,14 +106,16 @@ function recordValidatedProviderConfig(
     return Either.ofLeft(configError.message);
 }
 
-namespace RallarBlackBoxRuntimeStore {
+export namespace RallarBlackBoxRuntimeStore {
+    /** The local workbench's last run or command: `passed`, `failed` and `cancelled` stay shown until the next. */
+    export type RunState = 'waiting' | 'running' | 'passed' | 'failed' | 'cancelled' | 'reset';
     export interface Snapshot {
         readonly state: RallarBlackBoxTestState;
         readonly control: RallarBlackBoxControlSnapshot;
         readonly bootstrap: RallarBlackBoxBootstrapConfig;
         readonly bootstrapping: boolean;
         readonly busy: boolean;
-        readonly runState: 'waiting' | 'running' | 'passed' | 'failed' | 'cancelled' | 'reset';
+        readonly runState: RunState;
         /** Absent before the operator has run anything in this session. */
         readonly lastAction?: string;
         /** Absent while the last action carried no failure. */
@@ -123,7 +125,7 @@ namespace RallarBlackBoxRuntimeStore {
     }
 }
 
-class RallarBlackBoxRuntimeStore {
+export class RallarBlackBoxRuntimeStore {
     private readonly runtime: RallarBlackBoxTestRuntime;
     private readonly controlClient: RallarBlackBoxControlClient;
     private readonly listeners = new Set<StoreListener>();

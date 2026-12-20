@@ -1,5 +1,6 @@
 import type { GroupRef, GroupStateCausalRevision } from '@shared/api/group-types.ts';
 import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from './api-json-value.ts';
+import type { RallarValidationIssue } from './rallar-validation.ts';
 import type { RallarServerWsTopicPolicy } from './ws-topic-policy/rallar-server-ws-topic-policy.ts';
 
 /** The browser keeps a dropped edge open for its 15 s overlay transition grace, so a longer overlap could never take effect. */
@@ -32,6 +33,58 @@ export interface PlatformBuild {
     readonly committedAtEpochMs: number;
 }
 
+/** An issue with a stated build; its path names the field it is about. */
+export interface PlatformBuildIssue extends RallarValidationIssue {
+    readonly path: keyof PlatformBuild;
+}
+
+/**
+ * The first rule both readers of a build apply, the API process and each page's build: it states both its commit id
+ * and its commit time, or neither. An issue names the field that is missing.
+ */
+export function validatePlatformBuildCompleteness(
+    stated: Readonly<Record<keyof PlatformBuild, boolean>>
+): readonly PlatformBuildIssue[] {
+    return stated.id === stated.committedAtEpochMs ? [] : [{
+        path: stated.id ? 'committedAtEpochMs' : 'id',
+        code: 'incomplete-build',
+        message: 'A build states both its commit id and its commit time, or neither.'
+    }];
+}
+
+/** The rule a build stated by the API process and baked into a page both meet. */
+export function validatePlatformBuild(build: PlatformBuild): readonly PlatformBuildIssue[] {
+    const { id, committedAtEpochMs } = build;
+    // What `git rev-parse HEAD` prints: a SHA-1 or a SHA-256 object name. A page compares ids for equality.
+    const isFullCommitId = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(id);
+    const isCommitTime = Number.isSafeInteger(committedAtEpochMs) && committedAtEpochMs >= 0;
+    const issues: PlatformBuildIssue[] = [];
+    if (!isFullCommitId) {
+        issues.push({
+            path: 'id',
+            code: 'invalid-commit-id',
+            message: 'Value must be a full lower-case hexadecimal commit id.'
+        });
+    }
+    if (!isCommitTime) {
+        issues.push({
+            path: 'committedAtEpochMs',
+            code: 'invalid-commit-time',
+            message: 'Value must be a safe integer greater than or equal to 0.'
+        });
+    }
+    return issues;
+}
+
+/**
+ * Whether `candidate` is a build other than `reference` and committed after it (D1116 Q1). A different build
+ * committed at the same time is not newer. Both sides state a build: where either states `null`, nothing is newer,
+ * and the caller does not ask.
+ */
+export function computeIsNewerPlatformBuild(candidate: PlatformBuild, reference: PlatformBuild): boolean {
+    return candidate.id !== reference.id && candidate.committedAtEpochMs > reference.committedAtEpochMs;
+}
+
 /** A fresh observation from the configured Rallar server, never a cacheable configuration value. */
 export interface ServerTimeResponse {
     readonly serverPeerId: string;
@@ -40,7 +93,11 @@ export interface ServerTimeResponse {
     readonly build: PlatformBuild | null;
 }
 
-export function readServerClockEpoch(value: ApiJsonValue, expectedPeerId: string): number | undefined {
+/**
+ * Undefined unless the reply is from the expected server and states all three fields: a reply without a build, or
+ * with one the build rule refuses, breaks the contract as a bad time does, and the clock refuses it the same way.
+ */
+export function decodeServerTimeResponse(value: ApiJsonValue, expectedPeerId: string): ServerTimeResponse | undefined {
     if (
         !isApiJsonObject(value) || value.serverPeerId !== expectedPeerId ||
         typeof value.serverNowEpochMs !== 'number' || !Number.isSafeInteger(value.serverNowEpochMs) ||
@@ -48,7 +105,22 @@ export function readServerClockEpoch(value: ApiJsonValue, expectedPeerId: string
     ) {
         return undefined;
     }
-    return value.serverNowEpochMs;
+    const build = decodePlatformBuild(value.build);
+    return build === undefined
+        ? undefined
+        : { serverPeerId: expectedPeerId, serverNowEpochMs: value.serverNowEpochMs, build };
+}
+
+/** A stated build, `null` for none, or undefined for a value the build rule refuses. */
+export function decodePlatformBuild(value: ApiJsonValue | undefined): PlatformBuild | null | undefined {
+    if (value === null) {
+        return null;
+    }
+    if (!isApiJsonObject(value) || typeof value.id !== 'string' || typeof value.committedAtEpochMs !== 'number') {
+        return undefined;
+    }
+    const build: PlatformBuild = { id: value.id, committedAtEpochMs: value.committedAtEpochMs };
+    return validatePlatformBuild(build).length === 0 ? build : undefined;
 }
 
 export interface AuthSession {

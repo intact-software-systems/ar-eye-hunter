@@ -1928,7 +1928,8 @@ Unrelated work is preserved.
 
 A browser database whose stores or recorded schema identity do not match is emptied and
 recreated at this document's first open of it, and refused with
-`ALStorageSchemaMismatchError` and kept by a document that opened it before. An identity
+`ALStorageSchemaMismatchError`, the storage failure `superseded` (D1116 Q4), and kept by a
+document that opened it before. An identity
 that cannot be read is a storage failure and keeps the database; acquired handles close
 on failure. Genuine absence still creates the current stores. The required
 `onStorageReset` callback reports that reclaim (`schema-mismatch`, with the schema id found
