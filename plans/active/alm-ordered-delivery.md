@@ -477,12 +477,12 @@ Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was r
   - _Merges._ `main` with #1204 (`d44961d5d6`) and #1210 (`9be3ee300d`); #1210's relay test passes.
   - _Evidence._ Gap rule, 50 seeds in each of 4 modes at `9be3ee300d`: no failure. Breaks B1 to B17, N1 to N3 and
     S31 each fail committed tests.
-- **Left in slice 2.** The hosted full scope on the current head, then the ready gate. Ruled 2026-12-20, "We merge
+- **Left in slice 2.** Nothing: #1195 merged on 2026-12-20. Ruled 2026-12-20, "We merge
   whichever is ready first.": #1195 waits neither for #1214 nor for #1211, and no 6x run is a condition for it; its
   `buffered-track-drains` RTC run can be red in the observation ("Leave the test as it is"). #1214 is paused (D1129),
   so nothing is due to change that.
 
-Open against Done (section 8), not accepted as limits:
+Open against Done (section 8); 1, 4 and 5 are ruled stated limits, 2 and 3 are open:
 
 1. A skip told before a listener subscribes (O2): a stated limit, ruled by the maintainer on 2026-12-20 ("State it:
    subscribe first").
@@ -565,7 +565,7 @@ Limits of task 5, stated:
 Notes for slice 3, from this work and its neighbours:
 
 - Whether a NACK for a position before the conversation's entry (`before-entry`) is answered.
-- #1199 adds diagnostics for the slow gap cell; its cause is read from hosted runs after it merges. The fix of that
+- #1199 adds diagnostics for the slow gap cell; its cause is to be read from hosted runs. The fix of that
   failure is paused (D1129).
 - #1200 puts the lost not-yet-in-sync retry schedule in one admission commit.
 - A failed local RTC offer is never renegotiated (three hosted occurrences in 354 runs); it belongs to no open slice.
@@ -627,7 +627,7 @@ Slices 1 and 2 are built in the pull request that adds this plan. Each later sli
 ## 6. Still to be asked, each when its slice needs it
 
 0. Answered on 2026-12-18 (section 2): a page drops a conversation record it cannot read and tells the app. Built in
-   slice 2 and reviewed ready; "Where slice 2 stands" has the state.
+   slice 2, on `main` (#1195); "Where slice 2 stands" has the state.
 1. Slice 3, not asked, since slice 3 is not built (D1130): how late may a sender learn of a normal delivery
    (proposal: up to 200 ms), and what does it see for a message the receiver skipped? The design words both
    (`plans/active/alm-one-report-design.md`, section 9, Q3 and Q2).

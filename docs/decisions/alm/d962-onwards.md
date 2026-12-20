@@ -6898,8 +6898,10 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Decision: the maintainer, in person, 2026-12-20, by their own pick on the card: "Build nothing
   now (Recommended)". Not picked: "The report for gaps only", "Gaps and confirmations", "No
   report; ask once per gap". It supersedes "I think we should do slice 3" (D1129) as far as
-  building goes. Slice 3 of `plans/active/alm-ordered-delivery.md` is designed, not built: the
-  design is kept until an app sends ordered messages between pages. Its other questions (the
+  building goes. Slice 3 of `plans/active/alm-ordered-delivery.md` is designed, not built. Worded by
+  the coordinating session, not said by the maintainer: the design is kept until an app sends
+  ordered messages between pages, which is D1129's condition for the paused sender work, "a
+  production browser sender of hop order". Its other questions (the
   design's Q2 to Q5) are not asked. No code, wire, storage or server change follows.
 - Reason, as the question or the chosen option gives it: the question's own text above. The
   findings behind it, from the design, with the code at `e8f7246718`:
@@ -6931,11 +6933,10 @@ option texts were the drafted options with their costs. The shortened wording sh
 
     Measured, at unit level on memory and IndexedDB: today's counts (22 gap NACKs, 22 repair
     requests, 20 ACKs: every message held behind an open gap asks again) and each control's size
-    (gap NACK 1,421 bytes signed, repair request 1,090, ACK 1,173, a candidate report 1,607). The
-    other three rows are arithmetic from those counts and sizes. Nothing is measured in a browser,
+    (gap NACK 1,421 bytes signed, repair request 1,090, ACK 1,173, a candidate report 1,607). All
+    four rows are arithmetic from those counts and sizes; only the counts and the sizes were measured. Nothing is measured in a browser,
     over a real link or on the shipped WS path; no lane was run.
-- Reopens: when an app sends ordered messages between pages, which is D1129's condition for the
-  sender work too ("a production browser sender of hop order").
+
 - Code and tests: none. `plans/active/alm-one-report-design.md` (the kept design),
   `plans/active/alm-ordered-delivery.md`, `plans/active/alm-v1-production-readiness.md`.
 - Source: the maintainer in person, 2026-12-20, by a question card of the coordinating session,

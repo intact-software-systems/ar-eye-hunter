@@ -587,11 +587,12 @@ chain, then browsers. Nothing here has been run beyond section 3.
 - **The upgrade tells `conversation-broken`** for every stored ordered conversation of the previous build, shipped
   apps included (section 7).
 - **A stuck listener still stops its lane** (the ruled limit O4). A report that waits behind it is not sent.
-- **Open, not asked yet:** whether a skip told to the app should name its room, which the record of 5.1 would allow.
+- **Open, not to be asked unless slice 3 reopens:** whether a skip told to the app should name its room, which the record of 5.1 would allow.
 
 ## 12. What the plan needs, by the answer to Q1
 
-Option 4 was picked, and this pull request makes its edit. The others are kept for the day slice 3 reopens:
+Option 4 of section 9 ("Build nothing now", shown first on the card, D1130) was picked, and this pull request makes
+its edit. The others are kept for the day slice 3 reopens:
 
 - **Option 1 or 2.** The slice 3 line under "Later" names what was built; section 4's "What goes away" says the pair
   goes between pages over RTC only, and the confirmations only under option 2; M3 and M8 take the wording of section

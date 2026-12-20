@@ -40,11 +40,11 @@ slice 3 is designed and not built (D1130), and its slices 4 to 6 are paused (D11
 
 Of the table's eighteen rows:
 
-- **Merged since:** rows 1 (#1204), 2 and 7 (#1198), 3 (#1203), 4 and 9 (#1197), 5 (#1199, #1200), 10 (#1205) and 18
+- **Merged since:** rows 1 (#1204), 2 and 7 (#1198), 3 (#1203), 4 and 9 (#1197), 5 (#1199, #1200), 10 (#1205; section 6 still reads the rehearsal, G5, as not run) and 18
   (#1202).
 - **Paused, not 1.0 work (D1129):** rows 6 (the sender fix for the two relayed gap cells) and 8 (the ordered room
-  track cap, design #1212, open as a draft).
-- **What remains is proof and its prerequisites, not features:** row 11 (gate the full scope over `rtc` and the
+  track cap, design #1212, closed unmerged).
+- **What remains is proof, its prerequisites and one open decision, not features:** row 11 (gate the full scope over `rtc` and the
   fallback carrier), row 12 (hosted prerequisites, which need a host secret), row 13 (hosted runs, after 12), row 14
   (the fault step and the first rung, which need a go-ahead), row 15 (a game consumer per 1.0 mode, which needs a
   pick), row 16 (the receipt record's `end` decision) and row 17 (measured capacity).
