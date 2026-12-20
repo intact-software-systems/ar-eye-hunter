@@ -39,7 +39,7 @@ const SELECTED_HINT: ALOutboundRepairExpedite.BegunClaim<never> = {
 describe('the repair expedite (D1125)', () => {
     it('names one hint per ordinary claim, holding the rest in arrival order', () => {
         const { expedite, named } = createExpedite();
-        expedite.setSelection(3);
+        expedite.setSelection(3, NONE_SELECTED);
 
         ['h1', 'h2', 'h3'].forEach((hint) => expedite.expediteHint(hint));
         expect(named).toEqual([['h1']]);
@@ -51,7 +51,7 @@ describe('the repair expedite (D1125)', () => {
 
     it('holds at most `maxHeldRows`: one past them waits for the batch its commit owes', () => {
         const { expedite, named } = createExpedite(2);
-        expedite.setSelection(5);
+        expedite.setSelection(5, NONE_SELECTED);
 
         ['h1', 'h2', 'h3', 'h4'].forEach((hint) => expedite.expediteHint(hint));
         expedite.releaseHeldHint(ORDINARY);
@@ -63,11 +63,11 @@ describe('the repair expedite (D1125)', () => {
 
     it('carries what it holds into the next selection, whose first place takes the row held longest', () => {
         const { expedite, named } = createExpedite();
-        expedite.setSelection(3);
+        expedite.setSelection(3, NONE_SELECTED);
         expedite.expediteHint('h1');
         expedite.expediteHint('held');
 
-        expedite.setSelection(3);
+        expedite.setSelection(3, NONE_SELECTED);
         expect(named).toEqual([['h1'], ['held']]);
         expedite.releaseHeldHint(ORDINARY);
         expedite.expediteHint('h2');
@@ -76,7 +76,7 @@ describe('the repair expedite (D1125)', () => {
 
     it('lets no held hint go as an expedited claim begins: only a claim the batch selected opens the next place', () => {
         const { expedite, named } = createExpedite();
-        expedite.setSelection(2);
+        expedite.setSelection(2, NONE_SELECTED);
         expedite.expediteHint('h1');
         expedite.expediteHint('h2');
 
@@ -88,7 +88,7 @@ describe('the repair expedite (D1125)', () => {
 
     it('names nothing once the batch\'s last ordinary claim began: what it holds goes to the next batch\'s first places', () => {
         const { expedite, named } = createExpedite();
-        expedite.setSelection(1);
+        expedite.setSelection(1, NONE_SELECTED);
         expedite.expediteHint('h1');
         expedite.expediteHint('h2');
 
@@ -98,7 +98,7 @@ describe('the repair expedite (D1125)', () => {
         expect(named).toEqual([['h1']]);
 
         // The next batch opens its first place to the row held longest, and each ordinary claim one more.
-        expedite.setSelection(2);
+        expedite.setSelection(2, NONE_SELECTED);
         expect(named).toEqual([['h1'], ['h2']]);
         expedite.releaseHeldHint(ORDINARY);
         expect(named).toEqual([['h1'], ['h2'], ['h3']]);
@@ -106,51 +106,51 @@ describe('the repair expedite (D1125)', () => {
 
     it('counts every caller\'s row in the same places: a pending control\'s replays wait for a place as a hint does', () => {
         const { expedite, named, runs } = createExpedite();
-        expedite.setSelection(1);
+        expedite.setSelection(1, NONE_SELECTED);
         expedite.expediteHint('h1');
         expedite.expediteRow('control', 3);
 
         expect(named).toEqual([['h1']]);
         expedite.releaseHeldHint(ORDINARY);
-        expedite.setSelection(1);
+        expedite.setSelection(1, NONE_SELECTED);
         expect(named).toEqual([['h1'], ['control']]);
         expect(runs).toEqual([1, 3]);
     });
 
     it('carries at most `maxHeldRows` to the next batch: one past them waits for the batch its commit owes', () => {
         const { expedite, named } = createExpedite(1);
-        expedite.setSelection(1);
+        expedite.setSelection(1, NONE_SELECTED);
         expedite.releaseHeldHint(ORDINARY);
         expedite.expediteHint('h1');
         expedite.expediteHint('h2');
 
-        expedite.setSelection(1);
+        expedite.setSelection(1, NONE_SELECTED);
         expedite.releaseHeldHint(ORDINARY);
         expect(named).toEqual([['h1']]);
     });
 
     it('opens one place to a selection of dequeued rows alone, which began with it', () => {
         const { expedite, named } = createExpedite();
-        expedite.setSelection(0);
+        expedite.setSelection(0, NONE_SELECTED);
 
         expedite.expediteHint('h1');
         expedite.expediteHint('h2');
         expect(named).toEqual([['h1']]);
 
-        expedite.setSelection(0);
+        expedite.setSelection(0, NONE_SELECTED);
         expect(named).toEqual([['h1'], ['h2']]);
     });
 
     it('holds a hint named between batches for the next selection\'s first place', () => {
         const { expedite, named } = createExpedite();
-        expedite.setSelection(2);
+        expedite.setSelection(2, NONE_SELECTED);
         expedite.releaseHeldHint(ORDINARY);
         expedite.releaseHeldHint(ORDINARY);
         // The batch ended or is ending: nothing is left of its selection to begin.
         expedite.expediteHint('between-batches');
         expect(named).toEqual([]);
 
-        expedite.setSelection(2);
+        expedite.setSelection(2, NONE_SELECTED);
         expedite.expediteHint('h1');
         expect(named).toEqual([['between-batches']]);
         expedite.releaseHeldHint(ORDINARY);
@@ -159,12 +159,12 @@ describe('the repair expedite (D1125)', () => {
 
     it('lets a batch\'s first ordinary claim wait behind two hints when one is named between the batch\'s start and its selection', () => {
         const { expedite, named } = createExpedite();
-        expedite.setSelection(2);
+        expedite.setSelection(2, NONE_SELECTED);
         expedite.releaseHeldHint(ORDINARY);
         // Named after the previous ordinary claim began; the loop's next batch has started, its selection not yet run.
         expedite.expediteHint('before-selection');
 
-        expedite.setSelection(2);
+        expedite.setSelection(2, NONE_SELECTED);
         expedite.expediteHint('after-selection');
 
         // Both run before the selection's first claim: the documented one-hint slack of a batch's start.
@@ -173,7 +173,7 @@ describe('the repair expedite (D1125)', () => {
 
     it('lets a selected hint\'s own sends take its place: a held hint is named as the next ordinary claim begins', () => {
         const { expedite, named } = createExpedite();
-        expedite.setSelection(4);
+        expedite.setSelection(4, NONE_SELECTED);
         expedite.expediteHint('h1');
         expedite.expediteHint('held');
 
@@ -189,7 +189,7 @@ describe('the repair expedite (D1125)', () => {
 
     it('names no sends for a selected hint that is the batch\'s last ordinary claim: they wait for the next selection', () => {
         const { expedite, named } = createExpedite();
-        expedite.setSelection(1);
+        expedite.setSelection(1, NONE_SELECTED);
 
         expedite.releaseHeldHint(SELECTED_HINT);
         expedite.expediteSends(['s1']);
@@ -199,7 +199,7 @@ describe('the repair expedite (D1125)', () => {
 
     it('names the sends of a hint `expedite()` claimed, which holds its place, even past the last ordinary claim', () => {
         const { expedite, named } = createExpedite();
-        expedite.setSelection(1);
+        expedite.setSelection(1, NONE_SELECTED);
         expedite.releaseHeldHint(ORDINARY);
 
         expedite.releaseHeldHint({ ...SELECTED_HINT, expedited: true });
@@ -236,7 +236,7 @@ describe('the repair expedite (D1125)', () => {
 
     it('names nothing for a control whose commit wrote no hint row', () => {
         const { expedite, named } = createExpedite();
-        expedite.setSelection(2);
+        expedite.setSelection(2, NONE_SELECTED);
 
         expedite.expediteHint(undefined);
         expedite.expediteHint('h1');

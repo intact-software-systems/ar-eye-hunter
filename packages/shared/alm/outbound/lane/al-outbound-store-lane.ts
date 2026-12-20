@@ -461,8 +461,13 @@ export class ALOutboundStoreLane<TPrepared> {
             observedEntries: undefined,
             heldTypes: resolveALOutboundHeldWorkTypes(this.getDequeueDeferral(startedAtMs))
         });
+        const selectedKeys = new Set(claims.map((claim) => toKeyAsString(claim.entry.key)));
         this.repairExpedite.setSelection(
-            claims.length - resolveALOutboundDequeueClaimGroup(claims, this.input.dequeueTypes).length
+            claims.length - resolveALOutboundDequeueClaimGroup(claims, this.input.dequeueTypes).length,
+            (effectId) =>
+                selectedKeys.has(
+                    toKeyAsString(toALOutboundWorkKey(this.input.stores.admissionStore.namespace, effectId))
+                )
         );
         const claimDurationMs = Math.max(0, this.input.runtime.workClock.nowMs() - startedAtMs);
         if (this.input.runtime.dequeueTiming !== undefined) {

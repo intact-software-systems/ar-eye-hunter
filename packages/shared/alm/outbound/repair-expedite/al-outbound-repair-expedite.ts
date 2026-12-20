@@ -43,8 +43,8 @@ interface HeldRow {
  *   held (provisional, awaiting ruling). When that claim is a hint, its run names none of its sends: they are
  *   committed rows the next selection claims; a hint `expedite()` claimed already holds a place and names its own. Named then, it would hold open a batch none of whose own claims waits behind
  *   it, while the rows committed meanwhile and its due retries wait for its end (hosted run 50599100565 kept one open
- *   16 s that way). The rows held back go to the next selection's places, oldest first; a held row that selection
- *   already claimed runs in its own place, as the loop claims a named row only while it is pending.
+ *   16 s that way). The rows held back go to the next selection's places, oldest first, each held once; a held row
+ *   that selection already claimed is dropped, as it runs as the selection's own claim.
  * So an ordinary claim waits behind the rows of at most one place: one named row and every send row a hint's run
  * committed, besides the control turns that already run before it (D947). A selection's dequeued rows that admit as
  * one group all begin with it, before any row is named, so none waits behind one. A claim whose lease the loop found
@@ -56,7 +56,7 @@ interface HeldRow {
  */
 export class ALOutboundRepairExpedite {
     private readonly input: ALOutboundRepairExpedite.Input;
-    private readonly heldRows: HeldRow[] = [];
+    private heldRows: HeldRow[] = [];
     private placeTaken = false;
     private ordinaryClaimsLeft = 0;
     /** From a selection until its last ordinary claim began: the stretch in which places open. */
@@ -82,7 +82,9 @@ export class ALOutboundRepairExpedite {
             this.placeTaken = true;
             this.name(row);
         }
-        else if (this.heldRows.length < this.input.maxHeldRows) {
+        else if (
+            this.heldRows.length < this.input.maxHeldRows && !this.heldRows.some((held) => held.effectId === effectId)
+        ) {
             this.heldRows.push(row);
         }
     }
@@ -113,13 +115,17 @@ export class ALOutboundRepairExpedite {
         }
     }
 
-    /** As a batch selects its claims, `ordinaryClaimCount` of them run alone: its first place takes a held row. */
-    setSelection(ordinaryClaimCount: number): void {
+    /**
+     * As a batch selects its claims, `ordinaryClaimCount` of them run alone: its first place takes a held row. A held
+     * row the selection claimed runs as its claim, so it is dropped and takes no place.
+     */
+    setSelection(ordinaryClaimCount: number, isSelected: (effectId: string) => boolean): void {
         this.ordinaryClaimsLeft = ordinaryClaimCount;
         this.placeTaken = false;
         this.selectionOpen = true;
         this.hintHoldsPlace = false;
-        const next = this.heldRows.shift();
+        const [next, ...rest] = this.heldRows.filter((row) => !isSelected(row.effectId));
+        this.heldRows = rest;
         if (next !== undefined) {
             this.placeTaken = true;
             this.name(next);
