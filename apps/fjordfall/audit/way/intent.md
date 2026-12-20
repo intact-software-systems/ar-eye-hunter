@@ -147,7 +147,7 @@ For actual return observations use [reviewed journeys](replay.md), [later replay
 | **Quick build** | Build while exploring → choose kit | Edit terrain exits play, Draw opens paper | Back to Play. Check viewpoint. |
 | **Build selection** | Modify one structure → long press then choose action | Deselect releases target, Delete removes it | Deselect. Check target after Undo. |
 | **Repeat creations** | Populate a row → inspect count then place | Repeat commits a batch, Duplicate prepares one | Cancel to selection. Count after Undo. |
-| **Combine drawings** | Assemble an invention → choose part and Attach part | Pair wings adds two, Front previews one | Cancel before attaching. Check original drawing. |
+| **Combine drawings** | Assemble an invention → choose part and Attach part or Attach pair | Pair wings previews two, Front previews one | Cancel before attaching. Check original drawing. |
 | **Find pairs** | Match moving parts → review then Apply | Matching parts differs from keeping flight | Cancel to Workshop. Check unmatched parts. |
 | **Moving part**, joints | Articulate one part → choose hinge and Keep motion | Attaching determines position, joint determines travel | Cancel to selection. Check pivot. |
 | Motors | Power a joint → set drive then test | A test runs movement, applying stores settings | End trial. Check authored pose. |
@@ -163,7 +163,7 @@ For actual return observations use [reviewed journeys](replay.md), [later replay
 | Screen and subject | Main task → likely action | Easy to confuse | Safe exit and risk |
 | --- | --- | --- | --- |
 | **My library**, collections | Find a familiar picture → open folder or card | A draft, a saved creation and a whole world have different scopes | Close to launcher. Check scroll when two cards share a name. |
-| Linked resident | See the original → Visit | Try a copy runs a trial, Edit a copy opens a separate draft | Back from trial to same card. Check refusal with occupied paper. |
+| Linked resident | See the original → Visit or change it → Edit in the named world | Try a copy runs a trial, Edit a copy opens a separate draft | Back from trial to same card. Cancel an edit to keep the resident. Check refusal with occupied paper. |
 | Review placements | Bring a placed version up to date → inspect links | Detach breaks the link, updating changes a resident | Cancel update. Check which locks apply during Play. |
 | Living gallery | Browse saved work → inspect portrait | Exhibits show the latest saved versions. Choose Past version on a library card to see earlier work | Back to library. Check focus after reload. |
 | **My patterns** | Reuse a surface → choose pattern | Import adds a preset, applying changes art | Escape to library. Check Worlds caller too. |

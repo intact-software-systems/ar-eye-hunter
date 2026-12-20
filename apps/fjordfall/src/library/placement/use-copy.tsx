@@ -155,8 +155,11 @@ function placeCopy(entry: LibraryVersion, studio: Studio, links: ReadonlyMap<str
         else {
             studio.beginCopy({ ...result.right.objects[0], libraryVersion: entry.id });
         }
-        if (!studio.snapshot().pending) {
-            return studio.snapshot().notice;
+        const { pending, notice } = studio.snapshot();
+        if (!pending) {
+            // The card owns the refusal and its return action. Avoid a second alert behind the library.
+            studio.message('');
+            return notice || 'Could not place this copy.';
         }
     }
     else {

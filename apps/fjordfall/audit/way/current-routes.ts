@@ -2,6 +2,19 @@ import type { Route } from './routes.ts';
 
 export const current: readonly Route[] = [
     {
+        area: 'Personal work',
+        mode: 'Home',
+        from: 'Library with a resident in the current world',
+        action: 'Edit in Archipelago',
+        to: 'Create with the chosen resident',
+        priority: 'Clear',
+        evidence: 'Replay',
+        work: 'Placed',
+        note:
+            'For several matches, choose who to edit first. Edit a copy still opens a separate draft. See library/placement/placement-review.tsx and library-play.spec.ts.',
+        exit: 'Apply changes updates that resident. Cancel keeps the original. Create restores the parked draft.'
+    },
+    {
         area: 'Arrival',
         mode: 'Create',
         from: 'Wake up preview',

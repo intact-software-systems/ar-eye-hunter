@@ -44,3 +44,16 @@ The main build was e9bc177309. Tablet Rescue started before the library return c
 ### What the repeat reopened
 
 Both Creators placed just three residents. Both Inventors used their own drawings. [These camera fixes](effortless.md#4b-reopened--the-first-playable-view) followed their attempts. Both Returning Artists reached a copy first. The library now offers **Edit in Archipelago** beside Visit for one linked resident, or **Choose who to edit** for several. The existing editor parks unfinished work. This reuses its Cancel and Apply changes behaviour. A regression opened a specific fish, renamed it Guppy, reopened the saved world, compared the complete pair and recovered the parked draft. Twenty focused browser checks and 177 unit checks passed. A rename proves targeting, not discoverability of repainting.
+
+### Fresh returning artists after the repair
+
+These two independent attempts do not replace either partial above. Same return setup and goal. Neither participant had seen the previous attempts. The release build included the resident edit route and the driver and group camera repairs. Neither used help.
+
+| Layout | First tap → choice | Prediction and recovery | Outcome |
+| --- | --- | --- | --- |
+| Phone | [My library](effortless/newreturnp-2.jpg) → Edit in Archipelago on Creation 1 | Expected direct control. [Play showed a close view](effortless/newreturnp-7.jpg). Become fish took one tap. | [Dived with the fish](effortless/newreturnp-9.jpg). Eight taps and a hold, 55.876 seconds including tools. |
+| Tablet | [My library](effortless/newreturnt-2.jpg) → Edit in Archipelago on Creation 2 | Expected to play with the blue stripe. [Play cropped it](effortless/newreturnt-7.jpg). Become fish took one tap. | [Steered it](effortless/newreturnt-9.jpg). Nine taps and a drag, 72.613 seconds including tools. |
+
+Each saved world retained exactly two swimmers. The only change was the selected resident's sketch. The other resident and both library originals stayed identical. Both chose the first card. The setup has no real elapsed day and supplied no identity beyond “yesterday”. Count the edit and control as demonstrated, recognition as unknown. Future human attempts should use the player's own artwork from an earlier visit.
+
+Review also found an unexplained disabled Edit during a hidden placement. With a pending placement there is now no second edit invitation. A refused copy has one local explanation and Back to placement. Sixteen browser checks and 112 unit checks passed.
