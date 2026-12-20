@@ -1814,7 +1814,14 @@ which the store's readiness tries again). Acquired handles close on failure. See
 - `ordering-tracks`: the number of ordering snapshots (`tracks`) an inbound
   store holds after the eviction a newly opened track runs (D191), from the
   session's IndexedDB store under its store id and from its memory pair as
-  `<store id>/volatile`. A failed eviction states nothing.
+  `<store id>/volatile`. A failed eviction states nothing;
+- `delivered-markers`: the number of delivered markers (`markers`) an inbound
+  store holds after the eviction a newly written marker runs, at most 256, under
+  the same store ids as `ordering-tracks`;
+- `conversations-listed`: a session inbound lane's first list of its
+  conversations ended, so the reads of its start-up are over though it may have
+  run no work; once per lane and connect, as `<store id>/ws` and
+  `<store id>/rtc`.
 
 Room channels add room defaults and default `send(...)` to the existing
 `rtc-with-ws-fallback` strategy. This scopes sends; `onWs(...)` and
