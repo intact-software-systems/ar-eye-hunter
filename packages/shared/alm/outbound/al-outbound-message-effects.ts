@@ -2,12 +2,13 @@ import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-codec.ts';
 import { toALOriginUnstatedMessage } from '../../al-contracts/al-runtime.ts';
 import { NonRetryableException } from '../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
+import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
 import { DEFAULT_RESOURCE_INBOX_RETRY_POLICY, retryAfterAttempt } from '../../queuebox/ResourceInboxRetryPolicy.ts';
 import { toError } from '../../resilience/to-error.ts';
 import type { ALDeliveryAdmissionVerdict } from '../delivery/al-delivery-lifecycle.ts';
 import { isALWorkClaimLost } from '../work/al-work-claim-leases.ts';
 import type { ALWorkAttemptResult } from '../work/al-work-loop.ts';
-import type { ALWorkOutcome } from '../work/al-work-queue-port.ts';
+import type { ALWorkClaim, ALWorkOutcome } from '../work/al-work-queue-port.ts';
 import type {
     ALOutboundAdmissionStore,
     ALOutboundDurableEffect,
@@ -41,6 +42,8 @@ export namespace ALOutboundMessageEffects {
         /** Aborts with the runtime, so an aborted signal is exactly a disposed runtime. */
         readonly sendSignal: AbortSignal;
         readonly settlements: ALOutboundSettlementEmitter;
+        /** The claim's row as last renewed, or as first claimed once it is not held (`ALWorkLoop.readClaimEntry`). */
+        readonly readClaimedRow: (claim: ALWorkClaim) => Promise<ResourceEntry>;
     }
 
     /** One claimed attempt on one prepared copy, with the identity its settlements carry. */
@@ -62,6 +65,7 @@ export class ALOutboundMessageEffects<TPrepared> {
 
     async admitPendingMessage(
         effect: ALOutboundEffectSnapshot<TPrepared>,
+        claim: ALWorkClaim,
         evidence?: ALOutboundReceiptWorkEvidence
     ): Promise<ALWorkOutcome> {
         const pending = effect.payload;
@@ -87,7 +91,7 @@ export class ALOutboundMessageEffects<TPrepared> {
             this.settleSkippedAdmission(skip, msg);
             return skip.outcome;
         }
-        await this.commitPendingMessage(effect.entry, { msg, pending }, evidence);
+        await this.commitPendingMessage({ effect, claim }, { msg, pending }, evidence);
         return { status: 'completed' };
     }
 
@@ -102,7 +106,7 @@ export class ALOutboundMessageEffects<TPrepared> {
     }
 
     private async commitPendingMessage(
-        entry: ALOutboundEffectSnapshot<TPrepared>['entry'],
+        claimed: Readonly<{ effect: ALOutboundEffectSnapshot<TPrepared>; claim: ALWorkClaim; }>,
         retained: Readonly<{ msg: ALMessage; pending: ALOutboundPendingAdmission<TPrepared>; }>,
         evidence: ALOutboundReceiptWorkEvidence | undefined
     ): Promise<void> {
@@ -115,7 +119,8 @@ export class ALOutboundMessageEffects<TPrepared> {
             intent: 'enqueue',
             phase: 'immediate',
             origin: 'drain',
-            options: { pendingAdmission: entry },
+            options: { pendingAdmission: claimed.effect.entry },
+            readClaimedRow: () => this.dependencies.readClaimedRow(claimed.claim),
             repairHint: undefined
         });
         evidence?.recordAdmission(result.computed.verdict.kind, result.committed);

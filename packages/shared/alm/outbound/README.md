@@ -1999,8 +1999,13 @@ settlement when it lands during or after the send. The loss of the attempt's wor
 row taken over by another owner, ended or expired) aborts the same signal, and that attempt states `outcome:
 'cancelled'` with `willRetry: false` and a detail naming the lost claim, whether the abort lands before the carrier
 runs or the carrier answers `cancelled` to it: this owner does not run the row again, and whether another does is
-not known here. The lost claim releases nothing. On a lane with the held-send watch its row is watched as any held
-row is (review round 3). Where only this runtime claims the row (a memory lane, or a browser lane whose connect
+not known here. The lost claim releases nothing. A claim still held keeps its work across its renewals: a renewal
+moves its row's reservation stamp, so a commit that fences the claimed row itself (a dequeue's outbox row, a
+retained admission's replay) reads that row as the claim holds it at each commit attempt, once a renewal still
+running has answered (`ALWorkLoop.readClaimEntry`, `ALOutboundDispatchAdmission.Input.readClaimedRow`),
+while the attempt identity, and every send's effect id, keeps the first reservation's stamp (#1213, D1117). On a
+lane with the held-send watch its row is watched as any held row is (review round 3). Where only this runtime
+claims the row (a memory lane, or a browser lane whose connect
 holds the session's Web Lock), the row's next claim takes it from the watch and settles the message, and a row no
 claim takes by its deadline, or that has expired already, is stated `expired` by the watch, since an expired row is
 never claimed again. Where the Locks API is missing or its request fails, every tab owns the durable work, and the

@@ -13,7 +13,7 @@ import { toALMessageTrace } from '../../al-contracts/trace/to-al-message-trace.t
 import type { IndexedDbTransactionTimings } from '../../persistence/indexed-db-transaction-timings.ts';
 import { NonRetryableException } from '../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import { NotReadyException } from '../../queuebox/resource-inbox/not-ready-exception.ts';
-import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
+import { isKeysEqual, type ResourceEntry } from '../../queuebox/ResourceEntry.ts';
 import { toError } from '../../resilience/to-error.ts';
 import { RetryableConflictError, TryWithExhaustedError, TryWithPolicy } from '../../resilience/try-with-policy.ts';
 import { decodeALAdmissionValue } from '../al-admission-decoder.ts';
@@ -151,9 +151,17 @@ export namespace ALOutboundDispatchAdmission {
         readonly intent: ALOutboundComputeIntent;
         readonly phase: ALOutboundDispatchPhase;
         readonly origin: ALOutboundCommitOrigin;
+        /** The options that name the claimed work row name it as first claimed, which is what timing reports. */
         readonly options: ALOutboundCommitDispatchOptions;
         /** The repair hint's run that commits this dispatch and what it spent before it; undefined for every other. */
         readonly repairHint: ALOutboundRepairHintPhases | undefined;
+        /**
+         * The claimed work row this dispatch runs under, as its claim holds it now, read at each commit attempt: each
+         * option that names that row (a dequeue's outbox row, a replay's pending admission) names this one in the
+         * attempt. A renewal moves the row's reservation stamp, so a row read once would fence a stamp the store no
+         * longer holds, and every attempt would conflict.
+         */
+        readonly readClaimedRow?: () => Promise<ResourceEntry>;
     }
 
     export interface CommitResultInput<TPrepared> {
@@ -455,9 +463,10 @@ export class ALOutboundDispatchAdmission<TPrepared> {
     private async readGroupDecisions(
         members: readonly ALOutboundGroupMember<TPrepared>[]
     ): Promise<readonly ALOutboundCommitDecision<TPrepared>[] | undefined> {
+        const attempted = await Promise.all(members.map(({ dispatch }) => readALOutboundAttemptDispatch(dispatch)));
         const reads = toALOutboundGroupSettledValues(
             await Promise.allSettled(
-                members.map(({ dispatch, phases }) => this.readMemberDispatchRead(dispatch, phases))
+                members.map(({ phases }, index) => this.readMemberDispatchRead(attempted[index]!, phases))
             )
         );
         const read = reads.filter((member): member is ALOutboundMessageReadDto<TPrepared> => member !== undefined);
@@ -467,11 +476,11 @@ export class ALOutboundDispatchAdmission<TPrepared> {
         }
         const decided = toALOutboundGroupSettledValues(
             await Promise.allSettled(
-                members.map(({ dispatch, phases }, index) =>
+                members.map(({ phases }, index) =>
                     phases.withReadPhase(() =>
                         this.readDispatchDecision(
-                            dispatch,
-                            this.toDispatchInput(dispatch, chained[index]!, this.readNowMs())
+                            attempted[index]!,
+                            this.toDispatchInput(attempted[index]!, chained[index]!, this.readNowMs())
                         )
                     )
                 )
@@ -535,7 +544,10 @@ export class ALOutboundDispatchAdmission<TPrepared> {
         dispatch: ALOutboundDispatchAdmission.Input<TPrepared>,
         phases: ALOutboundCommitPhases
     ): Promise<ALOutboundDispatchAttempt<TPrepared>> {
-        const { decision, observation } = await this.readObservedDispatchDecision(dispatch, phases);
+        const { decision, observation } = await this.readObservedDispatchDecision(
+            await readALOutboundAttemptDispatch(dispatch),
+            phases
+        );
         if (decision.kind === 'settled') {
             return { kind: 'settled', result: await this.toStoredDuplicateResult(decision.result) };
         }
@@ -987,5 +999,27 @@ function toALOutboundLeftBehindPredecessorOutcome<TPrepared>(): PromiseSettledRe
             AL_OUTBOUND_LEFT_BEHIND_RETRY_MS,
             'Outbound row follows its batch predecessor, which did not commit ahead of it'
         )
+    };
+}
+
+/** The dispatch one commit attempt reads and fences: its claimed row is read as its claim holds it at this attempt. */
+async function readALOutboundAttemptDispatch<TPrepared>(
+    dispatch: ALOutboundDispatchAdmission.Input<TPrepared>
+): Promise<ALOutboundDispatchAdmission.Input<TPrepared>> {
+    const claimed = await dispatch.readClaimedRow?.();
+    if (claimed === undefined) {
+        return dispatch;
+    }
+    const toClaimed = (entry: ResourceEntry | undefined) =>
+        entry !== undefined && isKeysEqual(entry.key, claimed.key) ? claimed : entry;
+    const { options } = dispatch;
+    return {
+        ...dispatch,
+        options: {
+            ...options,
+            pendingAdmission: toClaimed(options.pendingAdmission),
+            observedOutboxEntry: toClaimed(options.observedOutboxEntry),
+            claimedOutboxEntry: toClaimed(options.claimedOutboxEntry)
+        }
     };
 }
