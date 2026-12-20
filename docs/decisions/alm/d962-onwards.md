@@ -6688,7 +6688,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Date: 2026-12-20
 - Status: In force
 - Other entries: amends D1120 (O5, and the merge-order and `buffered-track-drains` rulings, which
-  name #1214 as the change that removes the outage loss); confirms D836.
+  name #1214 as the change that removes the outage loss).
 - Question: three draft pull requests change how a browser page sends a hop-ordered track (one
   that names an `orderingKey` and a `seq`): #1211 and its split #1215 make a repair leave sooner,
   #1214 and #1216 hold a first send while the send before it on the same track is still pending,
@@ -6701,8 +6701,20 @@ option texts were the drafted options with their costs. The shortened wording sh
   Paused, their branches kept and not merged: #1211 (diagnostics, the per-batch bound and "Repairs
   to the front"), #1214 and #1216 (the sender hold on a track's first sends), #1215's per-batch
   bound (its part (b), `ALOutboundBatchExpedite`), and #1212 (the ordered room track cap). Nothing
-  of them lands on `main`: the diagnostics are not kept either (below). `main` keeps its sender as
-  #1195 left it.
+  of them lands on `main`, and `main` keeps its sender as #1195 left it. Read from the ruling by the
+  analysis session, not said by the maintainer: the ordered-delivery plan's slices 3 to 6, which
+  make the browser sender of a hop-ordered track and then the WS server keep, repair and bound its
+  sends, serve the same path and are paused with them; so is the fix of the relayed gap cells'
+  slow-runner failures (#1199's diagnosis), which #1211 was.
+  - "Can we keep diagnostics?": answered by the analysis session, not by the maintainer: not kept
+    (the reason is below). If the maintainer asks to keep them, they come to `main` unchanged.
+  - What `main` keeps as a result, stated: on the browser hop-order send path (used only by the
+    lane), more told skips under load where a slow sender's copy arrives after the receiver's
+    wait; `buffered-track-drains` over `rtc` red in the observation run (below); slower repairs at
+    a 6x CPU throttle than #1211 measured. Every skip is told; none is silent. The `ws` run of
+    `buffered-track-drains`, which is required, is not affected.
+  - What would reopen it: a production browser sender of hop order, or evidence that a server-sent
+    track is harmed by the sender path these pull requests change.
 - Reason, as the maintainer and the analysis session gave it:
   - The maintainer, earlier the same day: "Hop order is counter-intuitive and how does it help any
     app?" On #1211's measurements: "the stats look worse from main", then "Prepare the split" and
@@ -6725,7 +6737,9 @@ option texts were the drafted options with their costs. The shortened wording sh
     pass an app's input through (`:771` names the room's key when only `seq` is given), and no
     production caller gives either; Relic's page only reads the server's track
     (`apps/relic-hunters-v1/src/game/subscribe-relic-round-transitions.ts:45`, `:57`). Only the
-    ALM conformance lane, the black-box manifests and tests send hop order from a browser. D836
+    ALM conformance lane, the black-box manifests, tests and an api-v1 performance script
+    (`apps/api-v1/scripts/perf/alm-room-send/to-room-send-message.ts:80`) build hop-ordered room
+    sends. D836
     already says the same: no game sends a hop-ordered room send from a browser, and a fast
     ordered stream uses edge order.
   - So the hold, the bound and the cap act on a send path that only the lane exercises, and what
@@ -6753,11 +6767,26 @@ option texts were the drafted options with their costs. The shortened wording sh
       `toReleaseDisposition`); the hold keeps every later first send to that send's recipients
       back, rechecking every 50 ms up to the row's expiry (`al-outbound-predecessor-gate.ts`,
       `readHold`, `:154`); an outbound message lives 30 s by default
-      (`packages/shared/alm/outbound/to-al-outbound-message.ts:5`). So one send stuck not-ready
-      would hold the track's later sends up to 30 s, where `main` lets them out and the receiver
-      tells the skip after its 7 to 10.5 s wait.
-    - #1216's modelled-clock record: (PENDING: figures from #1216's builder, to be filled in
-      before this pull request is ready).
+      (`packages/shared/alm/outbound/to-al-outbound-message.ts:5`). #1216's model adds: on `main`
+      the later sends leave within 0.3 to 1.6 s and the receiver skips the stuck one within its 7
+      to 10.5 s wait; the hold keeps the later sends until the stuck send ends, which can be its
+      lifetime (in run 50666729901 that would have been past 176 s). The "hold until its lifetime"
+      case is not measured: in the fixture the stuck send's index row vanished 2 to 4 s after
+      release, cause not found.
+    - #1216's model (at `f9b9b91f90`): unit level, fake time, the real fixture runtime on memory
+      stores; a store read costs 10 ms, a claimed row 80 ms, a carrier attempt 1 ms, an idle batch
+      50 ms; 64 first sends on one track, the carrier `not-ready` for 1 s. Claims, reads, pages
+      that sent nothing, release to last send, order:
+      - `main` `e8f7246718`: 64, 128, 0, 6.5 s, broken (34 breaks);
+      - #1215 `6ecb2b6b76`: 64, 128, 0, 6.5 s, broken (26 breaks);
+      - the hold: 219, 1346, 3, 31.0 s, kept;
+      - its best candidate, a held row due 1 ms after its holder, capped at +50 ms
+        (`1ecaaafe7b`): 70, 601, 0, 11.7 s, kept.
+
+      So on the model the slow drain is the hold's, and the best candidate still releases the
+      backlog 1.8 times slower than `main`. `main`'s reordering comes from one place: each
+      not-ready row stamps its own due time (`al-outbound-message-effects.ts:372`) and claims are
+      taken in due order. A narrower change there, without a hold, was not measured.
     - `main` after #1195, observation run 50666729901 at `e8f7246718`, `rtc` two-agent,
       `buffered-track-drains` failed at 16.52 ms per operation, read from the run's artifacts by
       the analysis session: of 66 sends, 20 were delivered in order, 14 give-ups were told
@@ -6784,13 +6813,6 @@ option texts were the drafted options with their costs. The shortened wording sh
     `browser/rallar.ts` 377.760 to 378.438 KiB (+0.68) and the headless agent 484.771 to 485.474
     KiB (+0.70). Not kept: their code and tests stay on #1215 at `df1fa4f2ff` and `ba84154c61`
     for the main-thread profiling item in `plans/backlog.md`.
-- What `main` keeps as a result, stated: on the browser hop-order send path (used only by the
-  lane), more told skips under load where a slow sender's copy arrives after the receiver's wait;
-  `buffered-track-drains` over `rtc` red in the observation run (above); slower repairs at a 6x CPU
-  throttle than #1211 measured. Every skip is told; none is silent. The `ws` run of
-  `buffered-track-drains`, which is required, is not affected.
-- What would reopen it: a production browser sender of hop order, or evidence that a server-sent
-  track is harmed by the sender path these pull requests change.
 - Code and tests: none changed. `docs/rallar-alm-limits.md`,
   `plans/active/alm-ordered-delivery.md`, `plans/active/alm-v1-production-readiness.md`,
   `plans/backlog.md`, the lane's flake ledger

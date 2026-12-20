@@ -47,7 +47,7 @@ It replaces #1185 (closes unmerged once its tests are carried) and #1172 (replac
 | 3  | Work-claim renewal (item 41 / R28)                          | Functional | #1203 (draft), stacked on #1197; design in `plans/active/alm-claim-renewal.md`, which arrives with #1197. Reported: ruled. |
 | 4  | Lease-end index (item 23)                                   | Functional | #1197. Reported: gate passed, awaits review.                                                                               |
 | 5  | Sender's version fence (item 24)                            | Functional | #1199 (draft): diagnostics first. #1200: a lost retry schedule fixed in one transaction. Reported: ready.                  |
-| 6  | Two relayed gap cells red on slow runners                   | Functional | #1199: no red-only mechanism found yet.                                                                                    |
+| 6  | Two relayed gap cells red on slow runners                   | Functional | #1199: no red-only mechanism found yet. Sender fix paused (D1129).                                                         |
 | 7  | Two receipt leftovers (item 11)                             | Functional | #1198: one fixed, one kept as a stated limit. Reported.                                                                    |
 | 8  | Ordered room track cap (item 38 follow-up)                  | Functional | Paused (D1129): design #1212 kept, not merged.                                                                             |
 | 9  | Upgrade reclaim and the two-tab check (C2)                  | Functional | #1197. Reported: closed.                                                                                                   |
@@ -3728,7 +3728,8 @@ and added one row to the matrix.
     27.1 s durable batch: the cells stay open in the flake ledger. Read again on 2026-12-19 with #1199's
     diagnostics (`plans/active/alm-gap-cells-evidence.md`): the gap requests now wait in the batch's turn queue, one
     admission after another while a durable batch runs, each costing seconds on a slow page; losses on the message's version fence are 0 to 6
-    per window in red and green alike, and the sender's fence is not the mechanism. The fix is its own slice, not yet designed.
+    per window in red and green alike, and the sender's fence is not the mechanism. The fix is its own slice, not yet designed;
+    the sender work toward it (#1211, #1215) is paused by D1129.
 19. **A review of the row lock on claimed queue rows (A10, question 5).** Done (#981). As the
     maintainer asked: "review that it is actually the right choice and not just an agent that did
     something without checking around". The review found the lock correct and kept it, recorded it

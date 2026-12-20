@@ -1,7 +1,7 @@
 # ALM relayed gap cells: evidence from the diagnostics on `main`
 
-Status: diagnosis delivered; no product code changed. Read on 2026-12-19 at `main` `c3bc711240`. The fix is a later
-slice.
+Status: diagnosis delivered; no product code changed. Read on 2026-12-19 at `main` `c3bc711240`. The fix was a later
+slice; its sender work (#1211, #1215) is paused by D1129 (`docs/decisions/alm/d962-onwards.md`).
 
 Naming: queue numbers are those of `plans/active/alm-v1-production-readiness.md` section 7. The gap cells are
 `relayed-gap-renewal` (`rgr` below) and `relayed-unreceipted-gap-renewal` (`rugr`), three-agent family over `rtc` (G2;

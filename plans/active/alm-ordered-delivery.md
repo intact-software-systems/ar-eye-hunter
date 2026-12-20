@@ -249,8 +249,8 @@ Round 14 (D1120). O1 and O2 were first decided overnight under the maintainer's 
   (12 of 66, rest told as skipped) and passes locally at normal speed 5 of 5. How often it fails hosted is not measured.
   Until #1214 fixes the resend order, what should the cell require over RTC?" Picked: "Leave the test as it is
   (Recommended)". Not picked: "Accept told skips over RTC"; "Accept skips now, restore in #1214". No assertion of the
-  cell changes; "keep 64" (2026-12-19) stands. Until #1214 lands, `buffered-track-drains` can be red in the RTC
-  observation. Why: after the cell's RTC hold is released the sender resends its held backlog out of sequence order, the
+  cell changes; "keep 64" (2026-12-19) stands. `buffered-track-drains` can be red in the RTC observation; #1214 is
+  paused (D1129). Why: after the cell's RTC hold is released the sender resends its held backlog out of sequence order, the
   receiver gives an earlier sequence up while it still waits at the sender, and refuses the late copies as stale.
   Nothing is silent: each skip is told to the app. Measured, not promised: hosted run 50596648729 (job 156122129341,
   head `d5db4bb48a`) delivered 12 of 66; locally, the cell only, head `6132d3e757` failed 5 of 5 under a 6x CPU throttle
@@ -440,7 +440,7 @@ Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was r
   resent with "0 before this"; nothing answers the ask for 1, which the page was never sent (D1118 with D530: a
   refused requester gets nothing back). The page gives up, is told `started-here 1-1`, and delivers 2 and 3. Order
   and notice are right; the wait is by design and is slice 4's: the sender marks a 0 that means "nothing before this
-  was sent to you", and only a marked 0 ends the wait. The red test is kept for that slice.
+  was sent to you", and only a marked 0 ends the wait. The red test is kept for that slice (paused, D1129).
 - **Renewed claims, checked 2026-12-19.** `main` has a defect from #1203 on the sending side: a claim renewed while
   held conflicts with its own commit (fixed in #1213). The receiving side does not have it: a handler held 6 s
   under a 10 s lease gets one renewal and one recorded delivery on its first attempt, on both storages; the
@@ -455,7 +455,7 @@ Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was r
     `this.turns.runWaiting()` between two claims (`al-work-loop.ts:793`, same on `main`), and no bound counts that
     time. Local longest drain: head 167 ms, `main` 153 ms unthrottled (cell passes); under 6x CPU throttle head
     12.1 s and 7.5 s, `main` 8.1 s and 10.2 s (cell fails both). Shown locally; the hosted difference is inferred and
-    checked on the next run. Slice 4's first item.
+    checked on the next run. Slice 4's first item (paused, D1129).
   - _Seeds._ 15: O1 above. 20: oracle correction, following Q1 and the oracle's header: `delivery-unfinished` is
     accepted exactly for a copy handed to the app whose delivery writes were all refused (`c2307540a8`, red first);
     telling it for a copy never handed, or one whose completion committed, still fails in all four modes. 31: a
@@ -567,15 +567,17 @@ Notes for slice 3, from this work and its neighbours:
 
 - **Paused 2026-12-20 (D1129): the backlog order after an outage (#1214, #1216), ruled earlier the same day (O5).**
   After an outage the sender would resend a conversation's backlog oldest first. Paused with the rest of the browser
-  hop-order sender work: only the server sends hop order in production (D1129 lists the senders), the hold failed every
-  measured run of the cell at 6x, and a send stuck not-ready would hold the track's later sends up to its 30 s
-  lifetime. The branches are kept, not merged. It reopens with a production browser sender of hop order, or evidence
+  hop-order sender work: only the server sends hop order in production (D1129 lists the senders). With the cell
+  unchanged the hold failed 5 of 5 runs unthrottled and 5 of 5 at 6x; with the cell's loss moved after submission it
+  passed 4 of 5 at 6x, where `main` failed 5 of 5. On #1216's model it released the backlog 1.8 times slower than
+  `main`, and a send stuck not-ready holds the track's later sends until it ends. The branches are kept, not merged. It reopens with a production browser sender of hop order, or evidence
   that a server-sent track is harmed.
 - **Its own pull request, now: the audience check.** On `main` the RTC sender re-sends a message meant for others to a
   neighbour that asks. #1185's records hold the proof and a tried patch. No later slice waits for it.
+
 **Paused 2026-12-20 (D1129): slices 3 to 6.** They make the browser sender of a hop-ordered track keep, repair and
 bound its sends, and the WS server do the same. In production only the server sends hop order; no browser app does
-(D1129, confirming D836), so these slices serve a send path only the lane exercises. Nothing below is promised. They
+(D1129, as D836 says), so these slices serve a send path only the lane exercises. Nothing below is promised. They
 reopen with a production browser sender of hop order, or evidence that a server-sent track is harmed; section 6's
 questions for them wait with them.
 
@@ -639,5 +641,5 @@ them; and `plans/active/alm-v1-production-readiness.md` records the result. Then
 - Slice 2 replaces the code where most of the 45 faults were found. The carried tests and breaks are the gate.
 - Slice 3 changes the wire. Old and new pages do not mix: the old control is refused, as earlier versions were.
 - Keeping messages to their lifetime costs at most 60 a conversation at 2 a second and 30 s, which are stored today; the
-  cost is in serving them, which is why slice 4 brings the single outstanding resend.
+  cost is in serving them, which is why slice 4 (paused, D1129) would bring the single outstanding resend.
 - A silent stop in a sleeping page is shown in the model only, not yet in a browser.
