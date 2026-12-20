@@ -91,6 +91,8 @@ export interface RtcRelayOverlayFixtureInput {
      * next hop. A test's "previous" layout belongs here: an accept of it would record the starting layout as replaced.
      */
     readonly initialOverlay?: OverlayInfo;
+    /** The session's durable inbound pair; absent, an in-memory pair (a storage test hands an IndexedDB one). */
+    readonly inboundStores?: ALInboundRuntimeStores;
     /** The session's memory pair a volatile message is admitted to; absent, every admission uses one in-memory pair. */
     readonly inboundVolatileStores?: ALVolatileInboundRuntimeStores;
     /** The provider the composition hands the manager; absent, the capabilities of the carrier alone. */
@@ -387,7 +389,7 @@ export function createRtcRelayOverlayFixture(input: RtcRelayOverlayFixtureInput)
     onTestFinished(() => connection.dispose());
     const publicationCrypto = input.publicationCrypto ?? ROOM_PUBLICATION_CRYPTO;
     const resources = createDefaultRelayOverlayResources(input, connection, publicationCrypto);
-    const inboundStores = shared.createDefaultInMemoryALInboundRuntimeStores();
+    const inboundStores = input.inboundStores ?? shared.createDefaultInMemoryALInboundRuntimeStores();
     const diagnostics: ALInboundRuntimeDiagnosticsEvent[] = [];
     const heard: string[] = [];
     const service = shared.createDefaultWebRtcRxStreamerService({

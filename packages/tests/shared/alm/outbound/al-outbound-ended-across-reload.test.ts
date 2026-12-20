@@ -206,7 +206,7 @@ describe('a handed-over durable message stays handed over across a reload', () =
         expect((await page.runtime.enqueueIfAbsent(message)).verdict).toMatchObject({ kind: 'admitted', durable: true });
 
         await page.runtime.handOver(message.id.msgId);
-        expect(await page.stores.admissionStore.readSendGuards(message)).toEqual({ kind: 'ended' });
+        expect(await page.stores.admissionStore.readSendGuards(message, 'receipted')).toEqual({ kind: 'ended' });
         await claims.release(page.runtime);
         const reloaded = await reloadPage(page);
         await runPastReceiptWindows(reloaded);
@@ -229,7 +229,7 @@ describe('a receipt an empty frozen audience completes at admission ends its mes
         expect(page.settlements.filter((settlement) => settlement.kind === 'acknowledgement')).toEqual([
             expect.objectContaining({ msgId: message.id.msgId, mode: 'receiver', complete: true })
         ]);
-        expect(await page.stores.admissionStore.readSendGuards(message)).toEqual({ kind: 'ended' });
+        expect(await page.stores.admissionStore.readSendGuards(message, 'receipted')).toEqual({ kind: 'ended' });
     });
 
     it('skips a later retransmission as ended, before and after a reload, and sends nothing for it', async () => {
@@ -270,7 +270,7 @@ describe('a receipt an empty frozen audience completes at admission ends its mes
         expect(dequeueCommits, 'a later dequeue that plans the ended message again').toEqual([]);
         expect(await fixture.resources.workQueue.getItem(admitted.entries[0]!.key), 'the canonical row a dequeue claims')
             .toMatchObject({ status: EntityStatus.COMPLETED });
-        expect(await fixture.resources.admissionStore.readSendGuards(admitted.message)).toEqual({ kind: 'ended' });
+        expect(await fixture.resources.admissionStore.readSendGuards(admitted.message, 'receipted')).toEqual({ kind: 'ended' });
         expect(fixture.settlements.filter((settlement) => settlement.kind === 'acknowledgement')).toEqual([
             expect.objectContaining({ msgId: message.id.msgId, mode: 'receiver', complete: true })
         ]);
@@ -320,7 +320,7 @@ describe('a receipt an empty frozen audience completes at admission ends its mes
 
         expect((await page.runtime.enqueueIfAbsent(message)).verdict).toMatchObject({ kind: 'admitted', durable: true });
 
-        expect(await page.stores.admissionStore.readSendGuards(message)).toMatchObject({ kind: 'current' });
+        expect(await page.stores.admissionStore.readSendGuards(message, 'receipted')).toMatchObject({ kind: 'current' });
         expect(page.settlements.filter((settlement) => settlement.kind === 'acknowledgement')).toEqual([]);
     });
 });
