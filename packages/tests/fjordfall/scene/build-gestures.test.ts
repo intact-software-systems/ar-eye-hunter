@@ -112,7 +112,9 @@ function workshopStudio(change: Partial<StudioView>) {
             this.sketch = next.sketch;
             return true;
         },
-        selection: item,
+        get selection() {
+            return view.world.objects.find((object) => object.id === view.selected);
+        },
         snapshot: () => view,
         hit: undefined as SceneHit | undefined,
         sculpt(hit: SceneHit) {
@@ -124,7 +126,9 @@ function workshopStudio(change: Partial<StudioView>) {
             return true;
         },
         message: vi.fn(),
-        select: vi.fn(),
+        select(selected: string) {
+            view = { ...view, selected };
+        },
         multi(multi?: readonly string[]) {
             view = { ...view, multi };
         },
@@ -465,13 +469,25 @@ it('holds still on a preview tap and pans at the edge only when dragging the pre
     expect(scene.pinch.mock.calls[0][0]).toBeLessThan(0);
 });
 
+function buildWorkshop() {
+    const whale = createObject(world, 'whale', { x: 3, z: 5 });
+    const seal = createObject(world, 'seal', { x: 10, z: 5 });
+    return workshop({
+        world: { ...world, objects: [item, whale, seal] },
+        mode: 'Build',
+        tool: 'Orbit',
+        selected: seal.id,
+        draft: undefined
+    });
+}
+
 it('asks which overlapping creation before changing a build selection', () => {
-    const { scene, menu, pointer, studio, stop } = workshop({ mode: 'Build', tool: 'Orbit', selected: '', draft: undefined });
+    const { scene, menu, pointer, studio, stop } = buildWorkshop();
     scene.pickCreations = () => ['fish', 'whale'];
     pointer('pointerdown');
     pointer('pointerup');
     expect(menu.choices).toEqual(['fish', 'whale']);
-    expect(studio.select).not.toHaveBeenCalled();
+    expect(studio.snapshot().selected).toBe('seal');
     stop();
 });
 
@@ -480,11 +496,11 @@ it.each([
     { reason: 'only a different creation is visible', x: 5, visible: ['whale'], selected: 'whale' },
     { reason: 'only an attachment is hit', x: -1, visible: [item.id], selected: item.id }
 ])('uses the visible Build selection when $reason', ({ x, visible, selected }) => {
-    const { scene, menu, pointer, studio, stop } = workshop({ mode: 'Build', tool: 'Orbit', draft: undefined });
+    const { scene, menu, pointer, studio, stop } = buildWorkshop();
     scene.pickCreations = () => visible;
     pointer('pointerdown', x);
     pointer('pointerup', x);
-    expect(studio.select).toHaveBeenCalledExactlyOnceWith(selected);
+    expect(studio.snapshot().selected).toBe(selected);
     expect(menu.choices).toEqual([]);
     stop();
 });
@@ -494,19 +510,19 @@ it.each([
     { reason: 'overlapping creations', x: 5, visible: [item.id, 'whale'], target: '', choices: [item.id, 'whale'] },
     { reason: 'an attachment alone', x: -1, visible: [item.id], target: item.id, choices: [] }
 ])('uses visible hits for a long Build press on $reason', ({ x, visible, target, choices }) => {
-    const { scene, menu, pointer, studio } = workshop({ mode: 'Build', tool: 'Orbit', draft: undefined });
+    const { scene, menu, pointer, studio } = buildWorkshop();
     scene.pickCreations = () => visible;
     pointer('pointerdown', x);
     vi.advanceTimersByTime(550);
     expect(menu).toEqual({ target, choices });
     pointer('pointerup', x);
-    expect(studio.select).not.toHaveBeenCalled();
+    expect(studio.snapshot().selected).toBe(target || 'seal');
 });
 
 it('opens keyboard actions for the selected Build creation without picking through the view', () => {
-    const { canvas, menu, scene } = workshop({ mode: 'Build', tool: 'Orbit', draft: undefined });
-    scene.pickCreations = vi.fn(() => []);
+    const { canvas, menu, scene, studio } = buildWorkshop();
+    scene.pickCreations = () => ['fish', 'whale'];
     canvas.dispatchEvent(Object.assign(new Event('keydown'), { key: 'ContextMenu' }));
-    expect(menu.target).toBe(item.id);
-    expect(scene.pickCreations).not.toHaveBeenCalled();
+    expect(menu).toEqual({ target: 'seal', choices: [] });
+    expect(studio.snapshot().selected).toBe('seal');
 });

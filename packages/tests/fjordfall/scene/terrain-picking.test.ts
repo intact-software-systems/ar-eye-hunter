@@ -844,10 +844,15 @@ it('shows just one shell rock during solo placement on an intact bank and releas
         scene.show([item], item.id, preview);
         expect(rendered.getObjectsByProperty('name', 'Split rock')).toEqual([rock]);
         expect(rock.visible).toBe(true);
-        const dispose = vi.fn();
-        rock.addEventListener('dispose', dispose);
+        if (!(rock instanceof THREE.InstancedMesh) || !(rock.material instanceof THREE.Material)) {
+            throw new Error('Expected a rock with instanced geometry and a shared material');
+        }
+        const live = new Set(['instances', 'geometry', 'material']);
+        rock.addEventListener('dispose', () => expect(live.delete('instances')).toBe(true));
+        rock.geometry.addEventListener('dispose', () => expect(live.delete('geometry')).toBe(true));
+        rock.material.addEventListener('dispose', () => expect(live.delete('material')).toBe(true));
         scene.show([item], item.id, { ...preview, soloPlacement: false });
-        expect(dispose).toHaveBeenCalledOnce();
+        expect(live.size).toBe(0);
         expect(rendered.getObjectByName('Split rock')).toBeUndefined();
         scene.environment(createTerrain('Blank world', 256, 1));
         scene.show([item], item.id, preview);
