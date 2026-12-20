@@ -5137,7 +5137,7 @@ The question and its options, word for word as put to the maintainer:
   failed. Dropworks has no lobby: a seat leaves the result when its host opens the
   next attempt, and a signalled seat reloads at that attempt's first showing, before it holds a stroke or a ready
   vote of the seat's. A page that holds the signal only after that moment waits for the next one.
-- Provisional (awaiting ruling), inside Q8, 2026-12-20: which reload of the tournament bracket hides the result its
+- Ruled inside Q8, 2026-12-20: which reload of the tournament bracket hides the result its
   player left. The ar-eye-tournaments lane of run 50571076586 failed at `tournament-journey.ts:137`: after a return to
   the bracket and a reload, the journey waits 15 s for the final's result, which the remembered outcome hid; on `main`
   it shows again after a reload. The question as put to the maintainer's relay: "After a player returns to the bracket
@@ -5146,9 +5146,9 @@ The question and its options, word for word as put to the maintainer:
   2. "Never show it again after any reload".
   3. "Always show it again, as on main".
 
-  Answer: option 1, decided overnight under the maintainer's standing instruction of 2026-12-20 ("Choose evidence first
-  if the recommended option is a hand-wave opinion by an agent. Then choose recommended options through the night."),
-  by the analysis session, not the maintainer's own pick. Built: quiet after an automatic reload whether the signal came
+  Answer: option 1, first decided overnight by the analysis session, then ruled by the maintainer in person on
+  2026-12-20 (own pick on a question card, relayed by the analysis session): "Quiet only after auto reload
+  (Recommended)"; not picked: "Never show it again", "Always show it again". Built: quiet after an automatic reload whether the signal came
   before or after the return; shown again after a reload by hand. The page decides at the reload, not at the return, since a signal can come after the return while the player waits
   at the bracket, and the page then reloads at once. `PageReloadAtSafePoint` marks the tab's `sessionStorage` just
   before the reload it starts on a signal; the page that reload opens reads and clears the mark
@@ -6200,10 +6200,10 @@ option texts were the drafted options with their costs. The shortened wording sh
   authority and signature checks, that saves one store write per duplicate, about 1 ms. What
   should the builder do with the duplicate control?" Options: "Leave it as main does
   (Recommended)"; "Absorb it after the checks, without writing"; "Keep the write, skip only the
-  unneeded read". Answer: "Leave it as main does (Recommended)", decided overnight under the
-  maintainer's standing instruction of 2026-12-20 ('Choose evidence first if the recommended
-  option is a hand-wave opinion by an agent. Then choose recommended options through the
-  night.'), by the analysis session, not the maintainer's own pick. Awaiting the maintainer.
+  unneeded read". First decided overnight by the analysis session; then ruled by the maintainer in
+  person on 2026-12-20 (own pick on a question card, relayed by the analysis session): "Leave it
+  as main (Recommended)". The clause "make the duplicate second control cheap" is dropped as not
+  worth building (about 1 ms per duplicate); no server write changes.
 - Result against the target (#1195's receiver holds 7 to 10.5 s; about 4 s go through the relay,
   so the sender has about 3 s): the two batch crossings are gone in every controlled run (no
   branch chain crossed a batch; every chain on `main` did). Local, `main` de8be029d4 against
@@ -6232,11 +6232,13 @@ option texts were the drafted options with their costs. The shortened wording sh
   quarter of the queue ahead is repairs a later request already superseded, and the rest is
   turns between claims. What should the builder do next?" Options: "Land the batch fix as a
   stated partial step, profile the main-thread cost next (Recommended)"; "Add renewal coalescing
-  in this PR"; "Stop and profile the main-thread cost first". Answer: "Land the batch fix as a
-  stated partial step, profile the main-thread cost next (Recommended)", decided overnight under
-  the maintainer's standing instruction of 2026-12-20 ('Choose evidence first if the recommended
-  option is a hand-wave opinion by an agent. Then choose recommended options through the
-  night.'), by the analysis session, not the maintainer's own pick. Profiling, renewal
+  in this PR"; "Stop and profile the main-thread cost first". First decided overnight by the
+  analysis session; then ruled by the maintainer in person on 2026-12-20 (own pick on a question
+  card, relayed by the analysis session), on the PR's scope once the starvation fix is in and
+  green: "Land it as a partial step (Recommended)"; not picked: "Hold it until the target is
+  met", "Add coalescing in this PR". The ruling holds only with the batch-bound (starvation) fix
+  in and green, which is part of this PR. The profiling slice follows; the "accept skip" rulings
+  stay until the target is met on slow pages. Profiling, renewal
   coalescing and a bound on the turns run between claims are backlog lines.
 - Code and tests: `packages/shared/alm/outbound/repair-expedite/al-outbound-repair-expedite.ts`
   (`ALOutboundRepairExpedite`), its callers in `lane/al-outbound-store-lane.ts`, the written hint
