@@ -270,9 +270,16 @@ describe('own-share-under-inbound', () => {
 
 describe('buffered-track-drains', () => {
     const toCues = (carrier: AlmConformanceCarrier): string => `alm-${carrier}-buffered-track-drains-cues`;
+    // Over ws seq 2 is held at submission. Over rtc it is lost on the wire (ruled 2026-12-20): every copy leaves with its
+    // proof stripped and the receiver refuses it, so its first send completes and holds no later send of the track.
+    const MESSAGE_FAULTS = {
+        ws: { name: 'hold-message-2-ws', action: 'not-ready' },
+        rtc: { name: 'lose-message-2-rtc', action: { rewrite: 'strip-proof' } }
+    } as const;
+    const toMessageFault = (carrier: AlmConformanceCarrier) => MESSAGE_FAULTS[carrier === 'ws' ? 'ws' : 'rtc'];
 
     it.each(FAIRNESS_CARRIERS['buffered-track-drains'])(
-        'holds seq 2 at the %s transport while seq 3 to 66 leave bare and paced behind it, and the receiver delivers all 66',
+        'holds seq 2 at the %s transport, or loses it on the wire over rtc, while seq 3 to 66 leave bare and paced behind it, and the receiver delivers all 66',
         (carrier) => {
             const scenario = findScenario(carrier, 'buffered-track-drains');
             const bufferedSeqs = Array.from({ length: 64 }, (_, offset) => offset + 3);
@@ -286,7 +293,7 @@ describe('buffered-track-drains', () => {
                 'assert-sent-1',
                 `hold-${carrier}`,
                 'send-2',
-                `hold-message-2-${carrier}`,
+                toMessageFault(carrier).name,
                 `release-${carrier}`,
                 'buffered-sends',
                 `release-message-2-${carrier}`,
@@ -296,12 +303,23 @@ describe('buffered-track-drains', () => {
                 `${toCues(carrier)}-sender-cue-released-2-sent`,
                 'stats'
             ]);
-            expect(findCommand(scenario.sender, `hold-message-2-${carrier}`)).toMatchObject({
+            const messageFault = findCommand(scenario.sender, toMessageFault(carrier).name);
+            expect(messageFault).toMatchObject({
                 kind: 'fault.inject',
+                carrier,
                 match: { msgId: `{resultCache.alm-${carrier}-buffered-track-drains-sender-send-2.value.msgId}` },
+                action: toMessageFault(carrier).action,
                 remaining: 'until-cleared'
             });
-            expect(findCommand(scenario.sender, `release-message-2-${carrier}`)).toMatchObject({ kind: 'fault.inject', remaining: 0 });
+            // The type's hold covers seq 2 until its message id is known; over rtc its attempts settle not-ready there.
+            expect(findCommand(scenario.sender, `hold-${carrier}`)).toMatchObject({
+                kind: 'fault.inject',
+                carrier,
+                action: carrier === 'ws' ? 'not-ready' : 'drop'
+            });
+            const release = findCommand(scenario.sender, `release-message-2-${carrier}`);
+            expect(release).toMatchObject({ kind: 'fault.inject', action: toMessageFault(carrier).action, remaining: 0 });
+            expect('faultId' in release && release.faultId).toBe('faultId' in messageFault && messageFault.faultId);
             // One iteration of the literal sends and their pauses, so the 64 share one budget of 2,000 ms a send: run
             // 45258793437 took 1,326 ms an iteration at 4 ms a storage read.
             const loop = findCommand(scenario.sender, 'buffered-sends');
