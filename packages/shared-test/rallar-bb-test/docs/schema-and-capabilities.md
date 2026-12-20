@@ -1151,8 +1151,10 @@ arrivals, reads `rallar.alm.inbound.admissions` `gte` 20, `rallar.alm.own.admiss
 message id its send returned (the type's hold covers it until that id is known), holds the type again, sends seq 3 to
 66 on both carriers (64, ruled 2026-12-19) as literal bare send commands (a loop index counts from 0 and a sequence is not substituted),
 each followed by a 75 ms absence wait as the pause, all in one iteration of a `loop` whose budget is 2,000 ms a send,
-releases the type, so those sends leave together and the receiver's gap opens only then, far inside a browser
-session's 7 s wait before it gives a gap up, and releases seq 2, which alone is observed admitted; it then cues `released-2`. The sends leave in sequence order, since a stated sequence
+releases the type, so those sends leave together and the receiver's gap opens only then, and releases seq 2, which
+alone is observed admitted; it then cues `released-2`. The cell assumes the gap closes before a browser session's 7 to
+10.5 s wait runs out: a premise, not a promise; over `rtc` it failed in hosted run 50596648729 until #1214 (the sender
+resent the held backlog out of sequence order). The sends leave in sequence order, since a stated sequence
 at or below the track's head is refused `unsupported`; the hold reorders their arrival. Seq 1 goes first so the
 receiver opens the track with no gap and the cell exercises the buffered drain alone: holding seq 1 instead would make
 the receiver open at 0 and ask the sender for seq 1, a repair this cell does not observe. All carry `ack: 'none'`,

@@ -5894,7 +5894,8 @@ option texts were the drafted options with their costs. The shortened wording sh
   the outage-loss question (O5), the lane cell's told start (O3) and the never-settling listener
   (O4), ruled by the maintainer in person on 2026-12-20, O3 and O4 first decided overnight. The
   in-person rulings are the maintainer's own picks via question cards, relayed by the analysis
-  session.
+  session. Then, in person on 2026-12-20, a governing statement on time promises and two rulings
+  that follow from O5: the merge order, and what `buffered-track-drains` requires over RTC.
 - Options: word for word below, the picked option first.
 - Decision:
   - **R-A2, the two relayed cells.** Question: "What should #1195 do for these two cells
@@ -5990,8 +5991,8 @@ option texts were the drafted options with their costs. The shortened wording sh
     code. #1195 stays in draft until it lands, then its cell must pass under the 6x throttle. #1195
     and #1212 land later; no known loss case ships." Not picked: "Land #1195 now, fix sender next",
     "State the limit, no sender fix", "Shrink the test burst". The sender fix is draft PR #1214
-    (D1128), which lands after #1211. #1195 changes no cell and no burst; its
-    `buffered-track-drains` cell waits for the sender fix (#1214) and must pass at 6x.
+    (D1128). #1195 changes no cell and no burst. Superseded as far as ordering goes by the merge-order
+    ruling below: #1195 no longer waits for #1214 or #1211, and no 6x run is a condition for it.
   - **O3 (C3e), the told start of `lost-stream-start-bounded` where a run records no told notice.
     Ruled by the maintainer in person on 2026-12-20.** Question as shown: "#1195, a test-strength
     question; nothing changes for apps. When the first message of an ordered conversation never
@@ -6078,17 +6079,59 @@ option texts were the drafted options with their costs. The shortened wording sh
     faked, as main's `runInboundWorkDueNow` awaits a real `setTimeout(0)`, so no claim renewal runs
     (main has none); "told" read as `onResyncRequired` on either lane, main's only app callback for
     it, with `omitted` ordering positions recorded besides; a 600 s case timeout.
+  - **No time promise. Said by the maintainer in person on 2026-12-20, as a governing statement:**
+    "This is not something any application or framework can promise: "the message gets there in
+    under 10 seconds". It is impossible. It is a best-effort promise." It was said about the summary
+    line "the sender must get the repair there in under" the receiver's 7 to 10.5 s wait. What it
+    means for the work is not ruled yet. From then on no claim in the pull request, the plan, the
+    docs or a decision is worded as a time promise: a wait is a setting the page's timers keep as
+    best they can, and a speed is a measurement, stated as one.
+  - **Merge order. Ruled by the maintainer in person on 2026-12-20, typed by the maintainer.**
+    Question as shown: "#1195 makes the receiver give up on a missing ordered message after 7 to
+    10.5 s and tell the app 'skipped'. Today, after a short RTC outage, the sender resends its
+    queued messages out of order (4, 5, 6, 55, 7 …). On main the receiver waits and all arrive. With
+    #1195 it gives up, and late ones are refused: in one hosted run 12 of 64 were delivered and the
+    app was told about the rest; locally it happened 5 of 5 with the CPU slowed 6x and 0 of 5 at
+    normal speed. #1214 makes the sender resend in order (failing test exists, fix not built).
+    Should #1195 wait for #1214?" Options shown: "Wait for #1214 only (Recommended)"; "Land #1195
+    now, #1214 after". Answer, typed: "We merge whichever is ready first." It supersedes O5's "Fix
+    the sender first (Recommended)" as far as ordering goes: #1195 no longer waits for #1214 or
+    #1211, and no 6x run is a condition for it.
+  - **`buffered-track-drains` over RTC. Ruled by the maintainer in person on 2026-12-20, their own
+    pick.** Question as shown: "A correction first: the test cell 'buffered-track-drains' over RTC
+    does not block merging. Only its WebSocket run is required; the RTC run is an observation
+    nothing waits for. So #1195 can go green with it red. The cell requires all 66 messages
+    delivered. With #1195 and the sender still resending out of order, it failed in the one hosted
+    RTC run (12 of 66, rest told as skipped) and passes locally at normal speed 5 of 5. How often it
+    fails hosted is not measured. Until #1214 fixes the resend order, what should the cell require
+    over RTC?" Picked: "Leave the test as it is (Recommended)". Not picked: "Accept told skips over
+    RTC"; "Accept skips now, restore in #1214". No assertion of the cell changes; "keep 64"
+    (2026-12-19) stands. Until #1214 lands, `buffered-track-drains` can be red in the RTC
+    observation. Why: after the cell's RTC hold is released the sender resends its held backlog out
+    of sequence order, the receiver gives an earlier sequence up while it still waits at the sender,
+    and refuses the late copies as stale. Nothing is silent: each skip is told to the app. Measured,
+    not promised: hosted run 50596648729 (job 156122129341, head `d5db4bb48a`) delivered 12 of 66;
+    locally, the cell only, the head failed 5 of 5 under a 6x CPU throttle and passed 5 of 5
+    unthrottled, and `main` passed 5 of 5 both ways. How often it fails hosted is not measured. The
+    RTC run is an observation nothing waits for; the cell's `ws` run is required. Its cause is
+    entered in the lane's flake ledger (`alm-lane-flake-causes.json`, key
+    `rtc/two-agent/buffered-track-drains`), counted known only where the run's artifact shows this
+    cause; the ledger is a report and excuses or reruns nothing.
 - Reason, as the picked options give it: R-A2, the app is always told and #1195 can go on to ready;
   Q1, the app resyncs either way, so only the wording differs; Q2, an exact range would need the
   record the cap just removed; Q3, the message did not expire, the page ran out of time to keep it.
   O1 and O2: as each states. O5: no known loss case ships. O3: every run of the cell records the
   notice, so the existing told check runs in each. O4: as the picked option states, the limit is
-  stated and pinned; ruled again with the corrected facts, the corrected wording.
+  stated and pinned; ruled again with the corrected facts, the corrected wording. Merge order: as
+  typed. The cell over RTC: the test stays as it is. The principle: no application or framework can
+  promise a delivery time.
 - Limits (`docs/rallar-alm-limits.md`): Q1's entry on `delivery-unfinished` with nothing after it,
   Q2's on the 256 ordering snapshots, Q3's `held-message-lost` in the entry closed by #1195; O1 and
-  O2 in the entry on telling each skip once, both ruled by the maintainer on 2026-12-20. O5: no
-  limits entry; the loss is fixed at the sender (#1214). O3: no limits entry. O4: the entry on a
-  message listener that never settles, ruled by the maintainer on 2026-12-20.
+  O2 in the entry on telling each skip once, both ruled by the maintainer on 2026-12-20. O5 and the
+  cell over RTC: the entry on a backlog resent out of order after an RTC outage, open until #1214.
+  The principle: the page's reading note that its times are settings or measurements. O3: no
+  limits entry. O4: the entry on a message listener that never settles, ruled by the maintainer on
+  2026-12-20.
 - Code and tests: R-A2,
   `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/relay-path/relayed-gap-outcome.ts` and
   `packages/tests/shared-test/alm-relayed-gap-outcome.test.ts`; O1, the excuse
@@ -6096,7 +6139,9 @@ option texts were the drafted options with their costs. The shortened wording sh
   the committed seed 15 case; O2,
   `packages/tests/shared/alm/inbound/session-conversation/al-session-late-track-break-listener.test.ts`
   and `apps/relic-hunters-v1/tests/relic-hunters-runtime.test.ts`. Q1 to Q3: no change. O5: no
-  change in #1195; the sender change is #1214's (D1128). O3,
+  change in #1195; the sender change is #1214's (D1128). The cell over RTC: no assertion changed;
+  its cause entered in
+  `packages/shared-test/rallar-bb-test/conformance/alm/ledger/alm-lane-flake-causes.json`. O3,
   `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/fault-streams/lost-stream-start-bounded.ts`
   and its pin in `packages/tests/shared-test/alm-conformance-fault-streams.test.ts`; O4,
   `packages/tests/shared/alm/inbound/session-conversation/al-session-unsettled-listener.test.ts`; the four

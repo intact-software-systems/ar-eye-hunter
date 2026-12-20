@@ -12,6 +12,12 @@ sees and what to do about it, and links to the one place that describes it in fu
 numbered limit, the API reference, a test, or a pull request. When an entry and its source differ, the
 source and the code win; report the difference.
 
+Times on this page are settings or measurements, never promises of delivery. The maintainer said, in
+person on 2026-12-20, as a governing statement: "This is not something any application or framework
+can promise: "the message gets there in under 10 seconds". It is impossible. It is a best-effort
+promise." A wait is a setting that a page's timers keep as best they can; a speed or a duration seen
+in a run is a measurement and is stated as one.
+
 Each entry starts with its state in bold, then the limit. Under it:
 
 - **Applies to**: the carrier (`ws`, `rtc`, `rtc-with-ws-fallback`), the mode (receipt, ordering,
@@ -82,6 +88,10 @@ Every entry states `main` as of #1011, except an entry whose source names a late
   - Applies to: Browser sessions over `rtc` through a relay; hop-ordered tracks.
   - Removed by: The sender slice of the ordered-delivery plan, whose first item is why the sender's repair waits 10 to 20 s.
   - Source: the cells `relayed-unreceipted-gap-renewal` and `relayed-gap-renewal` in [`relayed-gap-renewal.ts`](../packages/shared-test/rallar-bb-test/conformance/alm/scenarios/relay-path/relayed-gap-renewal.ts) and `granted-rtc-ordered-relay` in [`granted-rtc-ordered-relay.ts`](../packages/shared-test/rallar-bb-test/conformance/alm/scenarios/granted-rtc/granted-rtc-ordered-relay.ts), each of which accepts either outcome; on a receipted track the skipped message's handle ends `failed` with `receipt-exhausted`, which `relayed-gap-renewal` accepts only once a receiver of the track said it was told the `gave-up` skip of that message. Ruled 2026-12-19: "Accept skip, fix sender next (Recommended)". Ruled 2026-12-20 for the two receipted cells: "Accept skip here too (Recommended)": "Both cells pass when the message is delivered in order OR exactly one skip is told, as in the cell you ruled on. Consequence: until the sender is made faster (#1211, slice 4), one lost message on a relayed RTC path will often be skipped rather than repaired; the app is always told. #1195 can go on to ready." The other options were "Wait longer once the sender answers" and "Hold #1195 for the sender fix".
+- **Open: added by #1195, until #1214.** After an RTC outage ends, a sender resends its held backlog of an ordered conversation out of sequence order. A browser-session receiver can then give an earlier sequence up after its 7 to 10.5 s wait while that sequence still waits at the sender, tell the app the skip, and refuse the late copies as stale. Nothing is silent: each skipped message is told. On `main` the receiver waits and all arrive. Measured, not promised: in the lane cell `buffered-track-drains`, hosted run 50596648729 (job 156122129341, head `d5db4bb48a`) delivered 12 of 66; locally, the cell only, the #1195 head failed 5 of 5 under a 6x CPU throttle and passed 5 of 5 unthrottled, and `main` passed 5 of 5 both ways. How often it fails hosted is not measured. So the cell can be red in the RTC observation until #1214 lands; that run is an observation nothing waits for, and the cell's `ws` run, which is required, is not affected.
+  - Applies to: Browser sessions over `rtc`; hop-ordered tracks whose sends a sender held through an outage.
+  - Removed by: #1214 (D1128): the sender resends a conversation's backlog oldest first.
+  - Source: the cell in [`buffered-track-drains.ts`](../packages/shared-test/rallar-bb-test/conformance/alm/scenarios/fairness/buffered-track-drains.ts), which requires all 66 delivered and is unchanged; its cause in the lane's flake ledger, [`alm-lane-flake-causes.json`](../packages/shared-test/rallar-bb-test/conformance/alm/ledger/alm-lane-flake-causes.json) (key `rtc/two-agent/buffered-track-drains`), counted known only where the run's artifact shows this cause. Ruled by the maintainer in person on 2026-12-20 ([D1120](decisions/alm/d962-onwards.md#d1120)): "We merge whichever is ready first." (typed; #1195 does not wait for #1214) and "Leave the test as it is (Recommended)" (not picked: "Accept told skips over RTC", "Accept skips now, restore in #1214"). A limit of #1195.
 - **Stated limit for 1.0.** A live-only hand-over copy carries no position record and is dropped with no NACK: `ordering-rejected` over RTC, `stale` over plain `ws`, where it stays unconfirmed and nothing repairs it.
   - Applies to: Hop-ordered live-only sends.
   - Removed by: Nothing planned.
