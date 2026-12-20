@@ -154,3 +154,31 @@
         line-height: 1.1;
     }
 }
+
+.paper-invitation {
+    position: absolute;
+    pointer-events: none;
+    z-index: 1;
+    top: clamp(0px, 25cqh - 25cqw - 34px, 5%);
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 5px 10px;
+    border-radius: 12px;
+    color: white;
+    background: #173549ec;
+    font-size: 13px;
+    display: grid;
+    justify-items: center;
+    text-align: center;
+    width: max-content;
+    max-width: 100%;
+    line-height: 1.35;
+}
+.ink-area:has(.drawing-board:focus-visible) .paper-invitation { display: none; }
+.paper-invitation strong { font-size: 17px; color: #80ffe1; }
+.paper-invitation .short-invitation { display: none; }
+@container (height < 450px) {
+    .paper-invitation { top: 0; padding: 3px 6px; }
+    .paper-invitation > :not(.short-invitation) { display: none; }
+    .paper-invitation .short-invitation { display: block; font-size: 13px; }
+}

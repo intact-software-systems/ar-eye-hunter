@@ -97,7 +97,7 @@ function DrawingSettingsPanel({ studio, layer, options, change, fit, starters, e
                             starters();
                         }}
                     >
-                        Starters
+                        Ideas
                     </button>
                 )}
             </div>

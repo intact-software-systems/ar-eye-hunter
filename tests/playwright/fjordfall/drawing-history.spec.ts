@@ -4,7 +4,8 @@ import { button, worldFile } from './studio-controls.ts';
 test('undo and redo a traced stroke across reloads without exporting history', async ({ page }) => {
     await page.goto('/');
     await button(page, 'Start drawing').click();
-    await button(page, 'Trace one').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Trace this').click();
     await expect(page.getByText('Trace over me')).toBeInViewport({ timeout: 1400 });
     await page.getByLabel('Drawing canvas').click();
     await expect(page.getByText('Trace over me')).toHaveCount(0);

@@ -4,7 +4,7 @@ import {
     type Locator
 } from '@playwright/test';
 
-import { button } from './studio-controls.ts';
+import { button, picture } from './studio-controls.ts';
 
 async function expectReachable(control: Locator) {
     await expect.soft(control).toBeInViewport({ ratio: .99, timeout: 1000 });
@@ -27,7 +27,8 @@ for (const [width, height] of [[320, 568], [390, 844], [568, 320], [768, 561]]) 
         await expect(make).toBeVisible();
         await page.evaluate(() => document.fonts.ready);
         const position = await make.boundingBox();
-        for (const name of ['Pencil', 'Fill', 'Eraser', 'Undo', 'Make 3D', 'Trace one', 'Try the trout', 'Draw mine']) {
+        await picture(page, 'fresh-paper-' + width);
+        for (const name of ['Pencil', 'Fill', 'Eraser', 'Undo', 'Make 3D', 'Ideas', 'Try the trout', 'Draw mine']) {
             await expectReachable(button(page, name));
         }
 

@@ -55,18 +55,10 @@
     text-shadow: 0 4px black;
 }
 
-[data-theme="Light"] .guide :is(strong, span) {
-    justify-self: center;
-    padding-inline: 4px;
-    border-radius: 4px;
-    background: #111e35;
-    max-width: calc(100vw - 16px);
-}
 [data-theme="Light"] .guide .more-starters {
     background: var(--ui-control);
     color: var(--ui-text);
 }
-[data-theme="Light"] .guide :is(strong, span),
 [data-theme="Light"] .awakening strong {
     color: white;
     text-shadow: 0 1px 4px #061322;

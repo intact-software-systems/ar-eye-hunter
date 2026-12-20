@@ -160,13 +160,12 @@
     transform: translateX(-50%);
     width: min(100%, 460px);
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: 44px minmax(0, 142px) minmax(0, 106px);
+    justify-content: center;
     gap: 4px;
     text-align: center;
     color: var(--soft);
 }
-.guide .fish-start { display: contents; }
-.guide :is(strong, span) { display: none; }
 .guide button {
     min-width: 0;
     min-height: 44px;
@@ -176,12 +175,9 @@
     white-space: normal;
     color: var(--mint);
 }
-@container (224px <= width < 242px) {
-    .guide button { font-size: 12px; padding-inline: 1px; }
-}
-@container (width < 224px) and (height > 148px) {
-    .drawing-board:has(+ .guide) { --tray: 100px; }
-    .guide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.guide button:first-child { background: transparent; border-color: transparent; }
+@container (width < 290px) {
+    .guide button:not(:first-child) svg { display: none; }
 }
 @container (width > 550px) and (height >= 188px) and (aspect-ratio >= 3/2) {
     .drawing-board:has(+ .guide) {
@@ -193,11 +189,6 @@
         transform: translateY(-50%);
         width: 154px;
         grid-template-columns: 1fr;
-    }
-    @container (height > 390px) {
-        .guide :is(strong, span) { display: block; }
-        .guide strong { font-size: 20px; color: var(--ui-text, #eef5fa); }
-        .guide span { margin-bottom: 8px; }
     }
 }
 @media (orientation: portrait) {

@@ -156,7 +156,7 @@ export const current: readonly Route[] = [
         work: 'Placed',
         note:
             'After the Redo write settles, the new sheet has zero painted cells and one object remains in the world. See history.md, controls/actions/studio-header.tsx and draw-play-repeat.spec.ts.',
-        exit: 'Draw mine exposes the canvas.'
+        exit: 'Draw immediately. Draw mine focuses the paper. Ideas opens starters and tracing. See effortless.md.'
     },
     {
         area: 'Adventures',

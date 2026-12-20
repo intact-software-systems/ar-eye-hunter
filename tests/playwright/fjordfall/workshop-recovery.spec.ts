@@ -543,7 +543,7 @@ test('a second finger changing the tool cannot turn an unfinished paint stroke i
 
 test('shuffle an editable starter without losing earlier art, resume and undo a stroke on its own layer', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'More starters').click();
+    await button(page, 'Ideas').click();
     await button(page, 'Car').click();
     await button(page, 'Shuffle').click();
     await picture(page, 'starters');
@@ -551,7 +551,7 @@ test('shuffle an editable starter without losing earlier art, resume and undo a 
     await button(page, 'Use starter').click();
     await button(page, 'More tools').click();
     await button(page, 'Drawing options').click();
-    await button(page, 'Starters').click();
+    await button(page, 'Ideas').click();
     await button(page, 'Tree').click();
     await button(page, 'Add as layer').click();
     await expect(button(page, 'Saved')).toBeVisible();
@@ -569,7 +569,7 @@ test('shuffle an editable starter without losing earlier art, resume and undo a 
 test('cancel a starter on a compact phone with no mark left in history', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/#studio');
-    await button(page, 'More starters').click();
+    await button(page, 'Ideas').click();
     for (const [width, height] of [[320, 568], [568, 320]]) {
         await page.setViewportSize({ width, height });
         await expect.soft(button(page, 'Use starter')).toBeInViewport({ ratio: 1, timeout: 1200 });

@@ -162,7 +162,8 @@ test('return to the saved lagoon and release another independent swimmer', async
 test('a fish guide is never paint and the first stroke still undoes', async ({ page }) => {
     await page.goto('/');
     await button(page, 'Start drawing').click();
-    await button(page, 'Trace one').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Trace this').click();
     const canvas = page.getByLabel('Drawing canvas');
     await picture(page, 'trace');
     await canvas.click();

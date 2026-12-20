@@ -901,7 +901,7 @@ Files contain the name and recipe settings only. Pick a new destination when reu
 
 Turquoise water marks shallows. Deep channels look darker blue. The colour follows terrain edits, and the surface stays transparent so you can see your swimmer. [Desktop preview](first-play/desktop-water-colour.png) · [Phone preview](first-play/phone-water-colour.png)
 
-1. In a solo world, choose **Draw mine**, **Trace one** or **Try the trout**. You can draw any shape. The tracing guide stays off the saved grid.
+1. In a solo world, draw straight on the paper or choose **Try the trout**. To trace a shape, open **Ideas**, pick a starter and choose **Trace this**. The tracing guide stays off the saved grid.
 2. Choose **Make 3D**. In **Shape**, adjust **Depth** and try **Shape preset**. Block keeps straight sides, Bevel trims the rim and Round tapers the edges. Puffy keeps a thin rim and fills out quickly toward the middle. Hollow leaves a one-block shell, including around holes. Remove a block to look inside. Undo or choose Block to go back. Only distinct shapes appear. Custom block edits, parts and cameras turn off presets. [Desktop shapes](first-play/desktop-shape-presets.png) · [Phone shapes](first-play/phone-shape-presets.png)
    - Choose **Bring to life → Swim**. Adjust speed or pause the preview. Try Friendly to approach the nearest player within 12 metres, Shy to turn away, or Social to swim alongside a group. Swimmers track drivers at their vehicle. Social swimmers steer toward neighbours within 12 metres, match their headings and spread out when crowded. Personality affects roaming. A swim path supplies its own directions. **Stay nearby** starts with a six-metre range. Adjust it in the Swim recipe.
    - Turn on **Rest between swims** to repeat a swim and rest cycle. Each part lasts 1–120 seconds. This replaces the Lazy personality’s usual breaks. A jump finishes before rest. Feeding and manual steering still work. Change the timing later in **Edit fish → Actions**. [Desktop timing](first-play/desktop-swim-schedule.png) · [Phone timing](first-play/phone-swim-schedule.png)
@@ -931,9 +931,9 @@ Turquoise water marks shallows. Deep channels look darker blue. The colour follo
    | --- | --- | --- |
    | First splash | [Desktop](first-play/desktop-shore-settled.png) | [Phone](first-play/phone-shore-settled.png) |
    | Swimming away | [Desktop](first-play/desktop-shore-moving.png) | [Phone](first-play/phone-shore-moving.png) |
-   | Draw mine, made offline | [Desktop](first-play/desktop-original-swimmer.png) | [Phone](first-play/phone-original-swimmer.png) |
+   | Drawn offline | [Desktop](first-play/desktop-original-swimmer.png) | [Phone](first-play/phone-original-swimmer.png) |
 
-   To try the whole journey offline after installation, choose **Start drawing → Draw mine**. Draw a closed outline and fill it. Choose **Make 3D → Bring to life → Swim**, keep **Free swim**, then choose **Choose world → Archipelago → Release fish**.
+   To try the whole journey offline after installation, choose **Start drawing**. Draw a closed outline on the paper and fill it. Choose **Make 3D → Bring to life → Swim**, keep **Free swim**, then choose **Choose world → Archipelago → Release fish**.
 
    | One original fish | Desktop | Phone |
    | --- | --- | --- |
@@ -1116,7 +1116,7 @@ Open **My finishes** under **Surface effects** to save a named mix of animation,
 
 [Desktop eyedropper](first-play/desktop-material-picker.png) · [Phone eyedropper](first-play/phone-material-picker.png)
 
-Choose **More starters** on a blank canvas or **Options → Starters** while drawing. Pick a trout, boat, plane, door, car, house or tree. **Shuffle** changes the colours and proportions. **Original** restores the first design. Use it as an editable drawing or add it as a new layer above your artwork. Cancel leaves your drawing and undo history untouched.
+Choose **Ideas** on a blank canvas or **Options → Ideas** while drawing. Pick a trout, boat, plane, door, car, house or tree. **Shuffle** changes the colours and proportions. **Original** restores the first design. Use it as an editable drawing or add it as a new layer above your artwork. Cancel leaves your drawing and undo history untouched.
 
 [Desktop starters](first-play/desktop-starters.png) · [Phone starters](first-play/phone-starters.png)
 

@@ -123,3 +123,11 @@ After simulated rotation, Gas reached 22 km/h and the next pointer move painted 
 Keep Play in its usual place and give Draw another a full label with equal colour emphasis. Back, Guide, Move again and Undo placement remain immediate. Edit tools restores the editor tabs including Draw for the current page, Create 3D and Build. The confirmation test failed on both layouts before folding the tabs. The first rerun exposed two different Draw controls after expanding. Scoping to navigation verified the mode tabs on both layouts, six checks passed. Update old direct routes explicitly. Do not hide the extra action in test helpers.
 
 Eight journeys used the old direct tab. They failed on both touch layouts. After changing the journey to Edit tools → Draw in navigation, all eight passed on desktop, phone and tablet. The boathouse test initially opened the tools too early. Moving that step after placement restored its original assertion. All fish, bird, house and fourth-picture runs passed, including compact rotation and offline recovery. The [confirmation test](../../../../tests/playwright/fjordfall/quiet-arrival.spec.ts) checks both the simplified state and restored controls.
+
+### 2A · One picture on paper
+
+[Original sheet](effortless/old-paper.jpg) · [Phone](effortless/first-paper.png) · [Tablet](effortless/tablet-paper.png) · [Short landscape](effortless/landscape-paper-568.png)
+
+One page moves together. Say so before the first mark. Draw straight on the grid. The focus shortcut hides the optional choices. Try the trout stays one tap away. Ideas opens the existing starters including Trace this, replacing separate Trace one and More starters. After drawing begins, find Ideas under More tools → Drawing options. The previous guide routes were corrected after review.
+
+Both new [paper checks](../../../../tests/playwright/fjordfall/first-mark.spec.ts) initially failed. The final production build passed 38 focused browser checks across both layouts and 391 drawing unit tests. In short landscape the compact cue occupies the top 24 pixels of a 224-pixel square until drawing starts. Strokes pass through it. Full-size paper remained clear. A fresh Creator run still needs to show whether players take the cue.

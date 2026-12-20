@@ -17,10 +17,11 @@ test('short landscape screens keep the starters below usable paper', async ({ pa
     await expect(paper).toBeVisible();
     for (const [width, minimum] of [[568, 164], [480, 116]] as const) {
         await page.setViewportSize({ width, height: 320 });
+        await expect(page.getByText('Draw here. It moves as one.')).toBeInViewport();
         await picture(page, 'landscape-paper-' + width);
         const bounds = (await paper.boundingBox())!;
         expect(Math.min(bounds.width, bounds.height)).toBeGreaterThanOrEqual(minimum);
-        for (const name of ['Draw mine', 'Trace one', 'Try the trout', 'More starters']) {
+        for (const name of ['Draw mine', 'Try the trout', 'Ideas']) {
             const starter = button(page, name);
             await expect(starter).toBeInViewport({ ratio: 1 });
             expect((await starter.boundingBox())!.y).toBeGreaterThanOrEqual(bounds.y + bounds.height);
@@ -54,10 +55,12 @@ test('a first mark needs no setup and comes back with the corner dot offline', a
     await expect(paint).toHaveAttribute('aria-pressed', 'true');
     await expect(paint).toBeInViewport();
     await picture(page, 'first-paper');
-    await expect(page.getByText('Draw anything here')).toBeInViewport({ timeout: 1400 });
+    await expect(page.getByText('Draw one thing here')).toBeInViewport({ timeout: 1400 });
+    await expect(page.getByText('It all moves together.')).toBeInViewport();
+    await expect(page.getByText('Place it, then tap Draw another.')).toBeInViewport();
 
     await mark(page, 32, 36);
-    await expect(page.getByText('Draw anything here')).toHaveCount(0);
+    await expect(page.getByText('Draw one thing here')).toHaveCount(0);
     await button(page, 'More tools').click();
     const clear = (await button(page, 'Clear').boundingBox())!;
     const wake = (await button(page, 'Wake up').boundingBox())!;
@@ -91,6 +94,7 @@ test('fold the tool rail for a wider short landscape board and reopen on the sam
     await page.setViewportSize({ width: 480, height: 320 });
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
+    await expect(page.getByLabel('Drawing canvas')).toBeFocused({ timeout: 1000 });
     await button(page, 'More tools').click();
     await button(page, 'Brush').click();
     const board = page.getByLabel('Drawing canvas');

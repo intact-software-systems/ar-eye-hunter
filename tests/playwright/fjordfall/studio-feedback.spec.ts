@@ -85,14 +85,14 @@ for (const workshop of [false, true]) {
 }
 
 for (const theme of ['Light', 'Dark', 'High contrast']) {
-    test('More starters clears navigation on short screens in ' + theme, async ({ page }) => {
+    test('Ideas clears navigation on short screens in ' + theme, async ({ page }) => {
         await page.goto('/');
         await button(page, 'Settings').click();
         await page.getByLabel('Interface theme').selectOption(theme);
         await button(page, 'Close').click();
         await button(page, 'Start drawing').click();
         await button(page, 'More tools').click();
-        const more = button(page, 'More starters');
+        const more = button(page, 'Ideas');
         for (const [width, height] of [[320, 480], [320, 520], [480, 320], [568, 320]]) {
             await page.setViewportSize({ width, height });
             await expect(more).toBeInViewport({ ratio: 1, timeout: 2000 });

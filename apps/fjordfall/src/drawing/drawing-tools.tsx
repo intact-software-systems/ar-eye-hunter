@@ -6,6 +6,9 @@ import {
     ChevronRight,
     Circle,
     Eraser,
+    Fish,
+    Lightbulb,
+    Maximize,
     Minus,
     PaintBucket,
     PanelLeftClose,
@@ -92,7 +95,6 @@ const defaultDrawingOptions: DrawingOptions = {
     join: false,
     tolerance: 0
 };
-const troutGuide = createTrout();
 const toggleMirror = {
     Off: 'Left and right',
     'Left and right': 'Off',
@@ -331,41 +333,49 @@ function DrawingPins({ studio, options, change, fit }: DrawingControls) {
 function DrawingSurface(
     { studio, options, change, feed, frame, layer, starters, empty, started, guide, setStart }: SurfaceProps
 ) {
-    const tool = studio.snapshot().drawTool;
-
-    const world = studio.snapshot().world.id;
+    const { drawTool, world } = studio.snapshot();
+    const paper = useRef<HTMLDivElement>(null);
+    function focusPaper() {
+        setStart({ world: world.id });
+        paper.current?.querySelector('canvas')?.focus();
+    }
 
     return (
         <div className="board">
-            <div className="ink-area">
-                {empty && !studio.room && !studio.selection && (
-                    <span className="paper-invitation">{guide ? 'Trace over me' : 'Draw anything here'}</span>
+            <div className="ink-area" ref={paper}>
+                {empty && !studio.room && !studio.selection && (!started || guide) && (
+                    <span className="paper-invitation">
+                        {guide ? 'Trace over me' : (
+                            <>
+                                <strong className="short-invitation">Draw here. It moves as one.</strong>
+                                <strong>Draw one thing here</strong>
+                                <span>It all moves together.</span>
+                                <span>Place it, then tap Draw another.</span>
+                            </>
+                        )}
+                    </span>
                 )}
                 {!studio.room && <span className="paper-keys" id="paper-keys">Arrows to move · Space to draw</span>}
                 <DrawingBoard
                     feed={feed}
-                    key={world + ':' + frame}
+                    key={world.id + ':' + frame}
                     options={options}
                     layer={layer}
                     studio={studio}
-                    tool={tool}
+                    tool={drawTool}
                     guide={guide}
                 />
                 {empty && !started && (
                     <div className="guide">
-                        <strong>Draw your first shape</strong>
-                        <span>Start with a fish or draw anything you like.</span>
-                        <div className="fish-start">
-                            <button onClick={() => setStart({ world })}>Draw mine</button>
-                            <button onClick={() => setStart({ world, guide: troutGuide })}>Trace one</button>
-                            <button onClick={() => studio.paint(createTrout())}>Try the trout</button>
-                        </div>
+                        <button aria-label="Draw mine" title="Hide ideas and focus the paper" onClick={focusPaper}>
+                            <Maximize />
+                        </button>
+                        <button onClick={() => studio.paint(createTrout())}>
+                            <Fish />Try the trout
+                        </button>
                         {!studio.selection && (
-                            <button
-                                className="more-starters"
-                                onClick={starters}
-                            >
-                                More starters
+                            <button className="more-starters" aria-haspopup="dialog" onClick={starters}>
+                                <Lightbulb />Ideas
                             </button>
                         )}
                     </div>
@@ -427,7 +437,7 @@ function DrawingToolbar({ studio }: { readonly studio: Studio; }) {
                 return (
                     <button
                         data-tool={value}
-                        data-shape={value === 'Rectangle' || value === 'Ellipse' || value === 'Line'}
+                        data-shape={['Rectangle', 'Ellipse', 'Line'].includes(value)}
                         key={value}
                         aria-pressed={tool === value}
                         onClick={() => studio.drawTool(value)}

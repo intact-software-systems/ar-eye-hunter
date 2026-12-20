@@ -4,7 +4,7 @@ import { button, picture } from './studio-controls.ts';
 
 test('choose by starter silhouette in portrait and landscape', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'More starters').click();
+    await button(page, 'Ideas').click();
     for (const [width, height] of [[320, 568], [568, 320]]) {
         await page.setViewportSize({ width, height });
         for (const choice of ['Trout', 'Boat', 'Plane', 'Door', 'Car', 'House', 'Tree']) {

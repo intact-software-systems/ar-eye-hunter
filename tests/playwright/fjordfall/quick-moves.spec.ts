@@ -20,7 +20,7 @@ test('Moves points to swimming and the trout highlights Swim now even on dry lan
 
 test('a car can still swim without a swimming recommendation', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'More starters', 'Car', 'Use starter', 'Make 3D', 'Bring to life']) {
+    for (const name of ['Start drawing', 'Ideas', 'Car', 'Use starter', 'Make 3D', 'Bring to life']) {
         await button(page, name).click();
     }
     const swim = button(page, 'Swim now');

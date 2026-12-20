@@ -94,7 +94,7 @@ test('rotate and resize a triangular copy without duplicating a mark outside the
 });
 
 test('trace a car without writing the guide or adding undo steps', async ({ page, hasTouch }) => {
-    await button(page, 'More starters').click();
+    await button(page, 'Ideas').click();
     await button(page, 'Car').click();
     await picture(page, 'starter');
     const trace = button(page, 'Trace this');
