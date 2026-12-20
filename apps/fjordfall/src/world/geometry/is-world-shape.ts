@@ -188,6 +188,7 @@ export const worldObject = record({
     light: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
     rules: list(rule, 8)
 }, {
+    headingOffset: { type: 'number', minimum: -Math.PI / 4, maximum: Math.PI / 4 },
     libraryVersion: identifier,
     variationFamily: identifier,
     villagePart: { enum: villageParts },
@@ -217,7 +218,7 @@ export const worldObject = record({
         personality: { enum: personalities },
         radius: integer(1, 50),
         route: list(record({ x: coordinate, z: coordinate, depth: { type: 'number', minimum: 0, maximum: 32 } }), 32)
-    }, { schedule: swimScheduleSchema }),
+    }, { schedule: swimScheduleSchema, homeDepth: { type: 'number', minimum: 0, maximum: 32 } }),
     disabledRules: list(record({ rule, missing: list(integer(0, 3), 4, 1) }, { position: integer(0, 7) }), 8),
     group: id,
     paintProperties: {

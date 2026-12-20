@@ -1,0 +1,74 @@
+import { expect, it } from 'vitest';
+import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
+import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
+import { createObject, createWorld, replaceObject, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
+
+const terrain = {
+    ...createTerrain('Blank world', 256, 3),
+    edits: Object.fromEntries(
+        Array.from({ length: 16 }, (_, x) => Array.from({ length: 16 }, (_, z) => [-1, -2, -3, -4].map((y) => [[x - 8, y, z - 8].join(','), 'Water' as const])))
+            .flat(2)
+    )
+};
+const base = { ...createWorld('lake'), terrain };
+const fish: WorldObject = {
+    ...createObject(base, 'fish', { x: 2, z: 0 }),
+    solid: false,
+    speed: 3,
+    sketch: createTrout(),
+    swimDesign: { version: 1, heading: 'Right' },
+    swim: { mode: 'Stay nearby', personality: 'Curious', radius: 6, route: [] }
+};
+const lake = { ...base, objects: [fish] };
+it('reopens one swimmer at the exact depth, position and heading reached while steering', () => {
+    const play = new SoloPlay(lake);
+    const steering = { id: fish.id, mode: 'Become' as const };
+    const input = { ...idleInput, move: 1, strafe: .33, lift: -1 };
+    let frame = play.advance(.05, input, steering);
+    for (let i = 0; i < 6; i++) {
+        frame = play.advance(.05, input, steering);
+    }
+    const pose = frame.poses[0];
+    expect(pose.x).not.toBeCloseTo(fish.x);
+    const home = play.steeredHome(fish, steering);
+    if (!home || typeof home === 'string') {
+        throw Error(String(home));
+    }
+    const kept = replaceObject(lake, home);
+    expect(validateWorld(kept)).toEqual([]);
+    const reopened = new SoloPlay(kept).advance(0, idleInput);
+    expect(reopened.poses).toHaveLength(1);
+    expect(reopened.poses[0]).toMatchObject({ id: fish.id, x: pose.x, y: pose.y, z: pose.z });
+    expect(Math.cos(reopened.poses[0].yaw - pose.yaw)).toBeCloseTo(1, 8);
+    expect(home.swim).toMatchObject(fish.swim!);
+});
+
+for (const ability of ['Fly', 'Drive'] as const) {
+    it('keeps the chosen position and elevation for ' + ability, () => {
+        const bird = setAbility({ ...createObject(base, 'rider', { x: 0, z: 0 }), sketch: createTrout() }, ability, true);
+        const world = { ...base, terrain: createTerrain('Blank world', 256, 3), objects: [bird] };
+        const play = new SoloPlay(world);
+        play.startAtCreation(bird.id);
+        const input = { ...idleInput, move: 1, lift: 1, strafe: .5 };
+        for (let i = 0; i < 20; i++) {
+            play.advance(.05, input);
+        }
+        const pose = play.advance(0, idleInput).poses[0];
+        expect(pose.x === 0 && pose.z === 0).toBe(false);
+        if (ability === 'Fly') {
+            expect(pose.y).toBeGreaterThan(0);
+        }
+        const home = play.steeredHome(bird, undefined);
+        if (!home || typeof home === 'string') {
+            throw Error(String(home));
+        }
+        const kept = replaceObject(world, home);
+        expect(validateWorld(kept)).toEqual([]);
+        const reopened = new SoloPlay(kept).advance(0, idleInput).poses[0];
+        expect(reopened).toMatchObject({ id: bird.id, x: pose.x, y: pose.y, z: pose.z });
+        expect(Math.cos(reopened.yaw - pose.yaw)).toBeCloseTo(1, 8);
+    });
+}

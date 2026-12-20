@@ -28,6 +28,7 @@ export interface SwimSchedule {
     readonly restSeconds: number;
 }
 export interface Swimming {
+    readonly homeDepth?: number;
     readonly schedule?: SwimSchedule;
     readonly mode: typeof swimModes[number];
     readonly personality: typeof personalities[number];

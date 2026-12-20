@@ -14,7 +14,9 @@ export function swimIssue(item: WorldObject, world: FjordWorld) {
     }
     const terrain = world.terrain;
     const clearance = swimClearance(item);
-    if (!terrain || !swimmingWater(terrain, item, clearance)) {
+    const depth = settings.homeDepth ?? .12;
+    const height = clearance.height + Math.max(0, depth - .32);
+    if (!terrain || !swimmingWater(terrain, item, { ...clearance, height })) {
         return 'Choose deeper open water.';
     }
     if (settings.mode === 'Follow path') {
@@ -25,7 +27,7 @@ export function swimIssue(item: WorldObject, world: FjordWorld) {
             computeFootprint(other)
         );
         const footprint = computeFootprint(item);
-        const start = { x: item.x, z: item.z, depth: .12 };
+        const start = { x: item.x, z: item.z, depth };
         let previous = start;
         let heading = footprint.yaw;
         let remaining = 512;

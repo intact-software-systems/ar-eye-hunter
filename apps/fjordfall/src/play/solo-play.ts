@@ -35,6 +35,7 @@ import { visibleObjects } from './session/frames.ts';
 import { setCompanion } from './session/set-companion.ts';
 import { simulate } from './session/simulate.ts';
 import { SimulationState } from './session/simulation-state.ts';
+import { steeredHome } from './session/steered-home.ts';
 import { FishMeal } from './swimming/fish-meal.ts';
 import type { SwimmerView } from './swimming/swimmer-view.ts';
 import { exitVehicle } from './travel/vehicle-interaction.ts';
@@ -512,6 +513,9 @@ export class SoloPlay {
         return true;
     }
 
+    steeredHome(item: WorldObject, view: SwimmerView | undefined) {
+        return steeredHome(this.session, item, view);
+    }
     get pilot() {
         const player = this.session.players.get('solo');
         const vehicle = player?.driver;

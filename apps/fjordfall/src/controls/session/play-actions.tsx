@@ -1,4 +1,5 @@
 import { useEffect, useState, type PointerEvent } from 'react';
+import { HomeSpot } from './home-spot.tsx';
 
 import { RepeatSwimmer } from '../../swimming/repeat-swimmer.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
@@ -190,6 +191,7 @@ export function PlayActions(controls: Actions) {
                 />
             )}
             <SwimActions {...controls} edit={edit} />
+            {canAdjust && !world.game && <HomeSpot {...controls} />}
             {hud.shore && (
                 <ShoreHop
                     studio={studio}

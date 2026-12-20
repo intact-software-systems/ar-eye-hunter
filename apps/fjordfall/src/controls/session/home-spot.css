@@ -1,0 +1,12 @@
+.play .home-spot {
+ position:absolute; top: max(68px,18%);left:50%;transform:translateX(-50%);z-index:2;
+ max-width:calc(100% - 16px);width:max-content;display:grid;grid-template-columns:repeat(3,minmax(0,auto));gap:4px;
+ background:#10304cec;color:white;padding:4px;border-radius:14px;font-size:13px;
+}
+.home-spot small {grid-column:1/-1; text-align:center;overflow-wrap:anywhere;font-size:12px;}
+.play .home-spot button {min-height:44px;min-width:44px;padding:4px 8px; font-size:13px;}
+.play .home-spot[data-water=true] {top:max(116px,23%);}
+@media(orientation:landscape) and (max-height:480px){
+.play .home-spot {top:56px;}
+.play .home-spot[data-water=true]{top:68px;}
+}

@@ -81,6 +81,7 @@ export interface WorldObject extends GroundPoint {
     readonly scale?: number;
     readonly height?: number;
     readonly turns: number;
+    readonly headingOffset?: number;
     readonly forward: number;
     readonly speed: number;
     readonly solid: boolean;

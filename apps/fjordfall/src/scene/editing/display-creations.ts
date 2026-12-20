@@ -93,7 +93,7 @@ function showCreation(stage: SceneStage, entry: CreationMesh, placing: boolean) 
         material.transparent = placing || surface.translucent;
         material.opacity = placing ? 0.62 : 1;
     }
-    mesh.rotation.set(0, item.turns * Math.PI / 2, 0);
+    mesh.rotation.set(0, item.turns * Math.PI / 2 + (item.headingOffset ?? 0), 0);
     mesh.visible = true;
     entry.build(stage.partTool?.object === item.id ? stage.partTool : undefined);
     if (preview && (preview.multi?.includes(item.id) || placing)) {

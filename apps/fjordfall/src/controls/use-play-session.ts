@@ -105,6 +105,7 @@ interface PlaySessionState {
     readonly watch: SessionDependencies['watch'];
     readonly become: (item: WorldObject | undefined) => boolean;
     readonly currentForm: () => WorldObject | undefined;
+    readonly steeredHome: (item: WorldObject) => WorldObject | string;
     readonly gesture: (name: ExplorerGesture) => void;
     readonly selectShot: (shot: TripShot, subject?: string) => void;
     readonly changeEffect: (control: WorldEffectControl) => void;
@@ -253,6 +254,8 @@ function createPlayActions(
     return {
         become: (item: WorldObject | undefined) => solo.current?.become(item) ?? false,
         currentForm: () => solo.current?.form,
+        steeredHome: (item: WorldObject) =>
+            solo.current?.steeredHome(item, input.view === 'Fly' ? undefined : input.view) ?? 'Return to the creation.',
         selectShot: (shot: TripShot, subject?: string) => solo.current?.tripCamera.select(shot, subject),
         changeEffect,
         rope: (action: RopeAction) => solo.current?.pulley.use(action),

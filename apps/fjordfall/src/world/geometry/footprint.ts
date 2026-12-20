@@ -9,7 +9,7 @@ export interface Footprint extends GroundPoint {
 }
 export function computeFootprint(item: WorldObject, volume = computeVolume(item.sketch)): Footprint {
     const { width, depth } = computeSize(volume, item.scale);
-    return { x: item.x, z: item.z, width, depth, yaw: item.turns * Math.PI / 2 };
+    return { x: item.x, z: item.z, width, depth, yaw: item.turns * Math.PI / 2 + (item.headingOffset ?? 0) };
 }
 export const spawnPad: Footprint = { ...SPAWN, width: 2, depth: 2, yaw: 0 };
 export function projectedRadius(box: Footprint, axis: number) {

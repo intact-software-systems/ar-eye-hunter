@@ -23,7 +23,7 @@ export function createPlayObjects(world: FjordWorld) {
             const submerged = !item.swim && (submarine || scenery || objective);
             body.floor = groundLevel(world.terrain, body.box, submerged);
             if (item.swim) {
-                body.altitude = -body.bounds.height - .12;
+                body.altitude = -body.bounds.height - (item.swim.homeDepth ?? .12);
             }
         }
         if (world.game?.objectives.some((goal) => goal.kind === 'Build' && goal.object === item.id)) {
